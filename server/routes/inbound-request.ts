@@ -31,6 +31,7 @@ import { getRateLimitRedisClient, isRedisCommandReady, withRedisTimeout } from "
 import { encryptInboundRequestForStorage } from "../utils/field-encryption";
 import { createSiteClaimToken } from "../utils/request-review-auth";
 import { captureUploadUrlFor } from "../utils/captureUploadToken";
+import { POSTER_EMAIL_KEY_FIELD, posterEmailKey } from "../utils/sitePoster";
 import {
   inferHandoffChannel,
   sendFilmLinkHandoff,
@@ -1947,6 +1948,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
         // `simulationRequest.ts`). Set here, once, in the create; never on or off an existing job.
         [SIMULATION_ON_REQUEST_FIELD]: true,
         ...(messageSuppression ? { intake_message_suppression: messageSuppression } : {}),
+        // The contact email as a keyed hash (`sitePoster.ts`), so the poster's "Your jobs" list finds this job. Not a
+        // proof that the poster holds the address: that is recorded only when a link sent to it is opened.
+        ...(buyerType === "site_operator" && !internalTest && posterEmailKey(emailLower)
+          ? { [POSTER_EMAIL_KEY_FIELD]: posterEmailKey(emailLower) } : {}),
         // Recording statement v4 says the job is shared with approved deployment companies: the listing record is
         // written with it, and the "your job is with deployment companies" email is owed until the job is first visible.
         ...(initialPublicListing ? { public_task_listing: initialPublicListing, summary_shared_notice: { owed: true } } : {}),

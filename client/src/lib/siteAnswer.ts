@@ -284,6 +284,8 @@ export interface JobSharing {
   olderStatement?: boolean;
   /** Listed, but no approved deployment company may see jobs yet (`anyCompanyMaySeeJobs`): the page does not say posted. */
   noCompanyCanSee?: boolean;
+  /** Listed, and the same proven poster has another listed job: companies see them side by side (`SITE_ALSO_SEEN`). */
+  otherListedJobs?: boolean;
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";

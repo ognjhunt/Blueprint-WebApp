@@ -115,6 +115,7 @@ import { CUSTOMER_JOB_EMAIL_IDENTITY } from "../utils/emailLayout";
 import { storedWebsiteScenePreview, websiteScenePreviewViewerUrl } from "../utils/websiteScenePreview";
 import { sceneScreenGateEnded } from "../utils/sceneScreenGate";
 import { taskStatementNeeded } from "../utils/jobSentenceWait";
+import { YOUR_JOBS_SENT } from "../../client/src/lib/siteJobs";
 
 const router = Router();
 
@@ -1058,7 +1059,7 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
       // No greeting, like every other site job email (the start form asks for no name).
       body: [
         "Here is a fresh private link to your job. It opens your job without a password, so please don't forward it.",
-        `Open your job:\n${captureUploadUrlFor(requestId, "owner")}`,
+        `Open your job:\n${captureUploadUrlFor(requestId, "owner", { via: "email" })}`,
       ].join("\n\n"),
       // The same reply address as every other email to a site (hello@), not the operators' inbox.
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
@@ -1066,6 +1067,42 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
     void deliverOutbox({ limit: 5 }).catch(() => undefined);
   } catch (error) {
     logger.warn({ error, requestId }, "Could not queue a fresh task link");
+  }
+  return reply();
+});
+
+/**
+ * "Your jobs" (owner, 2026-11-28): email the job's own address a link to the list of every job that address started
+ * (`posterJobsToken.ts`). The answer is the same whatever happens, so it reveals nothing; at most three emails an hour per
+ * job (one per twenty minutes), like the fresh link. The email carries one line and the link, no job detail.
+ */
+export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
+export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
+router.post("/:token/your-jobs", async (req: Request, res: Response) => {
+  const reply = () => res.status(202).json({ ok: true, message: YOUR_JOBS_SENT });
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload || payload.scope !== "owner" || !db) return reply();
+  try {
+    const request = await readRequestForStatus(payload.requestId).catch(() => null);
+    if (!request?.contactEmail || isInternalTestJob(request.answerSource)) return reply();
+    const { rememberPosterEmailKey } = await import("../utils/sitePoster");
+    const key = await rememberPosterEmailKey(payload.requestId, request.contactEmail, request.answerSource);
+    if (!key) return reply();
+    const { posterJobsUrlFor } = await import("../utils/posterJobsToken");
+    const now = new Date();
+    const slot = `${now.toISOString().slice(0, 13)}-${Math.floor(now.getUTCMinutes() / 20)}`;
+    await enqueueOutbox({
+      idempotencyKey: `${payload.requestId}:your_jobs:${slot}`,
+      requestId: payload.requestId,
+      kind: "your_jobs",
+      to: request.contactEmail,
+      subject: YOUR_JOBS_EMAIL_SUBJECT,
+      body: [YOUR_JOBS_EMAIL_LINE, posterJobsUrlFor(key)].join("\n\n"),
+      replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
+    });
+    void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not queue a site's list of jobs");
   }
   return reply();
 });
@@ -1326,6 +1363,12 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         params.request as Record<string, any>, params.brief as never))
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
         : null]);
+    // The site is told, once, that companies see its other listed jobs beside this one (`SITE_ALSO_SEEN`): only while
+    // this job is listed and the same proven poster has another listed job (`sitePoster.ts`).
+    if (sharing.state === "visible" && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
+      && await import("../utils/sitePoster").then(({ posterHasOtherListedJob }) => posterHasOtherListedJob(params.requestId,
+        params.request as Record<string, any>)).catch(() => false))
+      sharing.otherListedJobs = true;
     // Keep withdrawal available for old description-only listings, even though companies no longer see them.
     const descriptionOnly = isJobSharedListing(params.request) && descriptionStatementShares(params.request);
     // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
@@ -1375,6 +1418,14 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const [brief, request] = await Promise.all([
       getBrief(payload.requestId), readRequestForStatus(payload.requestId, payload.captureId, payload.sceneId),
     ]);
+    // The poster's email on this job is proven when this owner link went only to that address (`sitePoster.ts`): its
+    // keyed hash and the moment, once. A link handed to the browser writes nothing here. Never the address itself.
+    if (payload.scope === "owner" && verifiedPayload.via === "email" && request?.contactEmail && !request.captureRights.consent_revoked
+      && !isInternalTestJob(request.answerSource)) {
+      const email = request.contactEmail, stored = request.answerSource as Record<string, any>;
+      void import("../utils/sitePoster").then(({ recordPosterEmailProof }) => recordPosterEmailProof(payload.requestId, email, stored))
+        .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not save the job's poster key"));
+    }
     // A job link authenticates the same job after a video update. Current
     // progress follows the selected immutable revision; old receipts remain.
     if (request?.active_capture_id) payload = { ...payload, captureId: request.active_capture_id };

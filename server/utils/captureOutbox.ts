@@ -72,6 +72,9 @@ export type OutboxKind =
   | "task_received"
   /** Site: a fresh private link to its job page, asked for from an expired one (its way back in, like a password reset). */
   | "fresh_link"
+  /** Site: the link to its list of all its jobs, asked for from one job's page; to the job's own email, no job detail
+   * (owner, 2026-11-28; `posterJobsToken.ts`). */
+  | "your_jobs"
   /** Site: its job went to the approved deployment companies (package E, E4): once per job, with the count. */
   | "job_sent"
   /** Site: a deployment company answered about its job: once per company and answer. */

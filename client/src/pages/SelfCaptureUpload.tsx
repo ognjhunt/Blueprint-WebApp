@@ -1,4 +1,5 @@
 import type { SiteAdvisory } from "@/types/siteAdvisory";
+import { YourJobsLink } from "@/components/site/YourJobsLink";
 import { SiteAdvisoryReport } from "@/components/site/SiteAdvisoryReport";
 import { TaskOutcomeNotice } from "@/components/site/TaskOutcomeNotice";
 import type { TaskOutcome } from "@/types/taskOutcome";
@@ -948,6 +949,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       onAddVideo={openFilmStep} /> : null;
   const siteActionWaiting = answer?.sharing?.olderStatement === true || !quietCard || Boolean(taskStatementForm);
   const settingsOpen = scope === "owner" && (link.status === "valid" || link.status === "held");
+  // "Your jobs ›" (owner, 2026-11-28): on every owner page of a job that is not withdrawn, near Job settings.
+  const yourJobs = settingsOpen && token && !withdrawn ? <YourJobsLink token={token} /> : null;
   const editJob = scope === "owner" && brief && !withdrawn ? <details id="job-brief-editor" open={editingBrief || undefined}
     onToggle={event => { if ((event.currentTarget as HTMLDetailsElement).open) setEditingBrief(true); }}>
     <summary>{EDIT_JOB_LABEL}</summary>
@@ -1020,7 +1023,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
         successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
         simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting ? null : jobFacts}
-        pilotOffers={pilotOffers} />}
+        pilotOffers={pilotOffers} yourJobs={yourJobs} />}
       {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
       {!answer && companyStatus && companyStatus.sharing.state !== "not_shared" && (
         <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies}
@@ -1359,6 +1362,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* Confirming the drafted job is a step the site takes, so it stays in view until it is done. */}
       {!answer && !saved && link.status === "valid" && brief && !briefConfirmed && briefSection}
       {!answer && !saved && link.status === "valid" && settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}
+      {!answer && yourJobs}
       </>}
       </BareScreen>
       </div>

@@ -189,7 +189,7 @@ export function buildTaskLifecycleNotification(params: {
     throw new Error("company_answer_state_invalid");
   }
   const message = copy[params.milestone];
-  const url = params.captureUrl ?? captureUploadUrlFor(requestId, "owner");
+  const url = params.captureUrl ?? captureUploadUrlFor(requestId, "owner", { via: "email" });
   const eventId = params.eventId?.trim().replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   const detail = params.milestone === "company_answered" ? SITE_RESPONSE_LABELS[params.companyAnswerState!]
     : "";
@@ -253,7 +253,7 @@ export function buildIntroductionMadeSiteNotification(params: { requestId: strin
   const requestId = params.requestId.trim();
   const companyId = params.companyId.trim().replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   if (!companyId) throw new Error("introduction_company_invalid");
-  const url = params.captureUrl ?? captureUploadUrlFor(requestId, "owner");
+  const url = params.captureUrl ?? captureUploadUrlFor(requestId, "owner", { via: "email" });
   const { subject, body } = introductionMadeSiteCopy(params.company, url, params.answerLabel);
   const companyEmail = detailLine(params.company.email);
   return { idempotencyKey: `${requestId}:introduction_made_site:${companyId}`, requestId, kind: "introduction_made_site",

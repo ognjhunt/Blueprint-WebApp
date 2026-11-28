@@ -112,6 +112,22 @@ and served from Blueprint beside that company's offer (`server/utils/companyMark
 a site's browser never calls a company's server, and the initials show whenever
 there is no clean copy.
 
+A site with many jobs (owner, 2026-11-28; `server/utils/sitePoster.ts`). Two jobs
+are the same site's only when they have the same proven poster: the same
+account, or the same contact email once the poster has opened that job from a
+link that went only to that address (`poster_email_proof`; a typed address
+proves nothing). Keys are compared on the server and never sent or logged;
+never a place, a video or a name. A company sees, on a listed job, "This site
+has N other jobs", how many share its stored place, and small cards, and on
+Find jobs a "1 of N from one site" chip and filter, keyed by a per-company
+reference; only jobs that company could open itself are ever counted, never
+the site's name or address, and internal test jobs are never linked. A site's
+job page says once that companies see its listed jobs side by side. A site
+without an account presses "Your jobs" on any of its job pages and we email its
+own address a sealed 30-day link to the list of all its jobs
+(`posterJobsToken.ts`, `posterJobsList.ts`, `/your-jobs/:token`); one job's link
+never opens the list, and each "Open" makes a fresh link to that one job.
+
 This repo is the site side: start a job with an email and a video, see the
 first look, the deployment offers that fit, where the job stands and the
 responses. A person who works at the site films the job on their own phone

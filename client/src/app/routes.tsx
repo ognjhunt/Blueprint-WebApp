@@ -43,6 +43,7 @@ function lazyRoute<P = any>(
 const Partners = lazyRoute(() => import("../pages/Partners"));
 const JobOutcomeThanks = lazyRoute(() => import("../pages/JobOutcomeThanks"));
 const CompanyJob = lazyRoute(() => import("../pages/CompanyJob"));
+const YourJobs = lazyRoute(() => import("../pages/YourJobs"));
 const Beta = lazyRoute(() => import("../pages/Beta"));
 const Home = lazyRoute(() => import("../pages/Home"));
 const SelfCaptureUpload = lazyRoute(() => import("../pages/SelfCaptureUpload"));
@@ -216,6 +217,8 @@ export const appRoutes: AppRoute[] = [
   // The link in a dispatch email. Bare shell and no nav: whoever opens this was
   // sent here to do one thing, and has no account to navigate with.
   { path: "/capture-upload/:token", layout: "public", shell: "bare", component: SelfCaptureUpload },
+  // A site's list of all its jobs, behind the link we email to its own address (owner, 2026-11-28).
+  { path: "/your-jobs/:token", layout: "public", shell: "bare", component: YourJobs },
   { path: "/job-outcome/thanks", layout: "public", shell: "bare", component: JobOutcomeThanks },
   { path: "/claim/:token", layout: "public", shell: "bare", component: ClaimSite },
   { path: "/capture-app", layout: "public", shell: "bare", component: SiteOperatorCaptureRedirect },

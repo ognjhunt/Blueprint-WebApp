@@ -14,6 +14,7 @@ import { jobReadingOf } from "./siteRobotFit";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { storedCompanySimulation } from "./websiteCompanySimulation";
 import { loadScreenings, screenAndWait, screenInBackground } from "./freeTextScreening";
+import { siteGroupsForList } from "./sitePoster";
 
 /**
  * The job card approved deployment companies see in the library: category title and stage (the site's sentence is added
@@ -104,17 +105,22 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
  */
 export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean;
   /** A signed-in company: each card says whether its published offer (read once by the caller) fits, and what passed. */
-  offerMarks?: { companyId: string; offer: import("../../client/src/lib/pilotOffers").PilotOfferBody | null } } = {}): Promise<TaskBrowseCard[]> {
+  offerMarks?: { companyId: string; offer: import("../../client/src/lib/pilotOffers").PilotOfferBody | null };
+  /** A signed-in company: each card of a site with other listed jobs carries that site's reference for this company and
+   * the count (`siteGroupsForList`), from the list's own records. */
+  siteGroups?: { companyId: string } } = {}): Promise<TaskBrowseCard[]> {
   if (!db) throw new Error("Task library unavailable");
   // Only jobs shared under the current listing record can be listed (E2); older cards are not read at all. Every such
   // job is read (no cap), and the list is put in one order below: newest shared first, then by id.
   const snapshot = await db.collection("inboundRequests")
     .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+  const listedRecords: Array<{ id: string; record: Record<string, any> }> = [];
   const cards = await Promise.all(snapshot.docs.map(async (doc): Promise<TaskBrowseCard | null> => {
     const record = doc.data() as InboundRequest;
     const { access, session, brief } = await loadCompanyJobAccess(doc.id, record);
     const listed = projectTaskBrowseCard(doc.id, record, access);
     if (!listed) return null;
+    listedRecords.push({ id: doc.id, record: record as unknown as Record<string, any> });
     const marks = options.offerMarks;
     const [card, headline, offerMarks] = await Promise.all([libraryCard(listed, record, session, brief),
       options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null,
@@ -122,7 +128,10 @@ export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boole
         record as unknown as Record<string, any>, listed.taskFamily, marks.offer)).catch(() => ({})) : {}]);
     return { ...card, ...offerMarks, ...(headline ? { answerHeadline: headline } : {}) };
   }));
+  // Only listed cards are grouped, so a job a company could not open is never counted (`sitePoster.ts`).
+  const groups = options.siteGroups ? siteGroupsForList(listedRecords, options.siteGroups.companyId) : null;
   return cards.filter((card): card is TaskBrowseCard => card !== null)
+    .map(card => { const group = groups?.get(card.id); return group ? { ...card, ...group } : card; })
     .sort((a, b) => b.publishedAtIso.localeCompare(a.publishedAtIso) || a.id.localeCompare(b.id));
 }
 

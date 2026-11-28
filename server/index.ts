@@ -130,6 +130,7 @@ const noIndexPathPatterns = [
   // shared result pages, the workspace, and ops/internal tooling.
   /^\/claim(?:\/|$)/,
   /^\/capture-upload(?:\/|$)/,
+  /^\/your-jobs(?:\/|$)/,
   /^\/readiness-brief(?:\/|$)/,
   /^\/app(?:\/|$)/,
   /^\/ops(?:\/|$)/,

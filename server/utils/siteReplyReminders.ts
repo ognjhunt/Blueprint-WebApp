@@ -93,7 +93,7 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         const atIso = new Date(nowMs).toISOString();
         if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
           const { captureUploadUrlFor } = await import("./captureUploadToken");
-          const { subject, body } = siteReplyReminderCopy(captureUploadUrlFor(window.jobId, "owner"));
+          const { subject, body } = siteReplyReminderCopy(captureUploadUrlFor(window.jobId, "owner", { via: "email" }));
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: window.jobId, kind: SITE_REPLY_REMINDER_KIND,
             to, subject, body }));
           tx.set(replyRef, { replyReminder: { questionId: window.questionId, queuedAtIso: atIso } }, { merge: true });

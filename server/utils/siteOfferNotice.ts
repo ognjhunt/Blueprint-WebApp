@@ -110,7 +110,7 @@ export async function queueSiteOfferNotice(jobId: string, now: () => Date = () =
     if ((await tx.get(outboxRef)).exists) return { queued: false, reason: "already_queued" };
     const holds = await noticeHolds(tx, jobId);
     if (!holds.ok) return { queued: false, reason: holds.reason };
-    const { subject, body } = siteOfferNoticeCopy(captureUploadUrlFor(jobId, "owner"));
+    const { subject, body } = siteOfferNoticeCopy(captureUploadUrlFor(jobId, "owner", { via: "email" }));
     const queuedAtIso = now().toISOString();
     tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: jobId, kind: SITE_OFFER_NOTICE_KIND,
       to: holds.to, subject, body }));

@@ -376,7 +376,8 @@ router.get("/tasks", async (req, res) => {
     // A company's own offer is read once for the list; each card then says whether it fits and what passed (Part 1).
     const { companyListOffer } = await import("../utils/pilotOffers");
     const offer = viewer?.companyId && db ? await companyListOffer(viewer.companyId).catch(() => null) : null;
-    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offer } } : {});
+    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offer },
+      siteGroups: { companyId: viewer.companyId } } : {});
     return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
       ...(offer ? { offerPublished: true } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }

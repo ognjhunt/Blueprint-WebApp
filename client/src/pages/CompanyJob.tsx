@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "wouter";
-import { ArrowLeft, ArrowDown, Box, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowRight, Box, Building2, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
 import type { User } from "firebase/auth";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -14,7 +14,9 @@ import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, 
 import { MinimalSiteLayout } from "@/components/site/MinimalSiteLayout";
 import { CompanyTermsPrompt } from "@/components/site/CompanyTermsPrompt";
 import { RobotTeamEarlyAccess } from "@/components/site/RobotTeamEarlyAccess";
-import { jobTitleForDisplay, type CompanyJobPage } from "@/types/taskBrowse";
+import { jobTitleForDisplay, type CompanyJobPage, type MoreFromSite } from "@/types/taskBrowse";
+import { TaskThumbnail } from "@/components/site/TaskThumbnail";
+import { MORE_FROM_SITE_LABEL, SITE_FILTER_PARAM, seeAllSiteJobs, siteHereElsewhereLine, siteOtherJobsLine } from "@/lib/siteJobs";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
   PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT,
   SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
@@ -184,7 +186,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const browseQuery = new URLSearchParams();
   if (from && from.length <= 1200) {
     const previous = new URLSearchParams(from);
-    for (const key of ["q", "type", "region", "view", "test", "fits"]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits", SITE_FILTER_PARAM]) {
       const value = previous.get(key);
       if (value) browseQuery.set(key, value.slice(0, 100));
     }
@@ -362,7 +364,39 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
       {user && <CompanyAnswerForm key={page.id} jobId={page.id} user={user} page={page} />}
     </div>
+    {page.moreFromSite && <MoreFromThisSite more={page.moreFromSite} />}
   </div>;
+}
+
+/**
+ * "More from this site" (owner, 2026-11-28), as a job board shows a client's other open jobs: one count line, then small
+ * cards, each opening that job's page. Only listed jobs of the same proven poster, never the site's name or address
+ * (`server/utils/sitePoster.ts`). "See all" opens Find jobs filtered to this site.
+ */
+function MoreFromThisSite({ more }: { more: MoreFromSite }) {
+  const split = siteHereElsewhereLine(more.here, more.elsewhere);
+  const seeAll = more.others > more.jobs.length || more.capped;
+  return <section className="company-site-jobs" aria-label={MORE_FROM_SITE_LABEL}>
+    <h2><Building2 size={18} aria-hidden="true" />{siteOtherJobsLine(more.others, more.capped === true)}</h2>
+    {split && <p className="company-site-jobs-split">{split}</p>}
+    <ul className="company-site-jobs-list">{more.jobs.map(job => {
+      const title = job.headline || jobTitleForDisplay(job.taskFamily);
+      return <li key={job.id}>
+        <a href={`/jobs/${encodeURIComponent(job.id)}`} className="company-site-job">
+          <TaskThumbnail src={job.thumbnailUrl} title={title} taskFamily={job.taskFamily} source={job.thumbnailSource} />
+          <span className="company-site-job-words">
+            <strong>{title}</strong>
+            <span className="company-site-job-meta">
+              {job.taskFamily && job.taskFamily !== "Other" && <span>{job.taskFamily}</span>}
+              {job.place && <span><MapPin size={13} aria-hidden="true" />{job.place}</span>}
+            </span>
+          </span>
+        </a>
+      </li>;
+    })}</ul>
+    {seeAll && <a className="company-site-jobs-all" href={`${JOB_LIBRARY_URL}?${SITE_FILTER_PARAM}=${encodeURIComponent(more.siteRef)}`}>
+      {seeAllSiteJobs(more.others, more.capped === true)}<ArrowRight size={16} aria-hidden="true" /></a>}
+  </section>;
 }
 
 /**

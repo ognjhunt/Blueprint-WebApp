@@ -50,6 +50,37 @@ export interface TaskBrowseCard extends TaskListingDetails {
   offerFit?: "fits";
   /** What has passed between this company and the job's site on its offer: the site asked, it sent it, or they were introduced. */
   offerState?: "asked" | "sent" | "introduced";
+  /**
+   * The job's site has other listed jobs (`server/utils/sitePoster.ts`): an opaque reference for this company only (a
+   * keyed hash made on the server, never the poster's id, email or email hash) and how many listed jobs it has, this one
+   * included. Absent for a site with one listed job.
+   */
+  siteRef?: string;
+  siteJobs?: number;
+}
+/** One small card of "More from this site": only what the job's own page already shows a company. */
+export interface SiteJobCard {
+  id: string;
+  headline: string;
+  taskFamily: string;
+  /** The place as the job's own page shows it (`companyPlaceOf`), or null. */
+  place: string | null;
+  thumbnailUrl: string | null;
+  thumbnailSource?: "simulation_render" | "company_clip_frame";
+}
+/**
+ * The site's other listed jobs, on a company's job page (owner, 2026-11-28): counts and cards only, never the site's name
+ * or address. `here` shares this job's stored place; `elsewhere` does not, or its place cannot be compared.
+ */
+export interface MoreFromSite {
+  /** The Find jobs filter for this site (`TaskBrowseCard.siteRef`). */
+  siteRef: string;
+  /** Other listed jobs of the site; `capped` when the scan stopped at its limit, so there may be more. */
+  others: number;
+  capped?: true;
+  here: number;
+  elsewhere: number;
+  jobs: SiteJobCard[];
 }
 /** The card as an approved company opens it: the browse card, and the answer when the site shared it. */
 export interface TaskCardDetail extends TaskBrowseCard {
@@ -308,6 +339,8 @@ export interface CompanyJobPage {
   pilotSheet?: import("../lib/pilotOffers").PilotSheet;
   /** This company's own published offer fits this job on paper, and nothing has passed between them on it yet: its terms. */
   pilotOfferFit?: { terms: import("../lib/pilotOffers").PilotOfferTerms };
+  /** The site's other listed jobs, as counts and small cards (`server/utils/sitePoster.ts`); absent when it has none. */
+  moreFromSite?: MoreFromSite;
 }
 
 /** A live job as anyone reads it on /jobs (`server/utils/taskBrowse.ts`, `listPublicLiveJobs`). */
