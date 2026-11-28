@@ -9,14 +9,14 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   const account = page.getByRole("navigation", { name: "Account" });
   await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   const main = page.locator("main");
-  await expect(main).toContainText("Film one repetitive job and find out who wants to deploy robots for it.");
+  await expect(main).toContainText("Describe one repetitive job and see who wants to deploy robots for it.");
   const starts = main.getByRole("link", { name: "Start a job" });
   await expect(starts).toHaveCount(1);
   await expect(starts).toHaveAttribute("href", "/contact/site-operator");
   const steps = main.getByRole("list", { name: "How it works" }).getByRole("listitem");
   await expect(steps).toHaveCount(3);
-  await expect(steps).toContainText(["Film the job", "Companies review it", "Choose who to meet"]);
-  await expect(steps.nth(0)).toContainText("Use your phone to show one full round of a job that repeats.");
+  await expect(steps).toContainText(["Describe the job", "Add a video", "Choose who to meet"]);
+  await expect(steps.nth(0)).toContainText("Say what repeats, in a sentence. Your job page shows any deployment offers that fit.");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");
   await expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");

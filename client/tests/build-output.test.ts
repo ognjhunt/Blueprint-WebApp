@@ -87,8 +87,8 @@ describe("build output", () => {
   // "About" are not pages any more.
   it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(html).toContain("Companies review it");
-    expect(html).toContain("We share your video and job description with approved companies");
+    expect(html).toContain("Add a video");
+    expect(html).toContain("Approved companies see it with your description");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);
     expect(html).not.toContain("Warehouse walkthrough contents");
@@ -296,8 +296,8 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("contact/site-operator/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Post a job for robots.");
-    expect(homeHtml).toContain("Film one repetitive job and find out who wants to deploy robots for it.");
-    expect(homeHtml).toContain("Companies review it");
+    expect(homeHtml).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
+    expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
@@ -378,7 +378,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Film one repetitive job and find out who wants to deploy robots for it.");
+    expect(browserJavaScript).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
     // The start form asks for the job's sentence on its first screen (owner, 2026-11-20).
     expect(browserJavaScript).toContain("Say what the robot should do in one sentence.");
   });
