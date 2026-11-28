@@ -78,11 +78,15 @@ per job when an offer first fits it, with no company's name and no figure
 (`server/utils/siteOfferNotice.ts`). The simulation of a site is built when an
 approved company asks for it on that job (`server/utils/simulationRequest.ts`);
 one request builds it for every company, and until then the job has its
-sound-free video. Nothing issues or extends a grant for a request: one is taken
-only while the job's grant has three days left to run, so a company can ask in
-about the first four days after the video arrives. Whether a request should
-start a window of its own is the owner's decision and has not been made. A
-video is still required to post a job.
+sound-free video. A company can ask while the job is listed: the first request
+starts a spending window of its own (owner, 2026-11-28). When the job's grant
+has ended or has less than three days left, that request re-issues the same
+grant, same scope and caps, with a new issue time and expiry
+(`reissueWebsiteSceneSponsorshipForSimulationRequest`); nothing widens a cap.
+It is refused, and nothing is written, when that cannot be proven safe: a
+second request, a changed policy or task, a recorded ending, a scene intake, a
+reservation or an owner's amendment under the old grant. A video is still
+required to post a job.
 
 Fewer steps to a first conversation (owner, 2026-11-28). A site that has typed
 its job and not yet filmed it already sees the offers that fit, and its quick
