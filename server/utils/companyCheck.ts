@@ -64,7 +64,8 @@ export function websiteHost(website: string | null | undefined): string | null {
   }
 }
 
-function sameOrganization(host: string, domain: string): boolean {
+/** The "still on domain" rule: the same host, or one inside the other (a subdomain or its parent). */
+export function sameOrganization(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`) || domain.endsWith(`.${host}`);
 }
 

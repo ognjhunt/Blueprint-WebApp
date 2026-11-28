@@ -141,6 +141,15 @@ describe("the company's own offer on a job that fits it (Part 1)", () => {
   });
 });
 
+describe("the company's line for an introduction that was not made", () => {
+  it("says the site can still accept only when it can", async () => {
+    const { pilotCompanyRefusedLine } = await import("@/lib/pilotOffers");
+    expect(pilotCompanyRefusedLine("company_email_failed")).toMatch(/The site can still accept your application\.$/);
+    expect(pilotCompanyRefusedLine("company_not_approved", true)).not.toMatch(/The site can still accept/);
+    expect(pilotCompanyRefusedLine("company_not_approved", true)).toMatch(/^Your application is saved, but the introduction was not made\. .+\.$/);
+  });
+});
+
 describe("the company's pilot offer form", () => {
   it("publishes an offer under the statement it shows", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
@@ -232,6 +241,38 @@ describe("the company's pilot offer form", () => {
     render(<PilotOfferSettings />);
     fireEvent.click(await screen.findByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Choose at least one kind of job you take.")).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Owner, 2026-11-28: the company sees its own website icon as sites see it, loaded from Blueprint with its sign-in.
+  it("shows the company's own icon from Blueprint with one short line while its offer is published, and none without a copy", async () => {
+    const created = vi.fn(() => "blob:own-mark");
+    const revoked = vi.fn();
+    Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });
+    const published = { kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" }, terms: TERMS,
+      published: true, revision: "r", statementVersion: PILOT_OFFER_STATEMENT_VERSION, updatedAtIso: "2026-11-28T10:00:00.000Z" };
+    const read = (extra: Record<string, unknown>) => ({ ok: true, status: 200, json: async () => ({ offer: published,
+      statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT },
+      company: { name: "North Robotics", website: "https://north.example" }, ...extra }) });
+    const digest = "e".repeat(64);
+    fetchMock.mockResolvedValueOnce(read({ mark: { digest } }))
+      .mockResolvedValueOnce({ ok: true, status: 200, headers: new Headers({ "content-type": "image/png" }), blob: async () => new Blob(["png"]) });
+    const { unmount } = render(<PilotOfferSettings />);
+    expect(await screen.findByText("Sites see this icon from your website beside your offer.")).toBeVisible();
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe(`/api/site-worlds/pilot-offer/mark?v=${digest}`);
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
+    expect(document.querySelector(".ws-pilot-offer-company .company-mark img")).toHaveAttribute("src", "blob:own-mark");
+    unmount();
+    expect(revoked).toHaveBeenCalledWith("blob:own-mark");
+
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(read({}));
+    render(<PilotOfferSettings />);
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(screen.queryByText("Sites see this icon from your website beside your offer.")).toBeNull();
+    expect(document.querySelector(".ws-pilot-offer-company .company-mark img")).toBeNull();
+    expect(document.querySelector(".ws-pilot-offer-company .company-mark")).toHaveAttribute("data-initials", "NR");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

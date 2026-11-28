@@ -42,7 +42,8 @@ claim an automated erasure system or a monitored response SLA.
    genuine identity/scope ambiguity; never request a password.
 2. Inventory all linked records before deleting identity links: `users/{uid}`
    and its subcollections; workspace records; account-bound robot teams and
-   their `robotTeamAgentKeys`; inbound/site requests and captures; upload and
+   their `robotTeamAgentKeys`; a deployment company's stored website icon
+   (`companyMarks/{companyId}`); inbound/site requests and captures; upload and
    Pipeline derivatives; result/contact/support/email records; payment/payout
    records, if any; configured analytics identifiers and external processors.
    Page every query. Account removal alone does not delete these records.

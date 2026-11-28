@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { COMPANY_MARK_NEUTRAL, COMPANY_MARK_TINTS, companyInitials, companyTint } from "@/lib/companyMark";
 
-/** Owner, 2026-11-28: "each one should have at least a thumbnail". Initials only in this build: no icon, no request. */
+/** Owner, 2026-11-28: "each one should have at least a thumbnail". Without a `src`: initials only, no image, no request. */
 describe("a company's mark", () => {
   afterEach(() => vi.unstubAllGlobals());
 

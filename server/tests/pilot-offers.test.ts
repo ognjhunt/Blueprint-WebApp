@@ -38,7 +38,20 @@ vi.mock("../utils/field-encryption", async importOriginal => {
   return { ...actual, decryptFieldValue: vi.fn(async (value: unknown) => typeof value === "string" || value == null
     ? String(value ?? "").replace(/^encrypted:/, "") : actual.decryptFieldValue(value as never)) };
 });
-const seams = vi.hoisted(() => ({ tokens: new Map<string, { uid: string; email: string }>() }));
+const seams = vi.hoisted(() => ({ tokens: new Map<string, { uid: string; email: string }>(),
+  /** Run once, right after the next answer is recorded: a press that lands while another is under way. */
+  afterAnswer: null as null | (() => Promise<void>) }));
+// The real `recordCompanyAnswer`; the test may run one step right after it, as another press landing meanwhile would.
+vi.mock("../utils/companyAnswer", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/companyAnswer")>();
+  return { ...actual, recordCompanyAnswer: vi.fn(async (input: Parameters<typeof actual.recordCompanyAnswer>[0]) => {
+    const outcome = await actual.recordCompanyAnswer(input);
+    const step = seams.afterAnswer;
+    seams.afterAnswer = null;
+    if (step) await step();
+    return outcome;
+  }) };
+});
 vi.mock("../utils/robotTeamLibraryAccess", async () => {
   const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
   const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
@@ -136,6 +149,7 @@ function markIntroductionSent(record: { email: string }) {
 beforeEach(async () => {
   state.docs.clear();
   seams.tokens.clear();
+  seams.afterAnswer = null;
   vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
   vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
   state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: sharedCompanyClip(CAPTURE) });
@@ -819,6 +833,197 @@ describe("the company's job list marks", () => {
     await putOffer(NORTH);
     await requestPilot((await sitePilot())!.offers[0].offerRef);
     expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "asked" });
+  });
+});
+
+/* ------------------------------------------------------------------ review after merge (spec 7, 2026-11-28) */
+
+const gate = await import("../utils/jobIntroductionGate");
+const introductionDocs = () => docsUnder(`inboundRequests/${ID}/introductions/`);
+const billable = () => docsUnder("billableEvents/");
+const pilotRequestEmails = () => docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company");
+const listTag = async (record: { email: string }) =>
+  (await call("GET", "/api/site-worlds/tasks", undefined, signIn(record))).body.items[0]?.offerState;
+const companyRow = (record: { email: string }, attempt = 0) => ({ kind: gate.INTRODUCTION_COMPANY_KIND, requestId: ID,
+  idempotencyKey: gate.introductionCompanyKey(ID, sha(record.email), attempt) });
+/** Blueprint's email to the company definitely failed: the gate cancels the introduction, `company_email_failed` (retryable). */
+async function companyEmailFailed(record: { email: string }) {
+  await sharedFakeFirestore.runTransaction(async tx => {
+    const end = await gate.companyIntroductionEmailEnd(companyRow(record), tx as never);
+    end!.failed(tx as never);
+  });
+}
+/** The company is not approved when its email is checked: the gate cancels, `company_not_approved` (not retryable). */
+async function companyNotApprovedAtDispatch(record: { email: string }) {
+  const key = `robotTeamAccess/${sha(record.email)}`;
+  const before = state.docs.get(key) as Record<string, unknown>;
+  state.docs.set(key, { ...before, termsAcceptance: null });
+  await sharedFakeFirestore.runTransaction(async tx => {
+    const check = await gate.introductionEmailCheck(companyRow(record), tx as never);
+    expect(check.current).toBe(false);
+    check.cancel!(tx as never);
+  });
+  // Approved again afterwards: the cancelled introduction stays cancelled for its reason.
+  state.docs.set(key, before);
+}
+/** The company's introduction email of this attempt is sent: the introduction is made. */
+function markAttemptSent(record: { email: string }, attempt: number) {
+  const key = `captureOutbox/${gate.introductionCompanyKey(ID, sha(record.email), attempt)}`;
+  state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>), status: "sent", sentAtIso: "2026-11-28T13:00:00.000Z" });
+}
+
+describe("a site's request that lands while the company sends its offer (fault A)", () => {
+  it("is the company's Confirm: one introduction, one billable event, the request confirmed, and the Apply not changed again", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    const interestKey = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    let press: Awaited<ReturnType<typeof requestPilot>> | null = null;
+    let applied: unknown = null;
+    // The site's press lands after the company's Apply is recorded and before its offer is written.
+    seams.afterAnswer = async () => {
+      applied = structuredClone(state.docs.get(interestKey));
+      press = await requestPilot(offer.offerRef);
+    };
+    const sent = await sendOffer(NORTH);
+    expect(press!.body, press!.raw).toEqual({ ok: true, requestedAtIso: expect.any(String) });
+    expect(sent.body, sent.raw).toEqual({ ok: true, introduced: true });
+    expect(introductionDocs()).toHaveLength(1);
+    expect(introductionDocs()[0]).toMatchObject({ key: `inboundRequests/${ID}/introductions/${sha(NORTH.email)}`, by: "site",
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    expect(billable()).toHaveLength(1);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "confirmed", requestedAtIso: press!.body.requestedAtIso });
+    expect(state.docs.get(requestKey(NORTH))).not.toHaveProperty("origin");
+    // The Confirm's Apply repeated the Send's with the same state and details: `recordCompanyAnswer` wrote nothing, and
+    // the site heard about the application once.
+    expect(state.docs.get(interestKey)).toEqual(applied);
+    expect(siteAnsweredEmails()).toHaveLength(1);
+    // No extra request email: the one the site's press queued (it found no offer sent yet) is never sent now.
+    expect(pilotRequestEmails()).toHaveLength(1);
+    expect(await sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(pilotRequestEmails()[0] as never, tx as never))).toBe(false);
+    expect(await listTag(NORTH)).toBe("introduced");
+  });
+});
+
+describe("a confirmed request whose introduction was cancelled (fault B)", () => {
+  it("for a reason it may be made again after: refused on both pages, the site's button again, one new attempt on its press", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    await requestPilot(offer.offerRef);
+    expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
+    await companyEmailFailed(NORTH);
+    expect(introductionDocs()[0]).toMatchObject({ cancelReason: "company_email_failed", cancelledAtIso: expect.any(String) });
+    const card = (await sitePilot())!.offers[0].request;
+    expect(card).toMatchObject({ state: "refused", refusal: "company_email_failed", retry: true });
+    expect(card).not.toHaveProperty("introducedAtIso");
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "refused", refusal: "company_email_failed" });
+    // The site can press again, so the company's line may say the site can still accept.
+    expect((await companyPage(NORTH)).pilotRequest).not.toHaveProperty("final");
+    expect(await listTag(NORTH)).toBeUndefined();
+    // The company's Confirm and Send report the cancelled introduction, and make nothing.
+    for (const pressed of [await confirm(NORTH), await sendOffer(NORTH)])
+      expect(pressed.body, pressed.raw).toEqual({ ok: true, introduced: false, refusal: "company_email_failed" });
+    expect(introductionDocs()).toHaveLength(1);
+    expect(billable()).toHaveLength(1);
+    // The site's press: one new attempt through `requestIntroduction`. The existing rule: the new attempt has its own
+    // billable event; the earlier one stays on record, void. One event counts.
+    const again = await requestPilot(offer.offerRef);
+    expect(again.body, again.raw).toMatchObject({ ok: true, introduced: true });
+    expect(introductionDocs()).toHaveLength(1);
+    expect(introductionDocs()[0]).toMatchObject({ attempt: 1 });
+    expect(introductionDocs()[0]).not.toHaveProperty("cancelledAtIso");
+    expect(billable()).toHaveLength(2);
+    expect(billable().filter(event => event.status === "void")).toEqual([expect.objectContaining({ voidReason: "company_email_failed" })]);
+    expect(billable().filter(event => event.status !== "void")).toEqual([expect.objectContaining({ attempt: 1, status: "recorded_no_price" })]);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "confirmed", requestedAtIso: again.body.requestedAtIso });
+    // A second press changes nothing.
+    await requestPilot(offer.offerRef);
+    expect(billable()).toHaveLength(2);
+    // Being emailed, then introduced with its sheet once the new attempt's company email is sent.
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "confirmed" });
+    expect((await sitePilot())!.offers[0].request).not.toHaveProperty("retry");
+    markAttemptSent(NORTH, 1);
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "confirmed", introducedAtIso: expect.any(String),
+      sheet: { terms: OFFER.terms } });
+    expect(await listTag(NORTH)).toBe("introduced");
+  });
+
+  it("on a sent offer the site accepted: refused, its Accept again, and the press makes one new attempt", async () => {
+    await putOffer(NORTH);
+    await sendOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    await companyEmailFailed(NORTH);
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "refused", origin: "company", refusal: "company_email_failed", retry: true });
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "refused", origin: "company", refusal: "company_email_failed" });
+    expect((await sendOffer(NORTH)).body).toEqual({ ok: true, introduced: false, refusal: "company_email_failed" });
+    expect(await listTag(NORTH)).not.toBe("introduced");
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    expect(introductionDocs()[0]).toMatchObject({ attempt: 1 });
+    expect(billable().filter(event => event.status !== "void")).toHaveLength(1);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ origin: "company", state: "confirmed" });
+  });
+
+  it("for a reason it is not made again after: refused on both pages, no button, and no press makes an introduction", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    await requestPilot(offer.offerRef);
+    expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
+    await companyNotApprovedAtDispatch(NORTH);
+    const card = (await sitePilot())!.offers[0].request;
+    expect(card).toMatchObject({ state: "refused", refusal: "company_not_approved" });
+    expect(card).not.toHaveProperty("retry");
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "refused", refusal: "company_not_approved" });
+    expect(await listTag(NORTH)).toBeUndefined();
+    for (const pressed of [await confirm(NORTH), await sendOffer(NORTH)])
+      expect(pressed.body, pressed.raw).toEqual({ ok: true, introduced: false, refusal: "company_not_approved" });
+    // The site's press (a page from before) says it was not made, in the sentence Accept already uses for that reason.
+    const press = await requestPilot(offer.offerRef);
+    expect(press.body).toEqual({ ok: true, requestedAtIso: expect.any(String), introduced: false, refusal: "company_not_approved",
+      error: "This company can no longer be accepted." });
+    // A reason with no sentence of its own carries none, and the card reads its own line for an introduction not made.
+    const intro = `inboundRequests/${ID}/introductions/${sha(NORTH.email)}`;
+    state.docs.set(intro, { ...(state.docs.get(intro) as Record<string, unknown>), cancelReason: "job_not_shared" });
+    expect((await requestPilot(offer.offerRef)).body).toEqual({ ok: true, requestedAtIso: expect.any(String), introduced: false,
+      refusal: "job_not_shared" });
+    state.docs.set(intro, { ...(state.docs.get(intro) as Record<string, unknown>), cancelReason: "company_not_approved" });
+    // The site has no button, so the company's page is told the refusal is final and does not say the site can accept.
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "refused", refusal: "company_not_approved", final: true });
+    expect(introductionDocs()).toHaveLength(1);
+    expect(introductionDocs()[0]).toMatchObject({ cancelReason: "company_not_approved" });
+    expect(introductionDocs()[0]).not.toHaveProperty("attempt");
+    expect(billable()).toEqual([expect.objectContaining({ status: "void" })]);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "confirmed" });
+  });
+
+  it("made at once by the company's switch follows the same rule", async () => {
+    await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    const [offer] = (await sitePilot())!.offers;
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    await companyEmailFailed(NORTH);
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "refused", refusal: "company_email_failed", retry: true });
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "refused", refusal: "company_email_failed" });
+    expect((await confirm(NORTH)).body).toEqual({ ok: true, introduced: false, refusal: "company_email_failed" });
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    expect(introductionDocs()[0]).toMatchObject({ attempt: 1 });
+    expect(billable().filter(event => event.status !== "void")).toHaveLength(1);
+  });
+
+  it("while its introduction stands, is unchanged: being emailed until the company's email is sent, then introduced with its sheet", async () => {
+    await putOffer(NORTH);
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    await confirm(NORTH);
+    const pending = (await sitePilot())!.offers[0].request;
+    expect(pending).toMatchObject({ state: "confirmed" });
+    for (const field of ["introducedAtIso", "sheet", "refusal", "retry"]) expect(pending).not.toHaveProperty(field);
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "confirmed" });
+    expect((await companyPage(NORTH)).pilotRequest).not.toHaveProperty("introducedAtIso");
+    expect((await confirm(NORTH)).body).toEqual({ ok: true, introduced: true });
+    expect(await listTag(NORTH)).toBe("introduced");
+    markIntroductionSent(NORTH);
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "confirmed", introducedAtIso: expect.any(String),
+      sheet: { terms: OFFER.terms } });
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "confirmed", introducedAtIso: expect.any(String) });
+    expect(billable()).toHaveLength(1);
   });
 });
 

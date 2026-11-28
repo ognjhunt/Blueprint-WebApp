@@ -169,13 +169,35 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (_req, res
   try {
     const company = await pilotOfferCompany(res);
     if (!company) return;
+    // The company's own website icon, when Blueprint holds a copy for its website (`companyMark.ts`): its digest only.
+    const { companyOwnMark } = await import("../utils/companyMark");
+    const mark = await companyOwnMark(company.companyId, company.access).catch(() => null);
     // The company's own website, for its own form's booking link check (`acceptedBookingUrl`).
     return res.json({ offer: await readPilotOffer(company.companyId),
+      ...(mark ? { mark: { digest: mark.digest } } : {}),
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT },
       website: typeof company.access.website === "string" ? company.access.website : null,
       // The company's name and website exactly as a site sees them beside its offer, for the form's header and mark.
       company: offerCompanyShownToSite(company.access) });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); }
+});
+
+/**
+ * The company's own website icon as Blueprint stores and serves it to sites (`companyMark.ts`), for its own form's header:
+ * signed in as that company only, and only its own copy. Anything else is a bare 404 (or the account refusal).
+ */
+router.get("/pilot-offer/mark", csrfProtection, verifyFirebaseToken, async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("Vary", "Authorization");
+  try {
+    const company = await pilotOfferCompany(res);
+    if (!company) return;
+    const { COMPANY_MARK_HEADERS, companyOwnMark } = await import("../utils/companyMark");
+    const mark = await companyOwnMark(company.companyId, company.access);
+    if (!mark) return res.status(404).end();
+    res.status(200).set({ ...COMPANY_MARK_HEADERS, "Content-Length": String(mark.bytes.length) });
+    return res.end(mark.bytes);
+  } catch { return res.status(404).end(); }
 });
 
 /** Publish, edit or pause the company's one pilot offer. */

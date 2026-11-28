@@ -29,6 +29,16 @@ export const PILOT_OFFER_STATEMENT = "When a site's job fits this offer on paper
   + "and Blueprint does not check or guarantee them.";
 /** Every version an offer may be published under. */
 export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION];
+/** The words of each version in `PILOT_OFFER_STATEMENT_VERSIONS`, as recorded. */
+export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT };
+/**
+ * Whether an offer published under this version told the company that a site sees its website's icon: only then is the
+ * icon fetched, stored or shown (`server/utils/companyMark.ts`). Read from the version's own words, not its name.
+ */
+export function pilotOfferStatementNamesIcon(version: unknown): boolean {
+  return typeof version === "string" && PILOT_OFFER_STATEMENT_VERSIONS.includes(version)
+    && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").includes("your website and its icon");
+}
 
 /** The kinds of job an offer takes: the video reading's kinds, with unloading and cleaning named on their own. */
 export const PILOT_OFFER_JOB_TYPES = ["pick_and_place", "palletizing", "machine_tending", "transport", "unloading", "cleaning",
@@ -265,6 +275,16 @@ export interface SitePilotRequest {
   origin?: "company";
   /** With `declined`: the company's words, with its identity taken out, as the site reads them under Applicants. */
   reason?: string;
+  /**
+   * With `refused`: why the introduction was not made (`requestIntroduction`'s reason, or the reason the introduction was
+   * cancelled after the request was confirmed).
+   */
+  refusal?: string;
+  /**
+   * With `refused`, for an introduction cancelled for a reason it may be made again after (`RETRYABLE_CANCEL_REASONS`):
+   * the card offers its button again, as Applicants offers Accept.
+   */
+  retry?: true;
   /** The introduction is made (the company's email went). */
   introducedAtIso?: string;
   /** Only once the introduction is made. */
@@ -283,7 +303,21 @@ export interface SitePilotOffer {
   /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
   introducesAtOnce?: true;
   request?: SitePilotRequest;
+  /**
+   * Blueprint holds a clean copy of the company's own website icon and serves it for this offer on this job
+   * (`companyMarkUrl`): only its digest, so a changed icon is not served from the browser's cache.
+   */
+  mark?: { digest: string };
 }
+
+/**
+ * Where the site's page loads a company's icon: Blueprint's own route for this job's link and this offer's opaque
+ * reference, never the company's server and never its id.
+ */
+export function companyMarkUrl(token: string, offerRef: string, digest: string): string {
+  return `/api/site-task-brief/${encodeURIComponent(token)}/offer-marks/${encodeURIComponent(offerRef)}?v=${encodeURIComponent(digest)}`;
+}
+const MARK_DIGEST = /^[a-f0-9]{64}$/;
 export interface SitePilotOffers {
   offers: SitePilotOffer[];
   /** The sentence beside the button, as the introduction sentence true for this job (`siteIntroductions.ts`). */
@@ -346,12 +380,15 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
         ...(typeof row.request.offeredAtIso === "string" ? { offeredAtIso: row.request.offeredAtIso } : {}),
         ...(row.request.origin === "company" ? { origin: "company" as const } : {}),
         ...(typeof row.request.reason === "string" ? { reason: row.request.reason } : {}),
+        ...(typeof row.request.refusal === "string" ? { refusal: row.request.refusal } : {}),
+        ...(row.request.retry === true && row.request.state === "refused" ? { retry: true as const } : {}),
         ...(typeof row.request.introducedAtIso === "string" ? { introducedAtIso: row.request.introducedAtIso } : {}),
         ...(sanitizePilotSheet(row.request.sheet) ? { sheet: sanitizePilotSheet(row.request.sheet)! } : {}) } : undefined;
     offers.push({ offerRef: row.offerRef, company: { name: row.company.name.trim(),
       website: typeof row.company.website === "string" ? row.company.website : null }, offer, unknown,
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
-      ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}), ...(request ? { request } : {}) });
+      ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}), ...(request ? { request } : {}),
+      ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
     ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}) };
@@ -375,6 +412,8 @@ export const PILOT_OFFER_FORM_LEAD = "Publish one deployment offer. When a site'
 export const PILOT_OFFER_PUBLISHED = "Your deployment offer is published.";
 export const PILOT_OFFER_PAUSED = "Your deployment offer is paused. No site sees it.";
 export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";
+/** Under the form's header, while Blueprint holds a copy of the company's website icon and its offer is published. */
+export const PILOT_OFFER_MARK_LINE = "Sites see this icon from your website beside your offer.";
 /** The one sentence on the Find jobs page (owner, 2026-11-28). */
 export const PILOT_OFFER_FIND_JOBS_LINE = "Once approved, you can also publish a deployment offer. Sites whose jobs fit it on "
   + "paper see it and can ask for it.";
@@ -447,9 +486,10 @@ export const PILOT_COMPANY_REFUSAL_SENTENCES: Readonly<Record<string, string>> =
   not_interested: "Your application was not on record.",
   consent_missing: "Your application was not on record.",
 };
-export const pilotCompanyRefusedLine = (reason: string | undefined) =>
+/** `final`: the site cannot accept again (`CompanyPilotRequest.final`), so the line does not say it can. */
+export const pilotCompanyRefusedLine = (reason: string | undefined, final = false) =>
   `Your application is saved, but the introduction was not made. ${PILOT_COMPANY_REFUSAL_SENTENCES[reason ?? ""]
-    ?? "It could not go ahead."} The site can still accept your application.`;
+    ?? "It could not go ahead."}${final ? "" : " The site can still accept your application."}`;
 export const PILOT_CONFIRM_FAILED = "We could not save your confirmation just now. Try again shortly.";
 
 /** The company's own press on a job that fits its offer (Part 1, owner 2026-11-28): it sends the offer first. */
@@ -492,6 +532,8 @@ export interface CompanyPilotRequest {
   terms: PilotOfferTerms;
   /** With `refused`: why the introduction was not made (`requestIntroduction`'s reason). */
   refusal?: string;
+  /** With `refused`: the introduction was cancelled for a reason it cannot be made again after; the site has no button. */
+  final?: true;
   introducedAtIso?: string;
   decidedAtIso?: string;
 }
