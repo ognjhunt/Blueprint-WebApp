@@ -23,16 +23,23 @@
  *   (`jobEvidenceForwardWorker.ts`): a lease, a backoff, and a due time on the job that a single-field query finds; it runs
  *   in the same worker lane loop (`taskEvaluationLaunchForwardWorker.ts`). `202` ends it; `capture_unknown` (also before
  *   the hand-off has kept the capture) and any other answer try again later; `capture_withdrawn` and `invalid` stop it.
- * - **The grant window (a rights question for the owner).** The job's scene grant is issued at upload and runs at most
- *   seven days from then (`websiteJobWindow.ts`); the Pipeline refuses a grant stretched past that, and a build that meets
- *   an expired grant gets `consent_expired`, which ends the job. Nothing here creates, widens or extends a grant: the one
- *   renewal path (`renewExpiredWebsiteSceneSponsorship`) was removed on 2026-11-23 ("No person re-issues an expired grant
- *   any more"; `site-assessment-preparation.test.ts` pins its absence), and the owner's time-only extension is a door step
- *   for a scene intake, not a company's press. So a request is recorded and pushed only while the job's grant still has
- *   `SIMULATION_BUILD_MIN_REMAINING_SECONDS` to run (or the job has no grant yet, so the one the Pipeline issues at the
- *   hand-off is new). Past that the press is refused with one plain sentence, the company's page offers no button and
- *   says there is no simulation, and the site's page says none will be built. A queued push re-checks the same before
- *   every try and stops rather than send a request that would end the job.
+ * - **The grant window (owner, 2026-11-28: a company's first request starts a spending window of its own).** The job's
+ *   scene grant is issued at upload and runs at most seven days from then (`websiteJobWindow.ts`); the Pipeline refuses a
+ *   grant stretched past that, and a build that meets an expired grant gets `consent_expired`, which ends the job. A
+ *   request is recorded and pushed as before while the job's grant still has `SIMULATION_BUILD_MIN_REMAINING_SECONDS` to
+ *   run (or the job has no grant yet, so the one the Pipeline issues at the hand-off is new). When the FIRST request finds
+ *   the grant ended or with less than that left, the same transaction re-issues it
+ *   (`reissueWebsiteSceneSponsorshipForSimulationRequest`, `websiteSceneSponsorship.ts`): the same scope, under the policy
+ *   it was proven issued under, with a new issue time and a new expiry; the old grant goes to the job's grant history.
+ *   Nothing widens a cap, the number of paid attempts or anything the site agreed to. It is refused, and nothing is
+ *   written, for a second request, an internal test job, a changed policy or task context, a recorded window or no-grant
+ *   ending, a scene intake, a reservation or an owner's amendment under the old grant. No person renews a grant
+ *   (`renewExpiredWebsiteSceneSponsorship` was removed on 2026-11-23; `site-assessment-preparation.test.ts` pins its
+ *   absence), and the owner's time-only extension is a door step for a scene intake, not a company's press. The pages
+ *   offer the button and say a simulation is built if a company asks while the grant covers a build or the job record
+ *   shows nothing that would refuse the re-issue; the press's transaction is the authority, and a refused press gets one
+ *   plain sentence. A queued push re-checks the grant before every try and stops rather than send a request that would
+ *   end the job.
  * - **Withdrawal.** A withdrawn job is not listed, so the press is refused; a queued push stops on a withdrawal before it
  *   sends anything, and the Pipeline refuses one for a withdrawn capture.
  */
@@ -44,6 +51,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { signedWebsitePipelineRequest } from "./websitePipelineSignedRequest";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
+import { reissueWebsiteSceneSponsorshipForSimulationRequest, simulationRequestReissueRefusal } from "./websiteSceneSponsorship";
 import { SIMULATION_ON_REQUEST_FIELD, SIMULATION_ALREADY_ASKED, SIMULATION_ASKED, SIMULATION_ASK_NOT_SHARED, SIMULATION_CANNOT_BE_ASKED,
   SIMULATION_NOT_ON_REQUEST, SIMULATION_ON_REQUEST_COMPANY, simulationAskedLine, type CompanySimulationRequest }
   from "../../client/src/lib/simulationRequest";
@@ -143,7 +151,7 @@ const withdrawn = (record: Record<string, any>) => Boolean(record.capture_withdr
  * Whether the job's grant still covers a build started now: no grant yet (the Pipeline issues one at the hand-off, new,
  * so a request it records before then builds under a fresh window), or a grant for this job that still runs for at least
  * `SIMULATION_BUILD_MIN_REMAINING_SECONDS`. A job whose wait for a grant has ended (`websiteJobWindowSweep`) is not
- * covered. Never creates, widens or extends a grant.
+ * covered. Never creates, widens or extends a grant (a first request re-issues one only through `askForSimulation`).
  */
 export function grantCoversSimulationBuild(record: Record<string, any>, requestId: string, nowEpoch = Date.now() / 1000): boolean {
   const grant = record.website_scene_sponsorship;
@@ -155,17 +163,21 @@ export function grantCoversSimulationBuild(record: Record<string, any>, requestI
 /**
  * Where a job stands on its simulation request:
  * - `not_on_request`: a job created before this change (or one whose simulation is otherwise built at once);
- * - `can_ask`: no request yet, and the job's grant covers a build;
+ * - `can_ask`: no request yet, and the job's grant covers a build, or the job record shows nothing that would refuse the
+ *   first request's re-issue of it (`simulationRequestReissueRefusal`; reads the job record only, so a scene intake or
+ *   a brief the page does not read is left to the press's transaction, which refuses with the same plain sentence);
  * - `asked`: a request is recorded and its push has not stopped;
- * - `cannot_ask`: no request can be built for now (the grant's window is past the room a build needs, or the push of the
- *   request stopped). The pages say no simulation will be built.
+ * - `cannot_ask`: no request can be built (the grant's window is past the room a build needs and it cannot be
+ *   re-issued, or the push of the request stopped). The pages say no simulation will be built.
  */
 export type SimulationRequestState = "not_on_request" | "can_ask" | "asked" | "cannot_ask";
 export function simulationRequestState(record: Record<string, any> | null | undefined, requestId: string,
   nowEpoch = Date.now() / 1000): SimulationRequestState {
   if (!record || !simulationOnRequest(record)) return "not_on_request";
   if (storedSimulationRequest(record)) return storedSimulationRequestPush(record)?.state === "stopped" ? "cannot_ask" : "asked";
-  return grantCoversSimulationBuild(record, requestId, nowEpoch) ? "can_ask" : "cannot_ask";
+  return grantCoversSimulationBuild(record, requestId, nowEpoch)
+    || simulationRequestReissueRefusal(record, requestId, nowEpoch, SIMULATION_BUILD_MIN_REMAINING_SECONDS) === null
+    ? "can_ask" : "cannot_ask";
 }
 
 /**
@@ -239,9 +251,19 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
     if (!simulationOnRequest(record)) return { ok: false, status: 409, error: SIMULATION_NOT_ON_REQUEST };
     const state = simulationRequestState(record, taskId, nowMs / 1000);
     if (state === "cannot_ask") return { ok: false, status: 409, error: SIMULATION_CANNOT_BE_ASKED };
+    // The first request on a job whose grant no longer covers a build re-issues it, here, before anything is written;
+    // a refusal writes nothing. A grant that still covers a build is today's path: nothing is re-issued.
+    const reissue = !storedSimulationRequest(record) && !grantCoversSimulationBuild(record, taskId, nowMs / 1000)
+      ? await reissueWebsiteSceneSponsorshipForSimulationRequest({ transaction: tx, requestId: taskId, record,
+        nowEpoch: nowMs / 1000, minRemainingSeconds: SIMULATION_BUILD_MIN_REMAINING_SECONDS }) : null;
+    if (reissue && !reissue.ok) {
+      logger.info({ requestId: taskId, reason: reissue.reason }, "A simulation request could not re-issue the job's grant");
+      return { ok: false, status: 409, error: SIMULATION_CANNOT_BE_ASKED };
+    }
     const rowRef = jobRef.collection(SIMULATION_REQUESTS_COLLECTION).doc(companyId);
     const prior = (await tx.get(rowRef)).data();
     const plan = planRequest(record, taskId, companyId, "company", prior, nowMs);
+    if (reissue?.ok) tx.update(jobRef, reissue.update);
     if (plan.row) tx.create(rowRef, plan.row);
     if (plan.job) tx.update(jobRef, plan.job);
     return { ok: true, already: !plan.first, first: plan.first, askedAtIso: plan.summary.first_requested_at_iso,

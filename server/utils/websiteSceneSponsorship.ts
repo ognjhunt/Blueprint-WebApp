@@ -4,7 +4,8 @@ import { websiteDevelopmentTestEnvironment } from "./websiteDevelopmentTest";
 /** Blueprint funds preparation; capture consent never authorizes a site-owner charge. */
 import { z } from "zod";
 import { assertWebsiteRunOpen } from "./websiteRunClosure";
-import { internalTestRightsMarker } from "./internalTestJob";
+import { internalTestRightsMarker, isInternalTestJob } from "./internalTestJob";
+import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { TASK_BRIEFS_COLLECTION, isPlaceholderSummary, type SiteTaskBriefRecord } from "./siteTaskBrief";
 import { preparationGrantFollowsBrief, UNNAMED_TASK_GRANT_FIELD } from "./preparationGrantTask";
@@ -31,7 +32,8 @@ import { SCENE_EXECUTION_WINDOW_MAX_SECONDS, sponsorshipExecutionWindowUntil,
   sponsorshipWindowIntake } from "./sceneExecutionWindowExtension";
 import { WEBSITE_JOB_WINDOW_DEFAULT_SECONDS, WEBSITE_JOB_WINDOW_MAX_SECONDS, WEBSITE_JOB_WINDOW_MIN_SECONDS,
   issuedWebsiteJobWindowSeconds } from "./websiteJobWindow";
-import { recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding } from "./websiteJobWindowEnding";
+import { recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding, WEBSITE_JOB_NO_GRANT_ENDING_FIELD,
+  WEBSITE_JOB_WINDOW_ENDING_FIELD } from "./websiteJobWindowEnding";
 import { SITE_CONSENT_STATEMENTS, websiteJobPrivacyPolicyVersion, websiteSiteConsents } from "./siteConsentStatements";
 
 function continuationAuthority(authority: Record<string, any>, input: {
@@ -250,6 +252,46 @@ function noGrantRefusal(record: Record<string, any>, requestId: string): Error {
     : "website_scene_sponsorship_missing");
 }
 
+/**
+ * The policy digest a grant for this job and task context is issued under: the configured sponsor policy, with the
+ * agents-API policy or the development test site's binding when the job has one. Throws as issuing does when the job's
+ * managed-agents disclosure is invalid or its task is not authorized for it.
+ */
+function sponsorPolicyDigests(record: Record<string, any>, grantContextDigest: string) {
+  const managedConsent = record.request?.sol_agents_api_consent;
+  const managedAgents = managedConsent !== undefined && managedConsent !== null;
+  if (managedAgents && (managedConsent.granted !== true
+    || managedConsent.statement_version !== SITE_CONSENT_STATEMENTS.sol_agents_api_consent.statement_version
+    || record.request?.capture_region !== "us"
+    || record.request?.capture_mode !== "self_capture"
+    || record.request?.claude_authoring_consent))
+    throw new Error("website_agents_api_disclosure_authority_invalid");
+  if (managedAgents && !agentsApiTaskAuthorized(grantContextDigest))
+    throw new Error("website_agents_api_task_not_authorized");
+  const managedPolicy = managedAgents ? agentsApiPolicy() : null;
+  const developmentSiteTest = developmentTestSiteAuthorized(record, grantContextDigest);
+  const policyDigestFor = (sponsorPolicy: z.infer<typeof policySchema>) => developmentSiteTest
+    ? digest({ policy: sponsorPolicy, development_test_site_context_digest: grantContextDigest,
+      ...(managedPolicy ? { agents_api_policy: managedPolicy } : {}),
+      development_test_site_gates: record.siteTaskGates,
+      development_test_site_triage: {
+        disposition: record.site_task_triage.disposition,
+        blocking_field_ids: record.site_task_triage.blocking_field_ids,
+        unanswered_field_ids: record.site_task_triage.unanswered_field_ids,
+      } })
+    : digest(managedPolicy ? { policy: sponsorPolicy, agents_api_policy: managedPolicy } : sponsorPolicy);
+  return { managedPolicy, developmentSiteTest, policyDigestFor };
+}
+
+/** Whether a retained grant was issued under the configured policy: exactly, or with only the window length changed
+ * since (the grant then keeps the window it was issued with). */
+function grantIssuedUnderPolicy(grant: Record<string, any>, configured: z.infer<typeof policySchema>,
+  policyDigestFor: (sponsorPolicy: z.infer<typeof policySchema>) => string) {
+  const issuedWindow = issuedWebsiteJobWindowSeconds(grant);
+  return grant.policy_digest === policyDigestFor(configured) || issuedWindow !== null
+    && grant.policy_digest === policyDigestFor({ ...configured, ttl_seconds: issuedWindow });
+}
+
 export function websiteSceneSponsorship(input: {
   requestId: string; brief: SiteTaskBriefRecord; record: Record<string, any>; now: number;
   /** `taskContextSiteIdentity(record)`: every digest of the job is computed from the same text. */
@@ -259,8 +301,18 @@ export function websiteSceneSponsorship(input: {
   /** A verified time-only extension of the bound scene intent: the non-creating read and
    * native/Marble paid reservations only, never a new grant. */
   executionWindowUntil?: number;
+  /** Only `reissueWebsiteSceneSponsorshipForSimulationRequest`, on a record without its grant: the window the grant
+   * being re-issued was issued with, so the new grant is issued under that grant's own proven policy when the
+   * configured window length alone has changed since. It never sets caps, attempts or terms. */
+  reissueWindowSeconds?: number;
 }) {
-  const configured = policy();
+  if (input.reissueWindowSeconds !== undefined && input.record.website_scene_sponsorship)
+    throw new Error("website_scene_sponsorship_changed");
+  const configured = input.reissueWindowSeconds === undefined ? policy() : (() => {
+    const parsed = policySchema.safeParse({ ...policy(), ttl_seconds: input.reissueWindowSeconds });
+    if (!parsed.success) throw new Error("website_scene_sponsorship_changed");
+    return parsed.data;
+  })();
   const rights = projectWebsiteCaptureRights(input.record);
   if (!rights.derived_scene_generation_allowed) throw new Error("source_revoked");
   if (input.purpose !== undefined && input.purpose !== "scene_preparation") throw new Error("website_scene_sponsorship_changed");
@@ -286,36 +338,13 @@ export function websiteSceneSponsorship(input: {
   // Rebind verified source updates while retaining this job's allowance, clock and spending history.
   const grantContextDigest = sourceContinuation || preparationOnly && (routingProjectionMatches(context, previous)
     || preparationGrantFollowsBrief(previous, input)) ? previous.task_context_digest : context.context_digest;
-  const managedConsent = input.record.request?.sol_agents_api_consent;
-  const managedAgents = managedConsent !== undefined && managedConsent !== null;
-  if (managedAgents && (managedConsent.granted !== true
-    || managedConsent.statement_version !== SITE_CONSENT_STATEMENTS.sol_agents_api_consent.statement_version
-    || input.record.request?.capture_region !== "us"
-    || input.record.request?.capture_mode !== "self_capture"
-    || input.record.request?.claude_authoring_consent))
-    throw new Error("website_agents_api_disclosure_authority_invalid");
-  if (managedAgents && !agentsApiTaskAuthorized(grantContextDigest))
-    throw new Error("website_agents_api_task_not_authorized");
-  const managedPolicy = managedAgents ? agentsApiPolicy() : null;
-  const developmentSiteTest = developmentTestSiteAuthorized(input.record, grantContextDigest);
-  const policyDigestFor = (sponsorPolicy: z.infer<typeof policySchema>) => developmentSiteTest
-    ? digest({ policy: sponsorPolicy, development_test_site_context_digest: grantContextDigest,
-      ...(managedPolicy ? { agents_api_policy: managedPolicy } : {}),
-      development_test_site_gates: input.record.siteTaskGates,
-      development_test_site_triage: {
-        disposition: input.record.site_task_triage.disposition,
-        blocking_field_ids: input.record.site_task_triage.blocking_field_ids,
-        unanswered_field_ids: input.record.site_task_triage.unanswered_field_ids,
-      } })
-    : digest(managedPolicy ? { policy: sponsorPolicy, agents_api_policy: managedPolicy } : sponsorPolicy);
+  const { managedPolicy, developmentSiteTest, policyDigestFor } = sponsorPolicyDigests(input.record, grantContextDigest);
   const policyDigest = policyDigestFor(configured);
   if (previous) {
     const { authority_digest: retainedDigest, ...payload } = previous;
     // A change to the window length alone leaves an issued grant on the window it
     // was issued with; any other policy change still refuses it.
-    const issuedWindow = issuedWebsiteJobWindowSeconds(previous);
-    const issuedUnderThisPolicy = previous.policy_digest === policyDigest || issuedWindow !== null
-      && previous.policy_digest === policyDigestFor({ ...configured, ttl_seconds: issuedWindow });
+    const issuedUnderThisPolicy = grantIssuedUnderPolicy(previous, configured, policyDigestFor);
     if (digest(payload) !== retainedDigest || !issuedUnderThisPolicy
       || previous.request_id !== input.requestId || previous.task_context_digest !== grantContextDigest
       || previous.purpose !== input.purpose)
@@ -499,6 +528,145 @@ export async function loadWebsiteSceneSponsorship(requestId: string, create = fa
         ? { [UNNAMED_TASK_GRANT_FIELD]: authority.authority_digest } : {}) });
     return continuationAuthority(authority, {...input, captureId, captureBinding});
   }));
+}
+
+/**
+ * On the job: the one re-issue of its grant for a company's first simulation request
+ * (`reissueWebsiteSceneSponsorshipForSimulationRequest`): when, why, and the grant it replaced. The replaced grant itself
+ * is appended unchanged to `website_scene_sponsorship_history`, as the removed renewal did, so its readers keep working.
+ */
+export const WEBSITE_SCENE_SPONSORSHIP_REISSUE_FIELD = "website_scene_sponsorship_reissue";
+export const SIMULATION_REQUEST_REISSUE_REASON = "simulation_request";
+/** The job's request summary and push (`simulationRequest.ts`, which imports this module, so they are named here). */
+const SIMULATION_REQUEST_RECORD_FIELDS = ["simulation_request", "simulation_request_push"] as const;
+/** The owner's request-limit amendments, all bound to the grant's digest: never carried or dropped by a machine. */
+const PREPARATION_AMENDMENT_FIELDS = ["website_preparation_limit_amendment", "website_preparation_limit_extension",
+  "website_preparation_amendment_history"] as const;
+
+export type SimulationRequestReissueRefusal = { ok: false; reason: string };
+
+/** Every field of a grant except what a re-issue changes: its digest, its expiry and its issue time. */
+function reissueScope(grant: Record<string, any>) {
+  const { authority_digest: _digest, expires_at_epoch: _expires, consent, ...rest } = grant;
+  const { accepted_at_epoch: _accepted, ...terms } = consent ?? {};
+  return digest({ ...rest, consent: terms });
+}
+
+/**
+ * Whether a company's first simulation request may re-issue the job's grant, from the job record alone (no read, no
+ * write): null when every guard the record can show holds, else the refusal. The page reads use it, and the request's
+ * transaction runs it first (`reissueWebsiteSceneSponsorshipForSimulationRequest`), which then also reads the brief,
+ * the item inventory and the job's scene intakes. `minRemainingSeconds` is the room a build needs
+ * (`SIMULATION_BUILD_MIN_REMAINING_SECONDS`): a grant with that much left is never re-issued.
+ */
+export function simulationRequestReissueRefusal(record: Record<string, any> | null | undefined, requestId: string,
+  nowEpoch: number, minRemainingSeconds: number): SimulationRequestReissueRefusal | null {
+  const refuse = (reason: string): SimulationRequestReissueRefusal => ({ ok: false, reason });
+  if (!record || record[SIMULATION_ON_REQUEST_FIELD] !== true) return refuse("not_on_request");
+  if (isInternalTestJob(record)) return refuse("internal_test_job");
+  if (SIMULATION_REQUEST_RECORD_FIELDS.some(field => record[field] !== undefined)) return refuse("request_on_record");
+  if (record[WEBSITE_SCENE_SPONSORSHIP_REISSUE_FIELD] !== undefined || record.website_scene_sponsorship_history !== undefined)
+    return refuse("grant_already_reissued");
+  if (record.capture_withdrawal || !projectWebsiteCaptureRights(record).derived_scene_generation_allowed) return refuse("rights");
+  const grant = record.website_scene_sponsorship;
+  if (!grant || typeof grant !== "object" || Array.isArray(grant)) return refuse("no_grant");
+  const { authority_digest: grantDigest, ...payload } = grant;
+  if (typeof grantDigest !== "string" || digest(payload) !== grantDigest || grant.schema_version !== "website_scene_sponsorship.v1"
+    || grant.sponsor !== "blueprint" || grant.purpose !== "scene_preparation" || grant.request_id !== requestId
+    || typeof grant.task_context_digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(grant.task_context_digest))
+    return refuse("grant_unproven");
+  if (typeof grant.expires_at_epoch !== "number" || !Number.isFinite(grant.expires_at_epoch)
+    || !Number.isFinite(nowEpoch) || !Number.isFinite(minRemainingSeconds) || minRemainingSeconds <= 0)
+    return refuse("grant_unproven");
+  if (grant.expires_at_epoch - nowEpoch >= minRemainingSeconds) return refuse("grant_still_covers_build");
+  const window = issuedWebsiteJobWindowSeconds(grant);
+  if (window === null || window < WEBSITE_JOB_WINDOW_MIN_SECONDS || window > WEBSITE_JOB_WINDOW_MAX_SECONDS)
+    return refuse("grant_window_unproven");
+  // The re-issue keeps the grant's own window. One shorter than the room a build needs would be re-issued already
+  // unable to cover a build: the request would be recorded and its push stopped, with no second re-issue possible.
+  if (window < minRemainingSeconds) return refuse("grant_window_too_short_for_build");
+  if (record.website_scene_sponsorship_execution_window !== undefined) return refuse("execution_window_recorded");
+  if (record[WEBSITE_JOB_WINDOW_ENDING_FIELD] !== undefined) return refuse("window_ending_recorded");
+  if (record[WEBSITE_JOB_NO_GRANT_ENDING_FIELD] !== undefined) return refuse("no_grant_ending_recorded");
+  const reservations = record.website_preparation_reservations;
+  if (reservations !== undefined && (!reservations || typeof reservations !== "object" || Object.keys(reservations).length))
+    return refuse("reservation_recorded");
+  if (PREPARATION_AMENDMENT_FIELDS.some(field => record[field] !== undefined)) return refuse("amendment_recorded");
+  try {
+    const { policyDigestFor } = sponsorPolicyDigests(record, grant.task_context_digest);
+    if (!grantIssuedUnderPolicy(grant, policy(), policyDigestFor)) return refuse("policy_changed");
+  } catch { return refuse("policy_unproven"); }
+  return null;
+}
+
+/**
+ * Owner decision 2026-11-28: a company's FIRST simulation request for a job starts a spending window of its own. Inside
+ * the request's transaction (`askForSimulation`), and only when the job's grant has ended or has less than
+ * `minRemainingSeconds` left, this re-issues the same grant: the same scope, a new issue time and a new expiry, under the
+ * policy the grant was proven issued under. It only reads; the caller writes `update` in the same transaction before the
+ * request row and the push. Any guard that does not hold, or any refusal of the issuing code, returns a refusal and
+ * nothing is to be written:
+ * - every guard of `simulationRequestReissueRefusal` (the job record);
+ * - the brief is there, and no scene intake exists for the job (one made under the old grant binds it);
+ * - the job's task context, as every reader projects it, is the old grant's, and the issuing code is held to it;
+ * - the new grant equals the old in every field but its digest, expiry and issue time.
+ * Caps, attempts, retries, terms, consents and rights are never set here: they come from the same issuing code and are
+ * proven unchanged. Reservations, intakes and every other spend ledger key on the job, so nothing spent stops counting.
+ */
+export async function reissueWebsiteSceneSponsorshipForSimulationRequest(input: {
+  transaction: { get(reference: any): Promise<any> }; requestId: string; record: Record<string, any>;
+  nowEpoch: number; minRemainingSeconds: number;
+}): Promise<{ ok: true; grant: Record<string, any>; update: Record<string, any> } | SimulationRequestReissueRefusal> {
+  const { transaction, requestId, record, nowEpoch } = input;
+  const refuse = (reason: string): SimulationRequestReissueRefusal => ({ ok: false, reason });
+  const refused = simulationRequestReissueRefusal(record, requestId, nowEpoch, input.minRemainingSeconds);
+  if (refused) return refused;
+  if (!db) return refuse("store_unavailable");
+  const store = db;
+  const previous = record.website_scene_sponsorship as Record<string, any>;
+  const [briefSnap, inventorySnap, intakes] = await Promise.all([
+    transaction.get(store.collection(TASK_BRIEFS_COLLECTION).doc(requestId)),
+    transaction.get(store.collection("siteTaskItemInventories").doc(requestId)),
+    transaction.get(store.collection("taskEvaluationSceneIntakes").where("website_request_id", "==", requestId).limit(1)),
+  ]);
+  if (!Array.isArray(intakes?.docs) || intakes.docs.length) return refuse("scene_intake_recorded");
+  if (!briefSnap.exists) return refuse("task_brief_missing");
+  const brief = briefSnap.data() as SiteTaskBriefRecord;
+  const inventory = inventorySnap.exists ? inventorySnap.data() as TaskItemInventoryRecord : null;
+  if (inventory && (inventory.requestId !== requestId || !Array.isArray(inventory.items))) return refuse("task_item_inventory_invalid");
+  const siteIdentity = await taskContextSiteIdentity(record);
+  const rights = projectWebsiteCaptureRights(record);
+  // The job's context as every later reader projects it (the retained grant's digest sealed into it, which the new
+  // grant keeps): it must be the old grant's.
+  const sealed = projectWebsiteTaskContext(brief, rights, { siteIdentity, inventory, purpose: "scene_preparation",
+    preparationGrantContextDigest: preparationGrantContextDigest(record) });
+  if (sealed.context_digest !== previous.task_context_digest) return refuse("task_context_changed");
+  const { website_scene_sponsorship: _replaced, ...unsponsored } = record;
+  let issued: Record<string, any>;
+  try {
+    issued = websiteSceneSponsorship({ requestId, record: unsponsored, brief, inventory, siteIdentity, now: nowEpoch,
+      purpose: "scene_preparation", expected_task_context_digest: previous.task_context_digest,
+      reissueWindowSeconds: issuedWebsiteJobWindowSeconds(previous)! });
+  } catch (error) {
+    return refuse(error instanceof Error && /^[a-z_]+$/.test(error.message) ? error.message : "issuing_refused");
+  }
+  const { authority_digest: issuedDigest, ...issuedPayload } = issued;
+  if (issuedDigest !== digest(issuedPayload) || issuedDigest === previous.authority_digest
+    || issued.consent?.accepted_at_epoch !== nowEpoch || !(issued.expires_at_epoch > previous.expires_at_epoch)
+    || issuedWebsiteJobWindowSeconds(issued) !== issuedWebsiteJobWindowSeconds(previous)
+    || digest(Object.keys(issued).sort()) !== digest(Object.keys(previous).sort())
+    || reissueScope(issued) !== reissueScope(previous))
+    return refuse("scope_changed");
+  const update: Record<string, any> = {
+    website_scene_sponsorship: issued,
+    website_scene_sponsorship_history: [previous],
+    [WEBSITE_SCENE_SPONSORSHIP_REISSUE_FIELD]: { schema_version: "website_scene_sponsorship_reissue.v1",
+      reason: SIMULATION_REQUEST_REISSUE_REASON, reissued_at_epoch: nowEpoch, parent_authority_digest: previous.authority_digest,
+      parent_expires_at_epoch: previous.expires_at_epoch, authority_digest: issuedDigest },
+    // The marker that the grant was issued before the site named its job follows the grant it named.
+    ...(record[UNNAMED_TASK_GRANT_FIELD] === previous.authority_digest ? { [UNNAMED_TASK_GRANT_FIELD]: issuedDigest } : {}),
+  };
+  return { ok: true, grant: issued, update };
 }
 
 export const preparationSpendRequest = z.object({
