@@ -37,12 +37,15 @@ describe("the site's request on the company's job page", () => {
         requestedAtIso: "2026-11-27T10:00:00.000Z", terms: TERMS } }) }) });
     render(<CompanyJob />);
     const banner = await screen.findByRole("region", { name: "Pilot request" });
-    expect(within(banner).getByRole("heading", { name: "The site asked for your pilot offer." })).toBeVisible();
-    expect(within(banner).getByText("Pilot: 6 weeks")).toBeVisible();
-    // The company reads its own terms: "The site pays", never the site's "Cost to you".
-    expect(within(banner).getByText("The site pays: nothing")).toBeVisible();
-    expect(within(banner).getByText("The site provides: power")).toBeVisible();
+    expect(within(banner).getByRole("heading", { name: "The site asked for your pilot." })).toBeVisible();
+    expect(within(banner).getByText("Your terms when it asked, Nov 27, 2026")).toBeVisible();
+    // The company reads its own terms as tiles, about the site: "Site pays", never the site's "Cost to you".
+    const terms = within(banner).getByRole("group", { name: "Your pilot terms" });
+    const tiles = [...terms.querySelectorAll("dl > div")].map(tile => [tile.querySelector("dt")!.textContent, tile.querySelector("dd")!.textContent]);
+    expect(tiles).toEqual([["Pilot", "6 weeks"], ["Site pays", "Nothing"], ["Earliest start", "Within a month"], ["After the pilot", "Not decided yet"]]);
+    expect(within(within(terms).getByRole("list", { name: "Site provides" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Power"]);
     expect(within(banner).queryByText(/^Cost to you|^You provide/)).toBeNull();
+    for (const icon of banner.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     const button = within(banner).getByRole("button", { name: "Confirm" });
     expect(button).toHaveAccessibleDescription(COMPANY_RESPONSE_STATEMENT);
     fireEvent.click(button);
@@ -50,7 +53,7 @@ describe("the site's request on the company's job page", () => {
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toBe("/api/site-worlds/jobs/job-1/pilot-request");
     expect(JSON.parse(String(init.body))).toEqual({ decision: "confirm", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
-    expect(await screen.findByText("You confirmed. We are emailing you and the site each other's contact details.")).toBeVisible();
+    expect(await screen.findByText("Confirmed. We are emailing you and the site each other's contact details.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
   });
 
@@ -71,10 +74,12 @@ describe("the site's request on the company's job page", () => {
     const sheet = await screen.findByRole("region", { name: "Pilot sheet" });
     expect(within(sheet).getByText("“Every carton square.”")).toBeVisible();
     expect(within(sheet).getByText(PILOT_SHEET_FOOTER)).toBeVisible();
-    // The sheet holds the terms as of the request, in words both sides read; the banner does not list them a second time.
-    expect(within(sheet).getByText("The site pays: nothing")).toBeVisible();
-    expect(screen.getAllByText("Pilot: 6 weeks")).toHaveLength(1);
-    expect(screen.getByText("You confirmed on November 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
+    // The sheet holds the terms as of the request, in words both sides read; the banner does not show them a second time.
+    const terms = within(sheet).getByRole("group", { name: "Pilot terms when the site asked" });
+    expect(within(terms).getByText("Site pays")).toBeVisible();
+    expect(within(terms).getByText("Nothing")).toBeVisible();
+    expect(screen.getAllByText("6 weeks")).toHaveLength(1);
+    expect(screen.getByText("Confirmed Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
   });
 
   it("shows no banner when the site has not asked", async () => {

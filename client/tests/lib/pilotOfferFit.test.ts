@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "@/lib/pilotOfferFit";
 import {
-  PILOT_OFFER_STATEMENT, US_STATE_NAMES, pilotTermsLines, pilotUnknownLine, sanitizePilotOfferBody, sanitizeSitePilotOffers,
-  sitePaysLine, usStateCodeOf, type PilotOfferBody,
+  COMPANY_OWN_FIGURE, PILOT_OFFER_STATEMENT, US_STATE_NAMES, pilotProvidesLabel, pilotTermFacts, pilotUnknownLine, sanitizePilotOfferBody,
+  sanitizeSitePilotOffers, usStateCodeOf, type PilotOfferBody,
 } from "@/lib/pilotOffers";
 import { US_STATES } from "../../../server/utils/typedPlaceState";
 import { priceFindings } from "../../../scripts/qa/price-statements";
@@ -82,24 +82,34 @@ describe("whether a job fits a pilot offer on paper", () => {
 });
 
 describe("the words of a pilot offer", () => {
-  it("says each open fact plainly, with what the company takes", () => {
-    expect(pilotUnknownLine("weight", OFFER)).toBe("You have not said how heavy the item is. This company takes up to 25 kg.");
-    expect(pilotUnknownLine("region", OFFER)).toBe("Your job's state is not on record. This company works in Texas and Oklahoma.");
+  it("says each open fact in a few words, with what the company takes", () => {
+    expect(pilotUnknownLine("weight", OFFER)).toBe("Weight not given. Takes up to 25 kg.");
+    expect(pilotUnknownLine("weight", OFFER, true)).toBe("Your heaviest item may be over its 25 kg limit.");
+    expect(pilotUnknownLine("region", OFFER)).toBe("State not on record. Works in Texas and Oklahoma.");
     expect(pilotUnknownLine("weight", { ...OFFER, limits: { ...OFFER.limits, maxKg: null } })).toBeNull();
   });
 
-  it("says the company's figure as its own and not a quote, with no price of Blueprint's", () => {
-    expect(sitePaysLine({ kind: "nothing" })).toBe("Cost to you: free");
-    expect(sitePaysLine({ kind: "once", low: 5000, high: 8000 }))
-      .toBe("Cost to you: $5,000 to $8,000 in total (the company's own figure, not a quote)");
-    expect(sitePaysLine({ kind: "monthly", low: 900, high: 900 })).toBe("Cost to you: $900 a month (the company's own figure, not a quote)");
-    expect(pilotTermsLines(OFFER.terms)).toEqual(["Pilot: 6 weeks", "Cost to you: free", "You provide: floor space and power",
-      "Earliest start: within a month", "After a pilot that works: per task or item"]);
+  it("gives the terms as short labelled values, and says a company's figure is its own and not a quote", () => {
+    const value = (facts: ReturnType<typeof pilotTermFacts>, key: string) => facts.find(fact => fact.key === key)!;
+    // The site reads "Cost to you"; a free pilot carries no note, because there is no figure to qualify.
+    expect(pilotTermFacts(OFFER.terms)).toEqual([
+      { key: "weeks", label: "Pilot", value: "6 weeks" },
+      { key: "pays", label: "Cost to you", value: "Free" },
+      { key: "start", label: "Earliest start", value: "Within a month" },
+      { key: "after", label: "After the pilot", value: "Per task or item" },
+    ]);
+    expect(pilotTermFacts({ ...OFFER.terms, weeks: 1 })[0].value).toBe("1 week");
+    // A figure is the company's own, said under it wherever the site reads it.
+    expect(COMPANY_OWN_FIGURE).toBe("Company's figure, not a quote");
+    const once = { ...OFFER.terms, sitePays: { kind: "once" as const, low: 5000, high: 8000 } };
+    expect(value(pilotTermFacts(once), "pays")).toEqual({ key: "pays", label: "Cost to you", value: "$5,000 to $8,000 in total", note: COMPANY_OWN_FIGURE });
+    const monthly = { ...OFFER.terms, sitePays: { kind: "monthly" as const, low: 900, high: 900 } };
+    expect(value(pilotTermFacts(monthly), "pays").value).toBe("$900 a month");
     // The company reads its own terms about the site, with no note that the figure is its own; the sheet keeps the note.
-    expect(pilotTermsLines(OFFER.terms, "company").slice(1, 3)).toEqual(["The site pays: nothing", "The site provides: floor space and power"]);
-    expect(sitePaysLine({ kind: "monthly", low: 900, high: 900 }, "company")).toBe("The site pays: $900 a month");
-    expect(sitePaysLine({ kind: "monthly", low: 900, high: 900 }, "both")).toBe("The site pays: $900 a month (the company's own figure, not a quote)");
-    expect(pilotTermsLines({ ...OFFER.terms, siteProvides: ["wifi", "a_person"] })[2]).toBe("You provide: Wi-Fi and a person to help");
+    expect(value(pilotTermFacts(OFFER.terms, "company"), "pays")).toEqual({ key: "pays", label: "Site pays", value: "Nothing" });
+    expect(value(pilotTermFacts(monthly, "company"), "pays")).toEqual({ key: "pays", label: "Site pays", value: "$900 a month" });
+    expect(value(pilotTermFacts(monthly, "both"), "pays")).toEqual({ key: "pays", label: "Site pays", value: "$900 a month", note: COMPANY_OWN_FIGURE });
+    expect([pilotProvidesLabel(), pilotProvidesLabel("company"), pilotProvidesLabel("both")]).toEqual(["You provide", "Site provides", "Site provides"]);
     expect(priceFindings(PILOT_OFFER_STATEMENT)).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "wouter";
-import { ArrowLeft, ArrowDown, Download, Eye, FileText, MapPin } from "lucide-react";
+import { ArrowLeft, ArrowDown, Box, CircleAlert, CircleCheck, Download, Eye, FileText, Handshake, MapPin } from "lucide-react";
 import type { User } from "firebase/auth";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -25,10 +25,11 @@ import { CompanySignInLinkFailure, readSignInLinkFromAddress, SIGN_IN_LINK_ENDED
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { COMPANY } from "@/data/company";
 import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_QUESTION, PILOT_CONFIRM_FAILED, PILOT_CONFIRM_LABEL,
-  PILOT_CONFIRM_OTHER_ANSWERS, PILOT_REQUEST_BANNER, pilotCompanyConfirmedLine, pilotCompanyRefusedLine, pilotRequestAskedLine,
-  pilotTermsLines } from "@/lib/pilotOffers";
+  PILOT_CONFIRM_OTHER_ANSWERS, PILOT_REQUEST_BANNER, pilotCompanyConfirmedLine, pilotCompanyRefusedLine, pilotRequestAskedLine }
+  from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
-import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED } from "@/lib/simulationRequest";
+import { PilotTerms } from "@/components/site/PilotTerms";
+import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
 
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
@@ -276,6 +277,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button></div></div>;
 
   const simulationReady = page.simulationDownload?.state === "ready";
+  const canAskForSimulation = Boolean(user) && !simulationReady && page.simulationRequest?.state === "can_ask";
   // One column of what the job is, beside the form; the page ends with the form (owner, 2026-11-25: the cards that sat
   // below the form were missed, and took more room than they were worth).
   return <div className="bare-screen company-job company-job-ready" role="region" aria-label="Job">
@@ -296,14 +298,15 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {page.simulationDownload?.state === "ready" && <a className="company-job-download" href={page.simulationDownload.url}
         download={page.simulationDownload.fileName ?? ""}><Download size={16} aria-hidden="true" />{simulationDownloadLabel(page.simulationDownload.sizeBytes)}</a>}
       {user && <JobSummaryDownload user={user} jobId={page.id} onRefused={refreshTickets} />}
+      {/* A simulation that is built when a company asks (owner, 2026-11-28): one more button in the row. */}
+      {canAskForSimulation && <AskForSimulation user={user!} jobId={page.id} onChanged={refreshTickets} />}
     </div>
     {/* What the download holds, or where the simulation stands, in a line under its buttons. */}
     {(simulationReady || page.simulation.state !== "ready") && <section className="company-job-simulation" aria-label="Simulation of the site">
       {simulationReady
         ? <p className="ms-field-hint">{SIMULATION_DOWNLOAD_HINT}</p>
-        : <p className="ms-field-hint" role="status">{page.simulationStatus ?? SIMULATION_NOT_FINISHED}</p>}
-      {user && !simulationReady && page.simulationRequest?.state === "can_ask" && <AskForSimulation user={user} jobId={page.id}
-        onChanged={refreshTickets} />}
+        // Where a company can ask, the button above says it: the line is kept for a screen reader, not shown twice.
+        : <p className={canAskForSimulation ? "sr-only" : "ms-field-hint"} role="status">{page.simulationStatus ?? SIMULATION_NOT_FINISHED}</p>}
       {page.simulationDownload?.state === "ready" && page.simulationDownload.objectIncluded === false ? <p className="ms-field-hint" role="note">{SIMULATION_WITHOUT_OBJECT}</p> : null}
     </section>}
 
@@ -389,8 +392,9 @@ function AskForSimulation({ user, jobId, onChanged }: { user: User; jobId: strin
   }
   return <>
     {/* The page's second-rank button, as the downloads are: applying stays the one filled button at the top. */}
-    <button type="button" className="company-job-download" onClick={() => void ask()} disabled={busy}>{busy ? "Saving…" : ASK_FOR_SIMULATION_LABEL}</button>
-    {message && <p role="status">{message}</p>}
+    <button type="button" className="company-job-download" onClick={() => void ask()} disabled={busy} title={SIMULATION_ON_REQUEST_COMPANY}>
+      <Box size={16} aria-hidden="true" />{busy ? "Saving…" : ASK_FOR_SIMULATION_LABEL}</button>
+    {message && <p className="company-job-actions-note" role="status">{message}</p>}
   </>;
 }
 
@@ -417,19 +421,22 @@ function PilotRequestBanner({ user, page, onChanged }: { user: User; page: Compa
     : request.state === "refused" ? pilotCompanyRefusedLine(request.refusal) : null;
   const waiting = request.state === "requested" || request.state === "question" || request.state === "declined";
   return <section className="company-pilot-request" aria-label="Pilot request">
-    <h2>{PILOT_REQUEST_BANNER}</h2>
-    {/* After the introduction the sheet below holds the terms as of the request: they are not listed twice. */}
+    <h2><Handshake size={18} aria-hidden="true" />{PILOT_REQUEST_BANNER}</h2>
+    {/* After the introduction the sheet below holds the terms as of the request: they are not shown twice. */}
     {!page.pilotSheet && <>
       <p className="ms-field-hint">{pilotRequestAskedLine(request.requestedAtIso)}</p>
-      <ul aria-label="Your pilot terms">{pilotTermsLines(request.terms, "company").map(line => <li key={line}>{line}</li>)}</ul>
+      <PilotTerms terms={request.terms} reader="company" label="Your pilot terms" />
     </>}
     {request.state === "question" && <p className="ms-field-hint">{PILOT_COMPANY_QUESTION}</p>}
     {request.state === "declined" && <p className="ms-field-hint">{PILOT_COMPANY_DECLINED}</p>}
-    {status && <p role="status">{status}</p>}
+    {status && <p className={`pilot-status pilot-status-${request.state}`} role="status">
+      {request.state === "confirmed" ? <CircleCheck size={15} aria-hidden="true" /> : <CircleAlert size={15} aria-hidden="true" />}{status}</p>}
     {waiting && <>
-      <button type="button" className="ms-button" onClick={() => void confirm()} disabled={busy}
-        aria-describedby="company-pilot-statement">{busy ? "Saving…" : PILOT_CONFIRM_LABEL}</button>
-      <p className="ms-field-hint" id="company-pilot-statement">{page.responseStatement.text}</p>
+      <div className="company-pilot-confirm">
+        <button type="button" className="ms-button" onClick={() => void confirm()} disabled={busy}
+          aria-describedby="company-pilot-statement">{busy ? "Saving…" : PILOT_CONFIRM_LABEL}</button>
+        <p className="ms-field-hint" id="company-pilot-statement">{page.responseStatement.text}</p>
+      </div>
       <p className="ms-field-hint">{PILOT_CONFIRM_OTHER_ANSWERS}</p>
     </>}
     {message && <p role="status">{message}</p>}

@@ -1,14 +1,25 @@
 import { useState } from "react";
+import { CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence, isIntroductionStatementVersion } from "@/lib/siteIntroductions";
 import {
   PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
-  isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotRequestedLine, pilotTermsLines, pilotUnknownLine,
-  type SitePilotOffer, type SitePilotOffers,
+  isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotRequestedLine, pilotUnknownLine,
+  type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
+import { PilotTerms } from "@/components/site/PilotTerms";
+
+/** The mark beside where a request stands. Decoration: the line says it in words. */
+const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
+  confirmed: CircleCheck, refused: CircleAlert };
+
+/** A website as a site reads it on a card: its host, without "www."; the address itself when it does not parse. */
+function hostOf(website: string): string {
+  try { return new URL(website).host.replace(/^www\./, ""); } catch { return website; }
+}
 
 /** Where one request stands, in one line. */
 function requestLine(offer: SitePilotOffer): string | null {
@@ -25,9 +36,10 @@ function requestLine(offer: SitePilotOffer): string | null {
 
 /**
  * "Pilot offers that fit your job" (owner, 2026-11-28), above Applicants on the site's job page, once the job is listed
- * for companies. Each offer shows the company's name and website and the offer's terms, the facts the match could not
- * check, and one button. The sentence under the button is the introduction sentence true for this job, word for word
- * (`introduceSentence`): if the company confirms, that is what is given. The press records its version.
+ * for companies. Each offer is a card to take in at a glance: the company's name and website, the offer's terms as
+ * tiles (`PilotTerms`), the facts the match could not check, and one button. The sentence under the button is the
+ * introduction sentence true for this job, word for word (`introduceSentence`): if the company confirms, that is what is
+ * given. The press records its version.
  */
 export function PilotOffers({ token, pilot, onChanged }: { token: string; pilot: SitePilotOffers; onChanged?: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,16 +82,20 @@ export function PilotOffers({ token, pilot, onChanged }: { token: string; pilot:
           const unknown = offer.unknown.map(fact => pilotUnknownLine(fact, offer.offer, offer.weightPartly === true))
             .filter((text): text is string => Boolean(text));
           const sheet = offer.request?.sheet;
-          return <li key={offer.offerRef}>
-            <div className="site-company-response-title"><h3>{offer.company.name}</h3></div>
-            {offer.company.website && <p className="site-company-website">
-              <a className="ms-text-link" href={offer.company.website} target="_blank" rel="noreferrer noopener">{offer.company.website}</a></p>}
-            {/* After the introduction the sheet below holds the terms as of the request: they are not listed twice. */}
-            {!sheet && <ul className="site-pilot-terms" aria-label={`${offer.company.name}'s pilot terms`}>
-              {pilotTermsLines(offer.offer.terms).map(text => <li key={text}>{text}</li>)}
+          const state: PilotRequestState | null = offer.request?.state ?? (requested[offer.offerRef] ? "requested" : null);
+          const StateIcon = state ? STATE_ICONS[state] : null;
+          return <li key={offer.offerRef} className="pilot-offer">
+            <div className="pilot-offer-head">
+              <h3>{offer.company.name}</h3>
+              {offer.company.website && <a className="pilot-offer-website" href={offer.company.website} target="_blank"
+                rel="noreferrer noopener">{hostOf(offer.company.website)}<ExternalLink size={13} aria-hidden="true" /></a>}
+            </div>
+            {/* After the introduction the sheet below holds the terms as of the request: they are not shown twice. */}
+            {!sheet && <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s pilot terms`} />}
+            {!sheet && unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
+              {unknown.map(text => <li key={text}><CircleHelp size={14} aria-hidden="true" />{text}</li>)}
             </ul>}
-            {!sheet && unknown.map(text => <p key={text} className="bare-helper">{text}</p>)}
-            {line ? <p className="bare-helper" role="status">{line}</p>
+            {line && StateIcon ? <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>
               : <BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
                 helper={introduceSentence(offer.company.name, statementVersion)}>
                 {busy === offer.offerRef ? "Asking…" : REQUEST_PILOT_LABEL}</BareButton>}

@@ -1576,7 +1576,7 @@ describe("the site's answer leads its job page", () => {
     render(<SelfCaptureUpload />);
     const pilot = await screen.findByRole("region", { name: "Pilot offers that fit your job" });
     expect(within(pilot).getByText("North Robotics")).toBeVisible();
-    expect(within(pilot).getByText("Pilot: 6 weeks")).toBeVisible();
+    expect(within(within(pilot).getByRole("group", { name: "North Robotics's pilot terms" })).getByText("6 weeks")).toBeVisible();
     expect(within(pilot).getByText("We give North Robotics your email address and the place you gave us, and give you theirs.")).toBeVisible();
     expect(pilot.compareDocumentPosition(screen.getByRole("region", { name: "Applicants" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

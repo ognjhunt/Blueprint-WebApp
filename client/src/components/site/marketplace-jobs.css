@@ -571,23 +571,63 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .company-job-gate-facts { margin: 0 0 12px; color: var(--ms-muted); font-size: 15px; }
 .company-job-gate-form { margin: 8px 0 14px; }
 
-/* Pilot offers (owner, 2026-11-28): the offer's terms on the site's page, the request on the company's, the sheet on both. */
-.bare-screen ul.site-pilot-terms,
-.company-pilot-request ul,
-.pilot-sheet ul { display: grid; gap: 4px; margin: 8px 0; padding-left: 18px; list-style: disc; }
+/* Pilot offers (owner, 2026-11-28): an offer's terms as tiles to take in at a glance (`PilotTerms`), on the site's card,
+   the company's request banner and the pilot sheet. Fewer words, more to see. */
 .bare-screen .site-pilot-offers > h2 { margin: 0; font-size: 21px; font-weight: 670; letter-spacing: -.025em; line-height: 1.2; }
 .bare-screen .site-pilot-offers > h2 + .bare-helper { margin: 6px 0 12px; max-width: 64ch; }
 .bare-screen .site-pilot-offers > ul + .bare-helper { margin-top: 10px; }
-.pilot-sheet { margin-top: 14px; padding-top: 12px; border-top: 1px solid #dbe1d5; }
-.pilot-sheet h3 { margin: 0 0 8px; font-size: 15px; font-weight: 670; }
+.pilot-offer-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.pilot-offer-head h3 { margin: 0; font-size: 17px; font-weight: 670; letter-spacing: -.01em; }
+.pilot-offer-website { display: inline-flex; align-items: center; gap: 4px; color: #46705a; font-size: 13px; font-weight: 550;
+  text-decoration: none; overflow-wrap: anywhere; }
+.pilot-offer-website:hover { text-decoration: underline; }
+.pilot-terms { display: grid; gap: 10px; margin: 12px 0 0; }
+.pilot-term-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.pilot-term-tiles > div { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 12px; border-radius: 10px; background: #f1f4ee; }
+.pilot-term-tiles dt { display: flex; align-items: center; gap: 6px; margin: 0; color: #5d6657; font-size: 12px; font-weight: 600; line-height: 1.2; }
+.pilot-term-tiles dt svg { flex: none; color: #46705a; }
+.pilot-term-tiles dd { margin: 0; color: #20241d; font-size: 15px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.pilot-term-tiles dd small { display: block; margin-top: 3px; color: #6b7365; font-size: 11.5px; font-weight: 450; line-height: 1.3; }
+.pilot-provides { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pilot-provides-label { color: #5d6657; font-size: 12px; font-weight: 600; }
+.pilot-provides ul, .bare-screen .pilot-provides ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pilot-provides li { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border: 1px solid #dbe1d5; border-radius: 999px;
+  color: #2b3127; font-size: 13px; line-height: 1.2; }
+.pilot-provides li svg { flex: none; color: #46705a; }
+.pilot-unknown, .bare-screen ul.pilot-unknown { display: grid; gap: 3px; margin: 10px 0 0; padding: 0; list-style: none; }
+.pilot-unknown li { display: flex; align-items: flex-start; gap: 6px; color: #6b5a22; font-size: 13px; line-height: 1.35; }
+.pilot-unknown li svg { flex: none; margin-top: 2px; }
+.pilot-status, .bare-screen .pilot-status { display: flex; align-items: flex-start; gap: 7px; margin: 12px 0 0; color: #3c4437; font-size: 14px;
+  font-weight: 550; line-height: 1.35; }
+.pilot-status svg { flex: none; margin-top: 2px; color: #6b7365; }
+.pilot-status-confirmed svg { color: #2f6b47; }
+.pilot-status-declined svg, .pilot-status-refused svg { color: #8a4b2b; }
+.pilot-offer .bare-action { margin-top: 12px; }
+.pilot-sheet { display: grid; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #dbe1d5; }
+.pilot-sheet h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 670; }
+.pilot-sheet h3 svg { flex: none; color: #46705a; }
+.pilot-sheet-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.pilot-sheet-words dt, .pilot-sheet-terms-label { margin: 0; color: #5d6657; font-size: 12px; font-weight: 600; line-height: 1.2; }
+.pilot-sheet-words dd { margin: 3px 0 0; font-size: 15px; line-height: 1.4; }
+.pilot-sheet .pilot-terms { margin-top: 0; }
+.pilot-sheet-footer { margin: 0; color: #6b7365; font-size: 13px; line-height: 1.35; }
 .company-pilot-request {
   display: grid;
-  gap: 8px;
+  gap: 10px;
   margin-block: 16px;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border: 1px solid #dbe1d5;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
 }
-.company-pilot-request h2 { margin: 0; font-size: 18px; }
-.company-pilot-request .ms-button { justify-self: start; }
+.company-pilot-request h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+.company-pilot-request h2 svg { flex: none; color: #46705a; }
+.company-pilot-request .pilot-terms, .company-pilot-request .pilot-status, .company-pilot-request p { margin: 0; }
+.company-pilot-request > .ms-field-hint { color: var(--ms-muted); font-size: 13px; }
+.company-pilot-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.company-pilot-confirm .ms-button { flex: none; border-radius: 8px; }
+.company-pilot-confirm p { flex: 1 1 260px; max-width: 62ch; font-size: 13px; }
+@media (max-width: 640px) {
+  .pilot-term-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pilot-sheet-words { grid-template-columns: minmax(0, 1fr); }
+}

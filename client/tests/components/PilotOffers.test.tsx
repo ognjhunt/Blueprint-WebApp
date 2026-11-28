@@ -24,17 +24,33 @@ describe("the site's pilot offers", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("shows the company's name, website and terms, each open fact, and the introduction sentence under the button", () => {
+  it("shows the company's name, website and terms at a glance, each open fact, and the introduction sentence under the button", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"] })])} />);
     const region = screen.getByRole("region", { name: "Pilot offers that fit your job" });
     expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
-    expect(within(region).getByRole("link", { name: "https://north.example" })).toHaveAttribute("href", "https://north.example");
-    for (const line of ["Pilot: 6 weeks", "Cost to you: $5,000 to $8,000 in total (the company's own figure, not a quote)",
-      "You provide: floor space", "Earliest start: within a month", "After a pilot that works: per task or item"])
-      expect(within(region).getByText(line)).toBeVisible();
-    expect(within(region).getByText("You have not said how heavy the item is. This company takes up to 25 kg.")).toBeVisible();
+    // The website reads as its host and still opens the company's own address.
+    expect(within(region).getByRole("link", { name: "north.example" })).toHaveAttribute("href", "https://north.example");
+    // The terms are tiles: a short label and its value, never a sentence each (owner, 2026-11-28: fewer words).
+    const terms = within(region).getByRole("group", { name: "North Robotics's pilot terms" });
+    const tiles = [...terms.querySelectorAll("dl > div")].map(tile => [tile.querySelector("dt")!.textContent, tile.querySelector("dd")!.textContent]);
+    expect(tiles).toEqual([["Pilot", "6 weeks"], ["Cost to you", "$5,000 to $8,000 in totalCompany's figure, not a quote"],
+      ["Earliest start", "Within a month"], ["After the pilot", "Per task or item"]]);
+    expect(within(within(terms).getByRole("list", { name: "You provide" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Floor space"]);
+    // Every icon is decoration: the facts are in the text.
+    for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(within(within(region).getByRole("list", { name: "Not checked yet" })).getByText("Weight not given. Takes up to 25 kg.")).toBeVisible();
     const button = within(region).getByRole("button", { name: "Request this pilot" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
+  });
+
+  it("keeps the section to a few words: one short lead, one short note, no sentence per term", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    const region = screen.getByRole("region", { name: "Pilot offers that fit your job" });
+    expect(within(region).getByText("Matched on paper to what you told us. A company confirms after you ask.")).toBeVisible();
+    expect(within(region).getByText("Each offer is the company's own, made before a site visit. Blueprint does not check it.")).toBeVisible();
+    // One offer with one thing to provide stays under 80 words, the heading and the button's sentence included (it was
+    // over 100 as sentences).
+    expect((region.textContent ?? "").split(/\s+/).filter(Boolean).length).toBeLessThan(80);
   });
 
   it("uses the job's own sentence, and sends its version with the opaque reference", async () => {
@@ -45,7 +61,7 @@ describe("the site's pilot offers", () => {
     expect(screen.getByRole("button", { name: "Request this pilot" }))
       .toHaveAccessibleDescription("We give North Robotics your name, address and contact details, and give you theirs.");
     fireEvent.click(screen.getByRole("button", { name: "Request this pilot" }));
-    expect(await screen.findByText("Requested November 28, 2026. The company has not confirmed yet.")).toBeVisible();
+    expect(await screen.findByText("Requested Nov 28, 2026. Waiting for the company.")).toBeVisible();
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/site-task-brief/tok%2F1/pilot-requests");
     expect(JSON.parse(String(init.body))).toEqual({ offerRef: REF, statementVersion: "introduction-request-2026-11-12" });
@@ -63,15 +79,15 @@ describe("the site's pilot offers", () => {
   });
 
   it.each([
-    [{ state: "requested" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Requested November 27, 2026. The company has not confirmed yet."],
-    [{ state: "question" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "The company asked a question before it confirms. You can reply under Applicants."],
+    [{ state: "requested" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Requested Nov 27, 2026. Waiting for the company."],
+    [{ state: "question" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "The company asked a question. Reply under Applicants."],
     [{ state: "declined" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", reason: "We do not lift over 20 kg." },
-      "The company said this job is not a fit: We do not lift over 20 kg."],
-    [{ state: "confirmed" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "The company confirmed. We are emailing you both each other's contact details."],
-    [{ state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "The company confirmed, but the introduction could not be made. Its application is under Applicants."],
+      "The company said not a fit: We do not lift over 20 kg."],
+    [{ state: "confirmed" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed. We are emailing you both each other's contact details."],
+    [{ state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed, but the introduction could not be made. See Applicants."],
   ])("says where a request stands, with no button: %o", (request, line) => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ request })])} />);
-    expect(screen.getByText(line)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(line);
     expect(screen.queryByRole("button", { name: "Request this pilot" })).toBeNull();
   });
 
@@ -82,12 +98,15 @@ describe("the site's pilot offers", () => {
     const sheet = screen.getByRole("region", { name: "Pilot sheet" });
     expect(within(sheet).getByText("“Stack cartons onto the pallet”")).toBeVisible();
     expect(within(sheet).getByText("Not stated")).toBeVisible();
-    expect(within(sheet).getByText("Pilot: 6 weeks")).toBeVisible();
-    // The sheet is read by both sides, so it says "The site pays"; and the card does not list the terms a second time.
-    expect(within(sheet).getByText("The site pays: $5,000 to $8,000 in total (the company's own figure, not a quote)")).toBeVisible();
-    expect(screen.getAllByText("Pilot: 6 weeks")).toHaveLength(1);
-    expect(screen.queryByText(/^Cost to you/)).toBeNull();
+    // The sheet is read by both sides, so it says "Site pays"; and the card does not show the terms a second time.
+    const terms = within(sheet).getByRole("group", { name: "Pilot terms when the site asked" });
+    expect(within(terms).getByText("Site pays")).toBeVisible();
+    expect(within(terms).getByText("$5,000 to $8,000 in total")).toBeVisible();
+    expect(within(terms).getByText("Company's figure, not a quote")).toBeVisible();
+    expect(within(within(terms).getByRole("list", { name: "Site provides" })).getByText("Floor space")).toBeVisible();
+    expect(screen.getAllByText("6 weeks")).toHaveLength(1);
+    expect(screen.queryByText("Cost to you")).toBeNull();
     expect(within(sheet).getByText(PILOT_SHEET_FOOTER)).toBeVisible();
-    expect(screen.getByText("The company confirmed on November 28, 2026. Its contact details are under Applicants.")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmed Nov 28, 2026. Contact details are under Applicants.");
   });
 });

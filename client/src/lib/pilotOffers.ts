@@ -156,45 +156,45 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
 /* ------------------------------------------------------------------ the site's page */
 
 export const PILOT_OFFERS_HEADING = "Pilot offers that fit your job";
-export const PILOT_OFFERS_LEAD = "These companies offer a pilot for jobs like yours. The match is on paper: what you told us "
-  + "against what each company says it takes. A company confirms after you ask.";
+export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us. A company confirms after you ask.";
 export const PILOT_OFFERS_NONE = "No pilot offer fits your job on paper yet. Approved companies can still see your job and answer.";
-export const PILOT_OFFERS_NOT_CHECKED = "Each pilot offer is the company's own, given before a site visit. It is not a quote, "
-  + "and Blueprint does not check it.";
+export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check it.";
 export const REQUEST_PILOT_LABEL = "Request this pilot";
-export const COMPANY_OWN_FIGURE = "(the company's own figure, not a quote)";
+/** Under a company's own dollar figure, wherever a site reads one. */
+export const COMPANY_OWN_FIGURE = "Company's figure, not a quote";
 
 /**
  * Who reads the terms. `site`: the site's own page ("Cost to you", "You provide"). `company`: the company's own page,
- * about its own terms ("The site pays", with no note that the figure is its own). `both`: the pilot sheet, which each side
- * reads ("The site pays", with the note).
+ * about its own terms ("Site pays", with no note that the figure is its own). `both`: the pilot sheet, which each side
+ * reads ("Site pays", with the note).
  */
 export type PilotTermsReader = "site" | "company" | "both";
 
-/** A form label as it reads inside a sentence: "A person to help" becomes "a person to help"; "Wi-Fi" stays. */
-const inSentence = (label: string) => label === SITE_PROVIDES_LABELS.wifi ? label : label.charAt(0).toLowerCase() + label.slice(1);
+/**
+ * One term as a short label and its value, for the tiles both pages show (owner, 2026-11-28: fewer words, more to see).
+ * `note` goes under a company's own dollar figure wherever the site reads it.
+ */
+export const PILOT_TERM_KEYS = ["weeks", "pays", "start", "after"] as const;
+export type PilotTermKey = (typeof PILOT_TERM_KEYS)[number];
+export interface PilotTermFact { key: PilotTermKey; label: string; value: string; note?: string }
 
-export const pilotWeeksLine = (weeks: number) => `Pilot: ${weeks} ${weeks === 1 ? "week" : "weeks"}`;
-/** "Cost to you: free", or the company's own range: "… in total" or "… a month", said to the site as the company's figure. */
-export function sitePaysLine(pays: PilotSitePays, reader: PilotTermsReader = "site"): string {
-  const label = reader === "site" ? "Cost to you" : "The site pays";
-  if (pays.kind === "nothing") return `${label}: ${reader === "site" ? "free" : "nothing"}`;
-  const range = estimateInWords(PAYS_AS[pays.kind], { lowUsd: pays.low, highUsd: pays.high });
-  return range ? `${label}: ${range}${reader === "company" ? "" : ` ${COMPANY_OWN_FIGURE}`}` : `${label}: not stated`;
+/** The offer's terms as labelled values, in this order, worded for who reads them. */
+export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader = "site"): PilotTermFact[] {
+  const pays = terms.sitePays;
+  const figure = pays.kind === "nothing" ? null : estimateInWords(PAYS_AS[pays.kind], { lowUsd: pays.low, highUsd: pays.high });
+  return [
+    { key: "weeks", label: "Pilot", value: `${terms.weeks} ${terms.weeks === 1 ? "week" : "weeks"}` },
+    { key: "pays", label: reader === "site" ? "Cost to you" : "Site pays",
+      value: pays.kind === "nothing" ? (reader === "site" ? "Free" : "Nothing") : figure ?? "Not stated",
+      ...(figure && reader !== "company" ? { note: COMPANY_OWN_FIGURE } : {}) },
+    { key: "start", label: "Earliest start", value: COMPANY_START_LABELS[terms.earliestStart] },
+    { key: "after", label: "After the pilot", value: CHARGE_MODEL_LABELS[terms.afterPilot] },
+  ];
 }
+/** The label over what the site provides, for who reads it. */
+export const pilotProvidesLabel = (reader: PilotTermsReader = "site") => reader === "site" ? "You provide" : "Site provides";
 const listInWords = (items: readonly string[]) =>
   items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
-export const siteProvidesLine = (provides: readonly SiteProvides[], reader: PilotTermsReader = "site") =>
-  `${reader === "site" ? "You provide" : "The site provides"}: ${provides.length
-    ? listInWords(provides.map(item => inSentence(SITE_PROVIDES_LABELS[item]))) : "nothing listed"}`;
-export const earliestStartLine = (start: CompanyStartWindow) => `Earliest start: ${inSentence(COMPANY_START_LABELS[start])}`;
-export const afterPilotLine = (model: ChargeModel) => `After a pilot that works: ${inSentence(CHARGE_MODEL_LABELS[model])}`;
-
-/** The offer's terms as lines, in this order, worded for who reads them. */
-export function pilotTermsLines(terms: PilotOfferTerms, reader: PilotTermsReader = "site"): string[] {
-  return [pilotWeeksLine(terms.weeks), sitePaysLine(terms.sitePays, reader), siteProvidesLine(terms.siteProvides, reader),
-    earliestStartLine(terms.earliestStart), afterPilotLine(terms.afterPilot)];
-}
 
 /** A fact the fit could not check because the site has not said it (or the record does not hold it). */
 export const PILOT_FIT_FACTS = ["job_type", "weight", "size", "hours", "region"] as const;
@@ -205,21 +205,21 @@ const statesInWords = (states: string[] | "all_us") => states === "all_us" ? "ev
   : states.length > 3 ? `${states.length} states` : listInWords(states.map(code => US_STATE_NAMES[code] ?? code));
 
 /**
- * One plain line for each fact the fit left open, with what the company takes, so the site knows what would settle it.
+ * One short line for each fact the fit left open, with what the company takes, so the site knows what would settle it.
  * `weightPartly`: the site's weight answer is a range only partly under the company's limit.
  */
 export function pilotUnknownLine(fact: PilotFitFact, offer: PilotOfferBody, weightPartly = false): string | null {
   switch (fact) {
-    case "job_type": return `We could not tell the kind of job yet. This company takes: ${listInWords(offer.kinds.map(kind =>
+    case "job_type": return `Kind of job not read yet. Takes ${listInWords(offer.kinds.map(kind =>
       PILOT_OFFER_JOB_TYPE_LABELS[kind].toLowerCase()))}.`;
     case "weight": return offer.limits.maxKg === null ? null : weightPartly
-      ? `Your heaviest item may be over the ${kg(offer.limits.maxKg)} this company takes.`
-      : `You have not said how heavy the item is. This company takes up to ${kg(offer.limits.maxKg)}.`;
+      ? `Your heaviest item may be over its ${kg(offer.limits.maxKg)} limit.`
+      : `Weight not given. Takes up to ${kg(offer.limits.maxKg)}.`;
     case "size": return offer.limits.maxSide === null ? null
-      : `You have not said how big the item is. This company takes items ${PILOT_SIZE_LIMIT_LABELS[offer.limits.maxSide]}.`;
+      : `Size not given. Takes items ${PILOT_SIZE_LIMIT_LABELS[offer.limits.maxSide]}.`;
     case "hours": return offer.limits.minHours === null ? null
-      : `You have not said how many hours a day the job runs. This company takes jobs that run ${PILOT_HOURS_LIMIT_LABELS[offer.limits.minHours]}.`;
-    case "region": return `Your job's state is not on record. This company works in ${statesInWords(offer.limits.states)}.`;
+      : `Hours not given. Takes jobs that run ${PILOT_HOURS_LIMIT_LABELS[offer.limits.minHours]}.`;
+    case "region": return `State not on record. Works in ${statesInWords(offer.limits.states)}.`;
   }
 }
 
@@ -237,10 +237,10 @@ export interface PilotSheet {
   requestedAtIso: string;
 }
 export const PILOT_SHEET_HEADING = "Pilot sheet";
-export const PILOT_SHEET_FOOTER = "A summary of what each side said. The site and the company agree the pilot between them.";
+export const PILOT_SHEET_FOOTER = "A summary of what each side said. You agree the pilot between you.";
 export const PILOT_SHEET_SENTENCE_LABEL = "The job";
 export const PILOT_SHEET_DONE_LABEL = "What counts as done";
-export const PILOT_SHEET_TERMS_LABEL = "The company's pilot terms, as of the request";
+export const PILOT_SHEET_TERMS_LABEL = "Pilot terms when the site asked";
 export const PILOT_SHEET_NOT_STATED = "Not stated";
 
 export interface SitePilotRequest {
@@ -274,15 +274,15 @@ export interface SitePilotOffers {
 const pilotDate = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value
-    : date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+    : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 };
-export const pilotRequestedLine = (atIso: string) => `Requested ${pilotDate(atIso)}. The company has not confirmed yet.`;
+export const pilotRequestedLine = (atIso: string) => `Requested ${pilotDate(atIso)}. Waiting for the company.`;
 export const pilotDeclinedLine = (reason?: string) => reason?.trim()
-  ? `The company said this job is not a fit: ${reason.trim().replace(/[.!?]+$/, "")}.` : "The company said this job is not a fit.";
-export const PILOT_QUESTION_LINE = "The company asked a question before it confirms. You can reply under Applicants.";
-export const PILOT_CONFIRMED_PENDING = "The company confirmed. We are emailing you both each other's contact details.";
-export const pilotConfirmedLine = (atIso: string) => `The company confirmed on ${pilotDate(atIso)}. Its contact details are under Applicants.`;
-export const PILOT_REFUSED_LINE = "The company confirmed, but the introduction could not be made. Its application is under Applicants.";
+  ? `The company said not a fit: ${reason.trim().replace(/[.!?]+$/, "")}.` : "The company said not a fit.";
+export const PILOT_QUESTION_LINE = "The company asked a question. Reply under Applicants.";
+export const PILOT_CONFIRMED_PENDING = "Confirmed. We are emailing you both each other's contact details.";
+export const pilotConfirmedLine = (atIso: string) => `Confirmed ${pilotDate(atIso)}. Contact details are under Applicants.`;
+export const PILOT_REFUSED_LINE = "Confirmed, but the introduction could not be made. See Applicants.";
 
 /** The site's request refusals, each in one plain sentence. */
 export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavailable", "already_introduced",
@@ -347,14 +347,14 @@ export const PILOT_OFFER_FIND_JOBS_LINE = "Once approved, you can also publish a
 export const PILOT_OFFER_SETTINGS_LINK = "Your pilot offer";
 
 /** On the company's job page, while the site's request waits. */
-export const PILOT_REQUEST_BANNER = "The site asked for your pilot offer.";
-export const pilotRequestAskedLine = (atIso: string) => `Asked on ${pilotDate(atIso)}, under your terms as they were then:`;
+export const PILOT_REQUEST_BANNER = "The site asked for your pilot.";
+export const pilotRequestAskedLine = (atIso: string) => `Your terms when it asked, ${pilotDate(atIso)}`;
 export const PILOT_CONFIRM_LABEL = "Confirm";
-export const PILOT_CONFIRM_OTHER_ANSWERS = "Or answer below: Need more details or Not a fit.";
-export const PILOT_COMPANY_CONFIRMED_PENDING = "You confirmed. We are emailing you and the site each other's contact details.";
-export const pilotCompanyConfirmedLine = (atIso: string) => `You confirmed on ${pilotDate(atIso)}. We emailed you and the site each other's contact details.`;
-export const PILOT_COMPANY_QUESTION = "You asked the site a question. You can still confirm once it replies.";
-export const PILOT_COMPANY_DECLINED = "You said this job is not a fit. You can still confirm if that changes.";
+export const PILOT_CONFIRM_OTHER_ANSWERS = "Or answer below.";
+export const PILOT_COMPANY_CONFIRMED_PENDING = "Confirmed. We are emailing you and the site each other's contact details.";
+export const pilotCompanyConfirmedLine = (atIso: string) => `Confirmed ${pilotDate(atIso)}. We emailed you and the site each other's contact details.`;
+export const PILOT_COMPANY_QUESTION = "You asked a question. You can still confirm.";
+export const PILOT_COMPANY_DECLINED = "You said not a fit. You can still confirm.";
 /** The introduction could not be made after the company confirmed: its application stands, and the site can accept it. */
 export const PILOT_COMPANY_REFUSAL_SENTENCES: Readonly<Record<string, string>> = {
   statement_not_current: "The site's details changed after it asked, so it has to accept you again.",
