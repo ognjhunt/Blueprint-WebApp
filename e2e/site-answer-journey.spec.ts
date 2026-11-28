@@ -161,7 +161,8 @@ async function jobRecord(request: APIRequestContext, requestId: string): Promise
   return response.json();
 }
 
-const answer = (page: Page) => page.getByRole("region", { name: "Your job" }).last();
+// Exactly "Your job": the offers section inside it is a region too, and its name ends in the same words.
+const answer = (page: Page) => page.getByRole("region", { name: "Your job", exact: true }).last();
 const companies = (page: Page) => page.getByRole("region", { name: "Applicants" });
 
 /** The site's job page: where the job stands and the first look, with no answer that was not given. */
