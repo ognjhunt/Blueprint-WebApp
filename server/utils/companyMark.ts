@@ -46,6 +46,8 @@ export const COMPANY_ICON_MIN_SIDE = 32;
 export const COMPANY_MARK_RETRY_MS = 24 * 60 * 60 * 1000;
 export const COMPANY_MARK_MAX_ATTEMPTS = 3;
 export const COMPANY_MARK_SWEEP_PER_PASS = 5;
+/** The most owed offers one pass looks at to find its five: those it cannot fetch for are put off a day, not counted. */
+export const COMPANY_MARK_SWEEP_EXAMINED_PER_PASS = 25;
 /** The headers every stored mark is served with, to a site and to the company itself. */
 export const COMPANY_MARK_HEADERS: Readonly<Record<string, string>> = { "Content-Type": "image/png",
   "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" };
@@ -301,10 +303,21 @@ export async function fetchAndStoreCompanyMark(companyId: string, options: { now
     const [offer, company] = await Promise.all([offerRef.get().then(snap => snap.data()),
       store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(snap => snap.data())]);
     if (!markFetchDue(offer, now().getTime())) return { fetched: false, reason: "not_due" };
-    if (!companyMayOffer(companyId, company)) return { fetched: false, reason: "company_may_not_offer" };
     const host = companyMarkHost(company);
     const website = offerCompanyShownToSite(company)?.website;
-    if (!host || !website || host !== offer![MARK_FETCH_FIELD].host) return { fetched: false, reason: "website_changed" };
+    const unfetchable = !companyMayOffer(companyId, company) ? "company_may_not_offer"
+      : !host || !website || host !== offer![MARK_FETCH_FIELD].host ? "website_changed" : null;
+    if (unfetchable || !host || !website) {
+      // Nothing is fetched, and no try is used. It is put off a day (`markFetchDue`), so it does not come first in every
+      // pass and hold a place another company's icon is waiting for.
+      await store.runTransaction(async tx => {
+        const fetch = (await tx.get(offerRef)).data()?.[MARK_FETCH_FIELD];
+        if (fetch && typeof fetch === "object" && fetch.owed === true && fetch.host === offer![MARK_FETCH_FIELD].host)
+          tx.set(offerRef, { [MARK_FETCH_FIELD]: { ...fetch, lastReason: unfetchable ?? "website_changed", lastAttemptAtIso: now().toISOString() } },
+            { mergeFields: [MARK_FETCH_FIELD] });
+      });
+      return { fetched: false, reason: unfetchable ?? "website_changed" };
+    }
     const result = await fetchCompanyMark(website, options.deps);
     const atIso = now().toISOString();
     const stored = await store.runTransaction(async tx => {
@@ -331,8 +344,10 @@ export async function fetchAndStoreCompanyMark(companyId: string, options: { now
 }
 
 /**
- * One sweep pass (the automatic-send worker, beside `sweepSiteOfferNotices`): at most five owed companies, those never
- * tried first, then the longest waiting. Never throws, and never in a pull request preview (it shares the store).
+ * One sweep pass (the automatic-send worker, beside `sweepSiteOfferNotices`): at most five owed companies fetched for,
+ * those never tried first, then the longest waiting. A company it cannot fetch for (it may not offer, or its website
+ * changed) is put off a day and does not count toward the five, so it cannot hold a place for ever. `due` is how many
+ * it fetched for. Never throws, and never in a pull request preview (it shares the store).
  */
 export async function sweepCompanyMarks(options: { now?: () => Date; deps?: CompanyMarkFetchDeps } = {}):
   Promise<{ due: number; stored: number }> {
@@ -344,11 +359,13 @@ export async function sweepCompanyMarks(options: { now?: () => Date; deps?: Comp
     const due = published.docs.filter(doc => COMPANY_ID.test(doc.id) && markFetchDue(doc.data(), nowMs))
       .sort((a, b) => String(a.data()[MARK_FETCH_FIELD]?.lastAttemptAtIso ?? "").localeCompare(String(b.data()[MARK_FETCH_FIELD]?.lastAttemptAtIso ?? ""))
         || a.id.localeCompare(b.id))
-      .slice(0, COMPANY_MARK_SWEEP_PER_PASS);
-    summary.due = due.length;
+      .slice(0, COMPANY_MARK_SWEEP_EXAMINED_PER_PASS);
     for (const doc of due) {
+      if (summary.due >= COMPANY_MARK_SWEEP_PER_PASS) break;
       const attempt = await fetchAndStoreCompanyMark(doc.id, options);
-      if (attempt.fetched && attempt.stored) summary.stored += 1;
+      if (!attempt.fetched) continue;
+      summary.due += 1;
+      if (attempt.stored) summary.stored += 1;
     }
   } catch (error) {
     logger.warn({ error }, "The company icon sweep did not finish; it runs again on the next pass");

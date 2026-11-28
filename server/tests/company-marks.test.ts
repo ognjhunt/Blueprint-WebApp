@@ -62,7 +62,7 @@ vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOr
 const { default: briefRouter } = await import("../routes/site-task-brief");
 const { default: worldsRouter } = await import("../routes/site-worlds");
 const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
-const { PNG } = await import("../utils/taskThumbnail");
+const { PNG, sanitizeTaskThumbnail } = await import("../utils/taskThumbnail");
 const { cleanCompanyIcon, companyMarkFetchDeps, fetchAndStoreCompanyMark, fetchCompanyMark, findCompanyIconHref, markFetchOnSave,
   sweepCompanyMarks, COMPANY_MARK_MAX_ATTEMPTS } = await import("../utils/companyMark");
 type FetchDeps = import("../utils/companyMark").CompanyMarkFetchDeps;
@@ -248,6 +248,33 @@ describe("fetching and cleaning it", () => {
     expect(site.lookup).toHaveBeenCalledTimes(2);
   });
 
+  // Found in review: `pngjs` takes its size from the LAST header chunk and inflates an interlaced image with no limit,
+  // so the size read before decoding has to be the only one the file can have (`pngHeaderSize`).
+  it("refuses, before decoding anything, a PNG with a second header, an interlaced one, and one with bytes after its end", () => {
+    const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc32 = (bytes: Buffer) => { let c = 0xffffffff; for (const byte of bytes) c = table[(c ^ byte) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const chunk = (type: string, data: Buffer) => { const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, "latin1");
+      const tail = Buffer.alloc(4); tail.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])), 0); return Buffer.concat([head, data, tail]); };
+    const good = png(64, 64);
+    expect(cleanCompanyIcon(good).ok).toBe(true);
+    // A second header naming 2048 by 2048, with a valid CRC, right after the first: the decoder would use it.
+    const bigHeader = Buffer.from(good.subarray(16, 29)); bigHeader.writeUInt32BE(2048, 0); bigHeader.writeUInt32BE(2048, 4);
+    const twoHeaders = Buffer.concat([good.subarray(0, 33), chunk("IHDR", bigHeader), good.subarray(33)]);
+    const read = vi.spyOn(PNG.sync, "read");
+    expect(cleanCompanyIcon(twoHeaders)).toEqual({ ok: false, reason: "not_png" });
+    // Interlaced, with its header's CRC made right again.
+    const interlacedHeader = Buffer.from(good.subarray(16, 29)); interlacedHeader[12] = 1;
+    const interlaced = Buffer.concat([good.subarray(0, 8), chunk("IHDR", interlacedHeader), good.subarray(33)]);
+    expect(cleanCompanyIcon(interlaced)).toEqual({ ok: false, reason: "not_png" });
+    expect(cleanCompanyIcon(Buffer.concat([good, Buffer.from("more")]))).toEqual({ ok: false, reason: "not_png" });
+    expect(cleanCompanyIcon(good.subarray(0, good.length - 12))).toEqual({ ok: false, reason: "not_png" });
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+    // The job thumbnail's sanitiser reads the same header, so it refuses them too.
+    expect(() => sanitizeTaskThumbnail(twoHeaders.toString("base64"))).toThrow("Use a PNG preview.");
+    expect(() => sanitizeTaskThumbnail(interlaced.toString("base64"))).toThrow("Use a PNG preview.");
+  });
+
   it("scales with premultiplied alpha, so a transparent neighbour does not darken an edge", () => {
     const striped = png(192, 192, x => x % 2 === 0 ? [255, 0, 0, 255] : [0, 0, 0, 0]);
     const cleaned = cleanCompanyIcon(striped);
@@ -335,6 +362,30 @@ describe("when the icon is fetched", () => {
     expect(await sweepCompanyMarks({ deps })).toEqual({ due: 0, stored: 0 });
   });
 
+  // Found in review: five owed offers of companies that may no longer offer came first in every pass and kept every
+  // other company's icon waiting for ever.
+  it("does not let companies it cannot fetch for hold the pass's five places", async () => {
+    const blocked = Array.from({ length: 6 }, (_, index) => company(`Blocked${index}`));
+    const waiting = [company("Zeta"), company("Zulu")];
+    for (const record of [...blocked, ...waiting]) {
+      state.docs.set(`robotTeamAccess/${sha(record.email)}`, record);
+      await putOffer(record);
+    }
+    // The six lose their approval after publishing.
+    for (const record of blocked) state.docs.set(`robotTeamAccess/${sha(record.email)}`, { ...record, status: "applied" });
+    const deps = fakeDeps();
+    expect(await sweepCompanyMarks({ deps, now: at("2026-12-01T10:00:00.000Z") })).toEqual({ due: 2, stored: 2 });
+    for (const record of waiting) expect(markDoc(record)).toMatchObject({ host: expect.any(String) });
+    for (const record of blocked) {
+      expect(markDoc(record)).toBeUndefined();
+      expect(offerDoc(record).markFetch).toMatchObject({ owed: true, attempts: 0, lastReason: "company_may_not_offer" });
+    }
+    // Put off a day: the next pass reads none of them again.
+    const before = deps.calls.length;
+    expect(await sweepCompanyMarks({ deps, now: at("2026-12-01T10:05:00.000Z") })).toEqual({ due: 0, stored: 0 });
+    expect(deps.calls.length).toBe(before);
+  });
+
   it("never fails the save, and never fetches for a paused offer or a company that may not offer", async () => {
     // A stored copy that does not read is ignored: the save goes ahead and the icon is owed.
     state.docs.set(`companyMarks/${sha(NORTH.email)}`, { schemaVersion: 1, pngBase64: 42, host: null });
@@ -353,9 +404,16 @@ describe("when the icon is fetched", () => {
     // Published again, then the company loses its approval: never fetched.
     await putOffer(NORTH);
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "applied" });
-    expect(await fetchAndStoreCompanyMark(sha(NORTH.email), { deps })).toEqual({ fetched: false, reason: "company_may_not_offer" });
+    expect(await fetchAndStoreCompanyMark(sha(NORTH.email), { deps, now: at("2026-12-01T10:00:00.000Z") }))
+      .toEqual({ fetched: false, reason: "company_may_not_offer" });
+    // Put off a day without using a try, so it is not first in every pass.
+    expect(offerDoc(NORTH).markFetch).toMatchObject({ owed: true, attempts: 0, lastReason: "company_may_not_offer",
+      lastAttemptAtIso: "2026-12-01T10:00:00.000Z" });
+    expect(await fetchAndStoreCompanyMark(sha(NORTH.email), { deps, now: at("2026-12-01T11:00:00.000Z") }))
+      .toEqual({ fetched: false, reason: "not_due" });
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, internal_test_company: { created_at_iso: "2026-11-25T00:00:00.000Z", created_by: "ops" } });
-    expect(await fetchAndStoreCompanyMark(sha(NORTH.email), { deps })).toEqual({ fetched: false, reason: "company_may_not_offer" });
+    expect(await fetchAndStoreCompanyMark(sha(NORTH.email), { deps, now: at("2026-12-02T10:00:00.000Z") }))
+      .toEqual({ fetched: false, reason: "company_may_not_offer" });
     expect(deps.calls).toEqual([]);
     expect(markDoc(NORTH)).toMatchObject({ pngBase64: 42 });
   });
