@@ -26,7 +26,7 @@ const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
   video: { state: "preparing" }, simulation: { state: "not_finished" }, simulationDownload: { state: "not_finished" }, myAnswer: null,
   packetFacts: null, responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }, ...overrides });
 const fetchMock = vi.fn();
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); setAutoIntroduceOfferedForTests(false); });
+beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); setAutoIntroduceOfferedForTests(true); });
 
 describe("the site's request on the company's job page", () => {
   it("shows the request with the company's own terms, and Confirm sends an Apply under the response line", async () => {
@@ -163,12 +163,13 @@ describe("the company's pilot offer form", () => {
     expect(JSON.parse(String(init.body))).toEqual({ published: true, kinds: ["palletizing"],
       limits: { maxKg: 25, maxSide: null, minHours: null, states: "all_us" },
       terms: { weeks: 4, sitePays: { kind: "once", low: 5000, high: 8000 }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" },
-      statementVersion: PILOT_OFFER_STATEMENT_VERSION, bookingUrl: null });
+      statementVersion: PILOT_OFFER_STATEMENT_VERSION, autoIntroduce: false, bookingUrl: null });
     expect(screen.getByRole("button", { name: "Pause the offer" })).toBeVisible();
   });
 
   // Owner, 2026-11-28 (Part A): one switch, off by default; while on, the company's response line under it, word for word.
-  it("holds Introduce me as soon as a site asks: no switch on the form, and no choice sent", async () => {
+  it("with Introduce me as soon as a site asks not offered: no switch on the form, and no choice sent", async () => {
+    setAutoIntroduceOfferedForTests(false);
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) })
       .mockImplementationOnce(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ok: true,
@@ -184,8 +185,6 @@ describe("the company's pilot offer form", () => {
   });
 
   it("offers Introduce me as soon as a site asks, off by default, and sends the response line's version only while it is on", async () => {
-    // Built and held (`autoIntroduceIsOffered`): this is the built behaviour.
-    setAutoIntroduceOfferedForTests(true);
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) })
       .mockImplementationOnce(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ok: true,

@@ -23,9 +23,10 @@ import { JOB_FACT_CHOICES } from "./jobFacts";
  */
 export const PILOT_OFFER_STATEMENT_VERSION = "deployment-offer-2026-11-28.1";
 export const PILOT_OFFER_STATEMENT = "When a site's job fits this offer on paper, we show the site your company's name, your "
-  + "website and these terms. If the site asks for this offer and you confirm, or you send it and the site accepts, we give "
-  + "the site your contact details, and give you theirs. These terms are your own, given before a site visit. They are not a "
-  + "quote, and Blueprint does not check or guarantee them.";
+  + "website and its icon, and these terms. If the site asks for this offer and you confirm, or you send it and the site "
+  + "accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site "
+  + "asks, we do that without asking you again. These terms are your own, given before a site visit. They are not a quote, "
+  + "and Blueprint does not check or guarantee them.";
 /** Every version an offer may be published under. */
 export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION];
 
@@ -417,12 +418,11 @@ export function acceptedBookingUrl(value: unknown, website: unknown): string | n
 /** The offer form's switch (owner, 2026-11-28): the company's Apply given in advance, under its response line. */
 export const AUTO_INTRODUCE_LABEL = "Introduce me as soon as a site asks";
 /**
- * Held (lead, 2026-11-28): built, not offered. The offer statement does not yet say that a company which chooses this
- * is introduced without being asked again, and that sentence is the owner's to approve. Until then the form shows no
- * switch, a save does not record the choice, and a choice on record is not acted on (`autoIntroduceAgreement`). The
- * tests of the built behaviour turn it on.
+ * Offered (owner, 2026-11-28: "yes" to the offer statement's sentence for it, "If you choose to be introduced as soon as
+ * a site asks, we do that without asking you again."). The form, the save and `autoIntroduceAgreement` read this one
+ * value; the tests pin the behaviour with it on and with it off.
  */
-let autoIntroduceOffered = false;
+let autoIntroduceOffered = true;
 export const autoIntroduceIsOffered = (): boolean => autoIntroduceOffered;
 export function setAutoIntroduceOfferedForTests(offered: boolean): void { autoIntroduceOffered = offered; }
 /** The tag beside the company's name on the site's card, when its switch is on. */

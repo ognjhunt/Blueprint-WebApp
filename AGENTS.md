@@ -97,10 +97,12 @@ host or a listed scheduling service, `acceptedBookingUrl`); the site gets it
 only through an introduction, with the company's contact details. Blueprint
 hosts no meeting and holds no calendar. A site that is being introduced to a
 company is not also emailed "a company applied" about it
-(`companyNoticeStillTrue`). Built and held: "Introduce me as soon as a site
-asks", a company's Apply given in advance so the site's press is the
-introduction. It is not shown, saved or acted on (`autoIntroduceIsOffered`)
-until the owner approves the offer statement's sentence for it.
+(`companyNoticeStillTrue`). A company may switch on "Introduce me as soon as a
+site asks": its Apply given in advance, under its response line and for the
+offer as it stood, so the site's press is the introduction; a changed offer
+waits for Confirm again (`autoIntroduceAgreement`). The offer statement says
+so, and says a site sees the company's website icon (owner, 2026-11-28); the
+icon itself is not shown yet.
 
 This repo is the site side: start a job with an email and a video, see the
 first look, the deployment offers that fit, where the job stands and the

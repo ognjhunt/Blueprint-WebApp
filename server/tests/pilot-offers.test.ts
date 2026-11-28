@@ -357,11 +357,10 @@ describe("Introduce me as soon as a site asks", () => {
   const offerKey = (record: { email: string }) => `pilotOffers/${sha(record.email)}`;
   const requestKey = (record: { email: string }) => `inboundRequests/${ID}/pilotRequests/${sha(record.email)}`;
   const requestEmails = () => docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company");
-  // The switch is built and held (`autoIntroduceIsOffered`); these tests are of the built behaviour.
-  beforeEach(() => setAutoIntroduceOfferedForTests(true));
-  afterEach(() => setAutoIntroduceOfferedForTests(false));
+  // The switch is offered (`autoIntroduceIsOffered`); one test pins what happens when it is not.
+  afterEach(() => setAutoIntroduceOfferedForTests(true));
 
-  it("is held: until it is offered, a save records no choice and a choice on record introduces no one", async () => {
+  it("when it is not offered, a save records no choice and a choice on record introduces no one", async () => {
     setAutoIntroduceOfferedForTests(false);
     expect((await putOffer(NORTH, AUTO)).status).toBe(200);
     expect(state.docs.get(offerKey(NORTH))).toMatchObject({ autoIntroduce: false });
