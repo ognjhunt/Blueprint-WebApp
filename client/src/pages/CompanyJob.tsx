@@ -422,7 +422,7 @@ function PilotRequestBanner({ user, page, onChanged }: { user: User; page: Compa
   const sent = request?.origin === "company";
   const introducedLine = request?.state === "confirmed" ? (request.introducedAtIso ? pilotCompanyConfirmedLine(request.introducedAtIso)
     : PILOT_COMPANY_CONFIRMED_PENDING) : null;
-  const status = introducedLine ?? (request?.state === "refused" ? pilotCompanyRefusedLine(request.refusal) : null);
+  const status = introducedLine ?? (request?.state === "refused" ? pilotCompanyRefusedLine(request.refusal, request.final === true) : null);
   // The site asked and waits on this company: Confirm.
   const asked = !sent && (request?.state === "requested" || request?.state === "question" || request?.state === "declined");
   // Nothing sent yet, or a sent offer the company's own later answer set aside: Send my offer.

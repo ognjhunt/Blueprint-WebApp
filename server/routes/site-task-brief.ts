@@ -331,10 +331,12 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
     const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
     // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
     // was made now, or the sentence says why not.
+    // A refusal with no sentence of its own (an introduction the gate cancelled, for its reason) carries none: the card
+    // then reads its own line for an introduction that was not made.
     if (result.ok && result.introduced !== undefined) return res.json({ ok: true, requestedAtIso: result.requestedAtIso,
-      introduced: result.introduced, ...(result.introducedAtIso ? { introducedAtIso: result.introducedAtIso } : {}), ...(result.refusal ? { refusal: result.refusal, error: result.refusal === "statement_not_current"
-        ? PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current
-        : isIntroductionRefusalReason(result.refusal) ? INTRODUCTION_REFUSAL_SENTENCES[result.refusal] : PILOT_REQUEST_FAILED } : {}) });
+      introduced: result.introduced, ...(result.introducedAtIso ? { introducedAtIso: result.introducedAtIso } : {}), ...(result.refusal ? { refusal: result.refusal,
+        ...(result.refusal === "statement_not_current" ? { error: PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current }
+          : isIntroductionRefusalReason(result.refusal) ? { error: INTRODUCTION_REFUSAL_SENTENCES[result.refusal] } : {}) } : {}) });
     if (result.ok) return res.json({ ok: true, requestedAtIso: result.requestedAtIso });
     return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: result.reason,
       error: PILOT_REQUEST_REFUSAL_SENTENCES[result.reason],

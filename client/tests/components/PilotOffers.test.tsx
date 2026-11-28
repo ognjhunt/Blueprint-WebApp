@@ -165,6 +165,32 @@ describe("the site's pilot offers", () => {
     expect(screen.queryByRole("button", { name: "Accept this offer" })).toBeNull();
   });
 
+  // Spec 7 (2026-11-28): a confirmed request whose introduction was cancelled reads refused; for a reason it may be made
+  // again after (`retry`), the card offers its own button again, under the same sentence.
+  it("offers its button again beside the refused line when the introduction may be made again, and only then", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: true, requestedAtIso: "2026-11-28T11:00:00.000Z" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const asked = { state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", refusal: "company_email_failed" };
+    const { unmount } = render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, retry: true } })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but the introduction could not be made. See Applicants.");
+    const button = screen.getByRole("button", { name: "Request this deployment" });
+    expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
+    fireEvent.click(button);
+    expect(await screen.findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    unmount();
+    // A sent offer: Accept this offer again.
+    const view = render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, origin: "company",
+      offeredAtIso: "2026-11-26T10:00:00.000Z", retry: true } })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent("The introduction could not be made. See Applicants.");
+    expect(screen.getByRole("button", { name: "Accept this offer" })).toBeVisible();
+    view.unmount();
+    // Not made again: the line, and no button.
+    render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, refusal: "company_not_approved" } })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but the introduction could not be made. See Applicants.");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("says the refusal sentence the route gives after Accept", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: false, refusal: "company_not_approved",
       error: "This company can no longer be accepted." }), { status: 200 })));

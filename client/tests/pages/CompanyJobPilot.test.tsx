@@ -141,6 +141,15 @@ describe("the company's own offer on a job that fits it (Part 1)", () => {
   });
 });
 
+describe("the company's line for an introduction that was not made", () => {
+  it("says the site can still accept only when it can", async () => {
+    const { pilotCompanyRefusedLine } = await import("@/lib/pilotOffers");
+    expect(pilotCompanyRefusedLine("company_email_failed")).toMatch(/The site can still accept your application\.$/);
+    expect(pilotCompanyRefusedLine("company_not_approved", true)).not.toMatch(/The site can still accept/);
+    expect(pilotCompanyRefusedLine("company_not_approved", true)).toMatch(/^Your application is saved, but the introduction was not made\. .+\.$/);
+  });
+});
+
 describe("the company's pilot offer form", () => {
   it("publishes an offer under the statement it shows", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,

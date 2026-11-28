@@ -107,7 +107,10 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
           const StateIcon = state ? STATE_ICONS[state] : null;
           // A sent offer that still waits: its line, and the button to accept it.
           const offered = state === "offered";
-          const button = !needsVideo && (!line || offered);
+          // An introduction cancelled for a reason it may be made again after: its line, and the same button again.
+          const again = !pressed && state === "refused" && offer.request?.retry === true;
+          const accepts = offered || (again && offer.request?.origin === "company");
+          const button = !needsVideo && (!line || offered || again);
           return <li key={offer.offerRef} className={`pilot-offer${sheet ? " pilot-offer-introduced" : ""}${button ? " pilot-offer-has-action" : ""}`}>
             <CompanyMark name={offer.company.name} src={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null} />
             <div className="pilot-offer-id">
@@ -126,7 +129,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
             {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
             {button && <div className="pilot-offer-action"><BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
                 helper={introduceSentence(offer.company.name, statementVersion)}>
-                {busy === offer.offerRef ? (offered ? "Accepting…" : "Asking…") : offered ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton></div>}
+                {busy === offer.offerRef ? (accepts ? "Accepting…" : "Asking…") : accepts ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton></div>}
             {sheet && <PilotSheet sheet={sheet} />}
             {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
           </li>;
