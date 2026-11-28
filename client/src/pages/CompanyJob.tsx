@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "wouter";
-import { ArrowLeft, ArrowDown, Download, Eye, FileText, MapPin } from "lucide-react";
+import { ArrowLeft, ArrowDown, Box, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
 import type { User } from "firebase/auth";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -24,6 +24,13 @@ import { BROWSE_JOBS_PATH, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { CompanySignInLinkFailure, readSignInLinkFromAddress, SIGN_IN_LINK_ENDED, SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { COMPANY } from "@/data/company";
+import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_DECLINED_SENT, PILOT_COMPANY_QUESTION,
+  PILOT_COMPANY_QUESTION_SENT, PILOT_CONFIRM_FAILED, PILOT_CONFIRM_LABEL, PILOT_CONFIRM_OTHER_ANSWERS, PILOT_OFFER_FITS_HEADING,
+  PILOT_OFFER_SENT_HEADING, PILOT_REQUEST_BANNER, PILOT_SEND_FAILED, SEND_OFFER_LABEL, pilotCompanyConfirmedLine, pilotCompanyRefusedLine,
+  pilotOfferSentLine, pilotRequestAskedLine } from "@/lib/pilotOffers";
+import { PilotSheet } from "@/components/site/PilotSheet";
+import { PilotTerms } from "@/components/site/PilotTerms";
+import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
 
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
@@ -34,7 +41,7 @@ export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deploy
 export const GATE_UNLOCKS = [
   "The site's video of the job, without sound, and its description",
   "Its answers about weight, size, rate and hours",
-  "A simulation of the site to open in your own tools, when it is ready",
+  "A simulation of the site to open in your own tools, when one has been built",
 ] as const;
 /** A signed-out company that opened a new-job email's link: one press spends the link and opens the job. */
 export const LINK_SIGN_IN_HEADING = "Sign in to see this job";
@@ -177,7 +184,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const browseQuery = new URLSearchParams();
   if (from && from.length <= 1200) {
     const previous = new URLSearchParams(from);
-    for (const key of ["q", "type", "region", "view", "test"]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits"]) {
       const value = previous.get(key);
       if (value) browseQuery.set(key, value.slice(0, 100));
     }
@@ -271,6 +278,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button></div></div>;
 
   const simulationReady = page.simulationDownload?.state === "ready";
+  const canAskForSimulation = Boolean(user) && !simulationReady && page.simulationRequest?.state === "can_ask";
   // One column of what the job is, beside the form; the page ends with the form (owner, 2026-11-25: the cards that sat
   // below the form were missed, and took more room than they were worth).
   return <div className="bare-screen company-job company-job-ready" role="region" aria-label="Job">
@@ -291,14 +299,19 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {page.simulationDownload?.state === "ready" && <a className="company-job-download" href={page.simulationDownload.url}
         download={page.simulationDownload.fileName ?? ""}><Download size={16} aria-hidden="true" />{simulationDownloadLabel(page.simulationDownload.sizeBytes)}</a>}
       {user && <JobSummaryDownload user={user} jobId={page.id} onRefused={refreshTickets} />}
+      {/* A simulation that is built when a company asks (owner, 2026-11-28): one more button in the row. */}
+      {canAskForSimulation && <AskForSimulation user={user!} jobId={page.id} onChanged={refreshTickets} />}
     </div>
     {/* What the download holds, or where the simulation stands, in a line under its buttons. */}
     {(simulationReady || page.simulation.state !== "ready") && <section className="company-job-simulation" aria-label="Simulation of the site">
       {simulationReady
         ? <p className="ms-field-hint">{SIMULATION_DOWNLOAD_HINT}</p>
-        : <p className="ms-field-hint" role="status">{page.simulationStatus ?? SIMULATION_NOT_FINISHED}</p>}
+        // Where a company can ask, the button above says it: the line is kept for a screen reader, not shown twice.
+        : <p className={canAskForSimulation ? "sr-only" : "ms-field-hint"} role="status">{page.simulationStatus ?? SIMULATION_NOT_FINISHED}</p>}
       {page.simulationDownload?.state === "ready" && page.simulationDownload.objectIncluded === false ? <p className="ms-field-hint" role="note">{SIMULATION_WITHOUT_OBJECT}</p> : null}
     </section>}
+
+    {user && (page.pilotRequest || page.pilotOfferFit) && <PilotRequestBanner user={user} page={page} onChanged={refreshTickets} />}
 
     <div className="company-job-grid">
       <div className="company-job-overview">
@@ -350,6 +363,98 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {user && <CompanyAnswerForm key={page.id} jobId={page.id} user={user} page={page} />}
     </div>
   </div>;
+}
+
+/**
+ * "Ask for a simulation" (owner, 2026-11-28): one press asks for the job's simulation for every company. The page then
+ * reads the job again and says when it was asked.
+ */
+function AskForSimulation({ user, jobId, onChanged }: { user: User; jobId: string; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function ask() {
+    if (busy) return;
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch(`/api/site-worlds/jobs/${encodeURIComponent(jobId)}/simulation-request`, { method: "POST",
+        credentials: "include", headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })),
+        body: "{}" });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : SIMULATION_ASK_FAILED); return; }
+      onChanged();
+    } catch { setMessage(SIMULATION_ASK_FAILED); }
+    finally { setBusy(false); }
+  }
+  return <>
+    {/* The page's second-rank button, as the downloads are: applying stays the one filled button at the top. */}
+    <button type="button" className="company-job-download" onClick={() => void ask()} disabled={busy} title={SIMULATION_ON_REQUEST_COMPANY}>
+      <Box size={16} aria-hidden="true" />{busy ? "Saving…" : ASK_FOR_SIMULATION_LABEL}</button>
+    {message && <p className="company-job-actions-note" role="status">{message}</p>}
+  </>;
+}
+
+/**
+ * The company's deployment offer on this job (owner, 2026-11-28), one banner in four states, each with an icon: the job
+ * fits and nothing is sent ("Send my offer"); the company sent it and waits for the site; the site asked for it (Confirm);
+ * and introduced, with the sheet. Send and Confirm are an Apply under the company's response line, shown beside the
+ * button and recorded with the answer. Need more details and Not a fit are the form's own answers below, unchanged.
+ */
+function PilotRequestBanner({ user, page, onChanged }: { user: User; page: CompanyJobPage; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const request = page.pilotRequest;
+  // "Send my offer" (the company first) and Confirm (the site first) are one press on one route, under the response line.
+  async function press(decision: "confirm" | "offer") {
+    if (busy) return;
+    setBusy(true); setMessage("");
+    const failed = decision === "offer" ? PILOT_SEND_FAILED : PILOT_CONFIRM_FAILED;
+    try {
+      const response = await fetch(`/api/site-worlds/jobs/${encodeURIComponent(page.id)}/pilot-request`, { method: "POST", credentials: "include",
+        headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })),
+        body: JSON.stringify({ decision, statementVersion: page.responseStatement.version }) });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : failed); return; }
+      // The page reads the job again and says where it stands.
+      onChanged();
+    } catch { setMessage(failed); }
+    finally { setBusy(false); }
+  }
+  const sent = request?.origin === "company";
+  const introducedLine = request?.state === "confirmed" ? (request.introducedAtIso ? pilotCompanyConfirmedLine(request.introducedAtIso)
+    : PILOT_COMPANY_CONFIRMED_PENDING) : null;
+  const status = introducedLine ?? (request?.state === "refused" ? pilotCompanyRefusedLine(request.refusal) : null);
+  // The site asked and waits on this company: Confirm.
+  const asked = !sent && (request?.state === "requested" || request?.state === "question" || request?.state === "declined");
+  // Nothing sent yet, or a sent offer the company's own later answer set aside: Send my offer.
+  const canSend = !request || (sent && (request.state === "question" || request.state === "declined"));
+  const heading = !request ? PILOT_OFFER_FITS_HEADING : sent ? PILOT_OFFER_SENT_HEADING : PILOT_REQUEST_BANNER;
+  const HeadingIcon = !request ? Sparkles : sent ? Send : Handshake;
+  const terms = request?.terms ?? page.pilotOfferFit?.terms;
+  const note = request?.state === "question" ? (sent ? PILOT_COMPANY_QUESTION_SENT : PILOT_COMPANY_QUESTION)
+    : request?.state === "declined" ? (sent ? PILOT_COMPANY_DECLINED_SENT : PILOT_COMPANY_DECLINED) : null;
+  return <section className="company-pilot-request" aria-label="Your deployment offer">
+    <h2><HeadingIcon size={18} aria-hidden="true" />{heading}</h2>
+    {request?.state === "offered" && request.offeredAtIso && <p className="pilot-status pilot-status-offered" role="status">
+      <Clock size={15} aria-hidden="true" />{pilotOfferSentLine(request.offeredAtIso)}</p>}
+    {/* After the introduction the sheet below holds the terms as of the request: they are not shown twice. */}
+    {!page.pilotSheet && terms && <>
+      {!sent && request?.requestedAtIso && <p className="ms-field-hint">{pilotRequestAskedLine(request.requestedAtIso)}</p>}
+      <PilotTerms terms={terms} reader="company" label="Your terms" />
+    </>}
+    {note && <p className="ms-field-hint">{note}</p>}
+    {status && <p className={`pilot-status pilot-status-${request!.state}`} role="status">
+      {request!.state === "confirmed" ? <CircleCheck size={15} aria-hidden="true" /> : <CircleAlert size={15} aria-hidden="true" />}{status}</p>}
+    {(asked || canSend) && <>
+      <div className="company-pilot-confirm">
+        <button type="button" className="ms-button" onClick={() => void press(asked ? "confirm" : "offer")} disabled={busy}
+          aria-describedby="company-pilot-statement">{busy ? "Saving…" : asked ? PILOT_CONFIRM_LABEL : SEND_OFFER_LABEL}</button>
+        <p className="ms-field-hint" id="company-pilot-statement">{page.responseStatement.text}</p>
+      </div>
+      <p className="ms-field-hint">{PILOT_CONFIRM_OTHER_ANSWERS}</p>
+    </>}
+    {message && <p role="status">{message}</p>}
+    {page.pilotSheet && <PilotSheet sheet={page.pilotSheet} />}
+  </section>;
 }
 
 /**

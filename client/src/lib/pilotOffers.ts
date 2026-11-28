@@ -1,0 +1,507 @@
+// The pages call this a deployment offer (owner, 2026-11-28); the code keeps its first name, "pilot offer".
+/**
+ * Pilot offers (owner, 2026-11-28). An approved deployment company publishes one standing pilot offer: the kinds of job
+ * it takes, a few limits in the site's own answer codes, and its pilot's terms. When a site's job fits the offer on paper
+ * (`pilotOfferFit.ts`), the site's job page shows the company's name, its website and these terms, the same that an
+ * applicant row shows. The site can ask for the pilot with one press; the company confirms on the job's page, which is
+ * an ordinary Apply under the company's response line, and the introduction is then made the way Accept makes it.
+ *
+ * Closed choices and numbers only, so nothing here needs screening for names. Every key avoids the words the payload
+ * price guard reads (`scripts/qa/price-statements.ts`): `sitePays`, `low`, `high`, `afterPilot`. A company's figure is
+ * its own, shown as "not a quote"; Blueprint states no price of its own anywhere.
+ */
+import {
+  CHARGE_MODEL_LABELS, CHARGE_MODELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, estimateInWords, isApplicationEstimate,
+  type ChargeModel, type CompanyStartWindow,
+} from "./companyResponses";
+import { JOB_FACT_CHOICES } from "./jobFacts";
+
+/**
+ * The statement a company agrees to when it publishes its offer: a recorded statement, pinned word for word in
+ * `client/tests/recordedStatements.guard.test.ts`. Drafted for the owner's review (2026-11-28). Changing a word means a
+ * new version.
+ */
+export const PILOT_OFFER_STATEMENT_VERSION = "deployment-offer-2026-11-28.1";
+export const PILOT_OFFER_STATEMENT = "When a site's job fits this offer on paper, we show the site your company's name, your "
+  + "website and its icon, and these terms. If the site asks for this offer and you confirm, or you send it and the site "
+  + "accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site "
+  + "asks, we do that without asking you again. These terms are your own, given before a site visit. They are not a quote, "
+  + "and Blueprint does not check or guarantee them.";
+/** Every version an offer may be published under. */
+export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION];
+
+/** The kinds of job an offer takes: the video reading's kinds, with unloading and cleaning named on their own. */
+export const PILOT_OFFER_JOB_TYPES = ["pick_and_place", "palletizing", "machine_tending", "transport", "unloading", "cleaning",
+  "other"] as const;
+export type OfferJobType = (typeof PILOT_OFFER_JOB_TYPES)[number];
+export const PILOT_OFFER_JOB_TYPE_LABELS: Readonly<Record<OfferJobType, string>> = {
+  pick_and_place: "Pick and place", palletizing: "Palletizing", machine_tending: "Machine tending",
+  transport: "Moving things between places", unloading: "Unloading", cleaning: "Cleaning", other: "Other hands-on jobs",
+};
+
+/** What a site may be asked to provide for a pilot. */
+export const SITE_PROVIDES = ["floor_space", "power", "wifi", "a_person", "storage", "sample_items", "loading_access"] as const;
+export type SiteProvides = (typeof SITE_PROVIDES)[number];
+export const SITE_PROVIDES_LABELS: Readonly<Record<SiteProvides, string>> = {
+  floor_space: "Floor space", power: "Power", wifi: "Wi-Fi", a_person: "A person to help", storage: "Storage space",
+  sample_items: "Sample items", loading_access: "Access for loading and unloading",
+};
+
+/** The largest item an offer takes, as the site's own size answer codes (no figure Blueprint made up). */
+export const PILOT_SIZE_LIMITS = ["under_30cm", "30_60cm", "over_60cm"] as const;
+export type PilotSizeLimit = (typeof PILOT_SIZE_LIMITS)[number];
+export const PILOT_SIZE_LIMIT_LABELS: Readonly<Record<PilotSizeLimit, string>> = {
+  under_30cm: "under 30 cm (1 ft) on the longest side", "30_60cm": "up to 60 cm (2 ft) on the longest side",
+  over_60cm: "of any size, over 60 cm (2 ft) too",
+};
+
+/** The shortest working day an offer takes, as the site's own hours answer codes. */
+export const PILOT_HOURS_LIMITS = ["one_shift", "two_shifts", "around_the_clock"] as const;
+export type PilotHoursLimit = (typeof PILOT_HOURS_LIMITS)[number];
+export const PILOT_HOURS_LIMIT_LABELS: Readonly<Record<PilotHoursLimit, string>> = {
+  one_shift: "at least one shift a day", two_shifts: "at least two shifts a day", around_the_clock: "around the clock",
+};
+
+/** US states and DC, by their two-letter code (the same list as `server/utils/typedPlaceState.ts`). */
+export const US_STATE_NAMES: Readonly<Record<string, string>> = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
+  DE: "Delaware", DC: "District of Columbia", FL: "Florida", GA: "Georgia", HI: "Hawaii", ID: "Idaho", IL: "Illinois",
+  IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana",
+  NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico", NY: "New York",
+  NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania",
+  RI: "Rhode Island", SC: "South Carolina", SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah",
+  VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+};
+export const US_STATE_CODES = Object.keys(US_STATE_NAMES);
+/** A state's name ("Texas") or code ("TX") as its code; null for anything else. */
+export function usStateCodeOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (/^[A-Za-z]{2}$/.test(trimmed) && US_STATE_NAMES[trimmed.toUpperCase()]) return trimmed.toUpperCase();
+  const lower = trimmed.toLowerCase();
+  return US_STATE_CODES.find(code => US_STATE_NAMES[code].toLowerCase() === lower) ?? null;
+}
+
+export const PILOT_WEEKS_MIN = 1;
+export const PILOT_WEEKS_MAX = 26;
+/** The heaviest-item limit's bounds, in kg, as the quick questions take a typed weight. */
+export const PILOT_MAX_KG_MIN = 0.1;
+export const PILOT_MAX_KG_MAX = 100_000;
+
+/** What the site pays for the pilot: nothing, or the company's own range, once or a month. */
+export type PilotSitePays = { kind: "nothing" } | { kind: "once" | "monthly"; low: number; high: number };
+export interface PilotOfferLimits {
+  /** The heaviest item the company handles, in kg; null: no limit stated. */
+  maxKg: number | null;
+  maxSide: PilotSizeLimit | null;
+  minHours: PilotHoursLimit | null;
+  states: string[] | "all_us";
+}
+export interface PilotOfferTerms {
+  weeks: number;
+  sitePays: PilotSitePays;
+  siteProvides: SiteProvides[];
+  earliestStart: CompanyStartWindow;
+  afterPilot: ChargeModel;
+}
+/** What the company publishes, and what a site's request keeps as it was then (`offerSnapshot`). */
+export interface PilotOfferBody { kinds: OfferJobType[]; limits: PilotOfferLimits; terms: PilotOfferTerms }
+/** The company's own offer, as its form reads it back. */
+export interface PilotOfferView extends PilotOfferBody {
+  published: boolean;
+  revision: string;
+  statementVersion: string;
+  updatedAtIso: string;
+  /** "Introduce me as soon as a site asks" is on (owner, 2026-11-28). */
+  autoIntroduce?: boolean;
+  /** The company's booking link, on its own form only; null when it has none. */
+  bookingUrl?: string | null;
+}
+
+/** The estimate rule's way of charging for each way the site pays: once is a total, monthly is a month. */
+const PAYS_AS: Readonly<Record<"once" | "monthly", Exclude<ChargeModel, "undecided">>> = { once: "purchase", monthly: "subscription" };
+
+/** Whether a stored or sent `sitePays` is well formed: nothing, or a range the application estimate rule takes. */
+export function isPilotSitePays(value: unknown): value is PilotSitePays {
+  if (!value || typeof value !== "object") return false;
+  const raw = value as Record<string, unknown>;
+  if (raw.kind === "nothing") return true;
+  if (raw.kind !== "once" && raw.kind !== "monthly") return false;
+  return isApplicationEstimate({ lowUsd: raw.low, highUsd: raw.high }, PAYS_AS[raw.kind]);
+}
+
+const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
+  typeof value === "string" && (list as readonly string[]).includes(value);
+const uniqueOf = <T extends string>(list: readonly T[], value: unknown): T[] | null =>
+  Array.isArray(value) && value.every(item => isOneOf(list, item)) && new Set(value).size === value.length ? value as T[] : null;
+
+/** Only a well-formed offer body; anything else is null and never shown. */
+export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, any>;
+  const kinds = uniqueOf(PILOT_OFFER_JOB_TYPES, raw.kinds);
+  const limits = raw.limits, terms = raw.terms;
+  if (!kinds?.length || !limits || typeof limits !== "object" || !terms || typeof terms !== "object") return null;
+  const maxKg = limits.maxKg === null ? null : typeof limits.maxKg === "number" && Number.isFinite(limits.maxKg)
+    && limits.maxKg >= PILOT_MAX_KG_MIN && limits.maxKg <= PILOT_MAX_KG_MAX ? limits.maxKg : undefined;
+  const maxSide = limits.maxSide === null ? null : isOneOf(PILOT_SIZE_LIMITS, limits.maxSide) ? limits.maxSide : undefined;
+  const minHours = limits.minHours === null ? null : isOneOf(PILOT_HOURS_LIMITS, limits.minHours) ? limits.minHours : undefined;
+  const states = limits.states === "all_us" ? "all_us" : uniqueOf(US_STATE_CODES, limits.states);
+  const siteProvides = uniqueOf(SITE_PROVIDES, terms.siteProvides);
+  if (maxKg === undefined || maxSide === undefined || minHours === undefined || !states || (states !== "all_us" && !states.length)
+    || !Number.isInteger(terms.weeks) || terms.weeks < PILOT_WEEKS_MIN || terms.weeks > PILOT_WEEKS_MAX
+    || !isPilotSitePays(terms.sitePays) || !siteProvides || !isOneOf(COMPANY_START_WINDOWS, terms.earliestStart)
+    || !isOneOf(CHARGE_MODELS, terms.afterPilot)) return null;
+  const sitePays: PilotSitePays = terms.sitePays.kind === "nothing" ? { kind: "nothing" }
+    : { kind: terms.sitePays.kind, low: terms.sitePays.low, high: terms.sitePays.high };
+  return { kinds, limits: { maxKg, maxSide, minHours, states },
+    terms: { weeks: terms.weeks, sitePays, siteProvides, earliestStart: terms.earliestStart, afterPilot: terms.afterPilot } };
+}
+
+/* ------------------------------------------------------------------ the site's page */
+
+export const PILOT_OFFERS_HEADING = "Deployment offers that fit your job";
+export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us. A company confirms after you ask.";
+export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.";
+export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check it.";
+export const REQUEST_PILOT_LABEL = "Request this deployment";
+/** On a draft saved without its video: the one button, which opens the page's film or upload step, and its line. */
+export const PILOT_OFFERS_ADD_VIDEO_LABEL = "Add your video to ask";
+export const PILOT_OFFERS_ADD_VIDEO_LINE = "Companies need to see the job before you ask.";
+/** Under a company's own dollar figure, wherever a site reads one. */
+export const COMPANY_OWN_FIGURE = "Company's figure, not a quote";
+
+/**
+ * Who reads the terms. `site`: the site's own page ("Cost to you", "You provide"). `company`: the company's own page,
+ * about its own terms ("Site pays", with no note that the figure is its own). `both`: the pilot sheet, which each side
+ * reads ("Site pays", with the note).
+ */
+export type PilotTermsReader = "site" | "company" | "both";
+
+/**
+ * One term as a short label and its value, for the tiles both pages show (owner, 2026-11-28: fewer words, more to see).
+ * `note` goes under a company's own dollar figure wherever the site reads it.
+ */
+export const PILOT_TERM_KEYS = ["weeks", "pays", "start", "after"] as const;
+export type PilotTermKey = (typeof PILOT_TERM_KEYS)[number];
+export interface PilotTermFact { key: PilotTermKey; label: string; value: string; note?: string }
+
+/** The offer's terms as labelled values, in this order, worded for who reads them. */
+export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader = "site"): PilotTermFact[] {
+  const pays = terms.sitePays;
+  const figure = pays.kind === "nothing" ? null : estimateInWords(PAYS_AS[pays.kind], { lowUsd: pays.low, highUsd: pays.high });
+  return [
+    { key: "weeks", label: "First stage", value: `${terms.weeks} ${terms.weeks === 1 ? "week" : "weeks"}` },
+    { key: "pays", label: reader === "site" ? "Cost to you" : "Site pays",
+      value: pays.kind === "nothing" ? (reader === "site" ? "Free" : "Nothing") : figure ?? "Not stated",
+      ...(figure && reader !== "company" ? { note: COMPANY_OWN_FIGURE } : {}) },
+    { key: "start", label: "Earliest start", value: COMPANY_START_LABELS[terms.earliestStart] },
+    { key: "after", label: "After that", value: CHARGE_MODEL_LABELS[terms.afterPilot] },
+  ];
+}
+/** The label over what the site provides, for who reads it. */
+export const pilotProvidesLabel = (reader: PilotTermsReader = "site") => reader === "site" ? "You provide" : "Site provides";
+const listInWords = (items: readonly string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
+
+/** A fact the fit could not check because the site has not said it (or the record does not hold it). */
+export const PILOT_FIT_FACTS = ["job_type", "weight", "size", "hours", "region"] as const;
+export type PilotFitFact = (typeof PILOT_FIT_FACTS)[number];
+
+const kg = (value: number) => `${Number(value.toFixed(1))} kg`;
+const statesInWords = (states: string[] | "all_us") => states === "all_us" ? "every US state"
+  : states.length > 3 ? `${states.length} states` : listInWords(states.map(code => US_STATE_NAMES[code] ?? code));
+
+/**
+ * One short line for each fact the fit left open, with what the company takes, so the site knows what would settle it.
+ * `weightPartly`: the site's weight answer is a range only partly under the company's limit.
+ */
+export function pilotUnknownLine(fact: PilotFitFact, offer: PilotOfferBody, weightPartly = false): string | null {
+  switch (fact) {
+    case "job_type": return `Kind of job not read yet. Takes ${listInWords(offer.kinds.map(kind =>
+      PILOT_OFFER_JOB_TYPE_LABELS[kind].toLowerCase()))}.`;
+    case "weight": return offer.limits.maxKg === null ? null : weightPartly
+      ? `Your heaviest item may be over its ${kg(offer.limits.maxKg)} limit.`
+      : `Weight not given. Takes up to ${kg(offer.limits.maxKg)}.`;
+    case "size": return offer.limits.maxSide === null ? null
+      : `Size not given. Takes items ${PILOT_SIZE_LIMIT_LABELS[offer.limits.maxSide]}.`;
+    case "hours": return offer.limits.minHours === null ? null
+      : `Hours not given. Takes jobs that run ${PILOT_HOURS_LIMIT_LABELS[offer.limits.minHours]}.`;
+    case "region": return `State not on record. Works in ${statesInWords(offer.limits.states)}.`;
+  }
+}
+
+/**
+ * Where the site's request stands, as its page reads it. `offered`: the company sent its offer to the job first (Part 1,
+ * owner 2026-11-28), and it still stands; the site's Accept then makes the introduction.
+ */
+export const PILOT_REQUEST_STATES = ["requested", "question", "declined", "confirmed", "refused", "offered"] as const;
+export type PilotRequestState = (typeof PILOT_REQUEST_STATES)[number];
+
+/** The pilot sheet: what each side said, as of the request. No signature, no acceptance, no new statement. */
+export interface PilotSheet {
+  /** The site's sentence for the job. */
+  sentence: string;
+  /** The site's "what counts as done", or null: "Not stated". */
+  done: string | null;
+  terms: PilotOfferTerms;
+  requestedAtIso: string;
+}
+export const PILOT_SHEET_HEADING = "Deployment sheet";
+export const PILOT_SHEET_FOOTER = "A summary of what each side said. You agree the deployment between you.";
+export const PILOT_SHEET_SENTENCE_LABEL = "The job";
+export const PILOT_SHEET_DONE_LABEL = "What counts as done";
+export const PILOT_SHEET_TERMS_LABEL = "The company's terms";
+export const PILOT_SHEET_NOT_STATED = "Not stated";
+
+export interface SitePilotRequest {
+  state: PilotRequestState;
+  /** When the site asked, or accepted an offer the company sent. Absent while a sent offer waits for the site. */
+  requestedAtIso?: string;
+  /** When the company sent its offer to this job, only for an offer the company sent first. */
+  offeredAtIso?: string;
+  /** The company sent its offer first; absent when the site asked first. */
+  origin?: "company";
+  /** With `declined`: the company's words, with its identity taken out, as the site reads them under Applicants. */
+  reason?: string;
+  /** The introduction is made (the company's email went). */
+  introducedAtIso?: string;
+  /** Only once the introduction is made. */
+  sheet?: PilotSheet;
+}
+/** One offer on the site's page: the company's name and website, the offer's terms, and nothing else of the company. */
+export interface SitePilotOffer {
+  /** Opaque: a digest of the job and the company. Never the company's id. */
+  offerRef: string;
+  company: { name: string; website: string | null };
+  offer: PilotOfferBody;
+  /** Facts the fit could not check; shown, never a reason to leave the offer out. */
+  unknown: PilotFitFact[];
+  /** The site's weight answer is a range only partly under the company's limit. */
+  weightPartly?: true;
+  /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
+  introducesAtOnce?: true;
+  request?: SitePilotRequest;
+}
+export interface SitePilotOffers {
+  offers: SitePilotOffer[];
+  /** The sentence beside the button, as the introduction sentence true for this job (`siteIntroductions.ts`). */
+  introductionStatementVersion: string;
+  /**
+   * A draft saved without its video (owner, 2026-11-28): the offers that fit, from the site's own words and answers,
+   * with no request until the video is in and companies can see the job.
+   */
+  needsVideo?: true;
+}
+
+const pilotDate = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value
+    : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+};
+export const pilotRequestedLine = (atIso: string) => `Requested ${pilotDate(atIso)}. Waiting for the company.`;
+/** An offer the company sent to the site's job. */
+export const pilotOfferedLine = (atIso: string) => `Offered to you ${pilotDate(atIso)}.`;
+export const ACCEPT_OFFER_LABEL = "Accept this offer";
+export const PILOT_ACCEPTED_PENDING = "Accepted. We are emailing you both each other's contact details.";
+export const PILOT_ACCEPT_REFUSED_LINE = "The introduction could not be made. See Applicants.";
+export const pilotDeclinedLine = (reason?: string) => reason?.trim()
+  ? `The company said not a fit: ${reason.trim().replace(/[.!?]+$/, "")}.` : "The company said not a fit.";
+export const PILOT_QUESTION_LINE = "The company asked a question. Reply under Applicants.";
+export const PILOT_CONFIRMED_PENDING = "Confirmed. We are emailing you both each other's contact details.";
+export const pilotConfirmedLine = (atIso: string) => `Introduced ${pilotDate(atIso)}. Contact details are under Applicants.`;
+export const PILOT_REFUSED_LINE = "Confirmed, but the introduction could not be made. See Applicants.";
+
+/** The site's request refusals, each in one plain sentence. */
+export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavailable", "already_introduced",
+  "statement_not_current"] as const;
+export type PilotRequestRefusal = (typeof PILOT_REQUEST_REFUSALS)[number];
+export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusal, string>> = {
+  not_listed: "Your job is not in front of deployment companies right now, so you cannot request a deployment offer.",
+  withdrawn: "You withdrew this job, so you cannot request a deployment offer.",
+  offer_unavailable: "This deployment offer is not open to your job any more. Reload the page to see the offers that fit.",
+  already_introduced: "You have already accepted this company.",
+  statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Request this deployment again.",
+};
+export const PILOT_REQUEST_FAILED = "We could not send your request just now. Try again shortly.";
+export const isPilotRequestRefusal = (value: unknown): value is PilotRequestRefusal => isOneOf(PILOT_REQUEST_REFUSALS, value);
+
+/** A cheap shape check for the site's page: anything else is dropped, never shown. */
+export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null {
+  if (!value || typeof value !== "object" || !Array.isArray((value as Record<string, unknown>).offers)) return null;
+  const raw = value as { offers: unknown[]; introductionStatementVersion?: unknown };
+  const offers: SitePilotOffer[] = [];
+  for (const item of raw.offers) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, any>;
+    const offer = sanitizePilotOfferBody(row.offer);
+    if (!offer || typeof row.offerRef !== "string" || !/^p-[a-f0-9]{32}$/.test(row.offerRef)
+      || typeof row.company?.name !== "string" || !row.company.name.trim()) continue;
+    const unknown = Array.isArray(row.unknown) ? row.unknown.filter((fact: unknown) => isOneOf(PILOT_FIT_FACTS, fact)) : [];
+    const request = row.request && isOneOf(PILOT_REQUEST_STATES, row.request.state)
+      && (typeof row.request.requestedAtIso === "string" || typeof row.request.offeredAtIso === "string")
+      ? { state: row.request.state as PilotRequestState,
+        ...(typeof row.request.requestedAtIso === "string" ? { requestedAtIso: row.request.requestedAtIso } : {}),
+        ...(typeof row.request.offeredAtIso === "string" ? { offeredAtIso: row.request.offeredAtIso } : {}),
+        ...(row.request.origin === "company" ? { origin: "company" as const } : {}),
+        ...(typeof row.request.reason === "string" ? { reason: row.request.reason } : {}),
+        ...(typeof row.request.introducedAtIso === "string" ? { introducedAtIso: row.request.introducedAtIso } : {}),
+        ...(sanitizePilotSheet(row.request.sheet) ? { sheet: sanitizePilotSheet(row.request.sheet)! } : {}) } : undefined;
+    offers.push({ offerRef: row.offerRef, company: { name: row.company.name.trim(),
+      website: typeof row.company.website === "string" ? row.company.website : null }, offer, unknown,
+      ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
+      ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}), ...(request ? { request } : {}) });
+  }
+  return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
+    ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}) };
+}
+
+export function sanitizePilotSheet(value: unknown): PilotSheet | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, any>;
+  const offer = sanitizePilotOfferBody({ kinds: ["other"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+    terms: raw.terms });
+  if (typeof raw.sentence !== "string" || !offer || typeof raw.requestedAtIso !== "string") return null;
+  return { sentence: raw.sentence, done: typeof raw.done === "string" && raw.done.trim() ? raw.done : null, terms: offer.terms,
+    requestedAtIso: raw.requestedAtIso };
+}
+
+/* ------------------------------------------------------------------ the company's side */
+
+export const PILOT_OFFER_FORM_HEADING = "Your deployment offer";
+export const PILOT_OFFER_FORM_LEAD = "Publish one deployment offer. When a site's job fits it on paper, the site sees your "
+  + "company's name, your website and these terms, and can ask for it. You can also send it from a job's page.";
+export const PILOT_OFFER_PUBLISHED = "Your deployment offer is published.";
+export const PILOT_OFFER_PAUSED = "Your deployment offer is paused. No site sees it.";
+export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";
+/** The one sentence on the Find jobs page (owner, 2026-11-28). */
+export const PILOT_OFFER_FIND_JOBS_LINE = "Once approved, you can also publish a deployment offer. Sites whose jobs fit it on "
+  + "paper see it and can ask for it.";
+export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
+/**
+ * The company's booking link (owner, 2026-11-28): its own calendar page, one button for the site once introduced. A
+ * contact detail: it reaches a site only through an introduction (the site's introduction email and the introduced
+ * company's row), never with an offer. Accepted only as an https address without credentials, at most 300 characters,
+ * on the company's own website host (`www.` ignored) or a known scheduling service (or its subdomain).
+ */
+export const BOOKING_LINK_LABEL = "Booking link (optional)";
+export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after an introduction.";
+export const BOOKING_LINK_REFUSED = "Use an https link on your website or a calendar service.";
+export const BOOK_A_TIME_LABEL = "Book a time";
+/** The line before the link in the site's introduction email. */
+export const BOOK_A_TIME_EMAIL_LINE = "Book a time:";
+export const BOOKING_URL_MAX = 300;
+export const BOOKING_HOSTS = ["calendly.com", "cal.com", "calendar.app.google", "calendar.google.com", "outlook.office.com",
+  "outlook.office365.com", "book.ms", "meetings.hubspot.com", "savvycal.com", "tidycal.com", "zcal.co", "koalendar.com",
+  "calendar.zoho.com", "app.reclaim.ai", "chilipiper.com"] as const;
+const hostWithoutWww = (host: string) => host.toLowerCase().replace(/^www\./, "");
+
+/** The link as stored, or null when it is not one the rule accepts. `website` is the company's own, from its record. */
+export function acceptedBookingUrl(value: unknown, website: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const typed = value.trim();
+  if (!typed || typed.length > BOOKING_URL_MAX) return null;
+  let url: URL;
+  try { url = new URL(typed); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
+  const host = hostWithoutWww(url.hostname);
+  let own: string | null = null;
+  if (typeof website === "string" && website.trim()) {
+    try { own = hostWithoutWww(new URL(/^https?:\/\//i.test(website.trim()) ? website.trim() : `https://${website.trim()}`).hostname); }
+    catch { own = null; }
+  }
+  const known = BOOKING_HOSTS.some(service => host === service || host.endsWith(`.${service}`));
+  return known || (own !== null && host === own) ? url.href : null;
+}
+
+/** The offer form's switch (owner, 2026-11-28): the company's Apply given in advance, under its response line. */
+export const AUTO_INTRODUCE_LABEL = "Introduce me as soon as a site asks";
+/**
+ * Offered (owner, 2026-11-28: "yes" to the offer statement's sentence for it, "If you choose to be introduced as soon as
+ * a site asks, we do that without asking you again."). The form, the save and `autoIntroduceAgreement` read this one
+ * value; the tests pin the behaviour with it on and with it off.
+ */
+let autoIntroduceOffered = true;
+export const autoIntroduceIsOffered = (): boolean => autoIntroduceOffered;
+export function setAutoIntroduceOfferedForTests(offered: boolean): void { autoIntroduceOffered = offered; }
+/** The tag beside the company's name on the site's card, when its switch is on. */
+export const INTRODUCES_AT_ONCE_TAG = "Introduces at once";
+
+/** On the company's job page, while the site's request waits. */
+export const PILOT_REQUEST_BANNER = "The site asked for your deployment offer.";
+export const pilotRequestAskedLine = (atIso: string) => `Your terms when it asked, ${pilotDate(atIso)}`;
+export const PILOT_CONFIRM_LABEL = "Confirm";
+export const PILOT_CONFIRM_OTHER_ANSWERS = "Or answer below.";
+export const PILOT_COMPANY_CONFIRMED_PENDING = "Confirmed. We are emailing you and the site each other's contact details.";
+export const pilotCompanyConfirmedLine = (atIso: string) => `Introduced ${pilotDate(atIso)}. We emailed you and the site each other's contact details.`;
+export const PILOT_COMPANY_QUESTION = "You asked a question. You can still confirm.";
+export const PILOT_COMPANY_DECLINED = "You said not a fit. You can still confirm.";
+/** The introduction could not be made after the company confirmed: its application stands, and the site can accept it. */
+export const PILOT_COMPANY_REFUSAL_SENTENCES: Readonly<Record<string, string>> = {
+  statement_not_current: "The site's details changed after it asked, so it has to accept you again.",
+  not_listed: "The job is not in front of deployment companies right now.",
+  already_introduced: "The site already accepted you.",
+  company_not_approved: "Your company cannot be introduced right now.",
+  answer_changed: "Your application changed while it was being saved.",
+  not_interested: "Your application was not on record.",
+  consent_missing: "Your application was not on record.",
+};
+export const pilotCompanyRefusedLine = (reason: string | undefined) =>
+  `Your application is saved, but the introduction was not made. ${PILOT_COMPANY_REFUSAL_SENTENCES[reason ?? ""]
+    ?? "It could not go ahead."} The site can still accept your application.`;
+export const PILOT_CONFIRM_FAILED = "We could not save your confirmation just now. Try again shortly.";
+
+/** The company's own press on a job that fits its offer (Part 1, owner 2026-11-28): it sends the offer first. */
+export const PILOT_OFFER_FITS_HEADING = "This job fits your deployment offer.";
+export const SEND_OFFER_LABEL = "Send my offer";
+export const PILOT_OFFER_SENT_HEADING = "You sent your offer.";
+export const pilotOfferSentLine = (atIso: string) => `Sent ${pilotDate(atIso)}. Waiting for the site.`;
+export const PILOT_COMPANY_QUESTION_SENT = "You asked a question. You can send your offer again.";
+export const PILOT_COMPANY_DECLINED_SENT = "You said not a fit. You can send your offer again.";
+export const PILOT_SEND_FAILED = "We could not send your offer just now. Try again shortly.";
+/** Why a sent offer was refused, each in one short sentence. */
+export const PILOT_SEND_REFUSALS = ["company_not_approved", "no_offer", "not_listed", "withdrawn", "offer_does_not_fit",
+  "already_introduced"] as const;
+export type PilotSendRefusal = (typeof PILOT_SEND_REFUSALS)[number];
+export const PILOT_SEND_REFUSAL_SENTENCES: Readonly<Record<PilotSendRefusal, string>> = {
+  company_not_approved: "Your company cannot send an offer right now.",
+  no_offer: "Publish your deployment offer in Settings first.",
+  not_listed: "The job is not in front of deployment companies right now.",
+  withdrawn: "The site withdrew this job.",
+  offer_does_not_fit: "This job does not fit your deployment offer.",
+  already_introduced: "The site already accepted you.",
+};
+
+/** The company's job list: a small tag on a card, from its own offer and what happened on that job. */
+export const OFFER_TAGS = ["fits", "asked", "sent", "introduced"] as const;
+export type OfferTag = (typeof OFFER_TAGS)[number];
+export const OFFER_TAG_LABELS: Readonly<Record<OfferTag, string>> = {
+  fits: "Fits your offer", asked: "Asked for your offer", sent: "You sent your offer", introduced: "Introduced",
+};
+export const OFFER_FIT_FILTER_LABEL = "Fits my offer";
+
+/** The company's job page: the site's request, as the company reads it. Nothing of the site. */
+export interface CompanyPilotRequest {
+  state: PilotRequestState;
+  /** When the site asked, or accepted the offer this company sent. */
+  requestedAtIso?: string;
+  /** When this company sent its offer to the job, only when it sent it first. */
+  offeredAtIso?: string;
+  origin?: "company";
+  terms: PilotOfferTerms;
+  /** With `refused`: why the introduction was not made (`requestIntroduction`'s reason). */
+  refusal?: string;
+  introducedAtIso?: string;
+  decidedAtIso?: string;
+}
+
+/** The email to the company: no figure, no site detail, the job's one-use link. */
+export const PILOT_REQUEST_EMAIL_SUBJECT = "A site asked for your deployment offer";
+export const PILOT_REQUEST_EMAIL_BODY = "A site asked for the deployment offer you publish on Blueprint. Open the job to confirm, ask a "
+  + "question or say it is not a fit. The terms are on the job's page.";
+export const PILOT_REQUEST_EMAIL_LINE = "You get this email because you published a deployment offer. You can pause your offer in Settings.";
+
+/** Which of the site's size answers fit under a size limit, and which hours answers meet an hours limit (by order). */
+export const SIZE_ORDER: readonly string[] = JOB_FACT_CHOICES.size.map(choice => choice.code).filter(code => code !== "unsure");
+export const HOURS_ORDER: readonly string[] = JOB_FACT_CHOICES.hours.map(choice => choice.code).filter(code => code !== "unsure");

@@ -61,7 +61,10 @@ describe("site-content route", () => {
       expect(payload.summary).toContain("We add a first look at which robots could fit when we have enough detail. We use published specifications and a cited track record.");
       expect(payload.summary).not.toMatch(/early trial|openly available/i);
       // Sharing is the service (2026-11-12): the job packet goes to approved companies; contact details only by introduction.
-      expect(payload.summary).toContain("The packet includes the video without sound and adds the simulation when it is ready. Blueprint sends each job automatically to the deployment companies it has approved.");
+      // The simulation is built when a deployment company asks for it (owner, 2026-11-28).
+      expect(payload.summary).toContain("The packet includes the video without sound. A simulation of the site is built when a deployment company asks for one. Blueprint sends each job automatically to the deployment companies it has approved.");
+      // A deployment offer (owner, 2026-11-28: "deployment", never "pilot").
+      expect(payload.summary).toContain("Blueprint sends each job automatically to the deployment companies it has approved. A company can publish a deployment offer, and a site whose job fits it on paper can ask for it.");
       expect(payload.summary).toContain("A site sees each company's name and website with its answer, and its own name, address and contact details go to a company only when the site accepts that company.");
       expect(payload.summary).not.toMatch(/stays private|only the summary/);
       expect(payload.summary).not.toMatch(/never sees? the site's own sentence/);

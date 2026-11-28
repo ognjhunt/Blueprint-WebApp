@@ -25,6 +25,8 @@ export const DEFINITIONS = {
   applicationsIntroduced: "Of the applications on those jobs, the share the site accepted and Blueprint introduced (the company was sent the site's details).",
   answers: "Each company's current answer on those jobs.",
   outcomes: "On the introductions made: the site's own marks for a visit and a pilot, and each answer either side gave to \"How did it go?\".",
+  toFirstVisit: "From the job's posting to the first site visit the site marked, over the jobs that have one.",
+  visitsAgreed: "Of the introductions with a site visit marked, those the site also marked as an agreed deployment.",
   cost: (capUsd: number) => `What each job's ledgers count against its one ${usd(capUsd)} cap: each step at what it settled at, or the full amount held while it is not settled.`,
   simulation: "Each time an approved company's viewer loads the simulation, and each time it starts the download (a resumed download is not counted again). Use before this counting went live was not recorded.",
 } as const;
@@ -52,6 +54,14 @@ function dateInWords(value: string, withTime = true) {
 }
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** "Median 4.5 days", or "No data yet" with no job measured (or a server from before the number). */
+export function visitDaysInWords(visits: Numbers["visits"] | undefined): string {
+  const days = visits?.toFirstVisit.medianDays;
+  if (days === null || days === undefined || !Number.isFinite(days)) return NO_DATA;
+  const rounded = Math.round(days * 10) / 10;
+  return `Median ${rounded} ${rounded === 1 ? "day" : "days"}`;
+}
 
 /** "40% (2 of 5 jobs)", or "No data yet" when there is nothing to divide by. */
 export function shareInWords(share: MarketplaceShare, noun: string): string {
@@ -129,7 +139,7 @@ function JobsTable({ jobs }: { jobs: MarketplaceJobRow[] }) {
 }
 
 export function MarketplaceNumbersView({ numbers }: { numbers: Numbers }) {
-  const { headline, answers, outcomes, cost, simulation } = numbers;
+  const { headline, answers, outcomes, cost, simulation, visits } = numbers;
   const response = durationLine(headline.firstResponse), apply = durationLine(headline.firstApply);
   const recordedOutcomes = outcomes.rows.filter(row => row.introductions > 0);
   const leftOut = [cost.noLedger ? `${plural(cost.noLedger, "job")} with no ledger entry` : null,
@@ -149,6 +159,11 @@ export function MarketplaceNumbersView({ numbers }: { numbers: Numbers }) {
         definition={DEFINITIONS.jobsWithApply} />
       <Headline label="Applications that became introductions" value={shareInWords(headline.applicationsIntroduced, "application")}
         definition={DEFINITIONS.applicationsIntroduced} />
+      <Headline label="Days from posting to first site visit" value={visitDaysInWords(visits)}
+        helper={visits && visits.toFirstVisit.medianDays !== null ? `${plural(visits.toFirstVisit.jobs, "job")} measured` : null}
+        definition={DEFINITIONS.toFirstVisit} />
+      <Headline label="Site visits that became an agreed deployment" value={visits ? shareInWords(visits.visitsAgreed, "visit") : NO_DATA}
+        definition={DEFINITIONS.visitsAgreed} />
     </div>
 
     <div className="admin-numbers-group" aria-label="Secondary numbers" role="group">

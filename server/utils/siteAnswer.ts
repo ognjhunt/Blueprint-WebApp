@@ -647,7 +647,7 @@ function confidenceOf(pick: Rated | null, job: Job, familyLabel: string, kindUnk
   if (!job.facts.distance || job.spanEstimated) raiseIt.push("Tell us how far apart the two spots are.");
   if (!pick) return { level: "low", reasons: ["No robot we checked fits this job on the numbers we have."], raiseIt: [...raiseIt, "A measured scene of your work area."] };
   if (!pick.sceneChecked) raiseIt.push("A measured scene of your work area.");
-  raiseIt.push("A pilot at your site.");
+  raiseIt.push("A deployment at your site.");
 
   const reasons: string[] = [];
   const estimatedKeys = new Set(pick.checks.filter((entry) => entry.estimated).map((entry) => entry.key));

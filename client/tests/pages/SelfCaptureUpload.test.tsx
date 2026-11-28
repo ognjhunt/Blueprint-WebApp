@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload, { LAST_STATUS_HOLD_MS, SCENE_LINK_KEEP_MS, STATUS_POLL_TIMEOUT_MS, STATUS_READ_FAILED, STATUS_READ_RETRY, applicantsAsOf } from "@/pages/SelfCaptureUpload";
 import { RECORDING_RIGHTS_STATEMENT_V6 } from "@/lib/recordingRightsStatement";
+import { READING_LINE } from "@/lib/jobOutlook";
 import { processingFailure } from "../../../server/utils/taskPreparationOutcome";
 import { allZeroEvaluation, cannotAssessAnswer, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
@@ -1086,6 +1087,34 @@ describe("SelfCaptureUpload keeps an existing job's confirmation one click away 
     expect(screen.getByRole("button", { name: "This is right — confirm it" })).toBeVisible();
   });
 
+  // Owner, 2026-11-28 (Part F): a draft saved without its video sees the offers that fit and its quick questions; asking
+  // a company waits for the video.
+  it("shows a draft without its video the offers that fit and its quick questions, and opens the film step to ask", async () => {
+    setUserAgent(DESKTOP_UA);
+    const base = ownerFetch({ captureReceived: false, confirmedAtIso: null });
+    const pilotOffers = { introductionStatementVersion: "introduction-request-2026-11-24", needsVideo: true, offers: [{ offerRef: `p-${"a".repeat(32)}`,
+      company: { name: "North Robotics", website: "https://north.example" }, unknown: [],
+      offer: { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: null, minHours: null, states: "all_us" },
+        terms: { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" } } }] };
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (!String(input).endsWith(`/api/site-task-brief/${TOKEN}/status`)) return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, companyStatus: { sharing: { state: "preparing", sharedAtIso: "2026-11-28T10:00:00.000Z",
+        videoReceived: false }, descriptionOnly: false, taskFamily: "Palletizing", pilotOffers } }) };
+    }));
+    render(<SelfCaptureUpload />);
+    const pilot = await screen.findByRole("region", { name: "Deployment offers that fit your job" });
+    expect(within(pilot).getByText("North Robotics")).toBeVisible();
+    expect(within(pilot).queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(within(pilot).getByText("Companies need to see the job before you ask.")).toBeVisible();
+    expect(within(await screen.findByTestId("job-facts")).getByText("How heavy is the heaviest loaded item?")).toBeVisible();
+    // The film or upload step the page already has leads; the button takes the site back to it.
+    expect(screen.getByRole("button", { name: "Upload a video file" })).toBeVisible();
+    fireEvent.click(within(pilot).getByRole("button", { name: "Add your video to ask" }));
+    expect(document.activeElement?.id).toBe("job-film-step");
+  });
+
   it("says a brief confirmed at submission was confirmed then, and never shows the submitter's job identity as a name", async () => {
     setUserAgent(DESKTOP_UA);
     const base = ownerFetch({ captureReceived: true, confirmedAtIso: "2026-11-07T14:00:00.000Z" });
@@ -1449,8 +1478,9 @@ describe("the site's answer leads its job page", () => {
     unmount();
     vi.stubGlobal("fetch", answerFetch({ answer: cannotAssessAnswer }));
     render(<SelfCaptureUpload />);
-    // The server's reason, in plain words: the video did not show the job clearly enough to size it.
-    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).toBeVisible();
+    // The server's reason, in plain words: the video did not show the job clearly enough to size it. Under "Why", closed
+    // (owner, 2026-11-28).
+    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).not.toBeVisible();
     expect(screen.queryByText("Blueprint will update this job as the work progresses.")).toBeNull();
   });
 
@@ -1546,6 +1576,40 @@ describe("the site's answer leads its job page", () => {
     expect(companies.nextElementSibling).toBe(facts);
   });
 
+  // Owner, 2026-11-28 (pilot offers, spec addendum A7): the quick questions do not wait for the first look. A saved video is
+  // enough, and the kind's weight question comes first.
+  it("asks the quick questions as soon as the video is saved, while the first look is still being read", async () => {
+    setUserAgent(DESKTOP_UA);
+    const reading = { ...readingAnswer, sharing: { state: "visible", sharedAtIso: "2026-11-12T10:00:00.000Z" } };
+    vi.stubGlobal("fetch", answerFetch({ answer: reading, outlook: { phase: "reading", reason: null, sentence: null } }));
+    render(<SelfCaptureUpload />);
+    const facts = await screen.findByTestId("job-facts");
+    expect(within(facts).getByText(/^How heavy is the heaviest/)).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Your job" })).getByText(READING_LINE)).toBeVisible();
+  });
+
+  it("shows the pilot offers that fit above Applicants, with the introduction sentence under the button", async () => {
+    setUserAgent(DESKTOP_UA);
+    const shared = { ...readyAnswer, sharing: { state: "visible", sharedAtIso: "2026-11-12T10:00:00.000Z" } };
+    const base = answerFetch({ answer: shared });
+    const pilotOffers = { introductionStatementVersion: "introduction-request-2026-11-24", offers: [{ offerRef: `p-${"a".repeat(32)}`,
+      company: { name: "North Robotics", website: "https://north.example" }, unknown: [],
+      offer: { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: null, minHours: null, states: "all_us" },
+        terms: { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" } } }] };
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input) !== `/api/site-task-brief/${TOKEN}/status`) return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, companyStatus: { sharing: shared.sharing, descriptionOnly: false, pilotOffers } }) };
+    }));
+    render(<SelfCaptureUpload />);
+    const pilot = await screen.findByRole("region", { name: "Deployment offers that fit your job" });
+    expect(within(pilot).getByText("North Robotics")).toBeVisible();
+    expect(within(within(pilot).getByRole("group", { name: "North Robotics's terms" })).getByText("6 weeks")).toBeVisible();
+    expect(within(pilot).getByText("We give North Robotics your email address and the place you gave us, and give you theirs.")).toBeVisible();
+    expect(pilot.compareDocumentPosition(screen.getByRole("region", { name: "Applicants" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("asks no quick questions on an older job, whose page asks for the current statement first", async () => {
     setUserAgent(DESKTOP_UA);
     const older = { ...readyAnswer, sharing: { state: "not_shared", sharedAtIso: null, olderStatement: true } };
@@ -1592,7 +1656,7 @@ describe("the site's answer leads its job page", () => {
     const unsized = answerFetch({ answer: cannotAssessAnswer });
     vi.stubGlobal("fetch", unsized);
     const { unmount } = render(<SelfCaptureUpload />);
-    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).toBeVisible();
+    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).not.toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Send a new video" }));
     await waitFor(() => expect(unsized.mock.calls.some(([input]) => String(input).endsWith(`/api/self-capture/uploads/${TOKEN}/supplement`))).toBe(true));
     unmount();

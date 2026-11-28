@@ -26,6 +26,11 @@ import { companyJobSummaryPdf } from "../utils/companyJobSummary";
 import { companyJobUrl } from "../utils/jobCompanies";
 import { jobSummaryFileName } from "../../client/src/lib/companyJobPage";
 import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
+import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
+  from "../../client/src/lib/pilotOffers";
+import { askForSimulation } from "../utils/simulationRequest";
+import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
+import { confirmPilotRequest, offerCompanyShownToSite, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
 const router = Router();
 
 /**
@@ -111,6 +116,122 @@ router.post("/tasks/:taskId/interest", csrfProtection, verifyFirebaseToken, asyn
     if (!result.ok) return res.status(409).json({ error: result.error });
     return res.json({ ok: true, state: input.data.state, nextAction: answerNextStep(input.data.state) });
   } catch { return res.status(409).json({ error: "The job changed or the answer could not be saved. Reopen the job before trying again." }); }
+});
+
+/**
+ * "Ask for a simulation" (owner, 2026-11-28; `simulationRequest.ts`): on a job whose simulation is built only when a
+ * company asks, the first press asks for it for every company. The same account checks and refusals as the answer route
+ * above; Blueprint's internal test company may press it on an internal test job, as it may answer one. Idempotent.
+ */
+const simulationRequestSchema = z.object({}).strict();
+router.post("/jobs/:taskId/simulation-request", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const user = res.locals.firebaseUser;
+  if (!simulationRequestSchema.safeParse(req.body ?? {}).success) return res.status(400).json({ error: RESPONSE_UNREADABLE });
+  if (!user?.email || user.email_verified !== true) return res.status(403).json({ error: "Use your approved company's verified account." });
+  if (!db) return res.status(503).json({ error: SIMULATION_ASK_FAILED });
+  try {
+    const access = await getAccessRecordForEmail(user.email);
+    const companyId = accessRecordId(user.email);
+    const internalTestCompany = isInternalTestCompanyRow(companyId, access);
+    if (!internalTestCompany && (access?.status !== "approved" || access.partnerRole === "technology" || hasInternalTestCompanyMarker(access)))
+      return res.status(403).json({ error: "Only an approved deployment company can ask for a simulation." });
+    if (!internalTestCompany && !companyMaySeeJobs(access as never))
+      return res.status(403).json({ error: TERMS_PROMPT, code: TERMS_ACCEPTANCE_REQUIRED });
+    const result = await askForSimulation({ taskId: String(req.params.taskId), companyId, internalTestCompany });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    return res.json({ ok: true, already: result.already, askedAtIso: result.askedAtIso, message: result.message });
+  } catch { return res.status(503).json({ error: SIMULATION_ASK_FAILED }); }
+});
+
+/**
+ * The signed-in account as an approved deployment company under the current Terms, refused exactly as the answer route
+ * refuses (`/tasks/:taskId/interest`). Blueprint's internal test company has no pilot offer. Null once the refusal is sent.
+ */
+async function pilotOfferCompany(res: Response): Promise<{ companyId: string; access: Record<string, any>; email: string; uid: string } | null> {
+  const user = res.locals.firebaseUser;
+  if (!user?.email || user.email_verified !== true) { res.status(403).json({ error: "Use your approved company's verified account." }); return null; }
+  if (!db) { res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); return null; }
+  const access = await getAccessRecordForEmail(user.email);
+  const companyId = accessRecordId(user.email);
+  if (access?.status !== "approved" || access.partnerRole === "technology" || hasInternalTestCompanyMarker(access)
+    || isInternalTestCompanyRow(companyId, access)) {
+    res.status(403).json({ error: "Only an approved deployment company can publish a deployment offer." }); return null;
+  }
+  if (!companyMaySeeJobs(access as never)) { res.status(403).json({ error: TERMS_PROMPT, code: TERMS_ACCEPTANCE_REQUIRED }); return null; }
+  return { companyId, access: access as unknown as Record<string, any>, email: user.email, uid: user.uid };
+}
+
+/** The company's own pilot offer (owner, 2026-11-28), with the statement its form shows. */
+router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("Vary", "Authorization");
+  try {
+    const company = await pilotOfferCompany(res);
+    if (!company) return;
+    // The company's own website, for its own form's booking link check (`acceptedBookingUrl`).
+    return res.json({ offer: await readPilotOffer(company.companyId),
+      statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT },
+      website: typeof company.access.website === "string" ? company.access.website : null,
+      // The company's name and website exactly as a site sees them beside its offer, for the form's header and mark.
+      company: offerCompanyShownToSite(company.access) });
+  } catch { return res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); }
+});
+
+/** Publish, edit or pause the company's one pilot offer. */
+router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const input = pilotOfferInputSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: pilotOfferRefusal(input.error.issues) });
+  try {
+    const company = await pilotOfferCompany(res);
+    if (!company) return;
+    const result = await savePilotOffer({ companyId: company.companyId, uid: company.uid, offer: input.data });
+    if (!result.ok && result.reason === "booking_url_refused") return res.status(400).json({ error: BOOKING_LINK_REFUSED });
+    if (!result.ok) return res.status(403).json({ error: "Only an approved deployment company can publish a deployment offer." });
+    return res.json({ ok: true, offer: result.offer });
+  } catch { return res.status(503).json({ error: "Your deployment offer could not be saved just now. Try again." }); }
+});
+
+/**
+ * "Confirm" on a job whose site asked for the company's pilot: an Apply under the company's response line (the page shows
+ * it beside the button and sends its version), then the introduction for the site's press (`confirmPilotRequest`).
+ * Need more details and Not a fit go through `/tasks/:taskId/interest`, unchanged. `decision: "offer"` is "Send my offer"
+ * (Part 1, owner 2026-11-28): the company sends its offer to a job that fits it first, with the same checks
+ * (`sendPilotOffer`); the site's Accept then makes the introduction.
+ */
+const pilotConfirmSchema = z.object({ decision: z.enum(["confirm", "offer"]),
+  statementVersion: z.enum(COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS) }).strict();
+router.post("/jobs/:taskId/pilot-request", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const input = pilotConfirmSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: input.error.issues[0]?.path[0] === "statementVersion"
+    ? "The wording on this page has changed. Reload the page, read it, then confirm again." : RESPONSE_UNREADABLE });
+  const user = res.locals.firebaseUser;
+  if (!user?.email || user.email_verified !== true) return res.status(403).json({ error: "Use your approved company's verified account." });
+  if (!db) return res.status(503).json({ error: PILOT_CONFIRM_FAILED });
+  try {
+    const access = await getAccessRecordForEmail(user.email);
+    const companyId = accessRecordId(user.email);
+    if (access?.status !== "approved" || access.partnerRole === "technology" || hasInternalTestCompanyMarker(access)
+      || isInternalTestCompanyRow(companyId, access))
+      return res.status(403).json({ error: "Only an approved deployment company can answer." });
+    if (!companyMaySeeJobs(access as never)) return res.status(403).json({ error: TERMS_PROMPT, code: TERMS_ACCEPTANCE_REQUIRED });
+    if (input.data.decision === "offer") {
+      const sent = await sendPilotOffer({ taskId: String(req.params.taskId), companyId, company: access as unknown as Record<string, any>,
+        email: user.email, uid: user.uid, statementVersion: input.data.statementVersion });
+      if (!sent.ok) return res.status(409).json({ reason: sent.reason, error: sent.reason === "answer_refused"
+        ? sent.error || PILOT_SEND_FAILED : PILOT_SEND_REFUSAL_SENTENCES[sent.reason] });
+      return res.json("confirmed" in sent ? { ok: true, introduced: sent.introduced, ...(sent.refusal ? { refusal: sent.refusal } : {}) }
+        : { ok: true, offeredAtIso: sent.offeredAtIso, ...(sent.already ? { already: true } : {}) });
+    }
+    const result = await confirmPilotRequest({ taskId: String(req.params.taskId), companyId, company: access as unknown as Record<string, any>,
+      email: user.email, uid: user.uid, statementVersion: input.data.statementVersion });
+    if (!result.ok && result.reason === "no_request")
+      return res.status(409).json({ error: "The site has not asked for your deployment offer on this job. Use the form to apply." });
+    if (!result.ok) return res.status(409).json({ error: result.error ?? PILOT_CONFIRM_FAILED });
+    return res.json({ ok: true, introduced: result.introduced, ...(result.refusal ? { refusal: result.refusal } : {}) });
+  } catch { return res.status(409).json({ error: "The job changed or your confirmation could not be saved. Reopen the job before trying again." }); }
 });
 
 /** After an answer, one sentence saying what happens next. */
@@ -230,8 +351,12 @@ router.get("/tasks", async (req, res) => {
     if (access.termsRequired) return termsRequired(res, access);
     if (!access.allowed) return res.json({ items: [], access });
     // No first look on a company's list (owner, 2026-11-25: companies know robots better than a paper check does).
-    const items = await listTaskBrowseCards();
-    return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access });
+    // A company's own offer is read once for the list; each card then says whether it fits and what passed (Part 1).
+    const { companyListOffer } = await import("../utils/pilotOffers");
+    const offer = viewer?.companyId && db ? await companyListOffer(viewer.companyId).catch(() => null) : null;
+    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offer } } : {});
+    return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
+      ...(offer ? { offerPublished: true } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }
 });
 

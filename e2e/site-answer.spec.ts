@@ -95,12 +95,16 @@ test("the job page leads with deployment companies and the first look, and shows
   const job = page.getByRole("region", { name: "Your job" });
   const companies = page.getByRole("region", { name: "Applicants" });
   await expect(companies.getByText(OLDER, { exact: true })).toBeVisible();
-  await expect(job.locator("h2, summary")).toHaveText(["Applicants", "First look", "Simulation of your site"]);
+  // The first look's one sentence leads; what it rests on is under "Why", closed (owner, 2026-11-28).
+  await expect(job.locator("h2, summary")).toHaveText(["Applicants", "First look", "Why", "Simulation of your site"]);
   const titleBox = await page.getByRole("heading", { level: 1, name: "Your job" }).boundingBox();
   expect(titleBox!.y).toBeLessThan((await job.boundingBox())!.y);
   const firstLook = page.getByRole("region", { name: "First look" });
   await expect(firstLook.getByText(FIRST_LOOK, { exact: true })).toBeVisible();
+  await expect(firstLook.getByText("From published specifications and where it has been used.", { exact: true })).toBeHidden();
+  await firstLook.locator("summary", { hasText: "Why" }).click();
   await expect(firstLook.getByText("From published specifications and where it has been used.", { exact: true })).toBeVisible();
+  await firstLook.locator("summary", { hasText: "Why" }).click();
   await expect(page.getByRole("region", { name: "Simulation of your site" }).getByText("The simulation of your site is ready.", { exact: true })).toBeVisible();
   // Nothing is asked of the site: no status card repeating a wait.
   await expect(page.getByText("We have your recording.", { exact: true })).toHaveCount(0);

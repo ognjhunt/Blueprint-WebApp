@@ -1,5 +1,6 @@
 import type { ListingTargeting } from "./updatePreferences";
 import type { AnswerBasis, AnswerConfidenceLevel, AnswerEvidence } from "../lib/siteAnswer";
+import { SIMULATION_ON_REQUEST_STAGE_LABEL } from "../lib/simulationRequest";
 /** Public fields approved by the site owner, never copied from private intake. */
 export interface TaskListingDetails {
   targeting?: ListingTargeting;
@@ -45,6 +46,10 @@ export interface TaskBrowseCard extends TaskListingDetails {
   headline?: string;
   /** How often and how long, when the site said ("60 to 300 times an hour", "Two shifts"). */
   headlineFacts?: string[];
+  /** For a signed-in company with a published offer: the offer fits this job on paper. */
+  offerFit?: "fits";
+  /** What has passed between this company and the job's site on its offer: the site asked, it sent it, or they were introduced. */
+  offerState?: "asked" | "sent" | "introduced";
 }
 /** The card as an approved company opens it: the browse card, and the answer when the site shared it. */
 export interface TaskCardDetail extends TaskBrowseCard {
@@ -99,11 +104,13 @@ export interface TeamEvaluationTerms {
 }
 export type LibraryJobStage = "no_video" | "video_received" | "simulation_building" | "simulation_built"
   /** The job ended with no simulation built and none coming (outreach audit D7, 2026-11-27). */
-  | "no_simulation";
+  | "no_simulation"
+  /** The job's simulation is built when a company asks for one, and none has yet (owner, 2026-11-28). */
+  | "simulation_on_request";
 /** The card's label for where the job's simulation stands, true in each state; no label when the state is unknown. */
 export const libraryStageLabels: Readonly<Record<LibraryJobStage, string>> = {
   no_video: "No video yet", video_received: "Simulation not started yet", simulation_building: "Simulation being built",
-  simulation_built: "Simulation built", no_simulation: "No simulation",
+  simulation_built: "Simulation built", no_simulation: "No simulation", simulation_on_request: SIMULATION_ON_REQUEST_STAGE_LABEL,
 };
 
 const generatedJobTitles: ReadonlyMap<string, string> = new Map([
@@ -274,6 +281,11 @@ export interface CompanyJobPage {
   packetFactsPending?: true;
   /** Where the simulation stands while neither the viewer nor the download is ready; null once one is. */
   simulationStatus: string | null;
+  /**
+   * A job whose simulation is built only when a company asks (owner, 2026-11-28): `can_ask` offers "Ask for a
+   * simulation"; `asked` says when it was first asked. Absent on every other job, and once the simulation is built or ended.
+   */
+  simulationRequest?: import("../lib/simulationRequest").CompanySimulationRequest;
   /** What a first site visit must still confirm for this kind of job (`visitMustConfirm`). */
   visitMustConfirm: string[];
   /** About the site, with nothing that identifies it (`aboutTheSite`). */
@@ -290,6 +302,12 @@ export interface CompanyJobPage {
   pendingQuestion?: { askedAtIso: string; replyByIso: string; reminded: boolean };
   /** The line under the form, and the version recorded with an answer. */
   responseStatement: { version: string; text: string };
+  /** The site asked for this company's pilot (owner, 2026-11-28): the company's own terms as of the request; nothing of the site. */
+  pilotRequest?: import("../lib/pilotOffers").CompanyPilotRequest;
+  /** Once the introduction from that request is made: the site's sentence and rule as this page shows them, and the terms. */
+  pilotSheet?: import("../lib/pilotOffers").PilotSheet;
+  /** This company's own published offer fits this job on paper, and nothing has passed between them on it yet: its terms. */
+  pilotOfferFit?: { terms: import("../lib/pilotOffers").PilotOfferTerms };
 }
 
 /** A live job as anyone reads it on /jobs (`server/utils/taskBrowse.ts`, `listPublicLiveJobs`). */

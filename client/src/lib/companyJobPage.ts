@@ -8,7 +8,8 @@
  * object and, where the job has a brief (`client/src/lib/jobBrief.ts`), its labels, quotes and choices, which the server
  * passes through the site's known identity and the model pass first (`server/utils/companyJobPage.ts`).
  */
-import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, type JobFactKey, type JobReading,
+import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
+import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, withDecisionJobFactKeys, type JobFactKey, type JobReading,
   type ReaderJobKind } from "./jobFacts";
 
 /** The words for what the reading saw done to the object (`OTHER_ACTIONS` in `site-video-evidence.ts`), as a verb. */
@@ -167,7 +168,8 @@ export function fitObjectRow(reading: Pick<JobReading, "object" | "others"> | nu
 export function fitSummary(facts: unknown, taskFamily: string, reading: Pick<JobReading, "kind" | "object" | "others"> | null,
   estimated: ReadonlySet<JobFactKey> = new Set()): FitSummaryRow[] {
   const answers = sanitizeJobFacts(facts);
-  const asked = jobFactKeysFor(taskFamily, reading);
+  // The three every job is asked (`DECISION_JOB_FACT_KEYS`) after the kind's own, so a skipped one is named too.
+  const asked = withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading));
   const extra = JOB_FACT_KEYS.filter(key => !asked.includes(key) && answers?.[key] && answers[key] !== "unsure");
   const object = fitObjectRow(reading);
   const rows: FitSummaryRow[] = object ? [object] : [];
@@ -273,6 +275,8 @@ export const SIMULATION_STATUS = {
   // The job ended with nothing built and nothing coming (it failed, or stopped at the job's cap or its time): "not
   // finished yet" would promise more (outreach audit D7, 2026-11-27).
   no_simulation: "There is no simulation for this job.",
+  // A job whose simulation is built only when a company asks (owner, 2026-11-28), and none has.
+  simulation_on_request: SIMULATION_ON_REQUEST_COMPANY,
   unknown: "The simulation of the site is not finished yet.",
 } as const;
 

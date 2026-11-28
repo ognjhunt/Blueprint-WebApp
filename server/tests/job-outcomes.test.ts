@@ -194,7 +194,7 @@ describe("the two emails", () => {
       expect(lines(row.body)[1]).toBe("");
       // Owner, 2026-11-25: each answer is a step either side can see for itself (`OUTCOME_STATES`).
       expect(answers(row.body).map(paragraph => paragraph.split(":\n")[0])).toEqual(["No contact yet", "We met",
-        "Site visit booked or done", "Pilot or deployment agreed", "Not going ahead"]);
+        "Site visit booked or done", "Deployment agreed", "Not going ahead"]);
       for (const paragraph of answers(row.body)) expect(paragraph).toMatch(/^[A-Za-z ]+:\nhttps:\/\/app\.example\/api\/job-outcomes\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
     }
     const forbiddenInSite = [PLANT.contactName, PLANT.companyEmail, PLANT.website, PLANT.siteEmail, PLANT.sitePhone, PLANT.address,
@@ -347,7 +347,7 @@ describe("the answers offered since 2026-11-25, and their recording", () => {
     expect(intro().outcomes[0].reason).toBeUndefined();
     expect(await recordOutcomeAnswer(token("site", "quote_given"), at(15))).toMatchObject({ recorded: true });
     expect(intro().latestOutcomeBySide.site).toEqual({ state: "quote_given", atIso: at(15).toISOString(), reason: null });
-    // Questions end on a side's own "Not going ahead" (or the earlier "Installed"), never on "Pilot or deployment agreed".
+    // Questions end on a side's own "Not going ahead" (or the earlier "Installed"), never on "Deployment agreed".
     expect(dueOutcomeQuestionDay({ requestedAtIso: new Date(START).toISOString(),
       outcomes: [{ by: "site", state: "pilot_agreed", atIso: at(20).toISOString() }] }, at(45).getTime(), "site")).toBe(45);
   });
@@ -412,7 +412,7 @@ describe("the internal test company's introduction on an internal test job (owne
       `job-outcome-question:req-t:${TEST_COMPANY}:company:d14`] });
     if (!asked.ok) throw new Error("not asked");
     expect(asked.answers.company!.map(link => link.label)).toEqual(["No contact yet", "We met", "Site visit booked or done",
-      "Pilot or deployment agreed", "Not going ahead"]);
+      "Deployment agreed", "Not going ahead"]);
     // The links are the email's own: one press records that side's answer.
     const companyRow = outbox().find(row => row.id.endsWith(":company:d14"))!;
     for (const link of asked.answers.company!) expect(companyRow.body).toContain(link.url);

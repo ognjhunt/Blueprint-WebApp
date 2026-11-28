@@ -277,6 +277,32 @@ describe("the window's numbers", () => {
     expect(JSON.stringify(numbers)).not.toContain("Never read");
   });
 
+  // Owner, 2026-11-28: two numbers from the site's own marks, with no new record.
+  it("works out the days from posting to the first site visit, and the visits that became an agreed deployment", () => {
+    const made = (companyId: string, at = "2026-11-21T00:01:00.000Z") => ({ companyId, status: "recorded_no_price", madeAtIso: at });
+    const jobs = [
+      // Posted Nov 20 09:00; visits marked Nov 24 09:00 and Nov 22 09:00: the first is 2 days after posting. One agreed.
+      input("j1", { introductions: [{ companyId: C1, data: { progress: { visitAtIso: "2026-11-24T09:00:00.000Z", pilotAtIso: "2026-11-25T00:00:00.000Z" } } },
+        { companyId: C2, data: { progress: { visitAtIso: "2026-11-22T09:00:00.000Z" } } }],
+        billableEvents: [made(C1), made(C2)] }),
+      // Posted Nov 22 09:00; a visit Nov 27 09:00: 5 days.
+      input("j2", { sharedAtIso: "2026-11-22T09:00:00.000Z", introductions: [{ companyId: C1, data: { progress: { visitAtIso: "2026-11-27T09:00:00.000Z" } } }],
+        billableEvents: [made(C1)] }),
+      // A visit marked on an introduction that was never made, and one cancelled: neither counts.
+      input("j3", { introductions: [{ companyId: C1, data: { progress: { visitAtIso: "2026-11-23T09:00:00.000Z", pilotAtIso: "2026-11-24T00:00:00.000Z" } } },
+        { companyId: C2, data: { cancelledAtIso: "2026-11-21T00:00:00.000Z", progress: { visitAtIso: "2026-11-23T09:00:00.000Z" } } }],
+        billableEvents: [{ companyId: C1, status: "recorded_no_price" }, made(C2)] }),
+    ];
+    const numbers = marketplaceNumbersOf(jobs, META);
+    expect(numbers.visits).toEqual({ toFirstVisit: { jobs: 2, medianDays: 3.5 }, visitsAgreed: { count: 1, of: 3, share: 1 / 3 } });
+    expect(numbers.outcomes.rows.find(row => row.key === "pilot")).toEqual({ key: "pilot", label: "Deployment agreed (marked by the site)", introductions: 1 });
+  });
+
+  it("has no visit numbers with no records: No data yet, never 0", () => {
+    expect(marketplaceNumbersOf([], META).visits).toEqual({ toFirstVisit: { jobs: 0, medianDays: null }, visitsAgreed: { count: 0, of: 0, share: null } });
+    expect(marketplaceNumbersOf([input("j1")], META).visits.visitsAgreed.share).toBeNull();
+  });
+
   it("every outcome reader can be read on any introduction, and names its key once", () => {
     const keys = OUTCOME_READERS.map(reader => reader.key);
     expect(new Set(keys).size).toBe(keys.length);

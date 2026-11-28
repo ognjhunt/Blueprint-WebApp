@@ -152,6 +152,28 @@ it("never sends the site's quick answers to the Pipeline, whatever the site tapp
     expect((await post({ include_site_job_facts: true })).status).toBe(400);
   } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 });
+// Owner, 2026-11-28: the three questions a company's first call asks are the site's own answers and nothing else.
+it("keeps the task context and its digest byte for byte the same with the three first-call answers given", async () => {
+  const { default: router } = await import("../routes/internal-capture-worlds");
+  const app = express(); app.use(express.json()); app.use(router);
+  const server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address(); if (!address || typeof address === "string") throw new Error("bind failed");
+  const post = () => fetch(`http://127.0.0.1:${address.port}/creator-captures/walkthrough-req1/task-context`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request_id: "req1", scene_id: "site-req1", purpose: "scene_preparation" }),
+  });
+  try {
+    state.brief = brief(true); state.consent = grant;
+    const before = await (await post()).text();
+    expect(before).toContain("context_digest");
+    state.jobFacts = { funding: "approved", deciderRole: "decide", peopleOnJob: "4_10", updatedAtIso: "2026-11-28T10:00:00.000Z" };
+    const after = await (await post()).text();
+    expect(after).toBe(before);
+    expect(JSON.parse(after).context_digest ?? JSON.parse(after).task_context?.context_digest).toBeDefined();
+    for (const word of ["funding", "deciderRole", "peopleOnJob", "approved", "4_10"]) expect(after).not.toContain(word);
+  } finally { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+});
 it("forwards only the recorded scene-building grant, never data resale or a revoked grant", () => {
   expect(projectWebsiteCaptureRights({ request: { consent_attestation: grant } })).toMatchObject({
     derived_scene_generation_allowed: true, data_licensing_allowed: false, consent_status: "granted",

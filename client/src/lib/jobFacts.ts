@@ -17,8 +17,22 @@ export const JOB_FACTS_NUDGE = "A few quick answers on your job page may be all 
 const GENERAL_JOB_FACT_KEYS = ["weight", "size", "perHour", "hours", "timing"] as const;
 export const JOB_FACT_KEYS = [...GENERAL_JOB_FACT_KEYS, "peakPerMinute", "maxLoadedWeightKg", "palletPattern",
   "incomingLoads", "pickupHandoff", "packPresentation", "itemsPerCase", "machineAccess", "machineCycleSeconds", "inspectionTarget",
-  "route", "routeObstacles", "variation", "areaChange"] as const;
+  "route", "routeObstacles", "variation", "areaChange", "funding", "deciderRole", "peopleOnJob"] as const;
 export type JobFactKey = (typeof JOB_FACT_KEYS)[number];
+
+/**
+ * Three questions a company's first call asks (owner, 2026-11-28): whether the job is approved to go ahead, the site's
+ * part in the decision, and how many people do the job. Asked of every job, after its kind's own questions; fixed
+ * choices, never a figure, never a name. They are the site's own answers and nothing else: never in the task context,
+ * anything sent to the Pipeline, the first look, the fit rule, the job's brief or its title.
+ */
+export const DECISION_JOB_FACT_KEYS = ["funding", "deciderRole", "peopleOnJob"] as const satisfies readonly JobFactKey[];
+/** The catalog before the three: what the job's brief is written from and its digest reads, unchanged. */
+export const KIND_JOB_FACT_KEYS: readonly JobFactKey[] = JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key));
+/** A kind's questions with the three after them (any the list already has stays where it is). */
+export function withDecisionJobFactKeys(keys: readonly JobFactKey[]): JobFactKey[] {
+  return [...keys, ...DECISION_JOB_FACT_KEYS.filter(key => !keys.includes(key))];
+}
 
 export const NOT_SURE_LABEL = "Not sure";
 const unsure = [{ code: "unsure", label: NOT_SURE_LABEL }] as const;
@@ -129,6 +143,25 @@ export const JOB_FACT_CHOICES = {
     { code: "yes", label: "Yes" },
     { code: "a_little", label: "A little" },
     { code: "no", label: "No, it stays as it is" },
+    ...unsure,
+  ],
+  funding: [
+    { code: "approved", label: "Yes, approved" },
+    { code: "planned", label: "Planned, not approved yet" },
+    { code: "not_yet", label: "Not yet" },
+    ...unsure,
+  ],
+  deciderRole: [
+    { code: "decide", label: "I decide" },
+    { code: "recommend", label: "I recommend" },
+    { code: "gathering", label: "I'm gathering options" },
+    ...unsure,
+  ],
+  peopleOnJob: [
+    { code: "1", label: "1" },
+    { code: "2_3", label: "2 to 3" },
+    { code: "4_10", label: "4 to 10" },
+    { code: "over_10", label: "More than 10" },
     ...unsure,
   ],
 } as const satisfies Record<JobFactKey, ReadonlyArray<{ code: string; label: string }>>;
@@ -247,6 +280,28 @@ export function jobFactKeysFor(taskFamily: string | undefined, reading?: Pick<Jo
 }
 
 /**
+ * The order the site's own page asks its questions in (owner, 2026-11-28): the answers a pilot offer's fit reads come
+ * early. A kind's own opening question stays first where it has one (where a carrying job goes, the defect an inspection
+ * catches, how the work varies: earlier owner choices); then the kind's heaviest-item question, its rate question and
+ * when; then whether the job is approved, the site's part in the decision and how many people do it; then the rest in
+ * their order. The site's page only: the company's page keeps the rows in `jobFactKeysFor` order.
+ */
+const SITE_ASKS_EARLY: ReadonlyArray<readonly JobFactKey[]> = [["maxLoadedWeightKg", "weight"],
+  ["perHour", "peakPerMinute", "machineCycleSeconds"], ["timing"],
+  // Then the three a company's first call asks (owner, 2026-11-28), before the rest.
+  ...DECISION_JOB_FACT_KEYS.map(key => [key])];
+export function siteAskOrder<T>(items: readonly T[], keyOf: (item: T) => JobFactKey | null): T[] {
+  const early: T[] = [];
+  for (const group of SITE_ASKS_EARLY) {
+    const item = group.map(key => items.find(candidate => keyOf(candidate) === key)).find(found => found !== undefined);
+    if (item !== undefined && !early.includes(item)) early.push(item);
+  }
+  // The kind's own opening question, when it is not one of the three, keeps its place at the head.
+  const lead = items.length && !early.includes(items[0]) ? [items[0]] : [];
+  return [...lead, ...early, ...items.filter(item => !early.includes(item) && !lead.includes(item))];
+}
+
+/**
  * The question as the site reads it on its job page, before the video reading names the job's object
  * (`jobFactQuestion` names it once it does). Weight and size ask for the heaviest and the biggest, since a job may
  * handle more than one thing; how often asks for times the job is done, which fits any kind of job.
@@ -271,6 +326,9 @@ export const JOB_FACT_QUESTIONS: Readonly<Record<JobFactKey, string>> = {
   routeObstacles: "What is on the way?",
   variation: "Is the work the same every time?",
   areaChange: "Could the work area be changed to suit a robot?",
+  funding: "Is this job approved to go ahead?",
+  deciderRole: "What is your part in the decision?",
+  peopleOnJob: "How many people do this job on a shift?",
 };
 
 /**
@@ -349,6 +407,9 @@ export const JOB_FACT_SHORT_LABELS: Readonly<Record<JobFactKey, string>> = {
   routeObstacles: "On the way",
   variation: "How much it varies",
   areaChange: "Work area can change",
+  funding: "Approval",
+  deciderRole: "Who you're talking to",
+  peopleOnJob: "People on the job",
 };
 
 /**
@@ -455,13 +516,14 @@ export function sanitizeJobFacts(value: unknown): JobFacts | null {
 
 /**
  * The site's answers in the same words on both pages: one line per answered question, in question order. Only the
- * job's own questions (chosen as the site's page chose them, `jobFactKeysFor`) and the general five are said.
+ * job's own questions (chosen as the site's page chose them, `jobFactKeysFor`), the general five and the three every job
+ * is asked (`DECISION_JOB_FACT_KEYS`) are said.
  */
 export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: Pick<JobReading, "kind" | "object"> | null): string[] {
   const clean = sanitizeJobFacts(facts);
   if (!clean) return [];
   const lines: string[] = [];
-  const visible = taskFamily || reading?.kind ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS]) : JOB_FACT_KEYS;
+  const visible = taskFamily || reading?.kind ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS]) : JOB_FACT_KEYS;
   for (const key of visible) {
     const code = clean[key];
     const label = code ? jobFactLabel(key, code) : null;

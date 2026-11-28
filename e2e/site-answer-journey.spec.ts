@@ -161,14 +161,19 @@ async function jobRecord(request: APIRequestContext, requestId: string): Promise
   return response.json();
 }
 
-const answer = (page: Page) => page.getByRole("region", { name: "Your job" }).last();
+// Exactly "Your job": the offers section inside it is a region too, and its name ends in the same words.
+const answer = (page: Page) => page.getByRole("region", { name: "Your job", exact: true }).last();
 const companies = (page: Page) => page.getByRole("region", { name: "Applicants" });
 
 /** The site's job page: where the job stands and the first look, with no answer that was not given. */
 async function expectFirstLook(page: Page) {
   const firstLook = page.getByRole("region", { name: "First look" });
   await expect(firstLook.getByText(/^On paper, the robot most likely to fit: .+\.$/)).toBeVisible({ timeout: 45_000 });
-  await expect(firstLook.getByText("From published specifications and where it has been used.", { exact: true })).toBeVisible();
+  // The first look is its one sentence; what it rests on is folded behind "Why" (owner, 2026-11-28).
+  const source = firstLook.getByText("From published specifications and where it has been used.", { exact: true });
+  await expect(source).toBeHidden();
+  await firstLook.getByText("Why", { exact: true }).first().click();
+  await expect(source).toBeVisible();
   await expect(firstLook).toContainText(/How sure are we\?/);
   // Posted only once an approved company may see jobs (L1-N1); an earlier test in this run may have approved one.
   await expect(companies(page)).toContainText(/Posted for approved deployment companies|no approved company can see it yet/);

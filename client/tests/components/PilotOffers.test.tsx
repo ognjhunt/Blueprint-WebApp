@@ -1,0 +1,200 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PilotOffers } from "@/components/site/PilotOffers";
+import type { SitePilotOffer, SitePilotOffers } from "@/lib/pilotOffers";
+import { PILOT_SHEET_FOOTER } from "@/lib/pilotOffers";
+
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
+
+const REF = `p-${"b".repeat(32)}`;
+const offer = (overrides: Partial<SitePilotOffer> = {}): SitePilotOffer => ({
+  offerRef: REF, company: { name: "North Robotics", website: "https://north.example" }, unknown: [],
+  offer: { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: null, minHours: null, states: ["TX"] },
+    terms: { weeks: 6, sitePays: { kind: "once", low: 5000, high: 8000 }, siteProvides: ["floor_space"], earliestStart: "within_month",
+      afterPilot: "per_task" } }, ...overrides });
+const pilot = (offers: SitePilotOffer[], version = "introduction-request-2026-11-24"): SitePilotOffers =>
+  ({ offers, introductionStatementVersion: version });
+
+describe("the site's pilot offers", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("says plainly when no offer fits on paper", () => {
+    render(<PilotOffers token="tok" pilot={pilot([])} />);
+    expect(screen.getByText("No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.")).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  // Owner, 2026-11-28 (Part A): a company that introduces as soon as a site asks carries a small tag; the button and its
+  // sentence are unchanged, and the press reads as the introduction at once.
+  it("tags an offer whose company introduces at once, and reads Introduced at once after the press", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, requestedAtIso: "2026-11-28T10:00:00.000Z",
+      introduced: true, introducedAtIso: "2026-11-28T10:00:01.000Z" }), { status: 200 })));
+    const onChanged = vi.fn();
+    render(<PilotOffers token="tok" pilot={pilot([offer({ introducesAtOnce: true }), offer({ offerRef: `p-${"c".repeat(32)}`,
+      company: { name: "South Robotics", website: null } })])} onChanged={onChanged} />);
+    const [north, south] = screen.getAllByRole("listitem").filter(item => item.classList.contains("pilot-offer"));
+    expect(within(north).getByText("Introduces at once")).toBeVisible();
+    expect(within(north).getByText("Introduces at once").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(within(south).queryByText("Introduces at once")).toBeNull();
+    const button = within(north).getByRole("button", { name: "Request this deployment" });
+    expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
+    fireEvent.click(button);
+    expect(await within(north).findByRole("status")).toHaveTextContent("Introduced Nov 28, 2026. Contact details are under Applicants.");
+    expect(within(north).queryByRole("button")).toBeNull();
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  // Owner, 2026-11-28 (Part F): a draft saved without its video sees the offers, and asks once its video is in.
+  it("on a draft without its video: no card button, one Add your video button that opens the film step, and its line", () => {
+    const onAddVideo = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PilotOffers token="tok" pilot={{ ...pilot([offer({ unknown: ["job_type"] })]), needsVideo: true }} onAddVideo={onAddVideo} />);
+    const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
+    expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
+    expect(within(region).queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(within(region).getAllByRole("button")).toHaveLength(1);
+    // An unknown kind of job is said, and never rules the offer out.
+    expect(within(region).getByText("Kind of job not read yet. Takes palletizing.")).toBeVisible();
+    expect(within(region).getByText("Companies need to see the job before you ask.")).toBeVisible();
+    for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(within(region).getByRole("button", { name: "Add your video to ask" }));
+    expect(onAddVideo).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("on a draft with nothing that fits, says nothing (no company can see the job yet)", () => {
+    const { container } = render(<PilotOffers token="tok" pilot={{ ...pilot([]), needsVideo: true }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows the company's name, website and terms at a glance, each open fact, and the introduction sentence under the button", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"] })])} />);
+    const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
+    expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
+    // The website reads as its host and still opens the company's own address.
+    expect(within(region).getByRole("link", { name: "north.example" })).toHaveAttribute("href", "https://north.example");
+    // The terms are tiles: a short label and its value, never a sentence each (owner, 2026-11-28: fewer words).
+    const terms = within(region).getByRole("group", { name: "North Robotics's terms" });
+    const tiles = [...terms.querySelectorAll("dl > div")].map(tile => [tile.querySelector("dt")!.textContent, tile.querySelector("dd")!.textContent]);
+    expect(tiles).toEqual([["First stage", "6 weeks"], ["Cost to you", "$5,000 to $8,000 in totalCompany's figure, not a quote"],
+      ["Earliest start", "Within a month"], ["After that", "Per task or item"]]);
+    expect(within(within(terms).getByRole("list", { name: "You provide" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Floor space"]);
+    // Every icon is decoration: the facts are in the text.
+    for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
+    expect(within(within(region).getByRole("list", { name: "Not checked yet" })).getByText("Weight not given. Takes up to 25 kg.")).toBeVisible();
+    const button = within(region).getByRole("button", { name: "Request this deployment" });
+    expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
+  });
+
+  // Owner, 2026-11-28: "each one should have at least a thumbnail". The mark is the initials of the name beside it.
+  it("gives each offer its company's mark, hidden from screen readers, with no image and no request", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PilotOffers token="tok" pilot={pilot([offer(), offer({ offerRef: `p-${"c".repeat(32)}`, company: { name: "harbor automation", website: null } })])} />);
+    const marks = [...document.querySelectorAll(".pilot-offer .company-mark")];
+    expect(marks.map(mark => mark.getAttribute("data-initials"))).toEqual(["NR", "HA"]);
+    for (const mark of marks) expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector(".pilot-offer img")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    // A figure of the company's own is never shown without its note; Free is a tag.
+    expect(screen.getAllByText("Company's figure, not a quote")).toHaveLength(2);
+  });
+
+  it("keeps the section to a few words: one short lead, one short note, no sentence per term", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
+    expect(within(region).getByText("Matched on paper to what you told us. A company confirms after you ask.")).toBeVisible();
+    expect(within(region).getByText("Each offer is the company's own, made before a site visit. Blueprint does not check it.")).toBeVisible();
+    // One offer with one thing to provide stays under 80 words, the heading and the button's sentence included (it was
+    // over 100 as sentences).
+    expect((region.textContent ?? "").split(/\s+/).filter(Boolean).length).toBeLessThan(80);
+  });
+
+  it("uses the job's own sentence, and sends its version with the opaque reference", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, requestedAtIso: "2026-11-28T10:00:00.000Z" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChanged = vi.fn();
+    render(<PilotOffers token="tok/1" pilot={pilot([offer()], "introduction-request-2026-11-12")} onChanged={onChanged} />);
+    expect(screen.getByRole("button", { name: "Request this deployment" }))
+      .toHaveAccessibleDescription("We give North Robotics your name, address and contact details, and give you theirs.");
+    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
+    expect(await screen.findByText("Requested Nov 28, 2026. Waiting for the company.")).toBeVisible();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/site-task-brief/tok%2F1/pilot-requests");
+    expect(JSON.parse(String(init.body))).toEqual({ offerRef: REF, statementVersion: "introduction-request-2026-11-12" });
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("says a refusal in its own sentence, and takes the job's sentence the server names", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, reason: "statement_not_current",
+      statementVersion: "introduction-request-2026-11-12" }), { status: 409 })));
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The wording on this page has changed.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Request this deployment" }))
+      .toHaveAccessibleDescription("We give North Robotics your name, address and contact details, and give you theirs."));
+  });
+
+  it.each([
+    [{ state: "requested" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Requested Nov 27, 2026. Waiting for the company."],
+    [{ state: "question" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "The company asked a question. Reply under Applicants."],
+    [{ state: "declined" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", reason: "We do not lift over 20 kg." },
+      "The company said not a fit: We do not lift over 20 kg."],
+    [{ state: "confirmed" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed. We are emailing you both each other's contact details."],
+    [{ state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed, but the introduction could not be made. See Applicants."],
+  ])("says where a request stands, with no button: %o", (request, line) => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ request })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent(line);
+    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+  });
+
+  it("shows an offer the company sent as offered, with Accept this offer under the introduction sentence", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: true, requestedAtIso: "2026-11-28T11:00:00.000Z" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "offered", origin: "company", offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Offered to you Nov 28, 2026.");
+    const button = screen.getByRole("button", { name: "Accept this offer" });
+    expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
+    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    for (const icon of document.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(button);
+    expect(await screen.findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ offerRef: REF,
+      statementVersion: "introduction-request-2026-11-24" });
+    expect(screen.queryByRole("button", { name: "Accept this offer" })).toBeNull();
+  });
+
+  it("says the refusal sentence the route gives after Accept", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: false, refusal: "company_not_approved",
+      error: "This company can no longer be accepted." }), { status: 200 })));
+    render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "offered", origin: "company", offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Accept this offer" }));
+    expect(await screen.findByText("This company can no longer be accepted.")).toBeVisible();
+  });
+
+  it("shows the pilot sheet once the introduction is made", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "confirmed", requestedAtIso: "2026-11-27T10:00:00.000Z",
+      introducedAtIso: "2026-11-28T10:00:00.000Z", sheet: { sentence: "Stack cartons onto the pallet", done: null,
+        requestedAtIso: "2026-11-27T10:00:00.000Z", terms: offer().offer.terms } } })])} />);
+    // Folded under its heading, closed until opened (owner, 2026-11-28).
+    const sheet = screen.getByRole("group", { name: "Deployment sheet" });
+    expect(sheet.tagName).toBe("DETAILS");
+    expect(sheet).not.toHaveAttribute("open");
+    expect(within(sheet).getByText("“Stack cartons onto the pallet”")).not.toBeVisible();
+    fireEvent.click(within(sheet).getByText("Deployment sheet", { selector: "summary" }));
+    expect(within(sheet).getByText("“Stack cartons onto the pallet”")).toBeVisible();
+    expect(within(sheet).getByText("Not stated")).toBeVisible();
+    // The sheet is read by both sides, so it says "Site pays"; and the card does not show the terms a second time.
+    const terms = within(sheet).getByRole("group", { name: "The company's terms" });
+    expect(within(terms).getByText("Site pays")).toBeVisible();
+    // The figure's words are unchanged; it is set in two parts so a narrow column breaks between the amount and its unit.
+    expect(terms).toHaveTextContent("$5,000 to $8,000 in total");
+    expect(within(terms).getByText("Company's figure, not a quote")).toBeVisible();
+    expect(within(within(terms).getByRole("list", { name: "Site provides" })).getByText("Floor space")).toBeVisible();
+    expect(screen.getAllByText("6 weeks")).toHaveLength(1);
+    expect(screen.queryByText("Cost to you")).toBeNull();
+    expect(within(sheet).getByText(PILOT_SHEET_FOOTER)).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Introduced Nov 28, 2026. Contact details are under Applicants.");
+  });
+});

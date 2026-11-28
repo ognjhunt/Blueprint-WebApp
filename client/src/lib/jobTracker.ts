@@ -16,7 +16,7 @@ export interface TrackerStep { key: TrackerStepKey; label: string; state: Tracke
 
 export const TRACKER_LABELS: Readonly<Record<TrackerStepKey, string>> = {
   posted: "Posted", looking: "Companies looking", responses: "Applications", introduced: "Accepted", visit: "Site visit",
-  pilot: "Pilot agreed",
+  pilot: "Deployment agreed",
 };
 
 /** The "Companies looking" step while no approved company may see jobs (`sharing.noCompanyCanSee`). */
@@ -58,7 +58,7 @@ export function jobTrackerSteps(sharing: JobSharing, activity: SiteCompanyActivi
     responses: "Waiting for a company to apply",
     introduced: interested.length ? "Press Accept below to meet a company" : "Waiting for a company to apply",
     visit: "Mark it below when a company visits",
-    pilot: "Mark it below when you agree a pilot",
+    pilot: "Mark it below when you agree a deployment",
   };
   const atIso: Partial<Record<TrackerStepKey, string>> = {
     posted: posted ? sharing.sharedAtIso ?? undefined : undefined,
@@ -85,7 +85,7 @@ export function jobTrackerSteps(sharing: JobSharing, activity: SiteCompanyActivi
 /** The mark buttons under an introduced company: what each says before and after the site presses it. */
 export const PROGRESS_MARK: Readonly<Record<"visit" | "pilot", { press: string; done: (date: string) => string }>> = {
   visit: { press: "We had a site visit", done: date => `Site visit on ${date}` },
-  pilot: { press: "We agreed a pilot", done: date => `Pilot agreed on ${date}` },
+  pilot: { press: "We agreed a deployment", done: date => `Deployment agreed on ${date}` },
 };
 export const PROGRESS_UNDO = "Undo";
 export const PROGRESS_FAILED = "That could not be saved. Please try again.";

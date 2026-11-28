@@ -137,5 +137,14 @@ export interface MarketplaceNumbers {
     viewerOpens: MarketplaceUse | null;
     downloads: MarketplaceUse | null;
   };
+  /**
+   * From the site's own marks on its introductions (owner, 2026-11-28): no new record. `toFirstVisit`: days from the job's
+   * posting to the first site visit any introduction on it marks, over the jobs that have one (`medianDays` null for
+   * none). `visitsAgreed`: of the introductions with a visit marked, those also marked as an agreed deployment.
+   */
+  visits: {
+    toFirstVisit: { jobs: number; medianDays: number | null };
+    visitsAgreed: MarketplaceShare;
+  };
   jobs: MarketplaceJobRow[];
 }

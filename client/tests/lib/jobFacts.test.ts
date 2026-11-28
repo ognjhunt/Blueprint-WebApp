@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   JOB_FACT_CHOICES, JOB_FACT_KEYS, NOT_SURE_LABEL, isJobFactCode, jobFactKeysForType, jobFactLabel, jobFactNumber, jobFactQuestion, jobFactQuestionHint,
   jobFactsInWords, jobFactKeysFor, looksPlural, sanitizeJobFacts, sanitizeJobReading, typedJobFactNumber, weightLowerBoundKg, weightUpperBoundKg,
+  DECISION_JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, KIND_JOB_FACT_KEYS, siteAskOrder, withDecisionJobFactKeys,
+  type JobFactKey,
 } from "@/lib/jobFacts";
+import { jobBriefWordsRefused } from "@/lib/jobBrief";
+import { isPriceKey, priceFindings } from "../../../scripts/qa/price-statements";
 import { anonymizedOpportunityDraft, jobTitleForDisplay, storedAnonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { outcomeThanksSentence } from "@/pages/JobOutcomeThanks";
 
@@ -251,5 +255,56 @@ describe("the outcome page after a final answer", () => {
     expect(outcomeThanksSentence("?already=installed")).toBe("You already told us: Installed. Nothing more is needed.");
     expect(outcomeThanksSentence("?already=not_going_ahead")).toBe("You already told us: Not going ahead. Nothing more is needed.");
     expect(outcomeThanksSentence("?already=nonsense")).toBe("Thanks.");
+  });
+});
+
+// Owner, 2026-11-28: three questions in place of a company's first call: approved to go ahead, the site's part in the
+// decision, how many people do the job. Fixed choices, each with Not sure, never a figure, never a name.
+describe("the three questions a company's first call asks", () => {
+  it("has each question's choices, words and company label", () => {
+    expect(DECISION_JOB_FACT_KEYS).toEqual(["funding", "deciderRole", "peopleOnJob"]);
+    expect(DECISION_JOB_FACT_KEYS.map(key => JOB_FACT_CHOICES[key].map(choice => [choice.code, choice.label]))).toEqual([
+      [["approved", "Yes, approved"], ["planned", "Planned, not approved yet"], ["not_yet", "Not yet"], ["unsure", "Not sure"]],
+      [["decide", "I decide"], ["recommend", "I recommend"], ["gathering", "I'm gathering options"], ["unsure", "Not sure"]],
+      [["1", "1"], ["2_3", "2 to 3"], ["4_10", "4 to 10"], ["over_10", "More than 10"], ["unsure", "Not sure"]],
+    ]);
+    expect(DECISION_JOB_FACT_KEYS.map(key => jobFactQuestion(key, { object: "cartons" }))).toEqual(["Is this job approved to go ahead?",
+      "What is your part in the decision?", "How many people do this job on a shift?"]);
+    expect(DECISION_JOB_FACT_KEYS.map(key => JOB_FACT_SHORT_LABELS[key])).toEqual(["Approval", "Who you're talking to", "People on the job"]);
+    // A choice only: no number box, no free text.
+    expect(isJobFactCode("peopleOnJob", "1")).toBe(true);
+    expect(isJobFactCode("peopleOnJob", "7")).toBe(false);
+    expect(isJobFactCode("funding", "Dana decides")).toBe(false);
+    // Kept out of what the brief is written from (its digest reads that list), and out of the kinds' own lists.
+    expect(KIND_JOB_FACT_KEYS).toEqual(JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)));
+    for (const kind of [undefined, "Palletizing", "Cleaning"]) for (const key of DECISION_JOB_FACT_KEYS) expect(jobFactKeysForType(kind)).not.toContain(key);
+  });
+
+  it("are asked after each kind's opening question and the early three, before the rest", () => {
+    const order = (keys: readonly JobFactKey[]) => siteAskOrder(withDecisionJobFactKeys(keys), key => key);
+    expect(order(jobFactKeysFor(undefined, null))).toEqual(["weight", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "size", "hours"]);
+    expect(order(jobFactKeysFor("Machine tending", null))).toEqual(["machineAccess", "weight", "machineCycleSeconds", "timing",
+      "funding", "deciderRole", "peopleOnJob", "hours"]);
+    expect(order(jobFactKeysFor("Quality inspection", null))).toEqual(["inspectionTarget", "peakPerMinute", "timing",
+      "funding", "deciderRole", "peopleOnJob", "hours"]);
+    expect(order(jobFactKeysFor(undefined, { kind: "transport", object: null }))).toEqual(["route", "perHour", "timing",
+      "funding", "deciderRole", "peopleOnJob", "routeObstacles", "hours"]);
+  });
+
+  it("are said to a company in the same words, for any kind of job", () => {
+    const facts = { funding: "planned", deciderRole: "recommend", peopleOnJob: "2_3", updatedAtIso: "" };
+    expect(jobFactsInWords(facts, "Palletizing")).toEqual(["Approval: Planned, not approved yet",
+      "Who you're talking to: I recommend", "People on the job: 2 to 3"]);
+    expect(jobFactsInWords(facts)).toEqual(jobFactsInWords(facts, "Cleaning"));
+  });
+
+  it("trip no price guard, and none is a money word the job brief refuses", () => {
+    const words = DECISION_JOB_FACT_KEYS.flatMap(key => [JOB_FACT_QUESTIONS[key], JOB_FACT_SHORT_LABELS[key],
+      ...JOB_FACT_CHOICES[key].map(choice => choice.label)]);
+    for (const text of words) {
+      expect(priceFindings(text)).toEqual([]);
+      expect(jobBriefWordsRefused(text)).toBeNull();
+    }
+    for (const key of DECISION_JOB_FACT_KEYS) expect(isPriceKey(key)).toBe(false);
   });
 });

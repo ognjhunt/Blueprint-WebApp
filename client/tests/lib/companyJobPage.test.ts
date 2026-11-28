@@ -59,12 +59,17 @@ describe("the fit summary", () => {
       ["Times an hour", null, "not_stated", true],
       ["Hours a day", null, "unsure", false],
       ["When", null, "not_stated", false],
+      // The three every job is asked (owner, 2026-11-28), named when skipped.
+      ["Approval", null, "not_stated", false],
+      ["Who you're talking to", null, "not_stated", false],
+      ["People on the job", null, "not_stated", false],
     ]);
   });
 
   it("asks the same questions the site's page asked, and adds any other answer the site gave", () => {
     const rows = fitSummary({ route: "floors", weight: "under_5kg", updatedAtIso: "" }, "Other", { kind: "transport", object: null, others: [] });
-    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing", "weight"]);
+    expect(rows.map(row => row.key)).toEqual(["route", "routeObstacles", "perHour", "hours", "timing",
+      "funding", "deciderRole", "peopleOnJob", "weight"]);
   });
 
   it("says the rate and the hours in the title's meta only when the site gave them", () => {
@@ -91,6 +96,15 @@ describe("At a glance as the page and the job summary show it", () => {
     const { shown, skipped } = fitRowsShown(rows);
     expect(shown.map(row => row.label)).toEqual(["Object", "Weight", "What", "Times an hour", "Hours a day"]);
     expect(skipped.map(row => row.label)).toEqual(["Size"]);
+  });
+
+  // Owner, 2026-11-28: the three every job is asked sit with the site's other answers; a skipped one is named.
+  it("shows the three a company's first call asks with the other answers, and names a skipped one on the Not stated yet line", () => {
+    const facts = { weight: "under_5kg", funding: "approved", deciderRole: "unsure", updatedAtIso: "" };
+    const { shown, skipped } = fitRowsShown(fitSummary(facts, "Other", null));
+    expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Weight: Under 5 kg (11 lb)", "Approval: Yes, approved",
+      "Who you're talking to: Not sure"]);
+    expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day", "When", "People on the job"]);
   });
 });
 

@@ -307,6 +307,44 @@ router.post("/:token/introductions", csrfProtection, async (req, res) => {
 });
 
 /**
+ * "Request this pilot" (owner, 2026-11-28): the site asks one company for the pilot its offer describes. The signed owner
+ * link is required, as for Accept. The press carries the offer's opaque reference (never a company id) and the version of
+ * the introduction sentence shown beside the button, which is recorded for the introduction made when the company
+ * confirms (`requestPilot`). A second press changes nothing.
+ */
+router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
+  if (verified.scope !== "owner") return res.status(403).json({ code: "pilot_request_owner_required",
+    error: "Open the owner's job link to ask for this." });
+  const { PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES } = await import("../../client/src/lib/pilotOffers");
+  const body = z.object({ offerRef: z.string().regex(/^p-[a-f0-9]{32}$/), statementVersion: z.string().trim().max(100) })
+    .strict().safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ code: "pilot_request_invalid", error: "Press the button beside the deployment offer on your job page." });
+  if (!isIntroductionStatementVersion(body.data.statementVersion))
+    return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: "statement_not_current",
+      error: PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current });
+  try {
+    const { requestPilot } = await import("../utils/pilotOffers");
+    const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
+    // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
+    // was made now, or the sentence says why not.
+    if (result.ok && result.introduced !== undefined) return res.json({ ok: true, requestedAtIso: result.requestedAtIso,
+      introduced: result.introduced, ...(result.introducedAtIso ? { introducedAtIso: result.introducedAtIso } : {}), ...(result.refusal ? { refusal: result.refusal, error: result.refusal === "statement_not_current"
+        ? PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current
+        : isIntroductionRefusalReason(result.refusal) ? INTRODUCTION_REFUSAL_SENTENCES[result.refusal] : PILOT_REQUEST_FAILED } : {}) });
+    if (result.ok) return res.json({ ok: true, requestedAtIso: result.requestedAtIso });
+    return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: result.reason,
+      error: PILOT_REQUEST_REFUSAL_SENTENCES[result.reason],
+      ...(result.statementVersion && isIntroductionStatementVersion(result.statementVersion) ? { statementVersion: result.statementVersion } : {}) });
+  } catch (error) {
+    logger.error({ error, requestId: verified.requestId }, "Could not record a pilot request");
+    return res.status(503).json({ ok: false, code: "pilot_request_unavailable", error: PILOT_REQUEST_FAILED });
+  }
+});
+
+/**
  * After an introduction, the site marks how it went: a visit happened, a pilot was agreed (or takes the mark back).
  * The signed owner link is required, as for the introduction itself.
  */
@@ -1217,8 +1255,24 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         : null]);
     // Keep withdrawal available for old description-only listings, even though companies no longer see them.
     const descriptionOnly = isJobSharedListing(params.request) && descriptionStatementShares(params.request);
+    // A draft whose only missing piece is its video (owner, 2026-11-28): the site sees the offers that fit from its own
+    // words and answers, with no request until the video is in. Every other closed job (withdrawn, held, older statement,
+    // internal test) has another reason and sees none. No company sees the job or is told.
+    const draft = !access.listed && access.reason === "video_required" && !params.videoReceived && !internalTestCompany
+      && !isInternalTestJob(params.request);
+    const draftTaskFamily = draft ? await import("../utils/taskListingDetails").then(({ listingDetailsForSentence, sharedJobListing }) => {
+      const listing = sharedJobListing(params.request);
+      const summary = (params.brief as { summary?: unknown } | null)?.summary;
+      return listing ? listingDetailsForSentence(listing.details, typeof summary === "string" ? summary : null).taskFamily : null;
+    }) : null;
+    // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
+    const offerTaskFamily = access.listed ? access.details.taskFamily : draftTaskFamily;
+    const pilotOffers = offerTaskFamily !== null && !internalTestCompany ? await import("../utils/pilotOffers").then(({ pilotOffersForSite }) =>
+      pilotOffersForSite(params.requestId, params.request as Record<string, any>, { taskFamily: offerTaskFamily,
+        listed: access.listed, draft: !access.listed && draft, activity: companies, brief: params.brief as never }))
+      .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's pilot offers"); return null; }) : null;
     return { sharing, companies, descriptionOnly, ...(companiesRead ? { companiesRead } : {}),
-      ...(access.listed ? { taskFamily: access.details.taskFamily } : {}) };
+      ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");
     return null;
