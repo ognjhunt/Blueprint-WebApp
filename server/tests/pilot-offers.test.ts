@@ -179,6 +179,8 @@ describe("a company's pilot offer", () => {
     const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
     expect(read.body.offer).toMatchObject({ published: true, terms: OFFER.terms, limits: OFFER.limits });
     expect(read.body.statement.version).toBe(PILOT_OFFER_STATEMENT_VERSION);
+    // The form's header: the company's own name and website as a site sees them, for its mark (owner, 2026-11-28).
+    expect(read.body.company).toEqual({ name: NORTH.company, website: NORTH.website });
   });
 
   it("refuses a malformed offer by name, and any company not approved or without the current Terms", async () => {

@@ -87,6 +87,20 @@ describe("the site's pilot offers", () => {
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
   });
 
+  // Owner, 2026-11-28: "each one should have at least a thumbnail". The mark is the initials of the name beside it.
+  it("gives each offer its company's mark, hidden from screen readers, with no image and no request", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PilotOffers token="tok" pilot={pilot([offer(), offer({ offerRef: `p-${"c".repeat(32)}`, company: { name: "harbor automation", website: null } })])} />);
+    const marks = [...document.querySelectorAll(".pilot-offer .company-mark")];
+    expect(marks.map(mark => mark.getAttribute("data-initials"))).toEqual(["NR", "HA"]);
+    for (const mark of marks) expect(mark).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector(".pilot-offer img")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+    // A figure of the company's own is never shown without its note; Free is a tag.
+    expect(screen.getAllByText("Company's figure, not a quote")).toHaveLength(2);
+  });
+
   it("keeps the section to a few words: one short lead, one short note, no sentence per term", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
     const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
@@ -174,7 +188,8 @@ describe("the site's pilot offers", () => {
     // The sheet is read by both sides, so it says "Site pays"; and the card does not show the terms a second time.
     const terms = within(sheet).getByRole("group", { name: "The company's terms" });
     expect(within(terms).getByText("Site pays")).toBeVisible();
-    expect(within(terms).getByText("$5,000 to $8,000 in total")).toBeVisible();
+    // The figure's words are unchanged; it is set in two parts so a narrow column breaks between the amount and its unit.
+    expect(terms).toHaveTextContent("$5,000 to $8,000 in total");
     expect(within(terms).getByText("Company's figure, not a quote")).toBeVisible();
     expect(within(within(terms).getByRole("list", { name: "Site provides" })).getByText("Floor space")).toBeVisible();
     expect(screen.getAllByText("6 weeks")).toHaveLength(1);

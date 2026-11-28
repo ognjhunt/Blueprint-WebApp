@@ -7,6 +7,8 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { CHARGE_MODELS, CHARGE_MODEL_LABELS, COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_LABELS,
   COMPANY_START_WINDOWS, ESTIMATE_LABEL, type ChargeModel, type CompanyStartWindow } from "@/lib/companyResponses";
 import { typedEstimate } from "@/pages/CompanyJob";
+import { CompanyMark } from "@/components/site/CompanyMark";
+import { websiteHost } from "@/lib/companyMark";
 import {
   AUTO_INTRODUCE_LABEL, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
   PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
@@ -54,6 +56,8 @@ export default function PilotOfferSettings() {
   const [offer, setOffer] = useState<PilotOfferView | null>(null);
   const [statement, setStatement] = useState<{ version: string; text: string } | null>(null);
   const [website, setWebsite] = useState<string | null>(null);
+  // The company's name and website as a site sees them beside its offer, with its mark (owner, 2026-11-28).
+  const [company, setCompany] = useState<{ name: string; website: string | null } | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -66,7 +70,10 @@ export default function PilotOfferSettings() {
       if (!active) return;
       if (!response.ok) { setRefusal(typeof body?.error === "string" ? body.error : PILOT_FORM_LOAD_FAILED); setState("refused"); return; }
       setOffer(body?.offer ?? null); setDraft(draftOf(body?.offer ?? null)); setStatement(body?.statement ?? null);
-      setWebsite(typeof body?.website === "string" ? body.website : null); setState("ready");
+      setWebsite(typeof body?.website === "string" ? body.website : null);
+      setCompany(typeof body?.company?.name === "string" && body.company.name.trim() ? { name: body.company.name,
+        website: typeof body.company.website === "string" ? body.company.website : null } : null);
+      setState("ready");
     })().catch(() => { if (active) setState("error"); });
     return () => { active = false; };
   }, [currentUser?.uid]);
@@ -113,6 +120,10 @@ export default function PilotOfferSettings() {
     {state === "error" && <p role="alert">{PILOT_FORM_LOAD_FAILED}</p>}
     {state === "refused" && <p role="alert">{refusal}</p>}
     {state === "ready" && <>
+      {company && <div className="ws-pilot-offer-company">
+        <CompanyMark name={company.name} />
+        <div><strong>{company.name}</strong>{company.website && <span>{websiteHost(company.website)}</span>}</div>
+      </div>}
       <p>{PILOT_OFFER_FORM_LEAD}</p>
       <p role="status">{!offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED}</p>
       <form className="ws-form ws-section ws-pilot-offer" onSubmit={submit} aria-label={PILOT_OFFER_FORM_HEADING}>

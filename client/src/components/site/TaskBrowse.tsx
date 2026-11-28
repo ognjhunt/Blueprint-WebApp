@@ -156,8 +156,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         const offerTag = offerTagOf(item);
         const OfferIcon = offerTag ? OFFER_TAG_ICONS[offerTag] : null;
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
-          {item.thumbnailUrl ? <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
-            : <span className="opportunity-icon" aria-hidden="true"><Box size={24} strokeWidth={1.5} /></span>}
+          {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
+          <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
           <div className="opportunity-content">
             <h2 id={`job-title-${item.id}`}>{title}</h2>
             {item.sentence && <p className="opportunity-sentence">{item.sentence}</p>}

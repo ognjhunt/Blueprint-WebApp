@@ -63,7 +63,7 @@ describe("the job page's sections, bare bones", () => {
     expect(within(firstLook()).getByText(FIRST_LOOK)).toBeVisible();
     folded(within(firstLook()).getByText(SOURCE));
     expect(within(firstLook()).getByText("Why", { selector: "summary" })).toBeVisible();
-    expect(within(screen.getByRole("list", { name: "Why" })).getAllByRole("listitem").map(item => item.textContent))
+    expect(within(screen.getByRole("list", { name: "What was checked" })).getAllByRole("listitem").map(item => item.textContent))
       .toEqual(["✓Reaches far enough", "✓Strong enough", "✓Already used for jobs like this"]);
     expect(firstLook()).toHaveTextContent("How sure are we? Fairly sure");
     // The reason line is the server's own first reason for its sureness, whatever it is.
@@ -88,7 +88,7 @@ describe("the job page's sections, bare bones", () => {
     expect(within(firstLook()).getByText("On paper, the closest robot: Universal Robots UR10e. No robot clearly fits.")).toBeVisible();
     folded(within(firstLook()).getByText(SOURCE));
     // A check that is not settled is a question, never a tick.
-    const items = within(screen.getByRole("list", { name: "Why" })).getAllByRole("listitem");
+    const items = within(screen.getByRole("list", { name: "What was checked" })).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("?Can't tell yet if it reaches far enough");
     expect(items[0]).not.toHaveTextContent("✓");
     for (const item of items) expect(item.querySelector(".bare-mark")).toHaveAttribute("aria-hidden", "true");

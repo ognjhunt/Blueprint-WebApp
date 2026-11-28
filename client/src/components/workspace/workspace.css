@@ -1243,3 +1243,12 @@
 .ws-auto-introduce .ws-switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .ws-auto-introduce .ws-switch input { width: 18px; height: 18px; accent-color: #2f6b47; }
 .ws-auto-introduce .ws-note { margin: 0; }
+
+/* The offer form's header (owner, 2026-11-28): the company's mark, its name and website as a site sees them. */
+.ws-pilot-offer-company { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
+.ws-pilot-offer-company > div { display: grid; gap: 1px; min-width: 0; }
+.ws-pilot-offer-company strong { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.ws-pilot-offer-company span:not(.company-mark) { color: var(--ws-muted); font-size: 13px; overflow-wrap: anywhere; }
+/* A hint sits under its field, and the buttons follow the last field without a tall gap (the held switch is not shown). */
+.ws-pilot-offer > .ws-note { margin: -12px 0 0; }
+.ws-pilot-offer > .ws-form-actions { margin-top: 4px; }

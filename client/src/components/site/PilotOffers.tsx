@@ -11,15 +11,13 @@ import {
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
+import { CompanyMark } from "@/components/site/CompanyMark";
+import { websiteHost } from "@/lib/companyMark";
 
 /** The mark beside where a request stands. Decoration: the line says it in words. */
 const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
   confirmed: CircleCheck, refused: CircleAlert, offered: Send };
 
-/** A website as a site reads it on a card: its host, without "www."; the address itself when it does not parse. */
-function hostOf(website: string): string {
-  try { return new URL(website).host.replace(/^www\./, ""); } catch { return website; }
-}
 
 /** Where one request stands, in one line. */
 function requestLine(offer: SitePilotOffer): string | null {
@@ -40,8 +38,10 @@ function requestLine(offer: SitePilotOffer): string | null {
 
 /**
  * "Deployment offers that fit your job" (owner, 2026-11-28), above Applicants on the site's job page, once the job is listed
- * for companies. Each offer is a card to take in at a glance: the company's name and website, the offer's terms as
- * tiles (`PilotTerms`), the facts the match could not check, and one button. The sentence under the button is the
+ * for companies. Each offer is a row to compare at a glance (owner, 2026-11-28: "each one should have at least a
+ * thumbnail"): the company's mark (its initials, `CompanyMark`), name and website, the offer's four terms as stats
+ * (`PilotTerms`), what the site provides and the facts the match could not check in small print, and one button. On a
+ * phone the row is a tight card. The sentence under the button is the
  * introduction sentence true for this job, word for word (`introduceSentence`): if the company confirms, that is what is
  * given. The press records its version. An offer the company sent first reads "Offered to you" with "Accept this offer":
  * the same press, under the same sentence, and the introduction is made at once.
@@ -107,24 +107,28 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
           const StateIcon = state ? STATE_ICONS[state] : null;
           // A sent offer that still waits: its line, and the button to accept it.
           const offered = state === "offered";
-          return <li key={offer.offerRef} className="pilot-offer">
-            <div className="pilot-offer-head">
-              <h3>{offer.company.name}</h3>
-              {offer.introducesAtOnce && !offer.request && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
+          const button = !needsVideo && (!line || offered);
+          return <li key={offer.offerRef} className={`pilot-offer${sheet ? " pilot-offer-introduced" : ""}${button ? " pilot-offer-has-action" : ""}`}>
+            <CompanyMark name={offer.company.name} />
+            <div className="pilot-offer-id">
+              <div className="pilot-offer-name">
+                <h3>{offer.company.name}</h3>
+                {offer.introducesAtOnce && !offer.request && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
+              </div>
               {offer.company.website && <a className="pilot-offer-website" href={offer.company.website} target="_blank"
-                rel="noreferrer noopener">{hostOf(offer.company.website)}<ExternalLink size={13} aria-hidden="true" /></a>}
+                rel="noreferrer noopener">{websiteHost(offer.company.website)}<ExternalLink size={12} aria-hidden="true" /></a>}
             </div>
             {/* After the introduction the sheet below holds the terms as of the request: they are not shown twice. */}
-            {!sheet && <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} />}
+            {!sheet && <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} layout="row" />}
             {!sheet && unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
-              {unknown.map(text => <li key={text}><CircleHelp size={14} aria-hidden="true" />{text}</li>)}
+              {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
             </ul>}
             {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
-            {!needsVideo && (!line || offered) && <BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
+            {button && <div className="pilot-offer-action"><BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
                 helper={introduceSentence(offer.company.name, statementVersion)}>
-                {busy === offer.offerRef ? (offered ? "Accepting…" : "Asking…") : offered ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton>}
+                {busy === offer.offerRef ? (offered ? "Accepting…" : "Asking…") : offered ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton></div>}
             {sheet && <PilotSheet sheet={sheet} />}
-            {errors[offer.offerRef] && <p role="alert">{errors[offer.offerRef]}</p>}
+            {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
           </li>;
         })}
       </ul>

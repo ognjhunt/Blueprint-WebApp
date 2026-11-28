@@ -30,7 +30,7 @@ import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_STATEMENT, PILO
   from "../../client/src/lib/pilotOffers";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
-import { confirmPilotRequest, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
+import { confirmPilotRequest, offerCompanyShownToSite, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
 const router = Router();
 
 /**
@@ -172,7 +172,9 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (_req, res
     // The company's own website, for its own form's booking link check (`acceptedBookingUrl`).
     return res.json({ offer: await readPilotOffer(company.companyId),
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT },
-      website: typeof company.access.website === "string" ? company.access.website : null });
+      website: typeof company.access.website === "string" ? company.access.website : null,
+      // The company's name and website exactly as a site sees them beside its offer, for the form's header and mark.
+      company: offerCompanyShownToSite(company.access) });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); }
 });
 

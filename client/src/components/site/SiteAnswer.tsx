@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
+import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
@@ -237,7 +238,7 @@ function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[
           "Earliest start": details.startWindow ? COMPANY_START_LABELS[details.startWindow] : NOT_GIVEN,
         };
         return <tr key={entry.alias} role="row">
-          <th scope="row" role="rowheader">{shownName(entry)}{accepted(entry) && <span className="site-compare-accepted">Accepted</span>}</th>
+          <th scope="row" role="rowheader"><span className="site-compare-name"><CompanyMark name={shownName(entry)} size={24} />{shownName(entry)}</span>{accepted(entry) && <span className="site-compare-accepted">Accepted</span>}</th>
           {columns.map(column => <td key={column} role="cell" data-label={column}><span>{cells[column]}</span></td>)}
         </tr>;
       })}</tbody>
@@ -554,6 +555,7 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
       {activity.entries.map((entry, index) => <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
         {entry.kind === "sent" ? <p className="bare-helper">{sentToCompany(entry.alias, dateInWords(entry.atIso))}</p> : <>
           <div className="site-company-response-title">
+            <CompanyMark name={shownName(entry)} size={32} />
             <h3>{shownName(entry)}</h3>
             <span className={INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) ? "opportunity-label-ready" : undefined}>
               {SITE_RESPONSE_LABELS[entry.state]}
@@ -594,6 +596,8 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
 
 /** What the first look rests on, folded under "Why" with a chevron, closed until the site opens it. */
 export const FIRST_LOOK_WHY = "Why";
+/** The list of checks inside "Why": its own name, not "Why" a second time (heard by a screen reader, not shown). */
+export const FIRST_LOOK_CHECKS_LABEL = "What was checked";
 function FirstLookWhy({ children }: { children: ReactNode }) {
   return <details className="site-first-look-why">
     <summary><ChevronDown size={14} aria-hidden="true" className="site-first-look-why-chevron" />{FIRST_LOOK_WHY}</summary>
@@ -753,7 +757,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
       <FirstLookWhy>
         <BareGroup><p className="bare-helper">{FIRST_LOOK_SOURCE}</p></BareGroup>
         <BareGroup>
-          <BareTicks label="Why" items={ticksOf(pick.checks, pick.evidence[0])} />
+          <BareTicks label={FIRST_LOOK_CHECKS_LABEL} items={ticksOf(pick.checks, pick.evidence[0])} />
           {answer.sceneNote && <BareNotice>{answer.sceneNote}</BareNotice>}
           {notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}
         </BareGroup>
