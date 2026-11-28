@@ -139,3 +139,18 @@ export async function listAllBillableEvents(store: FirebaseFirestore.Firestore |
   return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Record<string, any>)).filter(row => !isTestBillableEvent(row))
     .map(({ testEvent: _test, ...row }) => row);
 }
+
+/**
+ * One company's introductions that were made (`isMadeBillableEvent`: standing, its email sent, never a test), as the job
+ * and attempt each was for, for the company's "On Blueprint" numbers (spec 10, `companyProfiles.ts`). One equality
+ * query on `companyId` (the automatic single-field index), at most `limit` events. Read only; no figure leaves here.
+ */
+export async function companyMadeIntroductions(companyId: string, limit: number,
+  store: FirebaseFirestore.Firestore | null = db): Promise<Array<{ requestId: string; attempt: number }>> {
+  if (!store) throw new Error("billable_events_store_unavailable");
+  const rows = await store.collection(BILLABLE_EVENTS_COLLECTION).where("companyId", "==", companyId).limit(limit).get();
+  return rows.docs.map(doc => doc.data() as Record<string, unknown>)
+    .filter(event => event.companyId === companyId && typeof event.requestId === "string" && isMadeBillableEvent(event))
+    .map(event => ({ requestId: event.requestId as string,
+      attempt: Number.isInteger(event.attempt) && (event.attempt as number) > 0 ? event.attempt as number : 0 }));
+}

@@ -27,7 +27,7 @@
  * Nothing here holds a job or adds a gate: a withdrawn or unlisted job, and a company that is not approved or whose Terms
  * are not current, are refused exactly as the answer and Accept paths refuse them.
  */
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
@@ -35,7 +35,8 @@ import { logger } from "../logger";
 import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
   from "../../client/src/lib/companyResponses";
 import {
-  PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION,
+  PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
+  pilotOfferStatementLists,
   PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
   type CompanyPilotRequest, type PilotOfferBody, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
@@ -44,12 +45,18 @@ import {
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
+import {
+  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_REFUSED, PAST_WORK_TOO_MANY, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_REFUSED,
+  COMPANY_SLUG, ROBOT_KINDS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, ROBOTS_REFUSED, acceptedOwnSiteUrl, pastWorkYearOk,
+  profileTextProblem, sanitizeOfferRobots, sanitizePastWork, type ProfileRefusal,
+} from "../../client/src/lib/companyProfiles";
 import { companyMaySeeJobs } from "./companyTerms";
 import { hasInternalTestCompanyMarker, isInternalTestCompanyRow } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
+import { companyIdentityOf, resetPublicCompaniesCache } from "./companyProfileCache";
 import { jobReadingOf } from "./siteRobotFit";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
 
@@ -94,8 +101,22 @@ export const pilotOfferInputSchema = z.object({
     earliestStart: z.enum(COMPANY_START_WINDOWS),
     afterPilot: z.enum(CHARGE_MODELS),
   }).strict(),
-  // The statement the company read under the form; the only one an offer is published under.
-  statementVersion: z.literal(PILOT_OFFER_STATEMENT_VERSION),
+  // The statement the company read under the form: the current one (`.2`, which lists the company publicly), or `.1`
+  // from a form loaded before it, which shows nothing more than `.1` says and carries no robots or past work.
+  statementVersion: z.enum([PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION]),
+  // Spec 10: the robots the company uses and its own past work, only under a statement that lists them (`.2`). Each
+  // word is screened at save (`savePilotOffer`). Absent: left as they were.
+  robots: z.object({
+    kinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(unique),
+    models: z.array(z.string().trim().min(1).max(ROBOT_MODEL_MAX_CHARS)).max(ROBOT_MODELS_MAX).refine(unique),
+  }).strict().optional(),
+  pastWork: z.array(z.object({
+    kind: z.enum(PILOT_OFFER_JOB_TYPES),
+    robot: z.enum(ROBOT_KINDS),
+    year: z.number().int().refine(year => pastWorkYearOk(year)),
+    line: z.string().trim().min(1).max(PAST_WORK_LINE_MAX_CHARS),
+    url: z.string().max(PAST_WORK_URL_MAX_CHARS).nullable().optional(),
+  }).strict()).max(PAST_WORK_MAX).optional(),
   // "Introduce me as soon as a site asks" (owner, 2026-11-28): the company's Apply given in advance, under its response
   // line, which the form shows while the switch is on; that line's version, which must be the current one. Absent: the
   // switch is left as it was (a form from before the switch).
@@ -105,7 +126,10 @@ export const pilotOfferInputSchema = z.object({
   // empty removes it; absent leaves it as it was.
   bookingUrl: z.string().max(2000).nullable().optional(),
 }).strict().refine(offer => offer.autoIntroduce !== true || offer.autoIntroduceStatementVersion !== undefined,
-  { path: ["autoIntroduceStatementVersion"], message: "The response line's version is required." });
+  { path: ["autoIntroduceStatementVersion"], message: "The response line's version is required." })
+  // Robots and past work are shown only under a statement that says so: a form under `.1` may not send them.
+  .refine(offer => pilotOfferStatementLists(offer.statementVersion) || (offer.robots === undefined && offer.pastWork === undefined),
+    { path: ["statementVersion"], message: "Robots and past work are published under the current statement." });
 export type PilotOfferInput = z.infer<typeof pilotOfferInputSchema>;
 
 /** Why an offer was refused, naming the part that failed. */
@@ -115,6 +139,11 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
   if (field === "statementVersion" || field === "autoIntroduceStatementVersion")
     return "The wording on this page has changed. Reload the page, read it, then save again.";
   if (field === "kinds") return "Choose at least one kind of job you take.";
+  if (field === "robots") return ROBOTS_REFUSED;
+  if (field === "pastWork") {
+    if (detail === undefined || issues[0].code === "too_big" && issues[0].path.length === 1) return PAST_WORK_TOO_MANY;
+    return issues[0].path[2] === "year" ? PAST_WORK_YEAR_REFUSED : PAST_WORK_REFUSED;
+  }
   if (field === "limits") {
     if (detail === "maxKg") return `Enter the heaviest item in kg, from ${PILOT_MAX_KG_MIN} to ${PILOT_MAX_KG_MAX.toLocaleString("en-US")}, or leave it empty.`;
     if (detail === "states") return "Choose where you work: every US state, or at least one state.";
@@ -139,7 +168,10 @@ export function pilotOfferViewOf(stored: Data | undefined): PilotOfferView | nul
   if (!stored || !body) return null;
   return { ...body, published: stored.published === true, revision: String(stored.revision ?? ""),
     statementVersion: String(stored.statementVersion ?? ""), updatedAtIso: String(stored.updatedAtIso ?? ""),
-    autoIntroduce: stored.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null };
+    autoIntroduce: stored.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null,
+    // Spec 10: only under a statement that lists them; the company's own form reads them back, with its page's address.
+    ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
+      ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}) };
 }
 
 const AUTO_INTRODUCE_FIELDS = ["autoIntroduceStatementVersion", "autoIntroduceAtIso", "autoIntroduceByUid", "autoIntroduceRevision"] as const;
@@ -171,7 +203,8 @@ export async function readPilotOffer(companyId: string): Promise<PilotOfferView 
   return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data());
 }
 
-export type SavePilotOfferResult = { ok: true; offer: PilotOfferView } | { ok: false; reason: "company_not_approved" | "booking_url_refused" };
+export type SavePilotOfferResult = { ok: true; offer: PilotOfferView }
+  | { ok: false; reason: "company_not_approved" | "booking_url_refused" | ProfileRefusal };
 
 /** Save the company's offer: re-checks the company in the same transaction as the write. */
 export async function savePilotOffer(input: { companyId: string; uid: string; offer: PilotOfferInput },
@@ -191,6 +224,9 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     const bookingUrl = typedLink === undefined ? (typeof prior?.bookingUrl === "string" ? prior.bookingUrl : null)
       : typedLink === null || !typedLink.trim() ? null : acceptedBookingUrl(typedLink, company?.website);
     if (typedLink && typedLink.trim() && !bookingUrl) return { ok: false, reason: "booking_url_refused" };
+    // Spec 10: the robots and past work, screened against the company's record as it is now (`companyProfiles.ts`).
+    const profile = profileFieldsForSave(input.offer, prior, company);
+    if (!profile.ok) return { ok: false, reason: profile.reason };
     const atIso = now().toISOString();
     const revision = pilotOfferRevision(body);
     // The company's website icon, owed when a published offer has no copy for the website's host (`companyMark.ts`).
@@ -205,14 +241,53 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       : { ...priorAuto, autoIntroduce: input.offer.autoIntroduce === false ? false : prior?.autoIntroduce === true };
     const stored = { schemaVersion: 1, companyId: input.companyId, published: input.offer.published, revision,
       ...body, statementVersion: input.offer.statementVersion, acceptedByUid: input.uid, updatedAtIso: atIso, ...auto, bookingUrl,
+      ...profile.fields,
       ...(markFetch ? { [MARK_FETCH_FIELD]: markFetch } : {}),
       ...(input.offer.published ? { publishedAtIso: typeof prior?.publishedAtIso === "string" ? prior.publishedAtIso : atIso }
         : typeof prior?.publishedAtIso === "string" ? { publishedAtIso: prior.publishedAtIso } : {}) };
     tx.set(ref, stored);
+    // The public list reads again on its next request (`companyProfiles.ts`).
+    resetPublicCompaniesCache();
     // A published offer may now fit jobs that no offer fit before: the sweep walks the jobs (`siteOfferNotice.ts`).
     if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
     return { ok: true, offer: pilotOfferViewOf(stored)! };
   });
+}
+
+/**
+ * The robots and past work a save stores (spec 10), or why not. Under a statement that lists them (`.2`): each sent
+ * field replaces what was stored, screened (`profileTextProblem`: no contact detail in a model or a line, and no name
+ * in a line) and each link on the company's own website (`acceptedOwnSiteUrl`); an absent field is kept. The page's
+ * opaque address is generated once and kept (`publicSlug`). Under `.1`: what was stored is kept, never shown, until the
+ * company saves under `.2` again.
+ */
+export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undefined, company: Data | undefined):
+  { ok: true; fields: Data } | { ok: false; reason: ProfileRefusal } {
+  const kept: Data = Object.fromEntries(["robots", "pastWork", "publicSlug"].filter(field => prior?.[field] !== undefined)
+    .map(field => [field, prior![field]]));
+  if (!pilotOfferStatementLists(offer.statementVersion)) return { ok: true, fields: kept };
+  const identity = companyIdentityOf(company);
+  let robots = kept.robots === undefined ? { kinds: [], models: [] } : sanitizeOfferRobots(kept.robots);
+  if (offer.robots) {
+    if (offer.robots.models.some(model => profileTextProblem(model, identity, { names: false }) !== null)) return { ok: false, reason: "profile_contact" };
+    robots = sanitizeOfferRobots(offer.robots);
+  }
+  let pastWork = kept.pastWork === undefined ? [] : sanitizePastWork(kept.pastWork);
+  if (offer.pastWork) {
+    const entries: Data[] = [];
+    for (const entry of offer.pastWork) {
+      const problem = profileTextProblem(entry.line, identity, { names: true });
+      if (problem) return { ok: false, reason: problem === "contact" ? "profile_contact" : "profile_name" };
+      const typed = typeof entry.url === "string" && entry.url.trim() ? entry.url : null;
+      const url = typed ? acceptedOwnSiteUrl(typed, company?.website) : null;
+      if (typed && !url) return { ok: false, reason: "past_work_link" };
+      entries.push({ kind: entry.kind, robot: entry.robot, year: entry.year, line: entry.line.replace(/\s+/g, " ").trim(), url });
+    }
+    pastWork = sanitizePastWork(entries);
+  }
+  const publicSlug = typeof kept.publicSlug === "string" && COMPANY_SLUG.test(kept.publicSlug) ? kept.publicSlug
+    : `c-${randomBytes(10).toString("hex")}`;
+  return { ok: true, fields: { robots, pastWork, publicSlug } };
 }
 
 /* ------------------------------------------------------------------ what the site sees */
@@ -387,6 +462,27 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   }
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
     ...(draft ? { needsVideo: true as const } : {}) };
+}
+
+/**
+ * The site's applicant rows with the offer of the same company (spec 10): an answered row gains its company's `offerRef`
+ * only when the row already shows that company's name (`applicant`, under a line that says the site sees it) and the
+ * page shows its offer now, so the row's name opens the company's page. A row that reads only its alias is never tied to
+ * a name this way. Nothing else changes.
+ */
+export async function linkApplicantsToOffers(jobId: string, record: Data, activity: SiteCompanyActivity, offers: SitePilotOffers):
+  Promise<SiteCompanyActivity> {
+  const shown = new Set(offers.offers.map(offer => offer.offerRef));
+  const { storedAliases } = await import("./jobCompanies");
+  const aliases = Object.entries(storedAliases(record));
+  const refByAlias = new Map<string, string>();
+  for (const [companyId, letter] of aliases) {
+    if (!COMPANY_ID.test(companyId)) continue;
+    const ref = pilotOfferRef(jobId, companyId);
+    if (shown.has(ref)) refByAlias.set(`Company ${letter}`, ref);
+  }
+  return { ...activity, entries: activity.entries.map(entry => entry.kind === "answered" && entry.applicant && refByAlias.has(entry.alias)
+    ? { ...entry, offerRef: refByAlias.get(entry.alias)! } : entry) };
 }
 
 /* ------------------------------------------------------------------ the site's request */

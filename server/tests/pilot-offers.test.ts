@@ -192,7 +192,8 @@ describe("a company's pilot offer", () => {
     expect(JSON.stringify(stored)).not.toMatch(/North Robotics|https:\/\/north\.example/);
     const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
     expect(read.body.offer).toMatchObject({ published: true, terms: OFFER.terms, limits: OFFER.limits });
-    expect(read.body.statement.version).toBe(PILOT_OFFER_STATEMENT_VERSION);
+    // Spec 10: the form shows and records the second version from now on; an offer saved under `.1` keeps its own.
+    expect(read.body.statement.version).toBe("deployment-offer-2026-11-28.2");
     // The form's header: the company's own name and website as a site sees them, for its mark (owner, 2026-11-28).
     expect(read.body.company).toEqual({ name: NORTH.company, website: NORTH.website });
   });

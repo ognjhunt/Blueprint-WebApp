@@ -125,7 +125,8 @@ const router = Router();
 router.use("/:token", async (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   // A company's icon answers a withdrawn job with the same bare 404 as any other refusal (`/offer-marks/:offerRef`).
-  if (req.path === "/status" || req.path === "/fresh-link" || req.path.startsWith("/offer-marks/")) return next();
+  if (req.path === "/status" || req.path === "/fresh-link" || req.path.startsWith("/offer-marks/")
+    || req.path.startsWith("/offer-profiles/")) return next();
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return next(); // Existing handlers retain invalid/scope errors.
   try {
@@ -382,6 +383,44 @@ router.get("/:token/offer-marks/:offerRef", async (req: Request, res: Response) 
   } catch (error) {
     logger.warn({ error }, "A company's icon could not be served; the page shows its initials");
     return notFound();
+  }
+});
+
+/**
+ * The company behind one deployment offer on this job (spec 10): its page, opened from the offer card's company name and
+ * from an applicant row that has an offer. The same link checks as the icon above (an owner link, the job's permission
+ * not withdrawn) and only for an offer the status read shows this job right now (`siteOffersFor`); anything else is a
+ * bare 404. The offer's terms and button are the card's own, already on the page: this adds the company's header, and,
+ * for a company listed under the offer statement that says so, the jobs it takes, where it works, its robots, its own
+ * past work and what sites marked on Blueprint (`companyProfiles.ts`). No company id in the URL or the answer.
+ */
+router.get("/:token/offer-profiles/:offerRef", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const notFound = () => res.status(404).json({ error: "Not found." });
+  try {
+    const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+    const offerRef = String(req.params.offerRef || "");
+    if (!verified || verified.scope !== "owner" || !/^p-[a-f0-9]{32}$/.test(offerRef)) return notFound();
+    const [brief, request] = await Promise.all([getBrief(verified.requestId),
+      readRequestForStatus(verified.requestId, verified.captureId, verified.sceneId)]);
+    if (!request || request.captureRights.consent_revoked) return notFound();
+    const payload = request.active_capture_id ? { ...verified, captureId: request.active_capture_id } : verified;
+    const walkthrough = await savedWalkthrough(payload);
+    if (!walkthrough) return notFound();
+    const params: StatusAnswerParams = { requestId: verified.requestId, request: request.answerSource, brief,
+      videoReceived: walkthrough.received, robotFit: null };
+    const offers = await siteOffersFor(params, await siteOfferScope(params));
+    const shown = offers?.offers.find(offer => offer.offerRef === offerRef);
+    if (!shown) return notFound();
+    const { companyMarkUrl } = await import("../../client/src/lib/pilotOffers");
+    const { siteOfferProfile } = await import("../utils/companyProfiles");
+    const profile = await siteOfferProfile(verified.requestId, offerRef,
+      shown.mark ? companyMarkUrl(String(req.params.token), offerRef, shown.mark.digest) : null);
+    if (!profile) return notFound();
+    return res.json({ profile });
+  } catch (error) {
+    logger.warn({ error }, "A company's page could not be read for a site");
+    return res.status(503).json({ error: "This company's page could not be loaded. Go back to your job and try again." });
   }
 });
 
@@ -1374,7 +1413,11 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
     const pilotOffers = await siteOffersFor(params, scope, companies)
       .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's pilot offers"); return null; });
-    return { sharing, companies, descriptionOnly, ...(companiesRead ? { companiesRead } : {}),
+    // An applicant whose row already shows its name, and whose offer the page shows, opens that company's page (spec 10).
+    const linked = companies && pilotOffers ? await import("../utils/pilotOffers")
+      .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
+      .catch(() => companies) : companies;
+    return { sharing, companies: linked, descriptionOnly, ...(companiesRead ? { companiesRead } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");

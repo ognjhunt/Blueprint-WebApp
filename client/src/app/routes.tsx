@@ -60,6 +60,9 @@ const PrivacyPrevious = lazyRoute(() => import("../pages/PrivacyPrevious"));
 const TermsPrevious = lazyRoute(() => import("../pages/TermsPrevious"));
 const Settings = lazyRoute(() => import("../pages/workspace/Settings"));
 const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings"));
+// Spec 10: the deployment companies anyone may see, and each one's page.
+const Companies = lazyRoute(() => import("../pages/Companies"));
+const CompanyPublicPage = lazyRoute(() => import("../pages/CompanyPublicPage"));
 const AdminRobotTeamAccess = lazyRoute(() => import("../pages/AdminRobotTeamAccess"));
 const AdminOutreach = lazyRoute(() => import("../pages/AdminOutreach"));
 const AdminJobConsole = lazyRoute(() => import("../pages/AdminJobConsole"));
@@ -207,6 +210,8 @@ export const appRoutes: AppRoute[] = [
   { path: "/jobs", layout: "public", component: Partners },
   { path: "/partners", layout: "public", component: Partners },
   { path: "/beta", layout: "public", component: Beta },
+  { path: "/companies", layout: "public", component: Companies },
+  { path: "/companies/:slug", layout: "public", component: CompanyPublicPage },
   // The capturer network, its app and Blueprint filming visits are retired
   // (2026-11-11): sites film their own tasks. Old entry points go to the site
   // start page.

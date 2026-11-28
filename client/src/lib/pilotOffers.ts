@@ -27,10 +27,36 @@ export const PILOT_OFFER_STATEMENT = "When a site's job fits this offer on paper
   + "accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site "
   + "asks, we do that without asking you again. These terms are your own, given before a site visit. They are not a quote, "
   + "and Blueprint does not check or guarantee them.";
+/**
+ * The second version (spec 10, 2026-11-28, a draft for the owner's review): the company is also listed on Blueprint for
+ * anyone to see, with the robots it uses and the past work it enters (`companyProfiles.ts`). Its terms stay for a site
+ * whose job fits. The offer form shows and records this one from now on; an offer under `.1` keeps what `.1` says and
+ * nothing more (no listing, no robots, no past work) until its company saves again under this one.
+ */
+export const PILOT_OFFER_STATEMENT_2_VERSION = "deployment-offer-2026-11-28.2";
+export const PILOT_OFFER_STATEMENT_2 = "We list your company on Blueprint for anyone to see: your name, your website and its "
+  + "icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to "
+  + "a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the "
+  + "site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as "
+  + "a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. "
+  + "They are not a quote, and Blueprint does not check or guarantee them.";
+/** The version the offer form shows and records now. */
+export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_2_VERSION;
+export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_2;
 /** Every version an offer may be published under. */
-export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION];
+export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION];
 /** The words of each version in `PILOT_OFFER_STATEMENT_VERSIONS`, as recorded. */
-export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT };
+export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT,
+  [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2 };
+/**
+ * Whether an offer published under this version told the company it is listed for anyone to see, with its robots and
+ * past work: only then are they stored, shown or listed. Read from the version's own words, not its name.
+ */
+export function pilotOfferStatementLists(version: unknown): boolean {
+  return typeof version === "string" && PILOT_OFFER_STATEMENT_VERSIONS.includes(version)
+    && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").startsWith("We list your company on Blueprint for anyone to see")
+    && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").includes("the robots you use and the past work you enter");
+}
 /**
  * Whether an offer published under this version told the company that a site sees its website's icon: only then is the
  * icon fetched, stored or shown (`server/utils/companyMark.ts`). Read from the version's own words, not its name.
@@ -127,6 +153,11 @@ export interface PilotOfferView extends PilotOfferBody {
   autoIntroduce?: boolean;
   /** The company's booking link, on its own form only; null when it has none. */
   bookingUrl?: string | null;
+  /** Spec 10, only under a statement that lists them (`pilotOfferStatementLists`): the robots it uses and its past work. */
+  robots?: import("./companyProfiles").OfferRobots;
+  pastWork?: import("./companyProfiles").PastWorkEntry[];
+  /** Its public page's opaque address part (`/companies/:slug`), once it has saved under that statement. */
+  publicSlug?: string;
 }
 
 /** The estimate rule's way of charging for each way the site pays: once is a total, monthly is a month. */

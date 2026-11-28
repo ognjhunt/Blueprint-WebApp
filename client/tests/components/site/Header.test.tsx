@@ -73,6 +73,8 @@ describe("Footer", () => {
 
     const footer = within(screen.getByRole("navigation", { name: "Footer navigation" }));
     expect(footer.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      // Spec 10: the list of deployment companies is linked from the footer (not the header).
+      ["Deployment companies", "/companies"],
       ["Questions", "/beta"],
       ["About", "/beta#who-we-are"],
       ["Privacy", "/privacy"],

@@ -21,7 +21,7 @@ import { DESCRIPTION_AUTHORITY_STATEMENTS, DESCRIPTION_AUTHORITY_VERSIONS } from
 import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSIONS } from "@/lib/taskConfirmationStatement";
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
-import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
+import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
 import { SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -64,6 +64,9 @@ const CONSTANT_STATEMENTS = [
   // on the offer. Before it shipped the owner also approved, the same day, "and its icon" in its first sentence and the
   // sentence for a company that chooses to be introduced as soon as a site asks. The site's press and the company's Confirm reuse the introduction and response sentences above and below.
   { name: "deployment offer", version: "deployment-offer-2026-11-28.1", actual: PILOT_OFFER_STATEMENT_VERSION === "deployment-offer-2026-11-28.1" ? PILOT_OFFER_STATEMENT : "", text: "When a site's job fits this offer on paper, we show the site your company's name, your website and its icon, and these terms. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site asks, we do that without asking you again. These terms are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
+  // Spec 10 (2026-11-28, a draft for the owner's review before merge): the second offer statement, which lists the
+  // company for anyone to see with its robots and past work; its terms stay for a site whose job fits. `.1` stays above.
+  { name: "deployment offer, listed", version: "deployment-offer-2026-11-28.2", actual: PILOT_OFFER_STATEMENT_2_VERSION === "deployment-offer-2026-11-28.2" ? PILOT_OFFER_STATEMENT_2 : "", text: "We list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
   // The site's agreement beside "Introduce us" (planner, 2026-11-12, 18:25Z): the recorded text is the template.
   { name: "introduction request", version: "introduction-request-2026-11-12",
     actual: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT_2026_11_12 : "",
@@ -208,7 +211,7 @@ describe("recorded statements keep their exact text under their version", () => 
     expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6"]);
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
-    expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1"]);
+    expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2"]);
   });
 
   it("shows the introduction statement word for word beside the button, and the button records its version", () => {

@@ -60,6 +60,8 @@ describe("build output", () => {
       "forgot-password/index.html",
       "privacy/index.html",
       "terms/index.html",
+      // Spec 10: the list of deployment companies (each company's own page renders on the client).
+      "companies/index.html",
     ].forEach((file) => {
       expect(fs.existsSync(distPath(file))).toBe(true);
     });
@@ -199,10 +201,11 @@ describe("build output", () => {
   it("includes core public routes without fixture site detail pages in the sitemap", () => {
     const sitemap = fs.readFileSync(distPath("sitemap.xml"), "utf8");
 
-    ["/", "/beta", "/jobs", "/contact/site-operator", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
+    ["/", "/beta", "/jobs", "/companies", "/contact/site-operator", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
       expect(sitemap).toContain(`<loc>https://tryblueprint.io${route}</loc>`);
     });
-    expect((sitemap.match(/<loc>/g) || []).length).toBe(7);
+    // Spec 10 added /companies.
+    expect((sitemap.match(/<loc>/g) || []).length).toBe(8);
     // How it works is part of the home page and /how-it-works redirects there (owner, 2026-11-23): a sitemap lists no redirect.
     expect(sitemap).not.toContain("<loc>https://tryblueprint.io/how-it-works</loc>");
     // Refunds left the product copy (launch copy, 2026-11-20), and the page itself left with Terms 2026-11-21.1.
@@ -381,6 +384,21 @@ describe("build output", () => {
     expect(browserJavaScript).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
     // The start form asks for the job's sentence on its first screen (owner, 2026-11-20).
     expect(browserJavaScript).toContain("Say what the robot should do in one sentence.");
+  });
+
+  // Spec 10: the list of deployment companies, prerendered in the shared shell with a plain title and description, and
+  // no company's terms or contact detail in what ships for it.
+  it("prerenders the list of deployment companies with its own title and description", () => {
+    const html = fs.readFileSync(distPath("companies/index.html"), "utf8");
+    expect(html).toMatch(/<title[^>]*>Deployment companies \| Blueprint<\/title>/);
+    expect(html).toContain("Browse robot deployment companies approved on Blueprint");
+    expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
+    expect(html).toContain('class="minimal-site"');
+    expect(html).toContain('href="/companies"');
+    expect(html).not.toMatch(/\bpilot\b/i);
+    expect(fs.readFileSync(distPath("index.html"), "utf8")).toContain("Browse deployment companies");
+    const { patterns } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-route-patterns.json"), "utf8")) as { patterns: string[] };
+    expect(patterns).toEqual(expect.arrayContaining(["/companies", "/companies/:slug"]));
   });
 
   it("keeps charting, Firebase and Sentry out of what a marketing page preloads", () => {

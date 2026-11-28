@@ -17,6 +17,7 @@ import { SiteLayout } from "../client/src/components/site/SiteLayout";
 import Beta from "../client/src/pages/Beta";
 import Home from "../client/src/pages/Home";
 import Partners from "../client/src/pages/Partners";
+import Companies from "../client/src/pages/Companies";
 import Contact from "../client/src/pages/Contact";
 import Privacy from "../client/src/pages/Privacy";
 import Terms from "../client/src/pages/Terms";
@@ -88,6 +89,7 @@ const staticRoutes: StaticRoute[] = [
   { path: "/jobs", component: Partners },
   { path: "/partners", component: Partners },
   { path: "/beta", component: Beta },
+  { path: "/companies", component: Companies },
   { path: "/contact/robot-team", component: Contact },
   { path: "/contact/site-operator", component: Contact },
   { path: "/sign-in", component: Login, shell: "bare" },

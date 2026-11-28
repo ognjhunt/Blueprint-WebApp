@@ -40,6 +40,7 @@ import siteClaimRouter from "./routes/site-claim";
 import internalTaskEvaluationLaunchesRouter from "./routes/internal-task-evaluation-launches";
 import siteWorldsRouter from "./routes/site-worlds";
 import publicLiveJobsRouter from "./routes/public-live-jobs";
+import publicCompaniesRouter from "./routes/public-companies";
 import verifyFirebaseToken from "./middleware/verifyFirebaseToken";
 import { requireAdminRole } from "./middleware/requireAdminRole";
 import { csrfCookieHandler, csrfProtection } from "./middleware/csrf";
@@ -106,6 +107,8 @@ export function registerRoutes(app: Express) {
   app.use("/api/site-worlds", siteWorldsRouter);
   // The live jobs anyone may see on /jobs: kind, country, day and whether the simulation is ready, nothing else.
   app.use("/api/public/live-jobs", publicLiveJobsRouter);
+  // The deployment companies anyone may see (spec 10): only those listed under the offer statement that says so.
+  app.use("/api/public/companies", publicCompaniesRouter);
   app.use("/api/website-atlas-preview-downloads", websiteAtlasPreviewDownloadsRouter);
   app.use("/api/website-atlas-preview-views", websiteAtlasPreviewViewsRouter);
   app.use("/api/website-destination-pictures", websiteDestinationPicturesRouter);

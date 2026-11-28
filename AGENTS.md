@@ -128,6 +128,21 @@ own address a sealed 30-day link to the list of all its jobs
 (`posterJobsToken.ts`, `posterJobsList.ts`, `/your-jobs/:token`); one job's link
 never opens the list, and each "Open" makes a fresh link to that one job.
 
+Company pages (spec 10, 2026-11-28): a deployment company that publishes under
+the second offer statement (`deployment-offer-2026-11-28.2`, a draft for the
+owner's review; `.1` stays as it was and lists nobody) is listed for anyone to
+see at `/companies` and `/companies/:slug` (an opaque slug, never its id): its
+name, website and icon, the jobs it takes, where it works, the robots it uses
+and its own past work, labelled as its own claim. Its terms stay for a site
+whose job fits, on the card and on the company page that card opens
+(`client/src/lib/companyProfiles.ts`, `server/utils/companyProfiles.ts`). No
+contact detail of a company appears before an introduction; each robot model
+and past-work line is refused at save when the screening reads a contact
+detail or a name in it, and read through it again before it is shown. "On
+Blueprint" counts, for one company across all jobs, the introductions that
+stand and the ones sites marked "Site visit" and "Deployment agreed", read
+from the billable events (numbers only, never a job, a place or a date).
+
 This repo is the site side: start a job with an email and a video, see the
 first look, the deployment offers that fit, where the job stands and the
 responses. A person who works at the site films the job on their own phone

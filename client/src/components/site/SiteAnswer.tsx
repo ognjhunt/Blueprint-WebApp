@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
+import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
@@ -557,7 +558,10 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
         {entry.kind === "sent" ? <p className="bare-helper">{sentToCompany(entry.alias, dateInWords(entry.atIso))}</p> : <>
           <div className="site-company-response-title">
             <CompanyMark name={shownName(entry)} size={32} />
-            <h3>{shownName(entry)}</h3>
+            {/* Spec 10: a row that shows the company's name, whose offer the page shows, opens the company's page. */}
+            <h3>{entry.offerRef && /^p-[a-f0-9]{32}$/.test(entry.offerRef)
+              ? <button type="button" className="pilot-offer-profile-link" aria-haspopup="dialog"
+                onClick={() => openCompanyProfile(entry.offerRef!)}>{shownName(entry)}</button> : shownName(entry)}</h3>
             <span className={INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) ? "opportunity-label-ready" : undefined}>
               {SITE_RESPONSE_LABELS[entry.state]}
             </span>

@@ -40,7 +40,8 @@ describe("the site's pilot offers", () => {
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     fireEvent.click(button);
     expect(await within(north).findByRole("status")).toHaveTextContent("Introduced Nov 28, 2026. Contact details are under Applicants.");
-    expect(within(north).queryByRole("button")).toBeNull();
+    // Spec 10: the company's name opens its page; the card has no press button left.
+    expect(within(north).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
     expect(onChanged).toHaveBeenCalled();
   });
 
@@ -53,7 +54,8 @@ describe("the site's pilot offers", () => {
     const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
     expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
     expect(within(region).queryByRole("button", { name: "Request this deployment" })).toBeNull();
-    expect(within(region).getAllByRole("button")).toHaveLength(1);
+    // Spec 10: besides the company's name, which opens its page, the one button.
+    expect(within(region).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics", "Add your video to ask"]);
     // An unknown kind of job is said, and never rules the offer out.
     expect(within(region).getByText("Kind of job not read yet. Takes palletizing.")).toBeVisible();
     expect(within(region).getByText("Companies need to see the job before you ask.")).toBeVisible();
@@ -188,7 +190,8 @@ describe("the site's pilot offers", () => {
     // Not made again: the line, and no button.
     render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, refusal: "company_not_approved" } })])} />);
     expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but the introduction could not be made. See Applicants.");
-    expect(screen.queryByRole("button")).toBeNull();
+    // Spec 10: only the company's name, which opens its page.
+    expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
   });
 
   it("says the refusal sentence the route gives after Accept", async () => {

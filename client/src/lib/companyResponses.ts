@@ -275,6 +275,11 @@ export type SiteCompanyEntry =
        * (`COMPANY_NAME_STATEMENT_VERSIONS`); otherwise the site reads the alias.
        */
       applicant?: { name: string; website: string | null };
+      /**
+       * Spec 10: the company's deployment offer the page shows now (`SitePilotOffer.offerRef`), only on a row that shows
+       * its name: the name opens the company's page.
+       */
+      offerRef?: string;
       /** The site may press "Accept" for this company now. */
       canIntroduce?: boolean;
       /**

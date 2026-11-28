@@ -1,0 +1,46 @@
+import { useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
+import { SEO } from "@/components/SEO";
+import { BareButton } from "@/components/bare/Bare";
+import { CompanyProfile } from "@/components/site/CompanyProfile";
+import { START_JOB } from "@/lib/publicCopy";
+import {
+  BACK_TO_COMPANIES, COMPANIES_PATH, COMPANY_NOT_FOUND, COMPANY_PAGE_LOAD_FAILED, COMPANY_SLUG, PUBLIC_PROFILE_LINE, companyPagePath, jobKindLabel,
+  sanitizeCompanyProfile, statesShort, type CompanyProfileView,
+} from "@/lib/companyProfiles";
+
+/**
+ * One deployment company's page for anyone (/companies/:slug, spec 10): the company page without its terms and without
+ * a request button; its one button is "Start a job". Only a company listed under the offer statement that says so; any
+ * other address is "not found".
+ */
+export default function CompanyPublicPage({ params }: { params?: { slug?: string } }) {
+  const slug = String(params?.slug ?? "");
+  const [profile, setProfile] = useState<CompanyProfileView | null | "missing" | "failed">(null);
+  useEffect(() => {
+    if (!COMPANY_SLUG.test(slug)) { setProfile("missing"); return; }
+    let active = true;
+    fetch(`/api/public/companies/${encodeURIComponent(slug)}`).then(async response => {
+      if (!active) return;
+      if (response.status === 404) { setProfile("missing"); return; }
+      const shown = response.ok ? sanitizeCompanyProfile((await response.json())?.profile) : null;
+      setProfile(shown && shown.listed ? shown : "failed");
+    }).catch(() => { if (active) setProfile("failed"); });
+    return () => { active = false; };
+  }, [slug]);
+  const loaded = profile && typeof profile === "object" ? profile : null;
+  const description = loaded ? `${loaded.name} on Blueprint: ${(loaded.kinds ?? []).map(jobKindLabel).join(", ").toLowerCase()}, in `
+    + `${statesShort(loaded.states ?? "all_us")}.` : "A deployment company on Blueprint.";
+  return <>
+    <SEO title={loaded ? `${loaded.name} | Blueprint` : "Deployment company | Blueprint"} description={description}
+      canonical={COMPANY_SLUG.test(slug) ? companyPagePath(slug) : undefined} noIndex={profile === "missing"} />
+    <div className="bare-page cd-page cp-page">
+      <p className="cp-crumb"><a href={COMPANIES_PATH}><ArrowLeft size={15} aria-hidden="true" />{BACK_TO_COMPANIES}</a></p>
+      {profile === null && <p className="cd-status" role="status">Loading…</p>}
+      {profile === "missing" && <div className="cd-empty"><h1>{COMPANY_NOT_FOUND}</h1></div>}
+      {profile === "failed" && <p className="cd-status" role="alert">{COMPANY_PAGE_LOAD_FAILED}</p>}
+      {loaded && <CompanyProfile profile={loaded} headingLevel={1}
+        action={<BareButton href="/contact/site-operator" helper={PUBLIC_PROFILE_LINE}>{START_JOB}</BareButton>} />}
+    </div>
+  </>;
+}
