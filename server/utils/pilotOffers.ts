@@ -31,11 +31,12 @@ import { z } from "zod";
 
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
-import { CHARGE_MODELS, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES } from "../../client/src/lib/companyResponses";
+import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
+  from "../../client/src/lib/companyResponses";
 import {
   PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION,
   PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
-  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, isPilotSitePays, sanitizePilotOfferBody,
+  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
   type CompanyPilotRequest, type PilotOfferBody, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
@@ -94,14 +95,24 @@ export const pilotOfferInputSchema = z.object({
   }).strict(),
   // The statement the company read under the form; the only one an offer is published under.
   statementVersion: z.literal(PILOT_OFFER_STATEMENT_VERSION),
-}).strict();
+  // "Introduce me as soon as a site asks" (owner, 2026-11-28): the company's Apply given in advance, under its response
+  // line, which the form shows while the switch is on; that line's version, which must be the current one. Absent: the
+  // switch is left as it was (a form from before the switch).
+  autoIntroduce: z.boolean().optional(),
+  autoIntroduceStatementVersion: z.literal(COMPANY_RESPONSE_STATEMENT_VERSION).optional(),
+  // The company's booking link (Part E): checked against its own website when saved (`acceptedBookingUrl`). Null or
+  // empty removes it; absent leaves it as it was.
+  bookingUrl: z.string().max(2000).nullable().optional(),
+}).strict().refine(offer => offer.autoIntroduce !== true || offer.autoIntroduceStatementVersion !== undefined,
+  { path: ["autoIntroduceStatementVersion"], message: "The response line's version is required." });
 export type PilotOfferInput = z.infer<typeof pilotOfferInputSchema>;
 
 /** Why an offer was refused, naming the part that failed. */
 export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: ReadonlyArray<PropertyKey> }>): string {
   const [field, detail] = issues[0]?.path ?? [];
   if (!issues[0] || issues[0].code === "unrecognized_keys") return "Your deployment offer could not be read. Reload the page and send it again.";
-  if (field === "statementVersion") return "The wording on this page has changed. Reload the page, read it, then save again.";
+  if (field === "statementVersion" || field === "autoIntroduceStatementVersion")
+    return "The wording on this page has changed. Reload the page, read it, then save again.";
   if (field === "kinds") return "Choose at least one kind of job you take.";
   if (field === "limits") {
     if (detail === "maxKg") return `Enter the heaviest item in kg, from ${PILOT_MAX_KG_MIN} to ${PILOT_MAX_KG_MAX.toLocaleString("en-US")}, or leave it empty.`;
@@ -126,7 +137,26 @@ export function pilotOfferViewOf(stored: Data | undefined): PilotOfferView | nul
   const body = sanitizePilotOfferBody(stored);
   if (!stored || !body) return null;
   return { ...body, published: stored.published === true, revision: String(stored.revision ?? ""),
-    statementVersion: String(stored.statementVersion ?? ""), updatedAtIso: String(stored.updatedAtIso ?? "") };
+    statementVersion: String(stored.statementVersion ?? ""), updatedAtIso: String(stored.updatedAtIso ?? ""),
+    autoIntroduce: stored.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null };
+}
+
+const AUTO_INTRODUCE_FIELDS = ["autoIntroduceStatementVersion", "autoIntroduceAtIso", "autoIntroduceByUid", "autoIntroduceRevision"] as const;
+
+/**
+ * The company's agreement, given in advance on its offer, to be introduced as soon as a site asks: who pressed and under
+ * which response line, or null. Only while the switch is on, under the current response line, for the offer as it was
+ * when the switch was saved (`autoIntroduceRevision`): an offer changed since waits for the company's Confirm.
+ */
+export function autoIntroduceAgreement(stored: Data | undefined, offer: PilotOfferBody | null):
+  { uid: string; statementVersion: string } | null {
+  // Held until the offer statement says it (`autoIntroduceIsOffered`): a choice on record is not acted on.
+  if (!autoIntroduceIsOffered()) return null;
+  if (!stored || !offer || stored.autoIntroduce !== true || stored.published !== true) return null;
+  if (stored.autoIntroduceStatementVersion !== COMPANY_RESPONSE_STATEMENT_VERSION) return null;
+  if (typeof stored.autoIntroduceByUid !== "string" || !stored.autoIntroduceByUid.trim()) return null;
+  if (stored.autoIntroduceRevision !== pilotOfferRevision(offer)) return null;
+  return { uid: stored.autoIntroduceByUid, statementVersion: stored.autoIntroduceStatementVersion };
 }
 
 /** Only an approved deployment company under the current Terms has an offer, and never Blueprint's internal test company. */
@@ -140,7 +170,7 @@ export async function readPilotOffer(companyId: string): Promise<PilotOfferView 
   return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data());
 }
 
-export type SavePilotOfferResult = { ok: true; offer: PilotOfferView } | { ok: false; reason: "company_not_approved" };
+export type SavePilotOfferResult = { ok: true; offer: PilotOfferView } | { ok: false; reason: "company_not_approved" | "booking_url_refused" };
 
 /** Save the company's offer: re-checks the company in the same transaction as the write. */
 export async function savePilotOffer(input: { companyId: string; uid: string; offer: PilotOfferInput },
@@ -154,9 +184,21 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     if (!companyMayOffer(input.companyId, company)) return { ok: false, reason: "company_not_approved" };
     const body = sanitizePilotOfferBody(input.offer);
     if (!body) throw new Error("pilot_offer_invalid");
+    // The booking link, checked against the company's own website as its record holds it now.
+    const typedLink = input.offer.bookingUrl;
+    const bookingUrl = typedLink === undefined ? (typeof prior?.bookingUrl === "string" ? prior.bookingUrl : null)
+      : typedLink === null || !typedLink.trim() ? null : acceptedBookingUrl(typedLink, company?.website);
+    if (typedLink && typedLink.trim() && !bookingUrl) return { ok: false, reason: "booking_url_refused" };
     const atIso = now().toISOString();
-    const stored = { schemaVersion: 1, companyId: input.companyId, published: input.offer.published, revision: pilotOfferRevision(body),
-      ...body, statementVersion: input.offer.statementVersion, acceptedByUid: input.uid, updatedAtIso: atIso,
+    const revision = pilotOfferRevision(body);
+    // The switch: on records who agreed, under which line, when, and for which offer; off clears nothing but the flag.
+    const priorAuto = Object.fromEntries(AUTO_INTRODUCE_FIELDS.filter(field => typeof prior?.[field] === "string")
+      .map(field => [field, prior![field] as string]));
+    const auto = input.offer.autoIntroduce === true && autoIntroduceIsOffered() ? { autoIntroduce: true, autoIntroduceStatementVersion: input.offer.autoIntroduceStatementVersion,
+      autoIntroduceAtIso: atIso, autoIntroduceByUid: input.uid, autoIntroduceRevision: revision }
+      : { ...priorAuto, autoIntroduce: input.offer.autoIntroduce === false ? false : prior?.autoIntroduce === true };
+    const stored = { schemaVersion: 1, companyId: input.companyId, published: input.offer.published, revision,
+      ...body, statementVersion: input.offer.statementVersion, acceptedByUid: input.uid, updatedAtIso: atIso, ...auto, bookingUrl,
       ...(input.offer.published ? { publishedAtIso: typeof prior?.publishedAtIso === "string" ? prior.publishedAtIso : atIso }
         : typeof prior?.publishedAtIso === "string" ? { publishedAtIso: prior.publishedAtIso } : {}) };
     tx.set(ref, stored);
@@ -242,10 +284,15 @@ export function pilotSheetOf(request: Data, words: { sentence: string; done: str
  * The offers the site's page shows (spec 3): every published offer of an approved deployment company under the current
  * Terms that fits the job on paper, and every offer the site already asked for, as it was then. Nothing for a job that
  * is not listed, or an internal test job (no real company may act on one). Reads only.
+ *
+ * `draft` (owner, 2026-11-28): a job saved without its video, whose only missing piece is that video (`teamJobAccess`,
+ * reason `video_required`; the caller decides). The same fit, from the site's own words and answers, marked `needsVideo`:
+ * the page offers no request until the video is in and the job is listed. Nothing of the site is shared by this read.
  */
 export async function pilotOffersForSite(jobId: string, record: Data, input: { taskFamily: string; listed: boolean;
-  activity?: SiteCompanyActivity; brief?: { summary?: unknown; successCriteria?: any } | null }): Promise<SitePilotOffers | null> {
-  if (!input.listed || isInternalTestJob(record)) return null;
+  draft?: boolean; activity?: SiteCompanyActivity; brief?: { summary?: unknown; successCriteria?: any } | null }): Promise<SitePilotOffers | null> {
+  const draft = input.draft === true && !input.listed;
+  if ((!input.listed && !draft) || isInternalTestJob(record)) return null;
   const store = requireDb();
   const jobRef = store.collection(JOBS).doc(jobId);
   const [published, requests, introductions, { introductionStatementVersionOf }, fitJob, { siteSentenceSource, siteSuccessRuleSource },
@@ -290,17 +337,23 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     if (!offer) continue;
     const fit = pilotOfferFit(offer, fitJob);
     if (!fit.fits) continue;
+    // Only a boolean of the company's switch, for the tag: nothing else of it.
     shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, unknown: fit.unknown,
-      ...(fit.weightPartly ? { weightPartly: true as const } : {}) });
+      ...(fit.weightPartly ? { weightPartly: true as const } : {}),
+      ...(autoIntroduceAgreement(offers.get(companyId), offer) ? { introducesAtOnce: true as const } : {}) });
   }
-  return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record) };
+  return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
+    ...(draft ? { needsVideo: true as const } : {}) };
 }
 
 /* ------------------------------------------------------------------ the site's request */
 
 export type PilotRequestResult = { ok: true; requestedAtIso: string; already?: true;
-    /** Only when the site accepted an offer the company sent: whether the introduction was made, and why not. */
-    introduced?: boolean; refusal?: string }
+    /**
+     * Only when the site accepted an offer the company sent, or the company introduces as soon as a site asks: whether
+     * the introduction was made, and why not.
+     */
+    introduced?: boolean; refusal?: string; introducedAtIso?: string }
   | { ok: false; reason: PilotRequestRefusal; statementVersion?: string };
 
 /** The company an `offerRef` names on this job: a published offer or one already asked for. Null when none does. */
@@ -344,11 +397,10 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
   // The company sent its offer first: the site's press is the second agreement, and makes the introduction now.
   const sent = (await jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get()).data();
   if (sent?.origin === "company" && sent.state === "offered") return acceptSentOffer({ ...input, companyId, sent }, now);
-  const [{ introductionStatementVersionOf }, { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION }, { jobEmailUrl },
-    { companyJobUrl }, { CUSTOMER_JOB_EMAIL_IDENTITY }, { projectWebsiteCaptureRights }] = await Promise.all([
-    import("./jobIntroductions"), import("./captureOutbox"), import("./jobAutoSend"), import("./jobCompanies"),
-    import("./emailLayout"), import("./websiteCaptureRights")]);
-  return store.runTransaction(async (tx): Promise<PilotRequestResult> => {
+  const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights }] = await Promise.all([
+    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights")]);
+  type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } };
+  const pressed = await store.runTransaction(async (tx): Promise<Pressed> => {
     const stored = (await tx.get(jobRef)).data() ?? null;
     if (stored && (projectWebsiteCaptureRights(stored).consent_revoked || stored.capture_withdrawal)) return { ok: false, reason: "withdrawn" };
     const { record, access } = await loadCompanyJobAccess(input.requestId, stored, tx);
@@ -371,18 +423,95 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     // The sentence beside the button must be the one true for this job (`introductionStatementVersionFor`).
     const statementVersion = await introductionStatementVersionOf(record);
     if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
-    const recipient = queued ? null : await requestEmailRecipient(tx, companyId, company);
+    // A company that introduces as soon as a site asks: its Apply and the introduction follow this press, and the
+    // email about the request is queued only if they do not go ahead (`introduceAtOnce`).
+    const agreement = autoIntroduceAgreement(offerStored, offer);
+    // Every read before any write, as a transaction requires.
+    const recipient = queued || agreement ? null : await requestEmailRecipient(tx, companyId, company);
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
       introductionStatementVersion: statementVersion, state: "requested" });
-    if (recipient) {
-      const message = pilotRequestEmail({ jobUrl: jobEmailUrl(companyJobUrl(input.requestId), input.requestId,
-        { id: companyId, email: recipient, revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null }) });
-      tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: input.requestId, kind: PILOT_REQUEST_EMAIL_KIND,
-        to: recipient, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));
-    }
+    if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
+    if (recipient) await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef);
     return { ok: true, requestedAtIso };
   });
+  if (!("auto" in pressed)) return pressed;
+  return introduceAtOnce({ requestId: input.requestId, companyId, requestedAtIso: pressed.requestedAtIso, ...pressed.auto }, now);
+}
+
+/**
+ * The company's email about the site's request, written in the caller's transaction to the address
+ * `requestEmailRecipient` read in it (before any write, as a transaction requires).
+ */
+async function queueRequestEmail(tx: Tx, requestId: string, companyId: string, company: Data | undefined, recipient: string,
+  outboxRef: FirebaseFirestore.DocumentReference): Promise<void> {
+  const [{ buildOutboxEntry }, { jobEmailUrl }, { companyJobUrl }, { CUSTOMER_JOB_EMAIL_IDENTITY }] = await Promise.all([
+    import("./captureOutbox"), import("./jobAutoSend"), import("./jobCompanies"), import("./emailLayout")]);
+  const message = pilotRequestEmail({ jobUrl: jobEmailUrl(companyJobUrl(requestId), requestId,
+    { id: companyId, email: recipient, revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null }) });
+  tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId, kind: PILOT_REQUEST_EMAIL_KIND,
+    to: recipient, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));
+}
+
+/**
+ * The site's press on the offer of a company that introduces as soon as a site asks (owner, 2026-11-28). Both agreements
+ * exist: the site's press under the introduction sentence true for this job, recorded on the request just written, and
+ * the company's, given in advance on its offer under its response line (`autoIntroduceAgreement`). So this does what the
+ * company's Confirm does (`confirmPilotRequest`): the Apply through `recordCompanyAnswer`, recorded under that line with
+ * the uid of the person who turned the switch on, then `requestIntroduction` for the site's press, with its one billable
+ * event. The request then records `auto: true`, and no email about it goes (the introduction's own two do). If either
+ * step does not go ahead, the request stays `requested` with the reason, and the company's email about it is queued as
+ * for any request: the company can still confirm by hand.
+ */
+async function introduceAtOnce(input: { requestId: string; companyId: string; requestedAtIso: string; uid: string;
+  statementVersion: string; offer: PilotOfferBody }, now: () => Date): Promise<PilotRequestResult> {
+  const store = requireDb();
+  const jobRef = store.collection(JOBS).doc(input.requestId);
+  const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
+  const [{ COMPANY_RESPONSES_COLLECTION, storedAliases }, { requestIntroduction }, { CAPTURE_OUTBOX_COLLECTION }] = await Promise.all([
+    import("./jobCompanies"), import("./jobIntroductions"), import("./captureOutbox")]);
+  let refusal: string;
+  try {
+    const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId).get()).data();
+    const email = String(company?.email ?? "").trim().toLowerCase();
+    const request = (await requestRef.get()).data();
+    const answered = company && EMAIL.test(email) && accessRecordId(email) === input.companyId
+      ? await applyFromOffer({ taskId: input.requestId, companyId: input.companyId, company, email, uid: input.uid,
+        statementVersion: input.statementVersion }, input.offer)
+      : { ok: false as const, error: "" };
+    if (!answered.ok) refusal = "answer_refused";
+    else {
+      const [answer, job] = [(await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data(), (await jobRef.get()).data()];
+      const letter = storedAliases(job)[input.companyId];
+      const result = letter && answer ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
+        statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? "") })
+        : { ok: false as const, reason: "not_interested" as const };
+      if (result.ok) {
+        const decidedAtIso = now().toISOString();
+        await store.runTransaction(async tx => {
+          const current = (await tx.get(requestRef)).data();
+          if (!current || current.requestedAtIso !== input.requestedAtIso || current.state === "confirmed") return;
+          tx.set(requestRef, { state: "confirmed", decidedAtIso, introducedAtIso: result.introducedAtIso, auto: true }, { merge: true });
+        });
+        return { ok: true, requestedAtIso: input.requestedAtIso, introduced: true, introducedAtIso: result.introducedAtIso };
+      }
+      refusal = result.reason;
+    }
+  } catch { refusal = "auto_introduction_failed"; }
+  // Nothing is lost: the request waits for the company, and its email goes as for any request.
+  logger.info({ requestId: input.requestId, reason: refusal }, "The automatic introduction was not made; the request waits for the company");
+  await store.runTransaction(async tx => {
+    const current = (await tx.get(requestRef)).data();
+    const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEmailKey(input.requestId, input.companyId));
+    const [queued, company] = [(await tx.get(outboxRef)).exists,
+      (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId))).data()];
+    if (!current || current.requestedAtIso !== input.requestedAtIso || current.state !== "requested") return;
+    const recipient = queued ? null : await requestEmailRecipient(tx, input.companyId, company);
+    tx.set(requestRef, { autoRefusal: refusal }, { merge: true });
+    if (recipient) await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef);
+  });
+  // The site's card reads as any request that waits for the company.
+  return { ok: true, requestedAtIso: input.requestedAtIso };
 }
 
 /**

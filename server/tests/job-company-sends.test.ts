@@ -533,6 +533,23 @@ describe("the site's email is a durable intent of the activity", () => {
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-interested`)).toMatchObject({ status: "cancelled" });
     expect(sent().map(message => message.subject)).not.toContain("A deployment company answered");
   });
+
+  it("an application's email is cancelled at dispatch once the site and that company are being introduced: one email, not two", async () => {
+    vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await companyAnswers(SOUTH, { state: "interested", inputs: WORDS.south });
+    const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
+    const pressed = await fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
+      body: JSON.stringify({ alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }),
+      headers: { "content-type": "application/json", cookie: "csrf_token=c1-test", "x-csrf-token": "c1-test" } });
+    expect(pressed.status, await pressed.clone().text()).toBe(200);
+    await deliverOutbox();
+    // "To meet them, press Accept" is no longer true of the company being introduced; it stays true of the other.
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-interested`)).not.toMatchObject({ status: "cancelled" });
+    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(1);
+  });
 });
 
 describe("every row is read, page by page", () => {

@@ -24,6 +24,50 @@ describe("the site's pilot offers", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  // Owner, 2026-11-28 (Part A): a company that introduces as soon as a site asks carries a small tag; the button and its
+  // sentence are unchanged, and the press reads as the introduction at once.
+  it("tags an offer whose company introduces at once, and reads Introduced at once after the press", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, requestedAtIso: "2026-11-28T10:00:00.000Z",
+      introduced: true, introducedAtIso: "2026-11-28T10:00:01.000Z" }), { status: 200 })));
+    const onChanged = vi.fn();
+    render(<PilotOffers token="tok" pilot={pilot([offer({ introducesAtOnce: true }), offer({ offerRef: `p-${"c".repeat(32)}`,
+      company: { name: "South Robotics", website: null } })])} onChanged={onChanged} />);
+    const [north, south] = screen.getAllByRole("listitem").filter(item => item.classList.contains("pilot-offer"));
+    expect(within(north).getByText("Introduces at once")).toBeVisible();
+    expect(within(north).getByText("Introduces at once").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(within(south).queryByText("Introduces at once")).toBeNull();
+    const button = within(north).getByRole("button", { name: "Request this deployment" });
+    expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
+    fireEvent.click(button);
+    expect(await within(north).findByRole("status")).toHaveTextContent("Introduced Nov 28, 2026. Contact details are under Applicants.");
+    expect(within(north).queryByRole("button")).toBeNull();
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  // Owner, 2026-11-28 (Part F): a draft saved without its video sees the offers, and asks once its video is in.
+  it("on a draft without its video: no card button, one Add your video button that opens the film step, and its line", () => {
+    const onAddVideo = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PilotOffers token="tok" pilot={{ ...pilot([offer({ unknown: ["job_type"] })]), needsVideo: true }} onAddVideo={onAddVideo} />);
+    const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
+    expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
+    expect(within(region).queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(within(region).getAllByRole("button")).toHaveLength(1);
+    // An unknown kind of job is said, and never rules the offer out.
+    expect(within(region).getByText("Kind of job not read yet. Takes palletizing.")).toBeVisible();
+    expect(within(region).getByText("Companies need to see the job before you ask.")).toBeVisible();
+    for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(within(region).getByRole("button", { name: "Add your video to ask" }));
+    expect(onAddVideo).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("on a draft with nothing that fits, says nothing (no company can see the job yet)", () => {
+    const { container } = render(<PilotOffers token="tok" pilot={{ ...pilot([]), needsVideo: true }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("shows the company's name, website and terms at a glance, each open fact, and the introduction sentence under the button", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"] })])} />);
     const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
@@ -119,7 +163,12 @@ describe("the site's pilot offers", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "confirmed", requestedAtIso: "2026-11-27T10:00:00.000Z",
       introducedAtIso: "2026-11-28T10:00:00.000Z", sheet: { sentence: "Stack cartons onto the pallet", done: null,
         requestedAtIso: "2026-11-27T10:00:00.000Z", terms: offer().offer.terms } } })])} />);
-    const sheet = screen.getByRole("region", { name: "Deployment sheet" });
+    // Folded under its heading, closed until opened (owner, 2026-11-28).
+    const sheet = screen.getByRole("group", { name: "Deployment sheet" });
+    expect(sheet.tagName).toBe("DETAILS");
+    expect(sheet).not.toHaveAttribute("open");
+    expect(within(sheet).getByText("“Stack cartons onto the pallet”")).not.toBeVisible();
+    fireEvent.click(within(sheet).getByText("Deployment sheet", { selector: "summary" }));
     expect(within(sheet).getByText("“Stack cartons onto the pallet”")).toBeVisible();
     expect(within(sheet).getByText("Not stated")).toBeVisible();
     // The sheet is read by both sides, so it says "Site pays"; and the card does not show the terms a second time.

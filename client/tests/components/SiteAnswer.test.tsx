@@ -43,6 +43,11 @@ const companies = () => region("Applicants");
 const firstLook = () => region("First look");
 const winnerProof = projectSimulationProof({ evaluation: [winnerEvaluation], pick: readyAnswer.pick });
 const WORD_BUDGET = 110;
+/** Owner, 2026-11-28: what the first look rests on is folded under "Why", closed until the site opens it. */
+const folded = (element: HTMLElement) => {
+  expect(element).not.toBeVisible();
+  expect(element.closest("details.site-first-look-why")).not.toHaveAttribute("open");
+};
 const words = (text: string | null) => (text?.match(/[^\s]+/g) ?? []).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
 
 describe("the job page's sections, bare bones", () => {
@@ -54,13 +59,18 @@ describe("the job page's sections, bare bones", () => {
     // Sharing is the service (2026-11-12): no share question and no button; a job with no sharing statement says so.
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
     expect(screen.queryByRole("button", { name: FIND })).toBeNull();
-    // The first look in one sentence, then where it comes from.
+    // The first look in one sentence; where it comes from, the ticks and how sure are under "Why", closed.
     expect(within(firstLook()).getByText(FIRST_LOOK)).toBeVisible();
-    expect(within(firstLook()).getByText(SOURCE)).toBeVisible();
+    folded(within(firstLook()).getByText(SOURCE));
+    expect(within(firstLook()).getByText("Why", { selector: "summary" })).toBeVisible();
     expect(within(screen.getByRole("list", { name: "Why" })).getAllByRole("listitem").map(item => item.textContent))
       .toEqual(["✓Reaches far enough", "✓Strong enough", "✓Already used for jobs like this"]);
     expect(firstLook()).toHaveTextContent("How sure are we? Fairly sure");
     // The reason line is the server's own first reason for its sureness, whatever it is.
+    folded(within(firstLook()).getByText(readyAnswer.confidence.reasons[0]));
+    // Opened, everything it showed before is there, unchanged.
+    fireEvent.click(within(firstLook()).getByText("Why", { selector: "summary" }));
+    expect(within(firstLook()).getByText(SOURCE)).toBeVisible();
     expect(within(firstLook()).getByText(readyAnswer.confidence.reasons[0])).toBeVisible();
     expect(within(page).getByRole("navigation", { name: "More" })).toHaveTextContent("See details ›Job settings ›");
     expect(within(page).getByText(LIMITS)).toBeVisible();
@@ -76,7 +86,7 @@ describe("the job page's sections, bare bones", () => {
       pick: { ...readyAnswer.pick!, verdict: "possible" as const, checks: [{ ...readyAnswer.pick!.checks[0], outcome: "unknown" as const }, readyAnswer.pick!.checks[1]] } };
     render(<SiteAnswer token="owner-token" answer={possible} />);
     expect(within(firstLook()).getByText("On paper, the closest robot: Universal Robots UR10e. No robot clearly fits.")).toBeVisible();
-    expect(within(firstLook()).getByText(SOURCE)).toBeVisible();
+    folded(within(firstLook()).getByText(SOURCE));
     // A check that is not settled is a question, never a tick.
     const items = within(screen.getByRole("list", { name: "Why" })).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("?Can't tell yet if it reaches far enough");
@@ -129,7 +139,8 @@ describe("the job page's sections, bare bones", () => {
   it("has three sections and no early trial, even where an early trial result was stored", () => {
     render(<SiteAnswer token="owner-token" answer={readyAnswer} outlook={serverOutlookFor(readyAnswer, winnerProof)} onShowDetails={() => {}} />);
     const page = screen.getByRole("region", { name: "Your job" });
-    expect([...page.querySelectorAll("h2, summary")].map(node => node.textContent)).toEqual(["Applicants", "First look", "Simulation of your site"]);
+    expect([...page.querySelectorAll("h2, summary")].map(node => node.textContent)).toEqual(["Applicants", "First look", "Why",
+      "Simulation of your site"]);
     expect(within(firstLook()).getByText(FIRST_LOOK)).toBeVisible();
     expect(within(region("Simulation of your site")).getByText("The simulation of your site is ready.")).toBeVisible();
     expect(page.textContent).not.toMatch(/early trial|our trial|openly available|running now/i);
@@ -281,7 +292,7 @@ describe("the job page's sections, bare bones", () => {
   it("while reading, says only that it is watching the video, and where the first look will show", () => {
     const { container } = render(<SiteAnswer token="owner-token" answer={readingAnswer} onShowDetails={vi.fn()} onShowSettings={vi.fn()} />);
     expect(within(firstLook()).getByText("We're watching your video.")).toBeVisible();
-    expect(screen.getByText("Your job page shows it when it is ready.")).toBeVisible();
+    folded(screen.getByText("Your job page shows it when it is ready."));
     expect(container.textContent).not.toMatch(/email/i);
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
     expect(screen.getByRole("navigation", { name: "More" })).toHaveTextContent("Job settings ›");
@@ -295,14 +306,14 @@ describe("the job page's sections, bare bones", () => {
     const { unmount } = render(<SiteAnswer token="owner-token" answer={cannotAssessAnswer} onEditJob={onEditJob} onUpdateVideo={onUpdateVideo} />);
     expect(cannotAssessAnswer.reason).toBe(REASON_UNSIZED);
     expect(within(firstLook()).getByText(cannotAssessAnswer.headline)).toBeVisible();
-    expect(screen.getByText("Your video didn't show the job clearly enough for us to measure it.")).toBeVisible();
+    folded(screen.getByText("Your video didn't show the job clearly enough for us to measure it."));
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Send a new video" }));
     expect(onUpdateVideo).toHaveBeenCalledTimes(1);
     unmount();
     render(<SiteAnswer token="owner-token" answer={{ ...cannotAssessAnswer, reason: "From your video, the job looks like more than picking an object up and putting it down (folding), which we can't check robots against yet. If that is not right, edit the job description to say what the robot should do, and we will read the video again." }}
       onEditJob={onEditJob} onUpdateVideo={onUpdateVideo} />);
-    expect(screen.getByText("From your video, the job looks like more than picking something up and putting it down.")).toBeVisible();
+    folded(screen.getByText("From your video, the job looks like more than picking something up and putting it down."));
     fireEvent.click(screen.getByRole("button", { name: "Change my job description" }));
     expect(onEditJob).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("button")).toHaveLength(1);
@@ -314,7 +325,7 @@ describe("the job page's sections, bare bones", () => {
     const onEditJob = vi.fn(), onUpdateVideo = vi.fn();
     render(<SiteAnswer token="owner-token" answer={{ ...cannotAssessAnswer, reason: REASON_DESCRIBED_CLEANING }}
       onEditJob={onEditJob} onUpdateVideo={onUpdateVideo} />);
-    expect(screen.getByText("From your description, the job is cleaning, which we can't check robots against yet.")).toBeVisible();
+    folded(screen.getByText("From your description, the job is cleaning, which we can't check robots against yet."));
     expect(screen.queryByText(/didn't show the job clearly enough/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Send a new video" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Change my job description" }));
@@ -327,7 +338,7 @@ describe("the job page's sections, bare bones", () => {
     render(<SiteAnswer token="owner-token" answer={unread} outlook={{ phase: "building", reason: null, sentence: null }}
       onEditJob={onEditJob} onUpdateVideo={onUpdateVideo} />);
     expect(within(firstLook()).getByText(cannotAssessAnswer.headline)).toBeVisible();
-    expect(within(firstLook()).getByText("We couldn't read your video, so this job has no first look.")).toBeVisible();
+    folded(within(firstLook()).getByText("We couldn't read your video, so this job has no first look."));
     expect(screen.queryByText("We're watching your video.")).toBeNull();
     // The job goes on: its simulation is still being built.
     expect(screen.getByText("We're building the simulation of your site.")).toBeVisible();
@@ -337,8 +348,8 @@ describe("the job page's sections, bare bones", () => {
   it("says why there is no pick and offers no button", () => {
     render(<SiteAnswer token="owner-token" answer={noPickAnswer} />);
     expect(within(firstLook()).getByText(noPickAnswer.headline)).toBeVisible();
-    expect(screen.getByText(noPickAnswer.reason!)).toBeVisible();
-    expect(screen.getByText(noPickAnswer.formNote!)).toBeVisible();
+    folded(screen.getByText(noPickAnswer.reason!));
+    folded(screen.getByText(noPickAnswer.formNote!));
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -451,7 +462,7 @@ describe("the first look and the simulation of the site never disagree", () => {
     const note = "The simulation of your site found that the UR10e does not fit. This check uses your own measurement instead, which we trust more.";
     const { unmount } = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, sceneNote: note }} proof={reach} />);
     expect(screen.getByText(FIRST_LOOK)).toBeVisible();
-    expect(screen.getByText(note)).toBeVisible();
+    folded(screen.getByText(note));
     unmount();
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, pick: { ...readyAnswer.pick!, verdict: "possible" } }} proof={reach} />);
     expect(screen.getByText("On paper, the closest robot: Universal Robots UR10e. No robot clearly fits.")).toBeVisible();
@@ -758,6 +769,22 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(lines()[0]).not.toMatch(/Northwind|Ada/);
   });
 
+  // Owner, 2026-11-28 (Part E): the company's own calendar page, given with its contact details by the introduction.
+  it("shows Book a time with a calendar icon on the introduced company's row when it has a booking link, and nothing without one", () => {
+    const withLink = (bookingUrl?: string) => ({ ...activity, introductions: { used: 1 }, entries: [
+      { ...activity.entries[1], canIntroduce: false, introducedAtIso: "2026-11-14T09:00:00.000Z",
+        company: { name: "Northwind Robotics", contactName: "Ada Contact", email: "ada@northwind.example", ...(bookingUrl ? { bookingUrl } : {}) } },
+    ] });
+    const { unmount } = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: withLink("https://calendly.com/northwind/intro") }} />);
+    const book = within(companies()).getByRole("link", { name: "Book a time" });
+    expect(book).toHaveAttribute("href", "https://calendly.com/northwind/intro");
+    expect(book).toHaveAttribute("target", "_blank");
+    expect(book.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    unmount();
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: withLink() }} />);
+    expect(within(companies()).queryByRole("link", { name: "Book a time" })).toBeNull();
+  });
+
   // Owner, 2026-11-23: a company's question carries a reply date; past it, the site is told it can still reply.
   it("shows the reply date beside a company's question, and says plainly when it has passed", () => {
     const asking = (replyByIso: string) => ({ ...activity, entries: [{ ...activity.entries[0],
@@ -1016,9 +1043,12 @@ describe("the first look from the published table", () => {
       { verdict: "fits", text: "Fits.", robot: "Universal Robots UR10e" },
       { verdict: "conditional", text: "Fits if the item weighs under 11.6 kg.", robot: "FANUC CRX-10iA" },
     ], more: "And 24 more." }} />);
-    const rows = within(firstLook()).getAllByRole("listitem").map(item => item.textContent);
-    expect(rows).toEqual(["Universal Robots UR10e Fits.", "FANUC CRX-10iA Fits if the item weighs under 11.6 kg."]);
-    expect(within(firstLook()).getByText("And 24 more.")).toBeVisible();
+    // The first robot leads; the other rows and how many more are under "Why" (owner, 2026-11-28).
+    expect(within(firstLook()).getByText("Fits.").closest("p")).toHaveTextContent("Universal Robots UR10e Fits.");
+    expect(within(firstLook()).getByText("Fits.")).toBeVisible();
+    const rows = within(firstLook()).getAllByRole("listitem", { hidden: true }).map(item => item.textContent);
+    expect(rows).toEqual(["FANUC CRX-10iA Fits if the item weighs under 11.6 kg."]);
+    folded(within(firstLook()).getByText("And 24 more."));
     expect(within(firstLook()).queryByText(FIRST_LOOK)).toBeNull();
   });
 

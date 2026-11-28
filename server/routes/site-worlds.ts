@@ -26,7 +26,7 @@ import { companyJobSummaryPdf } from "../utils/companyJobSummary";
 import { companyJobUrl } from "../utils/jobCompanies";
 import { jobSummaryFileName } from "../../client/src/lib/companyJobPage";
 import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
-import { PILOT_CONFIRM_FAILED, PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
+import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
   from "../../client/src/lib/pilotOffers";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
@@ -169,8 +169,10 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (_req, res
   try {
     const company = await pilotOfferCompany(res);
     if (!company) return;
+    // The company's own website, for its own form's booking link check (`acceptedBookingUrl`).
     return res.json({ offer: await readPilotOffer(company.companyId),
-      statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } });
+      statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT },
+      website: typeof company.access.website === "string" ? company.access.website : null });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be read just now. Try again." }); }
 });
 
@@ -183,6 +185,7 @@ router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
     const company = await pilotOfferCompany(res);
     if (!company) return;
     const result = await savePilotOffer({ companyId: company.companyId, uid: company.uid, offer: input.data });
+    if (!result.ok && result.reason === "booking_url_refused") return res.status(400).json({ error: BOOKING_LINK_REFUSED });
     if (!result.ok) return res.status(403).json({ error: "Only an approved deployment company can publish a deployment offer." });
     return res.json({ ok: true, offer: result.offer });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be saved just now. Try again." }); }

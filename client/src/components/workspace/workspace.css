@@ -1237,3 +1237,9 @@
   grid-column: 1 / -1;
   margin: 0;
 }
+
+/* The offer form's one switch (owner, 2026-11-28), and the response line it applies under while on. */
+.ws-auto-introduce { display: grid; gap: 6px; }
+.ws-auto-introduce .ws-switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.ws-auto-introduce .ws-switch input { width: 18px; height: 18px; accent-color: #2f6b47; }
+.ws-auto-introduce .ws-note { margin: 0; }

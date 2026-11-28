@@ -24,7 +24,7 @@
 import { z } from "zod";
 import type { FitSummaryRow } from "./companyJobPage";
 import {
-  CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, isJobFactKey,
+  CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, isJobFactKey,
   jobFactLabel, sanitizeJobFacts, type JobFactKey, type JobFacts,
 } from "./jobFacts";
 
@@ -70,7 +70,10 @@ export interface StoredJobBrief {
 
 /* ---------------------------------------------------------------------------------------------- words it may not use */
 
-/** Money, in any form: the packet states no price and asks nothing about a budget. */
+/**
+ * Money, in any form: the packet states no price and asks nothing about a budget. It asks whether the job is approved
+ * to go ahead (`funding` in `jobFacts.ts`), a choice with no figure; these words stay refused.
+ */
 const MONEY = /[$€£¥]|\b(?:prices?|priced|pricing|costs?|costing|budgets?|money|pay|pays|paying|paid|payments?|dollars?|euros?|fees?|quotes?|quoted|quotation|invoices?|roi|payback|return on investment|wages?|salar(?:y|ies)|afford\w*|cheap\w*|expensive|spend\w*|spent|capex|opex|financ\w*|funding|leas(?:e|ed|ing)|rent(?:s|al|ed|ing)?|subscriptions?|purchase\w*|buy(?:s|ing)?|bought)\b/i;
 /** The site's identity or a way to reach anyone: a company reads none of it before an introduction the site asks for. */
 const IDENTITY = /@|https?:|\bwww\.|\b(?:names?|named|surnames?|address(?:es)?|street|phone|telephone|mobile number|e-?mails?|contacts?|contacted|contacting|website|url|zip|postcode|postal|whatsapp|linkedin|instagram|facebook|twitter|your company|company name|business name|who are you)\b/i;
@@ -338,11 +341,19 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
   const rows = brief.rows.map(row => companyRow(row, inputs, answers)).filter((row): row is FitSummaryRow => row !== null);
   if (rows.length < JOB_BRIEF_MIN_ROWS) return null;
   const asked = new Set(brief.rows.flatMap(row => row.evidence === "site_answer" ? [row.answer_key] : []));
-  const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && answers?.[key] && answers[key] !== "unsure").flatMap(key => {
+  const isDecision = (key: JobFactKey) => (DECISION_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
+  const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && !isDecision(key) && answers?.[key] && answers[key] !== "unsure").flatMap(key => {
     const label = jobFactLabel(key, answers![key]!);
     return label ? [{ key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: "stated" as const, source: "site" as const }] : [];
   });
-  return [...(inputs.objectRow ? [inputs.objectRow] : []), ...rows, ...extra];
+  // The three every job is asked (`DECISION_JOB_FACT_KEYS`) last, answered or not, so a skipped one is named too.
+  const decision = DECISION_JOB_FACT_KEYS.filter(key => !asked.has(key)).map((key): FitSummaryRow => {
+    const code = answers?.[key];
+    const label = code && code !== "unsure" ? jobFactLabel(key, code) : null;
+    return { key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: code === "unsure" ? "unsure" : label ? "stated" : "not_stated",
+      source: "site" };
+  });
+  return [...(inputs.objectRow ? [inputs.objectRow] : []), ...rows, ...extra, ...decision];
 }
 
 /**

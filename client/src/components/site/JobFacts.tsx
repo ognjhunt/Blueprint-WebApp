@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import {
   CUSTOM_JOB_FACT_ID, JOB_FACT_CHOICES, JOB_FACT_KEYS, JOB_FACT_NUMBERS, JOB_FACTS_HEADING, KG_PER_LB, NOT_SURE_LABEL,
-  isJobFactCode, jobFactKeysFor, jobFactQuestion, jobFactQuestionHint, sanitizeJobFacts, siteAskOrder, typedJobFactNumber,
+  DECISION_JOB_FACT_KEYS, isJobFactCode, jobFactKeysFor, jobFactQuestion, jobFactQuestionHint, sanitizeJobFacts, siteAskOrder, typedJobFactNumber, withDecisionJobFactKeys,
   type JobFactKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
 import type { JobBriefQuestion, SiteJobBrief } from "@/lib/jobBrief";
@@ -34,9 +34,15 @@ const isSlot = (value: unknown): value is Slot => (JOB_FACT_KEYS as readonly unk
 function questionsFor(taskFamily: string | undefined, reading: JobReading | null | undefined, brief: SiteJobBrief | null | undefined): Question[] {
   // The kind's heaviest-item question, its rate question and when come first on the site's page (`siteAskOrder`).
   const keyOf = (question: Question) => question.kind === "catalog" ? question.key : null;
-  if (brief?.questions.length) return siteAskOrder(brief.questions.map((question): Question => question.kind === "catalog"
-    ? { ...question, slot: question.key } : { ...question, slot: customSlot(question.id) }), keyOf);
-  return siteAskOrder(jobFactKeysFor(taskFamily, reading).map((key): Question => ({ kind: "catalog", key, slot: key })), keyOf);
+  // Every job is also asked the three a company's first call asks (`DECISION_JOB_FACT_KEYS`), the brief's too.
+  if (brief?.questions.length) {
+    const asked = brief.questions.map((question): Question => question.kind === "catalog"
+      ? { ...question, slot: question.key } : { ...question, slot: customSlot(question.id) });
+    const decision = DECISION_JOB_FACT_KEYS.filter(key => !asked.some(question => question.slot === key))
+      .map((key): Question => ({ kind: "catalog", key, slot: key }));
+    return siteAskOrder([...asked, ...decision], keyOf);
+  }
+  return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading)).map((key): Question => ({ kind: "catalog", key, slot: key })), keyOf);
 }
 
 /**

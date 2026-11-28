@@ -84,6 +84,24 @@ about the first four days after the video arrives. Whether a request should
 start a window of its own is the owner's decision and has not been made. A
 video is still required to post a job.
 
+Fewer steps to a first conversation (owner, 2026-11-28). A site that has typed
+its job and not yet filmed it already sees the offers that fit, and its quick
+questions; asking for an offer needs the video. Every job is also asked three
+things a company's first call asks: whether the job is approved to go ahead,
+the site's part in the decision and how many people do the job on a shift
+(`DECISION_JOB_FACT_KEYS`: fixed choices, never a figure or a name, and never
+in the task context, the brief or anything sent to the Pipeline). The first
+look is one sentence with the rest behind "Why"; the deployment sheet is
+folded. A company may give a booking link with its offer (its own website's
+host or a listed scheduling service, `acceptedBookingUrl`); the site gets it
+only through an introduction, with the company's contact details. Blueprint
+hosts no meeting and holds no calendar. A site that is being introduced to a
+company is not also emailed "a company applied" about it
+(`companyNoticeStillTrue`). Built and held: "Introduce me as soon as a site
+asks", a company's Apply given in advance so the site's press is the
+introduction. It is not shown, saved or acted on (`autoIntroduceIsOffered`)
+until the owner approves the offer statement's sentence for it.
+
 This repo is the site side: start a job with an email and a video, see the
 first look, the deployment offers that fit, where the job stands and the
 responses. A person who works at the site films the job on their own phone

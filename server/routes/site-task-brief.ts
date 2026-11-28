@@ -328,9 +328,10 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
   try {
     const { requestPilot } = await import("../utils/pilotOffers");
     const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
-    // The site accepted an offer the company sent: the introduction was made now, or the sentence says why not.
+    // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
+    // was made now, or the sentence says why not.
     if (result.ok && result.introduced !== undefined) return res.json({ ok: true, requestedAtIso: result.requestedAtIso,
-      introduced: result.introduced, ...(result.refusal ? { refusal: result.refusal, error: result.refusal === "statement_not_current"
+      introduced: result.introduced, ...(result.introducedAtIso ? { introducedAtIso: result.introducedAtIso } : {}), ...(result.refusal ? { refusal: result.refusal, error: result.refusal === "statement_not_current"
         ? PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current
         : isIntroductionRefusalReason(result.refusal) ? INTRODUCTION_REFUSAL_SENTENCES[result.refusal] : PILOT_REQUEST_FAILED } : {}) });
     if (result.ok) return res.json({ ok: true, requestedAtIso: result.requestedAtIso });
@@ -1254,13 +1255,24 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         : null]);
     // Keep withdrawal available for old description-only listings, even though companies no longer see them.
     const descriptionOnly = isJobSharedListing(params.request) && descriptionStatementShares(params.request);
-    // The pilot offers that fit the job on paper (owner, 2026-11-28), only while companies can see the job, as Applicants.
-    const pilotOffers = access.listed && !internalTestCompany ? await import("../utils/pilotOffers").then(({ pilotOffersForSite }) =>
-      pilotOffersForSite(params.requestId, params.request as Record<string, any>, { taskFamily: access.details.taskFamily,
-        listed: access.listed, activity: companies, brief: params.brief as never }))
+    // A draft whose only missing piece is its video (owner, 2026-11-28): the site sees the offers that fit from its own
+    // words and answers, with no request until the video is in. Every other closed job (withdrawn, held, older statement,
+    // internal test) has another reason and sees none. No company sees the job or is told.
+    const draft = !access.listed && access.reason === "video_required" && !params.videoReceived && !internalTestCompany
+      && !isInternalTestJob(params.request);
+    const draftTaskFamily = draft ? await import("../utils/taskListingDetails").then(({ listingDetailsForSentence, sharedJobListing }) => {
+      const listing = sharedJobListing(params.request);
+      const summary = (params.brief as { summary?: unknown } | null)?.summary;
+      return listing ? listingDetailsForSentence(listing.details, typeof summary === "string" ? summary : null).taskFamily : null;
+    }) : null;
+    // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
+    const offerTaskFamily = access.listed ? access.details.taskFamily : draftTaskFamily;
+    const pilotOffers = offerTaskFamily !== null && !internalTestCompany ? await import("../utils/pilotOffers").then(({ pilotOffersForSite }) =>
+      pilotOffersForSite(params.requestId, params.request as Record<string, any>, { taskFamily: offerTaskFamily,
+        listed: access.listed, draft: !access.listed && draft, activity: companies, brief: params.brief as never }))
       .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's pilot offers"); return null; }) : null;
     return { sharing, companies, descriptionOnly, ...(companiesRead ? { companiesRead } : {}),
-      ...(access.listed ? { taskFamily: access.details.taskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
+      ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");
     return null;

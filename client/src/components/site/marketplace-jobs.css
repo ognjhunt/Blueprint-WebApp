@@ -581,6 +581,10 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-offer-website { display: inline-flex; align-items: center; gap: 4px; color: #46705a; font-size: 13px; font-weight: 550;
   text-decoration: none; overflow-wrap: anywhere; }
 .pilot-offer-website:hover { text-decoration: underline; }
+/* "Introduces at once" (owner, 2026-11-28): the company's switch, as a small tag beside its name. */
+.pilot-offer-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: #eaf1e6;
+  color: #2f6b47; font-size: 12px; font-weight: 600; line-height: 1.4; }
+.pilot-offer-tag svg { flex: none; }
 .pilot-terms { display: grid; gap: 10px; margin: 12px 0 0; }
 .pilot-term-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .pilot-term-tiles > div { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 10px 12px; border-radius: 10px; background: #f1f4ee; }
@@ -608,9 +612,26 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .opportunity-labels .opportunity-label-offer-introduced { color: #1f4d36; background: #e4f1e4; }
 .opportunity-label-offer svg { flex: none; }
 .pilot-offer .bare-action { margin-top: 12px; }
+/* A draft saved without its video (owner, 2026-11-28): one button for the section, which opens the film step. */
+.pilot-add-video { display: grid; justify-items: start; gap: 6px; margin-top: 14px; }
+.pilot-add-video .ms-button { display: inline-flex; align-items: center; gap: 8px; }
+.bare-screen .pilot-add-video .bare-helper { margin: 0; }
 .pilot-sheet { display: grid; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #dbe1d5; }
-.pilot-sheet h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 670; }
-.pilot-sheet h3 svg { flex: none; color: #46705a; }
+.pilot-sheet > summary { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 670; cursor: pointer;
+  list-style: none; }
+.pilot-sheet > summary::-webkit-details-marker { display: none; }
+.pilot-sheet > summary svg { flex: none; color: #46705a; }
+.pilot-sheet .pilot-sheet-chevron { transition: transform .15s ease; }
+.pilot-sheet[open] .pilot-sheet-chevron { transform: rotate(180deg); }
+.pilot-sheet:not([open]) { gap: 0; }
+/* The first look's "Why" (owner, 2026-11-28): one headline sentence; what it rests on folded under it. */
+.site-first-look-why > summary { display: inline-flex; align-items: center; gap: 5px; color: #46705a; font-size: 14px; font-weight: 600;
+  cursor: pointer; list-style: none; }
+.site-first-look-why > summary::-webkit-details-marker { display: none; }
+.site-first-look-why-chevron { flex: none; transition: transform .15s ease; }
+.site-first-look-why[open] .site-first-look-why-chevron { transform: rotate(180deg); }
+.bare-screen .site-first-look-why, .site-first-look-why { margin-top: var(--bare-s3, 16px); }
+.bare-screen .site-first-look-why > .bare-group:first-of-type { margin-top: var(--bare-s3, 16px); }
 .pilot-sheet-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
 .pilot-sheet-words dt, .pilot-sheet-terms-label { margin: 0; color: #5d6657; font-size: 12px; font-weight: 600; line-height: 1.2; }
 .pilot-sheet-words dd { margin: 3px 0 0; font-size: 15px; line-height: 1.4; }
@@ -636,3 +657,6 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   .pilot-term-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pilot-sheet-words { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* "Book a time" (owner, 2026-11-28): the introduced company's own calendar page, one button. */
+.site-job-introduced .site-job-book { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; text-decoration: none; }

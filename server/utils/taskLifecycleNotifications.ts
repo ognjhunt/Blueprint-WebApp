@@ -23,6 +23,7 @@ import { captureUploadUrlFor } from "./captureUploadToken";
 import { enqueueOutbox, type OutboxKind } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast } from "./emailLayout";
+import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { INTRODUCIBLE_RESPONSE_STATES, SITE_RESPONSE_LABELS, isCompanyResponseState,
   type CompanyResponseState } from "../../client/src/lib/companyResponses";
@@ -217,7 +218,9 @@ function detailLine(value: unknown, max = 200): string {
 }
 
 /** The `introduction_made_site` email's subject and body (PACKAGE_E E6): the introduced company's own details, nothing else. */
-export function introductionMadeSiteCopy(company: { name: string; contactName?: string | null; email: string; website?: string | null },
+export function introductionMadeSiteCopy(company: { name: string; contactName?: string | null; email: string; website?: string | null;
+  /** The company's booking link (`acceptedBookingUrl`), when its offer has one: one more line. */
+  bookingUrl?: string | null },
   url: string, answerLabel?: string | null): { subject: string; body: string } {
   const name = detailLine(company.name, 120) || "the deployment company";
   // The company's own stored answer, in its fixed label (review M2); with none, no answer is claimed.
@@ -229,6 +232,7 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
     ...(detailLine(company.contactName) ? [`Contact: ${detailLine(company.contactName)}`] : []),
     `Email: ${detailLine(company.email)}`,
     ...(detailLine(company.website) ? [`Website: ${detailLine(company.website)}`] : []),
+    ...(detailLine(company.bookingUrl, 300) ? [`${BOOK_A_TIME_EMAIL_LINE} ${detailLine(company.bookingUrl, 300)}`] : []),
     "",
     // A reply to this email reaches Blueprint (every outbox row is sent with Reply-To hello@, `captureOutbox.ts`).
     "We've given them your details. Write to them at the email above.",

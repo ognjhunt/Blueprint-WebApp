@@ -239,7 +239,9 @@ export const TERMS_PROMPT = "Before you see jobs, read and agree to our Terms an
 export const companyAliasName = (letter: string) => `Company ${letter}`;
 
 /** A company's details, given to the site only after the site asked for an introduction to it (E6). */
-export interface IntroducedCompany { name: string; contactName: string; email: string; website?: string }
+export interface IntroducedCompany { name: string; contactName: string; email: string; website?: string;
+  /** The company's booking link, given with its contact details through the introduction only (owner, 2026-11-28). */
+  bookingUrl?: string }
 
 /**
  * One line of the site's "Deployment companies" section. Nothing here comes from a company, except `reason` (its words,

@@ -4,14 +4,14 @@ import { AppShell } from "@/components/blueprint/app/AppShell";
 import { useAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { withCsrfHeader } from "@/lib/csrf";
-import { CHARGE_MODELS, CHARGE_MODEL_LABELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, ESTIMATE_LABEL,
-  type ChargeModel, type CompanyStartWindow } from "@/lib/companyResponses";
+import { CHARGE_MODELS, CHARGE_MODEL_LABELS, COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_LABELS,
+  COMPANY_START_WINDOWS, ESTIMATE_LABEL, type ChargeModel, type CompanyStartWindow } from "@/lib/companyResponses";
 import { typedEstimate } from "@/pages/CompanyJob";
 import {
-  PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
+  AUTO_INTRODUCE_LABEL, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
   PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
-  type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit, type SiteProvides,
+  acceptedBookingUrl, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit, type SiteProvides,
 } from "@/lib/pilotOffers";
 
 /** The form's own words. */
@@ -25,10 +25,11 @@ export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every U
 type Draft = {
   kinds: OfferJobType[]; maxKg: string; maxSide: PilotSizeLimit | ""; minHours: PilotHoursLimit | "";
   allStates: boolean; states: string[]; weeks: string; pays: "nothing" | "once" | "monthly"; low: string; high: string;
-  siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel;
+  siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
+  bookingUrl: string;
 };
 const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", allStates: true, states: [], weeks: "4", pays: "nothing",
-  low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" };
+  low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "" };
 function draftOf(offer: PilotOfferView | null): Draft {
   if (!offer) return EMPTY;
   const pays = offer.terms.sitePays;
@@ -36,13 +37,15 @@ function draftOf(offer: PilotOfferView | null): Draft {
     minHours: offer.limits.minHours ?? "", allStates: offer.limits.states === "all_us",
     states: offer.limits.states === "all_us" ? [] : offer.limits.states, weeks: String(offer.terms.weeks), pays: pays.kind,
     low: pays.kind === "nothing" ? "" : String(pays.low), high: pays.kind === "nothing" ? "" : String(pays.high),
-    siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart, afterPilot: offer.terms.afterPilot };
+    siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart, afterPilot: offer.terms.afterPilot,
+    autoIntroduce: offer.autoIntroduce === true, bookingUrl: offer.bookingUrl ?? "" };
 }
 const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(entry => entry !== item) : [...list, item];
 
 /**
  * "Your deployment offer" (owner, 2026-11-28), from the company's Settings: one standing offer, published, edited or paused.
- * Closed choices and numbers only. The statement under the buttons is recorded with the offer.
+ * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default:
+ * "Introduce me as soon as a site asks", with the company's response line under it while it is on, word for word.
  */
 export default function PilotOfferSettings() {
   const { currentUser } = useAuth();
@@ -50,6 +53,7 @@ export default function PilotOfferSettings() {
   const [refusal, setRefusal] = useState("");
   const [offer, setOffer] = useState<PilotOfferView | null>(null);
   const [statement, setStatement] = useState<{ version: string; text: string } | null>(null);
+  const [website, setWebsite] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -61,7 +65,8 @@ export default function PilotOfferSettings() {
       const body = await response.json().catch(() => null);
       if (!active) return;
       if (!response.ok) { setRefusal(typeof body?.error === "string" ? body.error : PILOT_FORM_LOAD_FAILED); setState("refused"); return; }
-      setOffer(body?.offer ?? null); setDraft(draftOf(body?.offer ?? null)); setStatement(body?.statement ?? null); setState("ready");
+      setOffer(body?.offer ?? null); setDraft(draftOf(body?.offer ?? null)); setStatement(body?.statement ?? null);
+      setWebsite(typeof body?.website === "string" ? body.website : null); setState("ready");
     })().catch(() => { if (active) setState("error"); });
     return () => { active = false; };
   }, [currentUser?.uid]);
@@ -72,6 +77,9 @@ export default function PilotOfferSettings() {
     if (!draft.allStates && !draft.states.length) { setMessage(PILOT_FORM_STATES_REQUIRED); return; }
     const range = draft.pays === "nothing" ? null : typedEstimate(draft.pays === "once" ? "purchase" : "subscription", draft.low, draft.high);
     if (draft.pays !== "nothing" && (range === null || range === "invalid")) { setMessage(PILOT_FORM_PAYS_INVALID); return; }
+    // The same rule as the server's (`acceptedBookingUrl`): empty removes the link.
+    const bookingUrl = draft.bookingUrl.trim() ? acceptedBookingUrl(draft.bookingUrl, website) : null;
+    if (draft.bookingUrl.trim() && !bookingUrl) { setMessage(BOOKING_LINK_REFUSED); return; }
     const sitePays = draft.pays === "nothing" || !range || range === "invalid" ? { kind: "nothing" as const }
       : { kind: draft.pays, low: range.lowUsd, high: range.highUsd };
     setSaving(true); setMessage("");
@@ -83,7 +91,12 @@ export default function PilotOfferSettings() {
             minHours: draft.minHours || null, states: draft.allStates ? "all_us" : draft.states },
           terms: { weeks: Number(draft.weeks), sitePays, siteProvides: draft.siteProvides, earliestStart: draft.earliestStart,
             afterPilot: draft.afterPilot },
-          statementVersion: statement.version }) });
+          statementVersion: statement.version,
+          // On, the switch is the company's Apply given in advance under its response line, shown under it: its version.
+          bookingUrl,
+          // The switch's choice is sent only while the switch is shown (`autoIntroduceIsOffered`).
+          ...(autoIntroduceIsOffered() ? { autoIntroduce: draft.autoIntroduce } : {}),
+          ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) }) });
       const body = await response.json().catch(() => null);
       if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
       setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(PILOT_FORM_SAVED);
@@ -144,6 +157,16 @@ export default function PilotOfferSettings() {
         <label>How you charge after the first stage<select value={draft.afterPilot} onChange={event => set({ afterPilot: event.target.value as ChargeModel })}>
           {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}
         </select></label>
+        <label>{BOOKING_LINK_LABEL}
+          <input type="url" inputMode="url" maxLength={BOOKING_URL_MAX} value={draft.bookingUrl} aria-describedby="pilot-offer-booking-hint"
+            placeholder="https://" onChange={event => set({ bookingUrl: event.target.value })} /></label>
+        <p className="ws-note" id="pilot-offer-booking-hint">{BOOKING_LINK_HINT}</p>
+        {autoIntroduceIsOffered() && <div className="ws-auto-introduce">
+          <label className="ws-switch"><input type="checkbox" role="switch" checked={draft.autoIntroduce}
+            aria-describedby={draft.autoIntroduce ? "pilot-offer-auto-introduce" : undefined}
+            onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_LABEL}</label>
+          {draft.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">{COMPANY_RESPONSE_STATEMENT}</p>}
+        </div>}
         <div className="ws-form-actions">
           <button className="ws-primary" disabled={saving} aria-describedby="pilot-offer-statement">
             {saving ? "Saving…" : offer?.published ? "Save changes" : "Publish"}</button>

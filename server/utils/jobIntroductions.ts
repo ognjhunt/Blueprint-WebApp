@@ -41,6 +41,7 @@ import { decryptFieldValue } from "./field-encryption";
 import { sealShared } from "./introductionShared";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION,
   isIntroductionStatementVersion } from "../../client/src/lib/siteIntroductions";
+import { acceptedBookingUrl } from "../../client/src/lib/pilotOffers";
 
 export type IntroductionRefusal = "statement_not_current" | "not_listed" | "not_interested" | "consent_missing"
   | "answer_changed" | "already_introduced" | "company_not_approved";
@@ -55,7 +56,9 @@ export const introductionSiteKey = (requestId: string, companyId: string, attemp
 
 /** The site's email in the site side's words (`introductionSiteEmail.ts`). Injectable for tests. */
 export type SiteIntroductionEmail = (input: { jobUrl: string;
-  company: { name: string; contactName: string; email: string; website: string | null };
+  company: { name: string; contactName: string; email: string; website: string | null;
+    /** The company's booking link (`acceptedBookingUrl`), when its offer has one. */
+    bookingUrl?: string | null };
   /** The company's stored answer as its fixed label ("Interested", "Tested it: can do"). */
   answerLabel?: string | null }) => { subject: string; body: string };
 
@@ -168,11 +171,13 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     if (!record || !access.listed) return { ok: false, reason: "not_listed" };
     const companyId = letter ? Object.entries(storedAliases(record)).find(([, value]) => value === letter)?.[0] : undefined;
     if (!companyId) return { ok: false, reason: "not_interested" };
-    const [companySnap, answerSnap, introSnap, introductions] = [
+    const [companySnap, answerSnap, introSnap, introductions, offerSnap] = [
       await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId)),
       await tx.get(jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId)),
       await tx.get(jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId)),
-      await tx.get(jobRef.collection(INTRODUCTIONS_COLLECTION).limit(INTRODUCTION_READ_LIMIT))];
+      await tx.get(jobRef.collection(INTRODUCTIONS_COLLECTION).limit(INTRODUCTION_READ_LIMIT)),
+      // The company's booking link is a contact detail: read only here, where its contact details are given.
+      await tx.get(store.collection("pilotOffers").doc(companyId))];
     // One introduction per company per job. One cancelled at dispatch (G3) is not made again, except when Blueprint's
     // own email to the company failed or was never sent, or the company changed its answer before its email went
     // (`RETRYABLE_CANCEL_REASONS`): then the site may press again (for a changed answer, once the company applied again,
@@ -199,8 +204,10 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     // and a second press for the same company then finds its introduction (`already_introduced`).
     const used = introductions.docs.filter(doc => typeof doc.data()?.cancelledAtIso !== "string").length;
     const companyEmail = String(company.email ?? "").trim().toLowerCase();
+    // The booking link, checked again against the company's website as its record holds it now (`acceptedBookingUrl`).
+    const bookingUrl = acceptedBookingUrl(offerSnap.data()?.bookingUrl, company.website);
     const companyShared = { company: text(company.company) ?? "", contactName: text(company.name) ?? "", email: companyEmail,
-      ...(text(company.website) ? { website: text(company.website)! } : {}) };
+      ...(text(company.website) ? { website: text(company.website)! } : {}), ...(bookingUrl ? { bookingUrl } : {}) };
     const site = await siteDetailsOf(record, decrypt);
     // The sentence the site agreed to must be the one true for what this job gives (`introductionStatementVersionFor`):
     // a page showing another (an old tab, or a record that changed) is refused before anything is recorded.
@@ -242,7 +249,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     }
     if (!siteRow.exists && EMAIL.test(site.email)) {
       const message = siteEmail({ jobUrl: captureUploadUrlFor(input.requestId, "owner"), company: { name: companyShared.company,
-        contactName: companyShared.contactName, email: companyEmail, website: companyShared.website ?? null },
+        contactName: companyShared.contactName, email: companyEmail, website: companyShared.website ?? null, bookingUrl },
         answerLabel: SITE_RESPONSE_LABELS[answer!.state as CompanyResponseState] });
       // One commit point (H2): the site's "Meet {company}" is held until the company's email is sent. With no company
       // email to send, it is left pending, and its dispatch check cancels the introduction as a whole.

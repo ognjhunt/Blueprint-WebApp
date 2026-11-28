@@ -291,7 +291,8 @@ describe("what a company reads of the brief", () => {
     const { screeningsFrom, screeningKey, NOTHING_SCREENED } = await import("../utils/freeTextScreening");
     const pending = NOTHING_SCREENED();
     // Until the model pass has read the brief's words, the catalog's rows (the reading's own questions for one lamp).
-    expect(companyFitSummary(input(ROWS), known, pending).map(row => row.key)).toEqual(["object", "weight", "size", "perHour", "hours", "timing"]);
+    expect(companyFitSummary(input(ROWS), known, pending).map(row => row.key)).toEqual(["object", "weight", "size", "perHour", "hours", "timing",
+      "funding", "deciderRole", "peopleOnJob"]);
     expect(pending.missing).toHaveLength(1);
     // The pass read them and took nothing out.
     const text = pending.missing[0].text;
@@ -302,12 +303,15 @@ describe("what a company reads of the brief", () => {
       ["From table to shelf", "from the round bedside table to the glass shelf"],
       ["How often it is moved", null],
       ["Hours a day", null],
+      ["Approval", null],
+      ["Who you're talking to", null],
+      ["People on the job", null],
     ]);
     // The pass took a word out of a label: that row is left out whole, and the rest still make a brief.
     const removed = text.replace("Lamp size and weight", "[removed] size and weight");
     const changed = screeningsFrom(new Map([[screeningKey("site", text), removed]]));
     expect(companyFitSummary(input(ROWS), known, changed).map(row => row.label)).toEqual(["Object", "From table to shelf",
-      "How often it is moved", "Hours a day"]);
+      "How often it is moved", "Hours a day", "Approval", "Who you're talking to", "People on the job"]);
   });
 
   it("leaves out a quote of all or nearly all the sentence, which the page shows just above, and keeps a few of its words", async () => {
@@ -323,7 +327,8 @@ describe("what a company reads of the brief", () => {
     expect(quoteRepeatsSentence("from the round bedside table to the glass shelf", whole)).toBe(false);
     const repeating = [ROWS[0], { ...ROWS[1], quote: whole }, ROWS[2], ROWS[3]];
     const labels = companyFitSummary({ ...input(repeating), sentence: whole }, known, everything as never).map(row => row.label);
-    expect(labels).toEqual(["Object", "Lamp size and weight", "How often it is moved", "Hours a day"]);
+    expect(labels).toEqual(["Object", "Lamp size and weight", "How often it is moved", "Hours a day", "Approval",
+      "Who you're talking to", "People on the job"]);
     const few = [ROWS[0], { ...ROWS[1], quote: "from the round bedside table to the glass shelf" }, ROWS[2], ROWS[3]];
     expect(companyFitSummary({ ...input(few), sentence: whole }, known, everything as never).map(row => row.label))
       .toContain("From table to shelf");
@@ -337,7 +342,8 @@ describe("what a company reads of the brief", () => {
     const everything = { ...screeningsFrom(new Map()), stateOf: (_writer: string, text: string) => ({ state: "shown" as const, text }) };
     const titled = [{ ...ROWS[0], label: "Lamp Size and Weight" }, ROWS[1], ROWS[2], ROWS[3]];
     expect(companyFitSummary(input(titled), known, everything as never).map(row => row.label))
-      .toEqual(["Object", "Lamp Size and Weight", "From table to shelf", "How often it is moved", "Hours a day"]);
+      .toEqual(["Object", "Lamp Size and Weight", "From table to shelf", "How often it is moved", "Hours a day", "Approval",
+        "Who you're talking to", "People on the job"]);
   });
 
   it("never shows a label, quote or choice that names the site, and never without the site's identity", async () => {
@@ -349,7 +355,8 @@ describe("what a company reads of the brief", () => {
     const rows = companyFitSummary({ ...input(named), facts: { custom: { how_often_moved: 0 }, updatedAtIso: "" } }, known, everything as never);
     // Three of four rows would name the site or a person: fewer than three left, so the catalog's rows.
     expect(JSON.stringify(rows)).not.toMatch(/Hollowmere|Dana|Whitfield/);
-    expect(rows.map(row => row.key)).toEqual(["object", "weight", "size", "perHour", "hours", "timing"]);
+    expect(rows.map(row => row.key)).toEqual(["object", "weight", "size", "perHour", "hours", "timing",
+      "funding", "deciderRole", "peopleOnJob"]);
     expect(companyFitSummary(input(ROWS), null, everything as never).map(row => row.key)[0]).toBe("object");
     expect(JSON.stringify(companyFitSummary(input(ROWS), null, everything as never))).not.toMatch(/Lamp size/);
   });

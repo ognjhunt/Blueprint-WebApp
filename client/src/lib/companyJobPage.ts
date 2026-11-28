@@ -9,7 +9,7 @@
  * passes through the site's known identity and the model pass first (`server/utils/companyJobPage.ts`).
  */
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
-import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, type JobFactKey, type JobReading,
+import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, withDecisionJobFactKeys, type JobFactKey, type JobReading,
   type ReaderJobKind } from "./jobFacts";
 
 /** The words for what the reading saw done to the object (`OTHER_ACTIONS` in `site-video-evidence.ts`), as a verb. */
@@ -168,7 +168,8 @@ export function fitObjectRow(reading: Pick<JobReading, "object" | "others"> | nu
 export function fitSummary(facts: unknown, taskFamily: string, reading: Pick<JobReading, "kind" | "object" | "others"> | null,
   estimated: ReadonlySet<JobFactKey> = new Set()): FitSummaryRow[] {
   const answers = sanitizeJobFacts(facts);
-  const asked = jobFactKeysFor(taskFamily, reading);
+  // The three every job is asked (`DECISION_JOB_FACT_KEYS`) after the kind's own, so a skipped one is named too.
+  const asked = withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading));
   const extra = JOB_FACT_KEYS.filter(key => !asked.includes(key) && answers?.[key] && answers[key] !== "unsure");
   const object = fitObjectRow(reading);
   const rows: FitSummaryRow[] = object ? [object] : [];

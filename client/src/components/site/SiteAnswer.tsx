@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CalendarDays, ChevronDown } from "lucide-react";
+import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { withCsrfHeader } from "@/lib/csrf";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
@@ -312,6 +314,8 @@ const shownName = (entry: AnsweredEntry) => entry.applicant?.name ?? entry.alias
 function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
   const company = entry.company!;
   const website = typeof company.website === "string" && /^https?:\/\//i.test(company.website) ? company.website : null;
+  // The company's own calendar page, given with its contact details through the introduction (owner, 2026-11-28).
+  const booking = typeof company.bookingUrl === "string" && /^https:\/\//i.test(company.bookingUrl) ? company.bookingUrl : null;
   return <div className="site-job-introduced">
     <BareLead>{introducedOn(company.name, entry.introducedAtIso ? dateInWords(entry.introducedAtIso) : "")}</BareLead>
     <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
@@ -319,6 +323,8 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
       <li><a className="ms-text-link" href={`mailto:${company.email}`}>{company.email}</a></li>
       {website && <li><a className="ms-text-link" href={website} target="_blank" rel="noreferrer noopener">{website}</a></li>}
     </ul>
+    {booking && <a className="ms-button site-job-book" href={booking} target="_blank" rel="noreferrer noopener">
+      <CalendarDays size={16} aria-hidden="true" />{BOOK_A_TIME_LABEL}</a>}
   </div>;
 }
 
@@ -586,6 +592,15 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
   </>;
 }
 
+/** What the first look rests on, folded under "Why" with a chevron, closed until the site opens it. */
+export const FIRST_LOOK_WHY = "Why";
+function FirstLookWhy({ children }: { children: ReactNode }) {
+  return <details className="site-first-look-why">
+    <summary><ChevronDown size={14} aria-hidden="true" className="site-first-look-why-chevron" />{FIRST_LOOK_WHY}</summary>
+    {children}
+  </details>;
+}
+
 /** One section of the page, headed, so each is its own region. */
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return <section className="site-answer-section" aria-labelledby={id}>
@@ -701,64 +716,73 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const endedBySite = phase === "ended_by_site" ? (outlook?.reason === "permission_withdrawn" ? "withdrawn" as const : "closed" as const) : null;
   const companies = <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies} onChanged={onIntroductionRequested} ended={endedBySite} />;
 
-  // Section 2: the first look.
+  // Section 2: the first look: its one headline sentence, and everything else behind "Why" (owner, 2026-11-28).
   let firstLook: ReactNode;
-  if (reading) firstLook = <BareGroup>
-    <div className="bare-spinner" aria-hidden="true" />
-    <BareLead>{READING_LINE}</BareLead>
-    <p className="bare-helper">{READING_HELPER}</p>
-  </BareGroup>;
+  if (reading) firstLook = <>
+    <BareGroup>
+      <div className="bare-spinner" aria-hidden="true" />
+      <BareLead>{READING_LINE}</BareLead>
+    </BareGroup>
+    <FirstLookWhy><BareGroup><p className="bare-helper">{READING_HELPER}</p></BareGroup></FirstLookWhy>
+  </>;
   else if (answer.state === "cannot_assess") {
     // An unread video is not fixed by editing the job: no button is offered for it.
     const fix = answer.reason === REASON_UNSIZED ? onUpdateVideo && { label: NEW_VIDEO_LABEL, run: onUpdateVideo }
       : answer.reason === REASON_NOT_READ ? null : onEditJob && { label: EDIT_JOB_LABEL, run: onEditJob };
     const reason = cannotLine(answer.reason);
+    // The one button stays in view: it is what the site can do, not a reason.
     firstLook = <>
-      <BareGroup>
-        <BareLead>{answer.headline}</BareLead>
-        {reason && <p className="bare-helper">{reason}</p>}
-      </BareGroup>
-      {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+      <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
+      {(reason || notices.length > 0) && <FirstLookWhy>
+        {reason && <BareGroup><p className="bare-helper">{reason}</p></BareGroup>}
+        {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+      </FirstLookWhy>}
       {fix && <BareGroup><BareButton onClick={fix.run} quiet={quietAction}>{fix.label}</BareButton></BareGroup>}
     </>;
   } else if (!pick) firstLook = <>
-    <BareGroup>
-      <BareLead>{answer.headline}</BareLead>
-      {answer.reason && <p className="bare-helper">{answer.reason}</p>}
-    </BareGroup>
-    {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+    <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
+    {(answer.reason || notices.length > 0) && <FirstLookWhy>
+      {answer.reason && <BareGroup><p className="bare-helper">{answer.reason}</p></BareGroup>}
+      {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+    </FirstLookWhy>}
   </>;
   else {
     const sure = SURE[answer.confidence.level];
     firstLook = <>
-      <BareGroup>
-        <BareLead>{firstLookSentence(pick)}</BareLead>
-        <p className="bare-helper">{FIRST_LOOK_SOURCE}</p>
-      </BareGroup>
-      <BareGroup>
-        <BareTicks label="Why" items={ticksOf(pick.checks, pick.evidence[0])} />
-        {answer.sceneNote && <BareNotice>{answer.sceneNote}</BareNotice>}
-        {notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}
-      </BareGroup>
-      <BareGroup>
-        {/* The reason is the server's own first reason for its sureness (`confidence.reasons`, composed in server/utils/siteAnswer.ts). */}
-        <BareSureness filled={sure.filled} word={sure.word} reason={answer.confidence.reasons[0] ?? sureReason(pick)} />
-      </BareGroup>
+      <BareGroup><BareLead>{firstLookSentence(pick)}</BareLead></BareGroup>
+      <FirstLookWhy>
+        <BareGroup><p className="bare-helper">{FIRST_LOOK_SOURCE}</p></BareGroup>
+        <BareGroup>
+          <BareTicks label="Why" items={ticksOf(pick.checks, pick.evidence[0])} />
+          {answer.sceneNote && <BareNotice>{answer.sceneNote}</BareNotice>}
+          {notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}
+        </BareGroup>
+        <BareGroup>
+          {/* The reason is the server's own first reason for its sureness (`confidence.reasons`, composed in server/utils/siteAnswer.ts). */}
+          <BareSureness filled={sure.filled} word={sure.word} reason={answer.confidence.reasons[0] ?? sureReason(pick)} />
+        </BareGroup>
+      </FirstLookWhy>
     </>;
   }
 
   // The Pipeline's first-look table, when it exists, replaces the robot rows: each robot, then its sentence.
   const tableRows = !reading && firstLookTable && Array.isArray(firstLookTable.rows) && firstLookTable.rows.length > 0 ? firstLookTable : null;
+  // Its first robot leads; the other rows, the count of more and the source are behind "Why".
   if (tableRows) firstLook = <>
     <BareGroup>
-      <ul className="site-first-look-table" aria-label="Robots checked" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-        {tableRows.rows.map((row, index) => <li key={`${row.robot ?? "robot"}-${index}`}>
-          {row.robot && <strong>{row.robot}</strong>} {row.text}
-        </li>)}
-      </ul>
-      {tableRows.more && <p className="bare-helper">{tableRows.more}</p>}
-      <p className="bare-helper">{FIRST_LOOK_SOURCE}</p>
+      <BareLead>{tableRows.rows[0].robot && <strong>{tableRows.rows[0].robot}</strong>} {tableRows.rows[0].text}</BareLead>
     </BareGroup>
+    <FirstLookWhy>
+      <BareGroup>
+        {tableRows.rows.length > 1 && <ul className="site-first-look-table" aria-label="Robots checked" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          {tableRows.rows.slice(1).map((row, index) => <li key={`${row.robot ?? "robot"}-${index + 1}`}>
+            {row.robot && <strong>{row.robot}</strong>} {row.text}
+          </li>)}
+        </ul>}
+        {tableRows.more && <p className="bare-helper">{tableRows.more}</p>}
+        <p className="bare-helper">{FIRST_LOOK_SOURCE}</p>
+      </BareGroup>
+    </FirstLookWhy>
   </>;
 
   // Section 3: the simulation of the site, by the phase; the server's reason sentence for an ending.

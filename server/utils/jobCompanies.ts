@@ -247,7 +247,14 @@ export async function companyNoticeStillTrue(requestId: string, kind: "job_sent"
   if (!companyId) return false;
   const ref = jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId);
   const response = (transaction ? await transaction.get(ref) : await ref.get()).data();
-  return response?.state === match[2];
+  if (response?.state !== match[2]) return false;
+  // "A company applied. To meet them, press Accept": untrue once the site and that company are being introduced (a
+  // site that pressed before the email went, a company's Confirm, an automatic introduction). "Meet {company}" is the
+  // one email the site gets then; a cancelled introduction leaves the application's email true again.
+  if (!INTRODUCIBLE_RESPONSE_STATES.includes(match[2] as (typeof INTRODUCIBLE_RESPONSE_STATES)[number])) return true;
+  const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId);
+  const intro = (transaction ? await transaction.get(introRef) : await introRef.get()).data();
+  return !intro || typeof intro.cancelledAtIso === "string";
 }
 
 /* ------------------------------------------------------------- reading every row */
@@ -334,8 +341,9 @@ function introducedCompany(intro: Data | undefined): IntroducedCompany | undefin
   const shared = isRecord(intro?.companyShared) ? intro!.companyShared : null;
   const name = text(shared?.company), email = text(shared?.email);
   if (!name || !email) return undefined;
-  const website = text(shared?.website);
-  return { name, contactName: text(shared?.contactName) ?? "", email, ...(website ? { website } : {}) };
+  const website = text(shared?.website), bookingUrl = text(shared?.bookingUrl);
+  return { name, contactName: text(shared?.contactName) ?? "", email, ...(website ? { website } : {}),
+    ...(bookingUrl ? { bookingUrl } : {}) };
 }
 
 /* ------------------------------------------------------------- the company's reason, for the site */

@@ -39,7 +39,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { COMPANY_RESPONSE_STATEMENT_VERSIONS } from "../../client/src/lib/companyResponses";
 import { REMOVED, containsContactDetails, removeIdentifyingDetails, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
-import { JOB_FACT_KEYS, JOB_FACT_QUESTIONS, READER_JOB_KINDS, isJobFactKey, type ReaderJobKind } from "../../client/src/lib/jobFacts";
+// The catalog before the three every job is asked (`DECISION_JOB_FACT_KEYS`): the lane's topics stay as they were.
+import { KIND_JOB_FACT_KEYS as JOB_FACT_KEYS, JOB_FACT_QUESTIONS, READER_JOB_KINDS, isJobFactKey, type ReaderJobKind } from "../../client/src/lib/jobFacts";
 import {
   JOB_BRIEF_LESSONS_SCHEMA_VERSION, JOB_BRIEF_LESSON_REASONS, JOB_BRIEF_LESSON_REASON_WORDS, addJobBriefLesson, emptyJobBriefLessonStore,
   jobBriefLessonKey, jobBriefLessonsForBrief, sanitizeJobBriefLesson, sanitizeJobBriefLessonStore, type JobBriefLesson,

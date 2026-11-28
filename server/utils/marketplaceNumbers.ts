@@ -176,7 +176,7 @@ export function madeIntroductionCompanies(events: readonly Data[]): Set<string> 
 export interface OutcomeReader { key: string; label: string; recorded: (introduction: Data) => boolean }
 export const OUTCOME_READERS: readonly OutcomeReader[] = [
   { key: "visit", label: "Visit (marked by the site)", recorded: introduction => Boolean(instant(object(introduction.progress).visitAtIso)) },
-  { key: "pilot", label: "Pilot (marked by the site)", recorded: introduction => Boolean(instant(object(introduction.progress).pilotAtIso)) },
+  { key: "pilot", label: "Deployment agreed (marked by the site)", recorded: introduction => Boolean(instant(object(introduction.progress).pilotAtIso)) },
   ...OUTCOME_STATES.map((state): OutcomeReader => ({ key: `answer_${state}`, label: OUTCOME_STATE_LABELS[state],
     recorded: introduction => outcomesOf(introduction).some(record => record.state === state) })),
   // Answers the follow-up offered before 2026-11-25 still count where they were given.
@@ -293,6 +293,26 @@ function useSummary(inputs: readonly MarketplaceJobInput[], kind: SimulationUseR
     companies: new Set(rows.filter(row => row.count > 0).map(row => row.companyId)).size };
 }
 
+/**
+ * The two numbers from the site's own marks on its introductions that were made (owner, 2026-11-28), from records that
+ * exist: the job's posting (its share time) and each introduction's `progress.visitAtIso` and `progress.pilotAtIso`.
+ * A visit marked before the job's posting time cannot be measured and is left out of the days.
+ */
+function visitNumbers(inputs: readonly MarketplaceJobInput[], made: ReadonlyArray<readonly Data[]>): MarketplaceNumbers["visits"] {
+  const visitOf = (introduction: Data) => ms(object(introduction.progress).visitAtIso);
+  const days: number[] = [];
+  inputs.forEach((input, index) => {
+    const posted = ms(input.sharedAtIso);
+    const visits = made[index].map(visitOf).filter((at): at is number => at !== null);
+    if (posted === null || !visits.length) return;
+    const first = Math.min(...visits);
+    if (first >= posted) days.push((first - posted) / DAY_MS);
+  });
+  const visited = made.flat().filter(introduction => visitOf(introduction) !== null);
+  const agreed = visited.filter(introduction => ms(object(introduction.progress).pilotAtIso) !== null);
+  return { toFirstVisit: { jobs: days.length, medianDays: median(days) }, visitsAgreed: shareOf(agreed.length, visited.length) };
+}
+
 /** The window's numbers from its jobs' facts. Pure: every figure is worked out here and nowhere else. */
 export function marketplaceNumbersOf(inputs: readonly MarketplaceJobInput[], meta: { windowDays: MarketplaceWindow;
   includeTests: boolean; sinceIso: string; generatedAtIso: string; limits?: readonly string[] }): MarketplaceNumbers {
@@ -326,6 +346,7 @@ export function marketplaceNumbersOf(inputs: readonly MarketplaceJobInput[], met
     cost: { perJob: usdSpread(counted), noLedger: spendCount("no_ledger"), unreadable: spendCount("unreadable"),
       unavailable: spendCount("unavailable"), lanes: laneSpends(inputs), capUsd: WEBSITE_JOB_SPEND_CAP_USD },
     simulation: { viewerOpens: useSummary(inputs, "viewer_open"), downloads: useSummary(inputs, "download") },
+    visits: visitNumbers(inputs, jobs.map(job => job.madeIntroductions)),
     jobs: jobs.map(job => job.row).sort((a, b) => b.sharedAtIso.localeCompare(a.sharedAtIso) || a.jobId.localeCompare(b.jobId)),
   };
 }

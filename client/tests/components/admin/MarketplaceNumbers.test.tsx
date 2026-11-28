@@ -29,6 +29,7 @@ const empty: Numbers = {
   outcomes: { introductions: 0, rows: [{ key: "visit", label: "Visit (marked by the site)", introductions: 0 }] },
   cost: { perJob: null, noLedger: 0, unreadable: 0, unavailable: 0, lanes: [], capUsd: 40 },
   simulation: { viewerOpens: null, downloads: null },
+  visits: { toFirstVisit: { jobs: 0, medianDays: null }, visitsAgreed: { count: 0, of: 0, share: null } },
   jobs: [],
 };
 const full: Numbers = {
@@ -46,6 +47,7 @@ const full: Numbers = {
     lanes: [{ key: "preparation", label: "Preparation (Pipeline)", spread: { jobs: 1, medianUsd: 10, p90Usd: 10, maxUsd: 10, totalUsd: 10 }, unreadable: 0 }],
     capUsd: 40 },
   simulation: { viewerOpens: { total: 4, jobs: 1, companies: 2 }, downloads: null },
+  visits: { toFirstVisit: { jobs: 2, medianDays: 4.25 }, visitsAgreed: { count: 1, of: 2, share: 0.5 } },
   jobs: [
     { jobId: "job-b", internalTest: null, sharedAtIso: "2026-11-24T09:00:00.000Z", videoAtIso: "2026-11-24T08:00:00.000Z",
       firstResponse: { state: "none" }, firstApply: { state: "none" }, responses: 0, applications: 0, introductions: 0,
@@ -78,8 +80,13 @@ describe("Marketplace numbers", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Marketplace numbers" })).toBeInTheDocument();
     const headline = await screen.findByRole("group", { name: "Headline numbers" });
     const labels = within(headline).getAllByRole("heading", { level: 3 }).map(heading => heading.textContent);
+    // Owner, 2026-11-28: two numbers from the site's own marks after introductions.
     expect(labels).toEqual(["Video to first response", "Video to first Apply", "Shared jobs with at least one Apply",
-      "Applications that became introductions"]);
+      "Applications that became introductions", "Days from posting to first site visit", "Site visits that became an agreed deployment"]);
+    expect(headline).toHaveTextContent("Median 4.3 days");
+    expect(headline).toHaveTextContent("2 jobs measured");
+    expect(headline).toHaveTextContent("50% (1 of 2 visits)");
+    for (const definition of [DEFINITIONS.toFirstVisit, DEFINITIONS.visitsAgreed]) expect(within(headline).getByText(definition)).toBeInTheDocument();
     expect(headline).toHaveTextContent("Median 5 h 12 min");
     expect(headline).toHaveTextContent("90th percentile 20 h · 2 jobs measured");
     expect(headline).toHaveTextContent("Median 26 h");
@@ -136,7 +143,7 @@ describe("Marketplace numbers", () => {
     fetchMock.mockImplementation(async () => json(empty));
     renderSection();
     const headline = await screen.findByRole("group", { name: "Headline numbers" });
-    expect(within(headline).getAllByText(NO_DATA)).toHaveLength(4);
+    expect(within(headline).getAllByText(NO_DATA)).toHaveLength(6);
     expect(headline).not.toHaveTextContent(/\b0%|\b0 min/);
     const secondary = screen.getByRole("group", { name: "Secondary numbers" });
     expect(secondary).toHaveTextContent(`Need more details: ${NO_DATA}`);

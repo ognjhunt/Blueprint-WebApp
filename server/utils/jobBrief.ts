@@ -32,7 +32,9 @@ import {
   JOB_BRIEF_MIN_ROWS, JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, jobBriefShowable, sanitizeJobBriefRows, sanitizeStoredJobBrief,
   type JobBriefEstimateField, type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
 } from "../../client/src/lib/jobBrief";
-import { JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, jobFactLabel, type JobReading } from "../../client/src/lib/jobFacts";
+// The catalog the brief is written from is the one before the three every job is asked (`DECISION_JOB_FACT_KEYS`): the
+// brief never reads them, and no brief's digest moves for them.
+import { KIND_JOB_FACT_KEYS as JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, jobFactLabel, type JobReading } from "../../client/src/lib/jobFacts";
 import type { JobBriefInput } from "../agents/tasks/job-brief";
 import { logger } from "../logger";
 import { siteSentenceSource, siteSuccessRuleSource } from "./companyJobPage";

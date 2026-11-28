@@ -112,6 +112,10 @@ export interface PilotOfferView extends PilotOfferBody {
   revision: string;
   statementVersion: string;
   updatedAtIso: string;
+  /** "Introduce me as soon as a site asks" is on (owner, 2026-11-28). */
+  autoIntroduce?: boolean;
+  /** The company's booking link, on its own form only; null when it has none. */
+  bookingUrl?: string | null;
 }
 
 /** The estimate rule's way of charging for each way the site pays: once is a total, monthly is a month. */
@@ -161,6 +165,9 @@ export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us. A compan
 export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.";
 export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check it.";
 export const REQUEST_PILOT_LABEL = "Request this deployment";
+/** On a draft saved without its video: the one button, which opens the page's film or upload step, and its line. */
+export const PILOT_OFFERS_ADD_VIDEO_LABEL = "Add your video to ask";
+export const PILOT_OFFERS_ADD_VIDEO_LINE = "Companies need to see the job before you ask.";
 /** Under a company's own dollar figure, wherever a site reads one. */
 export const COMPANY_OWN_FIGURE = "Company's figure, not a quote";
 
@@ -272,12 +279,19 @@ export interface SitePilotOffer {
   unknown: PilotFitFact[];
   /** The site's weight answer is a range only partly under the company's limit. */
   weightPartly?: true;
+  /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
+  introducesAtOnce?: true;
   request?: SitePilotRequest;
 }
 export interface SitePilotOffers {
   offers: SitePilotOffer[];
   /** The sentence beside the button, as the introduction sentence true for this job (`siteIntroductions.ts`). */
   introductionStatementVersion: string;
+  /**
+   * A draft saved without its video (owner, 2026-11-28): the offers that fit, from the site's own words and answers,
+   * with no request until the video is in and companies can see the job.
+   */
+  needsVideo?: true;
 }
 
 const pilotDate = (value: string) => {
@@ -335,10 +349,11 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
         ...(sanitizePilotSheet(row.request.sheet) ? { sheet: sanitizePilotSheet(row.request.sheet)! } : {}) } : undefined;
     offers.push({ offerRef: row.offerRef, company: { name: row.company.name.trim(),
       website: typeof row.company.website === "string" ? row.company.website : null }, offer, unknown,
-      ...(row.weightPartly === true ? { weightPartly: true as const } : {}), ...(request ? { request } : {}) });
+      ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
+      ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}), ...(request ? { request } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
-    ? raw.introductionStatementVersion : "" };
+    ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}) };
 }
 
 export function sanitizePilotSheet(value: unknown): PilotSheet | null {
@@ -363,6 +378,55 @@ export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";
 export const PILOT_OFFER_FIND_JOBS_LINE = "Once approved, you can also publish a deployment offer. Sites whose jobs fit it on "
   + "paper see it and can ask for it.";
 export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
+/**
+ * The company's booking link (owner, 2026-11-28): its own calendar page, one button for the site once introduced. A
+ * contact detail: it reaches a site only through an introduction (the site's introduction email and the introduced
+ * company's row), never with an offer. Accepted only as an https address without credentials, at most 300 characters,
+ * on the company's own website host (`www.` ignored) or a known scheduling service (or its subdomain).
+ */
+export const BOOKING_LINK_LABEL = "Booking link (optional)";
+export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after an introduction.";
+export const BOOKING_LINK_REFUSED = "Use an https link on your website or a calendar service.";
+export const BOOK_A_TIME_LABEL = "Book a time";
+/** The line before the link in the site's introduction email. */
+export const BOOK_A_TIME_EMAIL_LINE = "Book a time:";
+export const BOOKING_URL_MAX = 300;
+export const BOOKING_HOSTS = ["calendly.com", "cal.com", "calendar.app.google", "calendar.google.com", "outlook.office.com",
+  "outlook.office365.com", "book.ms", "meetings.hubspot.com", "savvycal.com", "tidycal.com", "zcal.co", "koalendar.com",
+  "calendar.zoho.com", "app.reclaim.ai", "chilipiper.com"] as const;
+const hostWithoutWww = (host: string) => host.toLowerCase().replace(/^www\./, "");
+
+/** The link as stored, or null when it is not one the rule accepts. `website` is the company's own, from its record. */
+export function acceptedBookingUrl(value: unknown, website: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const typed = value.trim();
+  if (!typed || typed.length > BOOKING_URL_MAX) return null;
+  let url: URL;
+  try { url = new URL(typed); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
+  const host = hostWithoutWww(url.hostname);
+  let own: string | null = null;
+  if (typeof website === "string" && website.trim()) {
+    try { own = hostWithoutWww(new URL(/^https?:\/\//i.test(website.trim()) ? website.trim() : `https://${website.trim()}`).hostname); }
+    catch { own = null; }
+  }
+  const known = BOOKING_HOSTS.some(service => host === service || host.endsWith(`.${service}`));
+  return known || (own !== null && host === own) ? url.href : null;
+}
+
+/** The offer form's switch (owner, 2026-11-28): the company's Apply given in advance, under its response line. */
+export const AUTO_INTRODUCE_LABEL = "Introduce me as soon as a site asks";
+/**
+ * Held (lead, 2026-11-28): built, not offered. The offer statement does not yet say that a company which chooses this
+ * is introduced without being asked again, and that sentence is the owner's to approve. Until then the form shows no
+ * switch, a save does not record the choice, and a choice on record is not acted on (`autoIntroduceAgreement`). The
+ * tests of the built behaviour turn it on.
+ */
+let autoIntroduceOffered = false;
+export const autoIntroduceIsOffered = (): boolean => autoIntroduceOffered;
+export function setAutoIntroduceOfferedForTests(offered: boolean): void { autoIntroduceOffered = offered; }
+/** The tag beside the company's name on the site's card, when its switch is on. */
+export const INTRODUCES_AT_ONCE_TAG = "Introduces at once";
 
 /** On the company's job page, while the site's request waits. */
 export const PILOT_REQUEST_BANNER = "The site asked for your deployment offer.";
