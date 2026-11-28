@@ -116,8 +116,13 @@ import { storedWebsiteScenePreview, websiteScenePreviewViewerUrl } from "../util
 import { sceneScreenGateEnded } from "../utils/sceneScreenGate";
 import { taskStatementNeeded } from "../utils/jobSentenceWait";
 import { YOUR_JOBS_SENT } from "../../client/src/lib/siteJobs";
+import { registerSiteTextAlertRoutes } from "./site-text-alerts";
+import { textAlertsEnabled, textAlertsViewOf, TEXT_ALERTS_FIELD } from "../utils/textAlerts";
 
 const router = Router();
+// Optional text alerts (owner, 2026-11-28): every route 404s while the feature is off. Before the token middleware, so a
+// bare path such as `/find-by-phone` is never read as a job link.
+registerSiteTextAlertRoutes(router);
 
 // Status and same-inbox renewal remain inspectable after withdrawal. Every
 // other signed-link operation reads or derives capture material, or changes
@@ -1721,6 +1726,10 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         ? deliveredSimulationContents(captureSession?.data(), payload.captureId) : null,
       // The outlook missed the deadline: the page keeps its last good one rather than show a phase it does not know.
       ...(outlookRead.late && payload.scope === "owner" && request ? { outlookLate: true } : {}),
+      // Optional text alerts (owner, 2026-11-28), only while the feature is on, for the owner of a job not withdrawn:
+      // the state and the number's last two digits, never the number.
+      ...(textAlertsEnabled() && payload.scope === "owner" && request && !request.captureRights.consent_revoked
+        && !request.answerSource.capture_withdrawal ? { textAlerts: textAlertsViewOf(request.answerSource[TEXT_ALERTS_FIELD]) } : {}),
     });
   } catch (error) {
     logger.error({ error, requestId: payload.requestId }, "Could not load task status");

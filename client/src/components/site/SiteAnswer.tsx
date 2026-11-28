@@ -707,6 +707,8 @@ export interface SiteAnswerProps {
   pilotOffers?: ReactNode;
   /** "Your jobs ›", beside the page's links (owner, 2026-11-28): the owner link only. */
   yourJobs?: ReactNode;
+  /** The optional text alerts' row (owner, 2026-11-28), below Applicants, only while the feature is on. */
+  textAlerts?: ReactNode;
 }
 
 /**
@@ -715,7 +717,7 @@ export interface SiteAnswerProps {
  */
 export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, onUpdateVideo, quietAction = false,
   onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers,
-  yourJobs }: SiteAnswerProps) {
+  yourJobs, textAlerts }: SiteAnswerProps) {
   const pick = answer.state === "ready" ? answer.pick : null;
   // The phase is the server's (one decision for the page, sharing and emails). When unsure, the job is still being
   // worked on (review, 2026-11-11): with no outlook the page says the packet is being built and offers no button.
@@ -826,6 +828,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   return <section className="site-answer-bare" aria-label="Your job">
     {pilotOffers}
     {companies}
+    {textAlerts}
     {jobFacts}
     <Section id="site-job-first-look" title={SECTION_FIRST_LOOK}>{firstLook}</Section>
     {simulation}

@@ -10,6 +10,7 @@ import "./components/bare/bare.css";
 import "./components/bare/bare-public.css";
 import "./components/site/marketplace-jobs.css";
 import "./components/site/company-profiles.css";
+import "./components/site/text-alerts.css";
 import "./components/auth/auth.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { HelmetProvider } from "@/lib/helmet";

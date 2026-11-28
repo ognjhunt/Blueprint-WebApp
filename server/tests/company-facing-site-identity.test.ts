@@ -103,7 +103,9 @@ const SITE = {
 };
 /** Every value that names, places or reaches the site. None may reach a company before an introduction. */
 const PLANTED = ["Zorblax", "Quillfeather", "Thaddeus", "Vexworthy", "zorblax-plant", "555-0199", "(628)", "Marrowbone",
-  "Glimmerton", SITE.postalCode, "ChIJplant", "45.43219", "-122.76541", "Brindle", "Snorkwell"];
+  "Glimmerton", SITE.postalCode, "ChIJplant", "45.43219", "-122.76541", "Brindle", "Snorkwell",
+  // The site's text-alert number and its keyed hash (owner, 2026-11-28): a contact detail like any other.
+  "6285550199", "a1b2c3d4e5f6plantedphonehash"];
 /** The site's own sentence, typing every one of them, a street we do not hold and spelled contact forms. */
 const SENTENCE = "Stack 12 kg cartons onto the pallet at Zorblax Provisions (Quillfeather Holdings), "
   + "4417 Marrowbone Avenue, Suite 12, Glimmerton, OR 97035. Ask Thaddeus Vexworthy on +1 (628) 555-0199 or "
@@ -139,6 +141,9 @@ function plantedJob(extra: Record<string, unknown> = {}) {
       other_items_likely: [`${SITE.siteName} totes`], cycle_seconds: null,
       basis: `A person stacks cartons under the ${SITE.siteName} sign at ${SITE.street}.` } },
     job_facts: { weight: "5_15kg", updatedAtIso: "2026-11-12T10:00:00.000Z" },
+    // Optional text alerts, on and verified (stored as the feature stores them, the number planted in the clear as well).
+    text_alerts: { schemaVersion: 1, state: "on", phone: enc("+16285550199"), ending: "99", phoneHash: "a1b2c3d4e5f6plantedphonehash",
+      statementVersion: "site-text-alerts-2026-11-28.1", acceptedAtIso: "2026-11-12T10:00:00.000Z", verifiedAtIso: "2026-11-12T10:01:00.000Z" },
     ...extra,
   };
 }

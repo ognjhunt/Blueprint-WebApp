@@ -22,6 +22,7 @@ import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSIONS } from "@/lib/
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
 import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
+import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
 import { SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -67,6 +68,10 @@ const CONSTANT_STATEMENTS = [
   // Spec 10 (2026-11-28, a draft for the owner's review before merge): the second offer statement, which lists the
   // company for anyone to see with its robots and past work; its terms stay for a site whose job fits. `.1` stays above.
   { name: "deployment offer, listed", version: "deployment-offer-2026-11-28.2", actual: PILOT_OFFER_STATEMENT_2_VERSION === "deployment-offer-2026-11-28.2" ? PILOT_OFFER_STATEMENT_2 : "", text: "We list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
+  // Optional text alerts (owner, 2026-11-28: drafts for the owner's review; dark until BLUEPRINT_TEXT_ALERTS=on), recorded
+  // with the verified number beside the phone field on a site's job page and in a company's Settings.
+  { name: "site text alerts", version: "site-text-alerts-2026-11-28.1", actual: SITE_TEXT_ALERTS_STATEMENT_VERSION === "site-text-alerts-2026-11-28.1" ? SITE_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number about your job: when a company applies, when an offer fits, and to send your link if you lose it. A few messages a month. Message and data rates may apply. Reply STOP to stop, HELP for help." },
+  { name: "company text alerts", version: "company-text-alerts-2026-11-28.1", actual: COMPANY_TEXT_ALERTS_STATEMENT_VERSION === "company-text-alerts-2026-11-28.1" ? COMPANY_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number when a site asks for your deployment offer. Message frequency varies. Message and data rates may apply. Reply STOP to stop, HELP for help." },
   // The site's agreement beside "Introduce us" (planner, 2026-11-12, 18:25Z): the recorded text is the template.
   { name: "introduction request", version: "introduction-request-2026-11-12",
     actual: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT_2026_11_12 : "",

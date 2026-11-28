@@ -112,8 +112,13 @@ export async function queueSiteOfferNotice(jobId: string, now: () => Date = () =
     if (!holds.ok) return { queued: false, reason: holds.reason };
     const { subject, body } = siteOfferNoticeCopy(captureUploadUrlFor(jobId, "owner", { via: "email" }));
     const queuedAtIso = now().toISOString();
+    // Its text twin, to a site whose texts are on (owner, 2026-11-28; `textOutbox.ts`). Read before any write.
+    const { planTextAlert } = await import("./textOutbox");
+    const text = await planTextAlert(tx, { kind: "site_offer_fits", requestId: jobId, recipientId: jobId,
+      recipientRecord: holds.record, emailKey: outboxRef.id });
     tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: jobId, kind: SITE_OFFER_NOTICE_KIND,
       to: holds.to, subject, body }));
+    text?.();
     tx.set(jobRef, { [SITE_OFFER_NOTICE_FIELD]: { schemaVersion: 1, queuedAtIso } }, { merge: true });
     return { queued: true, queuedAtIso };
   });

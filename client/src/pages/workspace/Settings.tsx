@@ -1,6 +1,7 @@
 import { UpdatePreferencesForm } from "@/components/workspace/UpdatePreferencesForm";
 import { PILOT_OFFER_FORM_LEAD, PILOT_OFFER_SETTINGS_LINK } from "@/lib/pilotOffers";
 import AccountDeletion from "@/components/AccountDeletion";
+import { CompanyTextAlerts } from "@/components/site/TextAlertsRow";
 import { Link, useSearch } from "wouter";
 import { AppShell } from "@/components/blueprint/app/AppShell";
 import { WorkspaceSetup } from "@/components/workspace/WorkspaceSetup";
@@ -76,6 +77,8 @@ function WorkspaceSettings() {
             <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
             <p className="ws-note">{PILOT_OFFER_FORM_LEAD}</p>
             <p className="ws-note"><Link className="ws-link" href="/settings/deployment-offer">{PILOT_OFFER_SETTINGS_LINK} →</Link></p>
+            {/* Optional texts (owner, 2026-11-28): renders nothing while the feature is off. */}
+            <CompanyTextAlerts />
           </section>}
           <section className="ws-section">
             <h2>Security</h2>

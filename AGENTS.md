@@ -143,6 +143,19 @@ Blueprint" counts, for one company across all jobs, the introductions that
 stand and the ones sites marked "Site visit" and "Deployment agreed", read
 from the billable events (numbers only, never a job, a place or a date).
 
+Optional text alerts (owner, 2026-11-28). Email stays the record and the
+sign-in. A site may also get a text when a company applies and when an offer
+fits, and a company when a site asks for its offer; a site that lost its link
+can have it texted to its verified number (`server/utils/textAlerts.ts`,
+`server/utils/textOutbox.ts`, words in `client/src/lib/textAlerts.ts`). A phone
+number is a contact detail: stored encrypted, shown back only as its last two
+digits, never given to the other side and never in an email, a log, a URL, the
+brief, the task context or anything sent to the Pipeline. It is texted only
+after its consent sentence, a press and a code; STOP stops it; every send is
+capped. All of it is dark unless Twilio is configured and
+`BLUEPRINT_TEXT_ALERTS=on`; the Privacy Policy must say Blueprint texts, and a
+sender must be registered, before the switch is turned on.
+
 This repo is the site side: start a job with an email and a video, see the
 first look, the deployment offers that fit, where the job stands and the
 responses. A person who works at the site films the job on their own phone

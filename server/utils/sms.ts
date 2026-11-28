@@ -30,6 +30,10 @@ export interface SendSmsResult {
   messageId: string | null;
   reason?: "not_configured" | "invalid_number" | "send_failed";
   error?: unknown;
+  /** When Twilio answered with a refusal: its HTTP status (a refusal means nothing was sent). Absent when no answer came. */
+  httpStatus?: number;
+  /** Twilio's own error code from a refusal, e.g. 21610 for a number that replied STOP. */
+  errorCode?: number;
 }
 
 /**
@@ -42,6 +46,11 @@ export interface SendSmsResult {
  */
 export function looksLikePhoneNumber(value: string): boolean {
   return /^\+[1-9]\d{7,14}$/.test(value.trim());
+}
+
+/** Whether the three `TWILIO_*` values are set: without them nothing is ever sent. */
+export function isSmsConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.TWILIO_ACCOUNT_SID?.trim() && env.TWILIO_AUTH_TOKEN?.trim() && env.TWILIO_PHONE_NUMBER?.trim());
 }
 
 export async function sendSms(params: { to: string; body: string }): Promise<SendSmsResult> {
@@ -75,7 +84,9 @@ export async function sendSms(params: { to: string; body: string }): Promise<Sen
     );
 
     if (!response.ok) {
-      return { sent: false, provider: "twilio", messageId: null, reason: "send_failed" };
+      const refusal = (await response.json().catch(() => ({}))) as { code?: unknown };
+      return { sent: false, provider: "twilio", messageId: null, reason: "send_failed", httpStatus: response.status,
+        ...(typeof refusal.code === "number" ? { errorCode: refusal.code } : {}) };
     }
     const data = (await response.json().catch(() => ({}))) as { sid?: string };
     return { sent: true, provider: "twilio", messageId: data.sid ?? null };

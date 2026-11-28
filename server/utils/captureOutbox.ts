@@ -636,10 +636,15 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
 export const PUMP_BRIEF_REVIEW_BATCH = 2;
 
 async function deliverPendingNotifications(): Promise<OutboxDeliverySummary> {
-  return deliverOutbox({ limit: 25 }).catch(error => {
+  const summary = await deliverOutbox({ limit: 25 }).catch(error => {
     logger.warn({ error }, "Outbox pump pass failed");
     return { examined: 0, sent: 0, failed: 0, exhausted: 0 };
   });
+  // The optional text alerts' own outbox (`textOutbox.ts`), after the emails they mirror; nothing while the feature is off.
+  const { textAlertsEnabled } = await import("./textAlerts");
+  if (textAlertsEnabled()) await import("./textOutbox").then(module => module.deliverTextOutbox({ limit: 25 }))
+    .catch(() => logger.warn({ event: "text_outbox_pass_failed" }, "Text outbox pump pass failed"));
+  return summary;
 }
 
 async function recoverPendingBriefs(): Promise<void> {

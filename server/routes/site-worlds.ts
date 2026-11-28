@@ -30,8 +30,11 @@ import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEME
   from "../../client/src/lib/pilotOffers";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
+import { registerCompanyTextAlertRoutes } from "./site-text-alerts";
 import { confirmPilotRequest, offerCompanyShownToSite, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
 const router = Router();
+// A company's optional text alerts (owner, 2026-11-28): every route 404s while the feature is off.
+registerCompanyTextAlertRoutes(router);
 
 /**
  * An approved deployment company that has not accepted the current Terms and Privacy Policy: 403 with its own code and

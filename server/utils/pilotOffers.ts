@@ -575,15 +575,25 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const agreement = autoIntroduceAgreement(offerStored, offer);
     // Every read before any write, as a transaction requires.
     const recipient = queued || agreement ? null : await requestEmailRecipient(tx, companyId, company);
+    // The email's text twin, to a company whose texts are on (owner, 2026-11-28; `textOutbox.ts`): read before any write.
+    const text = recipient ? await planRequestText(tx, input.requestId, companyId, company, outboxRef) : null;
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
       introductionStatementVersion: statementVersion, state: "requested" });
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
-    if (recipient) await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef);
+    if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
     return { ok: true, requestedAtIso };
   });
   if (!("auto" in pressed)) return pressed;
   return introduceAtOnce({ requestId: input.requestId, companyId, requestedAtIso: pressed.requestedAtIso, ...pressed.auto }, now);
+}
+
+/** The text twin of the company's email about the site's request (`textOutbox.ts`), planned in the caller's transaction. */
+async function planRequestText(tx: Tx, requestId: string, companyId: string, company: Data | undefined,
+  outboxRef: FirebaseFirestore.DocumentReference): Promise<(() => void) | null> {
+  const { planTextAlert } = await import("./textOutbox");
+  return planTextAlert(tx, { kind: "company_site_asked", requestId, recipientId: companyId, recipientRecord: company,
+    emailKey: outboxRef.id });
 }
 
 /**
@@ -654,8 +664,9 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId))).data()];
     if (!current || current.requestedAtIso !== input.requestedAtIso || current.state !== "requested") return;
     const recipient = queued ? null : await requestEmailRecipient(tx, input.companyId, company);
+    const text = recipient ? await planRequestText(tx, input.requestId, input.companyId, company, outboxRef) : null;
     tx.set(requestRef, { autoRefusal: refusal }, { merge: true });
-    if (recipient) await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef);
+    if (recipient) { await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef); text?.(); }
   });
   // The site's card reads as any request that waits for the company.
   return { ok: true, requestedAtIso: input.requestedAtIso };
