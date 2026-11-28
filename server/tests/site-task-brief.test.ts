@@ -419,7 +419,7 @@ it("preserves an agreed pilot's brief and does not queue video work for a descri
   const request = sharedFakeFirestoreState.docs.get(`inboundRequests/${REQUEST}`)!;
   expect(request.capture_coverage_pending).toBeUndefined();
   sharedFakeFirestoreState.docs.set(`inboundRequests/${REQUEST}`, { ...request, job_marketplace: { agreement: { proposalId: "selected-proposal" } } });
-  await expect(confirmBrief({ requestId: REQUEST, confirmedBy: "Dana", summary: "A different physical task" })).rejects.toThrow("A pilot agreement is recorded");
+  await expect(confirmBrief({ requestId: REQUEST, confirmedBy: "Dana", summary: "A different physical task" })).rejects.toThrow("A deployment agreement is recorded");
   expect(sharedFakeFirestoreState.docs.get(`siteTaskBriefs/${REQUEST}`)).toEqual(prior);
 });
 

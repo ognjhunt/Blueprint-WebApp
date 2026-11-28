@@ -75,7 +75,7 @@ function WorkspaceSettings() {
           {robot && <section className="ws-section">
             <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
             <p className="ws-note">{PILOT_OFFER_FORM_LEAD}</p>
-            <p className="ws-note"><Link className="ws-link" href="/settings/pilot-offer">{PILOT_OFFER_SETTINGS_LINK} →</Link></p>
+            <p className="ws-note"><Link className="ws-link" href="/settings/deployment-offer">{PILOT_OFFER_SETTINGS_LINK} →</Link></p>
           </section>}
           <section className="ws-section">
             <h2>Security</h2>

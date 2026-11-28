@@ -321,13 +321,18 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
   const { PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES } = await import("../../client/src/lib/pilotOffers");
   const body = z.object({ offerRef: z.string().regex(/^p-[a-f0-9]{32}$/), statementVersion: z.string().trim().max(100) })
     .strict().safeParse(req.body ?? {});
-  if (!body.success) return res.status(400).json({ code: "pilot_request_invalid", error: "Press the button beside the pilot offer on your job page." });
+  if (!body.success) return res.status(400).json({ code: "pilot_request_invalid", error: "Press the button beside the deployment offer on your job page." });
   if (!isIntroductionStatementVersion(body.data.statementVersion))
     return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: "statement_not_current",
       error: PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current });
   try {
     const { requestPilot } = await import("../utils/pilotOffers");
     const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
+    // The site accepted an offer the company sent: the introduction was made now, or the sentence says why not.
+    if (result.ok && result.introduced !== undefined) return res.json({ ok: true, requestedAtIso: result.requestedAtIso,
+      introduced: result.introduced, ...(result.refusal ? { refusal: result.refusal, error: result.refusal === "statement_not_current"
+        ? PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current
+        : isIntroductionRefusalReason(result.refusal) ? INTRODUCTION_REFUSAL_SENTENCES[result.refusal] : PILOT_REQUEST_FAILED } : {}) });
     if (result.ok) return res.json({ ok: true, requestedAtIso: result.requestedAtIso });
     return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: result.reason,
       error: PILOT_REQUEST_REFUSAL_SENTENCES[result.reason],

@@ -1,13 +1,19 @@
 /**
  * The site's emails about its job, and nothing else (owner, 2026-11-19: "SIMPLER THE BETTER").
  *
- * A site hears from us three times at most, each when something happens that it acts on or must know:
+ * A site hears from us rarely, each time when something happens that it acts on or must know:
  * - `task_received`: we have its job, with the private link to its job page (the way back to it), that the job goes
  *   to approved deployment companies once the video is in (or, when it is in by the time the email goes, that we have
  *   it), and how to stop. The separate "Your job is posted" email
  *   (`job_sent`) is no longer sent (ledger AL38, 2026-11-23);
  * - `company_answered`: a deployment company answered, once per company and answer, never the company's name;
- * - `introduction_made_site`: it asked to meet a company, with that company's details.
+ * - `introduction_made_site`: it asked to meet a company, with that company's details;
+ * - `site_reply_reminder`: a company's question is still unanswered at its reply date, once per question
+ *   (`siteReplyReminders.ts`);
+ * - `fresh_link`: a fresh private link, only when it asks for one from an expired link;
+ * - `site_action_needed`: its job cannot continue without it (a new video, the job's sentence), once per distinct ask;
+ * - `site_offers_fit`: a deployment offer first fits its job, once per job, naming no company (owner, 2026-11-28;
+ *   `siteOfferNotice.ts`). After it, a company that sends its offer is an application like any other (`company_answered`).
  * Everything else (its video arrived, the simulation is ready, the first look is ready, a hold, an ending) is on its job
  * page, which says plainly where the job stands. Each email is read again at dispatch
  * (`taskLifecycleNotificationAuthority.ts`): a job withdrawn, hidden or no longer true by then is cancelled, never sent.

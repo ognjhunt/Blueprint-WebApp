@@ -17,7 +17,7 @@ export const OUTCOME_STATE_LABELS: Readonly<Record<OutcomeState, string>> = {
   no_contact_yet: "No contact yet",
   met: "We met",
   site_visit: "Site visit booked or done",
-  pilot_agreed: "Pilot or deployment agreed",
+  pilot_agreed: "Deployment agreed",
   not_going_ahead: "Not going ahead",
   still_talking: "Still talking",
   quote_given: "Quote given",

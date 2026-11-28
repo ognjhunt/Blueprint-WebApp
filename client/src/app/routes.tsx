@@ -307,8 +307,8 @@ export const appRoutes: AppRoute[] = [
   { path: "/privacy/previous", layout: "public", component: PrivacyPrevious },
   { path: "/terms/previous", layout: "public", component: TermsPrevious },
   { path: "/settings", layout: "protected", shell: "bare", component: Settings },
-  // A deployment company's one standing pilot offer (owner, 2026-11-28), linked from its Settings.
-  { path: "/settings/pilot-offer", layout: "protected", shell: "bare", component: PilotOfferSettings },
+  // A deployment company's one standing offer (owner, 2026-11-28: the pages say "deployment offer"), linked from its Settings.
+  { path: "/settings/deployment-offer", layout: "protected", shell: "bare", component: PilotOfferSettings },
 
   // Admin
   { path: "/admin/robot-team-access", layout: "protected", requireRoles: ADMIN_ROLES, component: AdminRobotTeamAccess },

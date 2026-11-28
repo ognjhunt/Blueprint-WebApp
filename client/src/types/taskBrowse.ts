@@ -46,6 +46,10 @@ export interface TaskBrowseCard extends TaskListingDetails {
   headline?: string;
   /** How often and how long, when the site said ("60 to 300 times an hour", "Two shifts"). */
   headlineFacts?: string[];
+  /** For a signed-in company with a published offer: the offer fits this job on paper. */
+  offerFit?: "fits";
+  /** What has passed between this company and the job's site on its offer: the site asked, it sent it, or they were introduced. */
+  offerState?: "asked" | "sent" | "introduced";
 }
 /** The card as an approved company opens it: the browse card, and the answer when the site shared it. */
 export interface TaskCardDetail extends TaskBrowseCard {
@@ -302,6 +306,8 @@ export interface CompanyJobPage {
   pilotRequest?: import("../lib/pilotOffers").CompanyPilotRequest;
   /** Once the introduction from that request is made: the site's sentence and rule as this page shows them, and the terms. */
   pilotSheet?: import("../lib/pilotOffers").PilotSheet;
+  /** This company's own published offer fits this job on paper, and nothing has passed between them on it yet: its terms. */
+  pilotOfferFit?: { terms: import("../lib/pilotOffers").PilotOfferTerms };
 }
 
 /** A live job as anyone reads it on /jobs (`server/utils/taskBrowse.ts`, `listPublicLiveJobs`). */

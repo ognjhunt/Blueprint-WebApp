@@ -32,7 +32,7 @@ import { logger } from "../logger";
 import { decryptFieldValue } from "./field-encryption";
 import { companyMaySeeJobs } from "./companyTerms";
 import { hasInternalTestCompanyMarker, isInternalTestCompanyRow } from "./internalTestCompany";
-import { internalTestJobCreatedAtIso } from "./internalTestJob";
+import { internalTestJobCreatedAtIso, isInternalTestJob } from "./internalTestJob";
 import { storedPacketFacts, type PacketFacts, type PACKET_FACT_QUESTIONS } from "./websitePreparationStatus";
 import type { JobFactKey, JobFacts, JobReading } from "../../client/src/lib/jobFacts";
 import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
@@ -437,6 +437,11 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
   const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
     pilotSheetOf(pilot.stored, { sentence, done: successRule || null })) : null;
+  // This company's own published offer when it fits this job on paper and nothing has passed between them on it yet
+  // (Part 1, owner 2026-11-28): the page offers "Send my offer". Only the company's own terms; nothing of the site.
+  const pilotOfferFit = reader.internalTestCompany || pilot || isInternalTestJob(record) ? null
+    : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
@@ -494,5 +499,6 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
     ...(pilot ? { pilotRequest: pilot.request } : {}),
     ...(pilotSheet ? { pilotSheet } : {}),
+    ...(pilotOfferFit ? { pilotOfferFit } : {}),
   };
 }

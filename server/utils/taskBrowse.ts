@@ -102,7 +102,9 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
  * `withAnswerHeadlines` adds the answer's headline to a card whose site chose to share its answer and whose
  * current listing consent still names it (`jobCardAnswerShared`). No answer is composed for any other card.
  */
-export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean } = {}): Promise<TaskBrowseCard[]> {
+export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean;
+  /** A signed-in company: each card says whether its published offer (read once by the caller) fits, and what passed. */
+  offerMarks?: { companyId: string; offer: import("../../client/src/lib/pilotOffers").PilotOfferBody | null } } = {}): Promise<TaskBrowseCard[]> {
   if (!db) throw new Error("Task library unavailable");
   // Only jobs shared under the current listing record can be listed (E2); older cards are not read at all. Every such
   // job is read (no cap), and the list is put in one order below: newest shared first, then by id.
@@ -113,9 +115,12 @@ export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boole
     const { access, session, brief } = await loadCompanyJobAccess(doc.id, record);
     const listed = projectTaskBrowseCard(doc.id, record, access);
     if (!listed) return null;
-    const [card, headline] = await Promise.all([libraryCard(listed, record, session, brief),
-      options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null]);
-    return headline ? { ...card, answerHeadline: headline } : card;
+    const marks = options.offerMarks;
+    const [card, headline, offerMarks] = await Promise.all([libraryCard(listed, record, session, brief),
+      options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null,
+      marks ? import("./pilotOffers").then(({ companyListMarks }) => companyListMarks(doc.id, marks.companyId,
+        record as unknown as Record<string, any>, listed.taskFamily, marks.offer)).catch(() => ({})) : {}]);
+    return { ...card, ...offerMarks, ...(headline ? { answerHeadline: headline } : {}) };
   }));
   return cards.filter((card): card is TaskBrowseCard => card !== null)
     .sort((a, b) => b.publishedAtIso.localeCompare(a.publishedAtIso) || a.id.localeCompare(b.id));

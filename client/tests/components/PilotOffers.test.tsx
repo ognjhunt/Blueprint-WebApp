@@ -20,32 +20,32 @@ describe("the site's pilot offers", () => {
 
   it("says plainly when no offer fits on paper", () => {
     render(<PilotOffers token="tok" pilot={pilot([])} />);
-    expect(screen.getByText("No pilot offer fits your job on paper yet. Approved companies can still see your job and answer.")).toBeVisible();
+    expect(screen.getByText("No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.")).toBeVisible();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows the company's name, website and terms at a glance, each open fact, and the introduction sentence under the button", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ unknown: ["weight"] })])} />);
-    const region = screen.getByRole("region", { name: "Pilot offers that fit your job" });
+    const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
     expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
     // The website reads as its host and still opens the company's own address.
     expect(within(region).getByRole("link", { name: "north.example" })).toHaveAttribute("href", "https://north.example");
     // The terms are tiles: a short label and its value, never a sentence each (owner, 2026-11-28: fewer words).
-    const terms = within(region).getByRole("group", { name: "North Robotics's pilot terms" });
+    const terms = within(region).getByRole("group", { name: "North Robotics's terms" });
     const tiles = [...terms.querySelectorAll("dl > div")].map(tile => [tile.querySelector("dt")!.textContent, tile.querySelector("dd")!.textContent]);
-    expect(tiles).toEqual([["Pilot", "6 weeks"], ["Cost to you", "$5,000 to $8,000 in totalCompany's figure, not a quote"],
-      ["Earliest start", "Within a month"], ["After the pilot", "Per task or item"]]);
+    expect(tiles).toEqual([["First stage", "6 weeks"], ["Cost to you", "$5,000 to $8,000 in totalCompany's figure, not a quote"],
+      ["Earliest start", "Within a month"], ["After that", "Per task or item"]]);
     expect(within(within(terms).getByRole("list", { name: "You provide" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Floor space"]);
     // Every icon is decoration: the facts are in the text.
     for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     expect(within(within(region).getByRole("list", { name: "Not checked yet" })).getByText("Weight not given. Takes up to 25 kg.")).toBeVisible();
-    const button = within(region).getByRole("button", { name: "Request this pilot" });
+    const button = within(region).getByRole("button", { name: "Request this deployment" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
   });
 
   it("keeps the section to a few words: one short lead, one short note, no sentence per term", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
-    const region = screen.getByRole("region", { name: "Pilot offers that fit your job" });
+    const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
     expect(within(region).getByText("Matched on paper to what you told us. A company confirms after you ask.")).toBeVisible();
     expect(within(region).getByText("Each offer is the company's own, made before a site visit. Blueprint does not check it.")).toBeVisible();
     // One offer with one thing to provide stays under 80 words, the heading and the button's sentence included (it was
@@ -58,9 +58,9 @@ describe("the site's pilot offers", () => {
     vi.stubGlobal("fetch", fetchMock);
     const onChanged = vi.fn();
     render(<PilotOffers token="tok/1" pilot={pilot([offer()], "introduction-request-2026-11-12")} onChanged={onChanged} />);
-    expect(screen.getByRole("button", { name: "Request this pilot" }))
+    expect(screen.getByRole("button", { name: "Request this deployment" }))
       .toHaveAccessibleDescription("We give North Robotics your name, address and contact details, and give you theirs.");
-    fireEvent.click(screen.getByRole("button", { name: "Request this pilot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
     expect(await screen.findByText("Requested Nov 28, 2026. Waiting for the company.")).toBeVisible();
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/site-task-brief/tok%2F1/pilot-requests");
@@ -72,9 +72,9 @@ describe("the site's pilot offers", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, reason: "statement_not_current",
       statementVersion: "introduction-request-2026-11-12" }), { status: 409 })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
-    fireEvent.click(screen.getByRole("button", { name: "Request this pilot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The wording on this page has changed.");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Request this pilot" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Request this deployment" }))
       .toHaveAccessibleDescription("We give North Robotics your name, address and contact details, and give you theirs."));
   });
 
@@ -88,18 +88,42 @@ describe("the site's pilot offers", () => {
   ])("says where a request stands, with no button: %o", (request, line) => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ request })])} />);
     expect(screen.getByRole("status")).toHaveTextContent(line);
-    expect(screen.queryByRole("button", { name: "Request this pilot" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+  });
+
+  it("shows an offer the company sent as offered, with Accept this offer under the introduction sentence", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: true, requestedAtIso: "2026-11-28T11:00:00.000Z" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "offered", origin: "company", offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Offered to you Nov 28, 2026.");
+    const button = screen.getByRole("button", { name: "Accept this offer" });
+    expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
+    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    for (const icon of document.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(button);
+    expect(await screen.findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ offerRef: REF,
+      statementVersion: "introduction-request-2026-11-24" });
+    expect(screen.queryByRole("button", { name: "Accept this offer" })).toBeNull();
+  });
+
+  it("says the refusal sentence the route gives after Accept", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: false, refusal: "company_not_approved",
+      error: "This company can no longer be accepted." }), { status: 200 })));
+    render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "offered", origin: "company", offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
+    fireEvent.click(screen.getByRole("button", { name: "Accept this offer" }));
+    expect(await screen.findByText("This company can no longer be accepted.")).toBeVisible();
   });
 
   it("shows the pilot sheet once the introduction is made", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ request: { state: "confirmed", requestedAtIso: "2026-11-27T10:00:00.000Z",
       introducedAtIso: "2026-11-28T10:00:00.000Z", sheet: { sentence: "Stack cartons onto the pallet", done: null,
         requestedAtIso: "2026-11-27T10:00:00.000Z", terms: offer().offer.terms } } })])} />);
-    const sheet = screen.getByRole("region", { name: "Pilot sheet" });
+    const sheet = screen.getByRole("region", { name: "Deployment sheet" });
     expect(within(sheet).getByText("“Stack cartons onto the pallet”")).toBeVisible();
     expect(within(sheet).getByText("Not stated")).toBeVisible();
     // The sheet is read by both sides, so it says "Site pays"; and the card does not show the terms a second time.
-    const terms = within(sheet).getByRole("group", { name: "Pilot terms when the site asked" });
+    const terms = within(sheet).getByRole("group", { name: "The company's terms" });
     expect(within(terms).getByText("Site pays")).toBeVisible();
     expect(within(terms).getByText("$5,000 to $8,000 in total")).toBeVisible();
     expect(within(terms).getByText("Company's figure, not a quote")).toBeVisible();
@@ -107,6 +131,6 @@ describe("the site's pilot offers", () => {
     expect(screen.getAllByText("6 weeks")).toHaveLength(1);
     expect(screen.queryByText("Cost to you")).toBeNull();
     expect(within(sheet).getByText(PILOT_SHEET_FOOTER)).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Confirmed Nov 28, 2026. Contact details are under Applicants.");
+    expect(screen.getByRole("status")).toHaveTextContent("Introduced Nov 28, 2026. Contact details are under Applicants.");
   });
 });

@@ -93,10 +93,10 @@ describe("the words of a pilot offer", () => {
     const value = (facts: ReturnType<typeof pilotTermFacts>, key: string) => facts.find(fact => fact.key === key)!;
     // The site reads "Cost to you"; a free pilot carries no note, because there is no figure to qualify.
     expect(pilotTermFacts(OFFER.terms)).toEqual([
-      { key: "weeks", label: "Pilot", value: "6 weeks" },
+      { key: "weeks", label: "First stage", value: "6 weeks" },
       { key: "pays", label: "Cost to you", value: "Free" },
       { key: "start", label: "Earliest start", value: "Within a month" },
-      { key: "after", label: "After the pilot", value: "Per task or item" },
+      { key: "after", label: "After that", value: "Per task or item" },
     ]);
     expect(pilotTermFacts({ ...OFFER.terms, weeks: 1 })[0].value).toBe("1 week");
     // A figure is the company's own, said under it wherever the site reads it.
@@ -128,5 +128,28 @@ describe("the words of a pilot offer", () => {
     expect(usStateCodeOf("Texas")).toBe("TX");
     expect(usStateCodeOf("tx")).toBe("TX");
     expect(usStateCodeOf("Ontario")).toBeNull();
+  });
+});
+
+/** Owner, 2026-11-28: "i dont want to say 'pilot'". The pages and emails say "deployment offer"; the code keeps its name. */
+describe("the word on the pages", () => {
+  it("is never \"pilot\" in any string the offer's words file exports", async () => {
+    const words = await import("@/lib/pilotOffers");
+    const found: string[] = [];
+    const visit = (value: unknown, path: string) => {
+      if (typeof value === "string") { if (/pilot/i.test(value)) found.push(`${path}: ${value}`); return; }
+      if (Array.isArray(value)) { value.forEach((item, index) => visit(item, `${path}[${index}]`)); return; }
+      if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) visit(item, `${path}.${key}`);
+    };
+    for (const [name, value] of Object.entries(words)) {
+      if (typeof value !== "function") { visit(value, name); continue; }
+      // Every line-maker, with a date, a reason or nothing: whatever it returns is read on a page.
+      for (const arg of ["2026-11-28T10:00:00.000Z", "statement_not_current", undefined]) {
+        try { visit((value as (input?: string) => unknown)(arg), `${name}()`); } catch { /* not a line-maker */ }
+      }
+    }
+    for (const reader of ["site", "company", "both"] as const) visit(pilotTermFacts(OFFER.terms, reader), `pilotTermFacts(${reader})`);
+    for (const fact of ["job_type", "weight", "size", "hours", "region"] as const) visit(pilotUnknownLine(fact, OFFER), `pilotUnknownLine(${fact})`);
+    expect(found).toEqual([]);
   });
 });

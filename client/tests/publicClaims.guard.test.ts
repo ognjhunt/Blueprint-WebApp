@@ -133,6 +133,8 @@ const FRAME_FILES = [
   "client/src/components/site/PilotSheet.tsx",
   "client/src/pages/PilotOfferSettings.tsx",
   "server/utils/pilotOffers.ts",
+  // Deployment offers, Part 2 (owner, 2026-11-28): the site's one email when an offer first fits its job.
+  "server/utils/siteOfferNotice.ts",
   // The simulation on request (owner, 2026-11-28): the words both job pages show, and the press's answers.
   "client/src/lib/simulationRequest.ts",
   "server/utils/simulationRequest.ts",

@@ -65,7 +65,7 @@ vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOr
 
 const { default: briefRouter } = await import("../routes/site-task-brief");
 const { default: worldsRouter } = await import("../routes/site-worlds");
-const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
+const { createCaptureUploadToken, verifyCaptureUploadToken } = await import("../utils/captureUploadToken");
 const { payloadPriceFindings, priceFindings } = await import("../../scripts/qa/price-statements");
 const { pilotRequestEmailIsCurrent, pilotRequestEmailKey } = await import("../utils/pilotOffers");
 const { companyStateOf } = await import("../utils/companyJobPage");
@@ -183,7 +183,7 @@ describe("a company's pilot offer", () => {
   it("refuses a malformed offer by name, and any company not approved or without the current Terms", async () => {
     expect((await putOffer(NORTH, { ...OFFER, kinds: [] })).body.error).toBe("Choose at least one kind of job you take.");
     expect((await putOffer(NORTH, { ...OFFER, terms: { ...OFFER.terms, weeks: 40 } })).status).toBe(400);
-    expect((await putOffer(NORTH, { ...OFFER, statementVersion: "pilot-offer-old" })).status).toBe(400);
+    expect((await putOffer(NORTH, { ...OFFER, statementVersion: "pilot-offer-2026-11-28.1" })).status).toBe(400);
     expect((await putOffer(NORTH, { ...OFFER, contactEmail: "x@y.example" })).status).toBe(400);
     expect((await putOffer(NORTH, { ...OFFER, terms: { ...OFFER.terms, sitePays: { kind: "once", low: 9000, high: 100 } } })).status).toBe(400);
     expect((await putOffer(PENDING)).status).toBe(403);
@@ -268,7 +268,7 @@ describe("the site's request", () => {
     await putOffer(NORTH);
     await requestPilot((await sitePilot())!.offers[0].offerRef);
     const [row] = docsUnder("captureOutbox/").filter(entry => entry.kind === "pilot_requested_company");
-    expect(row).toMatchObject({ to: NORTH.email, subject: "A site asked for your pilot", status: "pending",
+    expect(row).toMatchObject({ to: NORTH.email, subject: "A site asked for your deployment offer", status: "pending",
       idempotencyKey: pilotRequestEmailKey(ID, sha(NORTH.email)) });
     expect(row.body).toContain(`/jobs/${ID}?link=`);
     expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
@@ -373,5 +373,327 @@ describe("the pilot sheet", () => {
       expect(payloadPriceFindings(payload).filter(finding => !APPLICATIONS_OWN_KEY.test(finding)), label).toEqual([]);
       expect(JSON.stringify(payload), label).not.toMatch(/billable|recorded_no_price/i);
     }
+  });
+});
+
+/* ------------------------------------------------------------------ Part 1: the company sends its offer first */
+
+const sendOffer = (record: { email: string }, statementVersion: string = COMPANY_RESPONSE_STATEMENT_VERSION) =>
+  call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`, { decision: "offer", statementVersion }, signIn(record));
+const requestKey = (record: { email: string }) => `inboundRequests/${ID}/pilotRequests/${sha(record.email)}`;
+const siteAnsweredEmails = () => docsUnder("captureOutbox/").filter(row => row.kind === "company_answered");
+
+describe("the company's Send my offer", () => {
+  it("is shown on the company's page only while its published offer fits and nothing has passed, with its own terms", async () => {
+    expect((await companyPage(NORTH)).pilotOfferFit).toBeUndefined();
+    await putOffer(NORTH);
+    const page = await companyPage(NORTH);
+    expect(page.pilotOfferFit).toEqual({ terms: OFFER.terms });
+    expect(page).not.toHaveProperty("pilotRequest");
+    await putOffer(SOUTH, { ...OFFER, limits: { ...OFFER.limits, states: ["CA"] } });
+    expect((await companyPage(SOUTH)).pilotOfferFit).toBeUndefined();
+    await putOffer(NORTH, { ...OFFER, published: false });
+    expect((await companyPage(NORTH)).pilotOfferFit).toBeUndefined();
+  });
+
+  it("records an Apply under the response line and the offer as sent; the site hears once; no introduction; a second press changes nothing", async () => {
+    await putOffer(NORTH);
+    const first = await sendOffer(NORTH);
+    expect(first.status, first.raw).toBe(200);
+    expect(first.body).toMatchObject({ ok: true, offeredAtIso: expect.any(String) });
+    expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
+      recordedBy: "company", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION,
+      details: { startWindow: "within_month", chargeModel: "per_task" } });
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ schemaVersion: 1, origin: "company", state: "offered",
+      offeredAtIso: first.body.offeredAtIso, offerSnapshot: { terms: OFFER.terms } });
+    expect(state.docs.get(requestKey(NORTH))).not.toHaveProperty("requestedAtIso");
+    const second = await sendOffer(NORTH);
+    expect(second.body).toMatchObject({ ok: true, offeredAtIso: first.body.offeredAtIso, already: true });
+    expect(siteAnsweredEmails()).toHaveLength(1);
+    expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toEqual([]);
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
+    expect(docsUnder("billableEvents/")).toEqual([]);
+    const page = await companyPage(NORTH);
+    expect(page.pilotRequest).toMatchObject({ state: "offered", origin: "company", offeredAtIso: first.body.offeredAtIso, terms: OFFER.terms });
+    expect(page).not.toHaveProperty("pilotOfferFit");
+    expect(JSON.stringify(page.pilotRequest)).not.toMatch(/Austin|QUOKKA|owner@/);
+  });
+
+  it("is refused for a company not approved, an offer not published or not fitting, and a job not listed, withdrawn or for tests", async () => {
+    expect((await sendOffer(NORTH)).body.reason).toBe("no_offer");
+    await putOffer(NORTH, { ...OFFER, published: false });
+    expect((await sendOffer(NORTH)).body.reason).toBe("no_offer");
+    await putOffer(NORTH, { ...OFFER, limits: { ...OFFER.limits, states: ["CA"] } });
+    expect((await sendOffer(NORTH)).body).toMatchObject({ reason: "offer_does_not_fit", error: "This job does not fit your deployment offer." });
+    expect((await sendOffer(PENDING)).status).toBe(403);
+    expect((await sendOffer(NO_TERMS)).status).toBe(403);
+    await putOffer(NORTH);
+    const job = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, { ...job, operator_listing_hold: { held: true, atIso: "2026-11-28T00:00:00.000Z", by: "ops" } });
+    expect((await sendOffer(NORTH)).body.reason).toBe("not_listed");
+    state.docs.set(`inboundRequests/${ID}`, { ...job, request: { ...job.request,
+      consent_attestation: { ...V6, withdrawn_at_iso: "2026-11-28T01:00:00.000Z" } } });
+    expect((await sendOffer(NORTH)).status).toBe(409);
+    state.docs.set(`inboundRequests/${ID}`, { ...job, internal_test: { label: "test", created_at_iso: "2026-11-28T00:00:00.000Z" } });
+    expect((await sendOffer(NORTH)).status).toBe(409);
+    expect(docsUnder(`inboundRequests/${ID}/pilotRequests/`)).toEqual([]);
+    expect(docsUnder(`inboundRequests/${ID}/robotTeamInterest/`)).toEqual([]);
+    expect(docsUnder("captureOutbox/")).toEqual([]);
+  });
+
+  it("is the company's Confirm when the site asked first: both agreements, one introduction", async () => {
+    await putOffer(NORTH);
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    const result = await sendOffer(NORTH);
+    expect(result.body, result.raw).toMatchObject({ ok: true, introduced: true });
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "confirmed" });
+    expect(state.docs.get(requestKey(NORTH))).not.toHaveProperty("origin");
+  });
+});
+
+describe("the site's Accept on a sent offer", () => {
+  it("shows the offer as offered to the site, with nothing of the company beyond its name, website and terms", async () => {
+    await putOffer(NORTH);
+    const sent = await sendOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.request).toEqual({ state: "offered", offeredAtIso: sent.body.offeredAtIso, origin: "company" });
+    expect(offer.offer.terms).toEqual(OFFER.terms);
+    const raw = JSON.stringify(offer);
+    for (const hidden of [sha(NORTH.email), NORTH.email, NORTH.name]) expect(raw).not.toContain(hidden);
+  });
+
+  it("makes exactly one introduction and one billable event, and records the site's sentence", async () => {
+    await putOffer(NORTH);
+    await sendOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    const accepted = await requestPilot(offer.offerRef);
+    expect(accepted.body, accepted.raw).toMatchObject({ ok: true, introduced: true, requestedAtIso: expect.any(String) });
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toHaveLength(1);
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)[0]).toMatchObject({ statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, by: "site" });
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ origin: "company", state: "confirmed",
+      requestedAtIso: accepted.body.requestedAtIso, introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    // No company email for the press: only the introduction's own.
+    expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toEqual([]);
+    expect((await requestPilot(offer.offerRef)).body).toEqual({ ok: true, requestedAtIso: accepted.body.requestedAtIso });
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
+    markIntroductionSent(NORTH);
+    const shown = (await sitePilot())!.offers[0].request;
+    expect(shown).toMatchObject({ state: "confirmed", introducedAtIso: expect.any(String), sheet: { terms: OFFER.terms } });
+    expect((await companyPage(NORTH)).pilotSheet).toMatchObject({ terms: OFFER.terms });
+  });
+
+  it("refuses a sentence that is not this job's, and leaves the application standing when the introduction is refused", async () => {
+    await putOffer(NORTH);
+    await sendOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    const stale = await requestPilot(offer.offerRef, { statementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
+    expect(stale.body).toMatchObject({ reason: "statement_not_current" });
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "offered" });
+    // The company loses its Terms after it sent the offer: the introduction is refused, its application stays.
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, termsAcceptance: null });
+    const refused = await requestPilot(offer.offerRef);
+    expect(refused.body).toMatchObject({ ok: true, introduced: false, refusal: "company_not_approved",
+      error: "This company can no longer be accepted." });
+    expect(docsUnder("billableEvents/")).toEqual([]);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "refused", refusal: "company_not_approved" });
+    expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested" });
+  });
+
+  it("reads as introduced, with the sheet, when the site accepted the company under Applicants instead", async () => {
+    await putOffer(NORTH);
+    await sendOffer(NORTH);
+    const entry = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
+    const accept = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: entry.alias,
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, answerAtIso: entry.atIso });
+    expect(accept.status, accept.raw).toBe(200);
+    markIntroductionSent(NORTH);
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "confirmed", sheet: { terms: OFFER.terms } });
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "confirmed", introducedAtIso: expect.any(String) });
+    expect((await companyPage(NORTH)).pilotSheet).toMatchObject({ terms: OFFER.terms });
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
+  });
+
+  it("reads the company's later Not a fit as declined, and the site cannot accept it then", async () => {
+    await putOffer(NORTH);
+    await sendOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "declined", inputs: "",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
+    expect((await sitePilot())!.offers[0].request.state).toBe("declined");
+    expect((await companyPage(NORTH)).pilotRequest.state).toBe("declined");
+    expect((await requestPilot(offer.offerRef)).body.reason).toBe("offer_unavailable");
+    expect(docsUnder("billableEvents/")).toEqual([]);
+  });
+});
+
+describe("the company's job list marks", () => {
+  const library = async (record: { email: string }) => (await call("GET", "/api/site-worlds/tasks", undefined, signIn(record))).body;
+  it("marks a job that fits a published offer, then what passed on it, and nothing for a company with no offer", async () => {
+    expect(await library(SOUTH)).not.toHaveProperty("offerPublished");
+    expect((await library(SOUTH)).items[0]).not.toHaveProperty("offerFit");
+    await putOffer(NORTH);
+    const listed = await library(NORTH);
+    expect(listed.offerPublished).toBe(true);
+    expect(listed.items[0]).toMatchObject({ id: ID, offerFit: "fits" });
+    expect(listed.items[0]).not.toHaveProperty("offerState");
+    await sendOffer(NORTH);
+    expect((await library(NORTH)).items[0]).toMatchObject({ offerFit: "fits", offerState: "sent" });
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "introduced" });
+    // Nothing of the site: the card carries what a company with no offer reads, and the two marks.
+    const marked = (await library(NORTH)).items[0], plain = (await library(SOUTH)).items[0];
+    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState"].sort());
+    expect(JSON.stringify(marked)).not.toMatch(/QUOKKA|owner@/);
+  });
+
+  it("marks a job whose site asked for the offer", async () => {
+    await putOffer(NORTH);
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "asked" });
+  });
+});
+
+/* ------------------------------------------------------------------ Part 2: the site is told an offer fits */
+
+const notice = await import("../utils/siteOfferNotice");
+const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
+const offerNotices = () => docsUnder("captureOutbox/").filter(row => row.kind === "site_offers_fit");
+const noticeCurrent = (row: Record<string, any>) => sharedFakeFirestore.runTransaction(tx => notice.siteOfferNoticeIsCurrent(row as never, tx as never));
+
+describe("the site's one email when a deployment offer fits its job", () => {
+  it("is queued once per job, to the site, naming no company and holding no figure", async () => {
+    await putOffer(NORTH);
+    expect(await notice.queueSiteOfferNotice(ID)).toMatchObject({ queued: true });
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "already_queued" });
+    const rows = offerNotices();
+    expect(rows).toHaveLength(1);
+    const [row] = rows;
+    expect(row).toMatchObject({ key: `captureOutbox/site_offers_fit:${ID}`, idempotencyKey: `site_offers_fit:${ID}`, to: SITE.email,
+      status: "pending", subject: "A deployment offer fits your job" });
+    expect(row.body).toContain("At least one deployment company we approved has an offer for a job like yours. The match is on paper. "
+      + "See its terms and ask for it on your job page.");
+    expect(row.body).toContain("This link opens your job without a password, so please don't forward it.\n\nOpen your job:\n");
+    // The job's private owner link, built as the reply reminder builds it, and nothing after it.
+    const link = row.body.split("\n").pop()!;
+    expect(row.body).toBe(notice.siteOfferNoticeCopy(link).body);
+    expect(verifyCaptureUploadToken(decodeURIComponent(link.split("/").pop()!.split("?")[0]))).toMatchObject({ requestId: ID, scope: "owner" });
+    expect(row.body).not.toMatch(/North|Robotics|north\.example|\$|\d+ weeks|5,000|8,000|\bpilot\b/i);
+    expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
+    expect(jobDoc().site_offer_notice).toMatchObject({ schemaVersion: 1, queuedAtIso: expect.any(String) });
+  });
+
+  it("is queued right after the job is first sent to companies when an offer already fits", async () => {
+    await putOffer(NORTH);
+    const sent = await sendJobToApprovedCompanies(ID);
+    expect(sent.sent).toBe(true);
+    expect(offerNotices()).toHaveLength(1);
+  });
+
+  it("is not queued when no offer fits, the site acted on offers, or met a company", async () => {
+    await putOffer(SOUTH, { ...OFFER, limits: { ...OFFER.limits, states: ["CA"] } });
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "no_offer_fits" });
+    await putOffer(NORTH);
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "offers_acted_on" });
+    state.docs.delete(requestKey(NORTH));
+    await sendOffer(NORTH);
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "offers_acted_on" });
+    state.docs.delete(requestKey(NORTH));
+    state.docs.set(`inboundRequests/${ID}/introductions/${sha(SOUTH.email)}`, { alias: "B", requestedAtIso: "2026-11-28T00:00:00.000Z" });
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "introduced" });
+    expect(offerNotices()).toEqual([]);
+    expect(jobDoc()).not.toHaveProperty("site_offer_notice");
+  });
+
+  it("is not queued for a withdrawn job, an internal test job, or a site with no usable address or a suppressed one", async () => {
+    await putOffer(NORTH);
+    const job = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, { ...job, request: { ...job.request, consent_attestation: { ...V6, withdrawn_at_iso: "2026-11-28T01:00:00.000Z" } } });
+    expect((await notice.queueSiteOfferNotice(ID)).queued).toBe(false);
+    state.docs.set(`inboundRequests/${ID}`, { ...job, internal_test: { label: "test", created_at_iso: "2026-11-28T00:00:00.000Z" } });
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "internal_test_job" });
+    state.docs.set(`inboundRequests/${ID}`, { ...job, contact: { email: "encrypted:not-an-address" } });
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "no_site_email" });
+    state.docs.set(`inboundRequests/${ID}`, job);
+    state.docs.set(`email_suppressions/${SITE.email}`, { global_suppressed: true });
+    expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "suppressed" });
+    expect(offerNotices()).toEqual([]);
+    expect(jobDoc()).not.toHaveProperty("site_offer_notice");
+  });
+
+  it("is cancelled at dispatch once it stops being true", async () => {
+    await putOffer(NORTH);
+    await notice.queueSiteOfferNotice(ID);
+    const [row] = offerNotices();
+    expect(await noticeCurrent(row)).toBe(true);
+    expect(await noticeCurrent({ ...row, to: "someone@else.example" })).toBe(false);
+    expect(await noticeCurrent({ ...row, idempotencyKey: "site_offers_fit:other" })).toBe(false);
+    const job = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, { ...job, operator_listing_hold: { held: true, atIso: "2026-11-28T00:00:00.000Z", by: "ops" } });
+    expect(await noticeCurrent(row)).toBe(false);
+    state.docs.set(`inboundRequests/${ID}`, job);
+    await sendOffer(NORTH);
+    expect(await noticeCurrent(row)).toBe(false);
+    state.docs.delete(requestKey(NORTH));
+    expect(await noticeCurrent(row)).toBe(true);
+    await putOffer(NORTH, { ...OFFER, published: false });
+    expect(await noticeCurrent(row)).toBe(false);
+    // Any other kind is not this check's to decide.
+    expect(await noticeCurrent({ ...row, kind: "company_answered" })).toBe(true);
+  });
+
+  it("marks the sweep due when a company publishes or changes a published offer, never for a paused one", async () => {
+    await putOffer(NORTH, { ...OFFER, published: false });
+    expect(state.docs.get("automationState/siteOfferNotices")).toBeUndefined();
+    await putOffer(NORTH);
+    expect(state.docs.get("automationState/siteOfferNotices")).toMatchObject({ dueAtIso: expect.any(String) });
+  });
+
+  it("walks the shared jobs a page a pass with its cursor, skips marked jobs, clears the due mark on wrap, and costs one read idle", async () => {
+    const OTHER = "req-a-marked";
+    state.docs.set(`inboundRequests/${OTHER}`, { ...jobDoc(), requestId: OTHER, site_offer_notice: { schemaVersion: 1, queuedAtIso: "2026-11-27T00:00:00.000Z" } });
+    await putOffer(NORTH);
+    const clock = { now: new Date("2026-11-28T12:00:00.000Z") };
+    const now = () => clock.now;
+    expect(await notice.sweepSiteOfferNotices(1, now)).toMatchObject({ walked: true, examined: 0, wrapped: false });
+    expect(state.docs.get("automationState/siteOfferNotices")).toMatchObject({ after: OTHER });
+    expect(await notice.sweepSiteOfferNotices(1, now)).toMatchObject({ walked: true, examined: 1, queued: 1, wrapped: false });
+    expect(offerNotices()).toHaveLength(1);
+    // A company changes its offer during the walk: that later change is kept for the next walk.
+    state.docs.set("automationState/siteOfferNotices", { ...(state.docs.get("automationState/siteOfferNotices") as Record<string, unknown>),
+      dueAtIso: "2026-11-28T12:30:00.000Z" });
+    expect(await notice.sweepSiteOfferNotices(1, now)).toMatchObject({ walked: true, examined: 0, wrapped: true });
+    expect(state.docs.get("automationState/siteOfferNotices")).toMatchObject({ after: null, dueAtIso: "2026-11-28T12:30:00.000Z",
+      lastWalkEndedAtIso: "2026-11-28T12:00:00.000Z" });
+    // The next walk answers it and clears it on wrap.
+    clock.now = new Date("2026-11-28T13:00:00.000Z");
+    for (let pass = 0; pass < 3; pass += 1) await notice.sweepSiteOfferNotices(1, now);
+    expect(state.docs.get("automationState/siteOfferNotices")).not.toHaveProperty("dueAtIso");
+    expect(offerNotices()).toHaveLength(1);
+    // Idle: one read, nothing else.
+    const docSpy = vi.spyOn(sharedFakeFirestore, "doc");
+    const collectionSpy = vi.spyOn(sharedFakeFirestore, "collection");
+    const txSpy = vi.spyOn(sharedFakeFirestore, "runTransaction");
+    try {
+      expect(await notice.sweepSiteOfferNotices(1, now)).toMatchObject({ walked: false });
+      expect(docSpy).toHaveBeenCalledTimes(1);
+      expect(collectionSpy).not.toHaveBeenCalled();
+      expect(txSpy).not.toHaveBeenCalled();
+    } finally { docSpy.mockRestore(); collectionSpy.mockRestore(); txSpy.mockRestore(); }
+    // Six hours after the last walk ended, it walks again.
+    clock.now = new Date("2026-11-28T19:30:00.000Z");
+    expect((await notice.sweepSiteOfferNotices(1, now)).walked).toBe(true);
+  });
+
+  it("does nothing in a pull request preview", async () => {
+    await putOffer(NORTH);
+    vi.stubEnv("IS_PULL_REQUEST", "true");
+    expect(await notice.sweepSiteOfferNotices()).toMatchObject({ walked: false, examined: 0 });
+    expect(await notice.queueSiteOfferNoticeSoon(ID)).toBeNull();
+    expect(offerNotices()).toEqual([]);
+    expect(state.docs.get("automationState/siteOfferNotices")).toMatchObject({ dueAtIso: expect.any(String) });
   });
 });

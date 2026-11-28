@@ -36,13 +36,13 @@ describe("the site's request on the company's job page", () => {
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotRequest: { state: "confirmed",
         requestedAtIso: "2026-11-27T10:00:00.000Z", terms: TERMS } }) }) });
     render(<CompanyJob />);
-    const banner = await screen.findByRole("region", { name: "Pilot request" });
-    expect(within(banner).getByRole("heading", { name: "The site asked for your pilot." })).toBeVisible();
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    expect(within(banner).getByRole("heading", { name: "The site asked for your deployment offer." })).toBeVisible();
     expect(within(banner).getByText("Your terms when it asked, Nov 27, 2026")).toBeVisible();
     // The company reads its own terms as tiles, about the site: "Site pays", never the site's "Cost to you".
-    const terms = within(banner).getByRole("group", { name: "Your pilot terms" });
+    const terms = within(banner).getByRole("group", { name: "Your terms" });
     const tiles = [...terms.querySelectorAll("dl > div")].map(tile => [tile.querySelector("dt")!.textContent, tile.querySelector("dd")!.textContent]);
-    expect(tiles).toEqual([["Pilot", "6 weeks"], ["Site pays", "Nothing"], ["Earliest start", "Within a month"], ["After the pilot", "Not decided yet"]]);
+    expect(tiles).toEqual([["First stage", "6 weeks"], ["Site pays", "Nothing"], ["Earliest start", "Within a month"], ["After that", "Not decided yet"]]);
     expect(within(within(terms).getByRole("list", { name: "Site provides" })).getAllByRole("listitem").map(item => item.textContent)).toEqual(["Power"]);
     expect(within(banner).queryByText(/^Cost to you|^You provide/)).toBeNull();
     for (const icon of banner.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
@@ -71,22 +71,70 @@ describe("the site's request on the company's job page", () => {
       pilotRequest: { state: "confirmed", requestedAtIso: "2026-11-27T10:00:00.000Z", terms: TERMS, introducedAtIso: "2026-11-28T10:00:00.000Z" },
       pilotSheet: { sentence: "Stack cartons onto the pallet.", done: "Every carton square.", terms: TERMS, requestedAtIso: "2026-11-27T10:00:00.000Z" } }) }) });
     render(<CompanyJob />);
-    const sheet = await screen.findByRole("region", { name: "Pilot sheet" });
+    const sheet = await screen.findByRole("region", { name: "Deployment sheet" });
     expect(within(sheet).getByText("“Every carton square.”")).toBeVisible();
     expect(within(sheet).getByText(PILOT_SHEET_FOOTER)).toBeVisible();
     // The sheet holds the terms as of the request, in words both sides read; the banner does not show them a second time.
-    const terms = within(sheet).getByRole("group", { name: "Pilot terms when the site asked" });
+    const terms = within(sheet).getByRole("group", { name: "The company's terms" });
     expect(within(terms).getByText("Site pays")).toBeVisible();
     expect(within(terms).getByText("Nothing")).toBeVisible();
     expect(screen.getAllByText("6 weeks")).toHaveLength(1);
-    expect(screen.getByText("Confirmed Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
+    expect(screen.getByText("Introduced Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
   });
 
   it("shows no banner when the site has not asked", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
     render(<CompanyJob />);
     await screen.findByRole("heading", { name: "Stack cartons on pallets" });
-    expect(screen.queryByRole("region", { name: "Pilot request" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your deployment offer" })).toBeNull();
+  });
+});
+
+describe("the company's own offer on a job that fits it (Part 1)", () => {
+  it("fits, nothing sent: its terms as tiles, Send my offer under the response line, and the form below", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms: TERMS } }) }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true, offeredAtIso: "2026-11-28T10:00:00.000Z" }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotRequest: { state: "offered", origin: "company",
+        offeredAtIso: "2026-11-28T10:00:00.000Z", terms: TERMS } }) }) });
+    render(<CompanyJob />);
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    expect(within(banner).getByRole("heading", { name: "This job fits your deployment offer." })).toBeVisible();
+    expect(within(banner).getByRole("group", { name: "Your terms" })).toBeVisible();
+    expect(within(banner).getByText("Or answer below.")).toBeVisible();
+    for (const icon of banner.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
+    const button = within(banner).getByRole("button", { name: "Send my offer" });
+    expect(button).toHaveAccessibleDescription(COMPANY_RESPONSE_STATEMENT);
+    fireEvent.click(button);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("/api/site-worlds/jobs/job-1/pilot-request");
+    expect(JSON.parse(String(init.body))).toEqual({ decision: "offer", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    // Offered: the line, the terms as sent, and no button.
+    expect(await screen.findByRole("heading", { name: "You sent your offer." })).toBeVisible();
+    expect(screen.getByText("Sent Nov 28, 2026. Waiting for the site.")).toBeVisible();
+    expect(screen.getByRole("group", { name: "Your terms" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Send my offer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+  });
+
+  it("introduced after the site accepted: the short line and the sheet", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({
+      pilotRequest: { state: "confirmed", origin: "company", offeredAtIso: "2026-11-27T10:00:00.000Z", requestedAtIso: "2026-11-28T09:00:00.000Z",
+        terms: TERMS, introducedAtIso: "2026-11-28T10:00:00.000Z" },
+      pilotSheet: { sentence: "Stack cartons onto the pallet.", done: null, terms: TERMS, requestedAtIso: "2026-11-28T09:00:00.000Z" } }) }) });
+    render(<CompanyJob />);
+    expect(await screen.findByText("Introduced Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
+    expect(screen.getByRole("region", { name: "Deployment sheet" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Send my offer|Confirm/ })).toBeNull();
+  });
+
+  it("says a refusal in the route's own sentence", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms: TERMS } }) }) })
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ reason: "offer_does_not_fit",
+        error: "This job does not fit your deployment offer." }) });
+    render(<CompanyJob />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send my offer" }));
+    expect(await screen.findByText("This job does not fit your deployment offer.")).toBeVisible();
   });
 });
 
@@ -97,7 +145,7 @@ describe("the company's pilot offer form", () => {
       .mockImplementationOnce(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ok: true,
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
-    expect(await screen.findByText("You have no pilot offer yet.")).toBeVisible();
+    expect(await screen.findByText("You have no deployment offer yet.")).toBeVisible();
     expect(screen.getByText(PILOT_OFFER_STATEMENT)).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "Palletizing" }));
     fireEvent.change(screen.getByRole("textbox", { name: /Heaviest item/ }), { target: { value: "25" } });
@@ -105,7 +153,7 @@ describe("the company's pilot offer form", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "5,000" } });
     fireEvent.change(screen.getByRole("textbox", { name: "To, in US dollars" }), { target: { value: "8000" } });
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText("Your pilot offer is published.")).toBeVisible();
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toBe("/api/site-worlds/pilot-offer");
     expect(init.method).toBe("PUT");

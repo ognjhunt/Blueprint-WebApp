@@ -80,7 +80,7 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     companyJobHeadline(before.record, before.access.details.taskFamily, jobTitleForDisplay(before.access.details.title), known, screenings);
     if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 5_000)) screenings = await loadScreenings(requestId);
   }
-  return store.runTransaction(async (tx): Promise<AutoSendResult> => {
+  const result = await store.runTransaction(async (tx): Promise<AutoSendResult> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
     if (!record || !access.listed) return { sent: false, reason: "not_listed" };
     if (record[AUTO_SEND_FIELD]?.sentAtIso) return { sent: false, reason: "already_sent" };
@@ -127,6 +127,11 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     tx.set(jobRef, { [AUTO_SEND_FIELD]: { schemaVersion: 1, sentAtIso, count: companies.length } }, { merge: true });
     return { sent: true, count: companies.length, emailed: emailed.length, sentAtIso };
   });
+  // The job is now in front of companies: if a deployment offer already fits it, the site is told once
+  // (`siteOfferNotice.ts`). Best effort; it never throws into the send, and the sweep catches a lost call.
+  if (result.sent) await import("./siteOfferNotice").then(({ queueSiteOfferNoticeSoon }) => queueSiteOfferNoticeSoon(requestId))
+    .catch(error => logger.warn({ error, requestId }, "The offer-fits notice was not queued; the sweep will try again"));
+  return result;
 }
 
 export type InternalTestSendResult =
@@ -288,7 +293,7 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
- * lost call left owed (`simulationReadyNotice.ts`).
+ * lost call left owed (`simulationReadyNotice.ts`), and the site's one offer-fits notice (`siteOfferNotice.ts`).
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -304,6 +309,8 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
         await sweepAutomaticSends();
         await import("./simulationReadyNotice").then(({ sweepSimulationReadyNotices }) => sweepSimulationReadyNotices())
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
+        await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
+          .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
         await recordWorkerLoopPass("automatic-send");
       }
       catch (error) { logger.error({ err: error }, "Automatic send sweep failed; it will retry"); }

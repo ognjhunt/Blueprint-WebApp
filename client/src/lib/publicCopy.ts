@@ -67,8 +67,8 @@ export const SAMPLE_JOB = {
 export const HOW_STEPS = [
   { key: "video", title: "Film the job", line: "Use your phone to show one full round of a job that repeats." },
   { key: "packet", title: "Companies review it", line: "We share your video and job description with approved companies, with a simulation if a company asks for one." },
-  // Pilot offers (owner, 2026-11-28): "any" because none may fit; an introduction is to a company that applied.
-  { key: "companies", title: "Choose who to meet", line: "Your job page shows responses and any pilot offers that fit. Ask for a pilot or an introduction." },
+  // Deployment offers (owner, 2026-11-28): "any" because none may fit; an introduction is to a company that applied.
+  { key: "companies", title: "Choose who to meet", line: "Your job page shows responses and any deployment offers that fit. Ask for one, or for an introduction." },
 ] as const;
 
 /** The Questions page's "Jobs" row: Blueprint takes every job (owner, 2026-11-17), so the line says what kind of job to post. */

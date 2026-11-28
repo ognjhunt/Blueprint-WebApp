@@ -259,9 +259,10 @@ describe("build output", () => {
     // Sharing is the service (2026-11-12): the job packet goes to approved companies; contact details only by introduction.
     for (const text of [llms, llmsFull]) {
       expect(text).toContain("Blueprint adds a first look at which robots could fit when there is enough detail,");
-      // The simulation is built when a deployment company asks for it, and a company can publish a pilot offer (owner, 2026-11-28).
+      // The simulation is built when a deployment company asks for it, and a company can publish a deployment offer (owner, 2026-11-28).
       expect(text).toContain("The job packet gives the site's description and what counts as done when known. The packet includes the required video without sound, and a simulation when a deployment company asks for one.");
-      expect(text).toContain("A site whose job fits an offer on paper can ask for that pilot, and when the company confirms, Blueprint introduces them.");
+      expect(text).toContain("A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it, and when the company confirms, Blueprint introduces them.");
+      expect(text).not.toMatch(/pilot offer/i);
       expect(text).not.toMatch(/simulation when it is ready|while the simulation is being built/);
     }
     expect(llmsFull).not.toMatch(/early trial/i);

@@ -116,7 +116,7 @@ export const readyAnswer: SiteAnswer = {
       "The weight and distances are estimated from your video.",
       "We found documented production use of this robot for palletizing.",
     ],
-    raiseIt: ["Tell us the cartons' weight.", "A measured scene of your work area.", "A pilot at your site."],
+    raiseIt: ["Tell us the cartons' weight.", "A measured scene of your work area.", "A deployment at your site."],
   },
   nextStep: { kind: "introduction", text: "Share a summary of this job with deployment companies Blueprint has approved." },
   reason: null,

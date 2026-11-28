@@ -752,7 +752,7 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(within(companies()).getByText("Ada Contact")).toBeVisible();
     expect(within(companies()).getByRole("link", { name: "https://northwind.example" })).toBeVisible();
     // After the introduction, only the site's own marks of how it went (owner, 2026-11-23): never another introduction.
-    expect(within(companies()).queryAllByRole("button").map(button => button.textContent)).toEqual(["We had a site visit", "We agreed a pilot"]);
+    expect(within(companies()).queryAllByRole("button").map(button => button.textContent)).toEqual(["We had a site visit", "We agreed a deployment"]);
     // Company B, not introduced, stays an alias.
     expect(lines()[0]).toMatch(/^Company BNeed more detailsAnswered November 12, 2026/);
     expect(lines()[0]).not.toMatch(/Northwind|Ada/);

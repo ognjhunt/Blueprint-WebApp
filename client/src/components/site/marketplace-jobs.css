@@ -602,6 +602,11 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-status svg { flex: none; margin-top: 2px; color: #6b7365; }
 .pilot-status-confirmed svg { color: #2f6b47; }
 .pilot-status-declined svg, .pilot-status-refused svg { color: #8a4b2b; }
+.pilot-status-offered svg { color: #2f5f7a; }
+/* The company's offer on a job card (owner, 2026-11-28): a small tag with an icon. */
+.opportunity-labels .opportunity-label-offer { display: inline-flex; align-items: center; gap: 5px; color: #24485c; background: #e3edf2; }
+.opportunity-labels .opportunity-label-offer-introduced { color: #1f4d36; background: #e4f1e4; }
+.opportunity-label-offer svg { flex: none; }
 .pilot-offer .bare-action { margin-top: 12px; }
 .pilot-sheet { display: grid; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #dbe1d5; }
 .pilot-sheet h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 670; }

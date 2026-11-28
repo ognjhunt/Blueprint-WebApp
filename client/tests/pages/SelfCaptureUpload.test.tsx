@@ -1574,9 +1574,9 @@ describe("the site's answer leads its job page", () => {
       return { ok: true, json: async () => ({ ...body, companyStatus: { sharing: shared.sharing, descriptionOnly: false, pilotOffers } }) };
     }));
     render(<SelfCaptureUpload />);
-    const pilot = await screen.findByRole("region", { name: "Pilot offers that fit your job" });
+    const pilot = await screen.findByRole("region", { name: "Deployment offers that fit your job" });
     expect(within(pilot).getByText("North Robotics")).toBeVisible();
-    expect(within(within(pilot).getByRole("group", { name: "North Robotics's pilot terms" })).getByText("6 weeks")).toBeVisible();
+    expect(within(within(pilot).getByRole("group", { name: "North Robotics's terms" })).getByText("6 weeks")).toBeVisible();
     expect(within(pilot).getByText("We give North Robotics your email address and the place you gave us, and give you theirs.")).toBeVisible();
     expect(pilot.compareDocumentPosition(screen.getByRole("region", { name: "Applicants" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

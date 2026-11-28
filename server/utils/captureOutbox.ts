@@ -4,6 +4,7 @@ import { outcomeQuestionIsCurrent } from "./jobOutcomeGate";
 import { withdrawalNoticeIsCurrent } from "./withdrawalCompanyNotice";
 import { simulationReadyNoticeIsCurrent } from "./simulationReadyNotice";
 import { pilotRequestEmailIsCurrent } from "./pilotOffers";
+import { siteOfferNoticeIsCurrent } from "./siteOfferNotice";
 /**
  * Durable delivery for site lifecycle and evaluation notices once enqueued.
  *
@@ -102,6 +103,8 @@ export type OutboxKind =
   | "company_simulation_ready"
   /** Company: a site asked for the pilot its standing offer describes; once per job (owner, 2026-11-28; `pilotOffers.ts`). */
   | "pilot_requested_company"
+  /** Site: a deployment offer first fits its job; once per job, no company named (owner, 2026-11-28; `siteOfferNotice.ts`). */
+  | "site_offers_fit"
   /** Blueprint's ops address only: a deployment company applied, or its application waited three working days; once per
    * application and notice, link-only (`ownerApplicationNotice.ts`). */
   | "ops_access_application";
@@ -511,8 +514,10 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentWithdrawalNotice = await withdrawalNoticeIsCurrent(entry, tx);
       const currentSimulationNotice = await simulationReadyNoticeIsCurrent(entry, tx);
       const currentPilotRequest = await pilotRequestEmailIsCurrent(entry, tx);
+      const currentOfferNotice = await siteOfferNoticeIsCurrent(entry, tx);
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
-        || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest) {
+        || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
+        || !currentOfferNotice) {
         // An introduction that may no longer go ahead is cancelled as a whole (G3): the other email, the record and its
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);

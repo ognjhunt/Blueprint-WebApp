@@ -385,7 +385,7 @@ describe("composeSiteAnswer", () => {
     expect(fair.confidence.level).toBe("fair");
     expect(fair.confidence.reasons).toContain("The weight and distances are estimated from your video.");
     expect(fair.confidence.raiseIt).toEqual(["Tell us the object's weight.", "Tell us how far apart the two spots are.",
-      "A measured scene of your work area.", "A pilot at your site."]);
+      "A measured scene of your work area.", "A deployment at your site."]);
     const low = composeSiteAnswer({ ...inputs(), evidenceFor: lookupOf([]) })!;
     expect(low.confidence.level).toBe("low");
     expect(low.confidence.reasons).toContain("We found no documented use of this robot on this kind of job.");

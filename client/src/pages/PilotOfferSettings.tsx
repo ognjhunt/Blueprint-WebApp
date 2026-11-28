@@ -16,8 +16,8 @@ import {
 
 /** The form's own words. */
 export const PILOT_FORM_SAVED = "Saved.";
-export const PILOT_FORM_FAILED = "Your pilot offer could not be saved just now. Try again.";
-export const PILOT_FORM_LOAD_FAILED = "Your pilot offer could not be loaded. Reload the page to try again.";
+export const PILOT_FORM_FAILED = "Your deployment offer could not be saved just now. Try again.";
+export const PILOT_FORM_LOAD_FAILED = "Your deployment offer could not be loaded. Reload the page to try again.";
 export const PILOT_FORM_PAYS_INVALID = "Enter what the site pays in US dollars, such as 1,200, with the lower amount first, or choose Nothing.";
 export const PILOT_FORM_KINDS_REQUIRED = "Choose at least one kind of job you take.";
 export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every US state.";
@@ -41,7 +41,7 @@ function draftOf(offer: PilotOfferView | null): Draft {
 const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(entry => entry !== item) : [...list, item];
 
 /**
- * "Your pilot offer" (owner, 2026-11-28), from the company's Settings: one standing offer, published, edited or paused.
+ * "Your deployment offer" (owner, 2026-11-28), from the company's Settings: one standing offer, published, edited or paused.
  * Closed choices and numbers only. The statement under the buttons is recorded with the offer.
  */
 export default function PilotOfferSettings() {
@@ -123,9 +123,9 @@ export default function PilotOfferSettings() {
             <input type="checkbox" checked={draft.states.includes(code)} onChange={() => set({ states: toggled(draft.states, code) })} /> {US_STATE_NAMES[code]}
           </label>)}</div>}
         </fieldset>
-        <label>Pilot length, in weeks<input type="number" min={PILOT_WEEKS_MIN} max={PILOT_WEEKS_MAX} step={1} required value={draft.weeks}
+        <label>First stage, in weeks<input type="number" min={PILOT_WEEKS_MIN} max={PILOT_WEEKS_MAX} step={1} required value={draft.weeks}
           onChange={event => set({ weeks: event.target.value })} /></label>
-        <fieldset><legend>What the site pays for the pilot</legend>
+        <fieldset><legend>What the site pays for the first stage</legend>
           {(["nothing", "once", "monthly"] as const).map(kind => <label key={kind}><input type="radio" name="pays" checked={draft.pays === kind}
             onChange={() => set({ pays: kind })} /> {kind === "nothing" ? "Nothing" : kind === "once" ? "A one-time amount" : "An amount each month"}</label>)}
           {draft.pays !== "nothing" && <div role="group" aria-label="Amount in US dollars">
@@ -141,7 +141,7 @@ export default function PilotOfferSettings() {
         <label>Earliest start<select value={draft.earliestStart} onChange={event => set({ earliestStart: event.target.value as CompanyStartWindow })}>
           {COMPANY_START_WINDOWS.map(window => <option key={window} value={window}>{COMPANY_START_LABELS[window]}</option>)}
         </select></label>
-        <label>How you charge after a pilot that works<select value={draft.afterPilot} onChange={event => set({ afterPilot: event.target.value as ChargeModel })}>
+        <label>How you charge after the first stage<select value={draft.afterPilot} onChange={event => set({ afterPilot: event.target.value as ChargeModel })}>
           {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}
         </select></label>
         <div className="ws-form-actions">

@@ -7,10 +7,11 @@ approved deployment companies can evaluate without a visit and shares it with
 them: sharing is the service, agreed once when the site sends the job, with no
 share button, no share setting and no pause. The site sees their responses: who will
 take the job, who will not, and why. Until responses exist the site sees the
-first look on paper, the pilot offers that fit its job and where the job
-stands. A deployment company publishes one standing pilot offer; a site asks
-for a pilot with one press, and the company's confirmation is the introduction
-(owner, 2026-11-28). The simulation of a site is built when a deployment
+first look on paper, the deployment offers that fit its job and where the job
+stands. A deployment company publishes one standing deployment offer; the site
+asks for it and the company confirms, or the company sends it and the site
+accepts, and the second press is the introduction (owner, 2026-11-28). The
+pages say "deployment", never "pilot". The simulation of a site is built when a deployment
 company asks for one.
 Blueprint no longer runs robot software in the simulation; the owner dropped
 the early trial on 2026-11-14. A site's name, street address and contact details are never
