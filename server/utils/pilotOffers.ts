@@ -4,8 +4,9 @@
  *
  * Records (Admin SDK only; the client never reads them, so the rules' catch-all denial covers them):
  * - `pilotOffers/{companyId}`: `{ schemaVersion: 1, companyId, published, revision, kinds, limits, terms, statementVersion,
- *   acceptedByUid, updatedAtIso, publishedAtIso? }`. The company's name and website are read from `robotTeamAccess` when
- *   an offer is shown, never copied here.
+ *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch? }`. The company's name and website are read from
+ *   `robotTeamAccess` when an offer is shown, never copied here; `markFetch` holds only the website host its icon is owed
+ *   for (`companyMark.ts`).
  * - `inboundRequests/{id}/pilotRequests/{companyId}`: `{ schemaVersion: 1, offerRevision, offerSnapshot, requestedAtIso,
  *   introductionStatementVersion, state, refusal?, decidedAtIso?, introducedAtIso? }`. `state` is stored as
  *   `requested`, `confirmed` or `refused`; `question` and `declined` are read from the company's own answer given after
@@ -177,7 +178,8 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
   now: () => Date = () => new Date()): Promise<SavePilotOfferResult> {
   const store = requireDb();
   const ref = store.collection(PILOT_OFFERS_COLLECTION).doc(input.companyId);
-  const { markSiteOfferNoticesDue } = await import("./siteOfferNotice");
+  const [{ markSiteOfferNoticesDue }, { markFetchForSave, MARK_FETCH_FIELD }] = await Promise.all([import("./siteOfferNotice"),
+    import("./companyMark")]);
   return store.runTransaction(async (tx): Promise<SavePilotOfferResult> => {
     const company = (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId))).data();
     const prior = (await tx.get(ref)).data();
@@ -191,6 +193,10 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     if (typedLink && typedLink.trim() && !bookingUrl) return { ok: false, reason: "booking_url_refused" };
     const atIso = now().toISOString();
     const revision = pilotOfferRevision(body);
+    // The company's website icon, owed when a published offer has no copy for the website's host (`companyMark.ts`).
+    // Read before any write; it never fails the save.
+    const markFetch = await markFetchForSave(tx, { companyId: input.companyId, company, prior, published: input.offer.published,
+      statementVersion: input.offer.statementVersion, atIso });
     // The switch: on records who agreed, under which line, when, and for which offer; off clears nothing but the flag.
     const priorAuto = Object.fromEntries(AUTO_INTRODUCE_FIELDS.filter(field => typeof prior?.[field] === "string")
       .map(field => [field, prior![field] as string]));
@@ -199,6 +205,7 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       : { ...priorAuto, autoIntroduce: input.offer.autoIntroduce === false ? false : prior?.autoIntroduce === true };
     const stored = { schemaVersion: 1, companyId: input.companyId, published: input.offer.published, revision,
       ...body, statementVersion: input.offer.statementVersion, acceptedByUid: input.uid, updatedAtIso: atIso, ...auto, bookingUrl,
+      ...(markFetch ? { [MARK_FETCH_FIELD]: markFetch } : {}),
       ...(input.offer.published ? { publishedAtIso: typeof prior?.publishedAtIso === "string" ? prior.publishedAtIso : atIso }
         : typeof prior?.publishedAtIso === "string" ? { publishedAtIso: prior.publishedAtIso } : {}) };
     tx.set(ref, stored);
@@ -301,6 +308,10 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     jobRef.collection(PILOT_REQUESTS_COLLECTION).limit(OFFER_READ_LIMIT).get(),
     jobRef.collection("introductions").limit(OFFER_READ_LIMIT).get(),
     import("./jobIntroductions"), pilotFitJobOf(record, input.taskFamily), import("./companyJobPage"), import("./jobCompanies")]);
+  const { siteMarkFor } = await import("./companyMark");
+  // The company's own website icon, only when Blueprint serves it for this offer now (`siteMarkFor`); never fails the read.
+  const markOf = (companyId: string, company: Data | undefined) => siteMarkFor(companyId, company, offers.get(companyId), fitJob)
+    .then(mark => mark ? { mark } : {}).catch(() => ({}));
   const requested = new Map(requests.docs.map(doc => [doc.id, doc.data() as Data]));
   const introduced = new Set(introductions.docs.filter(doc => typeof doc.data()?.cancelledAtIso !== "string").map(doc => doc.id));
   const ids = [...new Set([...published.docs.map(doc => doc.id), ...requested.keys()])].filter(id => COMPANY_ID.test(id)).sort();
@@ -326,7 +337,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
       const sheet = introducedAtIso ? pilotSheetOf(request, words) : null;
       shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer,
-        unknown: pilotOfferFit(offer, fitJob).unknown,
+        unknown: pilotOfferFit(offer, fitJob).unknown, ...await markOf(companyId, company),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) } });
       continue;
@@ -340,7 +351,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     // Only a boolean of the company's switch, for the tag: nothing else of it.
     shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
-      ...(autoIntroduceAgreement(offers.get(companyId), offer) ? { introducesAtOnce: true as const } : {}) });
+      ...(autoIntroduceAgreement(offers.get(companyId), offer) ? { introducesAtOnce: true as const } : {}),
+      ...await markOf(companyId, company) });
   }
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
     ...(draft ? { needsVideo: true as const } : {}) };
@@ -357,7 +369,7 @@ export type PilotRequestResult = { ok: true; requestedAtIso: string; already?: t
   | { ok: false; reason: PilotRequestRefusal; statementVersion?: string };
 
 /** The company an `offerRef` names on this job: a published offer or one already asked for. Null when none does. */
-async function companyForOfferRef(jobId: string, offerRef: string): Promise<string | null> {
+export async function companyForOfferRef(jobId: string, offerRef: string): Promise<string | null> {
   const store = requireDb();
   const [published, requests] = await Promise.all([
     store.collection(PILOT_OFFERS_COLLECTION).where("published", "==", true).limit(OFFER_READ_LIMIT).get(),

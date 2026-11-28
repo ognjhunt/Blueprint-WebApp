@@ -183,7 +183,7 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 async function pinnedHttpsGet(
   url: URL,
   deadline: number,
-  limits: { maxBytes: number; accept: string; userAgent: string; contentTypes: RegExp },
+  limits: { maxBytes: number; accept: string; userAgent: string; contentTypes: RegExp; typeRefusal: string },
   deps: PinnedFetchDeps,
 ): Promise<PinnedHop> {
   const hostname = url.hostname.replace(/\.$/, "");
@@ -270,8 +270,9 @@ async function pinnedHttpsGet(
         }
         if (!limits.contentTypes.test(contentType)) {
           fail(
-            "not_readable_text",
-            `URL served ${contentType.split(";")[0] || "an unknown type"} rather than a readable page`,
+            limits.typeRefusal,
+            `URL served ${contentType.split(";")[0] || "an unknown type"} rather than ${
+              limits.typeRefusal === "not_readable_text" ? "a readable page" : "an accepted type"}`,
           );
           response.destroy();
           return;
@@ -312,6 +313,16 @@ async function pinnedHttpsGet(
   });
 }
 
+export type PinnedFetchOptions = {
+  maxBytes?: number;
+  timeoutMs?: number;
+  maxRedirects?: number;
+  accept?: string;
+  userAgent?: string;
+  contentTypes?: RegExp;
+  deps?: PinnedFetchDeps;
+};
+
 export type PinnedPublicText = {
   requestedUrl: string;
   finalUrl: string;
@@ -334,25 +345,50 @@ export type PinnedPublicText = {
  */
 export async function fetchPinnedPublicText(
   rawUrl: string,
-  options: {
-    maxBytes?: number;
-    timeoutMs?: number;
-    maxRedirects?: number;
-    accept?: string;
-    userAgent?: string;
-    contentTypes?: RegExp;
-    deps?: PinnedFetchDeps;
-  } = {},
+  options: PinnedFetchOptions = {},
 ): Promise<PinnedPublicText> {
+  const { body, ...rest } = await fetchPinnedPublic(rawUrl, options, {
+    accept: "text/html,application/xhtml+xml,text/plain",
+    contentTypes: /^(?:text\/html|application\/xhtml\+xml|text\/plain)(?:;|$)/,
+    typeRefusal: "not_readable_text",
+  });
+  return { ...rest, text: body.toString("utf8") };
+}
+
+export type PinnedPublicBytes = Omit<PinnedPublicText, "text"> & { body: Buffer };
+
+/**
+ * The same pinned read as `fetchPinnedPublicText` (every hop re-validated and pinned, one deadline, the redirect limit,
+ * the byte ceiling), returning the body's bytes instead of text. For a small image a stranger's website names, such as
+ * a company's own icon (`companyMark.ts`). The caller names the content types it accepts; any other is refused with
+ * `content_type_refused`. Nothing is decoded here.
+ */
+export async function fetchPinnedPublicBytes(
+  rawUrl: string,
+  options: PinnedFetchOptions & { contentTypes: RegExp; accept: string },
+): Promise<PinnedPublicBytes> {
+  return fetchPinnedPublic(rawUrl, options, {
+    accept: options.accept,
+    contentTypes: options.contentTypes,
+    typeRefusal: "content_type_refused",
+  });
+}
+
+async function fetchPinnedPublic(
+  rawUrl: string,
+  options: PinnedFetchOptions,
+  defaults: { accept: string; contentTypes: RegExp; typeRefusal: string },
+): Promise<PinnedPublicBytes> {
   const maxBytes = options.maxBytes ?? 512 * 1024;
   const maxRedirects = options.maxRedirects ?? 3;
   const deadline = Date.now() + (options.timeoutMs ?? 5_000);
   const deps = options.deps ?? defaultPinnedDeps;
   const limits = {
     maxBytes,
-    accept: options.accept ?? "text/html,application/xhtml+xml,text/plain",
+    accept: options.accept ?? defaults.accept,
     userAgent: options.userAgent ?? "Blueprint-public-page-reader/1",
-    contentTypes: options.contentTypes ?? /^(?:text\/html|application\/xhtml\+xml|text\/plain)(?:;|$)/,
+    contentTypes: options.contentTypes ?? defaults.contentTypes,
+    typeRefusal: defaults.typeRefusal,
   };
 
   let url = assertPinnableHttpsUrl(rawUrl);
@@ -368,7 +404,7 @@ export async function fetchPinnedPublicText(
         redirects,
         status: response.status,
         contentType: response.contentType,
-        text: response.body.toString("utf8"),
+        body: response.body,
         truncated: response.truncated,
       };
     }

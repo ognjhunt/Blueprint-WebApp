@@ -123,7 +123,8 @@ const router = Router();
 // its review. Mixed-source brief/item data cannot safely be separated here.
 router.use("/:token", async (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
-  if (req.path === "/status" || req.path === "/fresh-link") return next();
+  // A company's icon answers a withdrawn job with the same bare 404 as any other refusal (`/offer-marks/:offerRef`).
+  if (req.path === "/status" || req.path === "/fresh-link" || req.path.startsWith("/offer-marks/")) return next();
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return next(); // Existing handlers retain invalid/scope errors.
   try {
@@ -341,6 +342,43 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
   } catch (error) {
     logger.error({ error, requestId: verified.requestId }, "Could not record a pilot request");
     return res.status(503).json({ ok: false, code: "pilot_request_unavailable", error: PILOT_REQUEST_FAILED });
+  }
+});
+
+/**
+ * A company's own website icon beside its deployment offer (owner, 2026-11-28; `companyMark.ts`), served from Blueprint so
+ * the site's browser never calls the company's server. The same link checks as the status read (an owner link, the
+ * job's permission not withdrawn), the opaque `offerRef` resolved as the request route resolves it, and an answer only
+ * for an offer the status read shows this job right now with `mark` (published, fits, company may offer, statement
+ * names the icon, a copy for the website's current host) whose stored digest is the one the page was given. Anything
+ * else is a bare 404. No company id in the URL or any header.
+ */
+router.get("/:token/offer-marks/:offerRef", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const notFound = () => res.status(404).end();
+  try {
+    const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+    const offerRef = String(req.params.offerRef || "");
+    if (!verified || verified.scope !== "owner" || !/^p-[a-f0-9]{32}$/.test(offerRef)) return notFound();
+    const [brief, request] = await Promise.all([getBrief(verified.requestId),
+      readRequestForStatus(verified.requestId, verified.captureId, verified.sceneId)]);
+    if (!request || request.captureRights.consent_revoked) return notFound();
+    const payload = request.active_capture_id ? { ...verified, captureId: request.active_capture_id } : verified;
+    const walkthrough = await savedWalkthrough(payload);
+    if (!walkthrough) return notFound();
+    const params: StatusAnswerParams = { requestId: verified.requestId, request: request.answerSource, brief,
+      videoReceived: walkthrough.received, robotFit: null };
+    const offers = await siteOffersFor(params, await siteOfferScope(params));
+    const digest = offers?.offers.find(offer => offer.offerRef === offerRef)?.mark?.digest;
+    if (!digest) return notFound();
+    const { COMPANY_MARK_HEADERS, companyMarkBytesForOffer } = await import("../utils/companyMark");
+    const bytes = await companyMarkBytesForOffer(verified.requestId, offerRef, digest);
+    if (!bytes) return notFound();
+    res.status(200).set({ ...COMPANY_MARK_HEADERS, "Content-Length": String(bytes.length) });
+    return res.end(bytes);
+  } catch (error) {
+    logger.warn({ error }, "A company's icon could not be served; the page shows its initials");
+    return notFound();
   }
 });
 
@@ -1222,20 +1260,53 @@ function bareSiteAnswerForStatus(params: StatusAnswerParams | null) {
   return import("../utils/siteAnswer").then(({ loadSiteAnswer }) => loadSiteAnswer(params.requestId, { request: params.request,
     brief: (params.brief ?? null) as never, videoReceived: params.videoReceived, robotFit: (params.robotFit ?? null) as never }));
 }
+/**
+ * Whether the site's page shows deployment offers, and for which kind of job: while companies can see the job, or on a
+ * draft whose only missing piece is its video (owner, 2026-11-28). The status read and the offer-mark route share it, so
+ * a mark is served exactly for the offers the status shows.
+ */
+async function siteOfferScope(params: StatusAnswerParams) {
+  const { loadCompanyJobAccess } = await import("../utils/teamJobAccess");
+  // An internal test job is shown to Blueprint's internal test company only, while that company exists
+  // (`internalTestCompany.ts`): its page then says where the job stands with it, and offers Accept for it alone.
+  const internalTestCompany = isInternalTestJob(params.request)
+    && Boolean(await import("../utils/internalTestCompany").then(({ loadInternalTestCompany }) => loadInternalTestCompany(db))
+      .catch(() => null));
+  const { access } = await loadCompanyJobAccess(params.requestId, params.request, undefined,
+    internalTestCompany ? { internalTestCompany } : undefined);
+  // A draft whose only missing piece is its video (owner, 2026-11-28): the site sees the offers that fit from its own
+  // words and answers, with no request until the video is in. Every other closed job (withdrawn, held, older statement,
+  // internal test) has another reason and sees none. No company sees the job or is told.
+  const draft = !access.listed && access.reason === "video_required" && !params.videoReceived && !internalTestCompany
+    && !isInternalTestJob(params.request);
+  const draftTaskFamily = draft ? await import("../utils/taskListingDetails").then(({ listingDetailsForSentence, sharedJobListing }) => {
+    const listing = sharedJobListing(params.request);
+    const summary = (params.brief as { summary?: unknown } | null)?.summary;
+    return listing ? listingDetailsForSentence(listing.details, typeof summary === "string" ? summary : null).taskFamily : null;
+  }) : null;
+  const offerTaskFamily = access.listed ? access.details.taskFamily : draftTaskFamily;
+  return { access, internalTestCompany, draft, offerTaskFamily };
+}
+
+/** The deployment offers the site's page shows (`pilotOffersForSite`), or null when it shows none. */
+async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnType<typeof siteOfferScope>>,
+  activity?: import("../../client/src/lib/companyResponses").SiteCompanyActivity) {
+  const { access, internalTestCompany, draft, offerTaskFamily } = scope;
+  if (offerTaskFamily === null || internalTestCompany) return null;
+  const { pilotOffersForSite } = await import("../utils/pilotOffers");
+  return pilotOffersForSite(params.requestId, params.request as Record<string, any>, { taskFamily: offerTaskFamily,
+    listed: access.listed, draft: !access.listed && draft, activity, brief: params.brief as never });
+}
+
 /** Company replies belong to the job, even before there is evidence for a first look. */
 async function siteCompanyStatus(params: StatusAnswerParams | null) {
   if (!params) return null;
   try {
-    const [{ loadCompanyJobAccess }, { jobSharingOf }, { descriptionStatementShares, isJobSharedListing }] = await Promise.all([
-      import("../utils/teamJobAccess"), import("../utils/siteAnswer"), import("../utils/jobSharedListing"),
+    const [{ jobSharingOf }, { descriptionStatementShares, isJobSharedListing }] = await Promise.all([
+      import("../utils/siteAnswer"), import("../utils/jobSharedListing"),
     ]);
-    // An internal test job is shown to Blueprint's internal test company only, while that company exists
-    // (`internalTestCompany.ts`): its page then says where the job stands with it, and offers Accept for it alone.
-    const internalTestCompany = isInternalTestJob(params.request)
-      && Boolean(await import("../utils/internalTestCompany").then(({ loadInternalTestCompany }) => loadInternalTestCompany(db))
-        .catch(() => null));
-    const { access } = await loadCompanyJobAccess(params.requestId, params.request, undefined,
-      internalTestCompany ? { internalTestCompany } : undefined);
+    const scope = await siteOfferScope(params);
+    const { access, internalTestCompany, offerTaskFamily } = scope;
     const sharing = jobSharingOf(params.request, access, { internalTestCompany });
     if (sharing.state === "preparing" || (sharing.state === "not_shared" && !sharing.olderStatement && !params.videoReceived))
       sharing.videoReceived = params.videoReceived;
@@ -1255,22 +1326,9 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         : null]);
     // Keep withdrawal available for old description-only listings, even though companies no longer see them.
     const descriptionOnly = isJobSharedListing(params.request) && descriptionStatementShares(params.request);
-    // A draft whose only missing piece is its video (owner, 2026-11-28): the site sees the offers that fit from its own
-    // words and answers, with no request until the video is in. Every other closed job (withdrawn, held, older statement,
-    // internal test) has another reason and sees none. No company sees the job or is told.
-    const draft = !access.listed && access.reason === "video_required" && !params.videoReceived && !internalTestCompany
-      && !isInternalTestJob(params.request);
-    const draftTaskFamily = draft ? await import("../utils/taskListingDetails").then(({ listingDetailsForSentence, sharedJobListing }) => {
-      const listing = sharedJobListing(params.request);
-      const summary = (params.brief as { summary?: unknown } | null)?.summary;
-      return listing ? listingDetailsForSentence(listing.details, typeof summary === "string" ? summary : null).taskFamily : null;
-    }) : null;
     // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
-    const offerTaskFamily = access.listed ? access.details.taskFamily : draftTaskFamily;
-    const pilotOffers = offerTaskFamily !== null && !internalTestCompany ? await import("../utils/pilotOffers").then(({ pilotOffersForSite }) =>
-      pilotOffersForSite(params.requestId, params.request as Record<string, any>, { taskFamily: offerTaskFamily,
-        listed: access.listed, draft: !access.listed && draft, activity: companies, brief: params.brief as never }))
-      .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's pilot offers"); return null; }) : null;
+    const pilotOffers = await siteOffersFor(params, scope, companies)
+      .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's pilot offers"); return null; });
     return { sharing, companies, descriptionOnly, ...(companiesRead ? { companiesRead } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {

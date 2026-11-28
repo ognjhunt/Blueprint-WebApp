@@ -105,8 +105,12 @@ company is not also emailed "a company applied" about it
 site asks": its Apply given in advance, under its response line and for the
 offer as it stood, so the site's press is the introduction; a changed offer
 waits for Confirm again (`autoIntroduceAgreement`). The offer statement says
-so, and says a site sees the company's website icon (owner, 2026-11-28); the
-icon itself is not shown yet.
+so, and says a site sees the company's website icon (owner, 2026-11-28). The
+icon is fetched by Blueprint's server from the company's own website through
+the SSRF guard, cleaned to a 96 by 96 PNG, stored (`companyMarks/{companyId}`)
+and served from Blueprint beside that company's offer (`server/utils/companyMark.ts`);
+a site's browser never calls a company's server, and the initials show whenever
+there is no clean copy.
 
 This repo is the site side: start a job with an email and a video, see the
 first look, the deployment offers that fit, where the job stands and the

@@ -293,7 +293,8 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
- * lost call left owed (`simulationReadyNotice.ts`), and the site's one offer-fits notice (`siteOfferNotice.ts`).
+ * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), and at most
+ * five owed company website icons (`companyMark.ts`).
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -311,6 +312,9 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
+        // A deployment company's own website icon, owed since its offer was published (`companyMark.ts`).
+        await import("./companyMark").then(({ sweepCompanyMarks }) => sweepCompanyMarks())
+          .catch(error => logger.warn({ err: error }, "Company icon sweep failed; it will retry"));
         await recordWorkerLoopPass("automatic-send");
       }
       catch (error) { logger.error({ err: error }, "Automatic send sweep failed; it will retry"); }

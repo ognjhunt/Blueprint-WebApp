@@ -11,7 +11,7 @@ import { CompanyMark } from "@/components/site/CompanyMark";
 import { websiteHost } from "@/lib/companyMark";
 import {
   AUTO_INTRODUCE_LABEL, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
-  PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
+  PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_MARK_LINE, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
   acceptedBookingUrl, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit, type SiteProvides,
 } from "@/lib/pilotOffers";
@@ -58,12 +58,15 @@ export default function PilotOfferSettings() {
   const [website, setWebsite] = useState<string | null>(null);
   // The company's name and website as a site sees them beside its offer, with its mark (owner, 2026-11-28).
   const [company, setCompany] = useState<{ name: string; website: string | null } | null>(null);
+  // The company's own website icon as sites see it, loaded with the sign-in and shown from memory (never its server).
+  const [markSrc, setMarkSrc] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!currentUser) return;
     let active = true;
+    let objectUrl: string | null = null;
     (async () => {
       const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(currentUser) });
       const body = await response.json().catch(() => null);
@@ -74,8 +77,16 @@ export default function PilotOfferSettings() {
       setCompany(typeof body?.company?.name === "string" && body.company.name.trim() ? { name: body.company.name,
         website: typeof body.company.website === "string" ? body.company.website : null } : null);
       setState("ready");
+      const digest = typeof body?.mark?.digest === "string" && /^[a-f0-9]{64}$/.test(body.mark.digest) ? body.mark.digest : null;
+      if (digest && typeof URL.createObjectURL === "function") {
+        // Any failure leaves the initials.
+        const image = await withFirebaseAuthHeaders(currentUser)
+          .then(headers => fetch(`/api/site-worlds/pilot-offer/mark?v=${digest}`, { headers }))
+          .then(reply => reply.ok && (reply.headers.get("content-type") ?? "").startsWith("image/png") ? reply.blob() : null).catch(() => null);
+        if (active && image) { objectUrl = URL.createObjectURL(image); setMarkSrc(objectUrl); }
+      }
     })().catch(() => { if (active) setState("error"); });
-    return () => { active = false; };
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [currentUser?.uid]);
 
   async function save(published: boolean) {
@@ -121,9 +132,10 @@ export default function PilotOfferSettings() {
     {state === "refused" && <p role="alert">{refusal}</p>}
     {state === "ready" && <>
       {company && <div className="ws-pilot-offer-company">
-        <CompanyMark name={company.name} />
+        <CompanyMark name={company.name} src={markSrc} />
         <div><strong>{company.name}</strong>{company.website && <span>{websiteHost(company.website)}</span>}</div>
       </div>}
+      {company && markSrc && offer?.published && <p className="ws-note">{PILOT_OFFER_MARK_LINE}</p>}
       <p>{PILOT_OFFER_FORM_LEAD}</p>
       <p role="status">{!offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED}</p>
       <form className="ws-form ws-section ws-pilot-offer" onSubmit={submit} aria-label={PILOT_OFFER_FORM_HEADING}>

@@ -6,7 +6,7 @@ import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence, isIntroducti
 import {
   ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_OFFERS_ADD_VIDEO_LABEL, PILOT_OFFERS_ADD_VIDEO_LINE, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
-  isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotOfferedLine, pilotRequestedLine, pilotUnknownLine,
+  companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotOfferedLine, pilotRequestedLine, pilotUnknownLine,
   type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
@@ -39,7 +39,7 @@ function requestLine(offer: SitePilotOffer): string | null {
 /**
  * "Deployment offers that fit your job" (owner, 2026-11-28), above Applicants on the site's job page, once the job is listed
  * for companies. Each offer is a row to compare at a glance (owner, 2026-11-28: "each one should have at least a
- * thumbnail"): the company's mark (its initials, `CompanyMark`), name and website, the offer's four terms as stats
+ * thumbnail"): the company's mark (its own website icon when Blueprint serves one, else its initials, `CompanyMark`), name and website, the offer's four terms as stats
  * (`PilotTerms`), what the site provides and the facts the match could not check in small print, and one button. On a
  * phone the row is a tight card. The sentence under the button is the
  * introduction sentence true for this job, word for word (`introduceSentence`): if the company confirms, that is what is
@@ -109,7 +109,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
           const offered = state === "offered";
           const button = !needsVideo && (!line || offered);
           return <li key={offer.offerRef} className={`pilot-offer${sheet ? " pilot-offer-introduced" : ""}${button ? " pilot-offer-has-action" : ""}`}>
-            <CompanyMark name={offer.company.name} />
+            <CompanyMark name={offer.company.name} src={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null} />
             <div className="pilot-offer-id">
               <div className="pilot-offer-name">
                 <h3>{offer.company.name}</h3>
