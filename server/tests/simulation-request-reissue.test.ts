@@ -236,6 +236,20 @@ describe("each guard refuses with the existing sentence and writes nothing", () 
     expect(snapshot()).toEqual(before);
   });
 
+  it("a grant whose own window is shorter than the room a build needs: its re-issue could not cover a build, so nothing is written", async () => {
+    const north = seedCompany("north");
+    // Issued under a one-day window, ended a day ago. Re-issued, it would again run one day: less than a build needs.
+    setPolicy({ ttl_seconds: DAY });
+    const old = await seedJob(2);
+    expect(old.expires_at_epoch - old.consent.accepted_at_epoch).toBe(DAY);
+    expect(S.simulationRequestState(jobDoc(), ID, NOW / 1000)).toBe("cannot_ask");
+    const before = snapshot();
+    const answer = await pressAtNow(north.email);
+    expect(answer.status).toBe(409);
+    expect(answer.body.error).toBe(W.SIMULATION_CANNOT_BE_ASKED);
+    expect(snapshot()).toEqual(before);
+  });
+
   it("an internal test job: Blueprint's internal test company's press is refused, and nothing is written", async () => {
     const tester = seedCompany("tester", { fixture_internal_test_company: true });
     await seedJob(8, { internal_test: { label: "fixture" } });

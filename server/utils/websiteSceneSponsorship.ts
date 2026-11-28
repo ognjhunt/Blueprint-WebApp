@@ -582,6 +582,9 @@ export function simulationRequestReissueRefusal(record: Record<string, any> | nu
   const window = issuedWebsiteJobWindowSeconds(grant);
   if (window === null || window < WEBSITE_JOB_WINDOW_MIN_SECONDS || window > WEBSITE_JOB_WINDOW_MAX_SECONDS)
     return refuse("grant_window_unproven");
+  // The re-issue keeps the grant's own window. One shorter than the room a build needs would be re-issued already
+  // unable to cover a build: the request would be recorded and its push stopped, with no second re-issue possible.
+  if (window < minRemainingSeconds) return refuse("grant_window_too_short_for_build");
   if (record.website_scene_sponsorship_execution_window !== undefined) return refuse("execution_window_recorded");
   if (record[WEBSITE_JOB_WINDOW_ENDING_FIELD] !== undefined) return refuse("window_ending_recorded");
   if (record[WEBSITE_JOB_NO_GRANT_ENDING_FIELD] !== undefined) return refuse("no_grant_ending_recorded");
