@@ -45,4 +45,17 @@ describe("a described job on the company's page", () => {
     expect(init.method).toBe("POST");
     await waitFor(() => expect(within(panel).queryByRole("button", { name: "Ask for a video" })).toBeNull());
   });
+
+  // Stress test, 2026-11-29 (finding C-1): a job opened from Find jobs with "Has a video" on went back to the whole list.
+  it("keeps Find jobs' filters, Has a video among them, on Back to jobs", async () => {
+    const site = `s-${"a".repeat(32)}`;
+    window.history.replaceState(null, "", `/jobs/job-1?from=${encodeURIComponent(`q=pallet&video=1&site=${site}`)}`);
+    try {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+      render(<CompanyJob />);
+      await screen.findByTestId("no-video-yet");
+      expect(screen.getByRole("link", { name: "Back to jobs" }))
+        .toHaveAttribute("href", `/contact/robot-team?q=pallet&video=1&site=${site}#job-job-1`);
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
 });
