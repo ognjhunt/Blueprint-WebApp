@@ -172,3 +172,21 @@ test("a company's Ask for a video: focus goes to the line that replaces it", asy
   await context.close();
   expect(missing).toEqual([]);
 });
+
+// H13: a described job's page whose status cannot be read showed the filming step and the recording agreement ("Agree
+// and continue"), as if a video were needed, and nothing said the read failed. It now says the read failed, with a retry,
+// as a job with a video does, and offers no filming until it knows where the job stands; once the read works, the job's
+// own page is back.
+test("a described job whose status read fails: the failure and a retry, no filming step", async ({ page }) => {
+  const missing = await postDescribed(page);
+  const jobUrl = page.url().split("?")[0];
+  await page.route("**/api/site-task-brief/*/status", route => route.fulfill({ status: 500, json: { error: "Synthetic outage." } }));
+  await page.goto(jobUrl);
+  await expect(page.getByText("We could not check where your job stands just now. We keep trying.")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Agree and continue" })).toHaveCount(0);
+  await expect(page.getByText("Film the job", { exact: true })).toHaveCount(0);
+  await page.unroute("**/api/site-task-brief/*/status");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByTestId("described-job")).toBeVisible({ timeout: 30_000 });
+  expect(missing).toEqual([]);
+});

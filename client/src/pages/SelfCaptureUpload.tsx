@@ -867,13 +867,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
   // While the job's status cannot be read, the page says so rather than nothing: checking, or that the read failed, with a
   // retry (the page also keeps trying on its own).
-  const statusUnknown = ownerJob && !currentStatusKnown ? statusReadFailing
+  const statusUnknownNotice = statusReadFailing
     ? <div role="alert" className="site-status-failed">
       <p className="ms-field-hint">{STATUS_READ_FAILED}</p>
       <button type="button" className="ms-text-link" onClick={() => { setStatusReadFailing(false); setStatusRefresh(value => value + 1); }}>
         {STATUS_READ_RETRY}</button>
     </div>
-    : <p role="status" className="ms-field-hint">Checking where your job stands…</p> : null;
+    : <p role="status" className="ms-field-hint">Checking where your job stands…</p>;
+  const statusUnknown = ownerJob && !currentStatusKnown ? statusUnknownNotice : null;
   // The applicants of the last good read, kept while reads fail on our side, said with their time. Never after a refused
   // read (cleared there) or a withdrawal.
   const keptCompanyStatus = scope === "owner" && !currentStatusKnown && statusReadFailing && !withdrawn && statusReadAt !== null
@@ -1022,6 +1023,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // that fit, Applicants, the quick questions while any are unanswered, and one "Add a video" card. The focused steps
   // (the taps after posting, their end, the filming step) replace it while open.
   const described = scope === "owner" && currentStatusKnown && !withdrawn && !saved ? companyStatus?.described ?? null : null;
+  // A job with no video waiting for its recording agreement is, since 2026-11-29, almost always a described job, whose
+  // page needs its status. Until the status is read the page says where it is (checking, or the read failed, with a
+  // retry) and offers no filming step: the step and its agreement read as if a video were needed (stress test lane H,
+  // 2026-11-29). "Add a video" (`?step=video`) still opens the filming step at once.
+  const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
+    && link.holdReason === "recording_consent_required" && describedStep !== "video";
   const refresh = () => setStatusRefresh(value => value + 1);
   const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts) : false;
   const describedOffers = described && companyStatus?.pilotOffers
@@ -1079,6 +1086,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
         : describedPage ? describedPage
+        : waitingForStatus ? <>
+          <h1 tabIndex={-1}>Your job</h1>
+          {statusUnknownNotice}
+        </>
         : recordingWithdrawn ? <>
           {/* Withdrawn: only what is true now, the withdrawal's own words in small type, and what still does something. */}
           <h1>Your job</h1>
@@ -1088,7 +1099,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
       <h1 tabIndex={-1}>
         {describedStep === "video" && !saved && link.status === "held" ? "Add a video"
-          : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || saved ? "Your job"
+          : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || link.status === "checking" || saved ? "Your job"
           : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
       </h1>
       {jobSentence && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{jobSentence.trim().replace(/[.!?]+$/, "")}.”</p>}
