@@ -113,8 +113,13 @@ const harness = {
   redactor: { calls: 0, refuseNext: 0, refused: 0 },
   /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
   summaryLine: { calls: 0 },
-  /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider. */
-  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string }>,
+  /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
+   * provider idempotency key (so a caller can tell a repeat of one row from a second email). */
+  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null }>,
+  /** Delivery passes running now: passes may overlap (lane G, 2026-11-29); the provider stays answered until the last ends. */
+  activeDeliveries: 0,
+  mailSeq: 0,
+  savedMailEnv: { key: undefined as string | undefined, from: undefined as string | undefined },
 };
 
 function json(body: unknown, init: ResponseInit = {}) {
@@ -172,7 +177,9 @@ function installEdgeFakes(bucketName: string) {
     if (url.hostname === MAIL_PROVIDER_HOST && harness.mailPayloads && url.pathname === '/emails' && typeof init?.body === 'string') {
       const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string };
       const replyTo = Array.isArray(sent.reply_to) ? sent.reply_to[0] ?? null : sent.reply_to ?? null;
-      harness.mailPayloads.push({ to: [sent.to].flat().map(to => String(to).toLowerCase()), replyTo, subject: sent.subject });
+      const idempotencyKey = new Headers(init.headers).get('idempotency-key');
+      harness.mailPayloads.push({ to: [sent.to].flat().map(to => String(to).toLowerCase()), replyTo, subject: sent.subject,
+        seq: ++harness.mailSeq, idempotencyKey });
       return Promise.resolve(json({ id: `harness-mail-${harness.mailPayloads.length}` }));
     }
     return guardedFetch(input, init);
@@ -263,7 +270,9 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/your-jobs', yourJobs);
   app.use('/api/public/companies', publicCompanies);
   app.use('/api/site-claim', siteClaim);
-  app.use('/api/growth/email', emailPreferences);
+  // The unsubscribe page's form posts form-encoded, which the app's own parser reads in production (`server/index.ts`).
+  const { default: express } = await import('express');
+  app.use('/api/growth/email', express.urlencoded({ extended: false }), emailPreferences);
 
   // Runs the production entry point once and waits for its single pass to finish.
   // The queue walks pending reviews ten at a time from a stored cursor, so a job can need more
@@ -357,17 +366,25 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   // by the harness (installEdgeFakes): the response lists what would have been handed to the provider.
   app.post('/api/reliability/deliver-outbox', loopbackOnly, async (_req, res) => {
     const { deliverOutbox } = await import('../../server/utils/captureOutbox');
-    const saved = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
-    harness.mailPayloads = [];
-    process.env.RESEND_API_KEY = 're_harness_not_a_key';
-    process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+    // Passes may overlap: the first to start configures the transport, the last to end puts it back. Each answers with
+    // every payload handed over while it ran (an overlapping pass's too: `seq` tells them apart).
+    if (harness.activeDeliveries++ === 0) {
+      harness.savedMailEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+      harness.mailPayloads = [];
+      process.env.RESEND_API_KEY = 're_harness_not_a_key';
+      process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+    }
+    const start = harness.mailPayloads!.length;
     try {
       const summary = await deliverOutbox({ limit: 25 });
-      res.json({ summary, sent: harness.mailPayloads });
+      res.json({ summary, sent: harness.mailPayloads!.slice(start) });
     } finally {
-      harness.mailPayloads = null;
-      for (const [name, value] of [['RESEND_API_KEY', saved.key], ['RESEND_FROM_EMAIL', saved.from]] as const) {
-        if (value === undefined) delete process.env[name]; else process.env[name] = value;
+      if (--harness.activeDeliveries === 0) {
+        harness.mailPayloads = null;
+        const saved = harness.savedMailEnv;
+        for (const [name, value] of [['RESEND_API_KEY', saved.key], ['RESEND_FROM_EMAIL', saved.from]] as const) {
+          if (value === undefined) delete process.env[name]; else process.env[name] = value;
+        }
       }
     }
   });
