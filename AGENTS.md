@@ -129,8 +129,8 @@ own address a sealed 30-day link to the list of all its jobs
 never opens the list, and each "Open" makes a fresh link to that one job.
 
 Company pages (spec 10, 2026-11-28): a deployment company that publishes under
-the second offer statement (`deployment-offer-2026-11-28.2`, a draft for the
-owner's review; `.1` stays as it was and lists nobody) is listed for anyone to
+the second offer statement (`deployment-offer-2026-11-28.2`, approved by the
+owner on 2026-11-29; `.1` stays as it was and lists nobody) is listed for anyone to
 see at `/companies` and `/companies/:slug` (an opaque slug, never its id): its
 name, website and icon, the jobs it takes, where it works, the robots it uses
 and its own past work, labelled as its own claim. Its terms stay for a site

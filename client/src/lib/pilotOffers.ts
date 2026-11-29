@@ -28,7 +28,7 @@ export const PILOT_OFFER_STATEMENT = "When a site's job fits this offer on paper
   + "asks, we do that without asking you again. These terms are your own, given before a site visit. They are not a quote, "
   + "and Blueprint does not check or guarantee them.";
 /**
- * The second version (spec 10, 2026-11-28, a draft for the owner's review): the company is also listed on Blueprint for
+ * The second version (spec 10, 2026-11-28; approved by the owner on 2026-11-29): the company is also listed on Blueprint for
  * anyone to see, with the robots it uses and the past work it enters (`companyProfiles.ts`). Its terms stay for a site
  * whose job fits. The offer form shows and records this one from now on; an offer under `.1` keeps what `.1` says and
  * nothing more (no listing, no robots, no past work) until its company saves again under this one.

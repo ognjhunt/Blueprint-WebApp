@@ -9,7 +9,7 @@
  * company (a site's) or a site (a company's), never in an email, a log, a URL, the brief, the task context or anything
  * sent to the Pipeline.
  *
- * The two consent sentences below are recorded statements, drafts for the owner's review (2026-11-28): each is texted
+ * The two consent sentences below are recorded statements (drafted 2026-11-28; approved by the owner on 2026-11-29): each is texted
  * against only after the person read it beside the field, pressed the button and proved the number with a code. A change
  * to either needs a new version (`client/tests/recordedStatements.guard.test.ts`).
  */
