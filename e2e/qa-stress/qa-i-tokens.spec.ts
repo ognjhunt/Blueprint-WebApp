@@ -154,7 +154,7 @@ test("I-deleted: a genuine link to a deleted job reaches nothing and recreates n
   }
   const recreated: Record<string, unknown> = {};
   for (const id of [job.requestId, `capture-never-${stamp}`]) {
-    for (const collection of ["inboundRequests", "siteTaskBriefs", "siteTaskFollowups", "siteTaskItems", "siteTaskMeasurements"])
+    for (const collection of ["inboundRequests", "siteTaskBriefs", "siteTaskFollowups", "siteTaskItemInventories", "siteTaskMeasurements"])
       recreated[`${collection}/${id}`] = Boolean(await firestoreDoc(request, `${collection}/${id}`));
     recreated[`inboundRequests/${id}/jobSummaryLines/${HEX64}`] = Boolean(await firestoreDoc(request, `inboundRequests/${id}/jobSummaryLines/${HEX64}`));
   }
