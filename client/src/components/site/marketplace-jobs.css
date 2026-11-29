@@ -682,7 +682,8 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-offer-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .pilot-offer-name h3, .bare-screen .pilot-offer-name h3 { margin: 0; color: #20241d; font-size: 16px; font-weight: 680; letter-spacing: -.01em;
   line-height: 1.25; }
-.pilot-offer-website { display: inline-flex; align-items: center; gap: 4px; justify-self: start; color: #46705a; font-size: 13px;
+/* At least 24 px tall: a target a finger can hit (WCAG 2.5.8; it was 18 px, beside the company's name button). */
+.pilot-offer-website { display: inline-flex; align-items: center; gap: 4px; justify-self: start; min-height: 24px; color: #46705a; font-size: 13px;
   font-weight: 500; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
 .pilot-offer-website:hover { text-decoration: underline; }
 .pilot-offer-website svg { flex: none; }

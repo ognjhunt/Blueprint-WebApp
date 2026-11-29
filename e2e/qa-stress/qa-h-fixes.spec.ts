@@ -146,3 +146,15 @@ test("a company's offer form: the amount fields fit at 390 px", async ({ page, b
   await context.close();
   expect(missing).toEqual([]);
 });
+
+// H9: the website link under a company's name on a deployment offer is at least 24 px tall (axe target-size: 198 x 18).
+test("the site's offer card: the company's website link is a 24 px target", async ({ page, browser, request }) => {
+  const { missing, link, companyPage, context } = await listedJobAndCompany(page, browser, request);
+  await publishOffer(companyPage);
+  await page.goto(link);
+  const website = page.locator(".pilot-offer-website").first();
+  await expect(website).toBeVisible({ timeout: 30_000 });
+  expect((await website.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(24);
+  await context.close();
+  expect(missing).toEqual([]);
+});
