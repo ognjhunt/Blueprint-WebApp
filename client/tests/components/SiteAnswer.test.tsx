@@ -812,9 +812,12 @@ describe("the deployment companies section, with sends, answers and introduction
       "ApplicantChargesEstimateSimilar jobs doneEarliest start",
       "Northwind RoboticsMonthly subscription$12,000 to $18,000 a month6 to 20Within a month",
       "Company BNot givenNot givenNot givenNot given"]);
-    expect(within(companies()).getByText(/Estimates are each company's own, before a site visit\. They are not quotes/)).toBeVisible();
+    // AGENTS.md and the Terms: a company's estimate is its own, not a quote, and Blueprint does not check or guarantee it.
+    expect(within(companies()).getByText("Estimates are each company's own, before a site visit. They are not quotes, and Blueprint "
+      + "does not check or guarantee them. You can accept as many as you like and choose after meeting them.")).toBeVisible();
     // The card says the same, the estimate with its label.
-    expect(lines()[0]).toContain("Estimate$12,000 to $18,000 a month Estimate before a site visit. Not a quote.");
+    expect(lines()[0]).toContain("Estimate$12,000 to $18,000 a month The company's own estimate, before a site visit. Not a quote, "
+      + "and Blueprint does not check or guarantee it.");
     expect(lines()[0]).toContain("A visit must confirmConveyor height.");
   });
 

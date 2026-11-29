@@ -116,7 +116,8 @@ describe("the site's pilot offers", () => {
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
     const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
     expect(within(region).getByText("Matched on paper to what you told us. A company confirms after you ask.")).toBeVisible();
-    expect(within(region).getByText("Each offer is the company's own, made before a site visit. Blueprint does not check it.")).toBeVisible();
+    // AGENTS.md: a company's terms are its own, not a quote, and Blueprint does not check or guarantee them.
+    expect(within(region).getByText("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.")).toBeVisible();
     // One offer with one thing to provide stays under 80 words, the heading and the button's sentence included (it was
     // over 100 as sentences).
     expect((region.textContent ?? "").split(/\s+/).filter(Boolean).length).toBeLessThan(80);

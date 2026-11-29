@@ -27,7 +27,7 @@ import {
 import type { FirstLookWords } from "@/lib/firstLookWords";
 import { simulationContentsLine, youSaidDoneMeans, type SimulationContents } from "@/lib/simulationContents";
 import { PROGRESS_FAILED, PROGRESS_MARK, PROGRESS_UNDO, jobTrackerSteps } from "@/lib/jobTracker";
-import { CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, estimateInWords } from "@/lib/companyResponses";
+import { CHARGE_MODEL_LABELS, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, SITE_ESTIMATE_LABEL, estimateInWords } from "@/lib/companyResponses";
 import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, SITE_RESPONSE_LABELS, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
   NO_REASON_SHOWN, sentToCompany, type SiteCompanyActivity, type SiteCompanyEntry } from "@/lib/companyResponses";
 import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
@@ -231,7 +231,7 @@ function applicationGlance(entry: AnsweredEntry, estimateNote?: string | null): 
   const estimate = estimateOf(entry);
   return [
     ...(details.chargeModel ? [["Charges", CHARGE_MODEL_LABELS[details.chargeModel], null] as [string, string, null]] : []),
-    ...(estimate ? [["Estimate", estimate, ESTIMATE_LABEL] as [string, string, string]] : []),
+    ...(estimate ? [["Estimate", estimate, SITE_ESTIMATE_LABEL] as [string, string, string]] : []),
     // An estimate taken out after the site saw one: the row stays, saying so.
     ...(!estimate && estimateNote ? [["Estimate", NOT_GIVEN, null] as [string, string, null]] : []),
     ...(details.similarJobs ? [["Similar jobs done", SIMILAR_JOBS_LABELS[details.similarJobs], null] as [string, string, null]] : []),

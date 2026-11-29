@@ -160,7 +160,10 @@ interface Rule { name: string; test: (sentence: string) => boolean; claimFilesOn
  */
 const RULES: Rule[] = [
   { claimFilesOnly: true, name: "prove, proves, proven or proof", test: sentence => /\b(prove|proves|proven|proof)\b/i.test(sentence) },
-  { claimFilesOnly: true, name: "guarantee", test: sentence => /\bguarantee(s|d)?\b/i.test(sentence) },
+  // A negated guarantee ("Blueprint does not check or guarantee it") is the disclaimer AGENTS.md asks for wherever a
+  // company's figure is shown, never a claim.
+  { claimFilesOnly: true, name: "guarantee", test: sentence => [...sentence.matchAll(/\bguarantee(s|d)?\b/gi)].some(match =>
+    !/\b(not|never|nor|no)\b|n['’]t\b/i.test(sentence.slice(Math.max(0, match.index! - 30), match.index))) },
   { claimFilesOnly: true, name: "certif… outside a negation", test: sentence => [...sentence.matchAll(/\bcertif\w*/gi)].some(match => {
     const before = sentence.slice(Math.max(0, match.index! - 30), match.index);
     const after = sentence.slice(match.index! + match[0].length);
@@ -281,6 +284,19 @@ describe("public words claim only what the code does", () => {
       "the old frame's \"paper check\"", "the old frame's \"your answer\"",
       "deployment companies judging the job", "a price",
       "a share step, share setting or pause", "a share step, share setting or pause", "a share step, share setting or pause"]);
+  });
+
+  // AGENTS.md: wherever a company's figure is shown, copy says it is "not a quote, and Blueprint does not check or
+  // guarantee it" (stress test 2026-11-29, lane J). A negated guarantee is that disclaimer, never a claim.
+  it("lets a sentence say Blueprint does not guarantee a company's figure, and still catches a guarantee", () => {
+    const sample = [
+      "export const A = \"Estimates are each company's own. They are not quotes, and Blueprint does not check or guarantee them.\";",
+      "export const B = \"Blueprint never guarantees an estimate.\";",
+      "export const C = \"Blueprint guarantees the company's estimate.\";",
+      "export const D = \"Every estimate is guaranteed.\";",
+    ].join("\n");
+    expect(publicClaimFindings(file => (file === FILES[0] ? sample : "")).map(finding => finding.split(": ")[1]))
+      .toEqual(["guarantee", "guarantee"]);
   });
 
   it("catches an offer to pause a sent job, control its listing or hide its card", () => {

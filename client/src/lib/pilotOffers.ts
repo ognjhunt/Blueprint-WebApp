@@ -207,7 +207,7 @@ export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us. A compan
 export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.";
 /** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
-export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check it.";
+export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
 export const REQUEST_PILOT_LABEL = "Request this deployment";
 /** On a draft saved without its video: the one button, which opens the page's film or upload step, and its line. */
 export const PILOT_OFFERS_ADD_VIDEO_LABEL = "Add your video to ask";
