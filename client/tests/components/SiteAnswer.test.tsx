@@ -1058,3 +1058,16 @@ describe("the first look from the published table", () => {
     expect(within(firstLook()).getByText(FIRST_LOOK)).toBeVisible();
   });
 });
+
+// Stress test 2026-11-29 (lane J, words against behaviour): "Nothing promises a response, a result, a date or a
+// deployment"; "A plain 'not yet' is better" (client/src/AGENTS.md). The tracker's spoken words read each step ahead as
+// "(to come)", Site visit and Deployment agreed included.
+describe("where the job stands promises nothing", () => {
+  it("reads a step still ahead as not yet, never as to come", () => {
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { interested: false, views: 1, entries: [] } }} />);
+    const tracker = within(companies()).getByRole("list", { name: "Where your job stands" });
+    expect(tracker.textContent).not.toMatch(/to come/);
+    expect(within(tracker).getByText("Deployment agreed").textContent).toBe("Deployment agreed (not yet)");
+    expect(within(tracker).getByText("Site visit").textContent).toBe("Site visit (not yet)");
+  });
+});

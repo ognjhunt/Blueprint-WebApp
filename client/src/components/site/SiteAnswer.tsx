@@ -374,14 +374,17 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
   </div>;
 }
 
-/** Where the job stands, as a shipment tracker shows a load: six steps, each done, current or still to come. */
+/**
+ * Where the job stands, as a shipment tracker shows a load: six steps, each done, current or not yet. A step ahead is
+ * "not yet", never "to come": nothing promises a response, a visit or a deployment (client/src/AGENTS.md).
+ */
 export function JobTracker({ sharing, activity }: { sharing: JobSharing; activity: SiteCompanyActivity | undefined }) {
   const steps = jobTrackerSteps(sharing, isSiteCompanyActivity(activity) ? activity : undefined);
   return <ol className="site-job-tracker" aria-label="Where your job stands">
     {steps.map(step => <li key={step.key} className={`site-job-tracker-${step.state}`} aria-current={step.state === "current" ? "step" : undefined}>
       <span className="site-job-tracker-dot" aria-hidden="true" />
       <span className="site-job-tracker-label">{step.label}<span className="sr-only">{step.state === "done" ? " (done)"
-        : step.state === "current" ? " (now)" : " (to come)"}</span></span>
+        : step.state === "current" ? " (now)" : " (not yet)"}</span></span>
       {step.detail && <span className="site-job-tracker-detail">{step.detail}</span>}
       {step.atIso && <time className="site-job-tracker-date" dateTime={step.atIso}>{dateInWords(step.atIso)}</time>}
     </li>)}
