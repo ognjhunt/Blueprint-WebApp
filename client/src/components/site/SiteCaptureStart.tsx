@@ -606,7 +606,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       if (!response.ok) {
         // Definitive validation refusal can be corrected. Uncertain 5xx/429
         // responses retain the original identity and exact accepted authority.
-        if ([400, 401, 403, 422].includes(response.status)) {
+        // A daily intake limit (a 429 whose code ends in `_daily_limit`, `betaAbuseCaps.ts`) is definitive too: the
+        // server made nothing, so the form is not held as "may already be saved" (stress test 2026-11-29, lane B).
+        const dailyLimit = response.status === 429 && typeof result.code === "string" && /_daily_limit$/.test(result.code);
+        if ([400, 401, 403, 422].includes(response.status) || dailyLimit) {
           await retain({ ...frozen.value, pending: null }, body); setPending(recovery.current.pending);
         }
         // 409: the server already holds this job (started from another page or signed in elsewhere) and emailed its

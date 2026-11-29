@@ -918,6 +918,36 @@ it("replays uncertain original answers, ignoring later edits", async () => {
   expect(posts[1][1].body).toBe(posts[0][1].body);
 });
 
+// Stress test 2026-11-29 (lane B): a refusal by a daily intake limit (`betaAbuseCaps.ts`, a 429 whose code ends in
+// `_daily_limit`) saved nothing, as the server says. The form said "Your job may already be saved" and offered only
+// "Recover saved job", which sent the refused request again, with every field locked.
+for (const code of ["intake_email_daily_limit", "intake_ip_daily_limit", "intake_global_daily_limit"]) {
+  it(`says what a daily limit refusal said, never that the job may be saved, and keeps the form open (${code})`, async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/self-capture")) return { ok: true, json: async () => ({ captureReceived: false }) };
+      const count = postsTo("/api/inbound-request").length;
+      return count === 1 ? { ok: false, status: 429, json: async () => ({ ok: false, code, message: "Please try again tomorrow." }) }
+        : { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) };
+    });
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Original task");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
+    chooseCountry("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "first@example.invalid" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByText("Please try again tomorrow.");
+    expect(screen.queryByText(/may already be saved/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recover saved job" })).toBeNull();
+    // The site may use another address: the form sends what it now holds, under the same job identity.
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "second@example.invalid" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await vi.waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
+    const posts = postsTo("/api/inbound-request").map(call => JSON.parse(call[1].body));
+    expect(posts[1].email).toBe("second@example.invalid");
+    expect(posts[1].requestId).toBe(posts[0].requestId);
+  });
+}
+
 it("isolates account drafts after an authenticated account switch", async () => {
   signedIn({ workspaceType: "site_operator" }, []);
   const view = await renderReady(<SiteCaptureStart />);
