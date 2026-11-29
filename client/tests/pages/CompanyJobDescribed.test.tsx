@@ -36,6 +36,10 @@ describe("a described job on the company's page", () => {
     render(<CompanyJob />);
     const panel = await screen.findByTestId("no-video-yet");
     expect(panel).toHaveTextContent("No video yet");
+    // Only the first company's ask emails the site; a later one only counts on the site's page (`videoAsks.ts`), so the
+    // line promises no email (stress test 2026-11-29, lane J).
+    expect(within(panel).getByText("We tell the site. You hear when it adds one.")).toBeVisible();
+    expect(panel).not.toHaveTextContent(/We email the site/);
     expect(screen.queryByRole("button", { name: /Ask for a simulation/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Simulation of the site" })).toBeNull();
     fireEvent.click(within(panel).getByRole("button", { name: "Ask for a video" }));

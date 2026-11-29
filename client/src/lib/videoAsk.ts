@@ -8,8 +8,11 @@ export const ASK_FOR_VIDEO_LABEL = "Ask for a video";
 export const NO_VIDEO_YET = "No video yet";
 /** In the job summary a company downloads: a described job has no video, and none is being prepared. */
 export const NO_VIDEO_YET_SUMMARY = "No video yet. You can ask the site for one on the job's page.";
-/** Under the company's panel before it asks. */
-export const ASK_FOR_VIDEO_LINE = "We email the site. You hear when it adds one.";
+/**
+ * Under the company's panel before it asks. Only the first company's ask emails the site; a later one is counted on the
+ * site's page ("2 companies asked to see it."), so the line says the site is told, not emailed (`server/utils/videoAsks.ts`).
+ */
+export const ASK_FOR_VIDEO_LINE = "We tell the site. You hear when it adds one.";
 /** After the company asked. */
 export const videoAskedLine = (askedAtIso: string) => `You asked on ${new Date(askedAtIso).toLocaleDateString("en-US",
   { month: "long", day: "numeric" })}.`;
