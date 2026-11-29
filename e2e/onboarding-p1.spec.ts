@@ -235,7 +235,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: video
   await expect(form.locator("#start-rights")).toHaveCount(0);
   // Typed text is never read for a country (the privacy gate): the site chooses it.
   await form.locator("#start-region").selectOption("us");
-  await form.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await form.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   if (mobile) {
     await expect(page).toHaveURL(/\/capture-upload\/owner-fixture$/);
     await expect(page.getByRole("heading", { name: "Film the job" })).toBeVisible();

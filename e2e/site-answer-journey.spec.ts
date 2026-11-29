@@ -22,6 +22,7 @@
  * manually chosen country. The local Auth emulator answers Firebase Auth requests. The test reads the email outbox.
  */
 import { test, expect, devices, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test";
+import { postThenAddVideo } from "./helpers/describedStart";
 import path from "node:path";
 
 const ORIGIN = "http://127.0.0.1:4183";
@@ -89,35 +90,21 @@ async function csrf(request: APIRequestContext) {
   return { "X-CSRF-Token": (await response.json()).csrfToken as string };
 }
 
-/** The start form: upload a video, the job in one sentence, a typed city or region, the country, an email. No share step. */
+/**
+ * The start form (owner, 2026-11-29): the job in one sentence, a typed city or region, the country, an email, and "Post
+ * my job"; the video is added on the job page under its own agreement (`postThenAddVideo`). No share step.
+ */
 async function startWithVideo(page: Page, email: string, address: string) {
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  await page.locator("#start-method-upload").click();
-  await page.locator("#start-footage").setInputFiles(VIDEO);
-  await page.locator("#start-task").fill("Pick up the sealed carton from the end of the conveyor and place it on the cart.");
-  await page.locator("#start-location").fill(address);
-  await page.locator("#start-email").fill(email);
-  const send = page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ });
-  await page.locator("#start-region").selectOption("us");
   // Sharing is the service: nothing on the start form asks to share.
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(/May we share/i);
-  const posted = page.waitForRequest(request => request.method() === "POST"
-    && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(request.url()).pathname));
-  const answered = page.waitForResponse(response => response.request().method() === "POST"
-    && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(response.url()).pathname));
-  await send.click();
-  const body = (await posted).postDataJSON();
-  // The statements the site accepts by starting, at their current versions (video: v6 for both).
-  expect(body.consentAttestation).toEqual({ granted: true, statementVersion: "2026-11-23.v6" });
-  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-11-23.v6" });
-  expect((await answered).status()).toBeLessThan(300);
-  await expect(page.getByRole("heading", { name: "We have your video.", exact: true })).toBeVisible({ timeout: 60_000 });
+  const { link, body, jobUrl } = await postThenAddVideo(page, { email, address, video: VIDEO,
+    task: "Pick up the sealed carton from the end of the conveyor and place it on the cart." });
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
-  const link = page.getByRole("link", { name: "Open my job", exact: true });
   // A typed place with no suggestion picked sends no structured place.
   expect(body.siteLocationMetadata).toBeUndefined();
-  return { link, ...jobOf((await link.getAttribute("href"))!) };
+  return { link, ...jobOf(jobUrl) };
 }
 
 async function tick(request: APIRequestContext, requestId: string) {
@@ -203,7 +190,9 @@ test.describe("desktop", () => {
     // 2. The video is read (scripted model): the page shows where the job stands and the first look, and no answer.
     const ticked = await tick(request, requestId);
     expect(ticked).toMatchObject({ finished: true, videoModelCalls: 1 });
-    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "video_required" });
+    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: until its video is ready to
+    // companies, the job waits on its poster's proof, not on a video.
+    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
     await publishCompanyClip(request, requestId);
     await page.reload();
     await expectFirstLook(page);

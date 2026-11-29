@@ -7,8 +7,12 @@
  * - it is not an internal test job (`internal_test`, checked before anything else). The one exception is Blueprint's own
  *   internal test company (owner, 2026-11-25; `internalTestCompany.ts`), read with `internalTestCompany` in the context:
  *   for it every real job is closed and a test job is open through the same stops;
- * - the site accepted recording statement `2026-11-12.v4` or later, and the grant stands (`RECORDING_VERSIONS_THAT_SHARE`),
- *   and a verified company video for the current capture is available;
+ * - EITHER the video rule: the site accepted recording statement `2026-11-12.v4` or later, the grant stands
+ *   (`RECORDING_VERSIONS_THAT_SHARE`), and a verified company video for the current capture is available;
+ * - OR the described-job rule (owner, 2026-11-29; `describedJob.ts`): the site posted, or later agreed on its page, under
+ *   description authority `2026-11-29.v7`; the site is in the United States; its poster is proven (signed in with a verified email, or it
+ *   opened the job from the link we emailed); and the sentence passes the deterministic screening (a contact detail or a
+ *   street address holds the job). No video is needed;
  * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); older cards drop out with no data change;
  * - the job sentence exists (the site's brief holds a real sentence);
  * and none of: the site's withdrawal, Blueprint's operator hold, a rights hold, an authority end (the Pipeline's
@@ -41,6 +45,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
+import { describedJobSentenceHold, describedJobShares, posterProven } from "./describedJob";
 
 /** Why a job is closed to robot teams, in the order the checks run. */
 export type TeamJobClosedReason =
@@ -85,8 +90,17 @@ export type TeamJobClosedReason =
   | "recording_consent_missing"
   /** Listed, but the company simulation of the current capture is not stored yet (`storedCompanySimulation`). */
   | "simulation_not_ready"
-  /** The required company video is not available for this capture. */
+  /** The required company video is not available for this capture (a job with no v7 agreement: `describedJobShares`). */
   | "video_required"
+  /**
+   * A described job (v7) whose poster is not proven yet: signed in with a verified email, or opened from the link we emailed
+   * (`describedJob.posterProven`). Its own page works in full and says opening the emailed link posts it.
+   */
+  | "poster_not_proven"
+  /** A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`): reworded first. */
+  | "described_words_held"
+  /** Listed as a described job (v7): no video yet, so no simulation and no "Ready". */
+  | "no_video_yet"
   /**
    * The job ended because what was needed from the site never came (`websiteJobWindowSweep`'s no-grant ending, a wait
    * on the site): its page says so and asks for a new job, so no company sees it either.
@@ -95,7 +109,8 @@ export type TeamJobClosedReason =
 
 export type TeamJobAccess =
   | { listed: false; evaluationAvailable: false; reason: TeamJobClosedReason; details: null }
-  | { listed: true; evaluationAvailable: false; reason: TeamJobClosedReason; details: TaskListingDetails }
+  /** `described`: listed by the described-job rule, not the video rule; a company then reads it as `describedJob.ts` says. */
+  | { listed: true; evaluationAvailable: false; reason: TeamJobClosedReason; details: TaskListingDetails; described?: true }
   | { listed: true; evaluationAvailable: true; reason: null; details: TaskListingDetails };
 
 type RecordLike = InboundRequest | Record<string, unknown> | null | undefined;
@@ -211,11 +226,22 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   if (legacy) return closed(legacy);
   // For the internal test company, a test job's own grant stands in for the sharing statement, and its sentence for the
   // listing record (a test job never gets one): the details are the closed category the brief's sentence names.
-  if (internalTestCompany ? !internalTestGrantStands(raw) : !recordingStatementShares(raw)) return closed("older_statement");
+  // The video rule's statement, or the described-job rule's (v7, US). A test job is never a described job.
+  const byRecording = internalTestCompany ? internalTestGrantStands(raw) : recordingStatementShares(raw);
+  const described = !internalTestCompany && describedJobShares(raw);
+  if (!byRecording && !described) return closed("older_statement");
   const listing = internalTestCompany ? { details: storedAnonymizedOpportunityDraft(undefined) } : sharedJobListing(raw);
   if (!listing) return closed("not_listed");
   if (context.brief !== undefined && !briefHasSentence(context.brief)) return closed("no_job_sentence");
-  if (context.companyVideoReady === false) return closed("video_required");
+  // A job whose video rule holds is read exactly as before. A job without it is listed only by the described-job rule.
+  if (!byRecording || context.companyVideoReady === false) {
+    if (!described) return closed("video_required");
+    if (!posterProven(raw)) return closed("poster_not_proven");
+    // The sentence is screened wherever the caller read the brief (every company-facing read does, `loadCompanyJobAccess`).
+    if (context.brief !== undefined && describedJobSentenceHold(context.brief?.summary)) return closed("described_words_held");
+    return { listed: true, evaluationAvailable: false, reason: "no_video_yet", described: true,
+      details: listingDetailsForSentence(listing.details, context.brief?.summary) };
+  }
   const details = listingDetailsForSentence(listing.details, context.brief?.summary);
   if (!rights.derived_scene_generation_allowed)
     return { listed: true, evaluationAvailable: false, reason: "recording_consent_missing", details };

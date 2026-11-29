@@ -125,13 +125,16 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     if (question && !sameQuestion && typeof next.questionId === "string")
       recordReplyWindow(tx, { jobId: taskId, companyId, questionId: next.questionId, askedAtIso: row.updatedAtIso });
   });
+  // A described job spends nothing (owner, 2026-11-29; `describedJob.ts`): no model pass over the answer's words (the site
+  // reads them through the deterministic passes alone) and no lesson run, both paid from the job's cap.
+  const described = "described" in before.access && before.access.described === true;
   // The site reads the answer's words only once names and contact details are out of them (`companyWordsForSite`):
   // their model pass starts now, without waiting.
-  void import("./jobCompanies").then(({ screenCompanyWordsInBackground }) =>
+  if (!described) void import("./jobCompanies").then(({ screenCompanyWordsInBackground }) =>
     screenCompanyWordsInBackground(taskId, companyId, row, input.company, row)).catch(() => undefined);
   // A "Need more details" question or a "Not a fit" reason is a lesson for the next job of this kind
   // (`jobBriefLessons.ts`), learnt from the answer as stored, without waiting. Never from the internal test company.
-  if ((input.state === "needs_something" || input.state === "declined") && !input.internalTestCompany)
+  if ((input.state === "needs_something" || input.state === "declined") && !input.internalTestCompany && !described)
     void import("./jobBriefLessons").then(({ requestJobBriefLesson }) => requestJobBriefLesson(taskId, companyId)).catch(() => undefined);
   return { ok: true };
 }

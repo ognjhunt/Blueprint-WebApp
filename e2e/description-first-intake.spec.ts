@@ -86,7 +86,7 @@ for (const device of ["desktop", "mobile"] as const) {
           await expect(page.locator("#start-location")).toHaveValue(label);
           await expect(page.locator("#start-region")).toHaveCount(0);
         };
-        const save = () => page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+        const save = () => page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
 
         await page.goto("/contact/site-operator");
         if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click();
@@ -175,7 +175,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.locator("#start-task")).toBeAttached();
       await shot("intake");
       // Nothing is sent without the country and the email.
-      await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+      await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
       expect(mutations).toHaveLength(0);
       if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click();
       await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
@@ -185,7 +185,7 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.locator("#start-rights")).toHaveCount(0);
       // Typed text is never read for a country (the privacy gate): the site chooses it.
       await page.locator("#start-region").selectOption("us");
-      await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+      await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
       if (device === "mobile") {
         await expect(page).toHaveURL(`/capture-upload/${token}`);
       } else {

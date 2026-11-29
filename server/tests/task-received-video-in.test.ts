@@ -27,7 +27,8 @@ vi.mock("../utils/siteWalkthrough", async (importOriginal) => ({
 const { enqueueTaskLifecycleNotification, SHARING_AND_HOW_TO_STOP } = await import("../utils/taskLifecycleNotifications");
 const { deliverOutbox } = await import("../utils/captureOutbox");
 
-const ASK = "A video is required to post your job. Use the link to send one or check your upload.";
+// A video is optional (owner, 2026-11-29): a job with a video agreement and no video yet is asked for none as a requirement.
+const ASK = "Use the link to add your video or check your upload.";
 const VIDEO_IN = "We have your video. Next, we watch your video. Your job page shows what we find.";
 const PRIVATE_LINK = "This link opens your job without a password, so please don't forward it.";
 const HOW_TO_STOP = "We don't share your name, address or contact details with a deployment company unless you ask for "
@@ -58,6 +59,7 @@ describe("the job link email of a job whose video is in", () => {
     const text = sentText();
     expect(text).toMatch(/^Your job link is ready\.\n\nWe have your video\. Next, we watch your video\. Your job page shows what we find\. /);
     expect(text).toContain(`${VIDEO_IN} ${PRIVATE_LINK}`);
+    expect(text).not.toContain(ASK);
     expect(text).not.toContain("A video is required");
     expect(text).not.toContain("Once your video is in");
     // Where the job goes, what is never shared and how to stop stay in it.
@@ -75,7 +77,7 @@ describe("the job link email of a job whose video is in", () => {
     expect(row.body).not.toContain("A video is required");
   });
 
-  it("still asks for the video while none is saved, or when that cannot be read", async () => {
+  it("still points to the video while none is saved, or when that cannot be read", async () => {
     for (const value of [{ received: false }, null]) {
       sharedFakeFirestoreState.docs.delete("captureOutbox/req-1:task_received");
       send.mockClear();
@@ -98,5 +100,18 @@ describe("the job link email of a job whose video is in", () => {
     saved.value = { received: true };
     await deliverOutbox();
     expect(sentText()).toContain(ASK);
+  });
+});
+
+describe("a job link email queued before 2026-11-29", () => {
+  it("is still read again when it goes: its old ask becomes \"We have your video.\" once the video is in", async () => {
+    const OLD_ASK = "A video is required to post your job. Use the link to send one or check your upload.";
+    await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" });
+    const row = sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as Record<string, string>;
+    row.body = row.body.replace(ASK, OLD_ASK);
+    saved.value = { received: true };
+    await deliverOutbox();
+    expect(sentText()).toContain(`${VIDEO_IN} ${PRIVATE_LINK}`);
+    expect(sentText()).not.toContain(OLD_ASK);
   });
 });

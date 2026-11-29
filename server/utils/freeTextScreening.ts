@@ -31,8 +31,8 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, removeIdentifyingDetails, type KnownSiteIdentity }
-  from "../../client/src/lib/contactRedaction";
+import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, removeIdentifyingDetails, removeNamesNotHeld,
+  type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
 
 export const FREE_TEXT_SCREENING_COLLECTION = "freeTextScreenings";
@@ -488,6 +488,17 @@ export function screeningsFrom(results: ReadonlyMap<string, string>, limits: Rea
 
 /** Nothing screened: every text that needs a pass reads as not ready. */
 export const NOTHING_SCREENED: () => Screenings = () => screeningsFrom(new Map());
+
+/**
+ * For a described job (owner, 2026-11-29; `describedJob.ts`), which spends nothing: no model pass is asked for, and each
+ * text reads as the deterministic name pass leaves it (`removeNamesNotHeld`: a name the record does not hold, each as
+ * "[removed]"), between the deterministic passes every reader already applies before and after. Nothing is missing.
+ */
+export const DETERMINISTIC_ONLY: () => Screenings = () => ({
+  missing: [],
+  stateOf: (_writer, text) => ({ state: "shown", text: removeNamesNotHeld(text) }),
+  shown: (_writer, text) => removeNamesNotHeld(text),
+});
 
 const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap"];
 

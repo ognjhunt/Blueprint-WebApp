@@ -624,6 +624,9 @@ router.post(
     }).parse(req.body);
     res.locals.workspaceIntake = {
       account_owner_uid: identity(res).uid,
+      // A described job is listed only behind a real address (`describedJob.posterProven`): this account's email was
+      // verified when it posted. An unverified account opens the emailed link like anyone else.
+      ...(identity(res).verified ? { poster_account_verified: true } : {}),
       workspace_task: { archived: false, paused: false },
     };
     req.body = {

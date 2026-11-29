@@ -657,7 +657,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   else if (sharing.state === "visible" || sharing.state === "preparing" || agreed) body = <BareGroup>
     <BareLead>{sharing.state === "visible" ? (sharing.noCompanyCanSee ? NO_COMPANY_CAN_SEE_LINE : SHARED_LINE) : sharing.videoReceived
       ? "Video received. We're preparing your job for posting."
-      : sharing.videoReceived === false ? "Send a video to post your job." : PREPARING_TO_SHARE_LINE}</BareLead>
+      : sharing.videoReceived === false ? "Not posted yet." : PREPARING_TO_SHARE_LINE}</BareLead>
     {/* A site with another listed job is told, once, that companies see them side by side, without its name. */}
     {sharing.state === "visible" && !sharing.noCompanyCanSee && sharing.otherListedJobs && <p className="bare-helper">{SITE_ALSO_SEEN}</p>}
     <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"} />

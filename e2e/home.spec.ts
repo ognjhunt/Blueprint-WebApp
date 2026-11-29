@@ -15,8 +15,10 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(starts).toHaveAttribute("href", "/contact/site-operator");
   const steps = main.getByRole("list", { name: "How it works" }).getByRole("listitem");
   await expect(steps).toHaveCount(3);
-  await expect(steps).toContainText(["Describe the job", "Add a video", "Choose who to meet"]);
-  await expect(steps.nth(0)).toContainText("Say what repeats, in a sentence. Your job page shows any deployment offers that fit.");
+  // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
+  await expect(steps).toContainText(["Describe the job", "Companies look", "Choose who to meet"]);
+  await expect(steps.nth(0)).toContainText("A sentence, the place and a few taps.");
+  await expect(main).toContainText("Add a video any time.");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");
   await expect(nav.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/jobs");

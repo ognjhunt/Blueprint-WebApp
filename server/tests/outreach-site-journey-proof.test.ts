@@ -138,7 +138,9 @@ describe("steps 4 and 8: the site's emails, word for word", () => {
     expect(body({ videoIn: false, companiesCanSee: false })).toContain("Once your video is in, your job goes to the deployment companies we approve. No approved company can see your job yet");
   });
   it("the job link email, no video yet", () => {
-    expect(body({ videoIn: false })).toContain("A video is required to post your job.");
+    // A video is optional (owner, 2026-11-29): the email asks for none as a requirement.
+    expect(body({ videoIn: false })).toContain("Use the link to add your video or check your upload.");
+    expect(body({ videoIn: false })).not.toContain("A video is required");
   });
   it("the job link email outside the United States", () => {
     expect(body({ captureRegion: "non_us" })).toMatch(/We can only take videos from sites in the United States for now/);

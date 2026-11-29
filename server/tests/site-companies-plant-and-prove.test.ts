@@ -308,7 +308,7 @@ describe("the emails to the site", () => {
     // The job link email says where the job goes and how to stop; "Your job is posted" is no longer sent (ledger AL38).
     const sent = build("task_received");
     expect(sent.idempotencyKey).toBe(`${ID}:task_received`);
-    expect(sent.body).toBe("Your job link is ready.\n\nA video is required to post your job. Use the link to send one or check your upload. "
+    expect(sent.body).toBe("Your job link is ready.\n\nUse the link to add your video or check your upload. "
       + `This link opens your job without a password, so please don't forward it.\n\n${SHARING_AND_HOW_TO_STOP}\n\nOpen your job:\n${url}`);
     // The withdrawal promise is whole: how to stop, that the job leaves every company's view, and the deletion ask.
     expect(SHARING_AND_HOW_TO_STOP).toContain("It then leaves every company's view at once, and each company it was sent to is asked to delete any copy it saved.");

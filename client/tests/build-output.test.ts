@@ -89,8 +89,11 @@ describe("build output", () => {
   // "About" are not pages any more.
   it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(html).toContain("Add a video");
-    expect(html).toContain("Approved companies see it with your description");
+    // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
+    expect(html).toContain("A sentence, the place and a few taps.");
+    expect(html).toContain("Open the link we email you, and approved companies see your job. Any offers that fit show on your page.");
+    expect(html).toContain("Add a video any time.");
+    expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);
     expect(html).not.toContain("Warehouse walkthrough contents");
@@ -263,7 +266,9 @@ describe("build output", () => {
     for (const text of [llms, llmsFull]) {
       expect(text).toContain("Blueprint adds a first look at which robots could fit when there is enough detail,");
       // The simulation is built when a deployment company asks for it, and a company can publish a deployment offer (owner, 2026-11-28).
-      expect(text).toContain("The job packet gives the site's description and what counts as done when known. The packet includes the required video without sound, and a simulation when a deployment company asks for one.");
+      // A video is optional (owner, 2026-11-29): the packet holds any video the site added.
+      expect(text).toContain("The job packet gives the site's description and what counts as done when known. The packet includes any video the site added, without sound, and a simulation when a deployment company asks for one.");
+      expect(text).not.toMatch(/required video|films one job/);
       expect(text).toContain("A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it, and when the company confirms, Blueprint introduces them.");
       expect(text).not.toMatch(/pilot offer/i);
       expect(text).not.toMatch(/simulation when it is ready|while the simulation is being built/);
@@ -275,7 +280,8 @@ describe("build output", () => {
     // No company can give a tested answer (owner, 2026-11-25), and the first look is the site's own: companies are not promised one.
     for (const text of [llms, llmsFull]) {
       expect(text).not.toMatch(/Tested it/);
-      expect(text).toContain("Blueprint shares the description, the video and any simulation with the deployment companies it approves");
+      // A video is optional (owner, 2026-11-29): what is shared names the answers and the place, and any video.
+      expect(text).toContain("Blueprint shares the description, the answers, the city and state, and any video and simulation with the deployment companies it approves");
     }
     expect(llmsFull).not.toMatch(/so they can test it/);
     expect(llmsFull).toContain("After an introduction the company gets the site's name, address and contact details, and the site gets the company's name and contact details.");

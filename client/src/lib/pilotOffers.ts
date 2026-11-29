@@ -358,6 +358,8 @@ export interface SitePilotOffers {
    * with no request until the video is in and companies can see the job.
    */
   needsVideo?: true;
+  /** A described job not listed yet (owner, 2026-11-29): the offers that fit, with no button until it is listed. */
+  waitingForListing?: true;
 }
 
 const pilotDate = (value: string) => {
@@ -422,7 +424,8 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
-    ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}) };
+    ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}),
+    ...((value as Record<string, unknown>).waitingForListing === true ? { waitingForListing: true as const } : {}) };
 }
 
 export function sanitizePilotSheet(value: unknown): PilotSheet | null {

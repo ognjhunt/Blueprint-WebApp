@@ -257,6 +257,9 @@ router.post("/creator-captures/:captureId/company-clip", createPipelineSyncRateL
       const sharedClip = clip.permission_basis !== "internal_test";
       if (sharedClip) void import("../utils/jobAutoSend")
         .then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(requestId)).catch(() => undefined);
+      // A described job's video is in (owner, 2026-11-29): each company that asked for it is emailed once (`videoAsks.ts`).
+      if (sharedClip) void import("../utils/videoAsks").then(({ notifyVideoAskersIfVideoIn }) => notifyVideoAskersIfVideoIn(requestId))
+        .catch(() => undefined);
       // The job's thumbnail: a frame of this clip, for the job cards and the company job page (owner, 2026-11-23).
       if (sharedClip) void import("../utils/jobThumbnail").then(({ makeJobThumbnailSoon }) => makeJobThumbnailSoon(requestId))
         .catch(() => undefined);

@@ -27,7 +27,8 @@
  * the site runs a week (`WEBSITE_JOB_SITE_WAIT_SECONDS`, owner 2026-11-20), with one reminder a day in
  * (`siteActionNeeded.ts`); a wait on Blueprint runs as long as a grant's window would (`websiteJobWindowSeconds`).
  * A job waiting on the site (no finished recording, or a held job's one step) then ends with the truth: we did not
- * receive what was needed. A legacy v5 description draft with a usable brief is exempt (`descriptionOnlyJobComplete`).
+ * receive what was needed. A legacy v5 description draft and a described job (v7, owner 2026-11-29) with a usable brief
+ * are exempt (`descriptionOnlyJobComplete`): nothing ends them for lacking a video.
  * A job waiting on Blueprint (the site did its part, no grant came) ends held (the ops monitor's page for that
  * wait was retired 2026-11-22). A job whose grant arrives later is the window sweep's again.
  */

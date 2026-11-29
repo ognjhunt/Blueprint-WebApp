@@ -10,6 +10,7 @@
  *   npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability \
  *     --config firebase.json "npx playwright test --config playwright.answer-journey.config.ts --trace off e2e/site-journey-…"
  */
+import { postThenAddVideo } from "./describedStart";
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { createHash, createHmac } from "node:crypto";
 import path from "node:path";
@@ -81,23 +82,9 @@ export async function startWithVideo(page: Page, email: string, address: string,
   task = "Pick up the sealed carton from the end of the conveyor and place it on the cart.", ip?: string) {
   // Each simulated site from its own address: the intake's per-address caps are real and count per client address.
   await page.context().setExtraHTTPHeaders({ "X-Forwarded-For": ip ?? `10.77.${Math.floor(Math.random() * 250) + 1}.${Math.floor(Math.random() * 250) + 1}` });
-  await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  await page.locator("#start-method-upload").click();
-  await page.locator("#start-footage").setInputFiles(VIDEO);
-  await page.locator("#start-task").fill(task);
-  await page.locator("#start-location").fill(address);
-  await page.locator("#start-email").fill(email);
-  await page.locator("#start-region").selectOption("us");
-  const posted = page.waitForRequest(request => request.method() === "POST"
-    && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(request.url()).pathname));
-  const answered = page.waitForResponse(response => response.request().method() === "POST"
-    && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(response.url()).pathname));
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-  const body = (await posted).postDataJSON();
-  expect((await answered).status()).toBeLessThan(300);
-  await expect(page.getByRole("heading", { name: "We have your video.", exact: true })).toBeVisible({ timeout: 60_000 });
-  const link = page.getByRole("link", { name: "Open my job", exact: true });
-  return { link, body, ...jobOf((await link.getAttribute("href"))!) };
+  // Posted from its description, then the video added on the job page (owner, 2026-11-29: `postThenAddVideo`).
+  const { link, body, jobUrl } = await postThenAddVideo(page, { email, address, task, video: VIDEO });
+  return { link, body, ...jobOf(jobUrl) };
 }
 
 export async function tick(request: APIRequestContext, requestId: string) {

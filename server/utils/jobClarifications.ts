@@ -74,7 +74,7 @@ export async function answerCompanyQuestion(input: { jobId: string; alias: strin
       return { status: "changed" } as const;
     known = await knownSiteIdentity(record);
     const existing = clarificationOnReply(reply, question.id);
-    if (existing) return { status: "saved", answer: existing } as const;
+    if (existing) return { status: "saved", answer: existing, described: "described" in access && access.described === true } as const;
     // A name the record does not hold is the model pass's to judge before the company reads it (owner, 2026-11-27).
     const sanitized = asWritten(input.answer, removeIdentifyingDetails(input.answer, known))
       .trim().slice(0, SITE_CLARIFICATION_LIMIT);
@@ -90,9 +90,14 @@ export async function answerCompanyQuestion(input: { jobId: string; alias: strin
       tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: key, requestId: input.jobId, kind: "job_clarification",
         to: email, subject: CLARIFICATION_SUBJECT, body: clarificationEmailBody(companyJobUrl(input.jobId)) }));
     }
-    return { status: "saved", answer: sanitized } as const;
+    return { status: "saved", answer: sanitized, described: "described" in access && access.described === true } as const;
   });
   if (saved.status !== "saved") return saved;
+  // A described job spends nothing (owner, 2026-11-29): the reply is read as its company reads it, with no model pass.
+  if (saved.described) {
+    const { describedJobWordsForCompany } = await import("./describedJob");
+    return { status: "saved", answer: describedJobWordsForCompany(saved.answer, known) || null } as const;
+  }
   const { screenText, screeningsFrom, screeningKey, siteReplyForCompany, SCREENING_WAIT_MS } = await import("./freeTextScreening");
   const screened = await screenText(input.jobId, "site", saved.answer, { waitMs: SCREENING_WAIT_MS });
   const shown = screened === null ? null

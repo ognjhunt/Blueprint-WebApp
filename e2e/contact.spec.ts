@@ -28,7 +28,7 @@ test("prerendered intake stays inactive while its scripts are unavailable", asyn
   await expect(page.getByRole("status")).toHaveText(/^Loading…$/);
   await expect(page.getByRole("form", { name: "Start a job" })).toHaveCount(0);
   await expect(page.locator("#start-email")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Post my job|Save my job)$/ })).toHaveCount(0);
   expect(intakeRequests).toEqual([]);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
 });
@@ -75,14 +75,14 @@ test("capture accepts country permission without an address and keeps non-US fil
   await page.locator("#start-email").fill("owner@example.test");
   // An ambiguous optional city cannot supply permission. Native country
   // validation stops the request without requiring a fuller address.
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect(page.locator("#start-region")).toBeFocused();
   await expect(page.locator("#start-region")).toHaveValue("");
   await expect(page.locator("#start-location")).not.toHaveAttribute("required", "");
   expect(submissions).toHaveLength(0);
   await page.locator("#start-location").fill("");
   await page.locator("#start-region").selectOption("non_us");
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ buyerType: "site_operator", siteLocation: "", captureRegion: "non_us", siteTaskGates: {}, consentAttestation: null,
     taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" } });

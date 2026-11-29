@@ -7,7 +7,8 @@
  * `spending_cap_reached`).
  *
  * The first video is the one ask the job link email already carries, so it is asked again once, a day into the site's
- * week (owner, 2026-11-20): the reminder, with the date the job stays open until.
+ * week (owner, 2026-11-20): the reminder, with the date the job stays open until. Never for a described job, which needs
+ * no video (owner, 2026-11-29).
  *
  * The ask's title as the subject, its reason and next step as the body, and the private link. Once per distinct ask:
  * the outbox document id names the job, the capture and the ask's own words, so the same ask is never sent twice,
@@ -22,6 +23,7 @@ import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast } from "./emailLayout";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
+import { postedAsDescribedJob } from "./describedJob";
 import { websiteRunClosure } from "./websiteRunClosure";
 import { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview } from "./websiteAtlasPreview";
 import { noGrantClockEndsAtEpoch, recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding,
@@ -108,6 +110,8 @@ export async function currentSiteAsk(requestId: string, record: Record<string, a
  */
 async function firstVideoReminder(requestId: string, record: Record<string, any>, captureId: string, nowMs: number): Promise<SiteAsk | null> {
   if (record.website_scene_sponsorship) return null;
+  // A described job needs no video (owner, 2026-11-29): it is never reminded for one.
+  if (postedAsDescribedJob(record)) return null;
   const clock = websiteJobNoGrantClock(record, requestId);
   if (!clock || clock.waiting_on !== "site" || (clock.capture_id !== undefined && clock.capture_id !== captureId)) return null;
   const nowEpoch = Math.floor(nowMs / 1000);

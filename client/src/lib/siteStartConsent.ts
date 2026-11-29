@@ -47,7 +47,18 @@ export const SITE_START_CONSENT_NO_VIDEO_V5 =
   "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. "
   + "We share your job with robot deployment companies we've approved.";
 /**
- * The "Your details" line under "What you're agreeing to" (PACKAGE_E). Not a recorded statement. The Terms and Privacy
+ * A job posted by describing it (owner, 2026-11-29: "remove all outdated rules"; the video is optional): the line under
+ * "Post my job" from now on for a site in the United States, recorded as description authority `2026-11-29.v7`, and on
+ * the job page as the agreement for a job started without a video under an older statement. It names what a company
+ * reads of a job with no video: the job, the site's answers and the city and state. Nothing about filming is agreed by
+ * it: adding a video keeps its own agreement (recording rights `2026-11-23.v6`) at that moment. The lines above stay as
+ * the records of what earlier sites agreed to.
+ */
+export const SITE_START_CONSENT_DESCRIBED_V7 =
+  "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. "
+  + "We share your job, your answers and the city and state it is in with robot deployment companies we've approved.";
+/**
+ * The "Your details" line under "What you're agreeing to" (PACKAGE_E).Not a recorded statement. The Terms and Privacy
  * Policy are named, with links, in the consent line right above it, so they are not repeated here.
  */
 export const AGREEING_ALSO_LINE =

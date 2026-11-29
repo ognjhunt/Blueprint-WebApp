@@ -12,7 +12,7 @@ describe("the questions page", () => {
     expect(sites).toHaveAttribute("id", "scope");
     expect(sites).toHaveTextContent(/Cost\s*Free for sites\./);
     expect(sites).toHaveTextContent(/Jobs\s*Any job someone does over and over, like moving boxes, loading a cart or sorting items\./);
-    expect(sites).toHaveTextContent(/Where\s*We take videos only from sites in the United States\./);
+    expect(sites).toHaveTextContent(/Where\s*We post jobs from sites in the United States\./);
     // Launch copy (2026-11-20): no promised reply time, and no refunds link beside the only money sentence.
     expect(document.body.textContent).not.toMatch(/reply within|Refunds/i);
     expect(screen.queryByRole("link", { name: /Refunds/ })).toBeNull();
@@ -22,7 +22,8 @@ describe("the questions page", () => {
   it("says what is in the job packet and what it is not", () => {
     render(<Beta />);
     const packet = screen.getByRole("region", { name: "Your job packet" });
-    expect(packet).toHaveTextContent(/Your video and job description, a first look, and a simulation of your site if a company asks for one\./);
+    // A video is optional (owner, 2026-11-29).
+    expect(packet).toHaveTextContent(/Your job description and answers, a first look, any video you add, and a simulation of your site if a company asks for one\./);
     expect(packet).not.toHaveTextContent(/early trial|openly available/i);
     expect(packet).toHaveTextContent(/It does not certify performance or safety\./);
     expect(packet).not.toHaveTextContent(/proof|guarantee|which did best|AI robot/i);
@@ -38,14 +39,15 @@ describe("the questions page", () => {
     expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/Tested it|once the simulation can be downloaded/i);
   });
 
-  it("says who sees the video, what stays with us, how to stop, and who we are", () => {
+  it("says who sees the job and any video, what stays with us, how to stop, and who we are", () => {
     render(<Beta />);
-    const video = screen.getByRole("region", { name: "Your video" });
-    expect(video).toHaveTextContent(/We share it, without its sound, with the deployment companies we approve, so they can decide whether they can do your job\. Your name, address and contact details go to a company only if you accept it\./);
-    expect(video).toHaveTextContent(/Who sees it\s*We share it, without its sound/);
-    expect(video).toHaveTextContent("Sending a job means we share it. You agree to that once, when you send. If your job page asks you to agree, we share the job only after you do.");
+    // A job is posted from its description (owner, 2026-11-29): the video is optional, and the row says so.
+    const video = screen.getByRole("region", { name: "Your job and video" });
+    expect(video).toHaveTextContent(/Video\s*Optional\. Add one any time from your job page\. A company can ask you for one\./);
+    expect(video).toHaveTextContent(/Who sees it\s*We share your job, your answers and its city and state, and any video without its sound, with the deployment companies we approve\. Your name, address and contact details go to a company only if you accept it\./);
+    expect(video).toHaveTextContent("Posting a job means we share it. You agree to that once, when you post. If your job page asks you to agree, we share the job only after you do.");
     expect(video).not.toHaveTextContent(/12 November 2026/);
-    expect(video).toHaveTextContent(/stop us using your video at any time, from your job page\. Your job then leaves every company's view at once\./);
+    expect(video).toHaveTextContent(/withdraw your job, or stop us using your video, at any time from your job page\. Your job then leaves every company's view at once\./);
     expect(video).toHaveTextContent("We ask any company that saved a copy to delete it, but we cannot take that copy back.");
     expect(video).not.toHaveTextContent(/stays private|summary/);
     const who = screen.getByRole("region", { name: "Who we are" });

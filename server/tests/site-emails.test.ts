@@ -34,7 +34,8 @@ describe("the site's emails", () => {
     expect((await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" })).enqueued).toBe(false);
     const row = sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as Record<string, string>;
     expect(row).toMatchObject({ to: "owner@example.com", kind: "task_received", subject: "Your Blueprint job link" });
-    expect(row.body).toMatch(/^Your job link is ready\.\n\nA video is required to post your job\./);
+    // A video is optional (owner, 2026-11-29): this job (a video job's statement, no video yet) is not told one is required.
+    expect(row.body).toMatch(/^Your job link is ready\.\n\nUse the link to add your video or check your upload\./);
     expect(row.body).toMatch(/\/capture-upload\//);
     await deliverOutbox();
     expect(send).toHaveBeenCalledTimes(1);
@@ -50,7 +51,7 @@ describe("the site's emails", () => {
     expect(row.body).not.toMatch(/A video is required/);
     for (const captureRegion of ["us", null, "encrypted:abc"]) {
       expect(buildTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received", to: "owner@example.com", captureRegion })
-        .body).toMatch(/^Your job link is ready\.\n\nA video is required to post your job\./);
+        .body).toMatch(/^Your job link is ready\.\n\nUse the link to add your video or check your upload\./);
     }
   });
 

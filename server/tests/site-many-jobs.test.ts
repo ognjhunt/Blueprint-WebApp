@@ -278,7 +278,9 @@ describe("B. Your jobs, for a site without an account", () => {
       expect(text).not.toContain(value);
     expect(body.jobs.find((row: { id: string }) => row.id === "mine-1")).toMatchObject({ sentence: "Stack cartons onto the pallet",
       place: "Columbus, Ohio", status: { kind: "posted" } });
-    expect(body.jobs.find((row: { id: string }) => row.id === "mine-2")).toMatchObject({ place: "Dayton, Ohio", status: { kind: "needs_video" } });
+    expect(body.jobs.find((row: { id: string }) => row.id === "mine-2")).toMatchObject({ place: "Dayton, Ohio", status: { kind: "not_posted" } });
+    // A video is optional (owner, 2026-11-29): no job of the list "needs a video".
+    expect(text).not.toContain("needs_video");
     // The other poster's own list holds only its job.
     await press(await ownerToken("theirs-1"));
     const theirs = await (await fetch(`${base}/api/your-jobs/${await listLink()}`)).json();

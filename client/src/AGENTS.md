@@ -25,18 +25,23 @@ Public copy:
   checks our own simulation.
 - The site pays nothing. Deployment companies will pay; how is not decided,
   and no price is stated anywhere. Each introduction is recorded as a billable event. Nothing is charged and no price is stated until the owner sets one.
-- Sharing is the service. A site that sends a job agrees once, in the statement
-  it accepts (recording statement `2026-11-12.v4` or later), that Blueprint
-  shares the job with the deployment companies it has approved: the site's
-  description, its video without its sound, the simulation built from it when
-  one is built, and the success rule; the first look stays with the site
-  (2026-11-25). There is no share button,
+- Sharing is the service. A site that posts a job agrees once, in the
+  statement it accepts (description statement `2026-11-29.v7` for a job posted
+  from its description, or recording statement `2026-11-12.v4` or later with a
+  video), that Blueprint shares the job with the deployment companies it has
+  approved: the site's description and answers, the city and state, any video
+  without its sound, the simulation built from it when one is built, and the
+  success rule; the first look stays with the site (2026-11-25).
+- A job is posted from its description (owner, 2026-11-29). A video is
+  optional: copy never says one is required, and never that a simulation is
+  built for every job. There is no share button,
   no share setting and no pause. A job under an older statement is not shown to
   any company until its site accepts the current one. A site's name, street
   address and contact details are never shared without asking the site first.
 - A simulation never certifies physical performance or safety. It is built
-  when a deployment company asks for one (owner, 2026-11-28): copy never says a
-  job has, or will have, a simulation unless one was asked for.
+  when a deployment company asks for one on a job with a video (owner,
+  2026-11-28): copy never says a job has, or will have, a simulation unless one
+  was asked for.
 - A deployment offer's terms are the company's own, given before a site visit. Copy
   says so wherever a figure of a company's is shown: not a quote, and Blueprint
   does not check or guarantee it.

@@ -34,7 +34,8 @@ export function projectTaskBrowseCard(id: string, record: InboundRequest, decide
     evaluationAvailable: ready,
     publishedAtIso: raw.public_task_listing.approvedAtIso, jobUrl: `/jobs/${encodeURIComponent(id)}`,
     thumbnailUrl: taskThumbnailUrl(id, record),
-    ...(taskThumbnailUrl(id, record) ? { thumbnailSource: thumbnailSourceOf(record) } : {}) };
+    ...(taskThumbnailUrl(id, record) ? { thumbnailSource: thumbnailSourceOf(record) } : {}),
+    ...("described" in access && access.described ? { described: true as const } : {}) };
 }
 
 /** Recorded endings after which no simulation is built for the job: everything but a hold. */
@@ -77,6 +78,14 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   /** How long one card's own read waits for a model pass its sentence still needs; the whole list waits for none. */
   screeningWaitMs = 0): Promise<TaskBrowseCard> {
   const { captureId } = siteWalkthroughIdentity(card.id, record);
+  // A described job (owner, 2026-11-29): no video yet, its words read with nothing spent (`describedJob.ts`).
+  if (card.described) {
+    const [country, known, { describedJobWordsForCompany }, { siteSentenceSource }] = await Promise.all([companyPlaceOf(record),
+      knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage")]);
+    return { ...card, region: card.region || country || "", sentence: describedJobWordsForCompany(siteSentenceSource(brief), known),
+      simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
+      headline: jobTitleForDisplay(card.title), headlineFacts: rateInWords(readJobFacts(record)) };
+  }
   const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
   const [country, simulationStage, known, screenings] = await Promise.all([
     companyPlaceOf(record),
@@ -95,7 +104,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   // The country, with the state or city only as the accepted statement allows (`companyPlaceOf`): never the site's name or address.
   // The title and how often the job runs, as its page leads with them, like a load post.
   return { ...card, region: card.region || country || "", sentence: words.sentence, simulationStage,
-    simulationDownloadAvailable, headline: words.headline,
+    simulationDownloadAvailable, hasVideo: true, headline: words.headline,
     headlineFacts: rateInWords(readJobFacts(record)) };
 }
 

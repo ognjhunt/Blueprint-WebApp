@@ -631,7 +631,8 @@ describe("the deployment companies section, with sends, answers and introduction
 
   it.each([
     [true, "Video received. We're preparing your job for posting."],
-    [false, "Send a video to post your job."],
+    // A video is optional (owner, 2026-11-29): no page says one is needed to post.
+    [false, "Not posted yet."],
     [undefined, PREPARING_TO_SHARE_LINE],
   ])("shows the next posting state when videoReceived is %s", (videoReceived, label) => {
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, sharing: { state: "preparing",

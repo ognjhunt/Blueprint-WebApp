@@ -1,0 +1,381 @@
+// @vitest-environment node
+/**
+ * A job posted by describing it (owner, 2026-11-29; spec 12): the listing rule, what a company reads, "Ask for a video"
+ * and its emails, the endings and reminder that no longer apply, and introductions with the billable event, on a job
+ * with no video. OFFLINE: the real routes and modules against the fake Firestore; sign-in and email are fakes. The model
+ * pass over free text is scripted to fail: a described job must never need it.
+ */
+import express from "express";
+import { createHash } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { currentTermsAcceptance } from "./helpers/sharedJob";
+import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
+// The fixture's site holds a person's name, so its page shows the sentence of 2026-11-12, true for it.
+import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
+import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
+});
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/field-encryption", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  return { ...actual, decryptFieldValue: vi.fn(async (value: unknown) => typeof value === "string" || value == null
+    ? String(value ?? "").replace(/^encrypted:/, "") : actual.decryptFieldValue(value as never)) };
+});
+const seams = vi.hoisted(() => ({
+  tokens: new Map<string, { uid: string; email: string }>(),
+  received: false,
+  redactorCalls: 0,
+}));
+vi.mock("../utils/robotTeamLibraryAccess", async () => {
+  const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+  const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
+  const viewerFor = async (req: express.Request) => {
+    const account = seams.tokens.get(String(req.headers.authorization ?? "").replace(/^Bearer /, ""));
+    if (!account) return { access: { status: "none", signedIn: false, emailVerified: false, allowed: false, staff: false }, viewer: null };
+    const companyId = accessRecordId(account.email);
+    const record = (await sharedFakeFirestore.collection("robotTeamAccess").doc(companyId).get()).data();
+    const { companyMaySeeJobs } = await import("../utils/companyTerms");
+    return { access: { status: record?.status ?? "none", signedIn: true, emailVerified: true, allowed: companyMaySeeJobs(record), staff: false },
+      viewer: { uid: account.uid, email: account.email, companyId, staff: false } };
+  };
+  return { companyViewerForRequest: viewerFor, libraryAccessForRequest: async (req: express.Request) => (await viewerFor(req)).access };
+});
+vi.mock("../middleware/verifyFirebaseToken", () => ({ default: (req: express.Request, res: express.Response, next: () => void) => {
+  const account = seams.tokens.get(String(req.headers.authorization ?? "").replace(/^Bearer /, ""));
+  res.locals.firebaseUser = account ? { uid: account.uid, email: account.email, email_verified: true } : undefined;
+  next();
+} }));
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => ({ sent: true, provider: "resend", messageId: "accepted" })) }));
+vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
+  savedWalkthrough: vi.fn(async () => ({ received: seams.received, uploadState: seams.received ? "processing_ready" : "none" })) }));
+
+const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+const { default: worldsRouter } = await import("../routes/site-worlds");
+const { default: briefRouter } = await import("../routes/site-task-brief");
+const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
+const { loadCompanyJobAccess, teamJobAccess } = await import("../utils/teamJobAccess");
+const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+const { requestIntroduction } = await import("../utils/jobIntroductions");
+const { notifyVideoAskersIfVideoIn, videoAskNoticeIsCurrent } = await import("../utils/videoAsks");
+const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
+const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
+const { posterEmailKey } = await import("../utils/sitePoster");
+const { descriptionOnlyJobComplete, recordedWebsiteJobNoGrantEnding, sealWebsiteJobNoGrantEnding } = await import("../utils/websiteJobWindowEnding");
+const { buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
+const { describedJobSentenceHold } = await import("../utils/describedJob");
+
+const ID = "req-described";
+const CAPTURE = `walkthrough-${ID}`;
+const AT = "2026-11-29T10:00:00.000Z";
+const V7 = "2026-11-29.v7";
+const sha = (email: string) => createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
+
+const SITE = { name: "ZEBRAPLANT Foods", address: "77 QUOKKA Lane, Austin", email: "owner@site-plant.example", phone: "+1 415 555 0134",
+  first: "Wilhelmina", last: "Zebraplant" };
+const SITE_PLANTED = [SITE.name, "ZEBRAPLANT", "QUOKKA", SITE.email, "site-plant", "415 555", SITE.first, "Wilhelmina", "77 "];
+const SENTENCE = "Ask Wilhelmina at ZEBRAPLANT Foods: stack 12 kg cartons onto the pallet at the end of the line.";
+
+function describedJob(extra: Record<string, unknown> = {}, request: Record<string, unknown> = {}) {
+  return {
+    requestId: ID,
+    contact: { email: `encrypted:${SITE.email}`, firstName: `encrypted:${SITE.first}`, lastName: `encrypted:${SITE.last}`,
+      company: `encrypted:${SITE.name}`, phone: SITE.phone },
+    contactEmail: SITE.email,
+    request: { buyerType: "site_operator", capture_mode: "self_capture", capture_region: "us", siteName: `encrypted:${SITE.address}`,
+      siteLocation: `encrypted:${SITE.address}`, siteLocationMetadata: { formattedAddress: `encrypted:${SITE.address}`, country: "encrypted:US",
+        state: "encrypted:Texas", city: "encrypted:Austin" },
+      description_authority: { granted: true, statement_version: V7, recorded_at_iso: AT }, consent_attestation: null, ...request },
+    public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, descriptionStatementVersion: V7 }),
+    poster_email_key: posterEmailKey(SITE.email),
+    job_facts: { weight: "5_15kg", funding: "approved", updatedAtIso: AT },
+    ...extra,
+  };
+}
+const proven = () => ({ poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: AT } });
+
+function company(tag: string, extra: Record<string, unknown> = {}) {
+  return { partnerRole: "deployment", termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: `uid-${tag}`, name: `Person ${tag}`,
+    email: `contact@${tag.toLowerCase()}.example`, company: `${tag} Robotics`, website: `https://${tag.toLowerCase()}.example`,
+    status: "approved", newJobAlertsOptIn: true, appliedAtIso: "2026-11-01T00:00:00.000Z", decidedAtIso: "2026-11-02T00:00:00.000Z", ...extra };
+}
+const NORTH = company("North");
+const SOUTH = company("South");
+
+const jobDoc = () => state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+const patchJob = (patch: Record<string, unknown>) => state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), ...patch });
+const outbox = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/"))
+  .map(([key, value]) => ({ key: key.slice("captureOutbox/".length), ...(value as Record<string, any>) }));
+
+let server: Server;
+let base = "";
+const realFetch = globalThis.fetch;
+const csrf = { "content-type": "application/json", cookie: "csrf_token=dj-test", "x-csrf-token": "dj-test" };
+function signIn(record: { email: string }) {
+  const token = `token-${record.email}`;
+  seams.tokens.set(token, { uid: `uid-${record.email}`, email: record.email });
+  return { Authorization: `Bearer ${token}` };
+}
+async function page(record = NORTH) {
+  const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}`, { headers: signIn(record) });
+  const raw = await response.text();
+  return { status: response.status, raw, body: JSON.parse(raw) as Record<string, any> };
+}
+async function list(record = NORTH) {
+  const response = await realFetch(`${base}/api/site-worlds/tasks`, { headers: signIn(record) });
+  const raw = await response.text();
+  return { raw, body: JSON.parse(raw) as Record<string, any> };
+}
+async function askVideo(record: { email: string }) {
+  const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}/video-ask`, { method: "POST", body: "{}", headers: { ...signIn(record), ...csrf } });
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+async function answer(record: { email: string }, body: Record<string, unknown> = {}) {
+  const response = await realFetch(`${base}/api/site-worlds/tasks/${ID}/interest`, { method: "POST",
+    body: JSON.stringify({ state: "interested", inputs: "We do this every day.", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, ...body }),
+    headers: { ...signIn(record), ...csrf } });
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+const ownerToken = () => createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+
+beforeEach(async () => {
+  // Any model pass at all is a spend a described job must never make: count each call, and find nothing.
+  resetFreeTextScreeningForTests();
+  seams.redactorCalls = 0;
+  useFreeTextRedactor(async () => { seams.redactorCalls += 1; return []; });
+  state.docs.clear();
+  seams.tokens.clear();
+  seams.received = false;
+  vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", "fixture-ticket-secret");
+  vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+  vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+  state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: SENTENCE, confirmedAtIso: AT });
+  state.docs.set(`inboundRequests/${ID}`, describedJob());
+  for (const record of [NORTH, SOUTH]) state.docs.set(`robotTeamAccess/${sha(record.email)}`, record);
+  const app = express();
+  app.use(express.json());
+  app.use("/api/site-worlds", worldsRouter);
+  app.use("/api/site-task-brief", briefRouter);
+  server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address();
+  base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+});
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
+});
+
+describe("the listing rule for a described job", () => {
+  it("is not listed before its poster is proven, and is sent to companies once after the emailed link proves it", async () => {
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "poster_not_proven" });
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "not_listed" });
+    patchJob(proven());
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true, reason: "no_video_yet" });
+    const sent = await sendJobToApprovedCompanies(ID);
+    expect(sent).toMatchObject({ sent: true, count: 2, emailed: 2 });
+    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "already_sent" });
+    expect(outbox().filter(row => row.kind === "robot_team_new_task")).toHaveLength(2);
+    expect(seams.redactorCalls).toBe(0);
+  });
+
+  it("is listed when its poster is signed in with a verified email, at posting or at the claim", async () => {
+    patchJob({ account_owner_uid: "uid-site-owner", poster_account_verified: true });
+    expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
+    patchJob({ poster_account_verified: false, claimed_at_iso: AT });
+    expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
+  });
+
+  it("an account that has not verified its email proves nothing: it opens the emailed link like anyone else", async () => {
+    patchJob({ account_owner_uid: "uid-site-owner" });
+    const closed = (await loadCompanyJobAccess(ID)).access;
+    expect(closed.listed).toBe(false);
+    expect(closed.reason).toBe("poster_not_proven");
+  });
+
+  it("a typed address alone proves nothing: a proof for another address does not count", async () => {
+    patchJob({ poster_email_proof: { key: posterEmailKey("someone-else@example.com"), proven_at_iso: AT } });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "poster_not_proven" });
+  });
+
+  it.each([
+    ["a phone number", "Stack cartons onto the pallet. Call 512-555-0199."],
+    ["an email address", "Stack cartons onto the pallet, questions to ops@example.com"],
+    ["a link", "Stack cartons onto the pallet, see www.example.com/jobs"],
+    ["a street address", "Stack cartons onto the pallet at 1200 Main Street"],
+  ])("holds a sentence with %s (not listed; the site rewords it)", async (_name, sentence) => {
+    expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: sentence, confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
+  });
+
+  it("is never listed for a site outside the United States", async () => {
+    state.docs.set(`inboundRequests/${ID}`, describedJob(proven(), { capture_region: "non_us" }));
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "older_statement" });
+  });
+
+  it("is never listed as an internal test job", async () => {
+    patchJob({ ...proven(), internal_test: { label: "fixture", footage_id: "f-1" } });
+    expect(teamJobAccess(jobDoc()).listed).toBe(false);
+  });
+
+  it("an older no-video job (v3) is not listed until its site agrees to v7 on its page, with the sentence beside the button", async () => {
+    state.docs.set(`inboundRequests/${ID}`, { ...describedJob(proven(), { description_authority: { granted: true,
+      statement_version: "2026-11-11.v3", recorded_at_iso: AT } }), public_task_listing: undefined });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "older_statement" });
+    const refused = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`, { method: "POST", headers: csrf,
+      body: JSON.stringify({ statementVersion: "2026-11-12.v5" }) });
+    expect(refused.status).toBe(400);
+    const agreed = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`, { method: "POST", headers: csrf,
+      body: JSON.stringify({ statementVersion: V7 }) });
+    expect(agreed.status).toBe(200);
+    const stored = jobDoc();
+    expect(stored.request.description_authority).toMatchObject({ granted: true, statement_version: V7 });
+    expect(stored.request.description_authority_earlier).toEqual([expect.objectContaining({ statement_version: "2026-11-11.v3" })]);
+    expect(stored.public_task_listing).toMatchObject({ approvedBy: "description_statement", descriptionStatementVersion: V7 });
+    expect(stored.terms_acceptance).toBeTruthy();
+    expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
+    // Once under v7 the press is not offered again.
+    expect((await realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`, { method: "POST", headers: csrf,
+      body: JSON.stringify({ statementVersion: V7 }) })).status).toBe(409);
+  });
+});
+
+describe("what a company reads of a described job", () => {
+  it("the sentence screened, the answers, the kind and the city and state: nothing else of the site, and nothing spent", async () => {
+    patchJob(proven());
+    const opened = await page();
+    expect(opened.status).toBe(200);
+    const item = opened.body.item;
+    expect(item).toMatchObject({ described: true, video: { state: "none" }, videoAsk: { askedAtIso: null }, country: "Austin, Texas, United States",
+      simulationStatus: null, simulation: { state: "not_finished" } });
+    expect(item.sentence).toContain("stack 12 kg cartons onto the pallet");
+    expect(item.jobFacts.join(" ")).toContain("5 to 15 kg");
+    expect(item.taskFamily).toBeTruthy();
+    expect(item.simulationRequest).toBeUndefined();
+    expect(item.successRule).toBeUndefined();
+    for (const planted of SITE_PLANTED) expect(opened.raw.toLowerCase(), planted).not.toContain(planted.toLowerCase());
+    const card = (await list()).body.items[0];
+    expect(card).toMatchObject({ described: true, hasVideo: false, simulationStage: "no_video" });
+    for (const planted of SITE_PLANTED) expect(JSON.stringify(card).toLowerCase(), planted).not.toContain(planted.toLowerCase());
+    expect(seams.redactorCalls).toBe(0);
+  });
+
+  it("offers no simulation: asking for one is refused until a video exists", async () => {
+    patchJob(proven());
+    const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}/simulation-request`, { method: "POST", body: "{}",
+      headers: { ...signIn(NORTH), ...csrf } });
+    expect(response.status).toBe(409);
+    expect(jobDoc().simulation_request).toBeUndefined();
+  });
+});
+
+describe("Ask for a video", () => {
+  it("emails the site once across companies, counts each company once, and emails each asker once when the video is in", async () => {
+    patchJob(proven());
+    const first = await askVideo(NORTH);
+    expect(first).toMatchObject({ status: 200, body: { ok: true, already: false } });
+    expect((await askVideo(NORTH)).body).toMatchObject({ ok: true, already: true });
+    expect((await askVideo(SOUTH)).body).toMatchObject({ ok: true, already: false });
+    expect(jobDoc().video_ask).toMatchObject({ askers: 2, video_added_notice_owed: true });
+    const toSite = outbox().filter(row => row.kind === "site_video_asked");
+    expect(toSite).toHaveLength(1);
+    expect(toSite[0]).toMatchObject({ key: `${ID}:site_video_asked`, to: SITE.email, subject: "A company asked to see your job" });
+    expect(toSite[0].body).toContain("?step=video");
+    for (const name of [NORTH.company, SOUTH.company, "North", "South"]) expect(toSite[0].body).not.toContain(name);
+    expect(await videoAskNoticeIsCurrent({ kind: "site_video_asked", requestId: ID, idempotencyKey: toSite[0].key })).toBe(true);
+    expect((await page()).body.item.videoAsk.askedAtIso).toBe(first.body.askedAtIso);
+    // No video yet: nothing to tell the askers.
+    expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 0 });
+    // The site adds a video: its own recording agreement, then the company clip.
+    patchJob({ request: { ...jobDoc().request, consent_attestation: { granted: true, statement_version: "2026-11-23.v6", recorded_at_iso: AT } } });
+    seams.received = true;
+    const clip: Record<string, unknown> = { schema_version: "website_company_clip.v1", capture_id: CAPTURE, clip_revision: `sha256:${"3".repeat(64)}`,
+      state: "ready", format: "mp4_h264_faststart_video_only", content_type: "video/mp4", digest: `sha256:${"4".repeat(64)}`, size_bytes: 10,
+      width: 1280, height: 720, fps: 30, duration_seconds: 4, has_audio: false, permission_basis: "site_sharing_statement",
+      statement_version: "2026-11-23.v6", updated_at_epoch: 1_794_000_000 };
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: { ...clip, clip_digest: crossRuntimeArtifactDigest(clip, "clip_digest") } });
+    const access = (await loadCompanyJobAccess(ID)).access;
+    expect(access.listed).toBe(true);
+    expect("described" in access && access.described).toBeFalsy();
+    expect(await videoAskNoticeIsCurrent({ kind: "site_video_asked", requestId: ID, idempotencyKey: toSite[0].key })).toBe(false);
+    expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 2 });
+    expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 0 });
+    const added = outbox().filter(row => row.kind === "company_video_added");
+    expect(added.map(row => row.to).sort()).toEqual([NORTH.email, SOUTH.email]);
+    expect(added[0]).toMatchObject({ subject: "The site added a video" });
+    for (const planted of SITE_PLANTED) expect(added[0].body.toLowerCase()).not.toContain(planted.toLowerCase());
+  });
+
+  it("is refused before the job is listed", async () => {
+    expect((await askVideo(NORTH)).status).toBe(409);
+    expect(outbox()).toEqual([]);
+  });
+});
+
+describe("introductions on a described job", () => {
+  it("an application, the introduction and its billable event, with no video, no price and no model pass", async () => {
+    patchJob(proven());
+    expect((await answer(NORTH)).status).toBe(200);
+    const result = await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail: () => ({ subject: "Meet the company", body: "company details" }), now: () => new Date("2026-11-29T15:00:00.000Z") });
+    expect(result).toEqual({ ok: true, introducedAtIso: "2026-11-29T15:00:00.000Z" });
+    const companyId = accessRecordId(NORTH.email);
+    expect(state.docs.get(`billableEvents/introduction-${ID}-${companyId}`)).toEqual({ kind: "introduction", requestId: ID, companyId,
+      atIso: "2026-11-29T15:00:00.000Z", priceUsd: null, status: "recorded_no_price" });
+    expect(seams.redactorCalls).toBe(0);
+  });
+});
+
+describe("nothing ends or reminds a described job for lacking a video", () => {
+  it("a recorded wait on the site's video does not end it, with or without a video agreed since", () => {
+    const ending = sealWebsiteJobNoGrantEnding({ request_id: ID, waiting_on: "site", waiting_since_epoch: 1_794_000_000,
+      ended_at_epoch: 1_794_700_000, recorded_at_iso: AT, notice: "none_emails_retired" });
+    const record = describedJob({ website_job_no_grant_ending: ending });
+    expect(descriptionOnlyJobComplete(record)).toBe(true);
+    expect(recordedWebsiteJobNoGrantEnding(record, ID)).toBeNull();
+    const withVideoAgreement = describedJob({ website_job_no_grant_ending: ending }, { consent_attestation: { granted: true,
+      statement_version: "2026-11-23.v6", recorded_at_iso: AT } });
+    expect(descriptionOnlyJobComplete(withVideoAgreement)).toBe(true);
+    expect(recordedWebsiteJobNoGrantEnding(withVideoAgreement, ID)).toBeNull();
+    // A video job's ending is unchanged.
+    const videoJob = { ...withVideoAgreement, request: { ...withVideoAgreement.request, description_authority: { granted: true,
+      statement_version: "2026-11-23.v6", recorded_at_iso: AT } } };
+    expect(recordedWebsiteJobNoGrantEnding(videoJob, ID)).not.toBeNull();
+  });
+
+  it("the sweep keeps no clock on it, so no 'waiting for its video' reminder can go", async () => {
+    const { sweepWebsiteJobNoGrant } = await import("../utils/websiteJobWindowSweep");
+    expect(await sweepWebsiteJobNoGrant(ID, Date.parse(AT))).toBe("description_only");
+    expect(jobDoc().website_job_no_grant_clock).toBeUndefined();
+    const { currentSiteAsk } = await import("../utils/siteActionNeeded");
+    // Even with a clock started before it was posted under v7, a day in.
+    patchJob({ website_job_no_grant_clock: { schema_version: "website_job_no_grant_clock.v1", request_id: ID, waiting_on: "site",
+      since_epoch: Math.floor(Date.parse(AT) / 1000), window_seconds: 7 * 86400, capture_id: CAPTURE } });
+    expect(await currentSiteAsk(ID, jobDoc(), undefined, Date.parse(AT) + 2 * 86400_000)).toBeNull();
+  });
+});
+
+describe("the job link email of a described job", () => {
+  it("says the job is posted when its poster is proven, else the one step left, and never that a video is required", () => {
+    const posted = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+      companiesCanSee: true, described: { proven: true } });
+    expect(posted.body).toContain("Your job is posted. You can add a video any time.");
+    const waiting = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+      companiesCanSee: true, described: { proven: false } });
+    expect(waiting.body).toContain("One step left: open your job from this link to put it in front of approved deployment companies.");
+    for (const message of [posted, waiting]) {
+      expect(message.body).not.toMatch(/video is required|required/i);
+      expect(message.body).not.toMatch(/\$|price/i);
+    }
+  });
+});

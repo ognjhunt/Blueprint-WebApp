@@ -2,9 +2,10 @@
  * The site's emails about its job, and nothing else (owner, 2026-11-19: "SIMPLER THE BETTER").
  *
  * A site hears from us rarely, each time when something happens that it acts on or must know:
- * - `task_received`: we have its job, with the private link to its job page (the way back to it), that the job goes
- *   to approved deployment companies once the video is in (or, when it is in by the time the email goes, that we have
- *   it), and how to stop. The separate "Your job is posted" email
+ * - `task_received`: we have its job, with the private link to its job page (the way back to it), and how to stop. A
+ *   described job (owner, 2026-11-29) is told it is posted, or the one step that remains (opening this link); any other
+ *   job, that it goes to approved deployment companies once its video is in (or, when it is in by the time the email
+ *   goes, that we have it). The separate "Your job is posted" email
  *   (`job_sent`) is no longer sent (ledger AL38, 2026-11-23);
  * - `company_answered`: a deployment company answered, once per company and answer, never the company's name;
  * - `introduction_made_site`: it asked to meet a company, with that company's details;
@@ -62,7 +63,7 @@ export const SHARING_AND_HOW_TO_STOP = sharingAndHowToStop(undefined);
 
 /** What the email may say about the site's job page, as the caller read it when it queued the email. */
 type CopyContext = { outsideApprovedRegion: boolean; introductionOffered: boolean; questionOnPage: boolean; videoIn: boolean;
-  companiesCanSee: CompaniesCanSee };
+  companiesCanSee: CompaniesCanSee; described: { proven: boolean } | null };
 
 const PRIVATE_LINK = "This link opens your job without a password, so please don't forward it.";
 /**
@@ -70,8 +71,20 @@ const PRIVATE_LINK = "This link opens your job without a password, so please don
  * The start form saves the job and queues this email before its video uploads, so the email is read again when it
  * goes (`jobLinkBodyNow`): a site whose video is in by then is told so, in its done screen's words, not asked for one.
  */
-const videoAsked = (companiesCanSee: CompaniesCanSee) => `A video is required to post your job. Use the link to send one or check your upload. ${PRIVATE_LINK}\n\n`
+const videoAsked = (companiesCanSee: CompaniesCanSee) => `Use the link to add your video or check your upload. ${PRIVATE_LINK}\n\n`
   + sharingAndHowToStop(companiesCanSee);
+/** The same paragraph as queued before 2026-11-29, so a row queued then is still read again when it goes. */
+const videoAskedBefore = (companiesCanSee: CompaniesCanSee) => `A video is required to post your job. Use the link to send one or check your upload. ${PRIVATE_LINK}\n\n`
+  + sharingAndHowToStop(companiesCanSee);
+/**
+ * A described job's middle (owner, 2026-11-29; `describedJob.ts`): posted, when its poster is already proven (signed in);
+ * else the one step left, which is opening this very link. A video is optional and said as such.
+ */
+const DESCRIBED_POSTED = "Your job is posted.";
+const DESCRIBED_OPEN_TO_POST = "One step left: open your job from this link to put it in front of approved deployment companies.";
+const describedMiddle = (proven: boolean, companiesCanSee: CompaniesCanSee) => `${proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
+  + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false
+    ? "No approved company can see your job yet; your job page shows when one can. " : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
 const videoIn = (companiesCanSee: CompaniesCanSee) => `We have your video. Next, we watch your video. Your job page shows what we find. ${PRIVATE_LINK}\n\n`
   + `${capitalised(goesTo(companiesCanSee))} ${NEVER_SHARED_AND_HOW_TO_STOP}`;
 // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
@@ -84,8 +97,9 @@ const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string
     subject: "Your Blueprint job link",
     // A site outside the approved region can save its job but may not send a video yet (`captureResidency.ts`): its
     // link is issued for the job's description alone, so it is not asked for one.
-    body: (url, _detail, { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee }) => outsideApprovedRegion
+    body: (url, _detail, { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee, described }) => outsideApprovedRegion
       ? `Your job is saved.\n\nWe can only take videos from sites in the United States for now, so please don't send a video yet. ${PRIVATE_LINK}\n\nOpen your job:\n${url}`
+      : described && !hasVideo ? `Your job link is ready.\n\n${describedMiddle(described.proven, companiesCanSee)}\n\nOpen your job:\n${url}`
       : `Your job link is ready.\n\n${hasVideo ? videoIn(companiesCanSee) : videoAsked(companiesCanSee)}\n\nOpen your job:\n${url}`,
   },
   // Only the response label is included. The question and answer stay on the job page. The next step is named only
@@ -125,7 +139,14 @@ export async function enqueueTaskLifecycleNotification(params: { requestId: stri
   return enqueueOutbox(buildTaskLifecycleNotification({ ...params, requestId, to,
     captureRegion: snapshot.data()?.request?.capture_region,
     videoIn: params.milestone === "task_received" && await jobVideoIsIn(requestId, snapshot.data()),
-    companiesCanSee: params.milestone === "task_received" ? await companiesCanSeeJobs() : undefined }));
+    companiesCanSee: params.milestone === "task_received" ? await companiesCanSeeJobs() : undefined,
+    described: params.milestone === "task_received" ? await describedJobOf(snapshot.data()) : null }));
+}
+
+/** A described job's state for its job link email (owner, 2026-11-29): whether its poster is already proven; else null. */
+async function describedJobOf(record: Record<string, unknown> | undefined): Promise<{ proven: boolean } | null> {
+  const { describedJobShares, posterProven } = await import("./describedJob");
+  return describedJobShares(record) ? { proven: posterProven(record) } : null;
 }
 
 /** Whether an approved deployment company may see jobs now (`anyCompanyMaySeeJobs`); unknown when that cannot be read. */
@@ -157,9 +178,12 @@ async function jobVideoIsIn(requestId: string, record?: Record<string, unknown>)
 export async function jobLinkBodyNow(entry: { kind: string; requestId: string; body: string; attempts?: number }): Promise<string | null> {
   if (entry.kind !== "task_received" || (entry.attempts ?? 0) > 0) return null;
   // The words as queued, whichever of the three sharing sentences they carry.
-  const queued = ([true, false, undefined] as CompaniesCanSee[]).filter(value => entry.body.includes(videoAsked(value)));
-  if (!queued.length) return null;
-  return await jobVideoIsIn(entry.requestId) ? entry.body.replace(videoAsked(queued[0]), videoIn(queued[0])) : null;
+  for (const asked of [videoAsked, videoAskedBefore]) {
+    const queued = ([true, false, undefined] as CompaniesCanSee[]).filter(value => entry.body.includes(asked(value)));
+    if (!queued.length) continue;
+    return await jobVideoIsIn(entry.requestId) ? entry.body.replace(asked(queued[0]), videoIn(queued[0])) : null;
+  }
+  return null;
 }
 
 export function buildTaskLifecycleNotification(params: {
@@ -176,6 +200,8 @@ export function buildTaskLifecycleNotification(params: {
   videoIn?: boolean;
   /** `task_received` only: whether an approved deployment company may see jobs (`companiesCanSeeJobs`); unknown if omitted. */
   companiesCanSee?: CompaniesCanSee;
+  /** `task_received` only: a described job (`describedJob.ts`) and whether its poster is already proven. */
+  described?: { proven: boolean } | null;
   /**
    * `company_answered` only, for "Interested" or "Tested it: can do": the job page offers "Introduce us" beside this
    * answer (an answer that consents to it, `answerConsentsToIntroduction`, from a company not introduced yet).
@@ -207,6 +233,7 @@ export function buildTaskLifecycleNotification(params: {
       questionOnPage: params.questionOnPage === true,
       videoIn: params.videoIn === true,
       companiesCanSee: params.companiesCanSee,
+      described: params.described ?? null,
     })),
     replyTo: "hello@tryblueprint.io",
   };

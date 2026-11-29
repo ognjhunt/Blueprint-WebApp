@@ -55,7 +55,7 @@ import { REMOVED, asWritten, removeIdentifyingDetails, type KnownSiteIdentity } 
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import { COMPANY_JOB_VIEWS_COLLECTION } from "./companyJobViews";
 import { clarificationOnReply, questionOnReply } from "./jobClarifications";
-import { NOTHING_SCREENED, budgetFor, loadScreenings, screenAndWait, screenInBackground, siteReplyStateForCompany,
+import { DETERMINISTIC_ONLY, NOTHING_SCREENED, budgetFor, loadScreenings, screenAndWait, screenInBackground, siteReplyStateForCompany,
   type Screenings } from "./freeTextScreening";
 
 export const COMPANY_SENDS_COLLECTION = "companySends";
@@ -691,6 +691,9 @@ export async function loadSiteCompanyActivity(requestId: string): Promise<SiteCo
       : approved.filter(row => companyMaySeeJobs(row.data)).map(row => row.id)),
     startedAtIso: jobStartTime(record.createdAt), views: views?.length ?? null, screenings: results, siteIdentity,
     introductionStatementVersion });
+  // A described job spends nothing (owner, 2026-11-29): the companies' words reach the site through the deterministic
+  // passes alone, with no model pass asked for.
+  if ("described" in access && access.described === true) return project(DETERMINISTIC_ONLY());
   const first = project(screenings);
   // Words the model pass has not read yet are screened now (the site's own page waits a little for them), so the site
   // reads what the other side reads as soon as it can.
@@ -711,6 +714,8 @@ const CLOSED_WORDS: Partial<Record<TeamJobClosedReason, string>> = {
   older_statement: "the job was sent under an older statement",
   no_job_sentence: "the site has not said what the job is yet",
   video_required: "the job's video is not available to companies yet",
+  poster_not_proven: "the site has not opened the job from the link we emailed, or signed in",
+  described_words_held: "the job's sentence holds a contact detail or an address, and the site was asked to reword it",
   authority_ended: "Blueprint's authority to work on it ended",
   closed_by_site: "the site closed the job",
   job_ended: "the job ended because what was needed from the site never came",

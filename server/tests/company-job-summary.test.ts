@@ -13,8 +13,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_STATUS,
-  SIMULATION_WITHOUT_OBJECT, SITE_IDENTITY_RULE, VIDEO_PREPARING, jobSummaryFileName, shortJobRef } from "../../client/src/lib/companyJobPage";
+  SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SITE_IDENTITY_RULE, VIDEO_PREPARING, jobSummaryFileName, shortJobRef } from "../../client/src/lib/companyJobPage";
 import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
+import { NO_VIDEO_YET_SUMMARY } from "../../client/src/lib/videoAsk";
 import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { JOB_SUMMARY_ON_PAGE, JOB_SUMMARY_TEXT_ON_PAGE, companyJobSummaryBlocks, companyJobSummaryPdf } from "../utils/companyJobSummary";
 import { pdfCanShow, renderPdf, wrapText } from "../utils/simplePdf";
@@ -141,6 +142,14 @@ describe("the job summary holds what the job page shows, in its words and its or
     // A room without the job's object is said, as beside the page's download.
     const room = textOf(item({ simulationDownload: { state: "ready", url: DOWNLOAD_URL, sizeBytes: 1, fileName: "simulation-1.zip", objectIncluded: false } }));
     expect(room.replace(/\n/g, " ")).toContain(SIMULATION_WITHOUT_OBJECT);
+  });
+
+  it("a described job (owner, 2026-11-29): no video yet, and nothing is said to be being prepared or built", () => {
+    const described = textOf(item({ described: true, video: { state: "none" }, simulation: { state: "not_finished" },
+      simulationDownload: { state: "not_finished" }, simulationStatus: null })).replace(/\n/g, " ");
+    expect(described).toContain(NO_VIDEO_YET_SUMMARY);
+    expect(described).not.toContain(VIDEO_PREPARING);
+    expect(described).not.toContain(SIMULATION_NOT_FINISHED);
   });
 
   it("says what the page says when the site's words cannot be shown yet and the facts are being checked", () => {

@@ -5,8 +5,8 @@
  * - records one `companySends` row per approved deployment company, `sentBy: "system"`, id `system-<companyId>`;
  * - queues the new-job email (kind `robot_team_new_task`) to each of those companies that has not turned job emails
  *   off and is not suppressed (`companyWantsJobEmails`, owner 2026-11-20); the dispatch gate (`jobAlertIsCurrent`) re-checks listing, approval, preference and suppression;
- * The site gets no email of its own here: its job link email already said the job goes to approved deployment
- *   companies once the video is in, and how to stop (ledger AL38, 2026-11-23).
+ * The site gets no email of its own here: its job link email already said where the job goes (to approved deployment
+ *   companies once posted), and how to stop (ledger AL38, 2026-11-23).
  * - writes `company_auto_send = { schemaVersion: 1, sentAtIso, count }` on the job, so it happens once.
  * A job with no approved deployment company yet is left for a later pass. A company that accepts the Terms after a job
  * was sent sees it in its library and gets ONE email about the jobs open to it (`emailOpenJobsToCompany`, audit B-03).
@@ -312,6 +312,9 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
+        // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
+        await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
+          .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));
         // A deployment company's own website icon, owed since its offer was published (`companyMark.ts`).
         await import("./companyMark").then(({ sweepCompanyMarks }) => sweepCompanyMarks())
           .catch(error => logger.warn({ err: error }, "Company icon sweep failed; it will retry"));

@@ -99,42 +99,37 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["ph
   });
 }
 
-test("a draft with no video: what the site is asked and told", async ({ page }) => {
+// Owner, 2026-11-29: a job is posted from its description; the video is optional and added on the job page.
+test("a job with no video: what the site is asked and told", async ({ page }) => {
   const missing: string[] = [];
   await localOnly(page.context(), missing);
   await page.context().setExtraHTTPHeaders({ "X-Forwarded-For": `10.78.${Math.floor(Math.random() * 250) + 1}.9` });
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  console.log("[draft] start form:", (await pageText(page)).slice(0, 1500));
+  console.log("[described] start form:", (await pageText(page)).slice(0, 1500));
   await page.locator("#start-task").fill("Pick up the sealed carton from the table and place it on the cart.");
   await page.locator("#start-location").fill("Testville, TX");
   const email = `outreach-site-draft-${Date.now()}@example.invalid`;
   await page.locator("#start-email").fill(email);
   await page.locator("#start-region").selectOption("us");
-  const button = page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ });
-  console.log("[draft] button:", await button.innerText());
-  // Review, 2026-11-27: what the site reads, not only what is logged. With no video chosen, in the United States, the
-  // form asks for the video and its button says filming comes next (`SiteCaptureStart.tsx`).
-  await expect(page.getByText("Film or upload a video to post your job.", { exact: true })).toBeVisible();
-  await expect(button).toHaveText("Next: film the job");
+  const button = page.getByRole("button", { name: /^(Post my job|Save my job)$/ });
+  await expect(button).toHaveText("Post my job");
+  await expect(page.locator("#start-footage")).toHaveCount(0);
+  await expect(page.locator("form").first()).not.toContainText(/video is required|Film or upload a video/i);
   const posted = page.waitForRequest(request => request.method() === "POST" && /\/api\/inbound-request$/.test(new URL(request.url()).pathname));
   await button.click();
   const body = (await posted).postDataJSON();
-  console.log("[draft] recorded:", JSON.stringify({ description: body.descriptionAuthority?.statementVersion,
-    recording: body.consentAttestation?.statementVersion ?? null, descriptionOnly: body.descriptionOnly }));
   expect(body.descriptionOnly).toBe(true);
-  expect(body.consentAttestation?.statementVersion ?? null).toBeNull();
-  // The saved draft's screen on a desktop: saved, film next, how, the filming notice, and the private link.
-  await expect(page.getByRole("heading", { name: "Now film the job." })).toBeVisible();
-  await page.waitForLoadState("networkidle");
+  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-11-29.v7" });
+  expect(body.consentAttestation ?? null).toBeNull();
+  // The job page opens on the quick taps; leaving them, the page says the emailed link posts it, and offers a video.
+  await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/);
+  await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
+  await expect(page.getByText("Open the link we emailed you to put your job in front of companies.")).toBeVisible();
+  await page.getByRole("button", { name: "See my job", exact: true }).click();
+  await expect(page.getByTestId("add-video-card")).toBeVisible();
   const after = await pageText(page);
-  console.log("[draft] after:", after.slice(0, 1200));
-  await expect(page.getByText("Draft saved", { exact: true })).toBeVisible(); // shown in capitals by the page's style
-  for (const sentence of ["One full round of the job, about 30 seconds. The recorder opens in your browser.", FILMING_NOTICE,
-    "Point your phone's camera at this code to film", `We also emailed this private link to ${email}. Please don't forward it.`])
-    expect(after).toContain(sentence);
-  await expect(page.getByRole("link", { name: "Open my job page" })).toBeVisible();
-  // A draft with no video promises nothing about companies yet.
-  expect(after).not.toMatch(/deployment compan(?:y|ies) (?:can|will) see your job/i);
+  console.log("[described] job page:", after.slice(0, 1200));
+  expect(after).not.toMatch(/video is required|required to post/i);
   expect(missing).toEqual([]);
 });
 
@@ -147,16 +142,20 @@ test("a video over the upload limit: what the site reads", async ({ page }) => {
   const head = readFileSync(VIDEO);
   writeFileSync(big, Buffer.concat([head, Buffer.alloc(limit + 64 * 1024 - head.length, 0)]));
   await page.context().setExtraHTTPHeaders({ "X-Forwarded-For": `10.79.${Math.floor(Math.random() * 250) + 1}.9` });
+  // The video is added on the job page (owner, 2026-11-29): post, then Add a video, agree, choose the file.
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  await page.locator("#start-method-upload").click();
-  await page.locator("#start-footage").setInputFiles(big);
-  console.log("[too big] after choosing:", (await page.locator("form").first().innerText()).replace(/\s+/g, " ").slice(0, 600));
   await page.locator("#start-task").fill("Pick up the sealed carton from the table and place it on the cart.");
   await page.locator("#start-location").fill("Testville, TX");
   await page.locator("#start-email").fill(`outreach-site-big-${Date.now()}@example.invalid`);
   await page.locator("#start-region").selectOption("us");
+  await page.getByRole("button", { name: "Post my job", exact: true }).click();
+  await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/);
+  await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "See my job", exact: true }).click();
+  await page.getByTestId("add-video-card").getByRole("button", { name: "Add a video", exact: true }).click();
+  await page.getByRole("button", { name: "Agree and continue", exact: true }).click();
   const uploaded = page.waitForResponse(response => response.request().method() === "POST" && /\/api\/self-capture\/uploads\/[^/]+$/.test(new URL(response.url()).pathname));
-  await page.getByRole("button", { name: "Send video" }).click();
+  await page.locator('input[type="file"]').first().setInputFiles(big);
   const response = await uploaded;
   console.log("[too big] server:", response.status(), await response.text());
   // Fixed 2026-11-27 (D1): 413 with a sentence the site can act on, shown alone.
@@ -164,8 +163,7 @@ test("a video over the upload limit: what the site reads", async ({ page }) => {
   await expect(page.getByText(VIDEO_TOO_LARGE)).toBeVisible();
   console.log("[too big] the site reads:", (await pageText(page)).slice(0, 1000));
   expect(await pageText(page)).not.toContain("We couldn't confirm your video arrived");
-  // The same file cannot be sent again: the way on is a smaller video on the job page.
+  // The same file cannot be sent again from here.
   await expect(page.getByRole("button", { name: "Try the selected video again" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Upload the video" }).first()).toBeVisible();
   expect(missing).toEqual([]);
 });
