@@ -82,3 +82,67 @@ test("a failed post moves focus to Recover saved job", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Recover saved job" })).toBeFocused();
   expect(missing).toEqual([]);
 });
+
+/** A listed described job (its poster proven through the emailed link) and an approved company signed in with Terms. */
+async function listedJobAndCompany(page: Page, browser: import("@playwright/test").Browser, request: import("@playwright/test").APIRequestContext) {
+  const { ORIGIN, outbox, csrf, decide, account, FIRESTORE_EMULATOR } = await import("../helpers/journey");
+  const missing = await postDescribed(page);
+  const token = new URL(page.url()).pathname.split("/").pop()!;
+  const requestId = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")).requestId as string;
+  let link: string | null = null;
+  for (let attempt = 0; attempt < 20 && !link; attempt++) {
+    for (const row of await outbox(request, requestId)) {
+      const match = /https?:\/\/[^\s]+\/capture-upload\/[A-Za-z0-9._-]+/.exec(row.body ?? "");
+      if (match) link = `${ORIGIN}${new URL(match[0]).pathname}`;
+    }
+    if (!link) await page.waitForTimeout(500);
+  }
+  expect(link).not.toBeNull();
+  // The emailed link proves the poster: the job is listed.
+  await page.goto(link!);
+  await expect(page.getByTestId("described-job")).toBeVisible({ timeout: 30_000 });
+  const company = { email: `co-h-fix-${stamp}-${ip}@ridge-robotics.example.test`, name: "Ridgeline Robotics", website: "https://ridge-robotics.example.test",
+    contact: "Casey Ridge", password: "lane-h-company-pass", ip: `10.8.${200 + (ip++ % 50)}.${(Number(stamp.slice(-2)) % 200) + 20}` };
+  const applied = await request.post(`${ORIGIN}/api/robot-team-access/apply`, { headers: { ...await csrf(request), "X-Forwarded-For": company.ip },
+    data: { name: company.contact, email: company.email, company: company.name, website: company.website } });
+  expect(applied.status()).toBe(202);
+  await decide(request, company.email, "approved");
+  await account(request, company.email, company.password);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "X-Forwarded-For": company.ip } });
+  await localOnly(context, missing);
+  await context.addInitScript(firestore => { Object.assign(globalThis, { __FIREBASE_DEFAULTS__: { emulatorHosts: { firestore } } }); }, FIRESTORE_EMULATOR);
+  const companyPage = await context.newPage();
+  await companyPage.goto(`/sign-in?next=${encodeURIComponent(`/jobs/${requestId}`)}`);
+  await companyPage.locator("#email").fill(company.email);
+  await companyPage.locator("#password").fill(company.password);
+  await companyPage.getByRole("button", { name: "Sign in", exact: true }).click();
+  const prompt = companyPage.getByRole("button", { name: "I agree to the Terms and Privacy Policy" });
+  await expect(prompt).toBeVisible({ timeout: 30_000 });
+  await prompt.click();
+  await expect(companyPage.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+  return { missing, requestId, link: link!, company, companyPage, context };
+}
+
+/** Publish an offer for every kind of job a described job reaches, with a one-time amount; checks the form at 390 px first. */
+async function publishOffer(companyPage: Page) {
+  await companyPage.goto("/settings/deployment-offer");
+  const form = companyPage.getByRole("form", { name: "Your deployment offer" });
+  await expect(form).toBeVisible({ timeout: 30_000 });
+  for (const label of ["Pick and place", "Palletizing", "Machine tending", "Cleaning", "Other hands-on jobs"]) await form.getByLabel(label, { exact: true }).check();
+  await form.getByLabel("A one-time amount").check();
+  await form.getByLabel("From, in US dollars").fill("1,200");
+  await form.getByLabel("To, in US dollars").fill("2,400");
+  const sideways = await companyPage.evaluate(() => document.scrollingElement!.scrollWidth - innerWidth);
+  await form.getByRole("button", { name: "Publish" }).click();
+  await expect(companyPage.getByText("Your deployment offer is published.")).toBeVisible({ timeout: 30_000 });
+  return { sideways };
+}
+
+// H10: the offer form's amount fields fit a 390 px screen (the To field ran 2 px past it: sideways scroll).
+test("a company's offer form: the amount fields fit at 390 px", async ({ page, browser, request }) => {
+  const { missing, companyPage, context } = await listedJobAndCompany(page, browser, request);
+  const { sideways } = await publishOffer(companyPage);
+  expect(sideways).toBeLessThanOrEqual(0);
+  await context.close();
+  expect(missing).toEqual([]);
+});

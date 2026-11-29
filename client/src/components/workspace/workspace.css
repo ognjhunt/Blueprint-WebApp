@@ -1233,6 +1233,10 @@
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   max-width: 420px;
 }
+/* On a phone the two amounts stack: two 180 px columns are wider than a 390 px screen's form (sideways scroll). */
+@media (max-width: 480px) {
+  .ws-pilot-offer [role="group"] { grid-template-columns: minmax(0, 1fr); }
+}
 .ws-pilot-offer [role="group"] > .ws-note {
   grid-column: 1 / -1;
   margin: 0;
