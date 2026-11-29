@@ -90,7 +90,8 @@ async function reconcileUpload(token: string, serverSentence?: string, refused =
     const received = receivedVideoResult(data);
     if (received) return received;
   } catch { /* Keep uncertainty explicit when receipt cannot be checked. */ }
-  // The server refused the video outright (it is too large): nothing arrived, and its sentence is the whole answer.
+  // The server refused the video outright (it is too large, or not a video it takes): nothing arrived, and its sentence
+  // is the whole answer.
   if (refused && serverSentence) return { status: "failed", message: serverSentence };
   return { status: "failed", message: `${serverSentence ? `${serverSentence} ` : ""}We couldn't confirm your video arrived. Keep the original file and check this page before you send it again.` };
 }
@@ -157,7 +158,9 @@ export async function uploadSelfCaptureVideo(
           return;
         }
         const serverSentence = typeof parsed?.error === "string" && parsed.error.trim() ? parsed.error.trim() : undefined;
-        void reconcileUpload(token, serverSentence, request.status === 413 && parsed?.code === "video_too_large").then(resolve);
+        // 415: the route refused the file's type or content before storing anything (stress test, 2026-11-29).
+        void reconcileUpload(token, serverSentence, (request.status === 413 && parsed?.code === "video_too_large")
+          || request.status === 415).then(resolve);
       });
 
       request.addEventListener("error", () => {
