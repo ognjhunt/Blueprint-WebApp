@@ -21,10 +21,10 @@ const storage = vi.hoisted(() => ({ readable: true }));
 vi.mock("../utils/accountInvitations", () => ({ accountHasAdmission: admission }));
 // Workspace route tests exercise saved records; inference is a separate boundary.
 vi.mock("../utils/siteAssessmentPublic", () => ({ loadCurrentSiteAdvisory: vi.fn(async () => null) }));
-const companyTerms = vi.hoisted(() => ({ record: vi.fn(async () => true), openJobs: vi.fn(async () => true) }));
+const companyTerms = vi.hoisted(() => ({ record: vi.fn(async () => true), openJobs: vi.fn(async () => true), send: vi.fn(async () => null) }));
 vi.mock("../utils/companyTerms", async (original) => ({ ...(await original<typeof import("../utils/companyTerms")>()),
   recordCompanyTermsAcceptance: companyTerms.record }));
-vi.mock("../utils/jobAutoSend", () => ({ emailOpenJobsToCompany: companyTerms.openJobs }));
+vi.mock("../utils/jobAutoSend", () => ({ emailOpenJobsToCompany: companyTerms.openJobs, sendJobToCompaniesIfListed: companyTerms.send }));
 
 const preparation = vi.hoisted(() => ({ read: vi.fn(async () => ({
   state: "failed_retryable", correlationId: "bp-prep-1234567890abcdef",
@@ -823,6 +823,17 @@ describe("site claim and listing control", () => {
     expect(record.claimed_at_iso).toBeTruthy();
     // The legacy operator link is set for the claiming account.
     expect(state.records.get("users/site-1").structuredIntakeRequestId).toBe("task-1");
+  });
+
+  // Stress test 2026-11-29 (lane B): a claim proves a described job's poster (`describedJob.posterProven`), so the job may
+  // be listed at that moment; it goes to the approved companies then, as at the first emailed-link proof, not at the
+  // worker's next sweep.
+  it("sends the claimed job to the approved companies at once when it is listed", async () => {
+    state.records.set("inboundRequests/task-1", { ...task(), account_owner_uid: undefined, contact: { email: "site-1@example.com" },
+      terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: "2026-09-24T00:00:00Z" }) });
+    companyTerms.send.mockClear();
+    expect((await api("/claim", "site-1", { token: createSiteClaimToken("task-1") })).status).toBe(200);
+    await vi.waitFor(() => expect(companyTerms.send).toHaveBeenCalledWith("task-1"));
   });
 
   it("lets a verified robot-team account claim its own site while keeping its role", async () => {

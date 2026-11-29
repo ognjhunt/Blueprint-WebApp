@@ -552,6 +552,10 @@ router.post(
       };
       if (Object.keys(profilePatch).length > 0) transaction.update(profileRef, profilePatch);
     });
+    // A claim proves a described job's poster (`describedJob.posterProven`): a job listed by it goes to the approved
+    // companies now, as at the first emailed-link proof, not at the sweep's next turn. Fire and forget; never throws.
+    void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+      .catch(() => undefined);
     return res.json({ ok: true, requestId: payload.requestId });
   }),
 );
