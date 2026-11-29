@@ -43,7 +43,15 @@ const extend = (globalThis as { __reliabilityHarnessExtension?: (app: import('ex
 if (extend) await extend(app);
 app.get('/api/reliability/health', (_req, res) => res.json({ layer: 'real-handlers/firebase-emulators/no-provider', project, code: 'local working tree', providerDispatchEnabled: false, schedulersEnabled: false, notificationDeliveryEnabled: false }));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Route outside scoped reliability harness' }));
-const output = path.resolve('/workspace/reliability-program/emulator-ui'); await mkdir(path.join(output, 'no-env'), { recursive: true });
+// CI prepares /workspace (ci.yml, "Prepare the harness's scratch directory"). Where it cannot be made (a Mac's root volume
+// is read-only), the same scratch directory goes in the checkout's ignored output/ instead, so the harness starts locally.
+const output = await (async () => {
+  for (const dir of ['/workspace/reliability-program/emulator-ui', path.resolve('output/reliability-program/emulator-ui')]) {
+    try { await mkdir(path.join(dir, 'no-env'), { recursive: true }); return dir; }
+    catch (error) { if (!dir.startsWith('/workspace/')) throw error; }
+  }
+  throw new Error('No scratch directory for the harness');
+})();
 // Concurrent scoped runners share no Vite cache or default HMR listener.
 // Reuse this app's loopback server; source changes are tested by an explicit relaunch.
 const server = http.createServer(app);
