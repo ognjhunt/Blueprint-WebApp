@@ -142,7 +142,7 @@ export async function finishStoredCapture(params: {
     // A retry reuses an earlier retained source; withdrawn authority cannot
     // turn that replay into deletion of the original upload.
     if (params.storedUpload) return retainedProcessingFailure(params.video, false, payload);
-    if (currentAuthority.holdReason === "recording_consent_required") {
+    if (currentAuthority.holdReason === "recording_consent_required" || currentAuthority.holdReason === "recording_consent_withdrawn") {
       // Delete only the exact generation this request just wrote; never a replacement.
       await bucket.file(objectPath, { generation: params.video.generation,
         preconditionOpts: { ifGenerationMatch: params.video.generation } }).delete({ ignoreNotFound: true });
