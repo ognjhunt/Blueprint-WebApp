@@ -19,6 +19,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, NOT_STAT
   sharedOnInWords } from "../../client/src/lib/companyJobPage";
 import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
 import { NO_VIDEO_YET_SUMMARY } from "../../client/src/lib/videoAsk";
+import { SUMMARY_LINE_LABEL, jobSummaryPlainText } from "../../client/src/lib/jobSummaryLine";
 import { pdfCanShow, renderPdf, type PdfBlock } from "./simplePdf";
 
 /** The heading over where the video and the simulation stand, which the page shows at its top as buttons. */
@@ -45,6 +46,9 @@ export function companyJobSummaryBlocks(page: CompanyJobPage, jobUrl: string): P
   blocks.push({ kind: "title", text: shown(page.headline || jobTitleForDisplay(page.title)) });
   const meta = [page.country, ...page.headlineFacts, sharedOnInWords(page.publishedAtIso)].filter((part): part is string => Boolean(part));
   if (meta.length) blocks.push({ kind: "meta", text: shown(meta.join(" · ")) });
+  // The job's summary line, labelled, above the site's own words (`client/src/lib/jobSummaryLine.ts`): only when the page
+  // shows one, and never in place of the site's words, which follow below as always.
+  if (page.summaryLine && page.sentence) paragraph(`${SUMMARY_LINE_LABEL}: ${jobSummaryPlainText(page.summaryLine)}`);
   // About the site: its identity comes only with an introduction it asks for, always said.
   for (const line of page.aboutSite.includes(SITE_IDENTITY_RULE) ? page.aboutSite : [SITE_IDENTITY_RULE, ...page.aboutSite]) paragraph(line);
 

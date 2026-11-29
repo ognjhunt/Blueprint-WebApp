@@ -196,6 +196,7 @@ const MODEL_LANE_LABELS: Readonly<Record<string, string>> = {
   site_task_follow_up: "Follow-up question picker",
   job_brief: "Job brief",
   job_brief_lesson: "Lessons from companies' answers",
+  job_summary_line: "Job summary line",
 };
 const laneLabel = (key: string) => LEDGER_LABELS.find(([ledger]) => ledger === key)?.[1]
   ?? (key.startsWith("model_lane:") ? MODEL_LANE_LABELS[key.slice(11)] ?? `Model lane: ${key.slice(11) || "unnamed"}` : key);

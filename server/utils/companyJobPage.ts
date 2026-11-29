@@ -363,9 +363,30 @@ export async function companiesReadSiteWords(requestId: string, record: Record<s
     return view;
   };
   const first = await loadScreenings(requestId);
-  const view = read(first);
-  if (!first.missing.length) return view;
-  return await screenAndWait(requestId, first.missing, waitMs) ? read(await loadScreenings(requestId)) : view;
+  // `read` records the texts still to screen in `first.missing`, so it is read first.
+  const firstView = read(first);
+  const view = first.missing.length && await screenAndWait(requestId, first.missing, waitMs) ? read(await loadScreenings(requestId)) : firstView;
+  return withSummaryLine(requestId, view, known);
+}
+
+/**
+ * The site's view with the job's summary line beside the sentence when there is one (`jobSummaryLine.ts`), read for
+ * exactly the sentence a company reads; one is started in the background when none is stored.
+ */
+export async function withSummaryLine(requestId: string, view: CompaniesReadSiteWords, known: KnownSiteIdentity):
+  Promise<CompaniesReadSiteWords> {
+  const text = view.sentence && "text" in view.sentence ? view.sentence.text : "";
+  if (!text) return view;
+  const { readSummaryLine } = await import("./jobSummaryLine");
+  const summary = await readSummaryLine(requestId, text, { known });
+  return summary ? { ...view, summary: { ...summary.fields, key: summary.key } } : view;
+}
+
+/** The job's summary line for a company's page or card, for exactly the sentence it shows (`jobSummaryLine.ts`). */
+export async function summaryLineForCompany(requestId: string, sentence: string, known: KnownSiteIdentity | null) {
+  if (!sentence || !known) return null;
+  const { readSummaryLine } = await import("./jobSummaryLine");
+  return (await readSummaryLine(requestId, sentence, { known }))?.fields ?? null;
 }
 
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
@@ -435,6 +456,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000))
     words = siteWords(await loadScreenings(requestId));
   const { sentence, successRule: successRead, clarification: clarificationRead, packet, headline, fit } = words;
+  // The job's summary line, picked from exactly this sentence, shown above it (`jobSummaryLine.ts`); none: nothing.
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known);
   const successRule = successRead.state === "shown" ? successRead.text : "";
   // A rule the site gave that is not shown yet is said so, never as "The site has not said what counts as done yet"
   // (a review of PR #1437).
@@ -479,6 +502,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     // the record does not hold is its to judge, owner 2026-11-27), then the first pass again (`siteWordsForCompany`):
     // a company gets the site's name only through an introduction the site asks for. Empty until the model pass is done.
     sentence,
+    ...(summaryLine ? { summaryLine } : {}),
     ...(successRule ? { successRule } : {}),
     ...(successRulePending ? { successRulePending: true as const } : {}),
     // The questions the site's page asked, chosen the same way: the reading's kind of job, else the keyword match.
@@ -568,6 +592,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     replyRead = words.reply;
   }
   const reply = replyRead?.state === "shown" ? replyRead.text : null;
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known);
   const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
     .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
   const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
@@ -588,6 +613,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     taskFamily,
     publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),
     sentence,
+    ...(summaryLine ? { summaryLine } : {}),
     jobFacts: jobFactsInWords(facts, taskFamily, null),
     fitSummary: fitSummary(facts, taskFamily, null, new Set()),
     country,
