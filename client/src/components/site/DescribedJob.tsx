@@ -105,10 +105,14 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const last = useRef<JobFactsValue | null>(null);
+  const heading = useRef<HTMLHeadingElement | null>(null);
   const key = questions[index];
   const total = questions.length;
   // Nothing left to ask: the step is done as soon as it opens.
   useEffect(() => { if (!total) onDone(null); }, [total]);
+  // Each question takes focus on its heading: a tap replaces the chips under the keyboard, and the step opens after the
+  // start form has gone, so without this focus falls to the page and a screen reader hears nothing of the next question.
+  useEffect(() => { heading.current?.focus(); }, [index]);
   if (!key) return null;
   const next = () => { setError(null); if (index + 1 >= total) onDone(last.current); else setIndex(index + 1); };
   async function choose(code: string) {
@@ -145,7 +149,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
     <p className="dj-taps-count">{tapsStep(index + 1, total)}</p>
     <div className="dj-taps-head" key={key}>
       {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={28} /></span>}
-      <h1 id="dj-taps-question" tabIndex={-1}>{JOB_FACT_QUESTIONS[key]}</h1>
+      <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{JOB_FACT_QUESTIONS[key]}</h1>
     </div>
     {numeric && <form className="dj-taps-number" onSubmit={submitNumber}>
       <label><span className="dj-visually-hidden">{key === "maxLoadedWeightKg" ? "Weight" : numeric.unit}</span>
@@ -191,11 +195,14 @@ export function MailLine() {
  */
 export function PostedState({ view, noCompanyCanSee, onContinue }: { view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void }) {
   const posted = view.listed;
+  // The end of the taps replaces the chip the keyboard was on: focus goes to the state's heading.
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
   return <section className="dj-posted" aria-live="polite">
     <StartProgress step={posted ? 2 : 1} />
     <span className={`dj-posted-tick${posted ? "" : " dj-posted-tick-wait"}`} aria-hidden="true">
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
-    <h1 tabIndex={-1}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
+    <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
       ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{MAIL_LINE}</p>}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>

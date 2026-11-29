@@ -42,6 +42,8 @@
 .dj-taps-head { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
 .dj-taps-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px;
   background: #e9efe6; color: var(--bare-green, #203d2e); }
+/* A step's heading takes focus when the step changes (so a screen reader reads it); it is not a control, so no ring. */
+.dj-taps h1:focus, .dj-posted h1:focus, .dj-page > h1:focus { outline: none; }
 .dj-taps h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.3px; }
 .dj-chips { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 22px; }
 @media (min-width: 600px) { .dj-chips { grid-template-columns: 1fr 1fr; } }
