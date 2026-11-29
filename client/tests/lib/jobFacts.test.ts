@@ -308,3 +308,21 @@ describe("the three questions a company's first call asks", () => {
     for (const key of DECISION_JOB_FACT_KEYS) expect(isPriceKey(key)).toBe(false);
   });
 });
+
+// Stress test 2026-11-29 (lane A, the posting matrix): a described job's kind is the rule-based reading of its sentence
+// alone (no video reading), so a sentence read wrongly is asked the wrong questions and filed under the wrong kind.
+describe("the kind a described job's sentence is read as (stress test 2026-11-29)", () => {
+  const family = (sentence: string) => anonymizedOpportunityDraft(sentence).taskFamily;
+
+  // A-3: the start form's box takes a newline, and the reading's patterns stopped at it.
+  it("reads a sentence typed over two lines as it reads it on one", () => {
+    for (const [sentence, kind] of [["Stack each sealed carton from the conveyor\nonto the pallet", "Palletizing"],
+      ["Take each carton off the incoming\npallet and put it on the conveyor", "Depalletizing"],
+      ["Load blanks into the\nCNC lathe", "Machine tending"],
+      ["Pack 12 jars\ninto each shipping case", "Case packing"],
+      ["Unload the cartons from the back\nof the truck", "Unloading"]] as const) {
+      expect(family(sentence), JSON.stringify(sentence)).toBe(kind);
+      expect(family(sentence.replace(/\n/g, " ")), sentence).toBe(kind);
+    }
+  });
+});

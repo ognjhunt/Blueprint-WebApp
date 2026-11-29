@@ -236,7 +236,9 @@ const MOVING_WORDS = /\b(?:pick|place|transfer|move)\w*\b(?!-(?:ins?|outs?)\b)/;
 
 /** Use the site's description to select a fixed category. No description text crosses into the listing. */
 export function anonymizedOpportunityDraft(description: string): TaskListingDetails {
-  const text = description.toLowerCase();
+  // One line, whatever the site typed: the start form's box takes a newline, and the patterns below read across words
+  // with "." (stress test, 2026-11-29: "…from the conveyor⏎onto the pallet" was read as pallet handling).
+  const text = description.toLowerCase().replace(/\s+/g, " ");
   const categories = opportunityCategories;
   if (/\b(?:machine|cnc)[ -]tend(?:ing)?\b|\b(?:un)?load\w*\b.{0,55}\b(?:into|from|out of|in) (?:(?:a|an|the) )?(?:cnc|lathe|injection mold(?:ing)? machine)\b/.test(text)) {
     return categoryDraft(categories.machineTending);
