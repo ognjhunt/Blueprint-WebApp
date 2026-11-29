@@ -752,6 +752,22 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(within(companies()).queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
+  // Stress test 2026-11-29 (J-17, E-8): an introduction made from a deployment offer read "You accepted ..." too.
+  it.each([
+    ["asked", "You asked Northwind Robotics for their deployment offer, and they confirmed on November 14, 2026."],
+    ["sent", "Northwind Robotics sent you their deployment offer, and you accepted it on November 14, 2026."],
+    ["auto", "You asked Northwind Robotics for their deployment offer on November 14, 2026, and they had already agreed to be introduced when a site asks."],
+    [undefined, "You accepted Northwind Robotics on November 14, 2026."],
+  ])("says how an introduction was made (%s) in one sentence", (introductionPath, line) => {
+    const introduced = { ...activity, introductions: { used: 1 }, entries: [
+      { ...activity.entries[1], canIntroduce: false, introducedAtIso: "2026-11-14T09:00:00.000Z", ...(introductionPath ? { introductionPath } : {}),
+        company: { name: "Northwind Robotics", contactName: "Ada Contact", email: "ada@northwind.example", website: "https://northwind.example" } },
+    ] };
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: introduced as never }} />);
+    expect(within(companies()).getByText(line)).toBeVisible();
+    if (introductionPath) expect(within(companies()).queryByText(/You accepted Northwind/)).toBeNull();
+  });
+
   it("after an introduction shows that company's name and contact details, and only that company's", () => {
     const introduced = { ...activity, introductions: { used: 1 }, entries: [
       { ...activity.entries[0], canIntroduce: false },

@@ -12,7 +12,7 @@ import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, t
 /** The job page's lines for the phase, kept in `@/lib/jobOutlook` so staff see the same words; re-exported here. */
 export { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY };
 import {
-  INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionStatementVersion,
+  INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionPath, isIntroductionStatementVersion,
   isIntroductionRefusalReason,
 } from "@/lib/siteIntroductions";
 import type { SimulationProof as SimulationProofView } from "@/lib/simulationProof";
@@ -366,7 +366,8 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
   // The company's own calendar page, given with its contact details through the introduction (owner, 2026-11-28).
   const booking = typeof company.bookingUrl === "string" && /^https:\/\//i.test(company.bookingUrl) ? company.bookingUrl : null;
   return <div className="site-job-introduced">
-    <BareLead>{introducedOn(company.name, entry.introducedAtIso ? dateInWords(entry.introducedAtIso) : "")}</BareLead>
+    <BareLead>{introducedOn(company.name, entry.introducedAtIso ? dateInWords(entry.introducedAtIso) : "",
+      isIntroductionPath(entry.introductionPath) ? entry.introductionPath : "accepted")}</BareLead>
     <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
       {company.contactName && <li>{company.contactName}</li>}
       <li><a className="ms-text-link" href={`mailto:${company.email}`}>{company.email}</a></li>
