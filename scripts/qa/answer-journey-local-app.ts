@@ -221,6 +221,11 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     import('../../server/routes/public-live-jobs'),
   ]);
   const { default: accountInvitations } = await import('../../server/routes/account-invitations');
+  // The routes the emails and the public pages link to (2026-11-29 stress test): a site's "Your jobs" list, the public
+  // companies list and pages, the claim link's read and the email preferences link, mounted as server/routes.ts mounts them.
+  const [{ default: yourJobs }, { default: publicCompanies }, { default: siteClaim }, { default: emailPreferences }] = await Promise.all([
+    import('../../server/routes/your-jobs'), import('../../server/routes/public-companies'), import('../../server/routes/site-claim'),
+    import('../../server/routes/email-preferences')]);
   // The app the product's firebaseAdmin module initialized against the emulators.
   const firebaseApp = admin.apps[0];
   if (!firebaseApp) throw new Error('Emulator-backed Firestore and Storage are required');
@@ -255,6 +260,10 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/site-worlds', siteWorlds);
   // The live jobs anyone may see on /jobs, read by the companies' page (owner, 2026-11-23).
   app.use('/api/public/live-jobs', publicLiveJobs);
+  app.use('/api/your-jobs', yourJobs);
+  app.use('/api/public/companies', publicCompanies);
+  app.use('/api/site-claim', siteClaim);
+  app.use('/api/growth/email', emailPreferences);
 
   // Runs the production entry point once and waits for its single pass to finish.
   // The queue walks pending reviews ten at a time from a stored cursor, so a job can need more
