@@ -1840,6 +1840,7 @@ describe("a described job's page", () => {
  */
 describe("SelfCaptureUpload for a site outside the United States", () => {
   const OUTSIDE = "We can only take videos from sites in the United States for now, so this link can't take a video yet.";
+  const NOT_LISTED = "Deployment companies can't see your job: for now we list only jobs from sites in the United States.";
   it("does not tell it that it can add a video any time", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => {
       const url = String(input);
@@ -1852,8 +1853,27 @@ describe("SelfCaptureUpload for a site outside the United States", () => {
       return mockFetch()(input);
     }));
     render(<SelfCaptureUpload />);
-    expect(await screen.findByText(OUTSIDE)).toBeInTheDocument();
+    expect(await screen.findByText(NOT_LISTED)).toBeInTheDocument();
     expect(await screen.findByText("Your job is saved.")).toBeInTheDocument();
     expect(screen.queryByText("You can add a video from your job page any time.")).not.toBeInTheDocument();
+  });
+
+  // J-10: its job is saved and never listed, yet the page named only the video. It now says once that deployment
+  // companies can't see the job, and why, and nothing of a video.
+  it("says once that deployment companies can't see the job, and why, and nothing of a video", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({
+        ok: true, state: "held", holdReason: "capture_region_unapproved", detail: OUTSIDE, blockers: [], openQuestions: [] }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
+        scope: "owner", status: { decision: "record", headline: "Your job is saved.",
+          operatorAction: "You can add a video from your job page any time.", missingViews: [], nextUpdateIso: null } }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false, scope: "owner" }) });
+      return mockFetch()(input);
+    }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findAllByText(NOT_LISTED)).toHaveLength(1);
+    await screen.findByText("Your job is saved.");
+    expect(document.body.textContent).not.toMatch(/video/i);
   });
 });

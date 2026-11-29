@@ -26,6 +26,7 @@ import { REASON_UNSIZED, isSiteAnswer, type JobSharing, type SiteAnswer as SiteA
 import { isSiteCompanyActivity, type SiteCompanyActivity } from "@/lib/companyResponses";
 import { anonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { robotCheckOf } from "@/lib/simulationProof";
+import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, questionsLeft, sanitizeDescribedView, StartProgress,
   type DescribedView } from "@/components/site/DescribedJob";
 /**
@@ -1192,7 +1193,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               </section>}
             </div>
           ) : !link.recordingConsentAvailable && (
-            <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>{link.detail}</p>
+            // A site outside the United States: its job is saved and never listed, so the page says that, in the start
+            // form's and the email's own words, rather than the link's hold on a video (stress test 2026-11-29, J-10).
+            <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>
+              {link.holdReason === "capture_region_unapproved" ? captureRegionHeldNotice : link.detail}</p>
           )}
 
           {link.blockers.length > 0 && (
