@@ -261,11 +261,13 @@ function siteCaptureUrl(
   requestId: string,
   captureRegion: CaptureRegion | null,
   descriptionAuthorized = false,
+  /** Only for the link written into an email to the poster's address: opening it proves that address (`sitePoster.ts`). */
+  via?: "email",
 ): string | null {
   if (buyerType !== "site_operator") return null;
   if (!isApprovedCaptureRegion(captureRegion) && !descriptionAuthorized) return null;
   try {
-    return captureUploadUrlFor(requestId);
+    return via ? captureUploadUrlFor(requestId, "owner", { via }) : captureUploadUrlFor(requestId);
   } catch {
     return null;
   }
@@ -1923,7 +1925,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // A test job gets no first email: it has no address, and nothing about it is sent to anyone.
     const firstReceipt = !internalTest && receiptUrl && messageAdmission.send ? buildTaskLifecycleNotification({ requestId: payload.requestId,
       // The region, so a site outside the US is not asked for a video its saved screen told it not to send (v-B-005).
-      milestone: "task_received", to: emailLower, captureUrl: receiptUrl, captureRegion,
+      // The email's own link, marked as emailed: the browser is handed `receiptUrl`, which proves nothing (found in
+      // review: a poster who opened only its first email was never proven, so its jobs were never shown together).
+      milestone: "task_received", to: emailLower, captureUrl: siteCaptureUrl(buyerType, payload.requestId, captureRegion,
+        hasCurrentDescriptionAuthority(descriptionAuthority), "email") ?? receiptUrl, captureRegion,
       // Whether any approved company can see jobs, so the email says truly where the job goes (outreach audit D6).
       companiesCanSee: await companiesCanSeeJobs() }) : null;
     // Non-PII routing facts for the ops notice; committed with the request so

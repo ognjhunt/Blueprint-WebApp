@@ -20,6 +20,10 @@ import { logger } from "../logger";
 
 /** The most jobs one list reads. */
 export const POSTER_JOBS_CAP = 100;
+/** How the poster's records are read: every one, a page at a time, to a ceiling far above any real poster. */
+let POSTER_JOBS_PAGE = 200;
+const POSTER_JOBS_MAX_PAGES = 25;
+export function setPosterJobsPageSizeForTests(size: number): void { POSTER_JOBS_PAGE = Math.max(1, Math.floor(size)); }
 
 /** A job of this poster that the list may show: the same email key, a site's job, not withdrawn, not an internal test. */
 export function posterOwnsJob(record: Record<string, any> | null | undefined, posterKey: string): record is Record<string, any> {
@@ -72,10 +76,21 @@ const createdMs = (record: Record<string, any>) => {
 /** The poster's jobs, newest first; `thumbnailPath` is where the list page loads each job's picture. */
 export async function listPosterJobs(posterKey: string, thumbnailPath: (jobId: string) => string): Promise<PosterJobRow[]> {
   if (!db) throw new Error("poster_jobs_store_unavailable");
-  const snapshot = await db.collection("inboundRequests").where(POSTER_EMAIL_KEY_FIELD, "==", posterKey).limit(POSTER_JOBS_CAP).get();
-  const owned = snapshot.docs.map(doc => ({ id: doc.id, record: doc.data() as Record<string, any> }))
+  // Every record of this poster is read, a page at a time, before anything is left out or put in order: a limit taken
+  // first would let withdrawn or older records crowd out the newest job (`server/AGENTS.md`: page relevant history).
+  const docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  const matching = db.collection("inboundRequests").where(POSTER_EMAIL_KEY_FIELD, "==", posterKey).orderBy("__name__");
+  for (let page = 0; page < POSTER_JOBS_MAX_PAGES; page += 1) {
+    const last = docs[docs.length - 1];
+    const snapshot = await (last ? matching.startAfter(last.id) : matching).limit(POSTER_JOBS_PAGE).get();
+    docs.push(...snapshot.docs);
+    if (snapshot.docs.length < POSTER_JOBS_PAGE) break;
+  }
+  const owned = docs.map(doc => ({ id: doc.id, record: doc.data() as Record<string, any> }))
     .filter(job => posterOwnsJob(job.record, posterKey))
-    .sort((a, b) => createdMs(b.record) - createdMs(a.record) || a.id.localeCompare(b.id));
+    .sort((a, b) => createdMs(b.record) - createdMs(a.record) || a.id.localeCompare(b.id))
+    // The page shows the newest; a poster with more than this is far past anything seen (the read above is the guard).
+    .slice(0, POSTER_JOBS_CAP);
   return Promise.all(owned.map(async ({ id, record }): Promise<PosterJobRow> => {
     const { access, brief } = await loadCompanyJobAccess(id, record);
     const summary = typeof brief?.summary === "string" && brief.summary.trim() !== "Your site task" ? brief.summary.trim() : "";

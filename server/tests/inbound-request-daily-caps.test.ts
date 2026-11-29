@@ -183,8 +183,16 @@ describe("intake messages to unverified addresses", () => {
   it("withholds the task-received email past the per-mailbox cap but still returns the private link", async () => {
     vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_PER_RECIPIENT_DAILY_LIMIT", "1");
     const started = await start(); server = started.server;
-    expect((await started.post(site("mail-a", "victim@site.test"))).status).toBe(201);
+    const first = await started.post(site("mail-a", "victim@site.test"));
+    expect(first.status).toBe(201);
     expect(sharedFakeFirestoreState.docs.has("captureOutbox/mail-a:task_received")).toBe(true);
+    // Found in review: the email's own link is marked as emailed, so opening it proves the address; the link handed
+    // to the browser, which anyone who typed the address holds, is not.
+    const { verifyCaptureUploadToken } = await import("../utils/captureUploadToken");
+    const tokenOf = (text: string) => /\/capture-upload\/([^\s"'<>?#]+)/.exec(text)?.[1] ?? "";
+    const emailed = sharedFakeFirestoreState.docs.get("captureOutbox/mail-a:task_received") as { body: string };
+    expect(verifyCaptureUploadToken(tokenOf(emailed.body))).toMatchObject({ requestId: "mail-a", scope: "owner", via: "email" });
+    expect(verifyCaptureUploadToken(tokenOf(String((await first.json()).captureUrl)))).not.toHaveProperty("via");
     const body = site("mail-b", "Victim+b@site.test", { retryToken: "m".repeat(64) });
     const second = await started.post(body);
     expect(second.status).toBe(201);

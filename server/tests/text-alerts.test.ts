@@ -425,6 +425,23 @@ describe("the site's texts", () => {
     expect(seams.sms).toHaveLength(1);
   });
 
+  // Found in review: the pass read a fixed first batch of pending rows, so rows held for quiet hours or a retry hid
+  // every due row behind them (a lost-link text could wait hours).
+  it("finds a due text behind held ones: held rows never use up the pass", async () => {
+    await siteTextsOn();
+    expect((await answer("interested")).status).toBe(200);
+    const [row] = textRows();
+    const { key: _key, ...due } = row as Record<string, any>;
+    // Five rows that sort before it, each held until tomorrow.
+    for (let index = 0; index < 5; index += 1)
+      state.docs.set(`textOutbox/!held-${index}`, { ...due, nextAttemptAtMs: atCentralHour(12) + 24 * 60 * 60 * 1000, lastError: "quiet_hours" });
+    textOutbox.setTextOutboxPageSizeForTests(2);
+    try {
+      expect(await textOutbox.deliverTextOutbox({ limit: 1, now: () => atCentralHour(12) })).toMatchObject({ examined: 1, sent: 1 });
+      expect(seams.sms).toHaveLength(1);
+    } finally { textOutbox.setTextOutboxPageSizeForTests(100); }
+  });
+
   it("uses each state's zone, and Central 09:00 to 20:00 when the state is unknown", () => {
     expect(textOutbox.quietWindowFor("CA")).toEqual({ zone: "America/Los_Angeles", openHour: 8, closeHour: 21 });
     expect(textOutbox.quietWindowFor("NY")).toEqual({ zone: "America/New_York", openHour: 8, closeHour: 21 });

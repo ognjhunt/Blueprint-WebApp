@@ -159,6 +159,11 @@ async function jobStateCode(record: Data | undefined): Promise<string | null> {
 
 /* ------------------------------------------------------------------ dispatch */
 
+/** How pending rows are read on one pass: pages of this many, to a ceiling far above a day's cap of texts. */
+let TEXT_OUTBOX_PAGE = 100;
+const TEXT_OUTBOX_MAX_PAGES = 20;
+export function setTextOutboxPageSizeForTests(size: number): void { TEXT_OUTBOX_PAGE = Math.max(1, Math.floor(size)); }
+
 export interface TextDeliverySummary { examined: number; sent: number; held: number; cancelled: number; failed: number }
 
 /** Best effort, never throws: a pass soon after a row was queued by a person's own ask. */
@@ -173,8 +178,17 @@ export async function deliverTextOutbox(params?: { limit?: number; now?: () => n
   const now = params?.now ?? Date.now;
   const limit = Math.max(1, Math.min(params?.limit ?? 20, 100));
   await reconcileInterruptedSends(now(), limit);
-  const rows = await db.collection(TEXT_OUTBOX_COLLECTION).where("status", "==", "pending").limit(limit * 3).get();
-  const due = rows.docs.filter(doc => !(Number(doc.data()?.nextAttemptAtMs) > now())).slice(0, limit);
+  // Pending rows are read a page at a time until enough are due: rows held for quiet hours or a retry must not hide
+  // the due ones behind them (found in review: a lost-link text could wait hours behind held alerts).
+  const due: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  const pending = db.collection(TEXT_OUTBOX_COLLECTION).where("status", "==", "pending").orderBy("__name__");
+  let last: FirebaseFirestore.QueryDocumentSnapshot | undefined;
+  for (let page = 0; page < TEXT_OUTBOX_MAX_PAGES && due.length < limit; page += 1) {
+    const rows = await (last ? pending.startAfter(last.id) : pending).limit(TEXT_OUTBOX_PAGE).get();
+    for (const doc of rows.docs) if (due.length < limit && !(Number(doc.data()?.nextAttemptAtMs) > now())) due.push(doc);
+    last = rows.docs[rows.docs.length - 1];
+    if (rows.docs.length < TEXT_OUTBOX_PAGE) break;
+  }
   for (const doc of due) {
     summary.examined += 1;
     try { await deliverTextRow(doc.ref, now, summary); }

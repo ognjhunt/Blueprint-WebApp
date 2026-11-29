@@ -304,6 +304,25 @@ describe("B. Your jobs, for a site without an account", () => {
     expect((await fetch(`${base}/api/your-jobs/${good}`)).status).toBe(404);
   });
 
+  // Found in review: a limit taken before the filter and the sort let older or withdrawn records crowd out the newest.
+  it("reads every record of the poster, a page at a time, so withdrawn and older ones never hide a job", async () => {
+    const { posterEmailKey } = await import("../utils/sitePoster");
+    const { setPosterJobsPageSizeForTests } = await import("../utils/posterJobsList");
+    setPosterJobsPageSizeForTests(2);
+    try {
+      // Five records in id order: the first three withdrawn, then two live ones, the last the newest.
+      for (const [id, approvedAtIso] of [["a-1", "2026-11-01T10:00:00.000Z"], ["a-2", "2026-11-02T10:00:00.000Z"],
+        ["a-3", "2026-11-03T10:00:00.000Z"], ["z-1", "2026-11-20T10:00:00.000Z"], ["z-2", "2026-11-25T10:00:00.000Z"]] as const) {
+        seedJob(id, { approvedAtIso });
+        job(id).poster_email_key = posterEmailKey(SITE_EMAIL);
+        if (id.startsWith("a-")) job(id).capture_withdrawal = { requested_at_iso: "2026-11-10T00:00:00.000Z" };
+      }
+      await press(await ownerToken("z-1"));
+      const listed = await (await fetch(`${base}/api/your-jobs/${await listLink()}`)).json();
+      expect(listed.jobs.map((row: { id: string }) => row.id).sort()).toEqual(["z-1", "z-2"]);
+    } finally { setPosterJobsPageSizeForTests(200); }
+  });
+
   it("Open gives that one job's own page, marked as reached through the email, and nothing else", async () => {
     seedJob("mine-1");
     seedJob("theirs-1", { email: OTHER_EMAIL });
