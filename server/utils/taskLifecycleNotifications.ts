@@ -63,7 +63,7 @@ export const SHARING_AND_HOW_TO_STOP = sharingAndHowToStop(undefined);
 
 /** What the email may say about the site's job page, as the caller read it when it queued the email. */
 type CopyContext = { outsideApprovedRegion: boolean; introductionOffered: boolean; questionOnPage: boolean; videoIn: boolean;
-  companiesCanSee: CompaniesCanSee; described: { proven: boolean } | null };
+  companiesCanSee: CompaniesCanSee; described: DescribedEmailState | null };
 
 const PRIVATE_LINK = "This link opens your job without a password, so please don't forward it.";
 /**
@@ -82,7 +82,18 @@ const videoAskedBefore = (companiesCanSee: CompaniesCanSee) => `A video is requi
  */
 const DESCRIBED_POSTED = "Your job is posted.";
 const DESCRIBED_OPEN_TO_POST = "One step left: open your job from this link to put it in front of approved deployment companies.";
-const describedMiddle = (proven: boolean, companiesCanSee: CompaniesCanSee) => `${proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
+/**
+ * A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`) is posted by no
+ * press of the site's until it is reworded (stress test 2026-11-29, lane B: its email said "posted" or "one step left"):
+ * the email says so, in the job page's own words (`REWORD_LINE`, `client/src/components/site/DescribedJob.tsx`).
+ */
+export const DESCRIBED_REWORD_LINE = "Take out phone numbers, emails, links and street addresses. Then companies can see it.";
+const DESCRIBED_HELD = (proven: boolean) => `Your job is saved, not posted yet. ${proven ? "Reword it on your job page."
+  : "Open it from this link and reword it."} ${DESCRIBED_REWORD_LINE}`;
+/** What a described job's link email says of it: its poster proven (signed in), and its sentence held. */
+export type DescribedEmailState = { proven: boolean; held?: boolean };
+const describedMiddle = ({ proven, held }: DescribedEmailState, companiesCanSee: CompaniesCanSee) =>
+  `${held ? DESCRIBED_HELD(proven) : proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
   + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false
     ? "No approved company can see your job yet; your job page shows when one can. " : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
 const videoIn = (companiesCanSee: CompaniesCanSee) => `We have your video. Next, we watch your video. Your job page shows what we find. ${PRIVATE_LINK}\n\n`
@@ -99,7 +110,7 @@ const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string
     // link is issued for the job's description alone, so it is not asked for one.
     body: (url, _detail, { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee, described }) => outsideApprovedRegion
       ? `Your job is saved.\n\nWe can only take videos from sites in the United States for now, so please don't send a video yet. ${PRIVATE_LINK}\n\nOpen your job:\n${url}`
-      : described && !hasVideo ? `Your job link is ready.\n\n${describedMiddle(described.proven, companiesCanSee)}\n\nOpen your job:\n${url}`
+      : described && !hasVideo ? `Your job link is ready.\n\n${describedMiddle(described, companiesCanSee)}\n\nOpen your job:\n${url}`
       : `Your job link is ready.\n\n${hasVideo ? videoIn(companiesCanSee) : videoAsked(companiesCanSee)}\n\nOpen your job:\n${url}`,
   },
   // Only the response label is included. The question and answer stay on the job page. The next step is named only
@@ -140,13 +151,18 @@ export async function enqueueTaskLifecycleNotification(params: { requestId: stri
     captureRegion: snapshot.data()?.request?.capture_region,
     videoIn: params.milestone === "task_received" && await jobVideoIsIn(requestId, snapshot.data()),
     companiesCanSee: params.milestone === "task_received" ? await companiesCanSeeJobs() : undefined,
-    described: params.milestone === "task_received" ? await describedJobOf(snapshot.data()) : null }));
+    described: params.milestone === "task_received" ? await describedJobOf(requestId, snapshot.data()) : null }));
 }
 
-/** A described job's state for its job link email (owner, 2026-11-29): whether its poster is already proven; else null. */
-async function describedJobOf(record: Record<string, unknown> | undefined): Promise<{ proven: boolean } | null> {
-  const { describedJobShares, posterProven } = await import("./describedJob");
-  return describedJobShares(record) ? { proven: posterProven(record) } : null;
+/**
+ * A described job's state for its job link email (owner, 2026-11-29): whether its poster is already proven, and whether
+ * its sentence (the brief's, as every company read takes it) is held; else null.
+ */
+async function describedJobOf(requestId: string, record: Record<string, unknown> | undefined): Promise<DescribedEmailState | null> {
+  const { describedJobSentenceHold, describedJobShares, posterProven } = await import("./describedJob");
+  if (!describedJobShares(record)) return null;
+  const brief = await db?.collection("siteTaskBriefs").doc(requestId).get().then(snapshot => snapshot.data()).catch(() => undefined);
+  return { proven: posterProven(record), held: describedJobSentenceHold(typeof brief?.summary === "string" ? brief.summary : null) !== null };
 }
 
 /** Whether an approved deployment company may see jobs now (`anyCompanyMaySeeJobs`); unknown when that cannot be read. */
@@ -200,8 +216,8 @@ export function buildTaskLifecycleNotification(params: {
   videoIn?: boolean;
   /** `task_received` only: whether an approved deployment company may see jobs (`companiesCanSeeJobs`); unknown if omitted. */
   companiesCanSee?: CompaniesCanSee;
-  /** `task_received` only: a described job (`describedJob.ts`) and whether its poster is already proven. */
-  described?: { proven: boolean } | null;
+  /** `task_received` only: a described job (`describedJob.ts`), whether its poster is already proven and its sentence held. */
+  described?: DescribedEmailState | null;
   /**
    * `company_answered` only, for "Interested" or "Tested it: can do": the job page offers "Introduce us" beside this
    * answer (an answer that consents to it, `answerConsentsToIntroduction`, from a company not introduced yet).

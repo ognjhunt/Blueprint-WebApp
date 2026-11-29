@@ -2,6 +2,7 @@ import { newWebsiteCaptureOwnerBinding } from "../utils/websiteCaptureOwner";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "../utils/sceneScreenGate";
 import { buildJobSharedListing } from "../utils/jobSharedListing";
 import { isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { describedJobSentenceHold } from "../utils/describedJob";
 import { isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
 import { hasCurrentRecordingConsent } from "../utils/recordingConsent";
 import { hasCurrentDescriptionAuthority } from "../utils/descriptionAuthority";
@@ -1953,7 +1954,9 @@ export async function submitInboundRequest(req: Request, res: Response) {
       // Whether any approved company can see jobs, so the email says truly where the job goes (outreach audit D6).
       companiesCanSee: await companiesCanSeeJobs(),
       // A described job (owner, 2026-11-29): posted when its signed-in poster's email is verified already; else this link posts it.
-      described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true } : null }) : null;
+      // A sentence that holds a contact detail or a street address is posted by nothing until it is reworded (`describedJob.ts`).
+      described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true,
+        held: describedJobSentenceHold(taskStatement) !== null } : null }) : null;
     // Non-PII routing facts for the ops notice; committed with the request so
     // "ops has not been told yet" is durable from the first instant.
     const opsNoticeMeta = {
