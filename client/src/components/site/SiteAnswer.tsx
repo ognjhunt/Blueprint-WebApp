@@ -269,7 +269,9 @@ function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[
   const applied = entries.filter(comparable);
   if (applied.length < 2) return null;
   const columns = ["Charges", "Estimate", "Similar jobs done", "Earliest start"] as const;
-  return <div className="site-compare">
+  // The box scrolls sideways where the table is wider than the card (a tablet): a named region the keyboard can reach,
+  // so it can be scrolled without a mouse (axe: scrollable-region-focusable).
+  return <div className="site-compare" role="region" aria-label="Compare applicants" tabIndex={0}>
     <table aria-label="Compare applicants" role="table">
       <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Applicant</th>
         {columns.map(column => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
