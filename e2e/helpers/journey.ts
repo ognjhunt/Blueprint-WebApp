@@ -243,7 +243,7 @@ export async function respond(page: Page, jobId: string, answer: {
   return { form, response, status: form.getByRole("status") };
 }
 
-export const applicants = (page: Page) => page.getByRole("region", { name: "Applicants" });
+export const applicants = (page: Page) => page.getByRole("region", { name: "Applicants", exact: true });
 
 /** Visible words that look like a price or a currency. */
 export const PRICE_PATTERN = /(?:[$€£¥]\s?\d|\bUSD\b|\bEUR\b|\bGBP\b|\b\d+(?:[.,]\d+)?\s?(?:dollars|euros|pounds)\b|\bper (?:month|year|hour|introduction|lead)\b.*\$|\bfee\b|\bfees\b|\bpricing\b|\bprice\b|\bcost[s]? (?:\$|\d))/i;

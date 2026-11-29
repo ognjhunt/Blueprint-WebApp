@@ -34,7 +34,10 @@ export async function postThenAddVideo(page: Page, input: { email: string; addre
     && /\/api\/self-capture\/uploads\/[^/]+(?:\/parts\/complete)?$/.test(new URL(response.url()).pathname), { timeout: 60_000 });
   await page.locator('input[type="file"]').first().setInputFiles(input.video);
   expect((await uploaded).status()).toBeLessThan(300);
-  await expect(page.getByText("Video received.", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+  // The page says "Video received." until the job's own view loads; once it has, the first look's line says it instead
+  // (whichever comes first: the upload's response above is the proof the video is saved).
+  await expect(page.getByText("Video received.", { exact: true }).first()
+    .or(page.getByText("We're watching your video.", { exact: true }).first())).toBeVisible({ timeout: 60_000 });
   const link = { getAttribute: async (_name: "href") => jobUrl, click: async () => { await page.goto(jobUrl); } };
   return { link, body, jobUrl };
 }

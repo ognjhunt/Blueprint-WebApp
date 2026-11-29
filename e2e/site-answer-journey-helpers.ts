@@ -228,5 +228,5 @@ export async function respond(page: Page, jobId: string, answer: {
   return { form, response, status: form.getByRole("status") };
 }
 
-export const applicants = (page: Page) => page.getByRole("region", { name: "Applicants" });
+export const applicants = (page: Page) => page.getByRole("region", { name: "Applicants", exact: true });
 
