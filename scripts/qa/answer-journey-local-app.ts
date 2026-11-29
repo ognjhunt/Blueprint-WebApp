@@ -334,6 +334,12 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const { sweepCompanyMarks } = await import('../../server/utils/companyMark');
     res.json(await sweepCompanyMarks());
   });
+  // One pass of the worker's "video added" sweep (`sweepVideoAddedNotices`, run by the automatic-send worker once a
+  // minute), on demand: the clip stand-in above records the clip directly, so nothing else queues those emails here.
+  app.post('/api/reliability/video-added-sweep', loopbackOnly, async (_req, res) => {
+    const { sweepVideoAddedNotices } = await import('../../server/utils/videoAsks');
+    res.json({ queued: await sweepVideoAddedNotices() });
+  });
   // One pass of the outcome-question sweep at a given time (the worker runs it every 15 minutes at "now").
   app.post('/api/reliability/outcomes', loopbackOnly, async (req, res) => {
     const atMs = Number(req.query.atMs);

@@ -23,4 +23,7 @@ Object.assign(env, {
   FIREBASE_AUTH_EMULATOR_HOST: auth,
   TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET: 'harness-only-company-media-tickets',
 });
+// A smaller upload limit for a run that tests a video over it (`outreach-site-walk.spec.ts`, the 2026-11-29 stress test):
+// passed through only when set to a whole number of bytes; unset, the route keeps its own 2 GiB default.
+if (/^[1-9][0-9]{0,11}$/.test(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES ?? '')) env.SELF_CAPTURE_MAX_UPLOAD_BYTES = process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES;
 launchReliabilityHarness('scripts/qa/answer-journey-local-app.ts', env);
