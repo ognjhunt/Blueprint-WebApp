@@ -265,6 +265,23 @@ describe("what a company reads of a site's own words", () => {
     expect(await screenText(JOB, "site", "Stack the [removed] totes on cart 2.")).toBe("Stack the [removed] totes on cart 2.");
   });
 
+  // Stress test lane F (2026-11-29): a sentence in a script written without spaces between words names someone inside a
+  // run of letters. The whole-word rule found the model's exact piece nowhere, so every pass failed closed and no
+  // company ever read the job. Where either side of a piece's end is such a script, that end is a word's end.
+  it.each([
+    ["请联系王芳搬箱子。", "王芳", "请联系[removed]搬箱子。"],
+    ["マリアさんに箱を渡してください。", "マリア", "[removed]さんに箱を渡してください。"],
+    ["마리아에게 상자를 옮겨 주세요.", "마리아", "[removed]에게 상자를 옮겨 주세요."],
+    ["ส่งกล่องให้มาลีที่ท่าเรือ", "มาลี", "ส่งกล่องให้[removed]ที่ท่าเรือ"],
+    ["Mariaさんに箱を渡す。", "Maria", "[removed]さんに箱を渡す。"],
+  ])("takes a name out of a sentence written without spaces: %s", async (typed, piece, expected) => {
+    expect(removalsOf(typed, [piece])).toEqual({ text: expected, unmatched: [] });
+    useFreeTextRedactor(async () => [piece]);
+    expect(await screenText(JOB, "site", typed)).toBe(expected);
+    // Between two words of a script written with spaces, the whole-word rule holds as before.
+    expect(removalsOf("Ask Joey about it.", ["Joe"])).toEqual({ text: "Ask Joey about it.", unmatched: ["Joe"] });
+  });
+
   it("a piece found only inside a placeholder takes nothing out and is not reported as found nowhere", () => {
     expect(removalsOf("Move [removed] cartons.", ["removed"])).toEqual({ text: "Move [removed] cartons.", unmatched: [] });
     // A piece that runs out of a placeholder takes the placeholder whole, never leaving half a bracket.

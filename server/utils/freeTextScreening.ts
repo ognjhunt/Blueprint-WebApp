@@ -145,6 +145,21 @@ function removalsCounted(text: string, pieces: readonly unknown[]): { text: stri
     .filter(piece => piece !== REMOVED && !/^the (?:site|company)$/i.test(piece)))];
   const { folded, from, width } = foldWithMap(text);
   const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+  // Scripts written without spaces between words (or, in Korean, with a word's endings joined to a name): beside one of
+  // them a piece's end is a word's end (stress test lane F, 2026-11-29: "请联系王芳搬箱子" failed every pass closed).
+  const unspaced = (char: string | undefined) => char !== undefined
+    && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(char);
+  const joined = (inside: string, outside: string | undefined) => isWord(inside) && isWord(outside) && !unspaced(inside) && !unspaced(outside);
+  // The marks and invisible characters right after a piece go with it (a Thai vowel sign, an accent typed after a letter).
+  const throughMarks = (index: number) => {
+    let at = index;
+    for (let point = text.codePointAt(at); point !== undefined; point = text.codePointAt(at)) {
+      const char = String.fromCodePoint(point);
+      if (foldChar(char) !== "") break;
+      at += char.length;
+    }
+    return at;
+  };
   // Where the text already holds the placeholder, in its own indices.
   const placeholders: Array<[number, number]> = [];
   for (let at = text.indexOf(REMOVED); at >= 0; at = text.indexOf(REMOVED, at + REMOVED.length)) placeholders.push([at, at + REMOVED.length]);
@@ -161,9 +176,9 @@ function removalsCounted(text: string, pieces: readonly unknown[]): { text: stri
     let found = false;
     for (let at = folded.indexOf(needle); at >= 0; at = folded.indexOf(needle, at + 1)) {
       const end = at + needle.length;
-      if (isWord(needle[0]) && isWord(folded[at - 1])) continue;
-      if (isWord(needle[needle.length - 1]) && isWord(folded[end])) continue;
-      const range: [number, number] = [from[at], from[end - 1] + width[end - 1]];
+      if (joined(needle[0], folded[at - 1])) continue;
+      if (joined(needle[needle.length - 1], folded[end])) continue;
+      const range: [number, number] = [from[at], throughMarks(from[end - 1] + width[end - 1])];
       found = true;
       if (!insidePlaceholder(range[0], range[1])) ranges.push(widened(range));
     }
