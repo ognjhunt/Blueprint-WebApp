@@ -45,16 +45,23 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
   const rows: Array<[string, CompaniesReadText]> = [];
   if (view.sentence) rows.push([COMPANIES_READ_SENTENCE_LABEL, view.sentence]);
   if (view.successRule) rows.push([COMPANIES_READ_SUCCESS_LABEL, view.successRule]);
+  // The sentence whose summary the site removed here: the confirmation stays once the refreshed view holds no summary
+  // (stress test lane F, 2026-11-29: it went with the chips, so the press seemed to do nothing), until the sentence changes.
+  const [removedFor, setRemovedFor] = useState<string | null>(null);
+  const sentenceText = view.sentence && "text" in view.sentence ? view.sentence.text : null;
   if (!rows.length) return null;
   // The job's summary line, as companies see it beside these words (owner, 2026-11-29), only beside words they read.
   const summary = view.sentence && "text" in view.sentence && isCompaniesReadSummary(view.summary) ? view.summary : null;
+  const removedNote = !summary && sentenceText !== null && removedFor === sentenceText;
   return <section className="site-companies-read" aria-label={COMPANIES_READ_TITLE}>
     <h2 className="bare-label">{COMPANIES_READ_TITLE}</h2>
     <dl className="company-response-facts">
       {rows.map(([label, item]) => <div key={label}><dt>{label}</dt>
         <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT : COMPANIES_READ_PENDING}</dd></div>)}
     </dl>
-    {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged} />}
+    {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged}
+      onRemoved={() => setRemovedFor(sentenceText)} />}
+    {removedNote && <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>}
     <p className="bare-helper">{COMPANIES_READ_LINE}</p>
   </section>;
 }
@@ -64,7 +71,8 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
  * every company at once, for this exact sentence (`POST /api/site-task-brief/:token/summary-line/remove`). A correction,
  * not a share setting: nothing else about the job changes.
  */
-function SiteSummaryLine({ summary, token, onChanged }: { summary: CompaniesReadSummary; token?: string; onChanged?: () => void }) {
+function SiteSummaryLine({ summary, token, onChanged, onRemoved }: { summary: CompaniesReadSummary; token?: string;
+  onChanged?: () => void; onRemoved?: () => void }) {
   const [state, setState] = useState<"shown" | "removing" | "removed" | "failed">("shown");
   useEffect(() => { setState("shown"); }, [summary.key]);
   if (state === "removed") return <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>;
@@ -78,6 +86,7 @@ function SiteSummaryLine({ summary, token, onChanged }: { summary: CompaniesRead
       });
       if (!response.ok) throw new Error("not removed");
       setState("removed");
+      onRemoved?.();
       onChanged?.();
     } catch { setState("failed"); }
   }

@@ -111,6 +111,24 @@ describe("the summary line on the site's own page", () => {
     expect(within(read).queryByRole("group", { name: SUMMARY_LINE_SITE_LABEL })).toBeNull();
   });
 
+  // Stress test lane F (2026-11-29), in the browser: the press refreshes the page's view, which then holds no summary,
+  // so the confirmation went with the chips and the site saw nothing say its press worked.
+  it("keeps the confirmation after the page's view is refreshed without the summary, until the sentence changes", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) });
+    const onChanged = vi.fn();
+    const { rerender } = render(<CompaniesReadYourWords view={{ sentence: { text: SENTENCE }, summary: { ...FULL, key: KEY } }}
+      token="owner-token" onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole("button", { name: SUMMARY_LINE_REMOVE }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    rerender(<CompaniesReadYourWords view={{ sentence: { text: SENTENCE } }} token="owner-token" onChanged={onChanged} />);
+    const read = screen.getByRole("region", { name: "What companies read" });
+    expect(within(read).getByRole("status")).toHaveTextContent(SUMMARY_LINE_REMOVED);
+    expect(within(read).queryByRole("group", { name: SUMMARY_LINE_SITE_LABEL })).toBeNull();
+    // A changed sentence is a new text: no note about the old one.
+    rerender(<CompaniesReadYourWords view={{ sentence: { text: "Mop the floors." } }} token="owner-token" onChanged={onChanged} />);
+    expect(screen.queryByText(SUMMARY_LINE_REMOVED)).toBeNull();
+  });
+
   it("shows no summary beside words companies do not read yet, nor a malformed one", () => {
     render(<CompaniesReadYourWords view={{ sentence: { pending: true }, summary: { ...FULL, key: KEY } }} token="t" />);
     expect(screen.queryByRole("group", { name: SUMMARY_LINE_SITE_LABEL })).toBeNull();
