@@ -4,7 +4,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence, isIntroductionStatementVersion } from "@/lib/siteIntroductions";
 import {
-  ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_OFFERS_ADD_VIDEO_LABEL, PILOT_OFFERS_ADD_VIDEO_LINE, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NOT_CHECKED,
+  ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_OFFERS_ADD_VIDEO_LABEL, PILOT_OFFERS_ADD_VIDEO_LINE, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
   companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotOfferedLine, pilotRequestedLine, pilotUnknownLine,
   type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
@@ -52,8 +52,10 @@ function requestLine(offer: SitePilotOffer): string | null {
  * On a draft saved without its video (`needsVideo`), no card has a button: the section has one, "Add your video to ask",
  * which opens the page's own film or upload step (`onAddVideo`). The cards get their buttons once the job is listed.
  */
-export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: string; pilot: SitePilotOffers; onChanged?: () => void;
-  onAddVideo?: () => void }) {
+export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanSee = false }: { token: string; pilot: SitePilotOffers;
+  onChanged?: () => void; onAddVideo?: () => void;
+  /** Listed, but no approved company may see jobs yet (`sharing.noCompanyCanSee`): "companies can still see it" is not true. */
+  noCompanyCanSee?: boolean }) {
   const needsVideo = pilot.needsVideo === true;
   // A described job not listed yet (owner, 2026-11-29): the offers that fit, no button until companies can see the job.
   const waiting = pilot.waitingForListing === true;
@@ -178,7 +180,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
   if ((needsVideo || waiting) && pilot.offers.length === 0) return null;
   return <section className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
     <h2 id="site-job-pilot-offers">{PILOT_OFFERS_HEADING}</h2>
-    {pilot.offers.length === 0 ? <p className="bare-helper">{PILOT_OFFERS_NONE}</p> : <>
+    {pilot.offers.length === 0 ? <p className="bare-helper">{noCompanyCanSee ? PILOT_OFFERS_NONE_NO_COMPANY : PILOT_OFFERS_NONE}</p> : <>
       <p className="bare-helper">{PILOT_OFFERS_LEAD}</p>
       <ul className="site-job-company-entries" aria-label="Deployment offers">
         {pilot.offers.map(offer => {

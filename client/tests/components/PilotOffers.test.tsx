@@ -18,6 +18,15 @@ const pilot = (offers: SitePilotOffer[], version = "introduction-request-2026-11
 describe("the site's pilot offers", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  // Stress test 2026-11-29 (lane J): while no approved company can see jobs, the page said "No approved company can see
+  // jobs yet." and, right under it, "Approved companies can still see your job and answer."
+  it("does not say approved companies can see the job while none can", () => {
+    render(<PilotOffers token="tok" pilot={pilot([])} noCompanyCanSee />);
+    const section = screen.getByRole("region", { name: "Deployment offers that fit your job" });
+    expect(section.textContent).toContain("No deployment offer fits your job on paper yet.");
+    expect(section.textContent).not.toMatch(/can still see your job/);
+  });
+
   it("says plainly when no offer fits on paper", () => {
     render(<PilotOffers token="tok" pilot={pilot([])} />);
     expect(screen.getByText("No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.")).toBeVisible();

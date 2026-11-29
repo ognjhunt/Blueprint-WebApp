@@ -965,7 +965,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       brief={status?.jobBrief ?? null} /> : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   const pilotOffers = answer && scope === "owner" && !withdrawn && companyStatus?.pilotOffers && answer.sharing?.state === "visible"
-    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={() => setStatusRefresh(value => value + 1)} /> : null;
+    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={() => setStatusRefresh(value => value + 1)}
+      noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
   // Optional text alerts, one row below Applicants and offers, while the feature is on and the job is not withdrawn.
   const textAlerts = scope === "owner" && !withdrawn && currentStatusKnown && status?.textAlerts
     ? <SiteTextAlerts token={token} view={status.textAlerts} /> : null;
@@ -1013,7 +1014,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const refresh = () => setStatusRefresh(value => value + 1);
   const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts) : false;
   const describedOffers = described && companyStatus?.pilotOffers
-    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh} onAddVideo={() => leaveDescribedStep("video")} /> : null;
+    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh} onAddVideo={() => leaveDescribedStep("video")}
+      noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
   // The filming step "Add a video" opens: only the job's sentence, how to film and the recording agreement (one action).
   const addingVideo = describedStep === "video" && !saved && Boolean(companyStatus?.described);
   const describedPage = !described || describedStep === "video" ? null
