@@ -26,11 +26,9 @@ describe("off", () => {
     expect(site.innerHTML).toBe("");
     fetchMock.mockResolvedValue(json({ error: "Not found." }, 404));
     const { container: company } = render(<CompanyTextAlerts />);
-    const { container: lost } = render(<LostLinkByPhone compact />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     expect(company.innerHTML).toBe("");
-    expect(lost.innerHTML).toBe("");
-    // The expired page already knows: no request at all.
+    // The expired-link page says whether texts are on; the row never asks the server itself.
     fetchMock.mockClear();
     const { container: expired } = render(<LostLinkByPhone available={false} />);
     expect(expired.innerHTML).toBe("");

@@ -68,12 +68,6 @@ async function guarded(res: Response, work: () => Promise<TextAlertsResult>) {
 }
 
 export function registerSiteTextAlertRoutes(router: Router) {
-  // The start page asks this on every load. While the feature is off it answers a plain "no" (not a 404, which a
-  // browser reports as an error on a public page); it says nothing else, and every other route here stays 404.
-  router.get("/text-alerts", (_req, res) => textAlertsEnabled()
-    ? res.json({ available: true, statement: { version: SITE_TEXT_ALERTS_STATEMENT_VERSION, text: SITE_TEXT_ALERTS_STATEMENT } })
-    : res.json({ available: false }));
-
   // One answer, at once, for every ask: the work (caps, lookup, texts) happens after it, so neither the answer nor its
   // timing says whether the number is on a job.
   router.post("/find-by-phone", featureOn, csrfProtection, (req, res) => {

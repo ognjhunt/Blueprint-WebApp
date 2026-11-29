@@ -207,9 +207,6 @@ afterEach(async () => {
 
 describe("off by default", () => {
   async function everyRouteIs404() {
-    // The start page's own question is answered "no", in full, not with an error.
-    const asked = await call("GET", "/api/site-task-brief/text-alerts");
-    expect([asked.status, asked.body]).toEqual([200, { available: false }]);
     const statuses = [
       (await call("POST", "/api/site-task-brief/find-by-phone", { phone: SITE_PHONE })).status,
       (await siteTexts("", "POST", { phone: SITE_PHONE, statementVersion: SITE_TEXT_ALERTS_STATEMENT_VERSION })).status,

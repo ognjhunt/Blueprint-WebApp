@@ -1,33 +1,15 @@
 /**
  * "Lost your link?" by phone (owner, 2026-11-28): a phone field and "Text me my link", on the page for an expired or
- * invalid link and as one small line on the start page. Shown only while the feature is on: it asks the server first,
- * and a 404 renders nothing. Whatever the number, the answer is the same sentence (`FIND_BY_PHONE_ANSWER`).
+ * invalid link. Shown only while the feature is on, which that page's own answer for the link already says, so the row
+ * makes no request of its own (the public start page does not carry it: every load would have asked the server). Whatever the number, the answer is the same sentence (`FIND_BY_PHONE_ANSWER`).
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { FIND_BY_PHONE_ANSWER, LOST_LINK_HELPER, LOST_LINK_PROMPT, TEXT_ALERTS_FAILED, TEXT_ALERTS_NOT_US, TEXT_ALERTS_PHONE_LABEL,
   TEXT_ME_MY_LINK, usMobileNumber } from "@/lib/textAlerts";
 
-/** Whether the server offers texts at all: null while asking, false on a 404 or any failure. */
-export function useTextAlertsAvailable(known?: boolean): boolean | null {
-  const [available, setAvailable] = useState<boolean | null>(known ?? null);
-  useEffect(() => {
-    // The page already knows (the expired link's own answer says so): no request.
-    if (known !== undefined) { setAvailable(known); return; }
-    let live = true;
-    fetch("/api/site-task-brief/text-alerts", { referrerPolicy: "no-referrer" })
-      // The body is always read, a 404 too, so the request ends (a page waiting for the network to go quiet waits on it).
-      .then(response => response.json().catch(() => null).then(body => response.ok ? body : null))
-      .then(body => { if (live) setAvailable(body?.available === true); })
-      .catch(() => { if (live) setAvailable(false); });
-    return () => { live = false; };
-  }, [known]);
-  return available;
-}
-
-/** `available`: when the page already knows whether the feature is on; otherwise the row asks the server. */
-export function LostLinkByPhone({ compact = false, available: known }: { compact?: boolean; available?: boolean }) {
-  const available = useTextAlertsAvailable(known);
+/** `available`: whether optional texts are on, as the page's own answer for the link said. Off: nothing is rendered. */
+export function LostLinkByPhone({ compact = false, available }: { compact?: boolean; available: boolean }) {
   const [open, setOpen] = useState(!compact);
   const [phone, setPhone] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
