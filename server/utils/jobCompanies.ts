@@ -43,7 +43,7 @@ import {
 } from "../../client/src/lib/companyResponses";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { teamJobAccess, type TeamJobClosedReason } from "./teamJobAccess";
-import { companyMaySeeJobs } from "./companyTerms";
+import { companyMayActOnJob, companyMaySeeJobs } from "./companyTerms";
 import { internalTestCompanyEmail, internalTestJobAccessOptions, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
@@ -257,6 +257,14 @@ export async function companyNoticeStillTrue(requestId: string, kind: "job_sent"
   const ref = jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId);
   const response = (transaction ? await transaction.get(ref) : await ref.get()).data();
   if (response?.state !== match[2]) return false;
+  // "Not a fit" stays true whatever the company's state now. "Press Accept" and "answer it on your job page" are true only
+  // while the company may still act on the job: the site's page offers neither once Blueprint withdrew its approval
+  // (`notApprovedNow`, `canAnswer`; stress test lane G, 2026-11-29).
+  if (match[2] !== "declined") {
+    const companyRef = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId);
+    const company = (transaction ? await transaction.get(companyRef) : await companyRef.get()).data();
+    if (!companyMayActOnJob(record, companyId, company as never)) return false;
+  }
   // "A company applied. To meet them, press Accept": untrue once the site and that company are being introduced (a
   // site that pressed before the email went, a company's Confirm, an automatic introduction). "Meet {company}" is the
   // one email the site gets then; a cancelled introduction leaves the application's email true again.
