@@ -319,6 +319,34 @@ describe("Ask for a video", () => {
     for (const planted of SITE_PLANTED) expect(added[0].body.toLowerCase()).not.toContain(planted.toLowerCase());
   });
 
+  it("the site's email is not sent once its video is saved, while its clip is still being made (stress test lane D, 2026-11-29)", async () => {
+    patchJob(proven());
+    expect((await askVideo(NORTH)).status).toBe(200);
+    const toSite = outbox().filter(row => row.kind === "site_video_asked");
+    expect(toSite).toHaveLength(1);
+    expect(toSite[0].status).toBe("pending");
+    // The site agrees and its video is saved before the email goes; no clip yet, so companies still read a described job.
+    patchJob({ request: { ...jobDoc().request, consent_attestation: { granted: true, statement_version: "2026-11-23.v6", recorded_at_iso: AT } } });
+    seams.received = true;
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true });
+    const { sendEmail } = await import("../utils/email");
+    vi.mocked(sendEmail).mockClear();
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    await deliverOutbox({ limit: 50 });
+    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).not.toContain("A company asked to see your job");
+    expect(outbox().find(row => row.key === toSite[0].key)?.status).toBe("cancelled");
+  });
+
+  it("the site's email still goes while no video is saved", async () => {
+    patchJob(proven());
+    expect((await askVideo(NORTH)).status).toBe(200);
+    const { sendEmail } = await import("../utils/email");
+    vi.mocked(sendEmail).mockClear();
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    await deliverOutbox({ limit: 50 });
+    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).toContain("A company asked to see your job");
+  });
+
   it("is refused before the job is listed", async () => {
     expect((await askVideo(NORTH)).status).toBe(409);
     expect(outbox()).toEqual([]);

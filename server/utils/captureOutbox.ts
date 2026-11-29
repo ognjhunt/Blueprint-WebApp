@@ -471,6 +471,10 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
     return;
   }
   const { uncertain } = claim;
+  // The site's ask for a video has lost its reason once its video is saved, while the clip may still be being made
+  // (`videoAsks.siteVideoSaved`). Read outside the dispatch transaction: it reads storage, as the job link's body does.
+  const siteVideoAlreadySaved = entry.kind === "site_video_asked"
+    ? await import("./videoAsks").then(({ siteVideoSaved }) => siteVideoSaved(entry.requestId)).catch(() => false) : false;
   const claimedStatus = uncertain ? "unknown" : "claimed";
   const idempotencyKey = providerIdempotencyKey(doc.id);
   // A commercial footer (the new-job email's) stays in the text part; the HTML part shows its link as "Unsubscribe".
@@ -523,7 +527,8 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentSimulationNotice = await simulationReadyNoticeIsCurrent(entry, tx);
       const currentPilotRequest = await pilotRequestEmailIsCurrent(entry, tx);
       const currentOfferNotice = await siteOfferNoticeIsCurrent(entry, tx);
-      const currentVideoAskNotice = await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
+      const currentVideoAskNotice = !siteVideoAlreadySaved
+        && await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
         || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
         || !currentOfferNotice || !currentVideoAskNotice) {

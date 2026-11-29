@@ -157,7 +157,26 @@ export async function sweepVideoAddedNotices(limit = 20): Promise<number> {
   return queued;
 }
 
-/** At dispatch: a site's email only while its job is a listed described job; a company's only once the video is in. */
+/**
+ * Whether the job's video is saved, as every job page reads it (`savedWalkthrough`). The site's "A company asked to see
+ * your job" asks for a video, so once one is saved its reason is gone, even while the company clip is still being made
+ * and companies still read a described job. False when it cannot be read: the email then goes, as it would have.
+ */
+export async function siteVideoSaved(requestId: string): Promise<boolean> {
+  if (!db || !ID.test(requestId)) return false;
+  try {
+    const { savedWalkthrough, siteWalkthroughIdentity } = await import("./siteWalkthrough");
+    const record = (await db.collection("inboundRequests").doc(requestId).get()).data();
+    return (await savedWalkthrough(siteWalkthroughIdentity(requestId, record)))?.received === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * At dispatch: a site's email only while its job is a listed described job (and its video is not saved yet: the outbox
+ * reads `siteVideoSaved` before this, outside its transaction); a company's only once the video is in.
+ */
 export async function videoAskNoticeIsCurrent(entry: { kind: string; requestId: string; idempotencyKey?: string },
   tx?: FirebaseFirestore.Transaction): Promise<boolean> {
   if (entry.kind !== SITE_VIDEO_ASKED_KIND && entry.kind !== COMPANY_VIDEO_ADDED_KIND) return true;
