@@ -153,3 +153,13 @@ describe("the word on the pages", () => {
     expect(found).toEqual([]);
   });
 });
+
+// Stress test 2026-11-29 (J-17): an introduction is also made when the site asks first, so "already" says introduced,
+// never that the site accepted the company.
+describe("the company's line when an introduction already stands", () => {
+  it("says introduced, on every path", async () => {
+    const { PILOT_COMPANY_REFUSAL_SENTENCES, PILOT_SEND_REFUSAL_SENTENCES } = await import("@/lib/pilotOffers");
+    expect(PILOT_COMPANY_REFUSAL_SENTENCES.already_introduced).toBe("You and the site are already introduced.");
+    expect(PILOT_SEND_REFUSAL_SENTENCES.already_introduced).toBe("You and the site are already introduced.");
+  });
+});

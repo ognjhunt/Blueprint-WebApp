@@ -516,7 +516,7 @@ export const PILOT_COMPANY_DECLINED = "You said not a fit. You can still confirm
 export const PILOT_COMPANY_REFUSAL_SENTENCES: Readonly<Record<string, string>> = {
   statement_not_current: "The site's details changed after it asked, so it has to accept you again.",
   not_listed: "The job is not in front of deployment companies right now.",
-  already_introduced: "The site already accepted you.",
+  already_introduced: "You and the site are already introduced.",
   company_not_approved: "Your company cannot be introduced right now.",
   answer_changed: "Your application changed while it was being saved.",
   not_interested: "Your application was not on record.",
@@ -546,7 +546,7 @@ export const PILOT_SEND_REFUSAL_SENTENCES: Readonly<Record<PilotSendRefusal, str
   not_listed: "The job is not in front of deployment companies right now.",
   withdrawn: "The site withdrew this job.",
   offer_does_not_fit: "This job does not fit your deployment offer.",
-  already_introduced: "The site already accepted you.",
+  already_introduced: "You and the site are already introduced.",
 };
 
 /** The company's job list: a small tag on a card, from its own offer and what happened on that job. */
