@@ -190,3 +190,16 @@ test("a described job whose status read fails: the failure and a retry, no filmi
   await expect(page.getByTestId("described-job")).toBeVisible({ timeout: 30_000 });
   expect(missing).toEqual([]);
 });
+
+// H14: the company's name on a deployment offer card (a button that opens its page) is at least 24 px tall: it was 20 px,
+// right above the website link (axe target-size, serious, once the link was 24 px).
+test("the site's offer card: the company's name button is a 24 px target", async ({ page, browser, request }) => {
+  const { missing, link, companyPage, context } = await listedJobAndCompany(page, browser, request);
+  await publishOffer(companyPage);
+  await page.goto(link);
+  const name = page.locator(".pilot-offer-profile-link").first();
+  await expect(name).toBeVisible({ timeout: 30_000 });
+  expect((await name.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(24);
+  await context.close();
+  expect(missing).toEqual([]);
+});
