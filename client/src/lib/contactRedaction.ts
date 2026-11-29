@@ -196,9 +196,33 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     });
 }
 
-/** Whether the text holds a contact detail `removeContactDetails` would remove. */
+/**
+ * Cyrillic and Greek letters drawn like Latin ones (stress test lane F, 2026-11-29: "һаrbоrfrеsh.соm", "іnstagram" and
+ * "dоt com" did not read as contact details). NFKC leaves them as they are: they are letters of their own scripts.
+ */
+const LOOK_ALIKES: Readonly<Record<string, string>> = {
+  "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q",
+  "ԝ": "w", "м": "m", "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T",
+  "Х": "X", "У": "Y", "І": "I", "Ј": "J", "Ѕ": "S", "ο": "o", "ν": "v", "ρ": "p", "ι": "i", "κ": "k", "χ": "x", "Α": "A",
+  "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Υ": "Y", "Χ": "X",
+};
+const LOOK_ALIKE = new RegExp(`[${Object.keys(LOOK_ALIKES).join("")}]`, "gu");
+/**
+ * The text with look-alike letters read as the Latin letters they imitate, in each run of characters between spaces that
+ * also holds a Latin letter, a digit, "@" or "." (where a contact detail would be); a word written wholly in another
+ * script stays as written. For reading whether a detail is there only: what the other side reads is never this form.
+ */
+export function lookAlikesAsLatin(text: string): string {
+  return text.replace(/\S+/gu, run => /[\p{Script=Latin}\p{N}@.]/u.test(run.normalize("NFKC"))
+    ? run.replace(LOOK_ALIKE, letter => LOOK_ALIKES[letter] ?? letter) : run);
+}
+
+/** Whether the text holds a contact detail `removeContactDetails` would remove, written plainly or with look-alike letters. */
 export function containsContactDetails(text: string): boolean {
-  return removeContactDetails(text) !== patternForm(text, CURRENT_REDACTION_RULES);
+  const holds = (form: string) => removeContactDetails(form) !== patternForm(form, CURRENT_REDACTION_RULES);
+  if (holds(text)) return true;
+  const plain = lookAlikesAsLatin(text);
+  return plain !== text && holds(plain);
 }
 
 /* ------------------------------------------------------------------ the site's own identity and street addresses */

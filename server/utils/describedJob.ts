@@ -16,7 +16,7 @@
  *   reading of its sentence (`anonymizedOpportunityDraft`), and its questions are the catalog's for that kind.
  */
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
-import { REMOVED, asWritten, containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld,
+import { REMOVED, asWritten, containsContactDetails, identifyingDetailsRemoved, lookAlikesAsLatin, removeIdentifyingDetails, removeNamesNotHeld,
   type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
 
@@ -75,7 +75,10 @@ export function describedJobSentenceHold(sentence: string | null | undefined): D
   const text = String(sentence ?? "").trim();
   if (!text) return null;
   if (containsContactDetails(text)) return "contact_detail";
-  return identifyingDetailsRemoved(text, { names: [], addresses: [], contacts: [] }) ? "contact_detail" : null;
+  // A street or place written with look-alike letters ("12 Testfield Rоad", a Cyrillic "о") holds it too (stress test lane F).
+  const none = { names: [], addresses: [], contacts: [] };
+  const plain = lookAlikesAsLatin(text);
+  return identifyingDetailsRemoved(text, none) || (plain !== text && identifyingDetailsRemoved(plain, none)) ? "contact_detail" : null;
 }
 
 /**

@@ -213,6 +213,11 @@ describe("the listing rule for a described job", () => {
     ["an email address", "Stack cartons onto the pallet, questions to ops@example.com"],
     ["a link", "Stack cartons onto the pallet, see www.example.com/jobs"],
     ["a street address", "Stack cartons onto the pallet at 1200 Main Street"],
+    // Stress test lane F (2026-11-29): written with Cyrillic letters drawn like Latin ones, each was listed.
+    ["a web address in look-alike letters", "Stack cartons onto the pallet, see һаrbоrfrеsh.соm"],
+    ["a handle in look-alike letters", "Stack cartons onto the pallet, we are on іnstagram as harborfreshfoods"],
+    ["a spelled email in look-alike letters", "Stack cartons onto the pallet, write to ops at harborfresh dоt com"],
+    ["a street in look-alike letters", "Stack cartons onto the pallet at 12 Testfield Rоad"],
   ])("holds a sentence with %s (not listed; the site rewords it)", async (_name, sentence) => {
     expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
     patchJob(proven());
