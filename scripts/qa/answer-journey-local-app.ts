@@ -328,6 +328,12 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const { sweepAutomaticSends } = await import('../../server/utils/jobAutoSend');
     res.json(await sweepAutomaticSends());
   });
+  // One pass of the company icon sweep (`sweepCompanyMarks`, run by the worker after each automatic send), on demand. Its
+  // fetches go through the product's own SSRF guard; the harness's base guard below it lets only loopback through.
+  app.post('/api/reliability/company-marks', loopbackOnly, async (_req, res) => {
+    const { sweepCompanyMarks } = await import('../../server/utils/companyMark');
+    res.json(await sweepCompanyMarks());
+  });
   // One pass of the outcome-question sweep at a given time (the worker runs it every 15 minutes at "now").
   app.post('/api/reliability/outcomes', loopbackOnly, async (req, res) => {
     const atMs = Number(req.query.atMs);
