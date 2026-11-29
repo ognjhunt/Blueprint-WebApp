@@ -226,10 +226,17 @@ describe("bounded progressive review", () => {
     expect(screen.getByLabelText(/between shifts/i)).toHaveValue("reconfigured");
     expect(screen.getByLabelText(/successful cycle/i)).toHaveValue("Customer's edited goal");
   });
-  it("loads the operator's recorded pilot preferences for optional correction", () => {
+  it("loads the operator's recorded deployment preferences for optional correction", () => {
     render(<TaskBriefReview token="tok" brief={brief({ pilotIntent: { pilotConsideration: "evaluation_only", deploymentPath: "pilot_only" } })} />);
-    expect(screen.getByLabelText(/would you consider a pilot here/i)).toHaveValue("evaluation_only");
-    expect(screen.getByLabelText(/if a pilot meets the agreed targets/i)).toHaveValue("pilot_only");
+    expect(screen.getByLabelText(/would you consider a deployment here/i)).toHaveValue("evaluation_only");
+    expect(screen.getByLabelText(/if its first stage meets the agreed targets/i)).toHaveValue("pilot_only");
+  });
+  // Owner, 2026-11-28: pages say "deployment", never "pilot" (stress test 2026-11-29, J-15). The stored values stay.
+  it("says deployment, never pilot, on an older job's recorded preferences", () => {
+    render(<TaskBriefReview token="tok" brief={brief({ pilotIntent: { pilotConsideration: "evaluation_only", deploymentPath: "pilot_only" } })} />);
+    const block = screen.getByText("Your recorded deployment preferences").closest("details")!;
+    expect(block.textContent).not.toMatch(/pilot/i);
+    expect(screen.getByRole("option", { name: "The first stage only" })).toHaveValue("pilot_only");
   });
 });
 

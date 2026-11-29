@@ -531,17 +531,17 @@ export function TaskBriefReview(props: {
         <label htmlFor="success-unknown"><input id="success-unknown" type="checkbox" checked={successUnknown} onChange={(event) => { touchedSuccess.current = true; setSuccessUnknown(event.target.checked); }} /> I don't know the success criteria yet</label>
       </fieldset>
 
-      {props.brief.pilotIntent && <details><summary>Your recorded pilot preferences</summary>
+      {props.brief.pilotIntent && <details><summary>Your recorded deployment preferences</summary>
       <fieldset style={{ border: "1px solid var(--ms-rule)", padding: "14px", margin: "18px 0" }}>
         <legend style={{ padding: "0 6px", fontWeight: 600 }}>What might come next?</legend>
         <p className="ms-field-hint">These answers describe your plans and commit you to nothing.</p>
-        <label htmlFor="pilot-consideration"><span>If a deployment company looks like a fit, would you consider a pilot here?</span>
+        <label htmlFor="pilot-consideration"><span>If a deployment company looks like a fit, would you consider a deployment here?</span>
           <select id="pilot-consideration" value={pilotConsideration} onChange={(event) => setPilotConsideration(event.target.value as SitePilotIntent["pilotConsideration"])}>
             <option value="">Choose…</option>
             {pilotConsiderationOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
-        <label htmlFor="deployment-path"><span>If a pilot meets the agreed targets, what could happen next?</span>
+        <label htmlFor="deployment-path"><span>If its first stage meets the agreed targets, what could happen next?</span>
           <select id="deployment-path" value={deploymentPath} onChange={(event) => setDeploymentPath(event.target.value as SitePilotIntent["deploymentPath"])}>
             <option value="">Choose…</option>
             {deploymentPathOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
