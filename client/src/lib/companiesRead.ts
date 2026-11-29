@@ -4,11 +4,22 @@
  * addresses and contact details taken out (`server/utils/freeTextScreening.ts`). No step to confirm: the site reads it
  * and changes its words if it wants to.
  */
+import { isJobSummaryFields, type JobSummaryFields } from "./jobSummaryLine";
 
 /** One piece of the site's words as companies read it, `pending` while names and contact details are taken out, or
  * `limit` when the job reached its limit on preparing words (`server/utils/freeTextScreening.ts`). */
 export type CompaniesReadText = { text: string } | { pending: true } | { limit: true };
-export interface CompaniesReadSiteWords { sentence?: CompaniesReadText; successRule?: CompaniesReadText }
+/**
+ * The job's summary line as companies read it beside the sentence (`client/src/lib/jobSummaryLine.ts`), with the digest
+ * of the text it was picked from, which the site's "Wrong? Remove it" names.
+ */
+export type CompaniesReadSummary = JobSummaryFields & { key: string };
+export interface CompaniesReadSiteWords { sentence?: CompaniesReadText; successRule?: CompaniesReadText; summary?: CompaniesReadSummary }
+
+export function isCompaniesReadSummary(value: unknown): value is CompaniesReadSummary {
+  const key = value && typeof value === "object" ? (value as { key?: unknown }).key : undefined;
+  return isJobSummaryFields(value) && typeof key === "string" && /^[a-f0-9]{64}$/.test(key);
+}
 
 export function isCompaniesReadText(value: unknown): value is CompaniesReadText {
   if (!value || typeof value !== "object") return false;
@@ -16,6 +27,7 @@ export function isCompaniesReadText(value: unknown): value is CompaniesReadText 
   return (typeof item.text === "string" && item.text.length > 0) || item.pending === true || item.limit === true;
 }
 
+/** A malformed `summary` does not refuse the view: the summary alone is not shown (`isCompaniesReadSummary`). */
 export function isCompaniesReadSiteWords(value: unknown): value is CompaniesReadSiteWords {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const view = value as Record<string, unknown>;

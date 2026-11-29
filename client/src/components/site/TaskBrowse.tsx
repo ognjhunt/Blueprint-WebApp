@@ -11,6 +11,8 @@ import { jobTitleForDisplay, libraryStageLabels, type TaskBrowseCard } from "@/t
 import { OFFER_FIT_FILTER_LABEL, OFFER_TAG_LABELS, type OfferTag } from "@/lib/pilotOffers";
 import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
 import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
+import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
+import { SummaryLine } from "./SummaryLine";
 
 /** The mark on a card for the company's deployment offer (owner, 2026-11-28). Decoration: the tag says it in words. */
 const OFFER_TAG_ICONS: Readonly<Record<OfferTag, LucideIcon>> = { fits: Sparkles, asked: Clock, sent: Send, introduced: Handshake };
@@ -180,6 +182,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
           <div className="opportunity-content">
             <h2 id={`job-title-${item.id}`}>{title}</h2>
             {item.sentence && <p className="opportunity-sentence">{item.sentence}</p>}
+            {/* The job in one standard shape, beside the site's sentence, never in its place (owner, 2026-11-29). */}
+            {item.sentence && isJobSummaryFields(item.summaryLine) && <SummaryLine fields={item.summaryLine} label={SUMMARY_LINE_LABEL} compact />}
             <div className="opportunity-meta">
               {item.taskFamily !== "Other" && item.taskFamily && <span>{item.taskFamily}</span>}
               {item.region && <span><MapPin size={14} aria-hidden="true" />{item.region}</span>}

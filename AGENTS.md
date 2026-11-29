@@ -40,7 +40,25 @@ one cap, and nobody reads them until that pass succeeds. It is the only thing a
 described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
 `off` turns it off (`describedJobModelScreening`); a described job's words then
 pass the rule-based screening alone, which does not catch a name typed in
-lower case. No deployment company is required to test in the simulation. When
+lower case.
+
+The job's summary line (owner, 2026-11-29): each listed job is also shown in
+one standard shape, as four chips (action, item, from, to) labelled "Summary
+by Blueprint, from the site's words", beside the site's own sentence, never in
+its place, on the company's job page, its Find jobs card and the PDF. It is
+picked, not written: the `job_summary_line` lane reads only the sentence
+exactly as companies already read it (after the name check), and plain code
+keeps the four phrases only when every word is a word of that text
+(`checkJobSummaryFields` in `client/src/lib/jobSummaryLine.ts`); anything else
+and there is simply no summary. The site sees it under "What companies read"
+and "Wrong? Remove it" removes it for that sentence for every company at once;
+a changed sentence gets a new one. The lane is the small tier at low effort
+with an 800-token output ceiling; every pass is held against the job's one cap,
+one successful pass per text, at most 20 passes per job
+(`server/utils/jobSummaryLine.ts`). `BLUEPRINT_JOB_SUMMARY_LINE` set to exactly
+`off` turns it off: no pass, nothing shown.
+
+No deployment company is required to test in the simulation. When
 several are interested the site decides which of them to meet. After an introduction both sides are asked, at 14, 45 and 90 days, what happened; the answer is recorded on the job.
 
 Sharing is the service. A site that posts a job agrees once, in the statement

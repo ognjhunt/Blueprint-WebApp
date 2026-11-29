@@ -1,0 +1,30 @@
+/*
+ * The job's summary line (owner, 2026-11-29; `SummaryLine.tsx`): four chips with icons, the visual centre; the label above
+ * them quiet. Chips wrap on a narrow screen and never scroll the page sideways.
+ */
+.summary-line { margin: 14px 0 12px; min-width: 0; }
+.summary-line-label { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 6px; font-size: 12px; font-weight: 500;
+  letter-spacing: .2px; color: var(--bare-muted, #6b6e65); }
+.summary-line-label svg { color: #8a8d83; }
+.summary-line .summary-line-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.summary-line .summary-line-chips > li { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 0; max-width: 100%; min-width: 0; flex-wrap: wrap; }
+.summary-line .summary-line-chips > li::before, .summary-line .summary-line-chips > li::marker { content: none; }
+.summary-line-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 36px; padding: 6px 13px;
+  box-sizing: border-box; border-radius: 999px; border: 1px solid #d5dccf; background: #f1f5ee; color: #1f2a22; font-size: 15.5px;
+  font-weight: 600; line-height: 1.25; }
+.summary-line-chip span { min-width: 0; overflow-wrap: anywhere; }
+.summary-line-chip svg { flex: 0 0 auto; color: #2f6a46; }
+.summary-line-chip-action { background: #203d2e; border-color: #203d2e; color: #f6f5ef; }
+.summary-line-chip-action svg { color: #cfe3cf; }
+.summary-line-chip-from, .summary-line-chip-to { background: #fff; }
+.summary-line-arrow { display: inline-flex; align-items: center; color: #7d8176; }
+.summary-line-compact { margin: 10px 0 10px; }
+.summary-line-compact .summary-line-label { margin-bottom: 5px; font-size: 11.5px; }
+.summary-line-compact .summary-line-chip { min-height: 30px; padding: 4px 10px; gap: 6px; font-size: 13.5px; }
+.summary-line-compact .summary-line-chips, .summary-line-compact .summary-line-chips > li { gap: 6px; }
+/* The site's page: the remove press under the chips, small and plain. */
+.summary-line-remove { display: inline-flex; align-items: center; gap: 4px; margin: 8px 0 0; padding: 6px 0; min-height: 32px; border: 0;
+  background: none; font: inherit; font-size: 14px; color: var(--bare-muted, #5d5f58); text-decoration: underline;
+  text-underline-offset: 3px; cursor: pointer; }
+.summary-line-remove:disabled { opacity: .6; cursor: wait; }
+.summary-line-note { margin: 8px 0 0; font-size: 14px; color: var(--bare-muted, #5d5f58); }

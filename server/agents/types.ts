@@ -45,7 +45,10 @@ export type AgentTaskKind =
   | "job_brief"
   /** Turns one company's "Need more details" or "Not a fit" into a lesson for the next job of its kind
    * (tasks/job-brief-lesson.ts). */
-  | "job_brief_lesson";
+  | "job_brief_lesson"
+  /** Picks a job's summary line, four phrases copied from the site's sentence as companies read it
+   * (tasks/job-summary-line.ts). */
+  | "job_summary_line";
 
 export type AgentRunStatus =
   | "queued"

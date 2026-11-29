@@ -1190,6 +1190,29 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
   }
 });
 
+/**
+ * The site's "Wrong? Remove it" under its job's summary line (owner, 2026-11-29; `server/utils/jobSummaryLine.ts`): the
+ * summary picked from that exact sentence is removed for every company at once, and stays removed (no new pass reads
+ * that text); a changed sentence gets a new one. A correction only: nothing else about the job changes. The owner's
+ * link only.
+ */
+const summaryLineRemoveSchema = z.object({ key: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+router.post("/:token/summary-line/remove", csrfProtection, async (req: Request, res: Response) => {
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
+  if (payload.scope !== "owner") return res.status(403).json({ code: "summary_line_owner_required", error: "Use the owner's link to change this." });
+  const body = summaryLineRemoveSchema.safeParse(req.body ?? {});
+  if (!body.success) return res.status(400).json({ error: "Reload the page and press the button again.", code: "summary_line_unknown" });
+  try {
+    const { removeSummaryLineBySite } = await import("../utils/jobSummaryLine");
+    if (!await removeSummaryLineBySite(payload.requestId, body.data.key)) return res.status(503).json({ error: "We could not remove it just now. Try again." });
+    return res.json({ ok: true });
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not remove the job's summary line");
+    return res.status(503).json({ error: "We could not remove it just now. Try again." });
+  }
+});
+
 router.post("/:token/task-statement", async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) {
@@ -1427,14 +1450,15 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
  * the words once the model pass has succeeded, else "being prepared" or the limit.
  */
 async function describedCompaniesRead(params: StatusAnswerParams) {
-  const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource }] =
+  const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource, withSummaryLine }] =
     await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
   if (describedJobModelScreening())
     return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);
-  return text ? { sentence: { text } } : {};
+  // The job's summary line beside the words, as a company's page shows it (`jobSummaryLine.ts`).
+  return text ? withSummaryLine(params.requestId, { sentence: { text } }, known) : {};
 }
 
 /**

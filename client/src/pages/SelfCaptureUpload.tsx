@@ -1024,7 +1024,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       <StartProgress step={described.listed ? 2 : 1} />
       <h1>Your job</h1>
       {/* The sentence once: as companies read it when they can, else as the site wrote it. */}
-      {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} />
+      {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />
         : brief?.summary && <p className="bare-job">“{brief.summary.trim().replace(/[.!?]+$/, "")}.”</p>}
       <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
         sentence={brief?.summary ?? null} onChanged={refresh} />
@@ -1078,7 +1078,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       </h1>
       {jobSentence && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{jobSentence.trim().replace(/[.!?]+$/, "")}.”</p>}
       {/* Exactly what deployment companies read of those words, names and contact details taken out (2026-11-24). */}
-      {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} />}
+      {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined}
+        onChanged={() => setStatusRefresh(value => value + 1)} />}
       {/* The status shown is the last good read's while newer reads fail: said, with its time. */}
       {staleStatusNotice}
       {/* A step the site must take comes first; the answer's own button then stays, quiet. */}

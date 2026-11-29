@@ -31,6 +31,9 @@
  *    claim and the per-job cap, the stored result, and the other side reading nothing until it exists.
  *    `POST /api/reliability/redactor-fails?calls=n` makes the next n passes fail, as a provider that
  *    does not answer.
+ *  - THE SUMMARY LINE'S PASS (`server/utils/jobSummaryLine.ts`). A SCRIPTED, SYNTHETIC picker
+ *    (`scriptedSummaryPicker` below) copies phrases out of the sentence by position; no model reads it. The
+ *    claim, the per-job cap, the code check and the stored result around it are real.
  */
 import http from 'node:http';
 import https from 'node:https';
@@ -78,6 +81,29 @@ async function scriptedRedactor(input: { text: string }): Promise<string[] | nul
   return PLANTED_NAMES.filter(name => removalsOf(input.text, [name]).unmatched.length === 0);
 }
 
+/**
+ * SYNTHETIC. The summary line's pass (`server/utils/jobSummaryLine.ts`), scripted: it copies the first word (and "up"
+ * after it) as the action, the words up to "from", "to", "onto", "into", "on" or "and" as the item, and the words after
+ * "from" and after "to", "onto" or "into" as the places. No model reads the words; the code check around it is real.
+ */
+const STOP_WORDS = new Set(['from', 'to', 'onto', 'into', 'on', 'and', 'then', 'at', 'in']);
+async function scriptedSummaryPicker(input: { text: string }) {
+  harness.summaryLine.calls++;
+  const words = input.text.replace(/[.,;:!?]+/g, ' ').split(/\s+/).filter(Boolean);
+  const phrase = (start: number, max: number) => {
+    const out: string[] = [];
+    for (let at = start; at < words.length && out.length < max && !STOP_WORDS.has(words[at].toLowerCase()); at++)
+      if (!(out.length === 0 && ['the', 'a', 'an', 'each'].includes(words[at].toLowerCase()))) out.push(words[at]);
+    return out.length ? out.join(' ') : null;
+  };
+  const action = words[1]?.toLowerCase() === 'up' ? `${words[0]} up` : words[0] ?? null;
+  const item = phrase(action?.endsWith(' up') ? 2 : 1, 6);
+  const at = (names: string[]) => words.findIndex(word => names.includes(word.toLowerCase()));
+  const from = at(['from']) >= 0 ? phrase(at(['from']) + 1, 5) : null;
+  const toAt = words.findIndex((word, index) => ['to', 'onto', 'into'].includes(word.toLowerCase()) && index > Math.max(0, at(['from'])));
+  return { action, item, from, to: toAt >= 0 ? phrase(toAt + 1, 5) : null };
+}
+
 const harness = {
   videoModel: { generateCalls: 0, uploads: [] as Array<{ bytes: number; contentType: string | null }>, deletes: 0,
     /** How many of the next generation calls the scripted provider refuses as an account with no credit left (HTTP 429). */
@@ -85,6 +111,8 @@ const harness = {
   signedReads: 0,
   /** The scripted model pass over free text: passes run, and how many of the next ones fail (`scriptedRedactor`). */
   redactor: { calls: 0, refuseNext: 0, refused: 0 },
+  /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
+  summaryLine: { calls: 0 },
   /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider. */
   mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string }>,
 };
@@ -208,6 +236,9 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   // The model pass over free text, scripted (see the header): the same module instance the routes import.
   const { useFreeTextRedactor } = await import('../../server/utils/freeTextScreening');
   useFreeTextRedactor(scriptedRedactor);
+  // The summary line's pass, scripted (see `scriptedSummaryPicker`).
+  const { useSummaryLinePicker } = await import('../../server/utils/jobSummaryLine');
+  useSummaryLinePicker(scriptedSummaryPicker);
 
   // The private job page's own reads (and the deployment-company step it can turn on).
   app.use('/api/job-workflow', csrfProtection, jobWorkflow);

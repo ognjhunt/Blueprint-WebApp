@@ -44,6 +44,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
    * and contact details removed. Empty when the site's identity cannot be read.
    */
   sentence?: string;
+  /**
+   * The job's summary line (`client/src/lib/jobSummaryLine.ts`): four phrases picked from `sentence` and kept by the code
+   * check, shown as chips beside it, never in its place. Absent when there is none.
+   */
+  summaryLine?: import("../lib/jobSummaryLine").JobSummaryFields;
   /** The answer's headline, only when the site chose to share its answer with the card. */
   answerHeadline?: string;
   /** The job's title from its facts (`jobHeadline`), as its page leads with it; the category title until a reading. */
@@ -277,6 +282,11 @@ export interface CompanyJobPage {
    * (`removeIdentifyingDetails`, the model pass, which judges a name the record does not hold, then the first again). Empty until the model pass has
    * succeeded for it (`server/utils/freeTextScreening.ts`). */
   sentence: string;
+  /**
+   * The job's summary line (`client/src/lib/jobSummaryLine.ts`): four phrases picked from `sentence` and kept by the code
+   * check, labelled as Blueprint's and shown above it, never in its place. Absent when there is none.
+   */
+  summaryLine?: import("../lib/jobSummaryLine").JobSummaryFields;
   /** The site's stated success criteria with identifying details removed. */
   successRule?: string;
   /** The site gave a success rule that cannot be shown yet (names and contact details are being taken out of it). */

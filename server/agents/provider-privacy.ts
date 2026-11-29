@@ -68,6 +68,8 @@ export const LANE_DATA_CLASSES: Record<AgentTaskKind, DataClassRow> = {
     source: "tasks/job-brief.ts: the site's sentence and success rule after the deterministic pass, its quick answers, and Blueprint's reading of its video as text (kind, object, estimates)" },
   job_brief_lesson: { classes: ["personal_info", "job_records"],
     source: "tasks/job-brief-lesson.ts: one deployment company's own words about its answer on a job, after the deterministic pass, with the job's kind and the lessons already kept for that kind" },
+  job_summary_line: { classes: ["site_job_text"],
+    source: "tasks/job-summary-line.ts: the site's sentence exactly as deployment companies already read it, after the name check" },
 };
 
 /**

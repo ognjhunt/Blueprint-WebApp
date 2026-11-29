@@ -9,6 +9,7 @@ import { companyWebsiteCheckTask } from "./company-website-check";
 import { freeTextRedactionTask } from "./free-text-redaction";
 import { jobBriefTask } from "./job-brief";
 import { jobBriefLessonTask } from "./job-brief-lesson";
+import { jobSummaryLineTask } from "./job-summary-line";
 
 export const taskDefinitions = {
   site_video_evidence: siteVideoEvidenceTask,
@@ -21,6 +22,7 @@ export const taskDefinitions = {
   free_text_redaction: freeTextRedactionTask,
   job_brief: jobBriefTask,
   job_brief_lesson: jobBriefLessonTask,
+  job_summary_line: jobSummaryLineTask,
 } satisfies Record<AgentTaskKind, StructuredTaskDefinition<any, any>>;
 
 export function getTaskDefinition<TInput = unknown, TOutput = unknown>(

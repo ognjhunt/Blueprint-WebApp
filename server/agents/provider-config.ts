@@ -35,6 +35,7 @@ const TASK_MODEL_SUFFIXES: Partial<Record<AgentTaskKind, string>> = {
   free_text_redaction: "FREE_TEXT_REDACTION_MODEL",
   job_brief: "JOB_BRIEF_MODEL",
   job_brief_lesson: "JOB_BRIEF_LESSON_MODEL",
+  job_summary_line: "JOB_SUMMARY_LINE_MODEL",
 };
 
 /**
@@ -161,6 +162,8 @@ const TASK_REASONING_EFFORT: Partial<Record<AgentTaskKind, OpenAiReasoningEffort
   // One company's words about its answer, as one short question or one reason from a closed list: the small tier at
   // low effort, as the job brief it feeds.
   job_brief_lesson: "low",
+  // Four phrases copied from one short sentence: the small tier at low effort, as the name check before it.
+  job_summary_line: "low",
 };
 
 /**
@@ -177,6 +180,7 @@ const TASK_OPENAI_FIXED_DEFAULTS: Partial<Record<AgentTaskKind, { model: string 
   free_text_redaction: { model: "gpt-6-luna" },
   job_brief: { model: "gpt-6-luna" },
   job_brief_lesson: { model: "gpt-6-luna" },
+  job_summary_line: { model: "gpt-6-luna" },
 };
 
 function normalizeEffort(value: string | undefined | null): OpenAiReasoningEffort | null {
@@ -510,6 +514,8 @@ const TASK_DEFAULT_PROVIDER: Partial<Record<AgentTaskKind, StructuredProvider>> 
   job_brief: "openai_responses",
   // One company's words about its answer on a job, as text, at the small tier.
   job_brief_lesson: "openai_responses",
+  // One site's sentence as companies already read it, at the small tier.
+  job_summary_line: "openai_responses",
 };
 
 /**

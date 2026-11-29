@@ -31,26 +31,60 @@ import { CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATES_NOT_CHECKED, SIMILAR_JOB
 import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, SITE_RESPONSE_LABELS, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
   NO_REASON_SHOWN, sentToCompany, type SiteCompanyActivity, type SiteCompanyEntry } from "@/lib/companyResponses";
 import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
-  COMPANY_WORDS_BEING_PREPARED, COMPANY_WORDS_LIMIT, replyAsReadLine, replyLimitLine, replyPendingLine, type CompaniesReadSiteWords, type CompaniesReadText } from "@/lib/companiesRead";
+  COMPANY_WORDS_BEING_PREPARED, COMPANY_WORDS_LIMIT, isCompaniesReadSummary, replyAsReadLine, replyLimitLine, replyPendingLine, type CompaniesReadSiteWords,
+  type CompaniesReadSummary, type CompaniesReadText } from "@/lib/companiesRead";
+import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
+import { SummaryLine } from "@/components/site/SummaryLine";
 
 /**
  * Exactly what deployment companies read of the site's own sentence and success rule (2026-11-24), on the site's own
  * page: the words as a company's page shows them, or a plain line while names and contact details are being taken out
  * (companies read none of them until then). No step to confirm: the site changes its words if it wants to.
  */
-export function CompaniesReadYourWords({ view }: { view: CompaniesReadSiteWords }) {
+export function CompaniesReadYourWords({ view, token, onChanged }: { view: CompaniesReadSiteWords; token?: string; onChanged?: () => void }) {
   const rows: Array<[string, CompaniesReadText]> = [];
   if (view.sentence) rows.push([COMPANIES_READ_SENTENCE_LABEL, view.sentence]);
   if (view.successRule) rows.push([COMPANIES_READ_SUCCESS_LABEL, view.successRule]);
   if (!rows.length) return null;
+  // The job's summary line, as companies see it beside these words (owner, 2026-11-29), only beside words they read.
+  const summary = view.sentence && "text" in view.sentence && isCompaniesReadSummary(view.summary) ? view.summary : null;
   return <section className="site-companies-read" aria-label={COMPANIES_READ_TITLE}>
     <h2 className="bare-label">{COMPANIES_READ_TITLE}</h2>
     <dl className="company-response-facts">
       {rows.map(([label, item]) => <div key={label}><dt>{label}</dt>
         <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT : COMPANIES_READ_PENDING}</dd></div>)}
     </dl>
+    {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged} />}
     <p className="bare-helper">{COMPANIES_READ_LINE}</p>
   </section>;
+}
+
+/**
+ * The summary line on the site's own page, with its one press (owner, 2026-11-29): "Wrong? Remove it" removes it for
+ * every company at once, for this exact sentence (`POST /api/site-task-brief/:token/summary-line/remove`). A correction,
+ * not a share setting: nothing else about the job changes.
+ */
+function SiteSummaryLine({ summary, token, onChanged }: { summary: CompaniesReadSummary; token?: string; onChanged?: () => void }) {
+  const [state, setState] = useState<"shown" | "removing" | "removed" | "failed">("shown");
+  useEffect(() => { setState("shown"); }, [summary.key]);
+  if (state === "removed") return <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>;
+  async function remove() {
+    if (!token) return;
+    setState("removing");
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/summary-line/remove`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
+        body: JSON.stringify({ key: summary.key }),
+      });
+      if (!response.ok) throw new Error("not removed");
+      setState("removed");
+      onChanged?.();
+    } catch { setState("failed"); }
+  }
+  return <SummaryLine fields={summary} label={SUMMARY_LINE_SITE_LABEL}>
+    {token && <button type="button" className="summary-line-remove" onClick={remove} disabled={state === "removing"}>{SUMMARY_LINE_REMOVE}</button>}
+    {state === "failed" && <p className="summary-line-note" role="alert">{SUMMARY_LINE_REMOVE_FAILED}</p>}
+  </SummaryLine>;
 }
 
 /*
