@@ -330,9 +330,11 @@ export function pilotRequestStateOf(request: Data, answer: Data | undefined, int
   const stored = request.state === "confirmed" || request.state === "refused" ? request.state
     : request.state === "offered" ? "offered" : "requested";
   if (stored === "confirmed" && cancelReason !== null) return "refused";
-  if (stored === "confirmed" || stored === "refused") return stored;
-  // A sent offer the site met under Applicants instead: the introduction stands, so it reads as made, with its sheet.
-  if (stored === "offered" && introduced) return "confirmed";
+  if (stored === "confirmed") return stored;
+  // The site met the company under Applicants instead (a sent offer, a request the company answered through its form,
+  // or one refused before): the introduction stands, so it reads as made, with its sheet (stress test 2026-11-29).
+  if (introduced) return "confirmed";
+  if (stored === "refused") return stored;
   const since = stored === "offered" ? instant(request.offeredAtIso) : instant(request.requestedAtIso);
   const answeredAfter = instant(answer?.updatedAtIso) && since && String(answer!.updatedAtIso) >= since;
   if (answeredAfter && answer?.state === "declined") return "declined";
@@ -757,10 +759,12 @@ export async function pilotRequestEmailIsCurrent(entry: { kind: string; requestI
   const company = (await tx.get(db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
   const { COMPANY_RESPONSES_COLLECTION } = await import("./jobCompanies");
   const answer = (await tx.get(jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId))).data();
+  // Met under Applicants meanwhile: the introduction stands and the request no longer waits on the company.
+  const stands = introductionOutcomeOf((await tx.get(jobRef.collection("introductions").doc(companyId))).data()).kind === "stands";
   const recipient = await requestEmailRecipient(tx, companyId, company);
   const { access } = await loadCompanyJobAccess(entry.requestId, job, tx);
   const { projectWebsiteCaptureRights } = await import("./websiteCaptureRights");
-  return Boolean(request) && pilotRequestStateOf(request!, answer) === "requested" && access.listed && !isInternalTestJob(job)
+  return Boolean(request) && pilotRequestStateOf(request!, answer, stands) === "requested" && access.listed && !isInternalTestJob(job)
     && !projectWebsiteCaptureRights(job).consent_revoked && !job.capture_withdrawal
     && companyMayOffer(companyId, company) && recipient !== null && recipient === String(entry.to ?? "").trim().toLowerCase();
 }
@@ -777,7 +781,7 @@ export async function companyPilotRequestOf(jobId: string, companyId: string, an
   const offeredAtIso = stored?.origin === "company" ? instant(stored.offeredAtIso) : null;
   if (!stored || !snapshot || (!requestedAtIso && !offeredAtIso)) return null;
   const outcome = await introductionOutcome(jobId, companyId);
-  const state = pilotRequestStateOf(stored, answer, stored.state === "offered" && outcome.kind === "stands", cancelReasonOf(outcome));
+  const state = pilotRequestStateOf(stored, answer, outcome.kind === "stands", cancelReasonOf(outcome));
   const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
   // A confirmed request whose introduction was cancelled is refused for the introduction's own reason.
   const refusal = state !== "refused" ? null : stored.state === "confirmed" ? cancelReasonOf(outcome)

@@ -826,6 +826,30 @@ describe("the site's Accept on a sent offer", () => {
   });
 });
 
+describe("a request the site met under Applicants instead (stress test 2026-11-29, lane E)", () => {
+  // The site asked for the offer; the company applied through its form instead of pressing Confirm; the site pressed
+  // Accept under Applicants. The introduction stands: both pages read it as made, not "Waiting for the company".
+  it("reads as introduced on both pages, with the sheet, and a late Confirm records nothing more", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    expect((await requestPilot(offer.offerRef)).status).toBe(200);
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
+    const entry = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
+    const accept = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: entry.alias,
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, answerAtIso: entry.atIso });
+    expect(accept.status, accept.raw).toBe(200);
+    markIntroductionSent(NORTH);
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "confirmed", sheet: { terms: OFFER.terms } });
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "confirmed", introducedAtIso: expect.any(String) });
+    // The company's Confirm after it: the introduction already stands, and the request still reads as made.
+    expect((await confirm(NORTH)).status).toBe(200);
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "confirmed" });
+    expect((await companyPage(NORTH)).pilotRequest).toMatchObject({ state: "confirmed" });
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
+  });
+});
+
 describe("the company's job list marks", () => {
   const library = async (record: { email: string }) => (await call("GET", "/api/site-worlds/tasks", undefined, signIn(record))).body;
   it("marks a job that fits a published offer, then what passed on it, and nothing for a company with no offer", async () => {
