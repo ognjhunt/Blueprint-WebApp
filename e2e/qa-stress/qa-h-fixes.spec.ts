@@ -57,3 +57,11 @@ test("a quick-tap chip shows a focus ring", async ({ page }) => {
   expect(ring.width).toBeGreaterThanOrEqual(2);
   expect(missing).toEqual([]);
 });
+
+// H5: the job page has a main landmark holding the page's content (axe: landmark-one-main, region).
+test("the job page has a main landmark", async ({ page }) => {
+  const missing = await postDescribed(page);
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await expect(page.getByRole("main")).toContainText(await page.locator("#dj-taps-question").innerText());
+  expect(missing).toEqual([]);
+});

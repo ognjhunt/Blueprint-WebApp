@@ -1067,7 +1067,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" />Blueprint</a>
         <a className="ms-back" href="/">Back to Blueprint</a>
       </header>
-      <div className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>
+      {/* The page's main landmark (the bare shell has none of its own): the header above stays outside it. */}
+      <main className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>
         <Helmet>
         <title>Your job | Blueprint</title>
         <meta name="robots" content="noindex,nofollow" />
@@ -1451,7 +1452,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {!answer && yourJobs}
       </>}
       </BareScreen>
-      </div>
+      </main>
     </div>
   );
 }
