@@ -742,10 +742,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       <BareScreen>
         <div aria-live="polite">
           <BareGroup><BareLabel>Saved</BareLabel><h1>Your job is saved.</h1></BareGroup>
-          <BareGroup>
-            <BareNotice>{captureRegionHeldNotice}</BareNotice>
-            <p>Please don't send a video yet: we would have to delete it unwatched.</p>
-          </BareGroup>
+          <BareGroup><BareNotice>{captureRegionHeldNotice}</BareNotice></BareGroup>
           {savedLinks(done)}
         </div>
       </BareScreen>

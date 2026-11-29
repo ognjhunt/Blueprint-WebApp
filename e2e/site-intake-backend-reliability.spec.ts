@@ -76,7 +76,7 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
     await expect(page.locator("#start-location")).toHaveValue(parameters.location);
     // Typed text is never read for a country (the privacy gate): the site chooses it.
     await page.locator("#start-region").selectOption(parameters.location.startsWith("Austin") ? "us" : "non_us");
-    if (!parameters.location.startsWith("Austin")) await expect(page.getByText(/We can only take videos from sites in the United States for now\. You can save your job/)).toBeVisible();
+    if (!parameters.location.startsWith("Austin")) await expect(page.getByText(/For now we list only jobs from sites in the United States\. You can save your job, but deployment companies won't see it\./)).toBeVisible();
     await page.getByRole("button", { name: parameters.location.startsWith("Austin") ? "Post my job" : "Save my job", exact: true }).click();
     if (parameters.boundary === "lost-response") {
       await expect(page.getByRole("alert")).toContainText("could not reach Blueprint");

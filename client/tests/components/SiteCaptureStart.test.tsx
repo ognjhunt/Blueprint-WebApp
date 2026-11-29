@@ -133,7 +133,9 @@ function askCountry() {
 
 // The country is not printed any more. A US location shows neither the country select nor the
 // outside-the-US notice; a non-US one shows the notice.
-const nonUsNotice = /We can only take videos from sites in the United States for now\. You can save your job/;
+// Stress test 2026-11-29 (lane J, J-10): a site outside the United States is saved and never listed, so the notice says
+// that, not only that a video cannot be taken.
+const nonUsNotice = /For now we list only jobs from sites in the United States\. You can save your job, but deployment companies won't see it\./;
 function expectInferredUnitedStates() {
   expect(region()).toBeNull();
   expect(screen.queryByText(nonUsNotice)).toBeNull();
@@ -1120,6 +1122,24 @@ it("RETURN-PERSISTED-RELOAD-001 keeps restored fields in both stores before subm
   expect(postsTo("/api/inbound-request")).toHaveLength(1);
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).toMatchObject({requestId: previous.requestId,
     retryToken: previous.retryToken, taskStatement: "Restored task"});
+});
+
+// Stress test 2026-11-29 (lane J, J-10): a site outside the United States is saved and never listed. Its saved screen
+// said "We can only take videos from sites in the United States for now. Nothing has been shared." and "Please don't send
+// a video yet: we would have to delete it unwatched.", naming only the video. It now says once that deployment companies
+// can't see its job, and why, and says nothing of a video.
+it("tells a site outside the US once that companies can't see its saved job, and why, with no video line", async () => {
+  fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => init?.method === "POST"
+    ? { ok: true, status: 201, json: async () => ({ captureUrl: null, claimUrl: "/claim/job.signed" }) } : photon([]));
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Move totes from the shelf to the packing table");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
+  chooseCountry("non_us");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(screen.getAllByText("Deployment companies can't see your job: for now we list only jobs from sites in the United States.")).toHaveLength(1);
+  expect(document.body.textContent).not.toMatch(/video|Nothing has been shared/i);
 });
 
 // Sharing is the service (owner, 2026-11-12): no share box. A site in the United States posts under description
