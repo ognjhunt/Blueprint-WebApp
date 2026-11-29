@@ -473,7 +473,13 @@ describe("video first owner return", () => {
     expect(videoUpload.send).not.toHaveBeenCalled();
   });
   it("foregrounds required recording permission and keeps its grant explicit", async () => {
-    const fetcher = ownerFetch(true);
+    // The job's status is read (a no-video job waits for it before any filming step: stress test lane H, 2026-11-29), and
+    // it is a video-first job: no described view.
+    const owner = ownerFetch(true);
+    const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === `/api/site-task-brief/${TOKEN}/status`
+      ? Promise.resolve({ ok: true, json: async () => ({ scope: "owner", captureReceived: false, status: { decision: "confirm_brief",
+        headline: "Check your job brief.", operatorAction: null, missingViews: [], nextUpdateIso: null } }) })
+      : owner(input, init));
     vi.stubGlobal("fetch", fetcher);
     render(<SelfCaptureUpload />);
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
