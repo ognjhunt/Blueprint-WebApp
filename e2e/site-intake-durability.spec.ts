@@ -72,13 +72,36 @@ for (const [index, boundary] of ["acknowledged-upload", "browser-kill-after-stor
         };
         let page = await start();
         try {
+            const base = "http://127.0.0.1:4181";
+            const pathOf = (url: string | null) => url ? new URL(url, base).pathname : null;
+            // A job is posted from its description (owner, 2026-11-29): the start form takes no video; the video is added
+            // on the job page, under its own agreement (recording v6, "Agree and continue"), and its upload is what is
+            // made durable here.
+            await page.goto(`${base}/contact/site-operator`, { waitUntil: "networkidle" });
+            await fillJobDescription(page, "Owned synthetic test pattern: no observed robot task");
+            await page.locator("#start-location").fill("Austin TX"); await page.locator("#start-region").selectOption("us");
+            await page.locator("#start-email").fill(`owned-upload-${index + 1}-${Date.now()}@example.invalid`);
+            await expect(page.locator("#start-password")).toHaveCount(0);
+            await expect(page.locator("#start-footage")).toHaveCount(0);
+            await page.getByRole("button", { name: "Post my job", exact: true }).click();
+            await page.waitForURL(/\/capture-upload\/[^/?#]+\?step=taps$/, { timeout: 30_000 });
+            expect(submittedBody).toMatchObject({ descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
+            const target = savedUrl as string | null;
+            expect(pathOf(page.url())).toBe(pathOf(target));
+            const token = target!.split("?")[0].split("/").pop()!;
+            await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
+            await page.getByRole("button", { name: "See my job", exact: true }).click();
+            await page.getByTestId("add-video-card").getByRole("button", { name: "Add a video", exact: true }).click();
+            await page.getByRole("button", { name: "Agree and continue", exact: true }).click();
+            const fileInput = page.locator('input[type="file"]').first();
+            await expect(fileInput).toBeAttached({ timeout: 30_000 });
             if (boundary === "browser-kill-after-stored-upload") {
-                // Pause only the response: request-stage route.fetch loses Chromium file-backed
+                // Pause only the upload's response: request-stage route.fetch loses Chromium file-backed
                 // multipart bytes. The actual browser request must reach the real upload handler.
                 const cdp = await context!.newCDPSession(page);
                 await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*/api/self-capture/uploads/*", requestStage: "Response" }] });
                 cdp.on("Fetch.requestPaused", async (event) => {
-                    if (event.request.method !== "POST" || !event.responseStatusCode) {
+                    if (event.request.method !== "POST" || !event.responseStatusCode || !/\/api\/self-capture\/uploads\/[^/]+$/.test(new URL(event.request.url).pathname)) {
                         await cdp.send("Fetch.continueRequest", { requestId: event.requestId });
                         return;
                     }
@@ -88,17 +111,16 @@ for (const [index, boundary] of ["acknowledged-upload", "browser-kill-after-stor
                     // Remain paused until actual Chromium termination below; no fake response.
                 });
             }
-            await page.goto("http://127.0.0.1:4181/contact/site-operator", { waitUntil: "networkidle" });
-            await fillJobDescription(page, "Owned synthetic test pattern: no observed robot task");
-            await page.locator("#start-location").fill("Austin TX"); await page.locator("#start-region").selectOption("us");
-            await page.locator("#start-email").fill(`owned-upload-${index + 1}-${Date.now()}@example.invalid`);
-
-            await page.locator("#start-method-upload").click();
-            await expect(page.locator("#start-password")).toHaveCount(0);
-            await page.locator("#start-footage").setInputFiles(fixture);
-            await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+            const uploaded = boundary === "acknowledged-upload" ? page.waitForResponse(response => response.request().method() === "POST"
+                && /^\/api\/self-capture\/uploads\/[^/]+$/.test(new URL(response.url()).pathname), { timeout: 60_000 }) : null;
+            await fileInput.setInputFiles(fixture);
+            if (uploaded) {
+                // Acknowledged: the server's answer reached the page, which says so.
+                expect((await uploaded).status()).toBeLessThan(300);
+                await expect(page.getByText("Video received.", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
+            }
             if (boundary === "browser-kill-after-stored-upload") {
-                await expect.poll(() => durableUploadResponse?.captureReceived).toBe(true);
+                await expect.poll(() => durableUploadResponse?.captureReceived, { timeout: 60_000 }).toBe(true);
                 await writeFile(path.join(output, `${caseId}-before-kill-storage-private.json`), JSON.stringify({ profile, storage: await context!.storageState(), initialDiskValues: await page.evaluate(() => (window as any).__blueprintInitialStorage), source }, null, 2));
                 await context!.tracing.stop({ path: path.join(output, `${caseId}-before-close.zip`) });
                 const processes = execFileSync("ps", ["-eo", "pid=,args="], { encoding: "utf8" }).split("\n");
@@ -109,27 +131,24 @@ for (const [index, boundary] of ["acknowledged-upload", "browser-kill-after-stor
                 process.kill(browserPid, "SIGKILL");
                 await closed;
                 page = await start();
-                await page.goto("http://127.0.0.1:4181/contact/site-operator", { waitUntil: "networkidle" });
+                await page.goto(`${base}/contact/site-operator`, { waitUntil: "networkidle" });
                 await writeFile(path.join(output, `${caseId}-after-kill-storage-private.json`), JSON.stringify({ profile, storage: await context!.storageState(), initialDiskValues: await page.evaluate(() => (window as any).__blueprintInitialStorage), source }, null, 2));
+                // The saved job survives the killed browser: the form returns to it, which opens its job page.
+                await page.getByRole("button", { name: /^(Return to saved job|Recover saved job)$/ }).click();
+                await page.waitForURL(url => /^\/capture-upload\/[^/?#]+$/.test(url.pathname) && url.search === "", { timeout: 30_000 });
+                expect(pathOf(page.url())).toBe(pathOf(savedUrl));
             }
-            const returnButton = page.getByRole("button", { name: /^(Return to saved job|Recover saved job)$/ });
-            if (await returnButton.isVisible())
-                await returnButton.click();
-            await expect(page.getByRole("link", { name: "Open my job", exact: true })).toBeVisible();
-            const target = await page.getByRole("link", { name: "Open my job", exact: true }).getAttribute("href");
-            expect(savedUrl).toBe(target);
             // Exercise a normal navigation away and return after verified acknowledgement.
-            await page.goto("http://127.0.0.1:4181/");
-            await page.goto("http://127.0.0.1:4181/contact/site-operator", { waitUntil: "networkidle" });
-            if (await returnButton.isVisible())
-                await returnButton.click();
-            await expect(page.getByRole("link", { name: "Open my job", exact: true })).toBeVisible();
-            const renewedTarget = await page.getByRole("link", { name: "Open my job", exact: true }).getAttribute("href");
-            expect(new URL(renewedTarget!, "http://127.0.0.1:4181").pathname.split("/").pop()).toBeTruthy();
+            await page.goto(`${base}/`);
+            await page.goto(`${base}/contact/site-operator`, { waitUntil: "networkidle" });
+            await page.getByRole("button", { name: /^(Return to saved job|Recover saved job)$/ }).click();
+            await page.waitForURL(url => /^\/capture-upload\/[^/?#]+$/.test(url.pathname) && url.search === "", { timeout: 30_000 });
+            const renewedTarget = page.url();
+            expect(pathOf(renewedTarget)).toBe(pathOf(savedUrl));
+            expect(new URL(renewedTarget).pathname.split("/").pop()).toBeTruthy();
             expect(intakeBodies.every(body => body === intakeBodies[0])).toBe(true);
             expect(new Set(intakeBodies.map(body => JSON.parse(body).requestId)).size).toBe(1);
-            const token = new URL(target!, "http://127.0.0.1:4181").pathname.split("/").pop()!;
-            const statusResponse = await context!.request.get(`http://127.0.0.1:4181/api/self-capture/uploads/${encodeURIComponent(token)}/status`);
+            const statusResponse = await context!.request.get(`${base}/api/self-capture/uploads/${encodeURIComponent(token)}/status`);
             expect(statusResponse.ok()).toBe(true);
             const status = await statusResponse.json();
             expect(status.captureReceived).toBe(true);
@@ -153,9 +172,8 @@ for (const [index, boundary] of ["acknowledged-upload", "browser-kill-after-stor
             expect(rawVideo.ok()).toBe(true);
             const { readFile: readFixture } = await import("node:fs/promises");
             expect(await rawVideo.body()).toEqual(await readFixture(fixture));
-            await page.getByRole("link", { name: "Open my job", exact: true }).click();
-            // The job page no longer asks for details after a video (the job is drafted
-            // from the video); a received video lands on the private job page itself.
+            // The returned job page, with its video in: the private job page itself, no details asked (the job is drafted
+            // from the video).
             await expect(page.getByRole("heading", { level: 1, name: "Your job", exact: true })).toBeVisible();
             // Received and not yet read (the harness runs no coverage review): once the status read lands, the answer
             // says it is watching the video, and "Video received." is not said beside it.
@@ -208,7 +226,7 @@ test.describe("native strict recovery controls", () => {
     } const noLocal = keys.every(k => localStorage.getItem(k) === null); await h.hydrateSiteCaptureRecovery(keys[0]); const fresh = h.readSiteCaptureRecovery(keys[0]); const oldWrite = await h.withSiteCaptureRecoveryLock(keys[0], () => h.writeSiteCaptureRecoveryDurably(keys[0], before[0])); return { cleared, retired: retired.every(r => r.retired && r.value === null), stale: stale.every(Boolean), noLocal, freshIdentity: fresh.requestId !== before[0].requestId, oldWrite, otherPreserved: !!h.readSiteCaptureRecovery(other) }; }); expect(result).toEqual({ cleared: true, retired: true, stale: true, noLocal: true, freshIdentity: true, oldWrite: false, otherPreserved: true }); });
     test('A-IDB-03 strictcommitfailure preventsactualPOST', async ({ page }) => { let posts = 0; page.on('request', r => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/inbound-request')
         posts++; }); await fillJobDescription(page, 'Owned failed strict commit'); await page.locator('#start-location').fill('Austin TX'); await page.locator("#start-region").selectOption("us"); await page.locator('#start-email').fill('durability-failure@example.invalid'); await page.evaluate(() => { const original = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (store, mode, ...options) { if (mode === 'readwrite')
-        throw new Error('Owned isolated strictcommit failure'); return original.call(this, store, mode, ...options); }; }); await page.getByRole('button', { name: /^(Send video|Next: film the job|Save my job)$/ }).click(); await expect(page.getByRole('alert')).toBeVisible(); expect(posts).toBe(0); });
+        throw new Error('Owned isolated strictcommit failure'); return original.call(this, store, mode, ...options); }; }); await page.getByRole('button', { name: 'Post my job', exact: true }).click(); await expect(page.getByRole('alert')).toBeVisible(); expect(posts).toBe(0); });
     // Since #1286 a draft whose two saved copies disagree starts fresh in both stores instead of locking the form.
     test('A-IDB-04 conflictingmirrors resettofreshdraft', async ({ page }) => { const result = await page.evaluate(async () => { const h = await import('/src/lib/siteCaptureDraft.ts'), m = await import('/src/lib/siteCaptureDurability.ts'); const key = h.siteCaptureDraftKey(null, 'owned-conflict'); await h.hydrateSiteCaptureRecovery(key); const original = h.readSiteCaptureRecovery(key); const changed = { ...original, requestId: 'capture-' + crypto.randomUUID() }; localStorage.setItem(key, JSON.stringify(changed)); let refused = false; try {
         await h.hydrateSiteCaptureRecovery(key);
@@ -229,7 +247,7 @@ test.describe("native strict recovery controls", () => {
         injected = true;
         await page.evaluate(() => { (window as any).__originalIDBTransaction = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (store, mode, ...options) { if (mode === 'readwrite')
             throw new Error('Owned acceptance-commit failure'); return (window as any).__originalIDBTransaction.call(this, store, mode, ...options); }; });
-    } await cdp.send('Fetch.continueResponse', { requestId: e.requestId }); }); await fillJobDescription(page, 'Owned accepted description'); await page.locator('#start-location').fill('Austin TX'); await page.locator("#start-region").selectOption("us"); await page.locator('#start-email').fill(`owned-accepted-${Date.now()}@example.invalid`); await page.getByRole('button', { name: /^(Send video|Next: film the job|Save my job)$/ }).click(); await expect(page.getByRole('alert')).toContainText('Your job may already be saved'); expect(uploads).toBe(0); expect(bodies).toHaveLength(1); await page.evaluate(() => { IDBDatabase.prototype.transaction = (window as any).__originalIDBTransaction; }); await page.getByRole('button', { name: 'Recover saved job', exact: true }).click(); await expect(page.getByRole('link', { name: 'Open my job page ›', exact: true })).toBeVisible(); expect(bodies).toHaveLength(2); expect(bodies[1]).toBe(bodies[0]); expect(uploads).toBe(0); await cdp.detach(); });
+    } await cdp.send('Fetch.continueResponse', { requestId: e.requestId }); }); await fillJobDescription(page, 'Owned accepted description'); await page.locator('#start-location').fill('Austin TX'); await page.locator("#start-region").selectOption("us"); await page.locator('#start-email').fill(`owned-accepted-${Date.now()}@example.invalid`); await page.getByRole('button', { name: 'Post my job', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Your job may already be saved'); expect(uploads).toBe(0); expect(bodies).toHaveLength(1); await page.evaluate(() => { IDBDatabase.prototype.transaction = (window as any).__originalIDBTransaction; }); await page.getByRole('button', { name: 'Recover saved job', exact: true }).click(); await page.waitForURL(url => /^\/capture-upload\/[^/?#]+$/.test(url.pathname) && url.search === ''); expect(bodies).toHaveLength(2); expect(bodies[1]).toBe(bodies[0]); expect(uploads).toBe(0); await cdp.detach(); });
     for (const cancel of [true, false])
         test(`A-IDB-${cancel ? '08' : '09'} unknownscope hydration ${cancel ? 'cancelled' : 'activecontrol'}`, async ({ page }) => { const result = await page.evaluate(async (cancel) => { const h = await import('/src/lib/siteCaptureDraft.ts'), m = await import('/src/lib/siteCaptureDurability.ts'); const uid = 'owned-late-scope', key = h.siteCaptureDraftKey(uid, 'new-authoring'); const descriptor = Object.getOwnPropertyDescriptor(IDBTransaction.prototype, 'oncomplete'); let hold = true, release, readyResolve; const ready = new Promise(r => readyResolve = r); Object.defineProperty(IDBTransaction.prototype, 'oncomplete', { configurable: true, enumerable: descriptor.enumerable, get: descriptor.get, set(fn) { descriptor.set.call(this, function (event) { if (hold && this.mode === 'readonly') {
                 hold = false;

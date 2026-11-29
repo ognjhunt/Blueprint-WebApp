@@ -8,7 +8,9 @@ for (const device of ["desktop", "mobile"] as const) {
       test.use(mobile);
     } else test.use({ viewport: { width: 1440, height: 1000 } });
 
-    test("recovers a private filming draft after a lost response", async ({ page, context, baseURL }) => {
+    // Posted from its description (owner, 2026-11-29): a lost response is recovered on the three-field form, the same
+    // body is resent byte for byte, and the recovered job opens its job page (no quick taps on a recovery).
+    test("recovers a posted job after a lost response", async ({ page, context, baseURL }) => {
       const token = "synthetic-description-only";
       const bodies: string[] = [];
       await context.route("**/*", async route => {
@@ -27,9 +29,9 @@ for (const device of ["desktop", "mobile"] as const) {
       });
 
       await page.goto("/contact/site-operator");
-      const save = page.getByRole("button", { name: "Next: film the job" });
-      await expect(page.getByText("Film or upload a video to post your job.")).toBeVisible();
-      await page.getByText("Add details", { exact: true }).click();
+      const save = page.getByRole("button", { name: "Post my job", exact: true });
+      await expect(page.getByText("One sentence, the place and your email. No video needed.", { exact: true })).toBeVisible();
+      await expect(page.locator("#start-footage")).toHaveCount(0);
       await page.locator("#start-location").fill("Austin");
       await page.locator("#start-region").selectOption("us");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
@@ -39,15 +41,13 @@ for (const device of ["desktop", "mobile"] as const) {
       await page.reload();
       await page.getByRole("button", { name: "Recover saved job" }).click();
 
-      await expect(page.getByRole("heading", { name: "Now film the job.", exact: true })).toBeVisible();
-      const capture = page.getByRole("link", { name: device === "mobile" ? "Open the camera" : "Open my job page ›", exact: true });
-      await expect(capture).toHaveAttribute("href", `/capture-upload/${token}`);
+      await expect(page).toHaveURL(`/capture-upload/${token}`);
       expect(bodies).toHaveLength(2);
       expect(bodies[1]).toBe(bodies[0]);
       expect(JSON.parse(bodies[0])).toMatchObject({
         taskStatement: "Move cartons from a conveyor onto a pallet.", taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" },
         siteLocation: "Austin", captureRegion: "us", descriptionOnly: true,
-        descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" }, consentAttestation: null, hasExistingFootage: false,
+        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null, hasExistingFootage: false,
       });
     });
 
@@ -126,9 +126,10 @@ for (const device of ["desktop", "mobile"] as const) {
       });
     }
 
-    // Owner direction 2026-11-11: the sentence is optional; a typed one, in the
-    // site's words, confirms the brief when it is submitted.
-    test("capture setup takes the typed task, then continues to required video", async ({ page, context, baseURL }, testInfo) => {
+    // Owner direction 2026-11-11: a typed sentence, in the site's words, confirms the brief when it is submitted. Since
+    // 2026-11-29 (owner: the video is optional) the job is posted from it under v7, and the video is added from the job
+    // page under its own agreement (recording v6, "Agree and continue").
+    test("capture setup takes the typed task, posts the job, then adds the video from the job page", async ({ page, context, baseURL }, testInfo) => {
       const token = "synthetic-description-owner";
       const mutations: Array<{ path: string; body: any }> = [];
       const errors: string[] = [];
@@ -158,8 +159,10 @@ for (const device of ["desktop", "mobile"] as const) {
         if (url.pathname === `/api/self-capture/uploads/${token}/status`) return send({ ok: true, state: recordingGranted ? "ready" : "held",
           recordingConsentAvailable: !recordingGranted, captureReceived: false, uploadState: "not_received", accepts: ["mov", "mp4"],
           detail: "Confirm recording permission before adding footage.", holdReason: "recording_consent_required", blockers: [], openQuestions: [] });
-        if (url.pathname === `/api/site-task-brief/${token}/status`) return send({ ok: true, captureReceived: false,
-          status: { decision: "confirm_brief", headline: "Check your job brief.", operatorAction: "Review your job brief.", missingViews: [], nextUpdateIso: null } });
+        // The posted job as its own page reads it: a described job, waiting for the emailed link (spec 12, rule 4).
+        if (url.pathname === `/api/site-task-brief/${token}/status`) return send({ ok: true, scope: "owner", captureReceived: false,
+          status: { decision: "confirm_brief", headline: "Check your job brief.", operatorAction: "Review your job brief.", missingViews: [], nextUpdateIso: null },
+          companyStatus: { sharing: { state: "not_shared" }, described: { posted: true, listed: false, waiting: "proof", askers: 0 } } });
         if (url.pathname.startsWith("/api/")) return send({ ok: true, items: [], questions: [] });
         return route.continue();
       });
@@ -173,6 +176,9 @@ for (const device of ["desktop", "mobile"] as const) {
       await page.goto("/contact/site-operator");
       await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
       await expect(page.locator("#start-task")).toBeAttached();
+      // No video on the start form (owner, 2026-11-29): the v7 sentence sits under "Post my job".
+      await expect(page.locator("#start-footage")).toHaveCount(0);
+      await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved.", { exact: true })).toBeVisible();
       await shot("intake");
       // Nothing is sent without the country and the email.
       await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
@@ -185,23 +191,22 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.locator("#start-rights")).toHaveCount(0);
       // Typed text is never read for a country (the privacy gate): the site chooses it.
       await page.locator("#start-region").selectOption("us");
-      await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
-      if (device === "mobile") {
-        await expect(page).toHaveURL(`/capture-upload/${token}`);
-      } else {
-        const captureLink = page.getByRole("link", { name: "Open my job page ›", exact: true });
-        await expect(captureLink).toBeVisible();
-        await expect(page.getByRole("link", { name: "Open my job", exact: true })).toHaveCount(0);
-        await shot("saved");
-        await captureLink.click();
-      }
+      await page.getByRole("button", { name: "Post my job", exact: true }).click();
+      // Posted: the job page opens on its quick taps.
+      await expect(page).toHaveURL(`/capture-upload/${token}?step=taps`);
       expect(mutations).toHaveLength(1);
       expect(mutations[0].body).toMatchObject({ taskStatement: "Move sealed cartons from a conveyor onto a pallet.",
-        taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" }, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" }, consentAttestation: null, hasExistingFootage: false });
+        taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" }, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null, hasExistingFootage: false });
       expect(mutations[0].body.matchFee).toBeUndefined();
       // A place typed with no suggestion picked sends no structured place: nothing is taken from free text here.
       expect(mutations[0].body.siteLocationMetadata).toBeUndefined();
-      await expect(page.getByText("A video is required to post your job and build its simulation.")).toBeVisible();
+      await page.getByRole("button", { name: "Skip for now", exact: true }).click();
+      await page.getByRole("button", { name: "See my job", exact: true }).click();
+      await shot("saved");
+      // Nothing on the job page says a video is required; the video is one card's press away.
+      await expect(page.getByText(/video is required/i)).toHaveCount(0);
+      await page.getByTestId("add-video-card").getByRole("button", { name: "Add a video", exact: true }).click();
+      await expect(page).toHaveURL(`/capture-upload/${token}?step=video`);
       await expect(page.getByText("Check your job brief.", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Your job summary", exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /Open the camera|Choose or record|Upload a video file/ })).toHaveCount(0);
