@@ -231,6 +231,14 @@ describe("the listing rule for a described job", () => {
     expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "older_statement" });
   });
 
+  // Stress test 2026-11-29 (J-10): its page said "Send a video to post your job." under Applicants, which no video can do.
+  it("tells a site outside the United States its job is not shown for its region, never to send a video to post it", async () => {
+    state.docs.set(`inboundRequests/${ID}`, describedJob(proven(), { capture_region: "non_us" }));
+    const { body } = await siteStatus();
+    expect(body.companyStatus.sharing).toMatchObject({ state: "not_shared", outsideRegion: true });
+    expect(body.companyStatus.sharing).not.toHaveProperty("videoReceived");
+  });
+
   it("is never listed as an internal test job", async () => {
     patchJob({ ...proven(), internal_test: { label: "fixture", footage_id: "f-1" } });
     expect(teamJobAccess(jobDoc()).listed).toBe(false);

@@ -1192,11 +1192,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                 <a className="ms-text-link" href={`${status.claimUrl}?mode=signin`}>Sign in to save this job</a>
               </section>}
             </div>
+          ) : link.holdReason === "capture_region_unapproved" ? (
+            // A site outside the United States: its job is saved and never listed, so the page says that, once, in the
+            // start form's and the email's own words, rather than the link's hold on a video (stress test 2026-11-29,
+            // J-10). With a first look, the Applicants section says it instead.
+            !answer && <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>{captureRegionHeldNotice}</p>
           ) : !link.recordingConsentAvailable && (
-            // A site outside the United States: its job is saved and never listed, so the page says that, in the start
-            // form's and the email's own words, rather than the link's hold on a video (stress test 2026-11-29, J-10).
-            <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>
-              {link.holdReason === "capture_region_unapproved" ? captureRegionHeldNotice : link.detail}</p>
+            <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>{link.detail}</p>
           )}
 
           {link.blockers.length > 0 && (

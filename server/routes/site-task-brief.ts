@@ -45,6 +45,7 @@ import { csrfProtection } from "../middleware/csrf";
 
 import { logger } from "../logger";
 import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { jobOutsideApprovedRegion } from "../utils/descriptionAuthority";
 import {
   BriefSummaryRequiredError,
   BriefPilotScopeLockedError,
@@ -1498,7 +1499,10 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     const scope = await siteOfferScope(params);
     const { access, internalTestCompany, offerTaskFamily } = scope;
     const sharing = jobSharingOf(params.request, access, { internalTestCompany });
-    if (sharing.state === "preparing" || (sharing.state === "not_shared" && !sharing.olderStatement && !params.videoReceived))
+    // A job outside the United States is saved and never listed: its page says so, never that a video would post it
+    // (stress test 2026-11-29, J-10).
+    if (sharing.state === "not_shared" && jobOutsideApprovedRegion(params.request as Record<string, any>)) sharing.outsideRegion = true;
+    else if (sharing.state === "preparing" || (sharing.state === "not_shared" && !sharing.olderStatement && !params.videoReceived))
       sharing.videoReceived = params.videoReceived;
     // "Posted" only when at least one approved company may see jobs (the automatic send's own rule); for the test job,
     // the internal test company, read just above.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
+import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
@@ -714,6 +715,8 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
     <BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>
     <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={false} />
   </BareGroup>;
+  // A job outside the United States is saved and never listed: said once, here, and never that a video would post it.
+  else if (sharing.outsideRegion) body = <BareGroup><BareLead>{captureRegionHeldNotice}</BareLead></BareGroup>;
   else if (sharing.olderStatement) body = <BareGroup>
     <BareLead>{OLDER_JOB_LINES}</BareLead>
     <BareButton onClick={() => void agree()} disabled={busy} helper={RECORDING_RIGHTS_STATEMENT_V6}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
