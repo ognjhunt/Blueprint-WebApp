@@ -1,0 +1,139 @@
+// @vitest-environment node
+/**
+ * Every email kind of the describe-first workflow, built the way the server builds it (stress test lane G, 2026-11-29):
+ * the site's and the company's emails read for the word "pilot", a price, a phone number, a link off the app's own
+ * origin, and, before an introduction, anything of the other side. Each site detail and company detail is planted, so a
+ * builder that started to carry one would be caught here, whatever its words. The drivers in
+ * `e2e/qa-stress/qa-g-emails.spec.ts` read the same rows from the outbox on the journey harness.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, default: null, authAdmin: null, storageAdmin: null }));
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/accountInvitations", () => ({ robotTeamAccountInvitation: () => "invitation-fixture" }));
+
+const ORIGIN = "https://app.lane-g.example";
+const SITE = { email: "owner-plant@site-plant.example", place: "12 Testfield Road, Austin, TX", sentence: "SENTENCE-PLANT stack the cartons",
+  name: "ZEBRAPLANT Foods", contact: "Pat Plantsubmitter" };
+const COMPANY = { company: "North PLANT Robotics", name: "Riley Northplant", email: "ops@north-plant.example", website: "https://north-plant.example" };
+const JOB = "capture-lane-g-0001";
+const COMPANY_ID = "a".repeat(64);
+
+type Email = { kind: string; to: "site" | "company"; afterIntroduction?: boolean; subject: string; body: string };
+
+async function everyEmail(): Promise<Email[]> {
+  const [{ buildTaskLifecycleNotification, introductionMadeSiteCopy }, { siteVideoAskedEmail, companyVideoAddedEmail },
+    { siteOfferNoticeCopy }, { siteReplyReminderCopy }, { clarificationEmailBody, CLARIFICATION_SUBJECT },
+    { withdrawalCompanyBody, withdrawalCompanyOpenedBody, WITHDRAWAL_COMPANY_SUBJECT }, { pilotRequestEmail },
+    { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, introductionCompanyEmail },
+    { signInLinkEmail }, { buildOutcomeQuestionEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl }] = await Promise.all([
+    import("../utils/taskLifecycleNotifications"), import("../utils/videoAsks"), import("../utils/siteOfferNotice"),
+    import("../utils/siteReplyReminders"), import("../utils/jobClarifications"), import("../utils/withdrawalCompanyNotice"),
+    import("../utils/pilotOffers"), import("../utils/robotTeamAccessEmails"), import("../utils/companySignInLink"),
+    import("../utils/jobOutcomes"), import("../utils/siteActionNeeded"), import("../utils/captureUploadToken"), import("../utils/jobCompanies")]);
+  const ownerUrl = captureUploadUrlFor(JOB, "owner", { via: "email" });
+  const jobUrl = companyJobUrl(JOB);
+  const company = { name: COMPANY.name, email: COMPANY.email, company: COMPANY.company, website: COMPANY.website, status: "approved",
+    decidedAtIso: "2026-11-29T00:00:00.000Z", source: "application" } as never;
+  const emails: Email[] = [];
+  const site = (kind: string, built: { subject: string; body: string }, afterIntroduction = false) =>
+    emails.push({ kind, to: "site", afterIntroduction, subject: built.subject, body: built.body });
+  const toCompany = (kind: string, built: { subject: string; body: string }, afterIntroduction = false) =>
+    emails.push({ kind, to: "company", afterIntroduction, subject: built.subject, body: built.body });
+  for (const described of [null, { proven: true }, { proven: false }])
+    for (const companiesCanSee of [true, false, undefined])
+      for (const videoIn of [false, true])
+        site("task_received", buildTaskLifecycleNotification({ requestId: JOB, milestone: "task_received", to: SITE.email, described,
+          companiesCanSee, videoIn, captureRegion: "us" }));
+  site("task_received", buildTaskLifecycleNotification({ requestId: JOB, milestone: "task_received", to: SITE.email, captureRegion: "non_us" }));
+  for (const state of ["interested", "declined", "needs_something"] as const)
+    for (const introductionOffered of [true, false])
+      site("company_answered", buildTaskLifecycleNotification({ requestId: JOB, milestone: "company_answered", to: SITE.email,
+        companyAnswerState: state, introductionOffered, questionOnPage: true, eventId: `A-${state}` }));
+  site("introduction_made_site", introductionMadeSiteCopy({ name: COMPANY.company, contactName: COMPANY.name, email: COMPANY.email,
+    website: COMPANY.website }, ownerUrl, "Interested"), true);
+  site("site_video_asked", siteVideoAskedEmail(JOB, SITE.email));
+  site("site_offers_fit", siteOfferNoticeCopy(ownerUrl));
+  site("site_reply_reminder", siteReplyReminderCopy(ownerUrl));
+  site("site_action_needed", buildSiteActionNotification({ requestId: JOB, to: SITE.email,
+    ask: { key: "k", title: "Your job is waiting for its video", nextStep: "Film or upload one full round of the job from this link." } }));
+  toCompany("company_video_added", companyVideoAddedEmail(JOB, COMPANY_ID, COMPANY.email));
+  toCompany("job_clarification", { subject: CLARIFICATION_SUBJECT, body: clarificationEmailBody(jobUrl) });
+  toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyBody("November 29, 2026", "Move materials") });
+  toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyOpenedBody("November 29, 2026", "Move materials") });
+  toCompany("pilot_requested_company", pilotRequestEmail({ jobUrl }));
+  toCompany("robot_team_access_approved", accessApprovedEmail(company));
+  toCompany("robot_team_access_declined", accessDeclinedEmail(company));
+  toCompany("robot_team_new_task", newJobEmail({ to: COMPANY.email, jobUrl, kind: "Move materials", country: "United States", title: "Move materials" }));
+  toCompany("robot_team_new_task", openJobsEmail({ to: COMPANY.email }));
+  toCompany("company_simulation_ready", simulationReadyEmail({ to: COMPANY.email, jobUrl, title: "Move materials" }));
+  toCompany("robot_team_sign_in_link", signInLinkEmail(company, "token-fixture"));
+  toCompany("introduction_made_company", introductionCompanyEmail({ site: { name: SITE.place, contactName: null, email: SITE.email, phone: null,
+    location: SITE.place }, jobUrl, contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place" }), true);
+  site("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "site", otherSideName: COMPANY.company }), true);
+  toCompany("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "company",
+    otherSideName: `the site at ${SITE.place}` }), true);
+  return emails;
+}
+
+const URLS = /https?:\/\/[^\s<>"]+/g;
+const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/;
+
+describe("every email of the describe-first workflow (lane G audit)", () => {
+  beforeEach(() => {
+    vi.stubEnv("VITE_PUBLIC_APP_URL", ORIGIN);
+    vi.stubEnv("APP_URL", ORIGIN);
+    vi.stubEnv("BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET", "lane-g-fixture-secret-never-production");
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
+    const emails = await everyEmail();
+    expect(new Set(emails.map(email => email.kind)).size).toBe(18);
+    for (const email of emails) {
+      const words = `${email.subject}\n${email.body}`;
+      expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
+      expect(words, `${email.kind}: price`).not.toMatch(/[$€£]\s?\d|\bUSD\b|\bprice\b|\bpricing\b|\bfees?\b/i);
+      expect(words, `${email.kind}: phone`).not.toMatch(PHONE);
+      for (const url of words.match(URLS) ?? []) {
+        // The introduced company's own website is the one outside link, in the site's "Meet" email.
+        if (email.kind === "introduction_made_site" && url === COMPANY.website) continue;
+        expect(new URL(url).origin, `${email.kind}: ${url}`).toBe(ORIGIN);
+      }
+    }
+  });
+
+  it("carries nothing of the site to a company, and names no company to the site, before an introduction", async () => {
+    for (const email of (await everyEmail()).filter(item => !item.afterIntroduction)) {
+      const words = `${email.subject}\n${email.body}`.toLowerCase();
+      const secrets = email.to === "company" ? [SITE.email, "testfield", SITE.sentence, SITE.name, SITE.contact]
+        : [COMPANY.company, COMPANY.email, COMPANY.name, "north-plant"];
+      for (const secret of secrets) expect(words, `${email.kind} carries ${secret}`).not.toContain(secret.toLowerCase());
+    }
+  });
+
+  it("links each email to the step it names", async () => {
+    const emails = await everyEmail();
+    const linkOf = (kind: string) => emails.find(email => email.kind === kind)!.body.match(URLS)!;
+    expect(linkOf("site_video_asked")[0]).toMatch(/\/capture-upload\/[^/?]+\?step=video$/);
+    for (const kind of ["task_received", "company_answered", "site_offers_fit", "site_reply_reminder", "introduction_made_site"])
+      expect(linkOf(kind).find(url => url.includes("/capture-upload/")), kind).toMatch(/\/capture-upload\/[^/?\s]+$/);
+    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "company_simulation_ready", "introduction_made_company"])
+      expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
+    // Find jobs, from an email a company reads signed out, goes through sign-in (G-3).
+    expect(emails.filter(email => email.kind === "robot_team_new_task" && /Find jobs:/.test(email.body))
+      .map(email => email.body.match(/Find jobs:\n(\S+)/)![1])).toEqual([`${ORIGIN}/sign-in?next=%2Fcontact%2Frobot-team`]);
+    expect(linkOf("robot_team_sign_in_link")[0]).toMatch(/\/sign-in\?link=/);
+    for (const url of linkOf("job_outcome_question")) expect(url).toMatch(/\/api\/job-outcomes\/[^/?]+$/);
+  });
+
+  // G-7 (P3, not fixed): the company emails built in `robotTeamAccessEmails.ts` and `companySignInLink.ts` read only
+  // APP_URL, every other email VITE_PUBLIC_APP_URL first (DEPLOYMENT.md: the canonical origin for generated links). When
+  // the two differ, one company gets links on two origins. Marked as failing until the owner says which origin is right.
+  it.fails("G-7: every email links to one origin when VITE_PUBLIC_APP_URL and APP_URL differ", async () => {
+    vi.stubEnv("APP_URL", "https://other-origin.lane-g.example");
+    for (const email of await everyEmail())
+      for (const url of `${email.subject}\n${email.body}`.match(URLS) ?? [])
+        if (!(email.kind === "introduction_made_site" && url === COMPANY.website)) expect(new URL(url).origin, `${email.kind}: ${url}`).toBe(ORIGIN);
+  });
+});
