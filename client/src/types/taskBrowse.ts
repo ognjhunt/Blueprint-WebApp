@@ -231,6 +231,23 @@ const CLEANING_VERB = String.raw`(?:mop(?:ping)?|sweep(?:ing)?|vacuum(?:ing)?|ho
 const CLEANING_ACTION = new RegExp(String.raw`(?:^\s*|[.;:!?,]\s*|\b(?:and|then|or|to|please|should|must|will|would|can|could)\s+)${CLEANING_VERB}\b`);
 const NOT_CLEANING = /\bclean ?rooms?\b|\bwashing machines?\b/g;
 
+/**
+ * Loading and unloading a machine (stress test, 2026-11-29: "Load blanks into the press and take finished parts out" had no
+ * kind): a CNC machine, a lathe, a press or press brake, a molding or milling machine, named as the place parts go into or
+ * come out of, the thing loaded ("Load the CNC machine with blanks") or tended. "Press" the verb, and words that only start
+ * like a machine ("pressure"), are not one.
+ */
+const MACHINE = String.raw`(?:cnc(?: (?:machines?|lathes?|mills?|routers?))?|lathes?|(?:punch |stamping |hydraulic )?press(?:es)?(?: brakes?)?|press brakes?|(?:injection )?mou?ld(?:ing)? machines?|milling machines?)`;
+const THE = String.raw`(?:(?:a|an|the|each|every|our) )?`;
+const MACHINE_TENDING_WORDS = new RegExp([
+  String.raw`\b(?:machine|cnc|press|lathe)[ -]tend(?:ing)?\b`,
+  String.raw`\btend(?:s|ing)? ${THE}${MACHINE}\b`,
+  String.raw`\b(?:un)?load\w*\b.{0,55}\b(?:into|from|out of|in) ${THE}${MACHINE}\b`,
+  String.raw`\b(?:put|place|feed|insert)\w*\b.{0,55}\b(?:into|in) ${THE}${MACHINE}\b`,
+  String.raw`\b(?:take|remove|pull)\w*\b.{0,55}\b(?:from|out of|off) ${THE}${MACHINE}\b`,
+  String.raw`\b(?:un)?load(?:s|ed|ing)? ${THE}${MACHINE}\b`,
+].join("|"));
+
 /** A move-out or a move-in (a tenant leaving or arriving) is a noun, not moving things. */
 const MOVING_WORDS = /\b(?:pick|place|transfer|move)\w*\b(?!-(?:ins?|outs?)\b)/;
 
@@ -240,9 +257,7 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   // with "." (stress test, 2026-11-29: "…from the conveyor⏎onto the pallet" was read as pallet handling).
   const text = description.toLowerCase().replace(/\s+/g, " ");
   const categories = opportunityCategories;
-  if (/\b(?:machine|cnc)[ -]tend(?:ing)?\b|\b(?:un)?load\w*\b.{0,55}\b(?:into|from|out of|in) (?:(?:a|an|the) )?(?:cnc|lathe|injection mold(?:ing)? machine)\b/.test(text)) {
-    return categoryDraft(categories.machineTending);
-  }
+  if (MACHINE_TENDING_WORDS.test(text)) return categoryDraft(categories.machineTending);
   // Depalletizing by its words, not only by its name (stress test, 2026-11-24: "Take each carton off the incoming
   // pallet" was read as pallet handling): taking things off or out of a pallet, or unloading or unstacking pallets.
   if (/\bde-?palleti[sz]\w*\b/.test(text) || DEPALLETIZING_WORDS.test(text)) return categoryDraft(categories.depalletizing);

@@ -344,4 +344,21 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       ["Stack the cartons onto the pallet, then sweep the floor", "Palletizing"]] as const)
       expect(family(sentence), sentence).toBe(kind);
   });
+
+  // A-2: the lead's seed "Load blanks into the press and take finished parts out" had no kind ("Other", asked the general
+  // weight and size questions) because only a CNC, a lathe or an injection molding machine named a machine, and only after
+  // "load"; putting or feeding parts into one, and loading one "with" parts, were missed too.
+  it("reads loading or unloading a press or another named machine as machine tending", () => {
+    for (const sentence of ["Load blanks into the press and take finished parts out", "Take the stamped parts out of the press",
+      "Feed sheets into the press brake", "Put blanks into the injection molding machine", "Load the CNC machine with blanks",
+      "Place each blank in the milling machine and remove the finished part", "Tend the press", "Press tending on line 2",
+      "Unload parts from the CNC lathe.", "Load blanks into the\nCNC lathe"])
+      expect(family(sentence), sentence).toBe("Machine tending");
+    expect(jobFactKeysFor(family("Load blanks into the press and take finished parts out"), null)[0]).toBe("machineAccess");
+    // "Press" the verb, a pressure word or a machine moved as a load is not tending it.
+    for (const [sentence, kind] of [["Press each carton flat before it is packed", "Packaging"],
+      ["Move the press to bay 2", "Material handling"], ["Load the dishwasher with dirty plates", "Dish handling"],
+      ["Put the hoses into the pressure washer bay", "Other"], ["Load parcels onto the truck", "Other"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
 });
