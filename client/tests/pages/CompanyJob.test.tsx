@@ -399,7 +399,8 @@ describe("the company's page for one job", () => {
     // The four-field application is right here, pointed back at this job (no extra page to find).
     expect(main.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
     const sees = main.getByRole("list", { name: "What an approved company sees" });
-    expect(within(sees).getAllByRole("listitem").map(line => line.textContent)).toEqual(["The site's video of the job, without sound, and its description",
+    // A video is optional (owner, 2026-11-29): the gate promises one only when the job has it (stress test, finding C-4).
+    expect(within(sees).getAllByRole("listitem").map(line => line.textContent)).toEqual(["The site's description of the job, and its video without sound when it has one",
       "Its answers about weight, size, rate and hours", "A simulation of the site to open in your own tools, when one has been built"]);
     // The first look is the site's own (owner, 2026-11-25): the gate promises none.
     expect(screen.getByRole("main")).not.toHaveTextContent(/first look/i);

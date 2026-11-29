@@ -44,7 +44,8 @@ import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED
 export const GATE_HEADING = "Apply to see this job";
 export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deployment companies Blueprint approves. Approved companies see:";
 export const GATE_UNLOCKS = [
-  "The site's video of the job, without sound, and its description",
+  // A video is optional (owner, 2026-11-29): a job posted from its description has none until its site adds one.
+  "The site's description of the job, and its video without sound when it has one",
   "Its answers about weight, size, rate and hours",
   "A simulation of the site to open in your own tools, when one has been built",
 ] as const;
