@@ -637,6 +637,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             || (typeof result.error === "string" && result.error.trim() ? result.error.slice(0, 1000) : null)
             || "We could not save that. Please try again, or email hello@tryblueprint.io.",
         });
+        // A failure that keeps the saved submission disables the form under the keyboard: focus goes to the one thing
+        // left to press, "Recover saved job" (or "Return to saved job"), not to the page's body.
+        if (recovery.current.pending) window.setTimeout(() => document.querySelector<HTMLElement>("#start-saved-job button")?.focus(), 0);
         return;
       }
 
@@ -718,6 +721,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         status: "failed",
         message: "We could not reach Blueprint. Please try again shortly.",
       });
+      if (recovery.current.pending) window.setTimeout(() => document.querySelector<HTMLElement>("#start-saved-job button")?.focus(), 0);
     } finally {
       operationInFlight.current = false;
       setUploadPercent(null);
@@ -858,7 +862,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <StartProgress step={0} />
         <h1>Start a job</h1>
         <p className="dj-start-sub">One sentence, the place and your email. No video needed.</p>
-        {pending && state.status !== "working" && <div className="bare-group" aria-live="polite">
+        {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           <BareButton onClick={() => void submit()} disabled={!interactive || loading || startingNew}>
             {pending.acknowledged ? "Return to saved job" : "Recover saved job"}

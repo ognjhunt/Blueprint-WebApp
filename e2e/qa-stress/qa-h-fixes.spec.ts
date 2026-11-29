@@ -65,3 +65,20 @@ test("the job page has a main landmark", async ({ page }) => {
   await expect(page.getByRole("main")).toContainText(await page.locator("#dj-taps-question").innerText());
   expect(missing).toEqual([]);
 });
+
+// H6: a start form whose post failed with no answer keeps the keyboard on the one thing to press, "Recover saved job".
+test("a failed post moves focus to Recover saved job", async ({ page }) => {
+  const missing: string[] = [];
+  await page.context().setExtraHTTPHeaders({ "X-Forwarded-For": `10.8.${ip++}.${(Number(stamp.slice(-2)) % 200) + 20}` });
+  await localOnly(page.context(), missing);
+  await page.route("**/api/inbound-request", route => route.fulfill({ status: 503, json: { message: "Synthetic outage." } }));
+  await page.goto("/contact/site-operator");
+  await page.locator("#start-task").fill("Move the boxes from the shelf to the cart.");
+  await page.locator("#start-location").fill("Austin, TX");
+  await page.locator("#start-email").fill(`site-h-fix-${stamp}-fail@example.test`);
+  if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us");
+  await page.getByRole("button", { name: "Post my job", exact: true }).press("Enter");
+  await expect(page.getByText("Synthetic outage.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Recover saved job" })).toBeFocused();
+  expect(missing).toEqual([]);
+});
