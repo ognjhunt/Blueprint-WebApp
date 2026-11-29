@@ -130,14 +130,29 @@ function foldPiece(piece: string): string {
  * sides folded (`foldChar`: case, accents, quote marks, dashes, "&" and "and", spacing) and mapped back to the text's
  * own characters; whole words only at a piece's ends ("Joe" is not taken out of "Joey"). Nothing else changes, so the
  * result never holds a word the text did not. `unmatched` lists the usable pieces found nowhere: the caller then fails
- * the pass closed, as a name the model saw may still be in the text.
+ * the pass closed, as a name the model saw may still be in the text. A piece found only inside a "[removed]" already in
+ * the text is found, and takes nothing out (the placeholder is not the writer's words).
  */
 export function removalsOf(text: string, pieces: readonly unknown[]): { text: string; unmatched: string[] } {
+  const { text: out, unmatched } = removalsCounted(text, pieces);
+  return { text: out, unmatched };
+}
+
+/** `removalsOf`, with how many pieces of the writer's words it took out: none is an empty answer (`runOnce`). */
+function removalsCounted(text: string, pieces: readonly unknown[]): { text: string; unmatched: string[]; removed: number } {
   const usable = [...new Set(pieces.filter((piece): piece is string => typeof piece === "string")
     .map(piece => piece.normalize("NFKC").trim()).filter(piece => piece.length >= 2 && piece.length <= PIECE_MAX)
     .filter(piece => piece !== REMOVED && !/^the (?:site|company)$/i.test(piece)))];
   const { folded, from, width } = foldWithMap(text);
   const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+  // Where the text already holds the placeholder, in its own indices.
+  const placeholders: Array<[number, number]> = [];
+  for (let at = text.indexOf(REMOVED); at >= 0; at = text.indexOf(REMOVED, at + REMOVED.length)) placeholders.push([at, at + REMOVED.length]);
+  const insidePlaceholder = (start: number, end: number) => placeholders.some(([open, close]) => start >= open && end <= close);
+  // A piece that starts or ends inside a placeholder ("[removed] Garcia" read without its bracket) takes all of it.
+  const widened = ([start, end]: [number, number]): [number, number] => [
+    placeholders.find(([open, close]) => start > open && start < close)?.[0] ?? start,
+    placeholders.find(([open, close]) => end > open && end < close)?.[1] ?? end];
   const ranges: Array<[number, number]> = [];
   const unmatched: string[] = [];
   for (const piece of usable) {
@@ -148,8 +163,9 @@ export function removalsOf(text: string, pieces: readonly unknown[]): { text: st
       const end = at + needle.length;
       if (isWord(needle[0]) && isWord(folded[at - 1])) continue;
       if (isWord(needle[needle.length - 1]) && isWord(folded[end])) continue;
-      ranges.push([from[at], from[end - 1] + width[end - 1]]);
+      const range: [number, number] = [from[at], from[end - 1] + width[end - 1]];
       found = true;
+      if (!insidePlaceholder(range[0], range[1])) ranges.push(widened(range));
     }
     if (!found) unmatched.push(piece);
   }
@@ -160,8 +176,8 @@ export function removalsOf(text: string, pieces: readonly unknown[]): { text: st
     return list;
   }, []);
   let out = text;
-  for (const [start, end] of merged.reverse()) out = `${out.slice(0, start)}${REMOVED}${out.slice(end)}`;
-  return { text: out.replace(/\[removed\](?:[^\S\n]+\[removed\])+/g, REMOVED), unmatched };
+  for (const [start, end] of [...merged].reverse()) out = `${out.slice(0, start)}${REMOVED}${out.slice(end)}`;
+  return { text: out.replace(/\[removed\](?:[^\S\n]+\[removed\])+/g, REMOVED), unmatched, removed: merged.length };
 }
 
 /** `removalsOf`'s text alone. */
@@ -439,11 +455,13 @@ async function runOnce(jobId: string, key: string, writer: ScreeningWriter, text
     const failed = (reason: string) => endPass(ref, claim.token, { status: "failed", endedAtMs, endedAtIso, lastError: reason });
     if (!pass.pieces) { await failed(failure ?? "no_answer"); return null; }
     // Fail closed when the answer cannot be trusted: a piece the model named that is in the text in no form, or nothing
-    // named for words an empty answer is not trusted for (`emptyAnswerDistrust`).
-    const { text: result, unmatched } = removalsOf(text, pass.pieces);
+    // named for words an empty answer is not trusted for (`emptyAnswerDistrust`). An answer that takes nothing out of the
+    // writer's words (no piece, or only pieces the code ignores: "the site", "[removed]", one letter, not a string) is an
+    // empty answer (stress test lane F, 2026-11-29: `["the site"]` was trusted where `[]` was not).
+    const { text: result, unmatched, removed } = removalsCounted(text, pass.pieces);
     if (unmatched.length) { await failed("piece_not_found"); return null; }
-    if (!pass.pieces.length && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
-    if (!pass.pieces.length && distrust === "unconfirmed" && !confirming) {
+    if (!removed && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
+    if (!removed && distrust === "unconfirmed" && !confirming) {
       if (!await failed(UNCONFIRMED_EMPTY_ANSWER)) return null;
       continue;
     }
