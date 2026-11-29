@@ -15,7 +15,7 @@ const definitions = [
   {
     term: "Site sign-up",
     definition:
-      "Sign-up is open for sites: anyone can start a job with an email, where the job is, and a video of the job. Deployment companies apply, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
+      "Sign-up is open for sites: anyone can start a job with an email, one sentence and where the job is; companies see it once its video is in. Deployment companies apply, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
   },
   {
     term: "Job packet",

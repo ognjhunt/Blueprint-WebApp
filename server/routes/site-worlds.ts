@@ -26,12 +26,15 @@ import { companyJobSummaryPdf } from "../utils/companyJobSummary";
 import { companyJobUrl } from "../utils/jobCompanies";
 import { jobSummaryFileName } from "../../client/src/lib/companyJobPage";
 import type { CompanyJobPage } from "../../client/src/types/taskBrowse";
-import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
+import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION, PILOT_SEND_FAILED, PILOT_SEND_REFUSAL_SENTENCES }
   from "../../client/src/lib/pilotOffers";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
+import { registerCompanyTextAlertRoutes } from "./site-text-alerts";
 import { confirmPilotRequest, offerCompanyShownToSite, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
 const router = Router();
+// A company's optional text alerts (owner, 2026-11-28): every route 404s while the feature is off.
+registerCompanyTextAlertRoutes(router);
 
 /**
  * An approved deployment company that has not accepted the current Terms and Privacy Policy: 403 with its own code and
@@ -175,7 +178,8 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (_req, res
     // The company's own website, for its own form's booking link check (`acceptedBookingUrl`).
     return res.json({ offer: await readPilotOffer(company.companyId),
       ...(mark ? { mark: { digest: mark.digest } } : {}),
-      statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT },
+      // The statement the form shows and records now (spec 10: `.2`, which lists the company publicly).
+      statement: { version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT },
       website: typeof company.access.website === "string" ? company.access.website : null,
       // The company's name and website exactly as a site sees them beside its offer, for the form's header and mark.
       company: offerCompanyShownToSite(company.access) });
@@ -210,6 +214,11 @@ router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
     if (!company) return;
     const result = await savePilotOffer({ companyId: company.companyId, uid: company.uid, offer: input.data });
     if (!result.ok && result.reason === "booking_url_refused") return res.status(400).json({ error: BOOKING_LINK_REFUSED });
+    // Spec 10: a robot model or past-work line with a contact detail or a name, or a link off the company's website.
+    if (!result.ok && result.reason !== "company_not_approved") {
+      const { PROFILE_REFUSAL_SENTENCES } = await import("../../client/src/lib/companyProfiles");
+      return res.status(400).json({ error: PROFILE_REFUSAL_SENTENCES[result.reason] });
+    }
     if (!result.ok) return res.status(403).json({ error: "Only an approved deployment company can publish a deployment offer." });
     return res.json({ ok: true, offer: result.offer });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be saved just now. Try again." }); }
@@ -376,7 +385,8 @@ router.get("/tasks", async (req, res) => {
     // A company's own offer is read once for the list; each card then says whether it fits and what passed (Part 1).
     const { companyListOffer } = await import("../utils/pilotOffers");
     const offer = viewer?.companyId && db ? await companyListOffer(viewer.companyId).catch(() => null) : null;
-    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offer } } : {});
+    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offer },
+      siteGroups: { companyId: viewer.companyId } } : {});
     return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
       ...(offer ? { offerPublished: true } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }

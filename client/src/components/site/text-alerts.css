@@ -1,0 +1,29 @@
+/* The optional text alerts' one row (owner, 2026-11-28): compact, below Applicants and offers. */
+.text-alerts-row {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px solid #d7dbd2;
+  border-radius: 14px;
+  background: #fdfdf8;
+}
+.text-alerts-title { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; }
+.text-alerts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 6px; }
+.text-alerts-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 16px; margin-top: 8px; }
+.text-alerts-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 200px; }
+.text-alerts-label { font-size: 14px; color: var(--ms-muted, #5b6157); }
+.text-alerts-form input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #c9cec3;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  max-width: 100%;
+}
+.text-alerts-fine { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--ms-muted, #5b6157); }
+.text-alerts-error { margin: 8px 0 0; color: #9a2c1c; }
+.lost-link { margin-top: 24px; font-size: 15px; }
+.lost-link form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 16px; margin-top: 8px; }
+.lost-link label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px; }
+.lost-link input { min-height: 44px; padding: 8px 12px; border: 1px solid #c9cec3; border-radius: 10px; background: #fff; font: inherit; }
+.bare-page > .lost-link { max-width: 560px; margin: 0 auto 32px; padding: 0 16px; }

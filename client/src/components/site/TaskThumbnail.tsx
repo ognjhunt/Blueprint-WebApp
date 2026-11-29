@@ -141,3 +141,14 @@ export function TaskThumbnail({ src, title, taskFamily, source }: { src?: string
     <figcaption>{src && !failed ? rendered ? "Simulation of the site" : "From the site's video" : "Job illustration · not a site photo"}</figcaption>
   </figure>;
 }
+
+/**
+ * One kind of job's line drawing on its own (spec 10: a company's page shows the jobs it takes as these drawings, each
+ * with its name beside it). Decoration: the label says it in words.
+ */
+export function JobDrawing({ kind }: { kind: JobIllustrationKind }) {
+  return <svg className="job-drawing" viewBox="0 0 240 150" aria-hidden="true" focusable="false" data-kind={kind}>
+    <rect width="240" height="150" fill={GROUND} />
+    <g fill="none" stroke={LINE} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">{DRAWINGS[kind]}</g>
+  </svg>;
+}

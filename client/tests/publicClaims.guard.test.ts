@@ -138,6 +138,14 @@ const FRAME_FILES = [
   // The simulation on request (owner, 2026-11-28): the words both job pages show, and the press's answers.
   "client/src/lib/simulationRequest.ts",
   "server/utils/simulationRequest.ts",
+  // Spec 10 (2026-11-28): a company's page, the public list, the site's panel and the offer form's new blocks' words.
+  "client/src/lib/companyProfiles.ts",
+  "client/src/components/site/CompanyProfile.tsx",
+  "client/src/components/site/RobotDrawing.tsx",
+  "client/src/pages/Companies.tsx",
+  "client/src/pages/CompanyPublicPage.tsx",
+  "server/utils/companyProfiles.ts",
+  "server/routes/public-companies.ts",
 ] as const;
 
 const FILES = [...CLAIM_FILES, ...FRAME_FILES] as const;

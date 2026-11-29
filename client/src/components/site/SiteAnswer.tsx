@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
+import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
@@ -556,7 +558,10 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
         {entry.kind === "sent" ? <p className="bare-helper">{sentToCompany(entry.alias, dateInWords(entry.atIso))}</p> : <>
           <div className="site-company-response-title">
             <CompanyMark name={shownName(entry)} size={32} />
-            <h3>{shownName(entry)}</h3>
+            {/* Spec 10: a row that shows the company's name, whose offer the page shows, opens the company's page. */}
+            <h3>{entry.offerRef && /^p-[a-f0-9]{32}$/.test(entry.offerRef)
+              ? <button type="button" className="pilot-offer-profile-link" aria-haspopup="dialog"
+                onClick={() => openCompanyProfile(entry.offerRef!)}>{shownName(entry)}</button> : shownName(entry)}</h3>
             <span className={INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) ? "opportunity-label-ready" : undefined}>
               {SITE_RESPONSE_LABELS[entry.state]}
             </span>
@@ -653,6 +658,8 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
     <BareLead>{sharing.state === "visible" ? (sharing.noCompanyCanSee ? NO_COMPANY_CAN_SEE_LINE : SHARED_LINE) : sharing.videoReceived
       ? "Video received. We're preparing your job for posting."
       : sharing.videoReceived === false ? "Send a video to post your job." : PREPARING_TO_SHARE_LINE}</BareLead>
+    {/* A site with another listed job is told, once, that companies see them side by side, without its name. */}
+    {sharing.state === "visible" && !sharing.noCompanyCanSee && sharing.otherListedJobs && <p className="bare-helper">{SITE_ALSO_SEEN}</p>}
     <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"} />
   </BareGroup>;
   else if (sharing.state === "not_visible") body = <BareGroup>
@@ -698,6 +705,10 @@ export interface SiteAnswerProps {
   jobFacts?: ReactNode;
   /** The pilot offers that fit the job on paper (owner, 2026-11-28), above Applicants, once companies can see the job. */
   pilotOffers?: ReactNode;
+  /** "Your jobs ›", beside the page's links (owner, 2026-11-28): the owner link only. */
+  yourJobs?: ReactNode;
+  /** The optional text alerts' row (owner, 2026-11-28), below Applicants, only while the feature is on. */
+  textAlerts?: ReactNode;
 }
 
 /**
@@ -705,7 +716,8 @@ export interface SiteAnswerProps {
  * where it stands. There is no share step: a job is shared because its site accepted recording statement v4.
  */
 export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, onUpdateVideo, quietAction = false,
-  onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers }: SiteAnswerProps) {
+  onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers,
+  yourJobs, textAlerts }: SiteAnswerProps) {
   const pick = answer.state === "ready" ? answer.pick : null;
   // The phase is the server's (one decision for the page, sharing and emails). When unsure, the job is still being
   // worked on (review, 2026-11-11): with no outlook the page says the packet is being built and offers no button.
@@ -816,10 +828,12 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   return <section className="site-answer-bare" aria-label="Your job">
     {pilotOffers}
     {companies}
+    {textAlerts}
     {jobFacts}
     <Section id="site-job-first-look" title={SECTION_FIRST_LOOK}>{firstLook}</Section>
     {simulation}
     <BareLinks links={links} />
+    {yourJobs}
     <BareFine>{LIMITS_JOB_PAGE}</BareFine>
   </section>;
 }

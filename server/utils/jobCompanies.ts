@@ -214,7 +214,14 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
     logger.warn({ requestId, milestone: params.milestone }, "The site has no usable email; its company email is not queued");
     return null;
   }
-  return () => tx.create(ref, buildOutboxEntry(notice));
+  // Its text twin (owner, 2026-11-28; `textOutbox.ts`): for an application the site can accept, to a site whose texts are
+  // on. A question or a "not a fit" gets none. Nothing while the feature is off.
+  const text = params.companyAnswerState && INTRODUCIBLE_RESPONSE_STATES.includes(params.companyAnswerState as never)
+    && params.introductionOffered !== false
+    ? await import("./textOutbox").then(({ planTextAlert }) => planTextAlert(tx, { kind: "site_company_applied", requestId,
+      recipientId: requestId, recipientRecord: record, emailKey: key }))
+    : null;
+  return () => { tx.create(ref, buildOutboxEntry(notice)); text?.(); };
 }
 
 /**

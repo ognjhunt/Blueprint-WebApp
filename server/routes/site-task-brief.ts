@@ -115,8 +115,14 @@ import { CUSTOMER_JOB_EMAIL_IDENTITY } from "../utils/emailLayout";
 import { storedWebsiteScenePreview, websiteScenePreviewViewerUrl } from "../utils/websiteScenePreview";
 import { sceneScreenGateEnded } from "../utils/sceneScreenGate";
 import { taskStatementNeeded } from "../utils/jobSentenceWait";
+import { YOUR_JOBS_SENT } from "../../client/src/lib/siteJobs";
+import { registerSiteTextAlertRoutes } from "./site-text-alerts";
+import { textAlertsEnabled, textAlertsViewOf, TEXT_ALERTS_FIELD } from "../utils/textAlerts";
 
 const router = Router();
+// Optional text alerts (owner, 2026-11-28): every route 404s while the feature is off. Before the token middleware, so a
+// bare path such as `/find-by-phone` is never read as a job link.
+registerSiteTextAlertRoutes(router);
 
 // Status and same-inbox renewal remain inspectable after withdrawal. Every
 // other signed-link operation reads or derives capture material, or changes
@@ -124,7 +130,8 @@ const router = Router();
 router.use("/:token", async (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   // A company's icon answers a withdrawn job with the same bare 404 as any other refusal (`/offer-marks/:offerRef`).
-  if (req.path === "/status" || req.path === "/fresh-link" || req.path.startsWith("/offer-marks/")) return next();
+  if (req.path === "/status" || req.path === "/fresh-link" || req.path.startsWith("/offer-marks/")
+    || req.path.startsWith("/offer-profiles/")) return next();
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return next(); // Existing handlers retain invalid/scope errors.
   try {
@@ -381,6 +388,44 @@ router.get("/:token/offer-marks/:offerRef", async (req: Request, res: Response) 
   } catch (error) {
     logger.warn({ error }, "A company's icon could not be served; the page shows its initials");
     return notFound();
+  }
+});
+
+/**
+ * The company behind one deployment offer on this job (spec 10): its page, opened from the offer card's company name and
+ * from an applicant row that has an offer. The same link checks as the icon above (an owner link, the job's permission
+ * not withdrawn) and only for an offer the status read shows this job right now (`siteOffersFor`); anything else is a
+ * bare 404. The offer's terms and button are the card's own, already on the page: this adds the company's header, and,
+ * for a company listed under the offer statement that says so, the jobs it takes, where it works, its robots, its own
+ * past work and what sites marked on Blueprint (`companyProfiles.ts`). No company id in the URL or the answer.
+ */
+router.get("/:token/offer-profiles/:offerRef", async (req: Request, res: Response) => {
+  res.setHeader("Cache-Control", "no-store");
+  const notFound = () => res.status(404).json({ error: "Not found." });
+  try {
+    const verified = verifyCaptureUploadToken(String(req.params.token || ""));
+    const offerRef = String(req.params.offerRef || "");
+    if (!verified || verified.scope !== "owner" || !/^p-[a-f0-9]{32}$/.test(offerRef)) return notFound();
+    const [brief, request] = await Promise.all([getBrief(verified.requestId),
+      readRequestForStatus(verified.requestId, verified.captureId, verified.sceneId)]);
+    if (!request || request.captureRights.consent_revoked) return notFound();
+    const payload = request.active_capture_id ? { ...verified, captureId: request.active_capture_id } : verified;
+    const walkthrough = await savedWalkthrough(payload);
+    if (!walkthrough) return notFound();
+    const params: StatusAnswerParams = { requestId: verified.requestId, request: request.answerSource, brief,
+      videoReceived: walkthrough.received, robotFit: null };
+    const offers = await siteOffersFor(params, await siteOfferScope(params));
+    const shown = offers?.offers.find(offer => offer.offerRef === offerRef);
+    if (!shown) return notFound();
+    const { companyMarkUrl } = await import("../../client/src/lib/pilotOffers");
+    const { siteOfferProfile } = await import("../utils/companyProfiles");
+    const profile = await siteOfferProfile(verified.requestId, offerRef,
+      shown.mark ? companyMarkUrl(String(req.params.token), offerRef, shown.mark.digest) : null);
+    if (!profile) return notFound();
+    return res.json({ profile });
+  } catch (error) {
+    logger.warn({ error }, "A company's page could not be read for a site");
+    return res.status(503).json({ error: "This company's page could not be loaded. Go back to your job and try again." });
   }
 });
 
@@ -1058,7 +1103,7 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
       // No greeting, like every other site job email (the start form asks for no name).
       body: [
         "Here is a fresh private link to your job. It opens your job without a password, so please don't forward it.",
-        `Open your job:\n${captureUploadUrlFor(requestId, "owner")}`,
+        `Open your job:\n${captureUploadUrlFor(requestId, "owner", { via: "email" })}`,
       ].join("\n\n"),
       // The same reply address as every other email to a site (hello@), not the operators' inbox.
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
@@ -1066,6 +1111,42 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
     void deliverOutbox({ limit: 5 }).catch(() => undefined);
   } catch (error) {
     logger.warn({ error, requestId }, "Could not queue a fresh task link");
+  }
+  return reply();
+});
+
+/**
+ * "Your jobs" (owner, 2026-11-28): email the job's own address a link to the list of every job that address started
+ * (`posterJobsToken.ts`). The answer is the same whatever happens, so it reveals nothing; at most three emails an hour per
+ * job (one per twenty minutes), like the fresh link. The email carries one line and the link, no job detail.
+ */
+export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
+export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
+router.post("/:token/your-jobs", async (req: Request, res: Response) => {
+  const reply = () => res.status(202).json({ ok: true, message: YOUR_JOBS_SENT });
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload || payload.scope !== "owner" || !db) return reply();
+  try {
+    const request = await readRequestForStatus(payload.requestId).catch(() => null);
+    if (!request?.contactEmail || isInternalTestJob(request.answerSource)) return reply();
+    const { rememberPosterEmailKey } = await import("../utils/sitePoster");
+    const key = await rememberPosterEmailKey(payload.requestId, request.contactEmail, request.answerSource);
+    if (!key) return reply();
+    const { posterJobsUrlFor } = await import("../utils/posterJobsToken");
+    const now = new Date();
+    const slot = `${now.toISOString().slice(0, 13)}-${Math.floor(now.getUTCMinutes() / 20)}`;
+    await enqueueOutbox({
+      idempotencyKey: `${payload.requestId}:your_jobs:${slot}`,
+      requestId: payload.requestId,
+      kind: "your_jobs",
+      to: request.contactEmail,
+      subject: YOUR_JOBS_EMAIL_SUBJECT,
+      body: [YOUR_JOBS_EMAIL_LINE, posterJobsUrlFor(key)].join("\n\n"),
+      replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
+    });
+    void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not queue a site's list of jobs");
   }
   return reply();
 });
@@ -1326,12 +1407,22 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         params.request as Record<string, any>, params.brief as never))
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
         : null]);
+    // The site is told, once, that companies see its other listed jobs beside this one (`SITE_ALSO_SEEN`): only while
+    // this job is listed and the same proven poster has another listed job (`sitePoster.ts`).
+    if (sharing.state === "visible" && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
+      && await import("../utils/sitePoster").then(({ posterHasOtherListedJob }) => posterHasOtherListedJob(params.requestId,
+        params.request as Record<string, any>)).catch(() => false))
+      sharing.otherListedJobs = true;
     // Keep withdrawal available for old description-only listings, even though companies no longer see them.
     const descriptionOnly = isJobSharedListing(params.request) && descriptionStatementShares(params.request);
     // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
     const pilotOffers = await siteOffersFor(params, scope, companies)
       .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's pilot offers"); return null; });
-    return { sharing, companies, descriptionOnly, ...(companiesRead ? { companiesRead } : {}),
+    // An applicant whose row already shows its name, and whose offer the page shows, opens that company's page (spec 10).
+    const linked = companies && pilotOffers ? await import("../utils/pilotOffers")
+      .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
+      .catch(() => companies) : companies;
+    return { sharing, companies: linked, descriptionOnly, ...(companiesRead ? { companiesRead } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");
@@ -1375,6 +1466,14 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const [brief, request] = await Promise.all([
       getBrief(payload.requestId), readRequestForStatus(payload.requestId, payload.captureId, payload.sceneId),
     ]);
+    // The poster's email on this job is proven when this owner link went only to that address (`sitePoster.ts`): its
+    // keyed hash and the moment, once. A link handed to the browser writes nothing here. Never the address itself.
+    if (payload.scope === "owner" && verifiedPayload.via === "email" && request?.contactEmail && !request.captureRights.consent_revoked
+      && !isInternalTestJob(request.answerSource)) {
+      const email = request.contactEmail, stored = request.answerSource as Record<string, any>;
+      void import("../utils/sitePoster").then(({ recordPosterEmailProof }) => recordPosterEmailProof(payload.requestId, email, stored))
+        .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not save the job's poster key"));
+    }
     // A job link authenticates the same job after a video update. Current
     // progress follows the selected immutable revision; old receipts remain.
     if (request?.active_capture_id) payload = { ...payload, captureId: request.active_capture_id };
@@ -1627,6 +1726,10 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         ? deliveredSimulationContents(captureSession?.data(), payload.captureId) : null,
       // The outlook missed the deadline: the page keeps its last good one rather than show a phase it does not know.
       ...(outlookRead.late && payload.scope === "owner" && request ? { outlookLate: true } : {}),
+      // Optional text alerts (owner, 2026-11-28), only while the feature is on, for the owner of a job not withdrawn:
+      // the state and the number's last two digits, never the number.
+      ...(textAlertsEnabled() && payload.scope === "owner" && request && !request.captureRights.consent_revoked
+        && !request.answerSource.capture_withdrawal ? { textAlerts: textAlertsViewOf(request.answerSource[TEXT_ALERTS_FIELD]) } : {}),
     });
   } catch (error) {
     logger.error({ error, requestId: payload.requestId }, "Could not load task status");

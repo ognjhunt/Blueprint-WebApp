@@ -98,6 +98,6 @@ describe("the site's job page", () => {
 
 describe("the how-it-works step", () => {
   it("says the simulation comes if a company asks, not that it always does", () => {
-    expect(HOW_STEPS[1].line).toBe("We share your video and job description with approved companies, with a simulation if a company asks for one.");
+    expect(HOW_STEPS[1].line).toBe("Film one full round on your phone. Approved companies see it with your description, and a simulation if one asks.");
   });
 });

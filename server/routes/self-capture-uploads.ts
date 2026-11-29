@@ -497,7 +497,10 @@ async function respondCaptureUploadStatus(req: Request, res: Response, recoverLe
   try {
     const payload = verifyCaptureUploadToken(String(req.params.token || ""));
     if (!payload) {
-      return res.status(404).json({ error: "This job link is not valid or has expired." });
+      // Optional text alerts' way back in (owner, 2026-11-28): said only while the feature is on.
+      const { textAlertsEnabled } = await import("../utils/textAlerts");
+      return res.status(404).json({ error: "This job link is not valid or has expired.",
+        ...(textAlertsEnabled() ? { textAlertsAvailable: true } : {}) });
     }
 
     const authorization = await authorizeCaptureUpload(payload.requestId);

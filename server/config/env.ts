@@ -61,6 +61,8 @@ const envSchema = z
     TWILIO_ACCOUNT_SID: z.string().trim().optional(),
     TWILIO_AUTH_TOKEN: z.string().trim().optional(),
     TWILIO_PHONE_NUMBER: z.string().trim().optional(),
+    /** Optional text alerts (owner, 2026-11-28): off unless exactly "on", and only with the three TWILIO_* set. */
+    BLUEPRINT_TEXT_ALERTS: z.string().trim().optional(),
     BLUEPRINT_VOICE_FORWARD_NUMBER: z.string().trim().optional(),
     BLUEPRINT_VOICE_BOOKING_URL: z.string().trim().url().optional(),
     BLUEPRINT_ALL_AUTOMATION_ENABLED: z.string().trim().optional(),

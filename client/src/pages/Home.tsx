@@ -4,6 +4,7 @@ import { PilotPreview } from "@/components/site/PilotPreview";
 import { SEO } from "@/components/SEO";
 import { FREE_FOR_SITES, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HOME_TITLE, HOW_STEPS, START_JOB } from "@/lib/publicCopy";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
+import { COMPANIES_HOME_LINK, COMPANIES_PATH } from "@/lib/companyProfiles";
 
 export default function Home() {
   return (
@@ -21,6 +22,7 @@ export default function Home() {
             </BareGroup>
             <BareGroup>
               <BareSteps id="how-it-works" label="How it works" steps={HOW_STEPS.map(step => ({ ...step }))} />
+              <p className="bare-home-companies"><a className="bare-link" href={COMPANIES_PATH}>{COMPANIES_HOME_LINK}</a></p>
             </BareGroup>
           </BareScreen>
           <PilotPreview />

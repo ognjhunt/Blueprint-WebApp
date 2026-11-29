@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { ExternalLink, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 import { AppShell } from "@/components/blueprint/app/AppShell";
 import { useAuth } from "@/contexts/AuthContext";
@@ -13,8 +14,15 @@ import {
   AUTO_INTRODUCE_LABEL, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
   PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_MARK_LINE, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
-  acceptedBookingUrl, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit, type SiteProvides,
+  acceptedBookingUrl, pilotOfferStatementLists, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit,
+  type SiteProvides,
 } from "@/lib/pilotOffers";
+import {
+  PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_MIN, PAST_WORK_YEAR_REFUSED, PROFILE_REFUSAL_SENTENCES,
+  ROBOT_KINDS, ROBOT_KIND_LABELS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, acceptedOwnSiteUrl, companyPagePath, pastWorkYearOk,
+  type RobotKind,
+} from "@/lib/companyProfiles";
+import { RobotDrawing } from "@/components/site/RobotDrawing";
 
 /** The form's own words. */
 export const PILOT_FORM_SAVED = "Saved.";
@@ -23,15 +31,30 @@ export const PILOT_FORM_LOAD_FAILED = "Your deployment offer could not be loaded
 export const PILOT_FORM_PAYS_INVALID = "Enter what the site pays in US dollars, such as 1,200, with the lower amount first, or choose Nothing.";
 export const PILOT_FORM_KINDS_REQUIRED = "Choose at least one kind of job you take.";
 export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every US state.";
+/** Spec 10: the two blocks under the offer's own fields, and the company's own page. */
+export const ROBOTS_LEGEND = "Robots you use (optional)";
+export const ROBOT_MODELS_HINT = `Up to ${ROBOT_MODELS_MAX} model names, such as UR10e.`;
+export const ADD_MODEL_LABEL = "Add a model";
+export const PAST_WORK_LEGEND = "Past work (optional)";
+export const PAST_WORK_HINT = "Jobs you have done, on Blueprint or on your own. Say what the job was, not who it was for. Sites see it as your own claim.";
+export const ADD_PAST_WORK_LABEL = "Add past work";
+export const REMOVE_LABEL = "Remove";
+export const PAST_WORK_LINE_LABEL = "What you did, in one line";
+export const PAST_WORK_LINK_FIELD = "Link on your website (optional)";
+export const YOUR_PAGE_LINK = "See your company page";
+export const FORM_LISTED_LINE = "Anyone can see your company page: the jobs you take, where you work, your robots and your past work. Your terms are shown only to sites whose job fits.";
+
+type PastWorkDraft = { kind: OfferJobType; robot: RobotKind; year: string; line: string; url: string };
 
 type Draft = {
   kinds: OfferJobType[]; maxKg: string; maxSide: PilotSizeLimit | ""; minHours: PilotHoursLimit | "";
   allStates: boolean; states: string[]; weeks: string; pays: "nothing" | "once" | "monthly"; low: string; high: string;
   siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
-  bookingUrl: string;
+  bookingUrl: string; robotKinds: RobotKind[]; models: string[]; pastWork: PastWorkDraft[];
 };
 const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", allStates: true, states: [], weeks: "4", pays: "nothing",
-  low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "" };
+  low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
+  robotKinds: [], models: [], pastWork: [] };
 function draftOf(offer: PilotOfferView | null): Draft {
   if (!offer) return EMPTY;
   const pays = offer.terms.sitePays;
@@ -40,8 +63,13 @@ function draftOf(offer: PilotOfferView | null): Draft {
     states: offer.limits.states === "all_us" ? [] : offer.limits.states, weeks: String(offer.terms.weeks), pays: pays.kind,
     low: pays.kind === "nothing" ? "" : String(pays.low), high: pays.kind === "nothing" ? "" : String(pays.high),
     siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart, afterPilot: offer.terms.afterPilot,
-    autoIntroduce: offer.autoIntroduce === true, bookingUrl: offer.bookingUrl ?? "" };
+    autoIntroduce: offer.autoIntroduce === true, bookingUrl: offer.bookingUrl ?? "",
+    robotKinds: offer.robots?.kinds ?? [], models: offer.robots?.models ?? [],
+    pastWork: (offer.pastWork ?? []).map(entry => ({ kind: entry.kind, robot: entry.robot, year: String(entry.year), line: entry.line,
+      url: entry.url ?? "" })) };
 }
+const newPastWork = (kinds: OfferJobType[]): PastWorkDraft => ({ kind: kinds[0] ?? "pick_and_place", robot: "arm",
+  year: String(new Date().getFullYear()), line: "", url: "" });
 const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(entry => entry !== item) : [...list, item];
 
 /**
@@ -98,6 +126,14 @@ export default function PilotOfferSettings() {
     // The same rule as the server's (`acceptedBookingUrl`): empty removes the link.
     const bookingUrl = draft.bookingUrl.trim() ? acceptedBookingUrl(draft.bookingUrl, website) : null;
     if (draft.bookingUrl.trim() && !bookingUrl) { setMessage(BOOKING_LINK_REFUSED); return; }
+    // Spec 10: the robots and past work, only under a statement that lists them; the server screens every word again.
+    const lists = pilotOfferStatementLists(statement.version);
+    const models = draft.models.map(model => model.trim()).filter(Boolean);
+    const pastWork = draft.pastWork.filter(entry => entry.line.trim() || entry.url.trim());
+    if (lists && pastWork.some(entry => !pastWorkYearOk(Number(entry.year)) || !/^\d{4}$/.test(entry.year.trim()))) { setMessage(PAST_WORK_YEAR_REFUSED); return; }
+    if (lists && pastWork.some(entry => entry.url.trim() && !acceptedOwnSiteUrl(entry.url, website))) {
+      setMessage(PROFILE_REFUSAL_SENTENCES.past_work_link); return;
+    }
     const sitePays = draft.pays === "nothing" || !range || range === "invalid" ? { kind: "nothing" as const }
       : { kind: draft.pays, low: range.lowUsd, high: range.highUsd };
     setSaving(true); setMessage("");
@@ -110,6 +146,9 @@ export default function PilotOfferSettings() {
           terms: { weeks: Number(draft.weeks), sitePays, siteProvides: draft.siteProvides, earliestStart: draft.earliestStart,
             afterPilot: draft.afterPilot },
           statementVersion: statement.version,
+          ...(lists ? { robots: { kinds: draft.robotKinds, models: [...new Set(models)] },
+            pastWork: pastWork.map(entry => ({ kind: entry.kind, robot: entry.robot, year: Number(entry.year), line: entry.line.trim(),
+              url: entry.url.trim() || null })) } : {}),
           // On, the switch is the company's Apply given in advance under its response line, shown under it: its version.
           bookingUrl,
           // The switch's choice is sent only while the switch is shown (`autoIntroduceIsOffered`).
@@ -123,6 +162,10 @@ export default function PilotOfferSettings() {
   }
   const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void save(true); };
   const set = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setMessage(""); };
+  const setEntry = (index: number, change: Partial<PastWorkDraft>) =>
+    set({ pastWork: draft.pastWork.map((entry, at) => at === index ? { ...entry, ...change } : entry) });
+  const lists = statement ? pilotOfferStatementLists(statement.version) : false;
+  const thisYear = new Date().getFullYear();
 
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
     <h1>{PILOT_OFFER_FORM_HEADING}</h1>
@@ -136,7 +179,11 @@ export default function PilotOfferSettings() {
         <div><strong>{company.name}</strong>{company.website && <span>{websiteHost(company.website)}</span>}</div>
       </div>}
       {company && markSrc && offer?.published && <p className="ws-note">{PILOT_OFFER_MARK_LINE}</p>}
+      {offer?.published && offer.publicSlug && pilotOfferStatementLists(offer.statementVersion) && <p className="ws-note">
+        <a className="ws-link" href={companyPagePath(offer.publicSlug)} target="_blank" rel="noreferrer">{YOUR_PAGE_LINK}
+          <ExternalLink size={13} aria-hidden="true" /></a></p>}
       <p>{PILOT_OFFER_FORM_LEAD}</p>
+      {lists && <p className="ws-note">{FORM_LISTED_LINE}</p>}
       <p role="status">{!offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED}</p>
       <form className="ws-form ws-section ws-pilot-offer" onSubmit={submit} aria-label={PILOT_OFFER_FORM_HEADING}>
         <fieldset className="ws-option-columns"><legend>Jobs you take</legend>
@@ -184,6 +231,45 @@ export default function PilotOfferSettings() {
           <input type="url" inputMode="url" maxLength={BOOKING_URL_MAX} value={draft.bookingUrl} aria-describedby="pilot-offer-booking-hint"
             placeholder="https://" onChange={event => set({ bookingUrl: event.target.value })} /></label>
         <p className="ws-note" id="pilot-offer-booking-hint">{BOOKING_LINK_HINT}</p>
+        {lists && <fieldset className="ws-offer-robots"><legend>{ROBOTS_LEGEND}</legend>
+          <div className="ws-robot-choices">{ROBOT_KINDS.map(kind => <label key={kind} className="ws-robot-choice">
+            <input type="checkbox" checked={draft.robotKinds.includes(kind)} onChange={() => set({ robotKinds: toggled(draft.robotKinds, kind) })} />
+            <RobotDrawing kind={kind} /></label>)}</div>
+          <div className="ws-models">
+            {draft.models.map((model, index) => <div key={index} className="ws-model">
+              <input aria-label={`Model ${index + 1}`} maxLength={ROBOT_MODEL_MAX_CHARS} value={model}
+                onChange={event => set({ models: draft.models.map((entry, at) => at === index ? event.target.value : entry) })} />
+              <button type="button" className="ws-icon-button" aria-label={`${REMOVE_LABEL} model ${index + 1}`}
+                onClick={() => set({ models: draft.models.filter((_, at) => at !== index) })}><X size={16} aria-hidden="true" /></button>
+            </div>)}
+            {draft.models.length < ROBOT_MODELS_MAX && <button type="button" className="ws-add" onClick={() => set({ models: [...draft.models, ""] })}>
+              <Plus size={15} aria-hidden="true" />{ADD_MODEL_LABEL}</button>}
+            <p className="ws-note">{ROBOT_MODELS_HINT}</p>
+          </div>
+        </fieldset>}
+        {lists && <fieldset className="ws-past-work"><legend>{PAST_WORK_LEGEND}</legend>
+          <p className="ws-note">{PAST_WORK_HINT}</p>
+          {draft.pastWork.map((entry, index) => <fieldset key={index} className="ws-past-entry">
+            <legend>{`Past work ${index + 1}`}</legend>
+            <div className="ws-past-row">
+              <label>Kind of job<select value={entry.kind} onChange={event => setEntry(index, { kind: event.target.value as OfferJobType })}>
+                {PILOT_OFFER_JOB_TYPES.map(kind => <option key={kind} value={kind}>{PILOT_OFFER_JOB_TYPE_LABELS[kind]}</option>)}</select></label>
+              <label>Robot<select value={entry.robot} onChange={event => setEntry(index, { robot: event.target.value as RobotKind })}>
+                {ROBOT_KINDS.map(kind => <option key={kind} value={kind}>{ROBOT_KIND_LABELS[kind]}</option>)}</select></label>
+              <label className="ws-past-year">Year<input inputMode="numeric" maxLength={4} min={PAST_WORK_YEAR_MIN} max={thisYear} value={entry.year}
+                onChange={event => setEntry(index, { year: event.target.value.replace(/\D/g, "").slice(0, 4) })} /></label>
+            </div>
+            <label>{PAST_WORK_LINE_LABEL}<input maxLength={PAST_WORK_LINE_MAX_CHARS} value={entry.line}
+              placeholder="Palletized cartons for a beverage plant, two shifts"
+              onChange={event => setEntry(index, { line: event.target.value })} /></label>
+            <label>{PAST_WORK_LINK_FIELD}<input type="url" inputMode="url" maxLength={PAST_WORK_URL_MAX_CHARS} value={entry.url} placeholder="https://"
+              onChange={event => setEntry(index, { url: event.target.value })} /></label>
+            <button type="button" className="ws-link ws-past-remove" onClick={() => set({ pastWork: draft.pastWork.filter((_, at) => at !== index) })}>
+              <X size={15} aria-hidden="true" />{REMOVE_LABEL}</button>
+          </fieldset>)}
+          {draft.pastWork.length < PAST_WORK_MAX && <button type="button" className="ws-add"
+            onClick={() => set({ pastWork: [...draft.pastWork, newPastWork(draft.kinds)] })}><Plus size={15} aria-hidden="true" />{ADD_PAST_WORK_LABEL}</button>}
+        </fieldset>}
         {autoIntroduceIsOffered() && <div className="ws-auto-introduce">
           <label className="ws-switch"><input type="checkbox" role="switch" checked={draft.autoIntroduce}
             aria-describedby={draft.autoIntroduce ? "pilot-offer-auto-introduce" : undefined}

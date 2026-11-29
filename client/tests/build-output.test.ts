@@ -60,6 +60,8 @@ describe("build output", () => {
       "forgot-password/index.html",
       "privacy/index.html",
       "terms/index.html",
+      // Spec 10: the list of deployment companies (each company's own page renders on the client).
+      "companies/index.html",
     ].forEach((file) => {
       expect(fs.existsSync(distPath(file))).toBe(true);
     });
@@ -87,8 +89,8 @@ describe("build output", () => {
   // "About" are not pages any more.
   it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
-    expect(html).toContain("Companies review it");
-    expect(html).toContain("We share your video and job description with approved companies");
+    expect(html).toContain("Add a video");
+    expect(html).toContain("Approved companies see it with your description");
     expect(html).not.toContain("can see a summary");
     expect(html).not.toMatch(/top AI robots|which did best|Find a company to set it up/);
     expect(html).not.toContain("Warehouse walkthrough contents");
@@ -199,10 +201,11 @@ describe("build output", () => {
   it("includes core public routes without fixture site detail pages in the sitemap", () => {
     const sitemap = fs.readFileSync(distPath("sitemap.xml"), "utf8");
 
-    ["/", "/beta", "/jobs", "/contact/site-operator", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
+    ["/", "/beta", "/jobs", "/companies", "/contact/site-operator", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
       expect(sitemap).toContain(`<loc>https://tryblueprint.io${route}</loc>`);
     });
-    expect((sitemap.match(/<loc>/g) || []).length).toBe(7);
+    // Spec 10 added /companies.
+    expect((sitemap.match(/<loc>/g) || []).length).toBe(8);
     // How it works is part of the home page and /how-it-works redirects there (owner, 2026-11-23): a sitemap lists no redirect.
     expect(sitemap).not.toContain("<loc>https://tryblueprint.io/how-it-works</loc>");
     // Refunds left the product copy (launch copy, 2026-11-20), and the page itself left with Terms 2026-11-21.1.
@@ -296,8 +299,8 @@ describe("build output", () => {
     const siteHtml = fs.readFileSync(distPath("contact/site-operator/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Post a job for robots.");
-    expect(homeHtml).toContain("Film one repetitive job and find out who wants to deploy robots for it.");
-    expect(homeHtml).toContain("Companies review it");
+    expect(homeHtml).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
+    expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
@@ -378,9 +381,24 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Film one repetitive job and find out who wants to deploy robots for it.");
+    expect(browserJavaScript).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
     // The start form asks for the job's sentence on its first screen (owner, 2026-11-20).
     expect(browserJavaScript).toContain("Say what the robot should do in one sentence.");
+  });
+
+  // Spec 10: the list of deployment companies, prerendered in the shared shell with a plain title and description, and
+  // no company's terms or contact detail in what ships for it.
+  it("prerenders the list of deployment companies with its own title and description", () => {
+    const html = fs.readFileSync(distPath("companies/index.html"), "utf8");
+    expect(html).toMatch(/<title[^>]*>Deployment companies \| Blueprint<\/title>/);
+    expect(html).toContain("Browse robot deployment companies approved on Blueprint");
+    expect(html).toContain('rel="canonical" href="https://tryblueprint.io/companies"');
+    expect(html).toContain('class="minimal-site"');
+    expect(html).toContain('href="/companies"');
+    expect(html).not.toMatch(/\bpilot\b/i);
+    expect(fs.readFileSync(distPath("index.html"), "utf8")).toContain("Browse deployment companies");
+    const { patterns } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-route-patterns.json"), "utf8")) as { patterns: string[] };
+    expect(patterns).toEqual(expect.arrayContaining(["/companies", "/companies/:slug"]));
   });
 
   it("keeps charting, Firebase and Sentry out of what a marketing page preloads", () => {

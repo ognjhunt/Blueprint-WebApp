@@ -16,7 +16,7 @@
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 export const HOME_TITLE = "Post a job for robots.";
-export const HOME_SUB_LINE = "Film one repetitive job and find out who wants to deploy robots for it.";
+export const HOME_SUB_LINE = "Describe one repetitive job and see who wants to deploy robots for it.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -64,11 +64,12 @@ export const SAMPLE_JOB = {
   cta: "Apply to see jobs",
 } as const;
 
+// Describe first (owner, 2026-11-28): a job starts with a sentence and its page shows the offers that fit before any
+// video; "any" because none may fit. A company sees the job only once its video is in, so the video is step 2, not optional.
 export const HOW_STEPS = [
-  { key: "video", title: "Film the job", line: "Use your phone to show one full round of a job that repeats." },
-  { key: "packet", title: "Companies review it", line: "We share your video and job description with approved companies, with a simulation if a company asks for one." },
-  // Deployment offers (owner, 2026-11-28): "any" because none may fit; an introduction is to a company that applied.
-  { key: "companies", title: "Choose who to meet", line: "Your job page shows responses and any deployment offers that fit. Ask for one, or for an introduction." },
+  { key: "describe", title: "Describe the job", line: "Say what repeats, in a sentence. Your job page shows any deployment offers that fit." },
+  { key: "video", title: "Add a video", line: "Film one full round on your phone. Approved companies see it with your description, and a simulation if one asks." },
+  { key: "companies", title: "Choose who to meet", line: "Ask for an offer, or wait for responses. We introduce you by email." },
 ] as const;
 
 /** The Questions page's "Jobs" row: Blueprint takes every job (owner, 2026-11-17), so the line says what kind of job to post. */
@@ -82,8 +83,8 @@ export const HOME_SEO_DESCRIPTION = `${HOME_SUB_LINE} See responses and choose w
  * invented and marked "Example"; the answer labels and aliases come from `companyResponses.ts`, as the site sees them.
  */
 export const EXAMPLE_TAG = "Example job";
-export const HOW_SEO_DESCRIPTION = `Film one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_SITES}`;
+export const HOW_SEO_DESCRIPTION = `Describe and film one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_SITES}`;
 export const QUESTIONS_SEO_DESCRIPTION = "What Blueprint costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
-export const START_SEO_DESCRIPTION = "Upload a video of a repetitive job, or start now and film it on your phone. Free for sites.";
+export const START_SEO_DESCRIPTION = "Say what repeats in a sentence, then film it on your phone or upload a video. Free for sites.";
 export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: apply to see real jobs that sites want robots to do, each with a video. When a site asks to meet, Blueprint introduces you.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, watch videos and respond.";

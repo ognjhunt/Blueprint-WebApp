@@ -20,6 +20,8 @@ export const SIGN_IN_LABEL = "Sign in";
 
 /** The footer's links; each layout adds "Cookie settings" and the company line. */
 export const footerLinks: NavLink[] = [
+  // Spec 10: the deployment companies anyone may see (in the footer and from the home page, not the header).
+  { href: "/companies", label: "Deployment companies" },
   { href: "/beta", label: "Questions" },
   { href: "/beta#who-we-are", label: "About" },
   { href: "/privacy", label: "Privacy" },

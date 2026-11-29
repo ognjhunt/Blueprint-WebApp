@@ -97,7 +97,7 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     recordedBy: "company" as const, updatedAtIso: new Date().toISOString() };
   // The company's alias on this job (package C1), assigned with its first answer: the site is told "Company A",
   // never the name. The site's email is written in the same transaction as the answer.
-  const captureUrl = captureUploadUrlFor(taskId, "owner");
+  const captureUrl = captureUploadUrlFor(taskId, "owner", { via: "email" });
   await store.runTransaction(async tx => {
     const { record: current, access: now } = await loadCompanyJobAccess(taskId, undefined, tx, options);
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();

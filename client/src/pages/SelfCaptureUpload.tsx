@@ -1,10 +1,14 @@
 import type { SiteAdvisory } from "@/types/siteAdvisory";
+import { YourJobsLink } from "@/components/site/YourJobsLink";
 import { SiteAdvisoryReport } from "@/components/site/SiteAdvisoryReport";
 import { TaskOutcomeNotice } from "@/components/site/TaskOutcomeNotice";
 import type { TaskOutcome } from "@/types/taskOutcome";
 import { isLikelyPhone } from "@/lib/device";
 import { JobFacts } from "@/components/site/JobFacts";
 import { PilotOffers } from "@/components/site/PilotOffers";
+import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
+import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
+import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
 import { sanitizeSitePilotOffers, type SitePilotOffers } from "@/lib/pilotOffers";
 import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
@@ -100,6 +104,8 @@ type TaskStatus = {
     companiesRead?: CompaniesReadSiteWords;
     /** The pilot offers that fit the job on paper (owner, 2026-11-28), only while companies can see the job. */
     pilotOffers?: SitePilotOffers } | null;
+  /** Optional text alerts (owner, 2026-11-28): only while the feature is on; the state and the number's last two digits. */
+  textAlerts?: TextAlertsView | null;
 };
 
 /** Decisions that ask something of the site, or end the job: the status card stays for them under any answer. */
@@ -155,7 +161,7 @@ type LinkState =
       selfCaptureSwitch?: boolean;
       recordingConsentAvailable?: boolean;
     }
-  | { status: "invalid"; message: string };
+  | { status: "invalid"; message: string; textAlertsAvailable?: boolean };
 
 type UploadState =
   | VideoUploadResult
@@ -465,6 +471,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           setLink({
             status: "invalid",
             message: data?.error || "This job link is not valid or has expired.",
+            ...(data?.textAlertsAvailable === true ? { textAlertsAvailable: true } : {}),
           });
           return;
         }
@@ -632,6 +639,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               companiesRead: isCompaniesReadSiteWords(data.companyStatus.companiesRead) ? data.companyStatus.companiesRead : undefined,
               pilotOffers: sanitizeSitePilotOffers(data.companyStatus.pilotOffers) ?? undefined,
             } : null,
+            textAlerts: data.scope === "owner" ? sanitizeTextAlertsView(data.textAlerts) : null,
           });
         } else if (alive) readFailed(false);
       } catch { if (alive) readFailed(false); }
@@ -938,6 +946,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   const pilotOffers = answer && scope === "owner" && !withdrawn && companyStatus?.pilotOffers && answer.sharing?.state === "visible"
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={() => setStatusRefresh(value => value + 1)} /> : null;
+  // Optional text alerts, one row below Applicants and offers, while the feature is on and the job is not withdrawn.
+  const textAlerts = scope === "owner" && !withdrawn && currentStatusKnown && status?.textAlerts
+    ? <SiteTextAlerts token={token} view={status.textAlerts} /> : null;
   const openFilmStep = () => {
     const step = filmStepRef.current;
     step?.scrollIntoView?.({ behavior: "smooth", block: "start" });
@@ -948,6 +959,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       onAddVideo={openFilmStep} /> : null;
   const siteActionWaiting = answer?.sharing?.olderStatement === true || !quietCard || Boolean(taskStatementForm);
   const settingsOpen = scope === "owner" && (link.status === "valid" || link.status === "held");
+  // "Your jobs ›" (owner, 2026-11-28): on every owner page of a job that is not withdrawn, near Job settings.
+  const yourJobs = settingsOpen && token && !withdrawn ? <YourJobsLink token={token} /> : null;
   const editJob = scope === "owner" && brief && !withdrawn ? <details id="job-brief-editor" open={editingBrief || undefined}
     onToggle={event => { if ((event.currentTarget as HTMLDetailsElement).open) setEditingBrief(true); }}>
     <summary>{EDIT_JOB_LABEL}</summary>
@@ -1020,13 +1033,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
         successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
         simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting ? null : jobFacts}
-        pilotOffers={pilotOffers} />}
+        pilotOffers={pilotOffers} yourJobs={yourJobs} textAlerts={textAlerts} />}
       {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
       {!answer && companyStatus && companyStatus.sharing.state !== "not_shared" && (
         <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies}
           onChanged={() => setStatusRefresh(value => value + 1)}
           ended={status?.outlook?.phase === "ended_by_site" ? "closed" : null} />
       )}
+      {!answer && companyStatus && companyStatus.sharing.state !== "not_shared" && textAlerts}
       {/* The answer asks for the job's sentence: the form to give it sits right under it, not in the settings. */}
       {answer && taskStatementForm}
       {jobFacts && siteActionWaiting && !draftNeedsVideo && jobFacts}
@@ -1148,6 +1162,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           {freshLink === "failed" && (
             <p role="alert">We could not send that just now. Try again shortly.</p>
           )}
+          {/* Optional text alerts' way back in: shown only while the feature is on. */}
+          <LostLinkByPhone available={link.textAlertsAvailable === true} />
         </div>
       )}
 
@@ -1359,6 +1375,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* Confirming the drafted job is a step the site takes, so it stays in view until it is done. */}
       {!answer && !saved && link.status === "valid" && brief && !briefConfirmed && briefSection}
       {!answer && !saved && link.status === "valid" && settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}
+      {!answer && yourJobs}
       </>}
       </BareScreen>
       </div>

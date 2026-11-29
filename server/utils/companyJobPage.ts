@@ -442,6 +442,11 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const pilotOfferFit = reader.internalTestCompany || pilot || isInternalTestJob(record) ? null
     : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
+  // The site's other listed jobs (owner, 2026-11-28): counts and small cards, linked only by the same proven poster and
+  // only from jobs this company could open by itself (`sitePoster.ts`). Never for an internal test job or company.
+  const moreFromSite = reader.internalTestCompany || isInternalTestJob(record) ? undefined
+    : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
@@ -500,5 +505,6 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     ...(pilot ? { pilotRequest: pilot.request } : {}),
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),
+    ...(moreFromSite ? { moreFromSite } : {}),
   };
 }

@@ -732,3 +732,72 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 
 /* A company's figure breaks between the amount and its unit, never inside either (`PilotTerms.tsx`). */
 .pilot-figure-part { white-space: nowrap; }
+
+/* A site with many jobs (owner, 2026-11-28). "More from this site" under a company's job page: one count line, then small
+   cards (picture at the left, the title, the kind and place), three to a row on a wide screen, one on a phone. */
+.company-site-jobs { margin-top: 18px; padding: clamp(14px, 2.4vw, 22px); border: 1px solid #d7dbd2; border-radius: 12px; background: #fdfdf8; }
+.company-site-jobs h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.company-site-jobs h2 svg { flex: none; color: var(--ms-green); }
+.company-site-jobs-list > li { list-style: none; }
+.company-site-jobs-split { margin: 4px 0 0 26px; color: var(--ms-muted); font-size: 14px; }
+.bare-screen ul.company-site-jobs-list, .company-site-jobs-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.company-site-job { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: start; height: 100%;
+  padding: 10px; border: 1px solid #dfe3da; border-radius: 10px; background: #fff; color: var(--ms-ink); text-decoration: none; }
+.company-site-job:hover, .company-site-job:focus-visible { border-color: #a0b3a3; }
+.company-site-job .ms-task-thumbnail img, .company-site-job .ms-task-thumbnail svg { border-radius: 6px; border-color: #dfe3da; }
+.company-site-job .ms-task-thumbnail figcaption { display: none; }
+.company-site-job-words { display: grid; gap: 4px; min-width: 0; }
+.company-site-job-words strong { font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.company-site-job-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--ms-muted); font-size: 13px; }
+.company-site-job-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.company-site-job-meta svg { flex: none; }
+a.company-site-jobs-all { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 8px; color: var(--ms-green);
+  font-weight: 650; text-decoration: none; }
+a.company-site-jobs-all:hover { text-decoration: underline; }
+@media (max-width: 900px) { .bare-screen ul.company-site-jobs-list, .company-site-jobs-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .bare-screen ul.company-site-jobs-list, .company-site-jobs-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* Find jobs: the chip that shows a site's other jobs, and the filter it sets. */
+.opportunity-labels .opportunity-label-site { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 0; border-radius: 6px;
+  color: #4a3f22; background: #f1ecdd; font: inherit; font-size: 12px; font-weight: 650; line-height: 1.5; }
+.opportunity-labels button.opportunity-label-site { min-height: 24px; cursor: pointer; }
+.opportunity-labels button.opportunity-label-site:hover { background: #e8e0c8; text-decoration: underline; }
+.opportunity-label-site svg { flex: none; }
+.opportunities-filters button.opportunities-site-filter { color: var(--ms-green); background: #eef4eb; border-color: #9fb7a6; font: inherit;
+  font-size: 14px; white-space: nowrap; }
+
+/* The site's own job page: "Your jobs ›" sits just under the page's links. */
+.bare-links.site-your-jobs { margin-top: 0; }
+.bare-links.site-your-jobs p { flex-basis: 100%; margin: 0; }
+
+/* "Your jobs" (a site without an account): an employer's job list, one row per job. */
+.bare-screen.your-jobs { max-width: 900px; padding-top: clamp(12px, 4vw, 40px); }
+.your-jobs-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.bare-screen.your-jobs h1 { margin: 0; font-size: clamp(32px, 5vw, 44px); font-weight: 650; letter-spacing: -.047em; line-height: 1.1; }
+.your-jobs-post.ms-button { display: inline-flex; align-items: center; gap: 7px; border-radius: 8px; text-decoration: none; }
+.bare-screen.your-jobs .your-jobs-count { margin: 20px 0 10px; color: var(--ms-muted); font-size: 14px; }
+.bare-screen ul.your-jobs-list, .your-jobs-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.your-jobs-list > li { list-style: none; }
+.your-jobs-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px;
+  border: 1px solid #d7dbd2; border-radius: 12px; background: #fdfdf8; }
+.your-jobs-row .ms-task-thumbnail img, .your-jobs-row .ms-task-thumbnail svg { border-radius: 8px; border-color: #dfe3da; }
+.your-jobs-row .ms-task-thumbnail figcaption { display: none; }
+.your-jobs-words { min-width: 0; }
+.your-jobs-sentence { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.your-jobs-sentence-missing { color: var(--ms-muted); font-weight: 500; }
+.your-jobs-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; color: var(--ms-muted); font-size: 14px; }
+.your-jobs-meta > span:not(.your-jobs-status) { display: inline-flex; align-items: center; gap: 4px; }
+.your-jobs-status { display: inline-block; padding: 2px 9px; border-radius: 6px; color: #4e594e; background: #eceee7; font-size: 12px;
+  font-weight: 650; line-height: 1.6; }
+.your-jobs-status-needs_video { color: #6b4210; background: #f7ead2; }
+.your-jobs-status-posted { color: #1f4d36; background: #e4f1e4; }
+.your-jobs-status-responses { color: #24485c; background: #e3edf2; }
+.your-jobs-status-introductions { color: #ffffff; background: #2f6a4a; }
+button.your-jobs-open { font: inherit; cursor: pointer; }
+button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
+@media (max-width: 560px) {
+  .your-jobs-row { grid-template-columns: 84px minmax(0, 1fr); gap: 8px 12px; padding: 10px; align-items: start; }
+  .your-jobs-row .your-jobs-open { grid-column: 2; justify-self: start; min-height: 40px; padding: 6px 12px; }
+  .your-jobs-sentence { font-size: 15px; }
+}

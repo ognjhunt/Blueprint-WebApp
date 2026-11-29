@@ -248,7 +248,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
         replyTo: EMAIL.test(site.email) ? site.email : "hello@tryblueprint.io" }));
     }
     if (!siteRow.exists && EMAIL.test(site.email)) {
-      const message = siteEmail({ jobUrl: captureUploadUrlFor(input.requestId, "owner"), company: { name: companyShared.company,
+      const message = siteEmail({ jobUrl: captureUploadUrlFor(input.requestId, "owner", { via: "email" }), company: { name: companyShared.company,
         contactName: companyShared.contactName, email: companyEmail, website: companyShared.website ?? null, bookingUrl },
         answerLabel: SITE_RESPONSE_LABELS[answer!.state as CompanyResponseState] });
       // One commit point (H2): the site's "Meet {company}" is held until the company's email is sent. With no company

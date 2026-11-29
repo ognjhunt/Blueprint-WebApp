@@ -112,6 +112,50 @@ and served from Blueprint beside that company's offer (`server/utils/companyMark
 a site's browser never calls a company's server, and the initials show whenever
 there is no clean copy.
 
+A site with many jobs (owner, 2026-11-28; `server/utils/sitePoster.ts`). Two jobs
+are the same site's only when they have the same proven poster: the same
+account, or the same contact email once the poster has opened that job from a
+link that went only to that address (`poster_email_proof`; a typed address
+proves nothing). Keys are compared on the server and never sent or logged;
+never a place, a video or a name. A company sees, on a listed job, "This site
+has N other jobs", how many share its stored place, and small cards, and on
+Find jobs a "1 of N from one site" chip and filter, keyed by a per-company
+reference; only jobs that company could open itself are ever counted, never
+the site's name or address, and internal test jobs are never linked. A site's
+job page says once that companies see its listed jobs side by side. A site
+without an account presses "Your jobs" on any of its job pages and we email its
+own address a sealed 30-day link to the list of all its jobs
+(`posterJobsToken.ts`, `posterJobsList.ts`, `/your-jobs/:token`); one job's link
+never opens the list, and each "Open" makes a fresh link to that one job.
+
+Company pages (spec 10, 2026-11-28): a deployment company that publishes under
+the second offer statement (`deployment-offer-2026-11-28.2`, approved by the
+owner on 2026-11-29; `.1` stays as it was and lists nobody) is listed for anyone to
+see at `/companies` and `/companies/:slug` (an opaque slug, never its id): its
+name, website and icon, the jobs it takes, where it works, the robots it uses
+and its own past work, labelled as its own claim. Its terms stay for a site
+whose job fits, on the card and on the company page that card opens
+(`client/src/lib/companyProfiles.ts`, `server/utils/companyProfiles.ts`). No
+contact detail of a company appears before an introduction; each robot model
+and past-work line is refused at save when the screening reads a contact
+detail or a name in it, and read through it again before it is shown. "On
+Blueprint" counts, for one company across all jobs, the introductions that
+stand and the ones sites marked "Site visit" and "Deployment agreed", read
+from the billable events (numbers only, never a job, a place or a date).
+
+Optional text alerts (owner, 2026-11-28). Email stays the record and the
+sign-in. A site may also get a text when a company applies and when an offer
+fits, and a company when a site asks for its offer; a site that lost its link
+can have it texted to its verified number (`server/utils/textAlerts.ts`,
+`server/utils/textOutbox.ts`, words in `client/src/lib/textAlerts.ts`). A phone
+number is a contact detail: stored encrypted, shown back only as its last two
+digits, never given to the other side and never in an email, a log, a URL, the
+brief, the task context or anything sent to the Pipeline. It is texted only
+after its consent sentence, a press and a code; STOP stops it; every send is
+capped. All of it is dark unless Twilio is configured and
+`BLUEPRINT_TEXT_ALERTS=on`; the Privacy Policy must say Blueprint texts, and a
+sender must be registered, before the switch is turned on.
+
 This repo is the site side: start a job with an email and a video, see the
 first look, the deployment offers that fit, where the job stands and the
 responses. A person who works at the site films the job on their own phone

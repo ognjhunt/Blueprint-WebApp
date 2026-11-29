@@ -124,7 +124,7 @@ async function firstVideoReminder(requestId: string, record: Record<string, any>
  * and the private link.
  */
 export function buildSiteActionNotification(params: { requestId: string; to: string; ask: SiteAsk; captureUrl?: string }): OutboxInput {
-  const url = params.captureUrl ?? captureUploadUrlFor(params.requestId.trim(), "owner");
+  const url = params.captureUrl ?? captureUploadUrlFor(params.requestId.trim(), "owner", { via: "email" });
   const said = [params.ask.reason?.trim(), params.ask.nextStep].filter(Boolean).join(" ");
   return { idempotencyKey: siteActionNoticeKey(params.requestId, params.ask), requestId: params.requestId.trim(), kind: SITE_ACTION_KIND,
     to: params.to, subject: params.ask.title, replyTo: "hello@tryblueprint.io",

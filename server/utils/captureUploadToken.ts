@@ -53,6 +53,12 @@ interface CaptureUploadTokenPayload {
    */
   scope?: CaptureTokenScope;
   supplement?: CaptureSupplementBinding;
+  /**
+   * `email`: the link went only to the job's contact email (a job email, the fresh link, an Open on the emailed "Your
+   * jobs" list). Opening it proves the poster holds that address (`recordPosterEmailProof`); it grants nothing more.
+   * Absent on every link handed to a browser directly.
+   */
+  via?: "email";
   exp: number;
 }
 
@@ -97,6 +103,7 @@ function signPayload(serializedPayload: string) {
 export function captureUploadUrlFor(
   requestId: string,
   scope: CaptureTokenScope = "owner",
+  options: { via?: "email" } = {},
 ): string {
   const origin = (
     process.env.VITE_PUBLIC_APP_URL?.trim()
@@ -109,6 +116,7 @@ export function captureUploadUrlFor(
     sceneId: `site-${requestId}`,
     captureId: `walkthrough-${requestId}`,
     scope,
+    ...(options.via === "email" ? { via: "email" as const } : {}),
   });
   return `${origin}/capture-upload/${token}`;
 }
@@ -120,6 +128,7 @@ export function createCaptureUploadToken(params: {
   scope?: CaptureTokenScope;
   ttlSeconds?: number;
   supplement?: CaptureSupplementBinding;
+  via?: "email";
 }) {
   const payload: CaptureUploadTokenPayload = {
     kind: "capture_upload",
@@ -128,6 +137,7 @@ export function createCaptureUploadToken(params: {
     sceneId: params.sceneId,
     scope: params.scope ?? "owner",
     ...(params.supplement ? { supplement: params.supplement } : {}),
+    ...(params.via === "email" ? { via: "email" as const } : {}),
     exp: Math.floor(Date.now() / 1000) + (params.ttlSeconds ?? CAPTURE_UPLOAD_TOKEN_TTL_SECONDS),
   };
   const serialized = JSON.stringify(payload);
@@ -186,7 +196,8 @@ export function verifyCaptureUploadToken(token: string): CaptureUploadTokenPaylo
   // Absent or unrecognised scope reads as `owner`, because every link minted
   // before this field existed was the submitter's own. A `film` link is only
   // ever one we deliberately narrowed.
-  return { ...payload, scope: payload.scope === "film" ? "film" : "owner" };
+  const { via, ...rest } = payload;
+  return { ...rest, scope: payload.scope === "film" ? "film" : "owner", ...(via === "email" ? { via } : {}) };
 }
 
 /**

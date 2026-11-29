@@ -79,7 +79,9 @@ export const queryDroppingRedirects: ReadonlySet<string> = new Set([
   "/requests/:requestId/preview",
 ]);
 
-export const minimalPublicPaths = ["/", "/jobs", "/partners", "/beta", "/contact/site-operator", "/contact/robot-team", "/privacy", "/terms", "/privacy/previous", "/terms/previous"] as const;
+export const minimalPublicPaths = ["/", "/jobs", "/partners", "/beta", "/companies", "/contact/site-operator", "/contact/robot-team", "/privacy", "/terms", "/privacy/previous", "/terms/previous"] as const;
+/** Public pages with a part of their own (spec 10: one deployment company's page, `/companies/:slug`). */
+const minimalPublicPrefixes = ["/companies/"] as const;
 
 /**
  * True when a pathname renders on the minimal public shell. Trailing slashes
@@ -87,5 +89,6 @@ export const minimalPublicPaths = ["/", "/jobs", "/partners", "/beta", "/contact
  */
 export function isMinimalPublicPath(pathname: string): boolean {
   const normalized = pathname.split(/[?#]/, 1)[0].replace(/\/+$/, "") || "/";
-  return (minimalPublicPaths as readonly string[]).includes(normalized);
+  return (minimalPublicPaths as readonly string[]).includes(normalized)
+    || minimalPublicPrefixes.some(prefix => normalized.startsWith(prefix) && !normalized.slice(prefix.length).includes("/"));
 }

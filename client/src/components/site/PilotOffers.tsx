@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Camera, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Camera, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence, isIntroductionStatementVersion } from "@/lib/siteIntroductions";
@@ -13,6 +13,9 @@ import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { websiteHost } from "@/lib/companyMark";
+import { CompanyProfile } from "@/components/site/CompanyProfile";
+import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, type CompanyProfileView } from "@/lib/companyProfiles";
+import { onOpenCompanyProfile } from "@/lib/companyProfileOpener";
 
 /** The mark beside where a request stands. Decoration: the line says it in words. */
 const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
@@ -62,6 +65,33 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
   const shown = isIntroductionStatementVersion(pilot.introductionStatementVersion) ? pilot.introductionStatementVersion
     : INTRODUCTION_REQUEST_STATEMENT_VERSION;
   const statementVersion = statementOverride ?? shown;
+  // Spec 10: the company's page, opened from its name on a card or on an applicant row, over the job page.
+  const [open, setOpen] = useState<string | null>(null);
+  const [profiles, setProfiles] = useState<Record<string, CompanyProfileView | "failed">>({});
+  const opener = useRef<HTMLElement | null>(null);
+  const backButton = useRef<HTMLButtonElement | null>(null);
+  const openRef = useRef<(offerRef: string) => void>(() => undefined);
+  openRef.current = (offerRef: string) => {
+    if (!pilot.offers.some(offer => offer.offerRef === offerRef)) return;
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpen(offerRef);
+    if (profiles[offerRef] && profiles[offerRef] !== "failed") return;
+    fetch(`/api/site-task-brief/${encodeURIComponent(token)}/offer-profiles/${encodeURIComponent(offerRef)}`, { referrerPolicy: "no-referrer" })
+      .then(response => response.ok ? response.json() : null)
+      .then(body => setProfiles(current => ({ ...current, [offerRef]: sanitizeCompanyProfile(body?.profile) ?? "failed" })))
+      .catch(() => setProfiles(current => ({ ...current, [offerRef]: "failed" })));
+  };
+  useEffect(() => onOpenCompanyProfile(offerRef => openRef.current(offerRef)), []);
+  const close = () => { setOpen(null); opener.current?.focus?.(); };
+  useEffect(() => {
+    if (!open) return;
+    backButton.current?.focus();
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; };
+  }, [open]);
   async function request(offerRef: string) {
     if (busy) return;
     setBusy(offerRef); setErrors(current => ({ ...current, [offerRef]: "" }));
@@ -89,6 +119,57 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
     } catch { setErrors(current => ({ ...current, [offerRef]: PILOT_REQUEST_FAILED })); }
     finally { setBusy(null); }
   }
+  /** Everything one card shows of where the offer stands; the company's page reads the same (spec 10). */
+  function cardOf(offer: SitePilotOffer) {
+    const pressed = accepted[offer.offerRef];
+    const line = pressed?.line ?? requestLine(offer) ?? (requested[offer.offerRef] ? pilotRequestedLine(requested[offer.offerRef]) : null);
+    const unknown = offer.unknown.map(fact => pilotUnknownLine(fact, offer.offer, offer.weightPartly === true))
+      .filter((text): text is string => Boolean(text));
+    const sheet = offer.request?.sheet;
+    const state: PilotRequestState | null = pressed ? pressed.state
+      : offer.request?.state ?? (requested[offer.offerRef] ? "requested" : null);
+    const StateIcon = state ? STATE_ICONS[state] : null;
+    // A sent offer that still waits: its line, and the button to accept it.
+    const offered = state === "offered";
+    // An introduction cancelled for a reason it may be made again after: its line, and the same button again.
+    const again = !pressed && state === "refused" && offer.request?.retry === true;
+    const accepts = offered || (again && offer.request?.origin === "company");
+    const button = !needsVideo && (!line || offered || again);
+    return { pressed, line, unknown, sheet, state, StateIcon, button, accepts };
+  }
+  /** The card's one button with the introduction sentence under it, word for word: the card and the company's page share it. */
+  function actionOf(offer: SitePilotOffer) {
+    const { accepts } = cardOf(offer);
+    return <div className="pilot-offer-action"><BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
+      helper={introduceSentence(offer.company.name, statementVersion)}>
+      {busy === offer.offerRef ? (accepts ? "Accepting…" : "Asking…") : accepts ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton></div>;
+  }
+  /** The company's page over the job page: its header and more, the card's terms, and the card's own button or line. */
+  function profilePanel(offerRef: string) {
+    const offer = pilot.offers.find(entry => entry.offerRef === offerRef);
+    if (!offer) return null;
+    const loaded = profiles[offerRef];
+    const { line, state, StateIcon, button, sheet } = cardOf(offer);
+    const markUrl = offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : undefined;
+    const profile: CompanyProfileView = loaded && loaded !== "failed" ? loaded
+      : { name: offer.company.name, website: offer.company.website, domainChecked: false, listed: false, ...(markUrl ? { markUrl } : {}) };
+    const action = <>
+      {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
+      {button && actionOf(offer)}
+      {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
+    </>;
+    return <div className="cp-overlay" onClick={event => { if (event.target === event.currentTarget) close(); }}>
+      <div className="cp-drawer" role="dialog" aria-modal="true" aria-labelledby="cp-name">
+        <div className="cp-drawer-bar">
+          <button type="button" ref={backButton} className="cp-back" onClick={close}><ArrowLeft size={16} aria-hidden="true" />{BACK_TO_JOB}</button>
+        </div>
+        {loaded === "failed" && <p className="cp-load-failed" role="alert">{COMPANY_PROFILE_LOAD_FAILED}</p>}
+        {loaded === undefined && <p className="cp-loading" role="status">Loading…</p>}
+        <CompanyProfile profile={profile} headingLevel={2} action={action}
+          terms={sheet ? <PilotSheet sheet={sheet} /> : <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} />} />
+      </div>
+    </div>;
+  }
   // "Approved companies can still see your job" is not true of a draft: with nothing that fits, the section is not shown.
   if (needsVideo && pilot.offers.length === 0) return null;
   return <section className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
@@ -97,25 +178,15 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
       <p className="bare-helper">{PILOT_OFFERS_LEAD}</p>
       <ul className="site-job-company-entries" aria-label="Deployment offers">
         {pilot.offers.map(offer => {
-          const pressed = accepted[offer.offerRef];
-          const line = pressed?.line ?? requestLine(offer) ?? (requested[offer.offerRef] ? pilotRequestedLine(requested[offer.offerRef]) : null);
-          const unknown = offer.unknown.map(fact => pilotUnknownLine(fact, offer.offer, offer.weightPartly === true))
-            .filter((text): text is string => Boolean(text));
-          const sheet = offer.request?.sheet;
-          const state: PilotRequestState | null = pressed ? pressed.state
-            : offer.request?.state ?? (requested[offer.offerRef] ? "requested" : null);
-          const StateIcon = state ? STATE_ICONS[state] : null;
-          // A sent offer that still waits: its line, and the button to accept it.
-          const offered = state === "offered";
-          // An introduction cancelled for a reason it may be made again after: its line, and the same button again.
-          const again = !pressed && state === "refused" && offer.request?.retry === true;
-          const accepts = offered || (again && offer.request?.origin === "company");
-          const button = !needsVideo && (!line || offered || again);
+          const { pressed, line, unknown, sheet, state, StateIcon, button, accepts } = cardOf(offer);
+          void pressed; void accepts;
           return <li key={offer.offerRef} className={`pilot-offer${sheet ? " pilot-offer-introduced" : ""}${button ? " pilot-offer-has-action" : ""}`}>
             <CompanyMark name={offer.company.name} src={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null} />
             <div className="pilot-offer-id">
               <div className="pilot-offer-name">
-                <h3>{offer.company.name}</h3>
+                {/* Spec 10: the company's name opens its page; the card is otherwise as it was. */}
+                <h3><button type="button" className="pilot-offer-profile-link" onClick={() => openRef.current(offer.offerRef)}
+                  aria-haspopup="dialog">{offer.company.name}<ChevronRight size={15} aria-hidden="true" /></button></h3>
                 {offer.introducesAtOnce && !offer.request && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
               </div>
               {offer.company.website && <a className="pilot-offer-website" href={offer.company.website} target="_blank"
@@ -127,9 +198,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
               {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
             </ul>}
             {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
-            {button && <div className="pilot-offer-action"><BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
-                helper={introduceSentence(offer.company.name, statementVersion)}>
-                {busy === offer.offerRef ? (accepts ? "Accepting…" : "Asking…") : accepts ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton></div>}
+            {button && actionOf(offer)}
             {sheet && <PilotSheet sheet={sheet} />}
             {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
           </li>;
@@ -141,6 +210,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
       </div>}
       <p className="bare-helper">{PILOT_OFFERS_NOT_CHECKED}</p>
     </>}
+    {open && profilePanel(open)}
   </section>;
 }
 

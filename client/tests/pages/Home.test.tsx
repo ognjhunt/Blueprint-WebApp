@@ -11,7 +11,7 @@ describe("Site-led homepage", () => {
   it("says the outcome, shows three steps and offers one button", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Post a job for robots.");
-    expect(container).toHaveTextContent("Film one repetitive job and find out who wants to deploy robots for it.");
+    expect(container).toHaveTextContent("Describe one repetitive job and see who wants to deploy robots for it.");
     const starts = screen.getAllByRole("link", { name: "Start a job" });
     expect(starts).toHaveLength(1);
     expect(starts[0]).toHaveAttribute("href", "/contact/site-operator");
@@ -21,7 +21,7 @@ describe("Site-led homepage", () => {
     expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI robot|AI software|how sure|confidence|%/i);
   });
 
-  it("shows three steps from the video through responses and introductions", () => {
+  it("shows three steps from the description through the video to introductions", () => {
     render(<Home />);
     const steps = within(screen.getByRole("list", { name: "How it works" })).getAllByRole("listitem");
     // How it works is part of the home page: each step shows its title and its line.

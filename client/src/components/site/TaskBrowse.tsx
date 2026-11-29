@@ -1,5 +1,5 @@
 import { TaskThumbnail } from "./TaskThumbnail";
-import { ArrowRight, Box, Clock, Handshake, MapPin, Search, Send, Sparkles, type LucideIcon } from "lucide-react";
+import { ArrowRight, Box, Building2, Clock, Handshake, MapPin, Search, Send, Sparkles, X, type LucideIcon } from "lucide-react";
 import { TaskFacts } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
@@ -9,6 +9,7 @@ import { RobotTeamEarlyAccess } from "./RobotTeamEarlyAccess";
 import { CompanyTermsPrompt } from "./CompanyTermsPrompt";
 import { jobTitleForDisplay, libraryStageLabels, type TaskBrowseCard } from "@/types/taskBrowse";
 import { OFFER_FIT_FILTER_LABEL, OFFER_TAG_LABELS, type OfferTag } from "@/lib/pilotOffers";
+import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
 
 /** The mark on a card for the company's deployment offer (owner, 2026-11-28). Decoration: the tag says it in words. */
 const OFFER_TAG_ICONS: Readonly<Record<OfferTag, LucideIcon>> = { fits: Sparkles, asked: Clock, sent: Send, introduced: Handshake };
@@ -27,6 +28,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const [search, setSearch] = useState(() => browseParam("q").slice(0, 100));
   const [readyToTest, setReadyToTest] = useState(() => browseParam("test") === "1");
   const [fitsOffer, setFitsOffer] = useState(() => browseParam("fits") === "1");
+  // One site's listed jobs (owner, 2026-11-28): the opaque reference a card's chip or a job page's "See all" sets.
+  const [siteFilter, setSiteFilter] = useState(() => { const value = browseParam(SITE_FILTER_PARAM); return SITE_REF_PATTERN.test(value) ? value : ""; });
   // Only a company with a published offer is offered the filter (`offerPublished`).
   const [offerPublished, setOfferPublished] = useState(false);
   const [access, setAccess] = useState<LibraryAccess | null>(null);
@@ -72,14 +75,14 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     if (state !== "loading") onLibrary?.(state === "ready" ? access === null || access.allowed : Boolean(currentUser), applied);
   }, [state, access, currentUser, onLibrary]);
   const fitsFilter = fitsOffer && offerPublished;
-  const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "" };
+  const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "", [SITE_FILTER_PARAM]: siteFilter };
   const filtersQuery = new URLSearchParams(Object.entries(filterParams).filter(([, value]) => value !== "")).toString();
   useEffect(() => {
     if (state !== "ready" || access?.allowed === false || window.location.pathname !== BROWSE_JOBS_PATH) return;
     const url = new URL(window.location.href);
     const selected = new URLSearchParams(filtersQuery);
     // "view" was the open/past toggle, and "type" and "region" were filters; an old link's values are dropped.
-    for (const key of ["q", "type", "region", "view", "test", "fits"]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits", SITE_FILTER_PARAM]) {
       const value = selected.get(key);
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -90,13 +93,14 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const filtered = items.filter(item => {
     if (readyToTest && item.simulationDownloadAvailable !== true) return false;
     if (fitsFilter && item.offerFit !== "fits") return false;
+    if (siteFilter && item.siteRef !== siteFilter) return false;
     const listing = [item.headline, item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects,
       item.siteType].join(" ").toLowerCase();
     return terms.every(term => listing.includes(term));
   }).sort((left, right) => (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
-  const filtersActive = Boolean(terms.length || readyToTest || fitsFilter);
+  const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || siteFilter);
   function clearFilters() {
-    setSearch(""); setReadyToTest(false); setFitsOffer(false);
+    setSearch(""); setReadyToTest(false); setFitsOffer(false); setSiteFilter("");
     searchInput.current?.focus();
   }
   // Nothing library-shaped renders until the server has said who may see it,
@@ -138,6 +142,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
             <input type="checkbox" checked={fitsOffer} onChange={event => setFitsOffer(event.currentTarget.checked)} />
             {OFFER_FIT_FILTER_LABEL}
           </label>}
+          {siteFilter && <button type="button" className="opportunities-ready opportunities-site-filter" aria-pressed="true"
+            onClick={() => setSiteFilter("")}><Building2 size={16} aria-hidden="true" />{SITE_FILTER_LABEL}
+            <X size={15} aria-hidden="true" /><span className="sr-only">Remove this filter</span></button>}
         </div>
       </div>
       <div className="opportunities-result-line">
@@ -155,6 +162,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
           ? libraryStageLabels[item.simulationStage] : null;
         const offerTag = offerTagOf(item);
         const OfferIcon = offerTag ? OFFER_TAG_ICONS[offerTag] : null;
+        const siteChip = item.siteRef && (item.siteJobs ?? 0) > 1 ? siteJobsChip(item.siteJobs!) : null;
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
           {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
           <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
@@ -166,10 +174,14 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {item.region && <span><MapPin size={14} aria-hidden="true" />{item.region}</span>}
               {(item.headlineFacts ?? []).map(fact => <span key={fact}>{fact}</span>)}
             </div>
-            {(simulationStatus || offerTag) && <div className="opportunity-labels">
+            {(simulationStatus || offerTag || siteChip) && <div className="opportunity-labels">
               {simulationStatus && <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>}
               {offerTag && OfferIcon && <span className={`opportunity-label-offer opportunity-label-offer-${offerTag}`}>
                 <OfferIcon size={13} aria-hidden="true" />{OFFER_TAG_LABELS[offerTag]}</span>}
+              {/* A site with other listed jobs: the chip shows them all (the same filter as a job page's "See all"). */}
+              {siteChip && !siteFilter && <button type="button" className="opportunity-label-site" onClick={() => setSiteFilter(item.siteRef!)}>
+                <Building2 size={13} aria-hidden="true" />{siteChip}</button>}
+              {siteChip && siteFilter && <span className="opportunity-label-site"><Building2 size={13} aria-hidden="true" />{siteChip}</span>}
             </div>}
             <TaskFacts details={item} omitRegion />
           </div>
