@@ -25,8 +25,8 @@ import { test, expect, devices, type BrowserContext, type Page, type APIRequestC
 import { postThenAddVideo } from "./helpers/describedStart";
 import path from "node:path";
 
-const ORIGIN = "http://127.0.0.1:4183";
-const AUTH_EMULATOR = "http://127.0.0.1:9099";
+const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
+const AUTH_EMULATOR = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 const FIRESTORE_EMULATOR = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
 const PROJECT = "demo-blueprint-reliability";
 const VIDEO = path.resolve("e2e/fixtures/synthetic-transport.mp4");
@@ -432,7 +432,7 @@ test.describe("desktop", () => {
       .toEqual(["sent", "sent"]);
     // The site answers from its email's link: a confirm page, then the thank-you page.
     const siteQuestion = questions.find(item => item.to === site.email)!;
-    const outcomeLink = siteQuestion.body.match(/(http:\/\/127\.0\.0\.1:4183\/api\/job-outcomes\/\S+)/)![1];
+    const outcomeLink = siteQuestion.body.match(/(http:\/\/127\.0\.0\.1:\d+\/api\/job-outcomes\/\S+)/)![1];
     await page.goto(outcomeLink);
     await expect(page.getByRole("heading", { name: "Record your answer" })).toBeVisible();
     await page.getByRole("button", { name: "Record this answer" }).click();

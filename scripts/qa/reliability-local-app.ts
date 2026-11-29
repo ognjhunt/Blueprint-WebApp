@@ -6,7 +6,7 @@ import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 const project = process.env.GOOGLE_CLOUD_PROJECT;
 if (!/^demo-blueprint-reliability(?:-a|-b)?$/.test(project ?? '') || !/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? '')
-    || process.env.FIREBASE_STORAGE_EMULATOR_HOST !== '127.0.0.1:9199') throw new Error('Disposable demo project and local emulators are required');
+    || !/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? '')) throw new Error('Disposable demo project and local emulators are required');
 if (Object.keys(process.env).some(key => /^(OPENAI_API_KEY|DEEPSEEK_API_KEY|ANTHROPIC_API_KEY|RESEND_API_KEY|FIREBASE_SERVICE_ACCOUNT_JSON|GOOGLE_APPLICATION_CREDENTIALS)$/.test(key))) throw new Error('Live credentials prohibited');
 const port = Number(process.env.RELIABILITY_APP_PORT);
 function loopbackHost(host: string) { return ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(host); }
@@ -23,7 +23,7 @@ for (const module of [http, https]) {
 const originalFetch = globalThis.fetch;
 globalThis.fetch = ((input: any, options?: any) => { assertLocal(input instanceof Request ? input.url : input); return originalFetch(input, { ...options, redirect: 'error' }); }) as typeof fetch;
 // Probe the emulator TCP ports before importing routes; there is no production fallback.
-for (const dependencyPort of [8080, 9199]) await new Promise<void>((resolve, reject) => {
+for (const dependencyPort of [process.env.FIRESTORE_EMULATOR_HOST, process.env.FIREBASE_STORAGE_EMULATOR_HOST].map(host => Number(String(host).split(':')[1]))) await new Promise<void>((resolve, reject) => {
   const socket = net.connect(dependencyPort, '127.0.0.1'); socket.setTimeout(2000);
   socket.once('connect', () => { socket.destroy(); resolve(); }); socket.once('error', reject); socket.once('timeout', () => { socket.destroy(); reject(new Error('Local emulator unavailable')); });
 });

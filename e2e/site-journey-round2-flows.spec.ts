@@ -327,7 +327,7 @@ test("a hundred junk applications do not use up the day's automatic checks, and 
   // The next day: the ops monitor's sweep, on the same emulator, with a website that passes and a model that says yes.
   const swept = spawnSync(process.execPath, ["--import", "tsx", "e2e/helpers/company-check-sweep.ts", String(Date.now() + 26 * 3_600_000), id], {
     encoding: "utf8", env: { PATH: process.env.PATH!, HOME: process.env.HOME!, NODE_ENV: "test", BLUEPRINT_DISABLE_LOCAL_ENV_BOOTSTRAP: "1",
-      GOOGLE_CLOUD_PROJECT: PROJECT, GCLOUD_PROJECT: PROJECT, FIRESTORE_EMULATOR_HOST: FIRESTORE_EMULATOR, FIREBASE_STORAGE_EMULATOR_HOST: "127.0.0.1:9199",
+      GOOGLE_CLOUD_PROJECT: PROJECT, GCLOUD_PROJECT: PROJECT, FIRESTORE_EMULATOR_HOST: FIRESTORE_EMULATOR, FIREBASE_STORAGE_EMULATOR_HOST: process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? "127.0.0.1:9199",
       FIREBASE_STORAGE_BUCKET: `${PROJECT}.appspot.com`, FIELD_ENCRYPTION_MASTER_KEY: Buffer.alloc(32, 1).toString("base64") } });
   expect(swept.status, swept.stderr.slice(-800)).toBe(0);
   expect((await firestoreDoc(request, `robotTeamAccess/${id}`))?.status, "checked again the next day and approved").toBe("approved");

@@ -23,7 +23,7 @@ import { VIDEO_TOO_LARGE } from "../client/src/lib/captureVideoLimit";
 import { FILMING_NOTICE } from "../client/src/lib/footageNotice";
 import { PROJECT, VIDEO, localOnly, publishCompanyClip, startWithVideo, tick } from "./site-answer-journey-helpers";
 
-const ORIGIN = "http://127.0.0.1:4183";
+const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
 const db = () => getFirestore(getApps()[0] ?? initializeApp({ projectId: PROJECT }));
 const simulationSection = (page: Page) => page.locator("#site-job-simulation").locator("xpath=..");
 

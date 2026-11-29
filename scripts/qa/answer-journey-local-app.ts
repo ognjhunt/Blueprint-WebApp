@@ -193,7 +193,7 @@ function installEdgeFakes(bucketName: string) {
     if (bucket !== bucketName) throw new Error('harness: storage read outside the demo bucket');
     const generation = url.searchParams.get('generation');
     harness.signedReads++;
-    return http.request({ host: '127.0.0.1', port: 9199, method: 'GET', agent: false,
+    return http.request({ host: '127.0.0.1', port: Number(String(process.env.FIREBASE_STORAGE_EMULATOR_HOST).split(':')[1]), method: 'GET', agent: false,
       path: `/v0/b/${bucket}/o/${encodeURIComponent(decodeURIComponent(object.join('/')))}?alt=media${generation ? `&generation=${generation}` : ''}`,
       headers: { Authorization: 'Bearer owner', 'Accept-Encoding': 'identity' } }, typeof options === 'function' ? options : callback);
   }) as typeof https.request;
@@ -209,7 +209,7 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
 
 (globalThis as { __reliabilityHarnessExtension?: (app: Express) => Promise<void> }).__reliabilityHarnessExtension = async (app) => {
   const bucketName = process.env.FIREBASE_STORAGE_BUCKET!;
-  if (process.env.FIREBASE_AUTH_EMULATOR_HOST !== '127.0.0.1:9099') throw new Error('The local Auth emulator is required');
+  if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '')) throw new Error('The local Auth emulator is required');
   if (!/^demo-blueprint-reliability(?:-a|-b)?\.appspot\.com$/.test(bucketName)) throw new Error('Demo bucket required');
   const [{ csrfProtection }, { default: verifyFirebaseToken }, { requireAdminRole }, { default: jobWorkflow }, { default: siteWorlds },
     { default: companyMedia }, { default: robotTeamAccess }, { default: adminRobotTeamAccess }, { default: jobOutcomes },

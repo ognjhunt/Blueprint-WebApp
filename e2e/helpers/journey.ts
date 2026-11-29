@@ -15,8 +15,8 @@ import { expect, type APIRequestContext, type Browser, type BrowserContext, type
 import { createHash, createHmac } from "node:crypto";
 import path from "node:path";
 
-export const ORIGIN = "http://127.0.0.1:4183";
-export const AUTH_EMULATOR = "http://127.0.0.1:9099";
+export const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
+export const AUTH_EMULATOR = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 export const FIRESTORE_EMULATOR = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
 export const PROJECT = "demo-blueprint-reliability";
 export const VIDEO = path.resolve("e2e/fixtures/synthetic-transport.mp4");
