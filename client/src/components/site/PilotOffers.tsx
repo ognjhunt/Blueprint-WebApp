@@ -66,6 +66,12 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanS
   // to and where it stands (the introduction made or being emailed, or the reason it was not).
   const [accepted, setAccepted] = useState<Record<string, { line: string; state: PilotRequestState }>>({});
   const [statementOverride, setStatementOverride] = useState<string | null>(null);
+  // The card whose button was just pressed: the line that replaces its button takes focus (the button the keyboard was
+  // on is gone; stress test lane H, 2026-11-29).
+  const focusLineOf = useRef<string | null>(null);
+  const takeFocus = (offerRef: string) => (line: HTMLParagraphElement | null) => {
+    if (line && focusLineOf.current === offerRef) { focusLineOf.current = null; line.focus(); }
+  };
   const shown = isIntroductionStatementVersion(pilot.introductionStatementVersion) ? pilot.introductionStatementVersion
     : INTRODUCTION_REQUEST_STATEMENT_VERSION;
   const statementVersion = statementOverride ?? shown;
@@ -129,6 +135,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanS
         if (response.status === 409) onChanged?.();
         return;
       }
+      focusLineOf.current = offerRef;
       if (result.introduced === true) setAccepted(current => ({ ...current, [offerRef]: { state: "confirmed",
         line: typeof result.introducedAtIso === "string" ? pilotConfirmedLine(result.introducedAtIso) : PILOT_ACCEPTED_PENDING } }));
       else if (result.introduced === false) setAccepted(current => ({ ...current, [offerRef]: { state: "refused",
@@ -218,7 +225,8 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanS
             {!sheet && unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
               {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
             </ul>}
-            {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
+            {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
+              <StateIcon size={15} aria-hidden="true" />{line}</p>}
             {button && actionOf(offer)}
             {sheet && <PilotSheet sheet={sheet} />}
             {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
