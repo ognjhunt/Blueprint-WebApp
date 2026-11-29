@@ -15,7 +15,9 @@ import { pdfText } from "../../server/tests/helpers/pdfText";
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test("a described job's success rule: what the site is told companies read is what a company reads", async ({ browser, request }) => {
-  test.fail(true, "C-2: the site is told companies read its success rule; a described job's company page and PDF show none");
+  // C-2 recorded the site being told companies read its success rule while their page and PDF showed none. Lane F's F-7
+  // took the success rule out of the site's "What companies read" (companies still read none: C-2 stays the owner's
+  // question), so what the site is told is now what a company reads, and this passes.
   test.setTimeout(300_000);
   const stamp = String(Date.now());
   const missing: string[] = [];
