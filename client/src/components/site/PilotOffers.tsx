@@ -90,7 +90,22 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanS
   useEffect(() => {
     if (!open) return;
     backButton.current?.focus();
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    // A modal dialog keeps the keyboard inside it: Tab from its last control goes to its first, Shift+Tab the other way
+    // (stress test lane H, 2026-11-29: Tab walked out to the job page behind).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { close(); return; }
+      if (event.key !== "Tab") return;
+      const dialog = backButton.current?.closest<HTMLElement>("[role=dialog]");
+      if (!dialog) return;
+      const controls = Array.from(dialog.querySelectorAll<HTMLElement>("a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])"));
+      if (!controls.length) return;
+      const first = controls[0], last = controls[controls.length - 1];
+      const at = document.activeElement;
+      if (event.shiftKey ? (at === first || !dialog.contains(at)) : (at === last || !dialog.contains(at))) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
