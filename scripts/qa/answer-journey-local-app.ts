@@ -340,6 +340,12 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const { sweepVideoAddedNotices } = await import('../../server/utils/videoAsks');
     res.json({ queued: await sweepVideoAddedNotices() });
   });
+  // One pass of the offer-fits notice sweep (`sweepSiteOfferNotices`), which the worker runs beside the automatic send:
+  // a company publishing or changing an offer after a job was sent is answered only by it (2026-11-29 stress test, lane E).
+  app.post('/api/reliability/offer-notices', loopbackOnly, async (_req, res) => {
+    const { sweepSiteOfferNotices } = await import('../../server/utils/siteOfferNotice');
+    res.json(await sweepSiteOfferNotices());
+  });
   // One pass of the outcome-question sweep at a given time (the worker runs it every 15 minutes at "now").
   app.post('/api/reliability/outcomes', loopbackOnly, async (req, res) => {
     const atMs = Number(req.query.atMs);
