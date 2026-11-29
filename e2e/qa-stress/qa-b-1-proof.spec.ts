@@ -214,10 +214,9 @@ test("a guest job saved to a verified account with its own address (the claim) i
   note("1-proof", `claim: ${claimed.status()} ${(await claimed.text()).slice(0, 200)}`);
   expect(claimed.status()).toBeLessThan(300);
   await waitAccess(request, posted.requestId, { listed: true });
-  // Sent at once, or only at the worker's next sweep? Recorded, then the sweep.
-  await new Promise(resolve => setTimeout(resolve, 2_000));
-  const before = (await jobRecord(request, posted.requestId)).sends.length;
-  note("1-proof", `claim: sends right after the claim (no sweep): ${before}`);
+  // Sent at once by the claim (finding B-5), not at the worker's next sweep; the sweep then sends nothing more.
+  await expect.poll(async () => (await jobRecord(request, posted.requestId)).sends.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(companies.length);
+  note("1-proof", `claim: sends right after the claim (no sweep): ${(await jobRecord(request, posted.requestId)).sends.length}`);
   await autoSend(request);
   expectSentToEach((await jobRecord(request, posted.requestId)).sends);
   await dumpOutbox(request, "1-claim", [posted.requestId]);
