@@ -158,7 +158,7 @@ describe("the first event email", () => {
     }
   });
 
-  it("tells a site outside the US that saves its description not to send a video yet", async () => {
+  it("tells a site outside the US that saves its description that companies can't see its job, and why", async () => {
     const { server, baseUrl } = await start();
     try {
       const response = await fetch(`${baseUrl}/`, {
@@ -170,7 +170,8 @@ describe("the first event email", () => {
       });
       expect(response.status).toBe(201);
       const row = sharedFakeFirestoreState.docs.get("captureOutbox/abroad-description:task_received") as Record<string, string>;
-      expect(row.body).toContain("We can only take videos from sites in the United States for now, so please don't send a video yet.");
+      expect(row.body).toContain("Deployment companies can't see your job: for now we list only jobs from sites in the United States.");
+      expect(row.body).not.toMatch(/video/i);
       expect(row.body).not.toContain("A video is required");
     } finally {
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

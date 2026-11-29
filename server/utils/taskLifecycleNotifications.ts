@@ -28,7 +28,7 @@ import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { INTRODUCIBLE_RESPONSE_STATES, SITE_RESPONSE_LABELS, isCompanyResponseState,
   type CompanyResponseState } from "../../client/src/lib/companyResponses";
-import { isApprovedCaptureRegion, isCaptureRegion } from "../../client/src/data/captureResidency";
+import { captureRegionHeldNotice, isApprovedCaptureRegion, isCaptureRegion } from "../../client/src/data/captureResidency";
 
 export type TaskLifecycleMilestone = Extract<OutboxKind, "task_received" | "company_answered" | "introduction_made_site">;
 
@@ -106,10 +106,10 @@ const answered = (label: string) => label === SITE_RESPONSE_LABELS.interested ? 
 const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string, detail: string, context: CopyContext) => string }> = {
   task_received: {
     subject: "Your Blueprint job link",
-    // A site outside the approved region can save its job but may not send a video yet (`captureResidency.ts`): its
-    // link is issued for the job's description alone, so it is not asked for one.
+    // A site outside the approved region saves its job, which is never listed (`captureResidency.ts`): the email says
+    // so, in the start form's own words, and nothing of a video (stress test 2026-11-29, J-10).
     body: (url, _detail, { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee, described }) => outsideApprovedRegion
-      ? `Your job is saved.\n\nWe can only take videos from sites in the United States for now, so please don't send a video yet. ${PRIVATE_LINK}\n\nOpen your job:\n${url}`
+      ? `Your job is saved.\n\n${captureRegionHeldNotice} ${PRIVATE_LINK}\n\nOpen your job:\n${url}`
       : described && !hasVideo ? `Your job link is ready.\n\n${describedMiddle(described, companiesCanSee)}\n\nOpen your job:\n${url}`
       : `Your job link is ready.\n\n${hasVideo ? videoIn(companiesCanSee) : videoAsked(companiesCanSee)}\n\nOpen your job:\n${url}`,
   },

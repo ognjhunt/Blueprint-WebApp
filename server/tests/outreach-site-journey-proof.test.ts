@@ -143,7 +143,7 @@ describe("steps 4 and 8: the site's emails, word for word", () => {
     expect(body({ videoIn: false })).not.toContain("A video is required");
   });
   it("the job link email outside the United States", () => {
-    expect(body({ captureRegion: "non_us" })).toMatch(/We can only take videos from sites in the United States for now/);
+    expect(body({ captureRegion: "non_us" })).toMatch(/Deployment companies can't see your job: for now we list only jobs from sites in the United States\./);
   });
   it.each([
     ["interested", "A deployment company applied to your job. To meet them, press Accept on your job page.", true],
