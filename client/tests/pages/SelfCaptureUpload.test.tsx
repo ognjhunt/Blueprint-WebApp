@@ -1826,3 +1826,28 @@ describe("a described job's page", () => {
     expect(window.location.search).not.toContain("step=");
   });
 });
+
+/**
+ * Stress test 2026-11-29 (lane J): a site outside the United States saves its job, and its link cannot take a video
+ * (`CAPTURE_REGION_UNAPPROVED_DETAIL`). Its page said "You can add a video from your job page any time." right beside
+ * "We can only take videos from sites in the United States for now, so this link can't take a video yet."
+ */
+describe("SelfCaptureUpload for a site outside the United States", () => {
+  const OUTSIDE = "We can only take videos from sites in the United States for now, so this link can't take a video yet.";
+  it("does not tell it that it can add a video any time", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({
+        ok: true, state: "held", holdReason: "capture_region_unapproved", detail: OUTSIDE, blockers: [], openQuestions: [] }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
+        scope: "owner", status: { decision: "record", headline: "Your job is saved.",
+          operatorAction: "You can add a video from your job page any time.", missingViews: [], nextUpdateIso: null } }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false, scope: "owner" }) });
+      return mockFetch()(input);
+    }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByText(OUTSIDE)).toBeInTheDocument();
+    expect(await screen.findByText("Your job is saved.")).toBeInTheDocument();
+    expect(screen.queryByText("You can add a video from your job page any time.")).not.toBeInTheDocument();
+  });
+});

@@ -803,7 +803,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         : existingVideoOnly && !saved && status.decision !== "add_views"
           ? "Your job is saved."
           : status.headline}</strong>
-      {status.operatorAction && !optionalCorrectionHint && (
+      {/* A site outside the United States: its link cannot take a video (`capture_region_unapproved`), so "You can add a
+          video from your job page any time." would contradict the hold said on this page. */}
+      {status.operatorAction && !optionalCorrectionHint && !(link.status === "held" && link.holdReason === "capture_region_unapproved") && (
         <p className="ms-field-hint" style={{ margin: "8px 0 0" }}>
           {status.operatorAction}
         </p>
