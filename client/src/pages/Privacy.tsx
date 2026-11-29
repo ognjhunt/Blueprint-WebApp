@@ -9,7 +9,7 @@ import { PRIVACY_VERSION, legalEffectiveDate } from "@/lib/legalAcceptance";
  * The sharing promises (owner, 2026-11-12), written out here so this page's digest pins its own words. They match the
  * Terms word for word (`client/tests/pages/privacy-promise-consistency.test.ts`).
  */
-export const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, after our automated check takes names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
+export const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
 export const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you ask for an introduction to it.";
 export const COMPANY_USE_SENTENCE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
 export const WITHDRAWAL_SENTENCE = "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.";
@@ -254,8 +254,8 @@ export default function Privacy() {
         <p>
           We share personal information with the providers below, only for the function listed and under contract.
           We also share each job with the robot deployment companies we approve. They receive the site&rsquo;s
-          description of the job, with names, addresses and contact details taken out, its answers, the kind of job, the
-          city and state, its video without its sound if it has one, any simulation and what counts as the job done if
+          description of the job after an automated check that is designed to take names, addresses and contact details
+          out of it, its answers, the kind of job, the city and state, its video without its sound if it has one, any simulation and what counts as the job done if
           the site told us, only to decide whether they can do the job. They are not our providers. A site sees a
           company&rsquo;s name and website with each answer the company gives (an answer given before November 23, 2026
           stays under an alias), and the name, website, icon and terms of each deployment offer that fits its job. A
@@ -282,11 +282,11 @@ export default function Privacy() {
           draft the job description. That is OpenAI, or Anthropic for jobs started and requests sent under the version of
           this policy effective November 13, 2026, or a later one, with Google Gemini checking the footage. For an earlier
           job, Anthropic receives frames only if the site chose that option. Before a deployment company reads what a
-          site wrote, or a site reads what a company wrote, an AI provider listed above takes out the names and contact
-          details our rules did not, for a job with or without a video. It also picks a short standard summary of a job,
+          site wrote, or a site reads what a company wrote, an AI provider listed above runs a check that is designed to
+          take out the names and contact details our rules did not, for a job with or without a video. It also picks a short standard summary of a job,
           using only words from the site&rsquo;s description once those have been checked; the summary is shown beside
-          the site&rsquo;s words, and the site can remove it. It also turns a company&rsquo;s question or reason, with names
-          and contact details taken out, into a question we may ask sites with similar jobs, and reads a deployment
+          the site&rsquo;s words, and the site can remove it. It also turns a company&rsquo;s question or reason, after that
+          check, into a question we may ask sites with similar jobs, and reads a deployment
           company&rsquo;s own website when it applies. We also use the providers listed above to
           build simulations and sort incoming requests. Each provider gets only what its step needs and receives footage
           without its sound. No provider may use it for its own purposes, and none receives your footage as training data.

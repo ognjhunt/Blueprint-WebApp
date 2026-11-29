@@ -172,7 +172,7 @@ test("the Terms and Privacy Policy share no first look and offer no tested answe
 // and when, deployment offers, company pages, and the automated steps on people's words. The previous pages (2026-11-25.2)
 // keep what they said.
 test("the Terms and Privacy Policy say what is live; the previous versions keep the 2026-11-25.2 text", async ({ page }) => {
-  const SHARING = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, after our automated check takes names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
+  const SHARING = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
   const NO_VIDEO = "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.";
   const SHARING_THEN = "Starting a job means that, once it has its video, we share it with robot deployment companies we've approved";
   const article = page.locator("article");
@@ -181,7 +181,7 @@ test("the Terms and Privacy Policy say what is live; the previous versions keep 
   await expect(article).toContainText(SHARING);
   await expect(article).toContainText(NO_VIDEO);
   await expect(article).toContainText("When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press makes the introduction.");
-  await expect(article).toContainText("We record each introduction made for your company.");
+  await expect(article).toContainText("We record each introduction made for your company as a billable event. Nothing is charged today, and no price has been set.");
   await expect(article).toContainText("Blueprint charges no fee for and takes no percentage of any pilot or deployment.");
   await expect(article).not.toContainText(SHARING_THEN);
   await expect(article).not.toContainText(/text alert|early trial/i);
@@ -193,7 +193,7 @@ test("the Terms and Privacy Policy say what is live; the previous versions keep 
   await expect(article).toContainText("Effective November 29, 2026");
   await expect(article).toContainText(SHARING);
   await expect(article).toContainText(NO_VIDEO);
-  await expect(article).toContainText("takes out the names and contact details our rules did not, for a job with or without a video.");
+  await expect(article).toContainText("runs a check that is designed to take out the names and contact details our rules did not, for a job with or without a video.");
   await expect(article).not.toContainText(/text alert|early trial/i);
   await page.goto("/privacy/previous");
   await expect(article).toContainText(SHARING_THEN);

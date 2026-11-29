@@ -141,7 +141,8 @@ describe("terms for the free beta", () => {
     // one for companies.
     const items = (number: string) => termsSections.find(section => section.title.startsWith(number))?.items ?? [];
     expect(items("3.")).toContain("Free for sites.");
-    expect(items("4.")).toContain("Nothing is charged today.");
+    // Owner, 2026-11-29 ("Say billable, no price"): the company's money line names the record and says no price is set.
+    expect(items("4.")).toContain("We record each introduction made for your company as a billable event. Nothing is charged today, and no price has been set.");
     // The money sentence stays word for word (owner, 2026-11-12).
     expect(terms).toContain("Blueprint charges no fee for and takes no percentage of any pilot or deployment. If the site goes ahead, the site and the deployment company agree the physical pilot's dates, scope and any price directly, and the deployment company or its integrator contracts for the physical work.");
     expect(terms).not.toMatch(/\$2,500|\$99\b|invoices the site|No pilot, no fee/);

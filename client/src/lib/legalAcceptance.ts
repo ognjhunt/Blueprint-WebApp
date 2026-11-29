@@ -426,8 +426,8 @@
  * - a job is posted from its description (owner, 2026-11-29): a sentence, the place, an email and a few answers; a video
  *   is optional (Terms section 1, the Privacy Policy's "Site footage");
  * - the sharing sentence (`SHARING_SENTENCE`, the same constant on both pages) no longer says a job is shared "once it has
- *   its video": it names what a job with no video shares (the description after the automated check takes names,
- *   addresses and contact details out of it, the answers, the kind of job, the city and state), and the video and any
+ *   its video": it names what a job with no video shares (the description after an automated check that is designed to take
+ *   names, addresses and contact details out of it, the answers, the kind of job, the city and state), and the video and any
  *   simulation only if there is one;
  * - a new sentence says when a job with no video is shared (`NO_VIDEO_JOB_SENTENCE`: description authority
  *   `2026-11-29.v7`, a site in the United States, a proven poster, a description held back while it holds a contact
@@ -450,7 +450,10 @@
  *   (`free_text_redaction`), the job's summary line (`job_summary_line`), a company's question turned into one asked of
  *   sites (`job_brief_lesson`) and the website check on a company's application (`company_website_check`) (the Privacy
  *   Policy's "How we use it", "AI in the Service" and OpenAI's row; the Terms say the summary line in section 3);
- * - "We record each introduction made for your company." (Terms section 4), without a price: nothing is charged today.
+ * - "We record each introduction made for your company as a billable event. Nothing is charged today, and no price has
+ *   been set." (Terms section 4; the owner's wording, 2026-11-29, in place of "Nothing is charged today.").
+ * The owner also chose, on 2026-11-29, that the automated name check is described as "designed to take" names and contact
+ * details out, not as taking them out: no automated check is perfect, and the documents make no promise it is.
  * Not described, because it is not live: text alerts (built, off), any early trial (dropped 2026-11-14), filming visits
  * (retired). Twilio's row stays as it was (it sends the filming link a site asks to be texted, `filmLinkHandoff.ts`).
  * The documents share the id and would take effect at once, as 2026-11-25.2 did; that is the owner's decision.
@@ -659,8 +662,8 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  * version and this digest are updated together.
  */
 export const LEGAL_PAGE_DIGESTS = {
-  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "baeb6c2adc554e269af511a8ef7ec1a24ac623742e5ff1fbea3fa6591bce3b7a" },
-  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "4f0e5cc9495dd71a41dd096c9d0485612e5bc8c83b6c14add11839053918dc32" },
+  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "4bc4d9eede786394453ad79769a480e31547473e59e1d8599d335ee24d9646e9" },
+  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "4344fe2a47826ee113f03eefb704de6534e10e8396b01ab47c8cff5934bd7075" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },
   "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b" },

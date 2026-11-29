@@ -6,7 +6,7 @@ import { TERMS_VERSION, legalEffectiveDate } from "@/lib/legalAcceptance";
 type Section = { title: string; paragraphs?: readonly string[]; items?: readonly string[] };
 
 /** Sharing is the service (owner, 2026-11-12): the sentences every page and email say the same way. */
-export const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, after our automated check takes names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
+export const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
 export const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you ask for an introduction to it.";
 export const COMPANY_USE_SENTENCE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
 export const WITHDRAWAL_SENTENCE = "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.";
@@ -75,7 +75,7 @@ export const termsSections: readonly Section[] = [
       NO_VIDEO_JOB_SENTENCE,
       `${CONTACT_DETAILS_SENTENCE} A deployment company's answer reaches you with its name and website, with its contact details taken out. An answer given before November 23, 2026 reaches you under an alias. An estimate a deployment company gives with its answer is its own, given before a site visit. It is not a quote, and Blueprint does not check or guarantee it. When you accept a company that applied, or an introduction is made through a deployment offer, we give the company your email, the place you gave us and any name you gave us for the site or for yourself, and give you its name and contact details, and its booking link if it gave one. We send both by email.`,
       "A deployment offer you see is the company's own, given before a site visit. Its terms are not a quote, and Blueprint does not check or guarantee them. A company may choose to be introduced as soon as a site asks for its offer: then your request makes the introduction.",
-      "Beside your description, companies may see a short summary of your job that an automated step picks from the words of your description once names and contact details are taken out of it. You see it on your job's page and can remove it there.",
+      "Beside your description, companies may see a short summary of your job that an automated step picks from the words of your description after that check. You see it on your job's page and can remove it there.",
       OTHER_JOBS_SENTENCE,
       COMPANY_USE_SENTENCE,
       WITHDRAWAL_SENTENCE,
@@ -92,8 +92,7 @@ export const termsSections: readonly Section[] = [
       `${COMPANY_APPLICATION_SENTENCE} If you give an estimate with your answer, the site sees it as an estimate before a site visit, not a quote.`,
       "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with the number of introductions you have had on Blueprint and of those that sites marked as a site visit or a deployment agreed. Your terms are shown only to a site whose job fits your offer. We fetch the icon from your website and keep a copy. A booking link you give with your offer reaches a site only through an introduction.",
       "You may use a job only to decide whether you can do it. You may not pass it on, use it to train software, or keep it after we ask you to delete it.",
-      "We record each introduction made for your company.",
-      "Nothing is charged today.",
+      "We record each introduction made for your company as a billable event. Nothing is charged today, and no price has been set.",
     ],
   },
   {
