@@ -159,4 +159,34 @@ describe("the relay is bounded", () => {
     expect(((await response.json()) as { code: string }).code).toBe("handoff_send_limit");
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
+
+  // Stress test 2026-11-29 (lane I): the page's send reached any address with no daily cap, so a stranger who posted a job
+  // could have Blueprint email one address 25 times per job. The intake's own film-link handoff to the same unverified
+  // kind of address takes the daily message caps (`admitIntakeMessage`); each send here now counts against them too.
+  it("takes the intake's daily message caps: two a day to one address, the link to share by hand after that", async () => {
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 3; attempt += 1)
+      statuses.push((await send(token("owner"), { channel: "email", to: "maria@floor.example" })).status);
+    expect(statuses).toEqual([200, 200, 429]);
+    expect(sendEmailMock).toHaveBeenCalledTimes(2);
+    const refused = await send(token("owner"), { channel: "email", to: "Maria@Floor.example" });
+    expect(refused.status).toBe(429);
+    const body = (await refused.json()) as { ok: boolean; code: string; filmUrl: string };
+    expect(body).toMatchObject({ ok: false, code: "handoff_daily_limit" });
+    expect(body.filmUrl).toMatch(/\/capture-upload\//);
+    // Another address has its own two.
+    expect((await send(token("owner"), { channel: "email", to: "lee@floor.example" })).status).toBe(200);
+    expect(sendEmailMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("shares the day's whole budget of intake messages", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT", "1");
+    try {
+      expect((await send(token("owner"), { channel: "email", to: "maria@floor.example" })).status).toBe(200);
+      expect((await send(token("owner"), { channel: "email", to: "lee@floor.example" })).status).toBe(429);
+      expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

@@ -1024,6 +1024,20 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
     }
   }
 
+  // The filmer's address is as unverified as at intake, so each send takes the same daily message caps as the intake's
+  // own film-link handoff (`admitIntakeMessage`): a few a day to one address, inside the day's budget.
+  const { admitIntakeMessage } = await import("../utils/betaAbuseCaps");
+  const admission = await admitIntakeMessage({ requestId: payload.requestId, recipient: to, kind: "filmer_handoff", idempotencyKey: null });
+  if (!admission.send) {
+    return res.status(admission.reason === "cap_store_unavailable" ? 503 : 429).json({
+      ok: false,
+      code: admission.reason === "cap_store_unavailable" ? "handoff_failed" : "handoff_daily_limit",
+      error: admission.reason === "cap_store_unavailable" ? "That could not be sent. Copy the link and share it directly."
+        : "We can't send this link there again today. Copy the link and send it directly.",
+      filmUrl: captureUploadUrlFor(payload.requestId, "film"),
+    });
+  }
+
   const requestId = payload.requestId;
   const brief = await getBrief(requestId).catch(() => null);
 
