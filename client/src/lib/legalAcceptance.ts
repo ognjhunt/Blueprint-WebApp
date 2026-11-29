@@ -415,6 +415,111 @@
  *   compares the recorded version with 2026-11-17.1 (`is_no_face_blur_version` in BlueprintCapturePipeline
  *   `atlas_privacy_screen.py`), so a job under 2026-11-25.2 is not blurred.
  */
+/*
+ * 2026-11-29 (owner, 2026-11-29: "update the terms and privacy to match what's live"; DRAFT for the owner to read before
+ * it is published). The Service changed a great deal after 2026-11-25.2, and Terms and Privacy Policy 2026-11-29.1 say
+ * what is live at this commit. They change only what describes the Service and what is done with people's information;
+ * every clause that allocates risk or rights (warranties, liability, indemnity, governing law, termination, ownership,
+ * payment, eligibility) stays word for word, and so do the money sentence, `CONTACT_DETAILS_SENTENCE`,
+ * `COMPANY_USE_SENTENCE`, `WITHDRAWAL_SENTENCE`, `OLDER_JOB_SENTENCE`, `REPLACEMENT_SENTENCE` and
+ * `LIBRARY_MODEL_SENTENCE`. What changes, on both pages unless said:
+ * - a job is posted from its description (owner, 2026-11-29): a sentence, the place, an email and a few answers; a video
+ *   is optional (Terms section 1, the Privacy Policy's "Site footage");
+ * - the sharing sentence (`SHARING_SENTENCE`, the same constant on both pages) no longer says a job is shared "once it has
+ *   its video": it names what a job with no video shares (the description after the automated check takes names,
+ *   addresses and contact details out of it, the answers, the kind of job, the city and state), and the video and any
+ *   simulation only if there is one;
+ * - a new sentence says when a job with no video is shared (`NO_VIDEO_JOB_SENTENCE`: description authority
+ *   `2026-11-29.v7`, a site in the United States, a proven poster, a description held back while it holds a contact
+ *   detail or a street address; `server/utils/describedJob.ts`), and one what a company looking at one of a site's listed
+ *   jobs is shown of the site's other jobs (`OTHER_JOBS_SENTENCE`; `server/utils/sitePoster.ts`);
+ * - a company can ask for a video (one email to the site, no company named; `server/utils/videoAsks.ts`) and for a
+ *   simulation on a job with a video (`server/utils/simulationRequest.ts`) (Terms section 1);
+ * - deployment offers (owner, 2026-11-28): one standing offer per company, seen by a site whose job fits it on paper; the
+ *   site asks and the company confirms, or the company sends and the site accepts, and the second press is the
+ *   introduction; a company may choose to be introduced as soon as a site asks; a booking link reaches a site only
+ *   through an introduction (Terms sections 1, 3 and 4, the Privacy Policy's collection, use, sharing and company annex).
+ *   `COMPANY_APPLICATION_SENTENCE` names these introductions beside an accepted application;
+ * - what an introduction gives the company is said as `siteDetailsOf` gives it (`server/utils/jobIntroductions.ts`, since
+ *   2026-11-24): the site's email, the place it gave and any name it gave, where the documents said "name, address and
+ *   contact details";
+ * - company pages and the public list (spec 10; offer statement `deployment-offer-2026-11-28.2`): what is public, that
+ *   the icon is fetched from the company's website and kept, the counts kept of introductions and of what sites marked,
+ *   and that a company's terms are not public (Terms section 4, the Privacy Policy's company annex);
+ * - automated steps on people's words: the name check on what a site or a company writes, now for a job with no video too
+ *   (`free_text_redaction`), the job's summary line (`job_summary_line`), a company's question turned into one asked of
+ *   sites (`job_brief_lesson`) and the website check on a company's application (`company_website_check`) (the Privacy
+ *   Policy's "How we use it", "AI in the Service" and OpenAI's row; the Terms say the summary line in section 3);
+ * - "We record each introduction made for your company." (Terms section 4), without a price: nothing is charged today.
+ * Not described, because it is not live: text alerts (built, off), any early trial (dropped 2026-11-14), filming visits
+ * (retired). Twilio's row stays as it was (it sends the filming link a site asks to be texted, `filmLinkHandoff.ts`).
+ * The documents share the id and would take effect at once, as 2026-11-25.2 did; that is the owner's decision.
+ *
+ * The texts are frozen as before, and both chains move one place. Terms 2026-11-25.2 is frozen at `TermsPrevious.tsx`
+ * (/terms/previous); 2026-11-23.4 moves to `TermsOlder.tsx`, 2026-11-23.3 to `TermsFormer.tsx`, 2026-11-23.2 to
+ * `TermsPrior.tsx`, 2026-11-21.1 to `TermsPast.tsx`, 2026-11-19.1 to `TermsBygone.tsx`, 2026-11-17.1 to `TermsLapsed.tsx`,
+ * 2026-11-12.2 to `TermsExpired.tsx` and 2026-11-12.1 to `TermsRetired.tsx`, a slot added the way `TermsExpired.tsx` was.
+ * Privacy 2026-11-25.2 is frozen at `PrivacyPrevious.tsx` (/privacy/previous); 2026-11-23.2 moves to `PrivacyOlder.tsx`,
+ * 2026-11-23.1 to `PrivacyFormer.tsx`, 2026-11-21.1 to `PrivacyPrior.tsx`, 2026-11-19.1 to `PrivacyPast.tsx`, 2026-11-17.1
+ * to `PrivacyBygone.tsx`, 2026-11-13.1 to `PrivacyLapsed.tsx` and 2026-11-12.2 to `PrivacyExpired.tsx`, a slot added the
+ * way `TermsExpired.tsx` was. `*Earlier.tsx` keeps 2026-11-02.1. The Terms slots run Previous, Older, Former, Prior,
+ * Past, Bygone, Lapsed, Expired, Retired, Earlier, and the Privacy slots Previous, Older, Former, Prior, Past, Bygone,
+ * Lapsed, Expired, Earlier, newest first. None of these is routed but the previous pages. Same digests as before the
+ * move: each kept page is the same bytes. `provider-privacy.ts` follows the Privacy pages to their slots.
+ *
+ * Provider rows: 2026-11-29.1 rewords one row, OpenAI's, to name the steps above that already run on OpenAI's API, and
+ * keeps the kinds of data it names exactly as 2026-11-21.1 to 2026-11-25.2 did (`AI_ROWS_2026_11_29`): it permits
+ * exactly what they permit. No row of an earlier version changes, so nothing is loosened for an earlier job.
+ *
+ * Advance email: Terms section 11 and the Privacy Policy's "Changes to this policy" promise account holders an email
+ * before a material change takes effect. Unlike 2026-11-19.1 and 2026-11-25.2 this version does not only narrow: it
+ * describes sharing and processing that were added since 2026-11-25.2. Whether it is material, whether to email first,
+ * and when it takes effect are the owner's decisions; no email is sent by code.
+ *
+ * Who it binds, and how (facts for the owner, who decides materiality, notice and re-agreement):
+ * - Nobody is asked to agree again by default: every Terms and Privacy version that counted before still counts
+ *   (`EARLIER_TERMS_VERSIONS_STILL_COUNTING`, `EARLIER_PRIVACY_VERSIONS_STILL_COUNTING`), so accounts keep what they had
+ *   and `companyMaySeeJobs` stays true for every deployment company that could see jobs. It is not in
+ *   `LEGAL_VERSIONS_THAT_ASK_AGAIN`. That list must hold a version that changes what a deployment company may do with a
+ *   job; this one does not change it (`COMPANY_USE_SENTENCE` stays word for word).
+ * - What asks something new of a site, and the recorded statement that already took the site's agreement to it:
+ *   - a job with no video shared with approved companies (its description, answers, kind of job, city and state):
+ *     description authority `2026-11-29.v7` ("We share your job, your answers and the city and state it is in with robot
+ *     deployment companies we've approved."), the only statement that lists such a job; a job under v3 or v5 is listed
+ *     only once its site agrees to v7 on its page;
+ *   - a video, when added: recording rights `2026-11-23.v6` (or `2026-11-12.v4` for older jobs), unchanged;
+ *   - the introduction a site's press on "Request this deployment" or "Accept this offer" makes: the introduction sentence
+ *     beside the button (`introduction-request-2026-11-24`, or `-2026-11-12` for a job holding a name), the same as Accept;
+ *   - a company told the site has other listed jobs, and the jobs shown side by side: none. No statement a site agreed to
+ *     names it; the site's job page says it once (owner, 2026-11-28). Nothing identifying is shown;
+ *   - the summary line beside the site's words: none. No statement names it; the site can remove it;
+ *   - the name check on a job with no video: none needed for consent (it only takes out), but it is a new use of the
+ *     site's words by a model provider; the Privacy Policy now names it.
+ * - What asks something new of a deployment company, and the recorded statement that already took its agreement:
+ *   - its offer shown to sites, its public listing (name, website, icon, jobs, places, robots, past work, counts), the
+ *     icon fetched and kept, the booking link given only through an introduction, and being introduced as soon as a site
+ *     asks: the offer statement it agrees to when it publishes (`deployment-offer-2026-11-28.1`, which names the icon and
+ *     the automatic introduction but no listing; `deployment-offer-2026-11-28.2`, which also names the listing, robots and
+ *     past work). A company under `.1` is not listed;
+ *   - its Confirm on a site's request: its response line (`company-response-2026-11-25.1`), as for any Apply;
+ *   - the counts shown on its public page ("On Blueprint": introductions, site visits, deployments agreed): none. Neither
+ *     offer statement names them;
+ *   - each introduction recorded (as a billable event in the code; the page says only that it is recorded): none. No
+ *     statement names it; no price is stated or charged;
+ *   - the name check on its words, the question made from its answer, and the check of its website: none. No statement
+ *     names them; the Privacy Policy now does.
+ * - A site starting a job from this release accepts Terms and Privacy 2026-11-29.1 under the start form's line; a form
+ *   opened before the release records the pair it showed (Terms and Privacy 2026-11-25.2, or an earlier pair;
+ *   `PAIRS_A_PAGE_SHOWED`), and a job started earlier keeps its recorded versions, and the provider rows of the version
+ *   it was started under.
+ * - Footage: 2026-11-29.1 promises no blurring, as every version from 2026-11-17.1 does. The Pipeline needs no change: it
+ *   compares the recorded version with 2026-11-17.1 (`is_no_face_blur_version` in BlueprintCapturePipeline
+ *   `atlas_privacy_screen.py`, which also refuses a version dated after tomorrow UTC), so a job under 2026-11-29.1 is not
+ *   blurred. Its ARTISAN step lists the Privacy versions under which a job may go to Anthropic
+ *   (`PRIVACY_POLICY_VERSIONS` in `artisan_provider_choice.py`: 2026-11-13.1, 2026-11-17.1, 2026-11-18.1); 2026-11-29.1 is
+ *   not listed, as 2026-11-19.1 to 2026-11-25.2 are not, so such a job stays off Anthropic there unless the typed consent
+ *   is present: stricter, not looser.
+ */
 /**
  * The id of the 2026-11-17 Terms and Privacy Policy, the first versions that do not promise face blurring, and the one
  * place it is written in code and tests.
@@ -463,8 +568,18 @@ export const LIBRARY_MODEL_TERMS_VERSION = "2026-11-23.4";
  * print). Not 2026-11-25.1: that id is `ANNOUNCED_SUPERSEDED_VERSION`.
  */
 export const NO_TESTED_ANSWER_VERSION = "2026-11-25.2";
-export const TERMS_VERSION = NO_TESTED_ANSWER_VERSION;
-export const PRIVACY_VERSION = NO_TESTED_ANSWER_VERSION;
+/**
+ * The id of the 2026-11-29 Terms and Privacy Policy (the documents say what is live: a job posted from its description,
+ * deployment offers, company pages, the automated steps on people's words), and the one place it is written in code and
+ * tests. If the release slips past midnight UTC, change it here to the day it ships, as "<that date>.1" (for example
+ * 2026-11-30.1); then change the date and id the pinned tests and `e2e/privacy-pages.spec.ts` expect the pages to print
+ * ("November 29, 2026" in `legalPages.pinned.test.ts`, `legal-free-beta.test.ts`, `LegalVersionNotes.test.tsx` and the
+ * e2e spec). Nothing else names it: the digests, the slots, `PAIRS_A_PAGE_SHOWED` and `provider-privacy.ts` read this
+ * constant.
+ */
+export const DESCRIBE_FIRST_VERSION = "2026-11-29.1";
+export const TERMS_VERSION = DESCRIBE_FIRST_VERSION;
+export const PRIVACY_VERSION = DESCRIBE_FIRST_VERSION;
 /**
  * Published ahead on 2026-11-11 for November 25 and replaced before it took effect. Acceptances recorded under it keep
  * it; its text is frozen at `client/src/pages/TermsAnnounced.tsx` and `PrivacyAnnounced.tsx` (not routed). It no
@@ -481,52 +596,58 @@ export const ANNOUNCED_SUPERSEDED_VERSION = "2026-11-25.1";
  * notice Terms section 12 promises can be given before it takes effect. The
  * date is a placeholder for the owner to confirm; no notice is sent by code.
  */
-/** The Terms in force before 2026-11-25.2 are 2026-11-23.4. */
-export const PREVIOUS_TERMS_VERSION = LIBRARY_MODEL_TERMS_VERSION;
-/** The Privacy Policy in force before 2026-11-25.2 is 2026-11-23.2. */
-export const PREVIOUS_PRIVACY_VERSION = COMPANY_APPLICATION_VERSION;
-/** The Terms that were "previous" until 2026-11-25.2: kept byte for byte at `client/src/pages/TermsOlder.tsx`, not
+/** The Terms in force before 2026-11-29.1 are 2026-11-25.2. */
+export const PREVIOUS_TERMS_VERSION = NO_TESTED_ANSWER_VERSION;
+/** The Privacy Policy in force before 2026-11-29.1 is 2026-11-25.2. */
+export const PREVIOUS_PRIVACY_VERSION = NO_TESTED_ANSWER_VERSION;
+/** The Terms that were "previous" until 2026-11-29.1: kept byte for byte at `client/src/pages/TermsOlder.tsx`, not
  * routed. */
-export const OLDER_TERMS_VERSION = COMPANY_ESTIMATE_TERMS_VERSION;
-/** The Privacy Policy that was "previous" until 2026-11-25.2: kept byte for byte at `client/src/pages/PrivacyOlder.tsx`,
+export const OLDER_TERMS_VERSION = LIBRARY_MODEL_TERMS_VERSION;
+/** The Privacy Policy that was "previous" until 2026-11-29.1: kept byte for byte at `client/src/pages/PrivacyOlder.tsx`,
  * not routed. */
-export const OLDER_PRIVACY_VERSION = CITY_STATE_PRIVACY_VERSION;
-/** The Terms that were "older" until 2026-11-25.2 ("previous" until 2026-11-23.4): kept byte for byte at
+export const OLDER_PRIVACY_VERSION = COMPANY_APPLICATION_VERSION;
+/** The Terms that were "older" until 2026-11-29.1 ("previous" until 2026-11-25.2): kept byte for byte at
  * `client/src/pages/TermsFormer.tsx`, not routed. */
-export const FORMER_TERMS_VERSION = COMPANY_APPLICATION_VERSION;
-/** The Privacy Policy that was "older" until 2026-11-25.2 ("previous" until 2026-11-23.2): kept byte for byte at
+export const FORMER_TERMS_VERSION = COMPANY_ESTIMATE_TERMS_VERSION;
+/** The Privacy Policy that was "older" until 2026-11-29.1 ("previous" until 2026-11-23.2): kept byte for byte at
  * `client/src/pages/PrivacyFormer.tsx`, not routed. */
-export const FORMER_PRIVACY_VERSION = LAUNCH_COPY_VERSION;
-/** The Terms that were "former" until 2026-11-25.2 ("previous" until 2026-11-23.3): kept byte for byte at
+export const FORMER_PRIVACY_VERSION = CITY_STATE_PRIVACY_VERSION;
+/** The Terms that were "former" until 2026-11-29.1 ("previous" until 2026-11-23.4): kept byte for byte at
  * `client/src/pages/TermsPrior.tsx`, not routed. The `*Prior.tsx` slot sits between `*Former.tsx` and `*Past.tsx`. */
-export const PRIOR_TERMS_VERSION = LAUNCH_COPY_VERSION;
-/** The Privacy Policy that was "former" until 2026-11-25.2 ("previous" until 2026-11-23.1): kept byte for byte at
+export const PRIOR_TERMS_VERSION = COMPANY_APPLICATION_VERSION;
+/** The Privacy Policy that was "former" until 2026-11-29.1 ("previous" until 2026-11-23.1): kept byte for byte at
  * `client/src/pages/PrivacyPrior.tsx`, not routed. */
-export const PRIOR_PRIVACY_VERSION = NO_EARLY_TRIAL_VERSION;
-/** The Terms that were "prior" until 2026-11-25.2 ("previous" until 2026-11-23.2): kept byte for byte at
+export const PRIOR_PRIVACY_VERSION = LAUNCH_COPY_VERSION;
+/** The Terms that were "prior" until 2026-11-29.1 ("previous" until 2026-11-23.2): kept byte for byte at
  * `client/src/pages/TermsPast.tsx`, not routed. The `*Past.tsx` slot sits between `*Prior.tsx` and `*Bygone.tsx`. */
-export const PAST_TERMS_VERSION = NO_EARLY_TRIAL_VERSION;
-/** The Privacy Policy that was "prior" until 2026-11-25.2 ("previous" until 2026-11-21.1): kept byte for byte at
+export const PAST_TERMS_VERSION = LAUNCH_COPY_VERSION;
+/** The Privacy Policy that was "prior" until 2026-11-29.1 ("previous" until 2026-11-21.1): kept byte for byte at
  * `client/src/pages/PrivacyPast.tsx`, not routed. */
-export const PAST_PRIVACY_VERSION = NO_FACE_BLUR_VERSION;
-/** The Terms that were "past" until 2026-11-25.2 ("previous" until 2026-11-21.1): kept byte for byte at
+export const PAST_PRIVACY_VERSION = NO_EARLY_TRIAL_VERSION;
+/** The Terms that were "past" until 2026-11-29.1 ("previous" until 2026-11-21.1): kept byte for byte at
  * `client/src/pages/TermsBygone.tsx`, not routed. The `*Bygone.tsx` slot sits between `*Past.tsx` and `*Lapsed.tsx`. */
-export const BYGONE_TERMS_VERSION = NO_FACE_BLUR_VERSION;
-/** The Privacy Policy that was "past" until 2026-11-25.2 ("previous" until 2026-11-17.1): kept byte for byte at
+export const BYGONE_TERMS_VERSION = NO_EARLY_TRIAL_VERSION;
+/** The Privacy Policy that was "past" until 2026-11-29.1 ("previous" until 2026-11-19.1): kept byte for byte at
  * `client/src/pages/PrivacyBygone.tsx`, not routed. */
-export const BYGONE_PRIVACY_VERSION = "2026-11-13.1";
-/** The Terms that were "bygone" until 2026-11-25.2 ("previous" until 2026-11-19.1): kept byte for byte at
- * `client/src/pages/TermsLapsed.tsx`, not routed. The `TermsLapsed.tsx` slot sits between `TermsBygone.tsx` and
- * `TermsExpired.tsx`. */
-export const LAPSED_TERMS_VERSION = "2026-11-12.2";
-/** The Privacy Policy that was "bygone" until 2026-11-25.2 ("previous" until 2026-11-13.1; the same words as
- * 2026-11-12.1): kept byte for byte at `client/src/pages/PrivacyLapsed.tsx`, not routed. The `PrivacyLapsed.tsx` slot
- * sits between `PrivacyBygone.tsx` and `PrivacyEarlier.tsx`. */
-export const LAPSED_PRIVACY_VERSION = "2026-11-12.2";
-/** The Terms that were "lapsed" until 2026-11-25.2 ("previous" until 2026-11-17.1): kept byte for byte at
+export const BYGONE_PRIVACY_VERSION = NO_FACE_BLUR_VERSION;
+/** The Terms that were "bygone" until 2026-11-29.1 ("previous" until 2026-11-19.1): kept byte for byte at
+ * `client/src/pages/TermsLapsed.tsx`, not routed. The `*Lapsed.tsx` slot sits between `*Bygone.tsx` and `*Expired.tsx`. */
+export const LAPSED_TERMS_VERSION = NO_FACE_BLUR_VERSION;
+/** The Privacy Policy that was "bygone" until 2026-11-29.1 ("previous" until 2026-11-17.1): kept byte for byte at
+ * `client/src/pages/PrivacyLapsed.tsx`, not routed. */
+export const LAPSED_PRIVACY_VERSION = "2026-11-13.1";
+/** The Terms that were "lapsed" until 2026-11-29.1 ("previous" until 2026-11-17.1): kept byte for byte at
  * `client/src/pages/TermsExpired.tsx`, not routed. The `TermsExpired.tsx` slot sits between `TermsLapsed.tsx` and
- * `TermsEarlier.tsx`. */
-export const EXPIRED_TERMS_VERSION = "2026-11-12.1";
+ * `TermsRetired.tsx`. */
+export const EXPIRED_TERMS_VERSION = "2026-11-12.2";
+/** The Privacy Policy that was "lapsed" until 2026-11-29.1 ("previous" until 2026-11-13.1; the same words as
+ * 2026-11-12.1): kept byte for byte at `client/src/pages/PrivacyExpired.tsx`, not routed. The `PrivacyExpired.tsx` slot
+ * sits between `PrivacyLapsed.tsx` and `PrivacyEarlier.tsx`. */
+export const EXPIRED_PRIVACY_VERSION = "2026-11-12.2";
+/** The Terms that were "expired" until 2026-11-29.1 ("previous" until 2026-11-17.1, replaced the same day it took
+ * effect): kept byte for byte at `client/src/pages/TermsRetired.tsx`, not routed. The `TermsRetired.tsx` slot sits
+ * between `TermsExpired.tsx` and `TermsEarlier.tsx`. */
+export const RETIRED_TERMS_VERSION = "2026-11-12.1";
 /** The Privacy Policy that was "previous" until 2026-11-13.1: kept byte for byte at `client/src/pages/PrivacyEarlier.tsx`, not routed. */
 export const EARLIER_PRIVACY_VERSION = "2026-11-02.1";
 /** The Terms that were "previous" until 2026-11-12.2: kept byte for byte at `client/src/pages/TermsEarlier.tsx`, not routed. */
@@ -538,35 +659,38 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  * version and this digest are updated together.
  */
 export const LEGAL_PAGE_DIGESTS = {
-  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "ef8bde0efe3259b03fb3d56ef0525f96d2ea045bc63f982d13f2e59091fe9b46" },
-  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "b2757df19eacd64f8b4007fcbf399bfbce593067006affdb6e3aefa39fc9d7b5" },
+  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "baeb6c2adc554e269af511a8ef7ec1a24ac623742e5ff1fbea3fa6591bce3b7a" },
+  "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "4f0e5cc9495dd71a41dd096c9d0485612e5bc8c83b6c14add11839053918dc32" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },
-  "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb" },
-  "client/src/pages/TermsOlder.tsx": { version: OLDER_TERMS_VERSION, sha256: "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1" },
-  "client/src/pages/TermsFormer.tsx": { version: FORMER_TERMS_VERSION, sha256: "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b" },
-  "client/src/pages/TermsPrior.tsx": { version: PRIOR_TERMS_VERSION, sha256: "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd" },
-  "client/src/pages/TermsPast.tsx": { version: PAST_TERMS_VERSION, sha256: "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771" },
-  "client/src/pages/TermsBygone.tsx": { version: BYGONE_TERMS_VERSION, sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" },
-  "client/src/pages/TermsLapsed.tsx": { version: LAPSED_TERMS_VERSION, sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" },
-  "client/src/pages/TermsExpired.tsx": { version: EXPIRED_TERMS_VERSION, sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" },
+  "client/src/pages/TermsPrevious.tsx": { version: PREVIOUS_TERMS_VERSION, sha256: "1151d1e951e682dc66e72ebbdf6fed110811998345ecee0b1eac14dfc108b27b" },
+  "client/src/pages/TermsOlder.tsx": { version: OLDER_TERMS_VERSION, sha256: "0b1354dee41a50061742c523651afe6b6ce29ba517a24ae6c1da773ad3d7a2cb" },
+  "client/src/pages/TermsFormer.tsx": { version: FORMER_TERMS_VERSION, sha256: "a95e0acdbc1904fa35ccf991a432a3202e854a374050d183fb1ba7f43628c1d1" },
+  "client/src/pages/TermsPrior.tsx": { version: PRIOR_TERMS_VERSION, sha256: "546909384564aa1bc1a0aee7a56abc63fa347f1a7fc2ed00b2e7e7cd0a870b4b" },
+  "client/src/pages/TermsPast.tsx": { version: PAST_TERMS_VERSION, sha256: "c34a330db07e8bebb525d5459a3eb86fb01b49e90a0af65b64e4f5b403bfe4dd" },
+  "client/src/pages/TermsBygone.tsx": { version: BYGONE_TERMS_VERSION, sha256: "9febe464cf76b6e77b03c72c6f48464c1611dcfb35203d54e600b09d42ad1771" },
+  "client/src/pages/TermsLapsed.tsx": { version: LAPSED_TERMS_VERSION, sha256: "cb7276aa54fa2044a391900ce89ac1a23c64a0a088bbc7b2de4104390d6135c9" },
+  "client/src/pages/TermsExpired.tsx": { version: EXPIRED_TERMS_VERSION, sha256: "6370c9c16803d758afa2348c619f300747ee20e66fb420ff5cd88fd29256b231" },
+  "client/src/pages/TermsRetired.tsx": { version: RETIRED_TERMS_VERSION, sha256: "ccb2fb154ddab8e8c052c5870ca13084e461d4f2815c2eb8c7f5454ffbc12f27" },
   "client/src/pages/TermsEarlier.tsx": { version: EARLIER_TERMS_VERSION, sha256: "37a4885464a275f5236ed3dd0edee9b148bbeea9bdc80b6ab7f7b9a4dfb8d7bb" },
-  "client/src/pages/PrivacyPrevious.tsx": { version: PREVIOUS_PRIVACY_VERSION, sha256: "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9" },
-  "client/src/pages/PrivacyOlder.tsx": { version: OLDER_PRIVACY_VERSION, sha256: "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4" },
-  "client/src/pages/PrivacyFormer.tsx": { version: FORMER_PRIVACY_VERSION, sha256: "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93" },
-  "client/src/pages/PrivacyPrior.tsx": { version: PRIOR_PRIVACY_VERSION, sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" },
-  "client/src/pages/PrivacyPast.tsx": { version: PAST_PRIVACY_VERSION, sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" },
-  "client/src/pages/PrivacyBygone.tsx": { version: BYGONE_PRIVACY_VERSION, sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" },
-  "client/src/pages/PrivacyLapsed.tsx": { version: LAPSED_PRIVACY_VERSION, sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" },
+  "client/src/pages/PrivacyPrevious.tsx": { version: PREVIOUS_PRIVACY_VERSION, sha256: "2af4424c001d4f94b883ff40e630009c4ad3ed576d6eeb1a3fca451ad77c4ea1" },
+  "client/src/pages/PrivacyOlder.tsx": { version: OLDER_PRIVACY_VERSION, sha256: "e07d8b3459933c9914f35b03d8bd95c8177296227a50c3038fe5d837ebaac4b9" },
+  "client/src/pages/PrivacyFormer.tsx": { version: FORMER_PRIVACY_VERSION, sha256: "8ee31f21a7e98349814556e889de7f610114df60b3c06cbffa128cc274b784b4" },
+  "client/src/pages/PrivacyPrior.tsx": { version: PRIOR_PRIVACY_VERSION, sha256: "ffda6e2de60e1a97f79321a688482a477bc4c01ff2c3c0923698b350e7917e93" },
+  "client/src/pages/PrivacyPast.tsx": { version: PAST_PRIVACY_VERSION, sha256: "4bea76fcde690b85752bd60bf7396a270d369921e698dab056b683d561922ccf" },
+  "client/src/pages/PrivacyBygone.tsx": { version: BYGONE_PRIVACY_VERSION, sha256: "dd1cf7021b9bcd521dd82d75051649d6a1ec176580d74f22b3870cb9de8db229" },
+  "client/src/pages/PrivacyLapsed.tsx": { version: LAPSED_PRIVACY_VERSION, sha256: "cc64b063dc906beb69ba2e7ddcdd02cadaf2e27e86c0b59157478cc038eb8099" },
+  "client/src/pages/PrivacyExpired.tsx": { version: EXPIRED_PRIVACY_VERSION, sha256: "c2a859cb17b3b54629e4b88545a3c950e842f85c4a52d0a2652943fe749e895f" },
   "client/src/pages/PrivacyEarlier.tsx": { version: EARLIER_PRIVACY_VERSION, sha256: "cad7fcac5cc1ec468ab74471a13a5e61a208b697deafd97b4039f01ab38eab3c" },
 } as const;
 /** The versions the digests above were recorded against; a version bump without a new digest fails the same test. */
 export const LEGAL_PAGE_DIGEST_VERSIONS = {
-  terms: NO_TESTED_ANSWER_VERSION, privacy: NO_TESTED_ANSWER_VERSION, previousTerms: "2026-11-23.4", previousPrivacy: "2026-11-23.2",
-  olderTerms: "2026-11-23.3", olderPrivacy: "2026-11-23.1", formerTerms: "2026-11-23.2", formerPrivacy: "2026-11-21.1",
-  priorTerms: "2026-11-21.1", priorPrivacy: "2026-11-19.1", pastTerms: "2026-11-19.1", pastPrivacy: "2026-11-17.1",
-  bygoneTerms: "2026-11-17.1", bygonePrivacy: "2026-11-13.1", lapsedTerms: "2026-11-12.2", lapsedPrivacy: "2026-11-12.2",
-  expiredTerms: "2026-11-12.1", announced: "2026-11-25.1", earlierTerms: "2026-11-02.1", earlierPrivacy: "2026-11-02.1",
+  terms: DESCRIBE_FIRST_VERSION, privacy: DESCRIBE_FIRST_VERSION, previousTerms: "2026-11-25.2", previousPrivacy: "2026-11-25.2",
+  olderTerms: "2026-11-23.4", olderPrivacy: "2026-11-23.2", formerTerms: "2026-11-23.3", formerPrivacy: "2026-11-23.1",
+  priorTerms: "2026-11-23.2", priorPrivacy: "2026-11-21.1", pastTerms: "2026-11-21.1", pastPrivacy: "2026-11-19.1",
+  bygoneTerms: "2026-11-19.1", bygonePrivacy: "2026-11-17.1", lapsedTerms: "2026-11-17.1", lapsedPrivacy: "2026-11-13.1",
+  expiredTerms: "2026-11-12.2", expiredPrivacy: "2026-11-12.2", retiredTerms: "2026-11-12.1", announced: "2026-11-25.1",
+  earlierTerms: "2026-11-02.1", earlierPrivacy: "2026-11-02.1",
 } as const;
 
 /**
@@ -648,6 +772,13 @@ const EARLIER_PRIVACY_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly 
   // and nobody is asked again.
   [NO_TESTED_ANSWER_VERSION]: [COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION,
     NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
+  // 2026-11-29.1 says what is live (owner, 2026-11-29: "update the terms and privacy to match what's live"). A job keeps
+  // the Privacy version it was started under, and the new steps rest on the statements that took their agreement
+  // (description authority 2026-11-29.v7, the offer statements, the introduction sentence). By default every version
+  // that counted beside the current Terms before it still counts, and nobody is asked again; the facts for deciding
+  // otherwise are in the 2026-11-29 note above.
+  [DESCRIBE_FIRST_VERSION]: [NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION,
+    NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"],
 };
 
 /**
@@ -717,6 +848,13 @@ const EARLIER_TERMS_VERSIONS_STILL_COUNTING: Readonly<Record<string, readonly st
   // again, and no deployment company loses access.
   [NO_TESTED_ANSWER_VERSION]: [LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
     NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
+  // 2026-11-29.1 says what is live (owner, 2026-11-29). It does not change what a deployment company may do with a job
+  // (`COMPANY_USE_SENTENCE` stays word for word), and what it describes for a company rests on the statements the
+  // company agreed to when it did it (the offer statements, its response line). By default every Terms version that
+  // counted before it still counts: nobody is asked again, and no deployment company loses access. Whether to ask again
+  // is the owner's decision (the 2026-11-29 note above).
+  [DESCRIBE_FIRST_VERSION]: [NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION,
+    LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"],
 };
 export const TERMS_VERSIONS_CURRENT: ReadonlySet<string> =
   versionsStillCounting(TERMS_VERSION, PREVIOUS_TERMS_VERSION, EARLIER_TERMS_VERSIONS_STILL_COUNTING);
@@ -759,6 +897,8 @@ export function shownVersionsCount(terms: unknown, privacy: unknown, nowMs = Dat
  */
 export const PAIRS_A_PAGE_SHOWED: readonly ShownLegalVersions[] = [
   { terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION },
+  // Forms from 2026-11-25.2 until 2026-11-29.1.
+  { terms_version: NO_TESTED_ANSWER_VERSION, privacy_version: NO_TESTED_ANSWER_VERSION },
   // Forms from Terms 2026-11-23.4 until 2026-11-25.2.
   { terms_version: LIBRARY_MODEL_TERMS_VERSION, privacy_version: COMPANY_APPLICATION_VERSION },
   // Forms from Terms 2026-11-23.3 until Terms 2026-11-23.4.

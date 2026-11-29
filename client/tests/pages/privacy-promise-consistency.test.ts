@@ -10,7 +10,9 @@
  *   beside each answer given under the answer line `company-response-2026-11-23`; its contact details only when the site
  *   accepts it, and an earlier answer stays under an alias);
  * - a site can withdraw, and the job then leaves every company's view at once;
- * - since Terms and Privacy 2026-11-25.2, our first look stays with the site: a company is not sent it.
+ * - since Terms and Privacy 2026-11-25.2, our first look stays with the site: a company is not sent it;
+ * - since Terms and Privacy 2026-11-29.1, a job with no video is shared only as `NO_VIDEO_JOB_SENTENCE` says, and a
+ *   company looking at one of a site's listed jobs sees its other listed jobs without its name or address.
  * A change to any of these needs a new Terms and Privacy version, and this test changed with it on purpose.
  */
 import { describe, expect, it } from "vitest";
@@ -53,13 +55,21 @@ function annexRow(label: string): string {
 // companies (it stays in the packet the site gets), and a company answers Apply, Not a fit or Need more details; the
 // company's sentence keeps a stored "Tested it: can do" in a short clause, since one can still be accepted. Every other
 // promise stays word for word. The sharing promise now names one item fewer: nothing a company receives was added.
+// Terms and Privacy 2026-11-29.1 (owner, 2026-11-29: "update the terms and privacy to match what's live"; a draft for the
+// owner): a job is posted from its description, so the sharing promise names what a job with no video shares (the
+// description after the automated check, the answers, the kind of job, the city and state) and the video and any
+// simulation only if there is one; two promises are added, on when a job with no video is shared and on a site's other
+// listed jobs; the company's sentence also names the introduction a deployment offer makes. The contact, use,
+// withdrawal and older-job promises stay word for word.
 const PROMISES = {
-  sharing: "Starting a job means that, once it has its video, we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, your video without its sound, the simulation we build from it, and what counts as the job done.",
+  sharing: "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job, after our automated check takes names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.",
   contacts: "We do not share your name, your street address or your contact details with a deployment company unless you ask for an introduction to it.",
   companyUse: "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.",
   withdrawal: "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.",
   olderJob: "A job started before November 12, 2026 is shared with companies only after you agree to share it on the job's page.",
-  companyApplication: "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer). Answers you gave before November 23, 2026 stay under an alias.",
+  companyApplication: "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only through an introduction: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to be introduced as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.",
+  noVideoJob: "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.",
+  otherJobs: "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.",
 };
 
 describe("the sharing promises, in the Terms and the Privacy Policy, word for word", () => {
@@ -70,7 +80,7 @@ describe("the sharing promises, in the Terms and the Privacy Policy, word for wo
 
   it("are the same constants on both pages", () => {
     for (const name of ["SHARING_SENTENCE", "CONTACT_DETAILS_SENTENCE", "COMPANY_USE_SENTENCE", "WITHDRAWAL_SENTENCE",
-      "OLDER_JOB_SENTENCE", "COMPANY_APPLICATION_SENTENCE"] as const)
+      "OLDER_JOB_SENTENCE", "COMPANY_APPLICATION_SENTENCE", "NO_VIDEO_JOB_SENTENCE", "OTHER_JOBS_SENTENCE"] as const)
       expect((privacy as Record<string, unknown>)[name], name).toBe((terms as Record<string, unknown>)[name]);
   });
 });
@@ -176,8 +186,10 @@ describe("withdrawal", () => {
 // 2026-11-23.2 a site makes the introduction by accepting a company.
 describe("what an introduction gives, and the answers a company can give", () => {
   it("says the address goes when the site accepts a company, in the Terms and the Privacy Policy", () => {
-    expect(termsText).toContain("When you accept a company that applied, we give it your name, your address and your contact details, and give you its name and contact details.");
-    expect(privacyText).toContain("When a site accepts your application, we give you the site's name, address and contact details.");
+    // Since 2026-11-29.1 both pages say what an introduction gives the company as `siteDetailsOf` gives it (since
+    // 2026-11-24): the site's email, the place it gave and any name it gave.
+    expect(termsText).toContain("When you accept a company that applied, or an introduction is made through a deployment offer, we give the company your email, the place you gave us and any name you gave us for the site or for yourself, and give you its name and contact details, and its booking link if it gave one.");
+    expect(privacyText).toContain("When an introduction is made, we give you the site's email, the place it gave us and any name it gave us.");
     expect(termsText).not.toMatch(/we give it your name and contact details/);
   });
 
@@ -193,7 +205,7 @@ describe("what an introduction gives, and the answers a company can give", () =>
     expect(`${termsText}\n${privacyText}`).not.toMatch(/can also answer|Tested it: cannot yet/);
     expect(INTRODUCIBLE_RESPONSE_STATES).toContain("tested_can_do");
     expect(termsText.split("Tested it: can do").length - 1).toBe(1);
-    expect(termsText).toContain(`after you applied (or answered ${COMPANY_RESPONSE_LABELS.tested_can_do}, an answer we no longer offer).`);
+    expect(termsText).toContain(`after you applied (or answered ${COMPANY_RESPONSE_LABELS.tested_can_do}, an answer we no longer offer),`);
     expect(termsText).not.toMatch(/would need something|interested, not a fit|Interested|Introduce us/);
   });
 });
