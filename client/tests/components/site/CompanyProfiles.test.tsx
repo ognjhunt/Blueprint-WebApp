@@ -52,7 +52,7 @@ describe("the company's page for a site whose job fits", () => {
     // On Blueprint: each line only at one or more.
     expect(dialog).toHaveTextContent("3 introductions to a site");
     expect(dialog).toHaveTextContent("1 deployment agreed");
-    expect(dialog).not.toHaveTextContent(/site visit/);
+    expect(dialog).not.toHaveTextContent(/\d+ site visits?/);
     expect(dialog).toHaveTextContent("Counted by Blueprint from what sites marked.");
     expect(dialog.textContent).not.toMatch(/pilot|verified|certified/i);
     for (const icon of dialog.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
@@ -80,6 +80,18 @@ describe("the company's page for a site whose job fits", () => {
     expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toBeVisible();
     for (const heading of ["What they do", "Their own work", "On Blueprint"]) expect(within(dialog).queryByRole("heading", { name: heading })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Request this deployment" })).toBeVisible();
+  });
+
+  // Stress test 2026-11-29, lane E: the page covers the section's own line, so a company's figure read there must say
+  // itself that Blueprint does not check it (AGENTS.md: "not a quote, and Blueprint does not check or guarantee it").
+  it("says under the company's terms that the offer is its own and Blueprint does not check it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    act(() => { openCompanyProfile(REF); });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", { name: "Their own work" });
+    expect(dialog).toHaveTextContent("Company's figure, not a quote");
+    expect(dialog).toHaveTextContent("Each offer is the company's own, made before a site visit. Blueprint does not check it.");
   });
 
   it("opens from elsewhere on the page only for an offer it shows, and closes with Escape", async () => {

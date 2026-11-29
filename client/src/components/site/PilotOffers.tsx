@@ -168,7 +168,9 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
         {loaded === "failed" && <p className="cp-load-failed" role="alert">{COMPANY_PROFILE_LOAD_FAILED}</p>}
         {loaded === undefined && <p className="cp-loading" role="status">Loading…</p>}
         <CompanyProfile profile={profile} headingLevel={2} action={action}
-          terms={sheet ? <PilotSheet sheet={sheet} /> : <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} />} />
+          terms={<>{sheet ? <PilotSheet sheet={sheet} /> : <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} />}
+            {/* The page covers the section's own line: a company's figure read here says it too (stress test 2026-11-29). */}
+            <p className="bare-helper">{PILOT_OFFERS_NOT_CHECKED}</p></>} />
       </div>
     </div>;
   }
