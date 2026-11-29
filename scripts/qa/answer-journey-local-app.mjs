@@ -30,4 +30,10 @@ if (/^[1-9][0-9]{0,11}$/.test(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES ?? '')) 
 // inbox, a synthetic address only (`internalTestCompany.ts`). Without it nothing is the internal test company.
 const internalTestInbox = String(process.env.QA_INTERNAL_TEST_COMPANY_EMAIL ?? '').trim().toLowerCase();
 if (/^[^\s@]+@[^\s@]+\.example\.test$/.test(internalTestInbox)) env.BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL = internalTestInbox;
+// The stress test of 2026-11-29 (lane B): a run may lower the real intake caps to see what a site meets at them. Unset (the
+// default), every cap keeps the value above or its production default; only a whole number is taken.
+for (const [name, from] of [['BLUEPRINT_INTAKE_DAILY_LIMIT', 'QA_INTAKE_DAILY_LIMIT'], ['BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT',
+  'QA_INTAKE_PER_IP_DAILY_LIMIT'], ['BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT', 'QA_INTAKE_PER_EMAIL_DAILY_LIMIT']]) {
+  if (/^\d{1,4}$/.test(process.env[from] ?? '')) env[name] = process.env[from];
+}
 launchReliabilityHarness('scripts/qa/answer-journey-local-app.ts', env);
