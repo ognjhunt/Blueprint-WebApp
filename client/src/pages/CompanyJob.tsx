@@ -418,6 +418,10 @@ function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null;
   const [asked, setAsked] = useState<string | null>(askedAtIso);
   const [message, setMessage] = useState("");
   useEffect(() => { if (askedAtIso) setAsked(askedAtIso); }, [askedAtIso]);
+  // The line that replaces the button takes focus after the press (the button the keyboard was on is gone).
+  const pressed = useRef(false);
+  const askedLine = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => { if (asked && pressed.current) { pressed.current = false; askedLine.current?.focus(); } }, [asked]);
   async function ask() {
     if (busy || !user) return;
     setBusy(true); setMessage("");
@@ -427,6 +431,7 @@ function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null;
         body: "{}" });
       const body = await response.json().catch(() => null);
       if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : VIDEO_ASK_FAILED); return; }
+      pressed.current = true;
       setAsked(typeof body.askedAtIso === "string" ? body.askedAtIso : new Date().toISOString());
       onChanged();
     } catch { setMessage(VIDEO_ASK_FAILED); }
@@ -435,7 +440,7 @@ function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null;
   return <div className="dj-novideo" data-testid="no-video-yet">
     <span className="dj-novideo-icon" aria-hidden="true"><Camera size={26} /></span>
     <strong>{NO_VIDEO_YET}</strong>
-    {asked ? <p className="dj-asked" role="status"><Check size={16} aria-hidden="true" />{videoAskedLine(asked)}</p> : <>
+    {asked ? <p className="dj-asked" role="status" tabIndex={-1} ref={askedLine}><Check size={16} aria-hidden="true" />{videoAskedLine(asked)}</p> : <>
       {user && <button type="button" onClick={() => void ask()} disabled={busy}><Camera size={17} aria-hidden="true" />
         {busy ? "Asking…" : ASK_FOR_VIDEO_LABEL}</button>}
       <p>{ASK_FOR_VIDEO_LINE}</p>

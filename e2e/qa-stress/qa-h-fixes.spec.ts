@@ -158,3 +158,17 @@ test("the site's offer card: the company's website link is a 24 px target", asyn
   await context.close();
   expect(missing).toEqual([]);
 });
+
+// H12: "Ask for a video" is replaced by the date it was asked; focus fell to the page's body. The line now takes focus.
+test("a company's Ask for a video: focus goes to the line that replaces it", async ({ page, browser, request }) => {
+  const { missing, requestId, companyPage, context } = await listedJobAndCompany(page, browser, request);
+  await companyPage.goto(`/jobs/${requestId}`);
+  const ask = companyPage.getByRole("button", { name: "Ask for a video" });
+  await expect(ask).toBeVisible({ timeout: 30_000 });
+  await ask.press("Enter");
+  const line = companyPage.getByTestId("no-video-yet").getByRole("status");
+  await expect(line).toBeVisible({ timeout: 30_000 });
+  await expect(line).toBeFocused();
+  await context.close();
+  expect(missing).toEqual([]);
+});
