@@ -44,3 +44,16 @@ test("a described job's steps on its page: focus goes to the new step's heading"
   await expect.poll(() => focusedHeading(page)).toBe("Your job");
   expect(missing).toEqual([]);
 });
+
+// H4: a quick-tap chip shows a focus ring when the keyboard reaches it (it had `outline: none`, only a border shade).
+test("a quick-tap chip shows a focus ring", async ({ page }) => {
+  const missing = await postDescribed(page);
+  await page.locator("#dj-taps-question").focus();
+  await page.keyboard.press("Tab");
+  const chip = page.locator(".dj-chips button").first();
+  await expect(chip).toBeFocused();
+  const ring = await chip.evaluate(el => { const style = getComputedStyle(el); return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) }; });
+  expect(ring.style).not.toBe("none");
+  expect(ring.width).toBeGreaterThanOrEqual(2);
+  expect(missing).toEqual([]);
+});
