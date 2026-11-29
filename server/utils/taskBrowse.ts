@@ -78,11 +78,23 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   /** How long one card's own read waits for a model pass its sentence still needs; the whole list waits for none. */
   screeningWaitMs = 0): Promise<TaskBrowseCard> {
   const { captureId } = siteWalkthroughIdentity(card.id, record);
-  // A described job (owner, 2026-11-29): no video yet, its words read with nothing spent (`describedJob.ts`).
+  // A described job (owner, 2026-11-29): no video yet; its words as its page reads them (`describedJob.ts`).
   if (card.described) {
-    const [country, known, { describedJobWordsForCompany }, { siteSentenceSource }] = await Promise.all([companyPlaceOf(record),
-      knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage")]);
-    return { ...card, region: card.region || country || "", sentence: describedJobWordsForCompany(siteSentenceSource(brief), known),
+    const [country, known, { describedJobModelScreening, describedJobWordsForCompany }, { siteSentenceSource }] = await Promise.all([
+      companyPlaceOf(record), knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage")]);
+    let sentence: string;
+    // The name check off: the deterministic screening alone. On (the default): the sentence as a video job's card reads
+    // it, empty until the model pass over it has succeeded, which starts now.
+    if (!describedJobModelScreening()) sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    else {
+      const screenings = await loadScreenings(card.id);
+      sentence = siteSentenceForCompany(brief, known, screenings);
+      if (screenings.missing.length && screeningWaitMs > 0) {
+        if (await screenAndWait(card.id, screenings.missing, screeningWaitMs))
+          sentence = siteSentenceForCompany(brief, known, await loadScreenings(card.id));
+      } else screenInBackground(card.id, screenings.missing);
+    }
+    return { ...card, region: card.region || country || "", sentence,
       simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
       headline: jobTitleForDisplay(card.title), headlineFacts: rateInWords(readJobFacts(record)) };
   }

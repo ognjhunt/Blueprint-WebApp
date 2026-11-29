@@ -34,7 +34,13 @@ for a video"); the simulation is built when a company asks and a video exists.
 A job reaches companies once its site agreed to share it, its poster is proven
 (signed in with a verified email, or opened the link we emailed) and its sentence passes the
 screening (`server/utils/describedJob.ts`); a video, when added, joins the job
-sound-free. No deployment company is required to test in the simulation. When
+sound-free. A listed described job's words get the name check a video job's words get
+(owner, 2026-11-29): the same model pass, under the same limits and the job's
+one cap, and nobody reads them until that pass succeeds. It is the only thing a
+described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
+`off` turns it off (`describedJobModelScreening`); a described job's words then
+pass the rule-based screening alone, which does not catch a name typed in
+lower case. No deployment company is required to test in the simulation. When
 several are interested the site decides which of them to meet. After an introduction both sides are asked, at 14, 45 and 90 days, what happened; the answer is recorded on the job.
 
 Sharing is the service. A site that posts a job agrees once, in the statement

@@ -9,7 +9,7 @@
  * - When a video arrives (the job is listed by the video rule: its company clip is stored), every company that asked is
  *   emailed once (`company_video_added`, "The site added a video"), and the job goes through today's video steps.
  *
- * Nothing here spends: no model pass, no grant, no Pipeline call. Each email is read again at dispatch
+ * Nothing in this file spends: no model pass, no grant, no Pipeline call. Each email is read again at dispatch
  * (`videoAskNoticeIsCurrent`): a site email goes only while the job is still a listed described job; a company email
  * only while the job is listed with its video and the company may still see jobs.
  */
@@ -132,10 +132,26 @@ export async function notifyVideoAskersIfVideoIn(requestId: string): Promise<{ q
   }
 }
 
-/** The worker's pass: jobs that still owe their askers the "video added" email, a few at a time. */
+/**
+ * Where the next sweep pass starts. A job stays owed for as long as its site adds no video, which may be for ever (a
+ * video is optional), so each pass goes on from where the last one stopped: the first page of jobs still waiting cannot
+ * hold back a later job whose video is in. Null: from the beginning (the end of the backlog was reached, or a restart).
+ */
+let sweepAfterJobId: string | null = null;
+/** For tests: the next pass starts from the beginning. */
+export function resetVideoAddedSweepForTests() { sweepAfterJobId = null; }
+
+/**
+ * The worker's pass: jobs that still owe their askers the "video added" email, a page at a time, each pass going on
+ * from the last (`sweepAfterJobId`) until the backlog's end, then round again.
+ */
 export async function sweepVideoAddedNotices(limit = 20): Promise<number> {
   if (!db) return 0;
-  const owed = await db.collection("inboundRequests").where(`${VIDEO_ASK_FIELD}.video_added_notice_owed`, "==", true).limit(limit).get();
+  let query = db.collection("inboundRequests").where(`${VIDEO_ASK_FIELD}.video_added_notice_owed`, "==", true)
+    .orderBy("__name__").limit(limit);
+  if (sweepAfterJobId) query = query.startAfter(sweepAfterJobId);
+  const owed = await query.get();
+  sweepAfterJobId = owed.docs.length < limit ? null : owed.docs[owed.docs.length - 1].id;
   let queued = 0;
   for (const doc of owed.docs) queued += (await notifyVideoAskersIfVideoIn(doc.id)).queued;
   return queued;

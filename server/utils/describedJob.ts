@@ -8,10 +8,11 @@
  * - rights: the site agreed to v7, and nothing else lists a job with no video (`describedJobShares`);
  * - a real address: the poster is proven (`posterProven`): signed in with a verified email, or it opened the job from a
  *   link that went only to its email (`poster_email_proof`, `sitePoster.ts`). A typed address proves nothing;
- * - privacy: a company reads the sentence only after a deterministic screening that spends nothing
- *   (`describedJobSentenceHold`, `describedJobWordsForCompany`). A sentence holding a contact detail or a street address
- *   holds the job (not listed; the site is told why and asked to reword it);
- * - money: nothing here calls a model, the Pipeline or anything that spends. A described job's kind is the rule-based
+ * - privacy: a sentence holding a contact detail or a street address holds the job (`describedJobSentenceHold`: not
+ *   listed; the site is told why and asked to reword it). A listed job's words then get the name check a video job's
+ *   words get before the other side reads them (`describedJobModelScreening`, on: owner, 2026-11-29);
+ * - money: the name check is the only thing a described job spends on, held against the job's one cap like a video
+ *   job's (`freeTextScreening.ts`). No grant, no simulation, no Pipeline call. A described job's kind is the rule-based
  *   reading of its sentence (`anonymizedOpportunityDraft`), and its questions are the catalog's for that kind.
  */
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
@@ -66,9 +67,8 @@ export function posterProven(record: unknown): boolean {
 export type DescribedSentenceHold = "contact_detail";
 
 /**
- * The screening a described job's sentence passes before a company reads it, with nothing spent: the model pass a video
- * job's words also get is paid from the job's cap (`freeTextScreening.ts`), which a described job never spends, so the
- * deterministic pass decides alone, and fails closed. An email address, a phone number, a link, a handle, a street
+ * The hold a described job's sentence passes before the job is listed at all, with nothing spent: the deterministic
+ * pass decides alone here, and fails closed (the name check, `describedJobModelScreening`, comes after, on a listed job). An email address, a phone number, a link, a handle, a street
  * address or a place written out (`containsContactDetails`, `identifyingDetailsRemoved` with no identity) holds the job.
  */
 export function describedJobSentenceHold(sentence: string | null | undefined): DescribedSentenceHold | null {
@@ -79,9 +79,24 @@ export function describedJobSentenceHold(sentence: string | null | undefined): D
 }
 
 /**
+ * The name check for a described job: whether a listed described job's words go through the model pass a video job's
+ * words get (`freeTextScreening.ts`: the same lane, the same per-job cap and pass limits, the same fail-closed reading,
+ * the same "being prepared" and "limit" lines), paid from the job's one cap. On (owner, 2026-11-29: "yes to the paid
+ * name check"): rule-based screening alone lets a name typed in lower case through (a review of PR #1473). Off only
+ * when `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` is exactly "off", read at each call: then a described job's words pass the
+ * deterministic screening alone (`describedJobWordsForCompany`, `DETERMINISTIC_ONLY`) and nothing is spent. In both
+ * positions the deterministic hold (`describedJobSentenceHold`) comes first, a job no company can see starts no pass,
+ * and no lesson run starts.
+ */
+export function describedJobModelScreening(): boolean {
+  return process.env.BLUEPRINT_DESCRIBED_JOB_NAME_CHECK !== "off";
+}
+
+/**
  * A described job's own words as a company reads them: the site's known identity out (its email, its typed place and any
  * name the record holds, as `freeTextScreening.siteWordsDeterministic` takes it out), then every name-shaped word the record does not hold
- * (`removeNamesNotHeld`: a business, a person or a brand), each as "[removed]". No model pass, so nothing is spent. Empty
+ * (`removeNamesNotHeld`: a business, a person or a brand), each as "[removed]". The reading with the name check off: no
+ * model pass, so nothing is spent, and a name typed in lower case is not caught. Empty
  * when the identity cannot be read (never words that might name the site) or when nothing is left.
  */
 export function describedJobWordsForCompany(text: string, known: KnownSiteIdentity | null): string {

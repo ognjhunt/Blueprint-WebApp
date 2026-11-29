@@ -93,11 +93,11 @@ export async function answerCompanyQuestion(input: { jobId: string; alias: strin
     return { status: "saved", answer: sanitized, described: "described" in access && access.described === true } as const;
   });
   if (saved.status !== "saved") return saved;
-  // A described job spends nothing (owner, 2026-11-29): the reply is read as its company reads it, with no model pass.
-  if (saved.described) {
-    const { describedJobWordsForCompany } = await import("./describedJob");
+  // With the name check off, a described job spends nothing: the reply is read as its company reads it, with no model pass,
+  // With it on (`describedJobModelScreening`, the default): as a video job's reply below.
+  const { describedJobModelScreening, describedJobWordsForCompany } = await import("./describedJob");
+  if (saved.described && !describedJobModelScreening())
     return { status: "saved", answer: describedJobWordsForCompany(saved.answer, known) || null } as const;
-  }
   const { screenText, screeningsFrom, screeningKey, siteReplyForCompany, SCREENING_WAIT_MS } = await import("./freeTextScreening");
   const screened = await screenText(input.jobId, "site", saved.answer, { waitMs: SCREENING_WAIT_MS });
   const shown = screened === null ? null

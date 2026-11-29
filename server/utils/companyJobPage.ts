@@ -25,7 +25,7 @@ import { clarificationOnReply, questionOnReply } from "./jobClarifications";
 import { knownSiteIdentity } from "./siteIdentity";
 import { loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { recordingStatementShares } from "./jobSharedListing";
-import { describedJobWordsForCompany } from "./describedJob";
+import { describedJobModelScreening, describedJobWordsForCompany } from "./describedJob";
 import { describedJobShares } from "./describedJob";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { companyClipUrl, storedCompanyClip } from "./websiteCompanyClip";
@@ -378,7 +378,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const { record, access, brief, session } = await loadCompanyJobAccess(requestId, undefined, undefined,
     reader.internalTestCompany ? { internalTestCompany: true } : undefined);
   if (!record || !access.listed) return null;
-  // A described job (owner, 2026-11-29): its own page, read with nothing spent (`describedJob.ts`).
+  // A described job (owner, 2026-11-29): its own page (`describedJob.ts`).
   if ("described" in access && access.described === true)
     return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief);
   const { captureId } = siteWalkthroughIdentity(requestId, record);
@@ -528,7 +528,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
 /**
  * The company's page for a described job (owner, 2026-11-29; spec 12): listed with no video yet. A company reads the
  * site's sentence after the deterministic screening (`describedJobWordsForCompany`: the site's known identity, contact
- * details and name-shaped words out; no model pass, so nothing is spent), the site's tapped answers, the kind of job and
+ * details and name-shaped words out; no model pass, so nothing is spent; with the name check on,
+ * `describedJobModelScreening`, the video job's screening instead), the site's tapped answers, the kind of job and
  * the city and state. Never the site's name, street address, email or anything else of it, and no success rule, packet
  * facts, video reading, brief or simulation: none exists, and none is started from here. Where the video would be, the
  * page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details, Send my offer and Confirm work as on
@@ -547,10 +548,26 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   ]);
   const facts = readJobFacts(record);
   const taskFamily = details.taskFamily;
-  const sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
-  const reply = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
+  // The name check off: the deterministic screening alone, nothing spent. On (`describedJobModelScreening`, the default):
+  // the sentence and the reply as a video job's page reads them (`siteSentenceForCompany`, `siteReplyStateForCompany`),
+  // empty or not ready until the model pass has succeeded for the exact text, which is started here, waiting a little.
+  let sentence: string, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
+  if (!describedJobModelScreening()) {
+    sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    const text = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
+    replyRead = text === null ? null : { state: "shown", text };
+  } else {
+    const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+      reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results) });
+    const screenings = await loadScreenings(requestId);
+    let words = read(screenings);
+    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000)) words = read(await loadScreenings(requestId));
+    sentence = words.sentence;
+    replyRead = words.reply;
+  }
+  const reply = replyRead?.state === "shown" ? replyRead.text : null;
   const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
     .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
   const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
@@ -589,7 +606,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
       inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
       statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,
       ...(answerRow.details ? { details: answerRow.details } : {}) } : null,
-    ...(question && clarification ? { clarification: { question: question.text, answer: reply } } : {}),
+    ...(question && clarification ? { clarification: { question: question.text, answer: reply,
+      ...(replyRead?.state === "limit" ? { limitReached: true as const } : {}) } } : {}),
     ...(question && !clarification && replyByIso(answerRow?.questionAskedAtIso) ? { pendingQuestion: {
       askedAtIso: String(answerRow!.questionAskedAtIso), replyByIso: replyByIso(answerRow!.questionAskedAtIso)!,
       reminded: answerRow?.replyReminder?.questionId === question.id } } : {}),

@@ -154,6 +154,9 @@ beforeEach(async () => {
   vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", "fixture-ticket-secret");
   vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
   vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+  // The name check is on unless set to exactly "off" (owner, 2026-11-29). The tests above the name-check section prove
+  // the "off" position (rule-based screening alone, nothing spent); the name-check section proves the default.
+  vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
   state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: SENTENCE, confirmedAtIso: AT });
   state.docs.set(`inboundRequests/${ID}`, describedJob());
   for (const record of [NORTH, SOUTH]) state.docs.set(`robotTeamAccess/${sha(record.email)}`, record);
@@ -377,5 +380,184 @@ describe("the job link email of a described job", () => {
       expect(message.body).not.toMatch(/video is required|required/i);
       expect(message.body).not.toMatch(/\$|price/i);
     }
+  });
+});
+
+/* ------------------------------------------------- the name check for a described job: on by default (owner, 2026-11-29) */
+
+const NAME_CHECK = "BLUEPRINT_DESCRIBED_JOB_NAME_CHECK";
+// A business named in lower case: no deterministic pass reads it as a name, so only the model pass can take it out.
+const LOWER_CASE_NAME = "harbor fresh";
+const NAMED_SENTENCE = "Stack 12 kg cartons from harbor fresh onto the pallet at the end of the line.";
+const COMPANY_NAMED = "acme bots";
+const NORTH_ID = accessRecordId(NORTH.email);
+
+/** The site's own page, as its owner link reads it (the walkthrough as the status route reads it: no video). */
+async function siteStatus() {
+  const { savedWalkthrough } = await import("../utils/siteWalkthrough");
+  vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: false, uploadState: "none",
+    upload: { captureReceived: false, uploadState: "none" } }) as never);
+  const response = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/status`);
+  const body = await response.json() as Record<string, any>;
+  vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: seams.received,
+    uploadState: seams.received ? "processing_ready" : "none" }) as never);
+  return { status: response.status, body };
+}
+/** The site's reply to North's question, through its own page's route. */
+async function siteReply(text: string) {
+  const row = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${NORTH_ID}`) as Record<string, any>;
+  const response = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/clarifications`, { method: "POST", headers: csrf,
+    body: JSON.stringify({ alias: "A", questionId: row.questionId, answer: text }) });
+  return { status: response.status, body: await response.json() as Record<string, any> };
+}
+/** The redactor, scripted: it points at the lower-case names it finds; `answering` false makes it give no answer. */
+const script = vi.hoisted(() => ({ answering: true, texts: [] as Array<{ writer: string; text: string }> }));
+function scriptRedactor() {
+  script.answering = true;
+  script.texts = [];
+  useFreeTextRedactor(async ({ writer, text }) => {
+    seams.redactorCalls += 1;
+    script.texts.push({ writer, text });
+    if (!script.answering) return null;
+    return [LOWER_CASE_NAME, COMPANY_NAMED].filter(piece => text.toLowerCase().includes(piece));
+  });
+}
+const screeningRows = () => [...state.docs.entries()].filter(([key]) => key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`))
+  .map(([key, value]) => ({ key: key.split("/").pop()!, ...(value as Record<string, any>) }));
+/** A failed pass may be tried again at once (its back-off is a minute; the test does not wait it out). */
+const forgetBackOff = () => { for (const row of screeningRows()) if (row.status === "failed")
+  state.docs.set(`inboundRequests/${ID}/freeTextScreenings/${row.key}`, { ...row, key: undefined, endedAtMs: 0 }); };
+
+describe("the name check for a described job: the switch", () => {
+  it("is on by default (owner, 2026-11-29), and off only for exactly \"off\", read at each call", async () => {
+    const { describedJobModelScreening } = await import("../utils/describedJob");
+    delete process.env[NAME_CHECK];
+    expect(describedJobModelScreening()).toBe(true);
+    for (const value of ["", "false", "OFF", "0", "no", " off", "on"]) {
+      vi.stubEnv(NAME_CHECK, value);
+      expect(describedJobModelScreening(), value).toBe(true);
+    }
+    vi.stubEnv(NAME_CHECK, "off");
+    expect(describedJobModelScreening()).toBe(false);
+  });
+
+  it("off: no model pass across the listing, both pages, a reply, a company's answer and the site's activity view", async () => {
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT });
+    expect((await list()).body.items).toHaveLength(1);
+    // The known gap the switch exists for: off, a lower-case name reaches the company.
+    expect((await page()).body.item.sentence).toBe(NAMED_SENTENCE);
+    expect((await answer(NORTH, { state: "needs_something", inputs: `Which pallet size? Ask ${COMPANY_NAMED} dispatch.` })).status).toBe(200);
+    const replied = await siteReply("Pallets are 120 cm, from harbor fresh.");
+    expect(replied.status).toBe(200);
+    expect((await page()).body.item.clarification.answer).toContain("120 cm");
+    const { loadSiteCompanyActivity } = await import("../utils/jobCompanies");
+    expect((await loadSiteCompanyActivity(ID)).entries.length).toBeGreaterThan(0);
+    const site = await siteStatus();
+    expect(site.status).toBe(200);
+    expect(site.body.companyStatus.companiesRead.sentence.text).toContain("Stack 12 kg cartons");
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(seams.redactorCalls).toBe(0);
+    expect(screeningRows()).toEqual([]);
+  });
+});
+
+describe("the name check for a described job, switched on", () => {
+  beforeEach(() => {
+    delete process.env[NAME_CHECK]; // the default: on
+    scriptRedactor();
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT });
+  });
+
+  it("a company reads the sentence only once the pass succeeds, with the name it pointed at removed; the site's page too", async () => {
+    patchJob(proven());
+    script.answering = false;
+    const site = await siteStatus();
+    expect(site.body.companyStatus.companiesRead).toEqual({ sentence: { pending: true } });
+    const before = await page();
+    expect(before.body.item.sentence).toBe("");
+    expect(before.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+    expect((await list()).body.items[0].sentence).toBe("");
+    expect(seams.redactorCalls).toBeGreaterThan(0);
+    script.answering = true;
+    forgetBackOff();
+    const after = await page();
+    expect(after.body.item.sentence).toBe("Stack 12 kg cartons from [removed] onto the pallet at the end of the line.");
+    expect(after.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+    expect((await list()).body.items[0].sentence).toBe(after.body.item.sentence);
+    expect((await siteStatus()).body.companyStatus.companiesRead).toEqual({ sentence: { text: after.body.item.sentence } });
+    // The site's sentence was read as the site's words, by the one lane, and held against the job's cap.
+    expect(script.texts.every(item => item.writer === "site")).toBe(true);
+    const lanes = [...state.docs.entries()].filter(([key]) => key.startsWith(`inboundRequests/${ID}/modelLaneReservations/`))
+      .map(([, value]) => value as Record<string, any>);
+    expect(lanes.length).toBeGreaterThan(0);
+    expect(lanes.every(row => row.lane === "free_text_redaction")).toBe(true);
+  });
+
+  it("a site's reply and a company's words are screened the same way; no lesson run starts", async () => {
+    patchJob(proven());
+    await page();
+    expect((await answer(NORTH, { state: "needs_something", inputs: `Which pallet size? Ask ${COMPANY_NAMED} dispatch.` })).status).toBe(200);
+    const { loadSiteCompanyActivity } = await import("../utils/jobCompanies");
+    const entry = (await loadSiteCompanyActivity(ID)).entries.find(row => row.kind === "answered") as Record<string, any>;
+    expect(entry.question.text).toContain("[removed]");
+    expect(JSON.stringify(entry).toLowerCase()).not.toContain(COMPANY_NAMED);
+    expect(script.texts.some(item => item.writer === "company" && item.text.includes(COMPANY_NAMED))).toBe(true);
+    const replied = await siteReply("Pallets are 120 cm, from harbor fresh.");
+    expect(replied.body).toMatchObject({ ok: true, answer: "Pallets are 120 cm, from [removed]." });
+    const shown = (await page()).body.item.clarification;
+    expect(shown.answer).toBe("Pallets are 120 cm, from [removed].");
+    expect(state.docs.has(`inboundRequests/${ID}/jobBriefLessonRuns/${NORTH_ID}`)).toBe(false);
+    expect([...state.docs.keys()].some(key => key.includes("job_brief_lesson") || key.includes("jobBriefLessonRuns"))).toBe(false);
+  });
+
+  it("a reply not yet screened is said so on the company's page, never shown", async () => {
+    patchJob(proven());
+    await page();
+    await answer(NORTH, { state: "needs_something", inputs: "Which pallet size do you use?" });
+    script.answering = false;
+    const replied = await siteReply("Pallets are 120 cm, from harbor fresh.");
+    expect(replied.body).toMatchObject({ ok: true, answer: null, pending: true });
+    const opened = await page();
+    expect(opened.body.item.clarification).toMatchObject({ answer: null });
+    expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+  });
+
+  it("a job no company can see starts no pass: not proven, or its sentence held", async () => {
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    await siteStatus();
+    // A company's answer stored while the job was listed, then the sentence held for rewording.
+    patchJob({ ...proven(), company_aliases: { [NORTH_ID]: "A" } });
+    state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${NORTH_ID}`, { state: "needs_something", recordedBy: "company",
+      inputs: `Ask ${COMPANY_NAMED} dispatch about pallets.`, statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, updatedAtIso: AT,
+      email: NORTH.email, company: NORTH.company });
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons. Call 512-555-0199.", confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    const { loadSiteCompanyActivity } = await import("../utils/jobCompanies");
+    const entry = (await loadSiteCompanyActivity(ID)).entries.find(row => row.kind === "answered") as Record<string, any>;
+    expect(entry).toMatchObject({ wordsPending: true });
+    expect(JSON.stringify(entry).toLowerCase()).not.toContain(COMPANY_NAMED);
+    expect((await siteStatus()).body.companyStatus?.companiesRead).toBeUndefined();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(seams.redactorCalls).toBe(0);
+  });
+
+  it("the job's pass limit holds as for a video job: nothing shown, the limit said, no pass started", async () => {
+    patchJob(proven());
+    const { SCREENING_PASSES_PER_JOB } = await import("../utils/freeTextScreening");
+    state.docs.set(`inboundRequests/${ID}/freeTextScreenings/budget`, { passes: SCREENING_PASSES_PER_JOB });
+    expect((await page()).body.item.sentence).toBe("");
+    expect((await siteStatus()).body.companyStatus.companiesRead).toEqual({ sentence: { limit: true } });
+    expect(screeningRows().find(row => row.status === "limit")).toMatchObject({ limit: "job_passes" });
+    expect(seams.redactorCalls).toBe(0);
+  });
+
+  it("the job's one spending cap holds as for a video job", async () => {
+    patchJob({ ...proven(), website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    expect((await page()).body.item.sentence).toBe("");
+    expect((await siteStatus()).body.companyStatus.companiesRead).toEqual({ sentence: { limit: true } });
+    expect(screeningRows().find(row => row.status === "limit")).toMatchObject({ limit: "job_spending_cap" });
+    expect(seams.redactorCalls).toBe(0);
   });
 });

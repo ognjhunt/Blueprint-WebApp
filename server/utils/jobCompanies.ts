@@ -48,6 +48,8 @@ import { internalTestCompanyEmail, internalTestJobAccessOptions, loadInternalTes
 import { isInternalTestJob } from "./internalTestJob";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
+import { describedJobModelScreening, postedAsDescribedJob } from "./describedJob";
+import { recordingStatementShares } from "./jobSharedListing";
 import type { AdminJobCompanies } from "../../client/src/types/jobCompanies";
 export type { AdminJobCompanies };
 import { operatorListingHold } from "./operatorListing";
@@ -691,9 +693,15 @@ export async function loadSiteCompanyActivity(requestId: string): Promise<SiteCo
       : approved.filter(row => companyMaySeeJobs(row.data)).map(row => row.id)),
     startedAtIso: jobStartTime(record.createdAt), views: views?.length ?? null, screenings: results, siteIdentity,
     introductionStatementVersion });
-  // A described job spends nothing (owner, 2026-11-29): the companies' words reach the site through the deterministic
-  // passes alone, with no model pass asked for.
-  if ("described" in access && access.described === true) return project(DETERMINISTIC_ONLY());
+  // With the name check off, a described job spends nothing: the companies' words reach the site through the deterministic
+  // passes alone, with no model pass asked for. That holds too while it is not listed (its sentence held for rewording,
+  // say), when no video rule shares it: no company can see it, so no pass starts for it.
+  const listedDescribed = "described" in access && access.described === true;
+  const unlistedDescribed = !access.listed && postedAsDescribedJob(record) && !recordingStatementShares(record);
+  if ((listedDescribed || unlistedDescribed) && !describedJobModelScreening()) return project(DETERMINISTIC_ONLY());
+  // The name check on (`describedJobModelScreening`, the default): a listed described job's words are read as a video
+  // job's below; one no company can see shows what was already screened, and nothing more is started.
+  if (unlistedDescribed) return project(screenings);
   const first = project(screenings);
   // Words the model pass has not read yet are screened now (the site's own page waits a little for them), so the site
   // reads what the other side reads as soon as it can.

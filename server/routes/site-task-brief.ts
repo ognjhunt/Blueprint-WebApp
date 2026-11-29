@@ -1421,10 +1421,16 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
     listed: access.listed, draft: !access.listed && draft, describedWaiting, activity, brief: params.brief as never });
 }
 
-/** What companies read of a described job's sentence (`describedJobWordsForCompany`): no model pass, nothing spent. */
+/**
+ * What companies read of a described job's sentence (`describedJobWordsForCompany`): no model pass, nothing spent. With
+ * the name check on (`describedJobModelScreening`, the default), what a video job's page shows (`companiesReadSiteWords`):
+ * the words once the model pass has succeeded, else "being prepared" or the limit.
+ */
 async function describedCompaniesRead(params: StatusAnswerParams) {
-  const [{ describedJobWordsForCompany }, { knownSiteIdentity, siteSentenceSource }] = await Promise.all([
-    import("../utils/describedJob"), import("../utils/companyJobPage")]);
+  const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource }] =
+    await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
+  if (describedJobModelScreening())
+    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);
@@ -1477,8 +1483,9 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's company activity"); return undefined; }),
       // Exactly what companies read of the site's own words (2026-11-24), shown on the site's page, only while companies
       // can see the job (a review of PR #1437: no paid pass for words no company reads).
-      // A described job's words are read with nothing spent (`describedJob.ts`), exactly as its company page reads them.
+      // A described job's words, exactly as its company page reads them (`describedJob.ts`).
       access.listed && "described" in access && access.described ? describedCompaniesRead(params)
+        .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
       : access.listed ? import("../utils/companyJobPage").then(({ companiesReadSiteWords }) => companiesReadSiteWords(params.requestId,
         params.request as Record<string, any>, params.brief as never))
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
