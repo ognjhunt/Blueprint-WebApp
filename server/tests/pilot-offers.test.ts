@@ -907,6 +907,34 @@ describe("a site's request that lands while the company sends its offer (fault A
   });
 });
 
+describe("a company's sent offer that lands while the site presses (fault A, the other way round)", () => {
+  it("is the site's Accept: one introduction, one billable event, and the sent offer is not written over", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    // The company's offer is recorded after the site's press read the request and before the press's own transaction
+    // (stress test lane E, 2026-11-29: the press then wrote a plain request over it, and neither side was introduced).
+    let sent: Awaited<ReturnType<typeof sendOffer>> | null = null;
+    let step: null | (() => Promise<void>) = async () => { sent = await sendOffer(NORTH); };
+    const runTransaction = sharedFakeFirestore.runTransaction;
+    (sharedFakeFirestore as { runTransaction: unknown }).runTransaction = async (update: never) => {
+      const next = step;
+      step = null;
+      if (next) await next();
+      return runTransaction.call(sharedFakeFirestore, update);
+    };
+    let press: Awaited<ReturnType<typeof requestPilot>>;
+    try { press = await requestPilot(offer.offerRef); }
+    finally { (sharedFakeFirestore as { runTransaction: unknown }).runTransaction = runTransaction; }
+    expect(sent!.body, sent!.raw).toEqual({ ok: true, offeredAtIso: expect.any(String) });
+    expect(press.body, press.raw).toMatchObject({ ok: true, introduced: true });
+    expect(introductionDocs()).toHaveLength(1);
+    expect(billable()).toHaveLength(1);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ origin: "company", offeredAtIso: sent!.body.offeredAtIso, state: "confirmed" });
+    // The company already gave its agreement by sending: it is not emailed to confirm a request.
+    expect(pilotRequestEmails()).toEqual([]);
+  });
+});
+
 describe("a confirmed request whose introduction was cancelled (fault B)", () => {
   it("for a reason it may be made again after: refused on both pages, the site's button again, one new attempt on its press", async () => {
     await putOffer(NORTH);
