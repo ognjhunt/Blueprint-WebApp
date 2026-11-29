@@ -35,6 +35,19 @@ describe("the site's job tracker", () => {
     }
   });
 
+  // Stress test 2026-11-29 (lane J): after the site asked for a company's offer and the company confirmed, the
+  // introduction is on its way and there is no Accept to press; the tracker still said "Press Accept below".
+  it("does not ask for Accept while the only application's introduction is on its way", () => {
+    const steps = jobTrackerSteps(visible, { interested: true, views: 1, firstAnswerAtIso: "2026-11-12T09:00:00.000Z",
+      entries: [answered("Company A", "interested", { canIntroduce: false, introductionPending: true })] });
+    expect(states(steps).slice(0, 4)).toEqual(["posted:done", "looking:done", "responses:done", "introduced:current"]);
+    expect(steps[3].detail).toBe("We are emailing you both each other's contact details");
+    // Another company still to accept: Accept is the next step.
+    const more = jobTrackerSteps(visible, { interested: true, views: 2, entries: [
+      answered("Company A", "interested", { canIntroduce: false, introductionPending: true }), answered("Company B", "interested")] });
+    expect(more[3].detail).toBe("Press Accept below to meet a company");
+  });
+
   it("dates Applications only when the first answer was the application", () => {
     const applied = { ...answered("Company A", "interested"), atIso: "2026-11-15T09:00:00.000Z" };
     // A company declined first; the application came later and its own date is not on record: no date.
