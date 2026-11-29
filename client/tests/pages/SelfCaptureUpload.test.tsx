@@ -472,6 +472,16 @@ describe("video first owner return", () => {
     expect(screen.queryByRole("region", { name: "Confirm your job brief" })).not.toBeInTheDocument();
     expect(videoUpload.send).not.toHaveBeenCalled();
   });
+  // Stress test, 2026-11-29: the job page had a header and no main landmark, so a screen reader could not jump to the job.
+  it("holds the job page in one main landmark, under its header", async () => {
+    vi.stubGlobal("fetch", ownerFetch(true));
+    render(<SelfCaptureUpload />);
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    const main = screen.getByRole("main");
+    expect(main).toContainElement(permission);
+    expect(main).not.toContainElement(screen.getByRole("link", { name: "Blueprint home" }));
+  });
+
   it("foregrounds required recording permission and keeps its grant explicit", async () => {
     const fetcher = ownerFetch(true);
     vi.stubGlobal("fetch", fetcher);
