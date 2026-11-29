@@ -1390,7 +1390,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                   {upload.message}
                 </p>
               )}
-              {upload.status === "failed" && selectedFile.current && (
+              {/* A file refused outright (too large, not a video) is never offered again: another file is. */}
+              {upload.status === "failed" && selectedFile.current && !upload.final && (
                 <button type="button" className="ms-text-link" onClick={() => void send(selectedFile.current!)}>
                   Try the selected video again
                 </button>

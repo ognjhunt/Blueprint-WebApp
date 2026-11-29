@@ -730,6 +730,18 @@ describe("retained video processing recovery", () => {
     expect(screen.queryByText(/Nothing was saved/)).not.toBeInTheDocument();
   });
 
+  it("does not offer a file the route refused outright again (stress test lane D, 2026-11-29)", async () => {
+    const refusal = "This file does not look like a video. Upload the .mov or .mp4 straight from your phone's camera.";
+    videoUpload.send.mockResolvedValueOnce({ status: "failed", message: refusal, final: true });
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Upload a video file" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["text"], "notes.mp4")] } });
+    expect(await screen.findByText(refusal)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try the selected video again" })).not.toBeInTheDocument();
+    // Another file can still be chosen.
+    expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
+  });
+
   it("does not apply an interrupted page's late upload result after navigating back", async () => {
     let complete!: (result: { status: "done" }) => void;
     videoUpload.send.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
