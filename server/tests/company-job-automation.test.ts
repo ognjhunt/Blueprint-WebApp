@@ -681,6 +681,32 @@ describe("the company's page for one job (E3)", () => {
     expect((await page()).body.item.pendingQuestion).toBeUndefined();
   });
 
+  // Stress test lane G, 2026-11-29 (G-5): "A company is waiting for your reply ... Answer it on your job page" is untrue once
+  // Blueprint withdrew that company's approval: the site's page then shows no box to answer it (`canAnswer`).
+  it("does not remind the site, nor send a queued reminder, about a question from a company whose approval was withdrawn", async () => {
+    const { remindUnansweredQuestions, replyReminderIsCurrent } = await import("../utils/siteReplyReminders");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const replyBy = Date.parse(reply.questionAskedAtIso) + 3 * 24 * 60 * 60 * 1000;
+    // The site's page has read the question (its words screened), so a reminder about it may go.
+    expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A"))
+      .toMatchObject({ question: { text: "How many cartons arrive per minute?" } });
+    // Queued while approved, then the approval is withdrawn before the outbox sends it: no longer true.
+    expect(await remindUnansweredQuestions(replyBy)).toBe(1);
+    const queued = outbox().find(row => row.kind === "site_reply_reminder")!;
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "declined" });
+    const entry = { kind: "site_reply_reminder" as const, requestId: ID, idempotencyKey: queued.key };
+    expect(await sharedFakeFirestore.runTransaction((tx: FirebaseFirestore.Transaction) => replyReminderIsCurrent(entry as never, tx))).toBe(false);
+    // A question whose company lost its approval before the reply date is not reminded about at all.
+    state.docs.delete(`captureOutbox/${queued.key}`);
+    const { SITE_REPLY_WINDOWS } = await import("../utils/siteReplyReminders");
+    state.docs.set(`${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`, { ...(state.docs.get(`${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`) as object),
+      state: "open" });
+    expect(await remindUnansweredQuestions(replyBy + 60_000)).toBe(0);
+    expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
+  });
+
   // A review of PR #1437: the site's page shows a company's question only once the model pass over it has succeeded,
   // so the site is never reminded about a question it cannot read; the window stays open and a later pass reminds it.
   it("reminds the site about a question only once its page shows it", async () => {
