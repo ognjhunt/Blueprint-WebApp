@@ -442,8 +442,11 @@ async function runOnce(jobId: string, key: string, writer: ScreeningWriter, text
     // named for words an empty answer is not trusted for (`emptyAnswerDistrust`).
     const { text: result, unmatched } = removalsOf(text, pass.pieces);
     if (unmatched.length) { await failed("piece_not_found"); return null; }
-    if (!pass.pieces.length && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
-    if (!pass.pieces.length && distrust === "unconfirmed" && !confirming) {
+    // An answer that takes nothing out is an empty answer, whatever it lists ("[removed]", "the site", a blank: stress
+    // test 2026-11-29, where such an answer skipped both rules below and the name reached the other side).
+    const empty = result === removalsOf(text, []).text;
+    if (empty && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
+    if (empty && distrust === "unconfirmed" && !confirming) {
       if (!await failed(UNCONFIRMED_EMPTY_ANSWER)) return null;
       continue;
     }
