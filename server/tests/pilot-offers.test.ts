@@ -1232,3 +1232,81 @@ describe("the site's one email when a deployment offer fits its job", () => {
     expect(state.docs.get("automationState/siteOfferNotices")).toMatchObject({ dueAtIso: expect.any(String) });
   });
 });
+
+/**
+ * Stress test 2026-11-29 (J-17, E-8): an introduction is made three ways, and both emails and the Applicants line said
+ * "applied ... you accepted" on every one. Each now says what happened, in one sentence; who receives what, the details
+ * and the one billable event are as before.
+ */
+describe("the introduction's words, by how it was made", () => {
+  const AUTO_OFFER = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const rows = () => ({ company: docsUnder("captureOutbox/").find(row => row.kind === "introduction_made_company")!,
+    site: docsUnder("captureOutbox/").find(row => row.kind === "introduction_made_site")! });
+  async function introducedEntry() {
+    markIntroductionSent(NORTH);
+    return (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, any>) => row.company) as Record<string, any>;
+  }
+  async function expectOneIntroduction() {
+    const { company, site } = rows();
+    expect(company.to).toBe(NORTH.email);
+    expect(site.to).toBe(SITE.email);
+    expect(site.body).toContain(`Email: ${NORTH.email}`);
+    expect(company.body).toContain(`Email: ${SITE.email}`);
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
+    // The fixture's job id and address say "pilot"; the words never do.
+    expect(`${company.subject}\n${company.body}\n${site.body}`.split("\n").filter(line => !/https?:|@/.test(line)).join(" ")).not.toMatch(/pilot/i);
+  }
+
+  it("the site accepted the company's application: applied, and accepted", async () => {
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
+    const answered = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
+    expect((await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: answered.alias,
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, answerAtIso: answered.atIso })).status).toBe(200);
+    const { company, site } = rows();
+    expect(company.subject).toBe("A site accepted your application");
+    expect(company.body).toContain("You applied to a job on Blueprint, and the site accepted your application. Here are its details:");
+    expect(site.body.split("\n")[0]).toBe("North Robotics applied to your job, and you accepted them.");
+    await expectOneIntroduction();
+    expect(await introducedEntry()).not.toHaveProperty("introductionPath");
+  });
+
+  it("the site asked for the offer and the company confirmed: asked, and confirmed", async () => {
+    await putOffer(NORTH);
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
+    const { company, site } = rows();
+    expect(company.subject).toBe("You're introduced to a site that asked for your offer");
+    expect(company.body).toContain("A site asked for your deployment offer on Blueprint, and you confirmed. Here are its details:");
+    expect(company.body).not.toMatch(/accepted your application/);
+    expect(site.body.split("\n")[0]).toBe("You asked North Robotics for their deployment offer, and they confirmed.");
+    expect(site.body).not.toMatch(/applied to your job|you accepted/);
+    await expectOneIntroduction();
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)[0]).toMatchObject({ path: "asked" });
+    expect((await introducedEntry()).introductionPath).toBe("asked");
+  });
+
+  it("the company sent its offer and the site accepted it: sent, and accepted", async () => {
+    await putOffer(NORTH);
+    expect((await sendOffer(NORTH)).status).toBe(200);
+    expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    const { company, site } = rows();
+    expect(company.subject).toBe("A site accepted your deployment offer");
+    expect(company.body).toContain("You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:");
+    expect(site.body.split("\n")[0]).toBe("North Robotics sent you their deployment offer, and you accepted it.");
+    await expectOneIntroduction();
+    expect((await introducedEntry()).introductionPath).toBe("sent");
+  });
+
+  it("the site asked and the company had said to introduce it at once: asked, and agreed in advance", async () => {
+    await putOffer(NORTH, AUTO_OFFER);
+    expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    const { company, site } = rows();
+    expect(company.subject).toBe("You're introduced to a site that asked for your offer");
+    expect(company.body).toContain("A site asked for your deployment offer on Blueprint, and you had chosen to be introduced as soon as a site asks. Here are its details:");
+    expect(site.body.split("\n")[0]).toBe("You asked North Robotics for their deployment offer, and they had already agreed to be introduced when a site asks.");
+    expect(site.body).not.toMatch(/applied to your job|you accepted/);
+    await expectOneIntroduction();
+    expect((await introducedEntry()).introductionPath).toBe("auto");
+  });
+});

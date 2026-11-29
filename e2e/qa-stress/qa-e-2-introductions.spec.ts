@@ -46,6 +46,13 @@ const live = (rows: Array<Record<string, any>>) => rows.filter(row => row.status
 const aliasOf = async (request: APIRequestContext, site: Site, company: QaCompany) =>
   ((await firestoreDoc(request, `inboundRequests/${site.requestId}`))?.company_aliases as Record<string, string> | undefined)?.[companyIdOf(company.email)];
 
+/**
+ * The company's introduction subject says how it was made (stress test 2026-11-29, J-17): the site asked first (by hand
+ * or at once), the company sent first, or the site accepted its application under Applicants.
+ */
+const companySubjectFor = (label: string) => ["send-accept", "concurrent accepts"].includes(label) ? "A site accepted your deployment offer"
+  : ["re-applied after not a fit", "asked, applied by form, accepted under Applicants"].includes(label) ? "A site accepted your application"
+  : "You're introduced to a site that asked for your offer";
 /** What every introduction must hold, once its emails went: one event, one each side, the booking link only to the site. */
 async function introductionHolds(request: APIRequestContext, site: Site, company: QaCompany, label: string, sentNow: SentMail[]) {
   const record = await jobRecord(request, site.requestId);
@@ -76,7 +83,7 @@ async function introductionHolds(request: APIRequestContext, site: Site, company
   expect(companyRows.filter(row => row.status === "sent"), `${label}: the company's introduction email`).toHaveLength(1);
   expect(siteRows.filter(row => row.status === "sent"), `${label}: the site's introduction email`).toHaveLength(1);
   expect(allToSite.filter(mail => mail.subject === `Meet ${company.name}`), `${label}: one "Meet" email`).toHaveLength(1);
-  expect(delivered.filter(mail => mail.to.includes(company.email.toLowerCase()) && mail.subject === "A site accepted your application"
+  expect(delivered.filter(mail => mail.to.includes(company.email.toLowerCase()) && mail.subject === companySubjectFor(label)
     && toCompany.includes(mail)).length, `${label}: the company's email in this pass`).toBe(1);
   // No "a company applied" email went to a site being introduced to that company.
   await gap("applied-email-to-introduced-site", applied.every(row => row.status !== "sent"), { label, applied: applied.map(row => row.status) });
@@ -474,7 +481,8 @@ test("a company whose approval ends after Confirm, before its email: cancelled, 
   await log("approval-ended", { events: record.billable, card: card?.request ?? null, rows: rows.map(row => ({ kind: row.kind, status: row.status })),
     listedBefore: listedBefore.includes(zelkova.name), listedAfter: listedAfter.includes(zelkova.name), page: page.status() });
   expect(record.billable.filter(row => row.companyId === companyIdOf(zelkova.email))).toEqual([expect.objectContaining({ status: "void" })]);
-  expect(sentNow.filter(mail => mail.to.includes(zelkova.email.toLowerCase()) && mail.subject === "A site accepted your application")).toEqual([]);
+  // No introduction email of any path reaches the company (J-17: its subject says how it was made).
+  expect(sentNow.filter(mail => mail.to.includes(zelkova.email.toLowerCase()) && /^(A site accepted your |You're introduced to a site)/.test(mail.subject))).toEqual([]);
   expect(sentNow.filter(mail => mail.to.includes(site.email.toLowerCase()) && mail.subject.includes(zelkova.name))).toEqual([]);
   expect(listedBefore).toContain(zelkova.name);
   expect(listedAfter).not.toContain(zelkova.name);

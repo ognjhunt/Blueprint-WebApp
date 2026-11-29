@@ -295,6 +295,8 @@ export type SiteCompanyEntry =
       notApprovedNow?: true;
       /** When the introduction was made: the company's introduction email was sent (H2). */
       introducedAtIso?: string;
+      /** How it was made, when not by Accept under Applicants: from a deployment offer (`IntroductionPath`). */
+      introductionPath?: "asked" | "sent" | "auto";
       /** Only after the introduction is made. */
       company?: IntroducedCompany;
       /** The site asked for an introduction that is not made yet: the company's email has not been sent. */

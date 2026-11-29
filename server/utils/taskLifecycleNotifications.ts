@@ -25,6 +25,7 @@ import { enqueueOutbox, type OutboxKind } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast } from "./emailLayout";
 import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
+import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { INTRODUCIBLE_RESPONSE_STATES, SITE_RESPONSE_LABELS, isCompanyResponseState,
   type CompanyResponseState } from "../../client/src/lib/companyResponses";
@@ -264,12 +265,18 @@ function detailLine(value: unknown, max = 200): string {
 export function introductionMadeSiteCopy(company: { name: string; contactName?: string | null; email: string; website?: string | null;
   /** The company's booking link (`acceptedBookingUrl`), when its offer has one: one more line. */
   bookingUrl?: string | null },
-  url: string, answerLabel?: string | null): { subject: string; body: string } {
+  url: string, answerLabel?: string | null,
+  /** How the introduction was made (`IntroductionPath`); absent, the site accepted the company's application. */
+  path: IntroductionPath = "accepted"): { subject: string; body: string } {
   const name = detailLine(company.name, 120) || "the deployment company";
   // The company's own stored answer, in its fixed label (review M2); with none, no answer is claimed.
   const label = detailLine(answerLabel, 60);
   const lines = [
-    label === SITE_RESPONSE_LABELS.interested ? `${name} applied to your job, and you accepted them.`
+    // What happened, once: the site asked first, the company sent first, or the site accepted an application.
+    path === "asked" ? `You asked ${name} for their deployment offer, and they confirmed.`
+      : path === "auto" ? `You asked ${name} for their deployment offer, and they had already agreed to be introduced when a site asks.`
+      : path === "sent" ? `${name} sent you their deployment offer, and you accepted it.`
+      : label === SITE_RESPONSE_LABELS.interested ? `${name} applied to your job, and you accepted them.`
       : label ? `${name} answered "${label}" about your job, and you accepted them.` : `You accepted ${name}.`,
     "",
     ...(detailLine(company.contactName) ? [`Contact: ${detailLine(company.contactName)}`] : []),
@@ -292,12 +299,12 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
  */
 export function buildIntroductionMadeSiteNotification(params: { requestId: string; to: string; companyId: string;
   company: { name: string; contactName?: string | null; email: string; website?: string | null }; captureUrl?: string;
-  answerLabel?: string | null }): Parameters<typeof enqueueOutbox>[0] {
+  answerLabel?: string | null; path?: IntroductionPath }): Parameters<typeof enqueueOutbox>[0] {
   const requestId = params.requestId.trim();
   const companyId = params.companyId.trim().replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   if (!companyId) throw new Error("introduction_company_invalid");
   const url = params.captureUrl ?? captureUploadUrlFor(requestId, "owner", { via: "email" });
-  const { subject, body } = introductionMadeSiteCopy(params.company, url, params.answerLabel);
+  const { subject, body } = introductionMadeSiteCopy(params.company, url, params.answerLabel, params.path);
   const companyEmail = detailLine(params.company.email);
   return { idempotencyKey: `${requestId}:introduction_made_site:${companyId}`, requestId, kind: "introduction_made_site",
     to: params.to, subject, body,

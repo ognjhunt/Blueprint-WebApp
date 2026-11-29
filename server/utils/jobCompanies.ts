@@ -55,6 +55,7 @@ export type { AdminJobCompanies };
 import { operatorListingHold } from "./operatorListing";
 import { REMOVED, asWritten, removeIdentifyingDetails, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
+import { isIntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_JOB_VIEWS_COLLECTION } from "./companyJobViews";
 import { clarificationOnReply, questionOnReply } from "./jobClarifications";
 import { DETERMINISTIC_ONLY, NOTHING_SCREENED, budgetFor, loadScreenings, screenAndWait, screenInBackground, siteReplyStateForCompany,
@@ -634,6 +635,8 @@ export function projectSiteCompanyActivity(input: { aliases: Record<string, stri
         ...(replyRead?.state === "limit" ? { answerLimit: true as const } : {}),
         ...(stored === undefined && replyByIso(response.data.questionAskedAtIso) ? { replyByIso: replyByIso(response.data.questionAskedAtIso)! } : {}) } } : {}),
       ...(introducedAtIso ? { introducedAtIso } : {}), ...(company ? { company } : {}),
+      // How it was made, for the Applicants line (`introducedOn`): only when not an Accept under Applicants.
+      ...(introducedAtIso && isIntroductionPath(intro!.path) && intro!.path !== "accepted" ? { introductionPath: intro!.path } : {}),
       // The estimate as the site read it when it pressed Accept, for an answer under a line that shows estimates.
       ...(intro && acceptedEstimateOf(intro, response.data) !== undefined ? { acceptedEstimate: acceptedEstimateOf(intro, response.data) } : {}),
       // What the site said happened after the introduction (`markIntroductionProgress`): a visit, a pilot.

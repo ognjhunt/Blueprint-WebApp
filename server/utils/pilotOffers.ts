@@ -656,8 +656,8 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       const [answer, job] = [(await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data(), (await jobRef.get()).data()];
       const letter = storedAliases(job)[input.companyId];
       const result = letter && answer ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
-        statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? "") })
-        : { ok: false as const, reason: "not_interested" as const };
+        statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
+        path: "auto" }) : { ok: false as const, reason: "not_interested" as const };
       if (result.ok) {
         const decidedAtIso = now().toISOString();
         await store.runTransaction(async tx => {
@@ -717,8 +717,11 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
   if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
   const letter = storedAliases(record)[input.companyId];
   const requestedAtIso = now().toISOString();
+  // What the emails say happened: the company sent its offer and the site accepted it; on a retry, the way the confirmed
+  // request was first made (the site asked, and the company confirmed or its switch did).
+  const path = input.sent.origin === "company" ? "sent" as const : input.sent.auto === true ? "auto" as const : "asked" as const;
   const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site", statementVersion,
-    answerAtIso: String(answer?.updatedAtIso ?? "") }) : { ok: false as const, reason: "not_interested" as const };
+    answerAtIso: String(answer?.updatedAtIso ?? ""), path }) : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
@@ -849,8 +852,8 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const letter = storedAliases(job)[input.companyId];
   const { requestIntroduction } = await import("./jobIntroductions");
   const result = letter && answer ? await requestIntroduction({ requestId: input.taskId, alias: letter, actor: "site",
-    statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? "") })
-    : { ok: false as const, reason: "not_interested" as const };
+    statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
+    path: "asked" }) : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();

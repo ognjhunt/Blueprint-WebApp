@@ -1,4 +1,5 @@
 import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
+import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, outboxRecipientMatches, type OutboxStatus } from "./captureOutbox";
 import { rowAwaitsDelivery } from "./captureOutboxRetry";
@@ -219,24 +220,40 @@ export function openJobsEmail(params: { to: string }) {
 /** The site's details as the introduction gives them to the one company the site chose (E6). */
 export interface IntroductionSiteDetails { name: string; contactName: string | null; email: string; phone: string | null; location: string | null }
 
+const INTRODUCED_ON_ASK_SUBJECT = "You're introduced to a site that asked for your offer";
+/** The company's subject and first line, by how the introduction was made (`IntroductionPath`): what happened, once. */
+function introductionCompanyLead(path: IntroductionPath, answerLabel: string): { subject: string; line: string } {
+  if (path === "asked") return { subject: INTRODUCED_ON_ASK_SUBJECT,
+    line: "A site asked for your deployment offer on Blueprint, and you confirmed. Here are its details:" };
+  if (path === "auto") return { subject: INTRODUCED_ON_ASK_SUBJECT,
+    line: "A site asked for your deployment offer on Blueprint, and you had chosen to be introduced as soon as a site asks. Here are its details:" };
+  if (path === "sent") return { subject: "A site accepted your deployment offer",
+    line: "You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:" };
+  // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
+  return { subject: "A site accepted your application", line: answerLabel === COMPANY_RESPONSE_LABELS.interested
+    ? "You applied to a job on Blueprint, and the site accepted your application. Here are its details:"
+    : `You answered "${answerLabel}" to a job on Blueprint, and the site accepted. Here are its details:` };
+}
+
 /** The email to the company when a site asks for an introduction (E6): the site's details and the job link. */
 export function introductionCompanyEmail(params: { site: IntroductionSiteDetails; jobUrl: string; contactName?: string | null;
   /** The company's stored answer the introduction followed, worded by its fixed label. */
   answerLabel: string;
   /** The word for the site's place, as the sentence the site agreed to says it ("Place" since 2026-11-24). */
-  placeLabel?: "Place" | "Address" }) {
+  placeLabel?: "Place" | "Address";
+  /** How the introduction was made; absent, the site accepted the company's application. */
+  path?: IntroductionPath }) {
   const { site } = params;
   // The typed location is said once: a job from the public start form stores it as the site's name too, so the site
   // has no name of its own to give.
   const nameIsAddress = Boolean(site.location) && site.location === site.name;
+  const lead = introductionCompanyLead(params.path ?? "accepted", params.answerLabel);
   return {
-    subject: "A site accepted your application",
+    subject: lead.subject,
     body: [
       emailGreeting(params.contactName ? firstName(params.contactName) : null),
       "",
-      // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
-      params.answerLabel === COMPANY_RESPONSE_LABELS.interested ? "You applied to a job on Blueprint, and the site accepted your application. Here are its details:"
-        : `You answered "${params.answerLabel}" to a job on Blueprint, and the site accepted. Here are its details:`,
+      lead.line,
       "",
       ...(nameIsAddress ? [] : [`Site: ${site.name}`]),
       ...(site.contactName ? [`Contact: ${site.contactName}`] : []),

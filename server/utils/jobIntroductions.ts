@@ -40,7 +40,7 @@ import { captureUploadUrlFor } from "./captureUploadToken";
 import { decryptFieldValue } from "./field-encryption";
 import { sealShared } from "./introductionShared";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION,
-  isIntroductionStatementVersion } from "../../client/src/lib/siteIntroductions";
+  isIntroductionPath, isIntroductionStatementVersion, type IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { acceptedBookingUrl } from "../../client/src/lib/pilotOffers";
 
 export type IntroductionRefusal = "statement_not_current" | "not_listed" | "not_interested" | "consent_missing"
@@ -60,7 +60,9 @@ export type SiteIntroductionEmail = (input: { jobUrl: string;
     /** The company's booking link (`acceptedBookingUrl`), when its offer has one. */
     bookingUrl?: string | null };
   /** The company's stored answer as its fixed label ("Interested", "Tested it: can do"). */
-  answerLabel?: string | null }) => { subject: string; body: string };
+  answerLabel?: string | null;
+  /** How the introduction was made; absent, the site accepted the company's application. */
+  path?: IntroductionPath }) => { subject: string; body: string };
 
 export interface IntroductionDeps {
   now?: () => Date;
@@ -148,7 +150,13 @@ export async function requestIntroduction(input: { requestId: string; alias: str
    * changed since is refused (`answer_changed`); without it (a page from before 2026-11-24) the introduction is made and
    * no estimate is recorded as the one accepted, as which one the site read is not known.
    */
-  answerAtIso?: string | null },
+  answerAtIso?: string | null;
+  /**
+   * How the introduction is being made (`IntroductionPath`), for its two emails and the Applicants line: absent or
+   * "accepted" for Accept under Applicants; "asked", "sent" or "auto" from a deployment offer (`pilotOffers.ts`). It
+   * changes no recipient, no detail given and no billable event.
+   */
+  path?: IntroductionPath },
   deps: IntroductionDeps = {}): Promise<IntroductionResult> {
   if (!db) throw new Error("introduction_store_unavailable");
   // Pressing the button is the site's agreement to give the company its details, under the sentence it was shown: one
@@ -159,6 +167,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
   const decrypt = deps.decrypt ?? defaultDecrypt;
   const siteEmail = deps.siteEmail ?? await defaultSiteEmail();
   const letter = aliasLetterOf(input.alias);
+  const path: IntroductionPath = isIntroductionPath(input.path) ? input.path : "accepted";
   const jobRef = store.collection("inboundRequests").doc(input.requestId);
   return store.runTransaction(async (tx): Promise<IntroductionResult> => {
     // An internal test job is read for Blueprint's internal test company when that is the company asked for, the one
@@ -223,7 +232,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     // A retry replaces the cancelled record (its details were already removed); the void event keeps the earlier attempt.
     const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId);
     tx[retry ? "set" : "create"](introRef, { schemaVersion: 1, alias: letter, requestedAtIso,
-      by: input.actor, ...(attempt > 0 ? { attempt } : {}),
+      by: input.actor, ...(attempt > 0 ? { attempt } : {}), ...(path !== "accepted" ? { path } : {}),
       // Not personal, so stored plainly: the recorded statement the site agreed to by pressing the button.
       statementVersion,
       // Both sides' details are encrypted at rest on this record (`introductionShared.ts`). The emails below use the plain
@@ -242,7 +251,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
       const message = introductionCompanyEmail({ site, jobUrl: companyJobUrl(input.requestId), contactName: companyShared.contactName,
         answerLabel: COMPANY_RESPONSE_LABELS[answer!.state as CompanyResponseState],
         // The word of the sentence the site agreed to: "the place you gave us", or the older "address".
-        placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address" });
+        placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address", path });
       tx.create(companyRowRef, buildOutboxEntry({ idempotencyKey: companyRowRef.id, requestId: input.requestId,
         kind: INTRODUCTION_COMPANY_KIND, to: companyEmail, subject: message.subject, body: message.body,
         replyTo: EMAIL.test(site.email) ? site.email : "hello@tryblueprint.io" }));
@@ -250,7 +259,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     if (!siteRow.exists && EMAIL.test(site.email)) {
       const message = siteEmail({ jobUrl: captureUploadUrlFor(input.requestId, "owner", { via: "email" }), company: { name: companyShared.company,
         contactName: companyShared.contactName, email: companyEmail, website: companyShared.website ?? null, bookingUrl },
-        answerLabel: SITE_RESPONSE_LABELS[answer!.state as CompanyResponseState] });
+        answerLabel: SITE_RESPONSE_LABELS[answer!.state as CompanyResponseState], path });
       // One commit point (H2): the site's "Meet {company}" is held until the company's email is sent. With no company
       // email to send, it is left pending, and its dispatch check cancels the introduction as a whole.
       const siteEntry = buildOutboxEntry({ idempotencyKey: siteRowRef.id, requestId: input.requestId,
