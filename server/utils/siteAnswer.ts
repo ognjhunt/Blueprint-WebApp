@@ -668,7 +668,8 @@ function confidenceOf(pick: Rated | null, job: Job, familyLabel: string, kindUnk
   const subject = top?.scope === "family" && top.family ? `robots in the ${familyWords}` : "this robot";
   if (!top) reasons.push("We found no documented use of this robot on this kind of job.");
   else if (top.level === "production") reasons.push(`We found documented production use of ${subject} for ${familyLabel}.`);
-  else if (top.level === "pilot") reasons.push(`We found a documented pilot of ${subject} for ${familyLabel}.`);
+  // The "pilot" level, said as the card says it (`EVIDENCE_LEVEL_LABELS`): pages say "deployment", never "pilot".
+  else if (top.level === "pilot") reasons.push(`We found ${subject} tried at a named customer for ${familyLabel}.`);
   else reasons.push(`We found ${subject} offered for ${familyLabel}, with no named customer.`);
 
   const fits = pick.verdict === "fits" || pick.verdict === "fits_on_paper";

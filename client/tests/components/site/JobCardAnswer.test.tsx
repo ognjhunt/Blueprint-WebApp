@@ -8,7 +8,7 @@ vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async () 
 
 const { TaskBrowse } = await import("@/components/site/TaskBrowse");
 const { JobCardAnswer, JOB_CARD_ANSWER_TITLE } = await import("@/components/site/JobCardAnswer");
-const { JOB_CARD_LIMITS, SITE_ANSWER_NOTE } = await import("@/lib/siteAnswer");
+const { EVIDENCE_LEVEL_LABELS, JOB_CARD_LIMITS, SITE_ANSWER_NOTE } = await import("@/lib/siteAnswer");
 
 const ANSWER: JobCardAnswerSummary = {
   headline: "Most likely to fit: Universal Robots UR20.",
@@ -71,6 +71,11 @@ describe("Blueprint's answer on a job card", () => {
     expect(screen.getByText("UR20")).toBeVisible();
   });
 
+  // Owner, 2026-11-28: pages say "deployment", never "pilot" (stress test 2026-11-29, J-15); the stored level keeps its name.
+  it("labels a source tried at a named customer without the word pilot", () => {
+    expect(EVIDENCE_LEVEL_LABELS.pilot).toBe("Tried at a named customer");
+    expect(Object.values(EVIDENCE_LEVEL_LABELS).join(" ")).not.toMatch(/pilot/i);
+  });
   it("says nothing of an early trial, even when an older server sends a result", () => {
     const options = [{ label: "Franka arm + π0.5", maker: "Physical Intelligence", succeeded: 7, scored: 10, furthestText: null }];
     const legacy = { ...ANSWER, simulation: "No robot finished the job in our trial.",

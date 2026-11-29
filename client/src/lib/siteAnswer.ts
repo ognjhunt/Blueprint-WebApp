@@ -68,7 +68,7 @@ export type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number];
 
 export const EVIDENCE_LEVEL_LABELS: Readonly<Record<EvidenceLevel, string>> = {
   production: "In production use",
-  pilot: "Piloted with a named customer",
+  pilot: "Tried at a named customer",
   offered: "Offered for this kind of job",
 };
 
