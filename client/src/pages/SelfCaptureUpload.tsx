@@ -225,6 +225,15 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     window.history.replaceState(window.history.state, "", url);
     window.scrollTo?.(0, 0);
   }, []);
+  // Focus follows a described job's steps as it follows the screens below: the press that changed the step (a tap,
+  // "See my job", "Add a video", "‹ Back to my job") is gone with its step, so the new step's heading takes focus.
+  const shownStep = useRef(describedStep);
+  useEffect(() => {
+    if (shownStep.current === describedStep) return;
+    shownStep.current = describedStep;
+    const timer = window.setTimeout(() => document.querySelector<HTMLElement>(".bare-screen h1")?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [describedStep]);
   // The answer's details and the job settings are their own screens, in the URL's hash ("#details", "#settings"):
   // the browser's back button returns from them, and a reload keeps the screen.
   // Each detail has its own screen under "#details/{screen}".
@@ -1027,7 +1036,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       onContinue={() => leaveDescribedStep(null)} />
     : <div className="dj-page" data-testid="described-job">
       <StartProgress step={described.listed ? 2 : 1} />
-      <h1>Your job</h1>
+      <h1 tabIndex={-1}>Your job</h1>
       {/* The sentence once: as companies read it when they can, else as the site wrote it. */}
       {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />
         : brief?.summary && <p className="bare-job">“{brief.summary.trim().replace(/[.!?]+$/, "")}.”</p>}
@@ -1076,7 +1085,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           <BareLinks links={[{ key: "contact", label: "Contact Blueprint about this job", href: "mailto:hello@tryblueprint.io" }]} />
         </> : <>
       {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
-      <h1>
+      <h1 tabIndex={-1}>
         {describedStep === "video" && !saved && link.status === "held" ? "Add a video"
           : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || saved ? "Your job"
           : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
