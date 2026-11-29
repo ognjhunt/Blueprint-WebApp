@@ -4,7 +4,7 @@
 
 The job packet holds the site's own sentence for the job. Blueprint adds a first look at which robots could fit when there is enough detail, using published specifications and where the robots have been used. Blueprint builds a simulation of the site from the video when a deployment company asks for one and the job has a video. The job goes to companies without waiting for a video or a simulation. A deployment company can ask the site for a video.
 
-Blueprint sends each job automatically to the deployment companies it has approved. The job packet gives the site's description and what counts as done when known. The packet includes any video the site added, without sound, and a simulation when a deployment company asks for one. A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it, and when the company confirms, Blueprint introduces them. A company answers "Apply", "Not a fit" or "Need more details". Blueprint can't promise any will say yes. After a company applies, the site can ask for an introduction to each company it wants to meet. After an introduction the company gets the site's name, address and contact details, and the site gets the company's name and contact details. Any work is agreed between the site and the company. Nothing is charged today. A simulation is a bounded estimate and never certifies physical performance or safety.
+Blueprint sends each job automatically to the deployment companies it has approved. Blueprint posts jobs from sites in the United States. The job packet gives the site's description and what counts as done when known. The packet includes any video the site added, without sound, and a simulation when a deployment company asks for one. A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it, and when the company confirms, Blueprint introduces them. A company answers "Apply", "Not a fit" or "Need more details". Blueprint can't promise any will say yes. After a company applies, the site can ask for an introduction to each company it wants to meet. After an introduction the company gets the site's name, address and contact details, and the site gets the company's name and contact details. Any work is agreed between the site and the company. Nothing is charged today. A simulation is a bounded estimate and never certifies physical performance or safety.
 
 ## Public pages
 
@@ -13,6 +13,7 @@ Blueprint sends each job automatically to the deployment companies it has approv
 - [Questions: cost, what deployment companies see, privacy, who we are](https://tryblueprint.io/beta)
 - [Start a job (sites)](https://tryblueprint.io/contact/site-operator)
 - [Find jobs (deployment companies): apply to see jobs](https://tryblueprint.io/jobs)
+- [Deployment companies: what each approved company takes and where it works](https://tryblueprint.io/companies)
 - [Privacy](https://tryblueprint.io/privacy)
 - [Terms](https://tryblueprint.io/terms)
 
