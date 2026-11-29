@@ -26,6 +26,8 @@ import { REASON_UNSIZED, isSiteAnswer, type JobSharing, type SiteAnswer as SiteA
 import { isSiteCompanyActivity, type SiteCompanyActivity } from "@/lib/companyResponses";
 import { anonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { robotCheckOf } from "@/lib/simulationProof";
+import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, questionsLeft, sanitizeDescribedView, StartProgress,
+  type DescribedView } from "@/components/site/DescribedJob";
 /**
  * The page an operator or filmer opens from a private job link.
  *
@@ -100,6 +102,8 @@ type TaskStatus = {
   /** The site's answer: which robot most likely fits, for the owner only. A fit check, never a physical test. */
   answer?: SiteAnswerView | null;
   companyStatus?: { sharing: JobSharing; companies?: SiteCompanyActivity; descriptionOnly: boolean; taskFamily?: string;
+    /** A described job (owner, 2026-11-29; `DescribedJob.tsx`): where it stands, and how many companies asked for a video. */
+    described?: DescribedView | null;
     /** What companies read of the site's own words (2026-11-24). */
     companiesRead?: CompaniesReadSiteWords;
     /** The pilot offers that fit the job on paper (owner, 2026-11-28), only while companies can see the job. */
@@ -206,6 +210,21 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   }
 
   const [link, setLink] = useState<LinkState>({ status: "checking" });
+  // A described job's focused steps (owner, 2026-11-29): the quick taps straight after posting (`?step=taps`), their end,
+  // and the filming step "Add a video" opens (`?step=video`, also the link in "A company asked to see your job").
+  const [describedStep, setDescribedStep] = useState<"taps" | "posted" | "video" | null>(() => {
+    if (typeof window === "undefined") return null;
+    const step = new URLSearchParams(window.location.search).get("step");
+    return step === "taps" || step === "video" ? step : null;
+  });
+  const leaveDescribedStep = useCallback((next: "posted" | "video" | null) => {
+    setDescribedStep(next);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (next === "video") url.searchParams.set("step", "video"); else url.searchParams.delete("step");
+    window.history.replaceState(window.history.state, "", url);
+    window.scrollTo?.(0, 0);
+  }, []);
   // The answer's details and the job settings are their own screens, in the URL's hash ("#details", "#settings"):
   // the browser's back button returns from them, and a reload keeps the screen.
   // Each detail has its own screen under "#details/{screen}".
@@ -635,6 +654,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               sharing: data.companyStatus.sharing,
               companies: isSiteCompanyActivity(data.companyStatus.companies) ? data.companyStatus.companies : undefined,
               descriptionOnly: data.companyStatus.descriptionOnly === true,
+              described: sanitizeDescribedView(data.companyStatus.described),
               taskFamily: typeof data.companyStatus.taskFamily === "string" ? data.companyStatus.taskFamily : undefined,
               companiesRead: isCompaniesReadSiteWords(data.companyStatus.companiesRead) ? data.companyStatus.companiesRead : undefined,
               pilotOffers: sanitizeSitePilotOffers(data.companyStatus.pilotOffers) ?? undefined,
@@ -986,6 +1006,40 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     {videoUpdateError && <BareNotice role="alert">{videoUpdateError}</BareNotice>}
   </>;
 
+  // A described job (owner, 2026-11-29; spec 12), before any video: its own page, top to bottom the status, the offers
+  // that fit, Applicants, the quick questions while any are unanswered, and one "Add a video" card. The focused steps
+  // (the taps after posting, their end, the filming step) replace it while open.
+  const described = scope === "owner" && currentStatusKnown && !withdrawn && !saved ? companyStatus?.described ?? null : null;
+  const refresh = () => setStatusRefresh(value => value + 1);
+  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts) : false;
+  const describedOffers = described && companyStatus?.pilotOffers
+    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh} onAddVideo={() => leaveDescribedStep("video")} /> : null;
+  // The filming step "Add a video" opens: only the job's sentence, how to film and the recording agreement (one action).
+  const addingVideo = describedStep === "video" && !saved && Boolean(companyStatus?.described);
+  const describedPage = !described || describedStep === "video" ? null
+    : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts}
+      onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
+    : describedStep === "posted" ? <PostedState view={described} onContinue={() => leaveDescribedStep(null)} />
+    : <div className="dj-page" data-testid="described-job">
+      <StartProgress step={described.listed ? 2 : 1} />
+      <h1>Your job</h1>
+      {/* The sentence once: as companies read it when they can, else as the site wrote it. */}
+      {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} />
+        : brief?.summary && <p className="bare-job">“{brief.summary.trim().replace(/[.!?]+$/, "")}.”</p>}
+      <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
+        sentence={brief?.summary ?? null} onChanged={refresh} />
+      {describedOffers}
+      {companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed && (
+        <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh} />
+      )}
+      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described`} token={token} facts={status?.jobFacts as never}
+        taskFamily={taskFamily} reading={null} brief={null} onSaved={refresh} />}
+      <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
+      {textAlerts}
+      {settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}
+      {yourJobs}
+    </div>;
+
   return (
     // This page renders in the "bare" shell, outside SiteLayout/MinimalSiteLayout,
     // so it has to establish the minimal-site theme itself. Without this wrapper the
@@ -1009,19 +1063,22 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
+        : describedPage ? describedPage
         : recordingWithdrawn ? <>
           {/* Withdrawn: only what is true now, the withdrawal's own words in small type, and what still does something. */}
           <h1>Your job</h1>
           <div className="bare-group bare-withdrawn">{withdrawal}</div>
           <BareLinks links={[{ key: "contact", label: "Contact Blueprint about this job", href: "mailto:hello@tryblueprint.io" }]} />
         </> : <>
+      {addingVideo && <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>}
       <h1>
-        {link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || saved ? "Your job"
+        {describedStep === "video" && !saved && link.status === "held" ? "Add a video"
+          : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || saved ? "Your job"
           : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
       </h1>
       {jobSentence && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{jobSentence.trim().replace(/[.!?]+$/, "")}.”</p>}
       {/* Exactly what deployment companies read of those words, names and contact details taken out (2026-11-24). */}
-      {companyStatus?.companiesRead && !withdrawn && <CompaniesReadYourWords view={companyStatus.companiesRead} />}
+      {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} />}
       {/* The status shown is the last good read's while newer reads fail: said, with its time. */}
       {staleStatusNotice}
       {/* A step the site must take comes first; the answer's own button then stays, quiet. */}
@@ -1035,12 +1092,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting ? null : jobFacts}
         pilotOffers={pilotOffers} yourJobs={yourJobs} textAlerts={textAlerts} />}
       {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
-      {!answer && companyStatus && companyStatus.sharing.state !== "not_shared" && (
+      {!answer && !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" && (
         <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies}
           onChanged={() => setStatusRefresh(value => value + 1)}
           ended={status?.outlook?.phase === "ended_by_site" ? "closed" : null} />
       )}
-      {!answer && companyStatus && companyStatus.sharing.state !== "not_shared" && textAlerts}
+      {!answer && !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" && textAlerts}
       {/* The answer asks for the job's sentence: the form to give it sits right under it, not in the settings. */}
       {answer && taskStatementForm}
       {jobFacts && siteActionWaiting && !draftNeedsVideo && jobFacts}
@@ -1079,11 +1136,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         <>
           {needsRecordingPermission && (
             <section aria-label="Confirm recording permission" style={{ marginBottom: "24px" }}>
-              <h2>Record your job</h2>
-              <p className="ms-field-hint">A video is required to post your job and build its simulation.</p>
+              <h2>Film the job</h2>
+              <p className="ms-field-hint">One full round of the job, about 30 seconds on your phone.</p>
               <p className="ms-field-hint">{FILMING_NOTICE}</p>
               {/* Recording statement v6, the one sentence a site agrees to with its video; pressing the button is the act. */}
-              <p data-consent-line>{RECORDING_RIGHTS_STATEMENT_V6}</p>
+              <p className="bare-helper" data-consent-line>{RECORDING_RIGHTS_STATEMENT_V6}</p>
               <button type="button" className="ms-button" disabled={savingConsent} onClick={() => void confirmRecordingConsent()}>
                 {savingConsent ? "Saving permission…" : RECORDING_CONSENT_AGREE}
               </button>

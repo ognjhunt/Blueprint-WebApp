@@ -157,3 +157,18 @@ describe("Your jobs, for a site without an account", () => {
     expect(screen.queryByRole("link", { name: "Post another job" })).toBeNull();
   });
 });
+
+// A described job (owner, 2026-11-29): each card says "No video yet" or "Video", and "Has a video" keeps only the second.
+describe("Find jobs: the video label and the Has a video filter", () => {
+  const items = [card({ id: "v", headline: "Job with video", hasVideo: true }), card({ id: "n", headline: "Described job", described: true, hasVideo: false,
+    simulationStage: "no_video" })];
+  it("labels each card, and the filter keeps the jobs that have a video", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items }) });
+    render(<TaskBrowse />);
+    const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
+    expect(within(await row("Described job")).getAllByText("No video yet")).toHaveLength(1);
+    expect(within(await row("Job with video")).getByText("Video")).toBeVisible();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Has a video" }));
+    expect(screen.getAllByRole("listitem").map(entry => within(entry).getByRole("heading").textContent)).toEqual(["Job with video"]);
+  });
+});

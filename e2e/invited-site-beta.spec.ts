@@ -105,9 +105,9 @@ for (const width of [390, 1440]) {
     await page.locator("#start-location").fill("Austin, TX");
     // Typed text is never read for a country (the privacy gate): the site chooses it.
     await page.locator("#start-region").selectOption("us");
-    await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-    await expect(page.getByRole("heading", { name: "Now film the job.", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Open my job page ›", exact: true }).click();
+    // Posted (owner, 2026-11-29): the form opens the job page itself, on its quick taps when the job is a described one.
+    await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+    await expect(page).toHaveURL(/\/capture-upload\/synthetic-owner\?step=taps$/);
     await expect(page.getByRole("region", { name: "Confirm recording permission", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Agree and continue", exact: true })).toBeEnabled();
     await expect(page.getByRole("heading", { name: "Your job summary", exact: true })).toHaveCount(0);

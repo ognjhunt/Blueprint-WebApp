@@ -1,5 +1,5 @@
 import { TaskThumbnail } from "./TaskThumbnail";
-import { ArrowRight, Box, Building2, Clock, Handshake, MapPin, Search, Send, Sparkles, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Box, Building2, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X, type LucideIcon } from "lucide-react";
 import { TaskFacts } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
@@ -10,6 +10,7 @@ import { CompanyTermsPrompt } from "./CompanyTermsPrompt";
 import { jobTitleForDisplay, libraryStageLabels, type TaskBrowseCard } from "@/types/taskBrowse";
 import { OFFER_FIT_FILTER_LABEL, OFFER_TAG_LABELS, type OfferTag } from "@/lib/pilotOffers";
 import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
+import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
 
 /** The mark on a card for the company's deployment offer (owner, 2026-11-28). Decoration: the tag says it in words. */
 const OFFER_TAG_ICONS: Readonly<Record<OfferTag, LucideIcon>> = { fits: Sparkles, asked: Clock, sent: Send, introduced: Handshake };
@@ -28,6 +29,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const [search, setSearch] = useState(() => browseParam("q").slice(0, 100));
   const [readyToTest, setReadyToTest] = useState(() => browseParam("test") === "1");
   const [fitsOffer, setFitsOffer] = useState(() => browseParam("fits") === "1");
+  // Jobs that have a video (owner, 2026-11-29): a described job has none until its site adds one.
+  const [hasVideo, setHasVideo] = useState(() => browseParam("video") === "1");
   // One site's listed jobs (owner, 2026-11-28): the opaque reference a card's chip or a job page's "See all" sets.
   const [siteFilter, setSiteFilter] = useState(() => { const value = browseParam(SITE_FILTER_PARAM); return SITE_REF_PATTERN.test(value) ? value : ""; });
   // Only a company with a published offer is offered the filter (`offerPublished`).
@@ -75,14 +78,14 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     if (state !== "loading") onLibrary?.(state === "ready" ? access === null || access.allowed : Boolean(currentUser), applied);
   }, [state, access, currentUser, onLibrary]);
   const fitsFilter = fitsOffer && offerPublished;
-  const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "", [SITE_FILTER_PARAM]: siteFilter };
+  const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "", video: hasVideo ? "1" : "", [SITE_FILTER_PARAM]: siteFilter };
   const filtersQuery = new URLSearchParams(Object.entries(filterParams).filter(([, value]) => value !== "")).toString();
   useEffect(() => {
     if (state !== "ready" || access?.allowed === false || window.location.pathname !== BROWSE_JOBS_PATH) return;
     const url = new URL(window.location.href);
     const selected = new URLSearchParams(filtersQuery);
     // "view" was the open/past toggle, and "type" and "region" were filters; an old link's values are dropped.
-    for (const key of ["q", "type", "region", "view", "test", "fits", SITE_FILTER_PARAM]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM]) {
       const value = selected.get(key);
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -93,14 +96,15 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const filtered = items.filter(item => {
     if (readyToTest && item.simulationDownloadAvailable !== true) return false;
     if (fitsFilter && item.offerFit !== "fits") return false;
+    if (hasVideo && item.hasVideo === false) return false;
     if (siteFilter && item.siteRef !== siteFilter) return false;
     const listing = [item.headline, item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects,
       item.siteType].join(" ").toLowerCase();
     return terms.every(term => listing.includes(term));
   }).sort((left, right) => (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
-  const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || siteFilter);
+  const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || hasVideo || siteFilter);
   function clearFilters() {
-    setSearch(""); setReadyToTest(false); setFitsOffer(false); setSiteFilter("");
+    setSearch(""); setReadyToTest(false); setFitsOffer(false); setHasVideo(false); setSiteFilter("");
     searchInput.current?.focus();
   }
   // Nothing library-shaped renders until the server has said who may see it,
@@ -125,7 +129,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     {items.length === 0 ? <div className="opportunities-empty">
       <Box size={24} aria-hidden="true" />
       <h2>No jobs yet.</h2>
-      <p>New jobs appear here when their video is ready.</p>
+      <p>New jobs appear here as sites post them.</p>
     </div> : <>
       <div className="opportunities-toolbar">
         <div className="opportunities-filters">
@@ -133,6 +137,10 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
             <span className="sr-only">Search jobs</span>
             <Search size={18} aria-hidden="true" />
             <input ref={searchInput} type="search" value={search} maxLength={100} placeholder="Search jobs" onChange={event => setSearch(event.currentTarget.value)} />
+          </label>
+          <label className="opportunities-ready">
+            <input type="checkbox" checked={hasVideo} onChange={event => setHasVideo(event.currentTarget.checked)} />
+            <Video size={15} aria-hidden="true" />{HAS_VIDEO_FILTER}
           </label>
           <label className="opportunities-ready">
             <input type="checkbox" checked={readyToTest} onChange={event => setReadyToTest(event.currentTarget.checked)} />
@@ -158,8 +166,11 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         const title = item.headline || jobTitleForDisplay(item.title);
         const ready = item.simulationDownloadAvailable === true;
         // No label when the stage is unknown, or built but not yet downloadable.
+        // A described job's card says "No video yet" by its video label, so no stage label repeats it.
         const simulationStatus = ready ? "Simulation ready" : item.simulationStage && item.simulationStage !== "simulation_built"
-          ? libraryStageLabels[item.simulationStage] : null;
+          && item.simulationStage !== "no_video" ? libraryStageLabels[item.simulationStage] : null;
+        const videoTag = item.hasVideo === false ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{NO_VIDEO_YET}</span>
+          : item.hasVideo === true ? <span className="dj-video-tag"><Video size={13} aria-hidden="true" />{HAS_VIDEO_LABEL}</span> : null;
         const offerTag = offerTagOf(item);
         const OfferIcon = offerTag ? OFFER_TAG_ICONS[offerTag] : null;
         const siteChip = item.siteRef && (item.siteJobs ?? 0) > 1 ? siteJobsChip(item.siteJobs!) : null;
@@ -174,7 +185,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {item.region && <span><MapPin size={14} aria-hidden="true" />{item.region}</span>}
               {(item.headlineFacts ?? []).map(fact => <span key={fact}>{fact}</span>)}
             </div>
-            {(simulationStatus || offerTag || siteChip) && <div className="opportunity-labels">
+            {(videoTag || simulationStatus || offerTag || siteChip) && <div className="opportunity-labels">
+              {videoTag}
               {simulationStatus && <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>}
               {offerTag && OfferIcon && <span className={`opportunity-label-offer opportunity-label-offer-${offerTag}`}>
                 <OfferIcon size={13} aria-hidden="true" />{OFFER_TAG_LABELS[offerTag]}</span>}

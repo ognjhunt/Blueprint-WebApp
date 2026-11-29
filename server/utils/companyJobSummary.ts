@@ -18,6 +18,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, NOT_STAT
   SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_IDENTITY_RULE, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown,
   sharedOnInWords } from "../../client/src/lib/companyJobPage";
 import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
+import { NO_VIDEO_YET_SUMMARY } from "../../client/src/lib/videoAsk";
 import { pdfCanShow, renderPdf, type PdfBlock } from "./simplePdf";
 
 /** The heading over where the video and the simulation stand, which the page shows at its top as buttons. */
@@ -53,8 +54,10 @@ export function companyJobSummaryBlocks(page: CompanyJobPage, jobUrl: string): P
   const download = page.simulationDownload?.state === "ready" ? page.simulationDownload : null;
   const simulation = page.simulation.state === "ready" || Boolean(download);
   if (video || simulation) paragraph(video && simulation ? JOB_SUMMARY_ON_PAGE.both : video ? JOB_SUMMARY_ON_PAGE.video : JOB_SUMMARY_ON_PAGE.simulation);
-  if (!video) paragraph(VIDEO_PREPARING);
-  if (!simulation) paragraph(page.simulationStatus ?? SIMULATION_NOT_FINISHED);
+  // A described job (owner, 2026-11-29) has no video and no simulation: neither is "being prepared".
+  if (page.described) paragraph(NO_VIDEO_YET_SUMMARY);
+  else if (!video) paragraph(VIDEO_PREPARING);
+  if (!simulation && !page.described) paragraph(page.simulationStatus ?? SIMULATION_NOT_FINISHED);
   if (download) paragraph(SIMULATION_DOWNLOAD_HINT, "hint");
   if (download?.objectIncluded === false) paragraph(SIMULATION_WITHOUT_OBJECT, "hint");
   paragraph(JOB_SUMMARY_PAGE_OPENS_FOR);

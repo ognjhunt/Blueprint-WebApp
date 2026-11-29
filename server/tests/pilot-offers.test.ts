@@ -268,14 +268,16 @@ describe("a draft saved without its video", () => {
     }
   }
 
-  it("shows the offers that fit, marked as needing the video, and no company sees the job or is told", async () => {
+  // A video is optional (owner, 2026-11-29): what the draft waits for is its listing (`waitingForListing`), never a video.
+  it("shows the offers that fit, marked as waiting for the listing, and no company sees the job or is told", async () => {
     await putOffer(NORTH);
     await putOffer(SOUTH, { ...OFFER, limits: { ...OFFER.limits, states: ["CA"] } });
     const outboxBefore = docsUnder("captureOutbox/").length;
     await asDraft(async () => {
       const status = await siteStatus();
       const pilot = status.body.companyStatus?.pilotOffers;
-      expect(pilot).toMatchObject({ needsVideo: true, introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+      expect(pilot).toMatchObject({ waitingForListing: true, introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+      expect(pilot).not.toHaveProperty("needsVideo");
       expect(pilot.offers.map((offer: Record<string, any>) => offer.company.name)).toEqual(["North Robotics"]);
       expect(Object.keys(pilot.offers[0]).sort()).toEqual(["company", "offer", "offerRef", "unknown"]);
       // The listing rule is unchanged: the job is in no company's list, its page is closed to them, and a press is refused.
@@ -309,9 +311,9 @@ describe("a draft saved without its video", () => {
 
   it("gets the cards' buttons back once the video is in and the job is listed", async () => {
     await putOffer(NORTH);
-    await asDraft(async () => expect((await sitePilot())).toHaveProperty("needsVideo", true));
+    await asDraft(async () => expect((await sitePilot())).toHaveProperty("waitingForListing", true));
     const pilot = await sitePilot();
-    expect(pilot).not.toHaveProperty("needsVideo");
+    expect(pilot).not.toHaveProperty("waitingForListing");
     expect((await requestPilot(pilot!.offers[0].offerRef)).status).toBe(200);
   });
 });

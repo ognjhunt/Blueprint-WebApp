@@ -9,7 +9,7 @@ import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
 import { OUTLOOK_SENTENCES, SIMULATION_BUILDING } from "@/lib/jobOutlook";
 import { libraryStageLabels } from "@/types/taskBrowse";
-import { HOW_STEPS } from "@/lib/publicCopy";
+import { HOW_STEPS, HOW_VIDEO_ASIDE } from "@/lib/publicCopy";
 import * as W from "@/lib/simulationRequest";
 import { readyAnswer } from "./fixtures/siteAnswer";
 
@@ -96,8 +96,11 @@ describe("the site's job page", () => {
   });
 });
 
-describe("the how-it-works step", () => {
-  it("says the simulation comes if a company asks, not that it always does", () => {
-    expect(HOW_STEPS[1].line).toBe("Film one full round on your phone. Approved companies see it with your description, and a simulation if one asks.");
+describe("the how-it-works steps", () => {
+  // Describe and post (owner, 2026-11-29): no step says a video is needed or that a simulation always comes.
+  it("says no simulation comes to every job, and that a video is optional", () => {
+    expect(HOW_STEPS.map(step => step.title)).toEqual(["Describe the job", "Companies look", "Choose who to meet"]);
+    for (const step of HOW_STEPS) expect(step.line).not.toMatch(/simulation|film|video/i);
+    expect(HOW_VIDEO_ASIDE).toBe("Add a video any time.");
   });
 });

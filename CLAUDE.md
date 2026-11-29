@@ -2,23 +2,25 @@
 
 Read [`AGENTS.md`](AGENTS.md); it applies to every agent.
 
-In short: email and video in. Blueprint turns the video into a job packet that
-approved deployment companies can evaluate without a visit and shares it with
-them: sharing is the service, agreed once when the site sends the job, with no
+In short: a sentence, the place and an email in; a video is optional (owner,
+2026-11-29). Blueprint turns the job into a job packet that approved
+deployment companies can evaluate without a visit and shares it with
+them: sharing is the service, agreed once when the site posts the job, with no
 share button, no share setting and no pause. The site sees their responses: who will
 take the job, who will not, and why. Until responses exist the site sees the
 first look on paper, the deployment offers that fit its job and where the job
 stands. A deployment company publishes one standing deployment offer; the site
 asks for it and the company confirms, or the company sends it and the site
 accepts, and the second press is the introduction (owner, 2026-11-28). The
-pages say "deployment", never "pilot". The simulation of a site is built when a deployment
-company asks for one.
+pages say "deployment", never "pilot". A company can ask for a video. The
+simulation of a site is built when a deployment company asks for one and the
+job has a video.
 Blueprint no longer runs robot software in the simulation; the owner dropped
 the early trial on 2026-11-14. A site's name, street address and contact details are never
 shared without asking the site first. The site asks for an introduction with
 one press for each company it wants to meet; Blueprint then gives each side the other's
 name and contact details by email. No person at Blueprint stands between a
-site's video and an introduction. The website works this way. The
+site's job and an introduction. The website works this way. The
 site pays nothing. Deployment companies will pay; how is not decided, and no
 price is stated anywhere. Each introduction is recorded as a billable event. The only hard stops are
 privacy, rights and money; everything else is flagged and keeps going. Don't

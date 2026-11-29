@@ -109,7 +109,7 @@ it("RETURN-002b: a saved submission recorded under other statements is not resen
   view.unmount();
   // The saved submission was made under the long form (2026-10-06.v1); the form now shows the one-line consent (the
   // shipped default since 2026-11-11), so that body is not what the person would agree to now.
-  const swap = (body: string) => body.replace('"2026-11-11.v3"', '"2026-10-06.v1"');
+  const swap = (body: string) => body.replace('"2026-11-29.v7"', '"2026-10-06.v1"');
   for (const [key, row] of durability.rows) if (row.value?.pending) durability.rows.set(key, { ...row, value: { ...row.value,
     pending: { ...row.value.pending, body: swap(row.value.pending.body) } } });
   for (const key of Object.keys(localStorage)) {
@@ -145,21 +145,21 @@ it("RETURN-003: account changes discard mounted anonymous fields and retry autho
   await act(async () => { view.rerender(<SiteCaptureStart />); });
   expect(document.querySelector("#start-task")).toHaveValue("");
 });
-it("RETURN-004: an acknowledged upload recovers without requiring lost File bytes or uploading again", async () => {
+// The form takes no video since 2026-11-29 (it is added on the job page): an acknowledged job recovers by its saved body.
+it("RETURN-004: an acknowledged job recovers by its saved body and uploads nothing", async () => {
   const upload = await import("@/lib/selfCaptureVideo");
   const sender = vi.spyOn(upload,"uploadSelfCaptureVideo").mockResolvedValue({status:"failed",message:"interrupted"});
   fetchMock.mockImplementation(async (url: string, init?: any) => {
     if (init?.method === "POST") {sent.push({url,body:JSON.parse(init.body)}); return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
     return {ok:true,status:200,json:async()=>({state:"pending",captureReceived:false,features:[],workspaceType:"site_operator"})};
   });
-  const view=await renderAsSiteOwner();fillSigned();{ const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
-  fireEvent.change(document.querySelector("#start-footage")!,{target:{files:[new File(["fixture"],"video.mp4",{type:"video/mp4"})]}});
+  const view=await renderAsSiteOwner();fillSigned();
   submit();
-  await screen.findByRole("heading",{name:"Your job is saved. Check your video upload."});
+  await screen.findByRole("heading",{name:"Your job is saved."});
   view.unmount();await renderAsSiteOwner();
   fireEvent.click(screen.getByRole("button",{name:"Return to saved job"}));
-  await screen.findByRole("link",{name:"Upload the video"});
-  expect(sent).toHaveLength(2);expect(sent[1].body).toEqual(sent[0].body);expect(sender).toHaveBeenCalledTimes(1);
+  await screen.findByRole("link",{name:"Open my job"});
+  expect(sent).toHaveLength(2);expect(sent[1].body).toEqual(sent[0].body);expect(sender).not.toHaveBeenCalled();
   sender.mockRestore();
 });
 it("RETURN-004b: an acknowledged job saved under statements the form no longer shows still opens its saved job, never cleared", async () => {
@@ -168,10 +168,10 @@ it("RETURN-004b: an acknowledged job saved under statements the form no longer s
     return {ok:true,status:200,json:async()=>({state:"pending",captureReceived:false,features:[],workspaceType:"site_operator"})};
   });
   const view = await renderAsSiteOwner(); fillSigned(); submit();
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   view.unmount();
   // Accepted while the long form was shown (2026-10-06.v1): the server already has this job.
-  const swap = (body: string) => body.replace('"2026-11-11.v3"', '"2026-10-06.v1"');
+  const swap = (body: string) => body.replace('"2026-11-29.v7"', '"2026-10-06.v1"');
   let swapped = 0;
   for (const [key, row] of durability.rows) if (row.value?.pending?.acknowledged) { swapped++; durability.rows.set(key, { ...row, value: { ...row.value,
     pending: { ...row.value.pending, body: swap(row.value.pending.body) } } }); }
@@ -182,22 +182,21 @@ it("RETURN-004b: an acknowledged job saved under statements the form no longer s
   expect(swapped).toBeGreaterThan(0);
   await renderAsSiteOwner();
   fireEvent.click(await screen.findByRole("button", { name: "Return to saved job" }));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   expect(screen.queryByText(STATEMENTS_CHANGED)).toBeNull();
   // The same accepted job, exactly as before: the stored body under its own statements, never a new one.
   expect(sent).toHaveLength(2);
   expect(sent[1].body.descriptionAuthority.statementVersion).toBe("2026-10-06.v1");
   expect(sent[1].body.requestId).toBe(sent[0].body.requestId);
 });
-it("ACCESS-004: late intake acceptance after account switch cannot start original video upload", async () => {
+it("ACCESS-004: late intake acceptance after account switch starts nothing for the original account", async () => {
   const upload=await import("@/lib/selfCaptureVideo"); const sender=vi.spyOn(upload,"uploadSelfCaptureVideo");
   let accept!: (value:any)=>void;
   fetchMock.mockImplementation(async (url:string,init?:any)=>{
     if(init?.method==="POST") {sent.push({url,body:JSON.parse(init.body)});return new Promise(resolve=>{accept=resolve;});}
     return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
   });
-  const view=await renderAsSiteOwner();fillSigned();{ const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
-  fireEvent.change(document.querySelector("#start-footage")!,{target:{files:[new File(["fixture"],"video.mp4",{type:"video/mp4"})]}});
+  const view=await renderAsSiteOwner();fillSigned();
   submit();
   await vi.waitFor(()=>expect(sent).toHaveLength(1));
   identity.user={uid:"another-owner",email:"another@example.test",getIdToken:async()=>"fixture"}; view.rerender(<SiteCaptureStart />);
@@ -228,15 +227,14 @@ it("RETURN-REGRESSION-031: unreadable recovery starts a fresh draft and sends no
   expect(document.body).not.toHaveTextContent(/clear this browser|recovery details/i);
   expect(sent).toHaveLength(0);
 });
-it("CROSS-TAB-012 adopting another tab's freeze does not upload this tab's selected File or consent",async()=>{
+it("CROSS-TAB-012 adopting another tab's freeze sends that tab's submission and uploads nothing",async()=>{
   const helper=await import("@/lib/siteCaptureDraft");
   const upload=await import("@/lib/selfCaptureVideo");const sender=vi.spyOn(upload,"uploadSelfCaptureVideo");
   fetchMock.mockImplementation(async(url:string,init?:any)=>{
     if(init?.method==="POST"){sent.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
     return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
   });
-  await renderAsSiteOwner();fillSigned();{ const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
-  fireEvent.change(document.querySelector("#start-footage")!,{target:{files:[new File(["fixture"],"video.mp4",{type:"video/mp4"})]}});
+  await renderAsSiteOwner();fillSigned();
   // A competing tab shares the hydrated identity and freezes through the real helper.
   await act(async () => {});
   const key=helper.siteCaptureDraftKey(SITE_OWNER.uid,"default");
@@ -244,7 +242,7 @@ it("CROSS-TAB-012 adopting another tab's freeze does not upload this tab's selec
   winner.pending={endpoint:"/api/workspace/capture-start",acknowledged:false,body:JSON.stringify({requestId:winner.requestId,retryToken:winner.retryToken,buyerType:"site_operator",taskStatement:winner.draft.task,siteLocation:winner.draft.location,captureRegion:"us",descriptionOnly:true})};
   await helper.freezeSiteCaptureRecovery(key,winner);
   submit();
-  await screen.findByRole("heading",{name:"Now film the job."});
+  await screen.findByRole("heading",{name:"Your job is saved."});
   expect(sent).toHaveLength(1);expect(sent[0].body).toEqual(JSON.parse(winner.pending.body));expect(sender).not.toHaveBeenCalled();sender.mockRestore();
 });
 it("CROSS-TAB-013 unsupported coordination still shows the form, says so, and blocks dispatch with a next step",async()=>{

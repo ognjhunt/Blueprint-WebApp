@@ -149,7 +149,8 @@ describe("the decision ladder", () => {
     const status = projectTaskStatus(base({ briefDrafted: true, briefConfirmed: true }));
     expect(status.decision).toBe("record");
     // Nothing is claimed about the job before any video: only what is saved and what comes next.
-    expect(status.headline).toBe("Your job is saved. A video of the job is the next step.");
+    // A video is optional (owner, 2026-11-29): the next step is not said to be a video.
+    expect(status.headline).toBe("Your job is saved.");
   });
 
   it("reaches assessing when coverage is measured as sufficient", () => {

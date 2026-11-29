@@ -30,6 +30,7 @@ import { BOOKING_LINK_REFUSED, PILOT_CONFIRM_FAILED, PILOT_OFFER_CURRENT_STATEME
   from "../../client/src/lib/pilotOffers";
 import { askForSimulation } from "../utils/simulationRequest";
 import { SIMULATION_ASK_FAILED } from "../../client/src/lib/simulationRequest";
+import { VIDEO_ASK_FAILED } from "../../client/src/lib/videoAsk";
 import { registerCompanyTextAlertRoutes } from "./site-text-alerts";
 import { confirmPilotRequest, offerCompanyShownToSite, pilotOfferInputSchema, pilotOfferRefusal, readPilotOffer, savePilotOffer, sendPilotOffer } from "../utils/pilotOffers";
 const router = Router();
@@ -145,6 +146,32 @@ router.post("/jobs/:taskId/simulation-request", csrfProtection, verifyFirebaseTo
     if (!result.ok) return res.status(result.status).json({ error: result.error });
     return res.json({ ok: true, already: result.already, askedAtIso: result.askedAtIso, message: result.message });
   } catch { return res.status(503).json({ error: SIMULATION_ASK_FAILED }); }
+});
+
+/**
+ * "Ask for a video" (owner, 2026-11-29; `videoAsks.ts`): on a described job (listed with no video), one press per company.
+ * The first ask on a job emails the site once; later asks only count. The same account checks and refusals as the
+ * simulation request above; Blueprint's internal test company never sees a described job. Idempotent.
+ */
+const videoAskSchema = z.object({}).strict();
+router.post("/jobs/:taskId/video-ask", csrfProtection, verifyFirebaseToken, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const user = res.locals.firebaseUser;
+  if (!videoAskSchema.safeParse(req.body ?? {}).success) return res.status(400).json({ error: RESPONSE_UNREADABLE });
+  if (!user?.email || user.email_verified !== true) return res.status(403).json({ error: "Use your approved company's verified account." });
+  if (!db) return res.status(503).json({ error: VIDEO_ASK_FAILED });
+  try {
+    const access = await getAccessRecordForEmail(user.email);
+    const companyId = accessRecordId(user.email);
+    if (isInternalTestCompanyRow(companyId, access) || access?.status !== "approved" || access.partnerRole === "technology"
+      || hasInternalTestCompanyMarker(access))
+      return res.status(403).json({ error: "Only an approved deployment company can ask for a video." });
+    if (!companyMaySeeJobs(access as never)) return res.status(403).json({ error: TERMS_PROMPT, code: TERMS_ACCEPTANCE_REQUIRED });
+    const { askForVideo } = await import("../utils/videoAsks");
+    const result = await askForVideo({ taskId: String(req.params.taskId), companyId });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    return res.json({ ok: true, already: result.already, askedAtIso: result.askedAtIso });
+  } catch { return res.status(503).json({ error: VIDEO_ASK_FAILED }); }
 });
 
 /**

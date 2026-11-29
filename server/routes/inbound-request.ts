@@ -1,6 +1,7 @@
 import { newWebsiteCaptureOwnerBinding } from "../utils/websiteCaptureOwner";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "../utils/sceneScreenGate";
 import { buildJobSharedListing } from "../utils/jobSharedListing";
+import { isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
 import { hasCurrentRecordingConsent } from "../utils/recordingConsent";
 import { hasCurrentDescriptionAuthority } from "../utils/descriptionAuthority";
@@ -1303,12 +1304,6 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // A form without footage saves a private draft so the site can record on its job link.
-    const initialPublicListing = buyerType === "site_operator" && consentAttestation
-      && isSharingRecordingStatementVersion(consentAttestation.statement_version)
-      ? buildJobSharedListing({ taskStatement, atIso: consentAttestation.recorded_at_iso,
-        recordingStatementVersion: consentAttestation.statement_version ?? undefined })
-      : null;
 
     const invalidApprovedRobotTeamEmails = (
       pilotOpportunity?.approvedRobotTeamEmails || []
@@ -1332,6 +1327,20 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const captureRegion = isCaptureRegion(payload.captureRegion)
       ? payload.captureRegion
       : null;
+    // The listing record: written with a sharing recording statement (a video job), or, for a job posted by describing it
+    // (owner, 2026-11-29), with description authority v7 from a site in the United States and no video. A described job
+    // is listed once its poster is proven (`describedJob.ts`); a site outside the United States is saved, never listed.
+    const describedPost = buyerType === "site_operator" && !internalTest && descriptionOnly && consentAttestation == null
+      && Boolean(descriptionAuthority) && captureRegion === "us"
+      && isDescribedJobAuthorityVersion((descriptionAuthority as { statement_version?: unknown } | null)?.statement_version);
+    const initialPublicListing = buyerType === "site_operator" && consentAttestation
+      && isSharingRecordingStatementVersion(consentAttestation.statement_version)
+      ? buildJobSharedListing({ taskStatement, atIso: consentAttestation.recorded_at_iso,
+        recordingStatementVersion: consentAttestation.statement_version ?? undefined })
+      : describedPost && descriptionAuthority
+        ? buildJobSharedListing({ taskStatement, atIso: descriptionAuthority.recorded_at_iso,
+          descriptionStatementVersion: descriptionAuthority.statement_version ?? undefined })
+        : null;
     // The two development authoring consents: the start form shows their boxes only in a development build, so
     // production ignores them from a hand-made request (finding A-04). Development builds keep them.
     const developmentAuthoring = !isProduction();
@@ -1930,7 +1939,9 @@ export async function submitInboundRequest(req: Request, res: Response) {
       milestone: "task_received", to: emailLower, captureUrl: siteCaptureUrl(buyerType, payload.requestId, captureRegion,
         hasCurrentDescriptionAuthority(descriptionAuthority), "email") ?? receiptUrl, captureRegion,
       // Whether any approved company can see jobs, so the email says truly where the job goes (outreach audit D6).
-      companiesCanSee: await companiesCanSeeJobs() }) : null;
+      companiesCanSee: await companiesCanSeeJobs(),
+      // A described job (owner, 2026-11-29): posted when its signed-in poster's email is verified already; else this link posts it.
+      described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true } : null }) : null;
     // Non-PII routing facts for the ops notice; committed with the request so
     // "ops has not been told yet" is durable from the first instant.
     const opsNoticeMeta = {
@@ -1991,6 +2002,11 @@ export async function submitInboundRequest(req: Request, res: Response) {
 
     // The first private-link receipt was committed with the request above.
     // Delivery remains the outbox worker's responsibility.
+
+    // A described job posted by a signed-in site is listed now (its poster is proven by its account): it goes to the
+    // approved companies at once, not at the sweep's next turn. Fire and forget; the sweep catches a lost call.
+    if (describedPost) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+      .catch(() => undefined);
 
     // 8a. Draft the task brief, so there is something for the operator to
     // confirm. This is the entry point the Tier 2 mechanism was missing: the

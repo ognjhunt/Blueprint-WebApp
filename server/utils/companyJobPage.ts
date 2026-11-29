@@ -25,6 +25,8 @@ import { clarificationOnReply, questionOnReply } from "./jobClarifications";
 import { knownSiteIdentity } from "./siteIdentity";
 import { loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { recordingStatementShares } from "./jobSharedListing";
+import { describedJobModelScreening, describedJobWordsForCompany } from "./describedJob";
+import { describedJobShares } from "./describedJob";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { companyClipUrl, storedCompanyClip } from "./websiteCompanyClip";
 import { viewableWebsiteScenePreview, websiteScenePreviewCompanyViewerUrl } from "./websiteScenePreview";
@@ -146,14 +148,25 @@ async function placeField(stored: unknown): Promise<string | null> {
 export async function companyPlaceOf(record: Record<string, any>,
   levels: Readonly<Record<string, "state" | "city">> = RECORDING_VERSION_PLACE_LEVEL): Promise<string | null> {
   const country = await countryOf(record);
-  if (!country || !recordingStatementShares(record)) return country;
-  const level = levels[String(record.request?.consent_attestation?.statement_version ?? "")];
-  if (level !== "state" && level !== "city") return country;
+  const level = placeLevelOf(record, levels);
+  if (!country || !level) return country;
   const metadata = record.request?.siteLocationMetadata;
   const state = await placeField(metadata?.state);
   if (!state) return country;
   const city = level === "city" ? await placeField(metadata?.city) : null;
   return city ? `${city}, ${state}, ${country}` : `${state}, ${country}`;
+}
+
+/**
+ * How much of the place the site agreed a company sees: by its sharing recording statement (`RECORDING_VERSION_PLACE_LEVEL`),
+ * or "city" for a described job, whose statement (description authority v7) names "the city and state it is in". Null:
+ * the country alone.
+ */
+function placeLevelOf(record: Record<string, any>, levels: Readonly<Record<string, "state" | "city">>): "state" | "city" | null {
+  if (describedJobShares(record)) return "city";
+  if (!recordingStatementShares(record)) return null;
+  const level = levels[String(record.request?.consent_attestation?.statement_version ?? "")];
+  return level === "state" || level === "city" ? level : null;
 }
 
 /**
@@ -163,9 +176,9 @@ export async function companyPlaceOf(record: Record<string, any>,
  */
 export async function companyStateOf(record: Record<string, any>,
   levels: Readonly<Record<string, "state" | "city">> = RECORDING_VERSION_PLACE_LEVEL): Promise<string | null> {
-  if (await countryOf(record) !== "United States" || !recordingStatementShares(record)) return null;
-  const level = levels[String(record.request?.consent_attestation?.statement_version ?? "")];
-  if (level !== "state" && level !== "city") return null;
+  if (await countryOf(record) !== "United States") return null;
+  const level = placeLevelOf(record, levels);
+  if (!level) return null;
   return usStateCodeOf(await placeField(record.request?.siteLocationMetadata?.state));
 }
 
@@ -365,6 +378,9 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const { record, access, brief, session } = await loadCompanyJobAccess(requestId, undefined, undefined,
     reader.internalTestCompany ? { internalTestCompany: true } : undefined);
   if (!record || !access.listed) return null;
+  // A described job (owner, 2026-11-29): its own page (`describedJob.ts`).
+  if ("described" in access && access.described === true)
+    return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief);
   const { captureId } = siteWalkthroughIdentity(requestId, record);
   const [answerRow, country, known, about, stage, screenings] = await Promise.all([
     db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
@@ -498,6 +514,100 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
       answer: clarificationRead?.state === "shown" ? clarificationRead.text : null,
       ...(clarificationRead?.state === "limit" ? { limitReached: true as const } : {}) } } : {}),
     // The company's own question while the site has not replied, with its reply date (`REPLY_WINDOW_MS`).
+    ...(question && !clarification && replyByIso(answerRow?.questionAskedAtIso) ? { pendingQuestion: {
+      askedAtIso: String(answerRow!.questionAskedAtIso), replyByIso: replyByIso(answerRow!.questionAskedAtIso)!,
+      reminded: answerRow?.replyReminder?.questionId === question.id } } : {}),
+    responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
+    ...(pilot ? { pilotRequest: pilot.request } : {}),
+    ...(pilotSheet ? { pilotSheet } : {}),
+    ...(pilotOfferFit ? { pilotOfferFit } : {}),
+    ...(moreFromSite ? { moreFromSite } : {}),
+  };
+}
+
+/**
+ * The company's page for a described job (owner, 2026-11-29; spec 12): listed with no video yet. A company reads the
+ * site's sentence after the deterministic screening (`describedJobWordsForCompany`: the site's known identity, contact
+ * details and name-shaped words out; no model pass, so nothing is spent; with the name check on,
+ * `describedJobModelScreening`, the video job's screening instead), the site's tapped answers, the kind of job and
+ * the city and state. Never the site's name, street address, email or anything else of it, and no success rule, packet
+ * facts, video reading, brief or simulation: none exists, and none is started from here. Where the video would be, the
+ * page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details, Send my offer and Confirm work as on
+ * any listed job.
+ */
+async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyId: string }, record: Record<string, any>,
+  details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined): Promise<CompanyJobPage> {
+  const jobRef = db!.collection("inboundRequests").doc(requestId);
+  const [answerRow, country, known, about, askRow] = await Promise.all([
+    jobRef.collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
+    companyPlaceOf(record),
+    knownSiteIdentity(record).catch(() => null),
+    aboutTheSite(requestId),
+    import("./videoAsks").then(({ VIDEO_ASKS_COLLECTION }) => jobRef.collection(VIDEO_ASKS_COLLECTION).doc(viewer.companyId).get())
+      .then(doc => doc.data()).catch(() => undefined),
+  ]);
+  const facts = readJobFacts(record);
+  const taskFamily = details.taskFamily;
+  const question = questionOnReply(answerRow);
+  const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
+  // The name check off: the deterministic screening alone, nothing spent. On (`describedJobModelScreening`, the default):
+  // the sentence and the reply as a video job's page reads them (`siteSentenceForCompany`, `siteReplyStateForCompany`),
+  // empty or not ready until the model pass has succeeded for the exact text, which is started here, waiting a little.
+  let sentence: string, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
+  if (!describedJobModelScreening()) {
+    sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    const text = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
+    replyRead = text === null ? null : { state: "shown", text };
+  } else {
+    const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+      reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results) });
+    const screenings = await loadScreenings(requestId);
+    let words = read(screenings);
+    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000)) words = read(await loadScreenings(requestId));
+    sentence = words.sentence;
+    replyRead = words.reply;
+  }
+  const reply = replyRead?.state === "shown" ? replyRead.text : null;
+  const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
+    .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
+  const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
+    pilotSheetOf(pilot.stored, { sentence, done: null })) : null;
+  const pilotOfferFit = pilot || isInternalTestJob(record) ? null
+    : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
+  const moreFromSite = isInternalTestJob(record) ? undefined
+    : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
+  const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
+  return {
+    schemaVersion: "company_job_page.v1",
+    id: requestId,
+    title: details.title,
+    headline: jobHeadline({ kind: null, object: null, actions: [], taskFamily, fallback: jobTitleForDisplay(details.title) }),
+    headlineFacts: rateInWords(facts),
+    taskFamily,
+    publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),
+    sentence,
+    jobFacts: jobFactsInWords(facts, taskFamily, null),
+    fitSummary: fitSummary(facts, taskFamily, null, new Set()),
+    country,
+    video: { state: "none" },
+    described: true,
+    videoAsk: { askedAtIso },
+    thumbnailUrl: null,
+    thumbnailSource: null,
+    simulationDownload: { state: "not_finished" },
+    simulation: { state: "not_finished" },
+    simulationStatus: null,
+    packetFacts: null,
+    visitMustConfirm: [...visitMustConfirm(null, taskFamily)],
+    aboutSite: about,
+    myAnswer: answerRow && isCompanyResponseState(answerRow.state) ? { state: answerRow.state,
+      inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
+      statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,
+      ...(answerRow.details ? { details: answerRow.details } : {}) } : null,
+    ...(question && clarification ? { clarification: { question: question.text, answer: reply,
+      ...(replyRead?.state === "limit" ? { limitReached: true as const } : {}) } } : {}),
     ...(question && !clarification && replyByIso(answerRow?.questionAskedAtIso) ? { pendingQuestion: {
       askedAtIso: String(answerRow!.questionAskedAtIso), replyByIso: replyByIso(answerRow!.questionAskedAtIso)!,
       reminded: answerRow?.replyReminder?.questionId === question.id } } : {}),

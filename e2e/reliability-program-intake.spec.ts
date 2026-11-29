@@ -1,6 +1,4 @@
 import { expect, test, chromium, type Page } from "@playwright/test";
-import { copyFileSync, mkdirSync } from "node:fs";
-import path from "node:path";
 
 /** The optional sentence: typing it confirms the brief (owner direction 2026-11-11). */
 async function fillJobDescription(page: import("@playwright/test").Page, value: string) {
@@ -40,12 +38,12 @@ test("UI-RETURN-001 lost create response, reload, recover original identity", as
     return bodies.length === 1 ? route.abort() : route.fulfill({json: {captureUrl: fixtureLink}});
   });
   await page.goto("/contact/site-operator"); await fill(page);
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect(page.getByRole("alert")).toContainText("could not reach");
   await page.reload();
   await expect(page.locator("#start-task")).toHaveValue("Move sealed cartons to the pallet");
   await page.getByRole("button", {name: "Recover saved job"}).click();
-  await expect(page.getByRole("link", {name: "Open my job page ›"})).toHaveAttribute("href", fixtureLink);
+  await expect(page).toHaveURL(url => url.pathname === fixtureLink);
   expect(bodies).toHaveLength(2); expect(bodies[1]).toBe(bodies[0]);
 });
 test("UI-RETURN-002 close tab and return preserves draft, without renewing consent", async ({ page, context }) => {
@@ -60,8 +58,8 @@ test("UI-RETURN-003 browser storage restore returns acknowledged same job and re
   const bodies: string[] = [];
   await page.route(`**${create}`, route => {bodies.push(route.request().postData()!); return route.fulfill({json: {captureUrl: fixtureLink}});});
   await page.goto("/contact/site-operator"); await fill(page);
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-  await expect(page.getByRole("link", {name: "Open my job page ›"})).toBeVisible();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+  await expect(page).toHaveURL(url => url.pathname.startsWith("/capture-upload/"));
   const saved = await page.context().storageState();
   // New context models browser shutdown with persisted origin localStorage.
   const restored = await browser.newContext({storageState: saved});
@@ -75,7 +73,7 @@ test("UI-RETURN-003 browser storage restore returns acknowledged same job and re
   });
   const returning = await restored.newPage(); await returning.goto(`${origin}/contact/site-operator`);
   await returning.getByRole("button", {name: "Return to saved job"}).click();
-  await expect(returning.getByRole("link", {name: "Open my job page ›"})).toHaveAttribute("href", "/capture-upload/renewed-fixture");
+  await expect(returning).toHaveURL(url => url.pathname === "/capture-upload/renewed-fixture");
   expect(bodies[1]).toBe(bodies[0]); await restored.close();
 });
 test("UI-RETURN-004 authoring routes cannot inherit a different provider's draft or consent", async ({ page }) => {
@@ -88,7 +86,7 @@ test("UI-RETURN-004 authoring routes cannot inherit a different provider's draft
 test("UI-INTAKE-001 validation failure body stays visible and fields remain repairable", async ({ page }) => {
   await page.route(`**${create}`, route => route.fulfill({status: 400, json: {message: "Describe one recurring job before saving."}}));
   await page.goto("/contact/site-operator"); await fill(page);
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect(page.getByRole("alert")).toHaveText("Describe one recurring job before saving.");
   await expect(page.locator("#start-task")).toBeEnabled();
   await fillJobDescription(page, "Corrected task");
@@ -97,92 +95,44 @@ test("UI-INTAKE-002 double click slow create dispatches one logical submission",
   let count = 0; let finish!: () => void; const wait = new Promise<void>(resolve => {finish = resolve;});
   await page.route(`**${create}`, async route => { count++; await wait; return route.fulfill({json: {captureUrl: fixtureLink}}); });
   await page.goto("/contact/site-operator"); await fill(page);
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).dblclick();
-  await expect(page.getByRole("button", {name: "Working…"})).toBeDisabled();
-  finish(); await expect(page.getByRole("link", {name: "Open my job page ›"})).toBeVisible(); expect(count).toBe(1);
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).dblclick();
+  await expect(page.getByRole("button", {name: "Posting…"})).toBeDisabled();
+  finish(); await expect(page).toHaveURL(url => url.pathname.startsWith("/capture-upload/")); expect(count).toBe(1);
 });
 test("UI-ACCESS-001 denied status cannot masquerade as upload receipt", async ({ page }) => {
   await page.route(`**${create}`, route => route.fulfill({json: {captureUrl: fixtureLink}}));
   await page.route("**/api/site-task-brief/reliability-fixture/status", route => route.fulfill({json: {captureReceived: true, status: {stage: "footage_received", headline: "Footage hint"}}}));
   await page.route("**/api/self-capture/uploads/reliability-fixture/status", route => route.fulfill({status: 403, json: {state: "ready", captureReceived: true, uploadState: "processing_ready"}}));
   await page.goto("/contact/site-operator"); await fill(page);
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-  await expect(page.getByRole("heading", {name: "Now film the job."})).toBeVisible();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+  // Posted (owner, 2026-11-29): the job page opens; a refused status read never reads as a received video.
+  await expect(page).toHaveURL(url => url.pathname === fixtureLink);
+  await expect(page.getByText("Video received.", {exact: true})).toHaveCount(0);
   await expect(page.getByRole("heading", {name: "We have your video."})).toHaveCount(0);
 });
 
+// The form takes no video since 2026-11-29 (it is added on the job page): a signed-in site posts, lands on its job page,
+// and returns to the same job from the form, at both widths.
 for (const width of [1440, 390]) {
-  test(`saved intake stays focused through upload and return at ${width}px`, async ({ page }, info) => {
-    let releaseUpload!: () => void;
-    const uploadHeld = new Promise<void>(resolve => { releaseUpload = resolve; });
-    let uploads = 0;
-    await page.route(`**${siteCreate}`, route => route.fulfill({json: {captureUrl: fixtureLink}}));
-    await page.route("**/api/self-capture/uploads/reliability-fixture", async route => {
-      uploads++;
-      await uploadHeld;
-      return route.fulfill({json: {captureReceived: true, uploadState: "processing_ready"}});
-    });
-    await page.route("**/api/self-capture/uploads/reliability-fixture/status", route => route.fulfill({json: {state: "open", captureReceived: true, uploadState: "processing_ready"}}));
-    await page.route("**/api/site-task-brief/reliability-fixture/status", route => route.fulfill({json: {
-      scope: "owner", captureReceived: true,
-      status: {headline: "We have your recording and are checking whether it covers the work area.", stage: "footage_received"},
-      siteAdvisory: {state: "ready", sections: [], unknowns: ["Generic assessment caveat"], nextAction: "Generic proposed action", correlationId: "local-fixture-reference"},
-    }}));
-    // Questions are on offer here, so the journey fails if anything on the page ever asks them again.
-    let clarificationRequests = 0;
-    let followUpRequests = 0;
-    await page.route("**/api/site-task-brief/reliability-fixture/clarification*", route => {
-      clarificationRequests++;
-      return route.fulfill({json: {revision: "a".repeat(64), needed: true, questions: ["How much pull force is required?"], response: null}});
-    });
-    await page.route("**/api/site-task-brief/reliability-fixture/follow-up", route => {
-      followUpRequests++;
-      return route.fulfill({json:{questions:[],answers:{}}});
-    });
+  test(`saved intake opens the job page and returns to it at ${width}px`, async ({ page }, info) => {
+    const bodies: string[] = [];
+    await page.route(`**${siteCreate}`, route => { bodies.push(route.request().postData()!); return route.fulfill({json: {captureUrl: fixtureLink}}); });
     await page.setViewportSize({width, height: 1000});
     await page.goto(`${siteOrigin}/contact/site-operator`);
     await expect(page.getByRole("heading", {name: "Start a job", exact: true})).toBeVisible();
-    await page.screenshot({path: info.outputPath(`intake-before-upload-${width}.png`), fullPage: true});
-    await fillSite(page);
-
-    await page.locator("#start-method-upload").click();
-    await page.locator("#start-footage").setInputFiles(path.resolve("e2e/fixtures/synthetic-transport.mp4"));
-    await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-    await expect.poll(() => uploads).toBe(1);
-    await expect(page.getByRole("button", {name: /^Uploading video/})).toBeVisible();
-    await page.screenshot({path: info.outputPath(`intake-uploading-${width}.png`), fullPage: true});
-    releaseUpload();
-    await expect(page.getByRole("heading", {name: "We have your video.", exact: true})).toBeVisible();
-    await expect(page.getByRole("link", {name: "Open my job", exact: true})).toHaveAttribute("href", fixtureLink);
-    await expect(page.getByRole("link",{name:"Open my job",exact:true})).toBeVisible();
-    // The site sends its video and nothing else (founder direction, 2026-10-20): after upload it is asked nothing,
-    // and the assessment's caveats and proposed steps stay with Blueprint.
-    await expect(page.getByText("Generic assessment caveat")).toHaveCount(0);
-    await expect(page.getByText("Generic proposed action")).toHaveCount(0);
-    await expect(page.getByText("Assessment notes")).toHaveCount(0);
-    await expect(page.getByText("What should I record?", {exact: true})).toHaveCount(0);
-    // The job was saved to the account from the start, so no account step is offered.
-    await expect(page.getByRole("link", {name: "Create an account for this job"})).toHaveCount(0);
-    await expect(page.getByRole("link", {name: "Saved to your account"})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await expect(page.getByText("How much pull force is required?", {exact: true})).toHaveCount(0);
-    await expect(page.getByRole("textbox", {name: "Your answers", exact: true})).toHaveCount(0);
-    await expect(page.getByRole("heading", {name: "Questions from your video", exact: true})).toHaveCount(0);
-    await expect(page.getByRole("heading", {name: "What would a good result look like?", exact: true})).toHaveCount(0);
-    await expect(page.getByRole("link", {name: "Contact Blueprint about this job"})).toHaveCount(0);
-    // With nothing to answer, opening the job is the page's one action, so it keeps the filled button.
-    await expect(page.getByRole("link", {name: "Open my job", exact: true})).toHaveCSS("background-color", "rgb(32, 61, 46)");
-    await page.screenshot({path: info.outputPath(`intake-video-only-${width}-local-fixture.png`), fullPage: true});
-    await page.reload();
+    await page.screenshot({path: info.outputPath(`intake-before-post-${width}.png`), fullPage: true});
+    await fillSite(page);
+    await expect(page.locator("#start-footage")).toHaveCount(0);
+    await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+    await expect(page).toHaveURL(url => url.pathname === fixtureLink && url.searchParams.get("step") === "taps");
+    expect(JSON.parse(bodies[0])).toMatchObject({ descriptionOnly: true, consentAttestation: null,
+      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
+    await page.goto(`${siteOrigin}/contact/site-operator`);
     await expect(page.getByText("Your job is saved. Return to it to see where it stands.", {exact: true})).toBeVisible();
     await page.getByRole("button", {name: "Return to saved job", exact: true}).click();
-    await expect(page.getByRole("heading", {name: "We have your video.", exact: true})).toBeVisible();
-    expect(uploads).toBe(1);
-    await expect(page.getByRole("textbox", {name: "Your answers", exact: true})).toHaveCount(0);
-    expect(clarificationRequests).toBe(0);
-    expect(followUpRequests).toBe(0);
-    await expect(page.getByRole("link", {name: "Open my job", exact: true})).toHaveCSS("background-color", "rgb(32, 61, 46)");
-    await page.screenshot({path: info.outputPath(`intake-video-only-returned-${width}-local-fixture.png`), fullPage: true});
+    await expect(page).toHaveURL(url => url.pathname === fixtureLink);
+    expect(bodies).toHaveLength(2); expect(bodies[1]).toBe(bodies[0]);
   });
 }
 
@@ -200,11 +150,11 @@ test("UI-CROSS-TAB-001 concurrent Start with delayed storage events shares exact
   await fill(first);await fill(second);await fillJobDescription(second, "A different stale-tab task");
   // Hold create replies until both normal UI submissions are in flight. This
   // avoids cached CSRF tokens and racing two physical page clicks.
-  await first.getByRole("button",{ name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-  await expect(first.getByRole("button",{name:"Working…"})).toBeVisible();
-  await second.getByRole("button",{ name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-  await expect(first.getByRole("link",{name:"Open my job page ›"})).toBeVisible();
-  await expect(second.getByRole("link",{name:"Open my job page ›"})).toBeVisible();
+  await first.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();
+  await expect(first.getByRole("button",{name:"Posting…"})).toBeVisible();
+  await second.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();
+  await expect(first).toHaveURL(url => url.pathname.startsWith("/capture-upload/"));
+  await expect(second).toHaveURL(url => url.pathname.startsWith("/capture-upload/"));
   expect(bodies).toHaveLength(2);expect(bodies[1]).toBe(bodies[0]);
   expect(await first.evaluate(()=>Object.entries(localStorage).find(([key])=>key.startsWith("bp-site-capture:"))?.[1]))
     .toBe(await second.evaluate(()=>Object.entries(localStorage).find(([key])=>key.startsWith("bp-site-capture:"))?.[1]));
@@ -217,12 +167,12 @@ test("UI-CROSS-TAB-002 stale edits after lost response preserve winner across re
   await context.route(`**${create}`,route=>{bodies.push(route.request().postData()!);return bodies.length===1?route.abort():route.fulfill({json:{captureUrl:fixtureLink}});});
   await Promise.all([first.goto(`${origin}/contact/site-operator`),second.goto(`${origin}/contact/site-operator`)]);
   await fill(first);await fill(second);
-  await first.getByRole("button",{ name: /^(Send video|Next: film the job|Save my job)$/ }).click();await expect(first.getByRole("alert")).toBeVisible();
+  await first.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();await expect(first.getByRole("alert")).toBeVisible();
   // Only the text: the stale tab adopts the frozen submission as soon as it saves, and its box is then locked.
   if (!await second.locator("#start-task").isVisible()) await second.getByText("Add details", { exact: true }).click(); await second.locator("#start-task").fill("Stale edits must not replace frozen task");
   await second.reload();await expect(second.locator("#start-task")).toHaveValue("Move sealed cartons to the pallet");
   await second.getByRole("button",{name:"Recover saved job"}).click();
-  await expect(second.getByRole("link",{name:"Open my job page ›"})).toBeVisible();
+  await expect(second).toHaveURL(url => url.pathname.startsWith("/capture-upload/"));
   expect(bodies).toHaveLength(2);expect(bodies[1]).toBe(bodies[0]);
 });
 
@@ -234,60 +184,42 @@ test("UI-CROSS-TAB-004 missing browser coordination still shows the form, says s
   await expect(page.getByRole("status").filter({hasText:"This browser can't save your progress"})).toContainText("email hello@tryblueprint.io");
   await expect(page.getByText(/could not safely check|clear this browser/i)).toHaveCount(0);
   await fill(page);
-  await page.getByRole("button",{ name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await page.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();
   await expect(page.getByRole("alert")).toContainText("email hello@tryblueprint.io");
   expect(posts).toBe(0);
 });
 
 
-test("UI-RETURN-005 real browser termination during video transport returns to the same intake", async () => {
-  const output = path.resolve("output/reliability-program/intake"); mkdirSync(output, {recursive:true});
-  const video = path.join(output,"synthetic-transport.mp4");
-  // Checked-in synthetic video keeps this mandatory check independent of FFmpeg installation.
-  copyFileSync(path.resolve("e2e/fixtures/synthetic-transport.mp4"), video);
+// The form takes no video since 2026-11-29: a real browser terminated right after posting returns to the same intake.
+test("UI-RETURN-005 real browser termination after posting returns to the same intake", async () => {
   const launch = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? {executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE} : {};
-  const firstBrowser=await chromium.launch(launch); const first=await firstBrowser.newContext();
-  const bodies:string[]=[]; let began!:()=>void; const uploading=new Promise<void>(resolve=>{began=resolve;});
-  await first.route("**/*", async route=>{
+  const bodies:string[]=[];
+  const routed = async (context: import("@playwright/test").BrowserContext, csrf: string) => context.route("**/*", route=>{
     const url=new URL(route.request().url()); if(url.origin!==siteOrigin) return route.abort();
-    if(url.pathname==="/api/csrf") return route.fulfill({json:{csrfToken:"fixture"}});
+    if(url.pathname==="/api/csrf") return route.fulfill({json:{csrfToken:csrf}});
     if(url.pathname==="/api/workspace/setup") return route.fulfill({json:{workspaceType:"site_operator"}});
     if(url.pathname===siteCreate) {bodies.push(route.request().postData()!);return route.fulfill({json:{captureUrl:fixtureLink}});}
-    if(url.pathname==="/api/self-capture/uploads/reliability-fixture" && route.request().method()==="POST") {
-      // The actual client decoded the generated MP4 and started its real XHR.
-      // Keep the intercepted transport in flight until this browser terminates.
-      began(); return;
-    }
     if(url.pathname.startsWith("/api/")) return route.fulfill({status:503,json:{error:"isolated fixture"}});
     return route.continue();
   });
+  const firstBrowser=await chromium.launch(launch); const first=await firstBrowser.newContext(); await routed(first, "fixture");
   try {
     const page=await first.newPage();await page.goto(`${siteOrigin}/contact/site-operator`);await fillSite(page);
-
-    await page.locator("#start-method-upload").click();await page.locator("#start-footage").setInputFiles(video);
-    await page.getByRole("button",{ name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-    await uploading; const saved=await first.storageState();
+    await page.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();
+    await expect(page).toHaveURL(url => url.pathname === fixtureLink);
+    await page.goto(`${siteOrigin}/contact/site-operator`);
+    await expect(page.getByRole("button",{name:"Return to saved job"})).toBeVisible();
+    const saved=await first.storageState();
     await firstBrowser.close();
     const resumedBrowser=await chromium.launch(launch);const resumed=await resumedBrowser.newContext({storageState:saved});
-    let repeatedUploads=0;
-    await resumed.route("**/*",route=>{
-      const url=new URL(route.request().url());if(url.origin!==siteOrigin)return route.abort();
-      if(url.pathname==="/api/csrf")return route.fulfill({json:{csrfToken:"resumed-fixture"}});
-      if(url.pathname==="/api/workspace/setup")return route.fulfill({json:{workspaceType:"site_operator"}});
-      if(url.pathname===siteCreate){bodies.push(route.request().postData()!);return route.fulfill({json:{captureUrl:fixtureLink}});}
-      if(url.pathname==="/api/self-capture/uploads/reliability-fixture" && route.request().method()==="POST")repeatedUploads++;
-      if(url.pathname==="/api/self-capture/uploads/reliability-fixture/status")return route.fulfill({json:{state:"pending",captureReceived:false}});
-      if(url.pathname.startsWith("/api/"))return route.fulfill({status:503,json:{error:"isolated fixture"}});
-      return route.continue();
-    });
+    await routed(resumed, "resumed-fixture");
     try {
       const returning=await resumed.newPage();await returning.goto(`${siteOrigin}/contact/site-operator`);
       await returning.getByRole("button",{name:"Return to saved job"}).click();
-      await expect(returning.getByRole("link",{name:"Upload the video"})).toHaveAttribute("href",`${fixtureLink}?video=existing`);
-      expect(bodies).toHaveLength(2);expect(bodies[1]).toBe(bodies[0]);expect(repeatedUploads).toBe(0);
-      await expect(returning.getByRole("heading",{name:"We have your video."})).toHaveCount(0);
+      await expect(returning).toHaveURL(url => url.pathname === fixtureLink);
+      expect(bodies).toHaveLength(2);expect(bodies[1]).toBe(bodies[0]);
     } finally {await resumedBrowser.close();}
-  } finally {await firstBrowser.close();}
+  } finally {await firstBrowser.close().catch(() => undefined);}
 });
 
 // A held real WebLock makes the start-a-new-job/leave boundary deterministic without
@@ -323,8 +255,8 @@ async function recoveryMirrors(page:Page) {
 async function saveJob(page:Page) {
   await page.route(`**${create}`,route=>route.fulfill({json:{captureUrl:fixtureLink}}));
   await page.goto("/contact/site-operator");await fill(page);
-  await page.getByRole("button",{ name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-  await expect(page.getByRole("link",{name:"Open my job page ›"})).toBeVisible();
+  await page.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();
+  await expect(page).toHaveURL(url => url.pathname.startsWith("/capture-upload/"));
   await page.goto("/contact/site-operator");
   await expect(page.getByRole("button",{name:"Return to saved job"})).toBeVisible();
 }

@@ -34,7 +34,8 @@ export function projectTaskBrowseCard(id: string, record: InboundRequest, decide
     evaluationAvailable: ready,
     publishedAtIso: raw.public_task_listing.approvedAtIso, jobUrl: `/jobs/${encodeURIComponent(id)}`,
     thumbnailUrl: taskThumbnailUrl(id, record),
-    ...(taskThumbnailUrl(id, record) ? { thumbnailSource: thumbnailSourceOf(record) } : {}) };
+    ...(taskThumbnailUrl(id, record) ? { thumbnailSource: thumbnailSourceOf(record) } : {}),
+    ...("described" in access && access.described ? { described: true as const } : {}) };
 }
 
 /** Recorded endings after which no simulation is built for the job: everything but a hold. */
@@ -77,6 +78,26 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   /** How long one card's own read waits for a model pass its sentence still needs; the whole list waits for none. */
   screeningWaitMs = 0): Promise<TaskBrowseCard> {
   const { captureId } = siteWalkthroughIdentity(card.id, record);
+  // A described job (owner, 2026-11-29): no video yet; its words as its page reads them (`describedJob.ts`).
+  if (card.described) {
+    const [country, known, { describedJobModelScreening, describedJobWordsForCompany }, { siteSentenceSource }] = await Promise.all([
+      companyPlaceOf(record), knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage")]);
+    let sentence: string;
+    // The name check off: the deterministic screening alone. On (the default): the sentence as a video job's card reads
+    // it, empty until the model pass over it has succeeded, which starts now.
+    if (!describedJobModelScreening()) sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    else {
+      const screenings = await loadScreenings(card.id);
+      sentence = siteSentenceForCompany(brief, known, screenings);
+      if (screenings.missing.length && screeningWaitMs > 0) {
+        if (await screenAndWait(card.id, screenings.missing, screeningWaitMs))
+          sentence = siteSentenceForCompany(brief, known, await loadScreenings(card.id));
+      } else screenInBackground(card.id, screenings.missing);
+    }
+    return { ...card, region: card.region || country || "", sentence,
+      simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
+      headline: jobTitleForDisplay(card.title), headlineFacts: rateInWords(readJobFacts(record)) };
+  }
   const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
   const [country, simulationStage, known, screenings] = await Promise.all([
     companyPlaceOf(record),
@@ -95,7 +116,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   // The country, with the state or city only as the accepted statement allows (`companyPlaceOf`): never the site's name or address.
   // The title and how often the job runs, as its page leads with them, like a load post.
   return { ...card, region: card.region || country || "", sentence: words.sentence, simulationStage,
-    simulationDownloadAvailable, headline: words.headline,
+    simulationDownloadAvailable, hasVideo: true, headline: words.headline,
     headlineFacts: rateInWords(readJobFacts(record)) };
 }
 

@@ -114,7 +114,7 @@ describe("step 6: the Applicants section's first line, by the server's sharing s
     ["listed, a company may see it", VISIBLE, SHARED_LINE],
     ["listed, no company approved", { ...VISIBLE, noCompanyCanSee: true }, NO_COMPANY_CAN_SEE_LINE],
     ["preparing, video in", { state: "preparing" as const, sharedAtIso: null, videoReceived: true }, "Video received. We're preparing your job for posting."],
-    ["preparing, no video", { state: "preparing" as const, sharedAtIso: null, videoReceived: false }, "Send a video to post your job."],
+    ["preparing, no video", { state: "preparing" as const, sharedAtIso: null, videoReceived: false }, "Not posted yet."],
     ["preparing, video unknown", { state: "preparing" as const, sharedAtIso: null }, PREPARING_TO_SHARE_LINE],
     ["held (Blueprint, rights, closed, ended)", { state: "not_visible" as const, sharedAtIso: VISIBLE.sharedAtIso }, NOT_VISIBLE_LINE],
     ["older statement", { state: "not_shared" as const, sharedAtIso: null, olderStatement: true }, OLDER_JOB_LINES],

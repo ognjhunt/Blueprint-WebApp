@@ -18,10 +18,12 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
-import { DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
 import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_VERSION } from "@/lib/recordingRightsStatement";
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
-import { AGREEING_ALSO_LINE, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V6, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
+import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
+import { StartProgress } from "@/components/site/DescribedJob";
+import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
 import { BareCheck, BareField, BareFile, BareInput, BareProgress, BareSelect, BareSubmit, BareTextarea, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -99,7 +101,6 @@ const restoredRegion = (draft: RestorableDraft) => (draft.regionManuallySet || r
 const restoredCountryAsked = (draft: { location?: string; regionManuallySet: boolean }) =>
   Boolean(draft.regionManuallySet) || Boolean(draft.location?.trim());
 
-const VIDEO_MISSING = "Choose the video of the job, or film it next.";
 /** The draft store's refusal when another tab changed the draft (`freezeSiteCaptureRecovery`): plain, so shown as is. */
 const DRAFT_CHANGED_IN_ANOTHER_TAB = /^This draft was changed in another tab\./;
 const TASK_MISSING = "Say what the robot should do in one sentence.";
@@ -107,21 +108,36 @@ const TASK_MISSING = "Say what the robot should do in one sentence.";
 export const STATEMENTS_CHANGED = "The wording on this form has changed since you last pressed the button. Read it, then press the button again.";
 
 /**
- * Whether a saved submission carries the statement versions this form sends now, for the kind of job it is (with a
- * video or without). `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
+ * The description authority this form records for a site's region (owner, 2026-11-29): a site in the United States posts
+ * its job by describing it, under v7 (`SITE_START_CONSENT_DESCRIBED_V7`); a site outside it saves its job under v3, as
+ * before. `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
+ */
+export function startDescriptionVersion(region: unknown, shortConsent: boolean = START_FORM_SHORT_CONSENT): string {
+  return !shortConsent ? DESCRIPTION_AUTHORITY_VERSION : region === "us" ? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION
+    : DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION;
+}
+
+/**
+ * Whether a saved submission carries the statement versions this form sends now, for the kind of job it is. A saved
+ * submission sent with a video (before 2026-11-29) still reads by its own versions. `shortConsent` is the switch position.
  */
 export function pendingStatementsCurrent(body: string, shortConsent: boolean = START_FORM_SHORT_CONSENT): boolean {
   try {
-    const sent = JSON.parse(body) as { descriptionOnly?: unknown; descriptionAuthority?: { statementVersion?: unknown };
+    const sent = JSON.parse(body) as { descriptionOnly?: unknown; captureRegion?: unknown; descriptionAuthority?: { statementVersion?: unknown };
       consentAttestation?: { statementVersion?: unknown } | null };
     const withVideo = sent.descriptionOnly === false;
     const description = !shortConsent ? DESCRIPTION_AUTHORITY_VERSION
-      : withVideo ? DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION : DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION;
+      : withVideo ? DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION : startDescriptionVersion(sent.captureRegion, shortConsent);
     const recording = withVideo ? (shortConsent ? RECORDING_RIGHTS_STATEMENT_V6_VERSION : RECORDING_RIGHTS_STATEMENT_VERSION) : null;
     return sent.descriptionAuthority?.statementVersion === description && (sent.consentAttestation?.statementVersion ?? null) === recording;
   } catch {
     return false;
   }
+}
+
+/** The job page a posted job opens on: its quick questions first (`?step=taps`), as one focused step. */
+export function postedJobPageUrl(captureUrl: string, firstVisit: boolean): string {
+  return firstVisit ? `${captureUrl}${captureUrl.includes("?") ? "&" : "?"}step=taps` : captureUrl;
 }
 
 export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
@@ -306,7 +322,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // it explain the job, does it cover the scene -- and reused wherever it can be.
   // When it is ticked the video is attached right here, so the form is the
   // whole submission rather than a step before another upload page.
-  const hasFootage = method === "upload";
+  // A video is added on the job page (owner, 2026-11-29: the video is optional): this form never takes one.
+  const hasFootage = false;
   // The signed job link and server-bound source identity let a guest upload
   // immediately. Saving to an account remains available after the job exists.
   const [footage, setFootage] = useState<File | null>(null);
@@ -337,10 +354,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const footageWanted = hasFootage && region !== "non_us";
   const [claudeConsent, setClaudeConsent] = useState(false);
   const [solAgentsConsent, setSolAgentsConsent] = useState(false);
-  // Owner direction 2026-11-20: an email, one sentence and a video start a job. The sentence is asked here because
-  // a job cannot reach deployment companies without it, and asking later is a second step on a clock. Typing it is
-  // the confirmation. Sharing an anonymised card is the site's explicit choice. Never retained: each submission
-  // chooses afresh.
+  // Owner direction 2026-11-29: a sentence, the place and an email post a job; a video is optional and added on the job
+  // page. Typing the sentence is the confirmation.
   const formRef = useRef<HTMLFormElement>(null);
   function adoptRecovery(other: SiteCaptureRecovery, resetChanged = true) {
     const changed = recovery.current.requestId !== other.requestId
@@ -439,8 +454,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const emailRefusal = typedEmail && !typedEmail.ok ? typedEmail.reason : null;
     if (typedEmail) setEmailHint(typedEmail.ok && typedEmail.hint ? EMAIL_HINT_SENTENCES[typedEmail.hint] : null);
     // The form does every check itself (`noValidate`: no browser bubble), each said under its own field, and focus
-    // goes to the first field to fix, in page order: the video, the sentence, the country, the email.
-    const videoMissing = !retained && footageWanted && !footage;
+    // goes to the first field to fix, in page order: the sentence, the country, the email.
+    const videoMissing = false;
     const typedTask = String(new FormData(formRef.current!).get("startTask") ?? "").trim();
     const taskMissing = !retained && !typedTask;
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
@@ -449,9 +464,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       if (!region) { setCountryMissing(true); setCountryAsked(true); }
       setEmailError(emailRefusal ? EMAIL_REFUSAL_SENTENCES[emailRefusal] : null);
       setTaskError(taskMissing ? TASK_MISSING : taskTooLong ? jobDescriptionTooLong(typedTask.length) : null);
-      if (videoMissing) setFootageError(VIDEO_MISSING);
       if (state.status === "failed") setState({ status: "idle" });
-      window.setTimeout(() => document.querySelector<HTMLElement>(videoMissing ? "#start-footage" : taskMissing || taskTooLong ? "#start-task"
+      window.setTimeout(() => document.querySelector<HTMLElement>(taskMissing || taskTooLong ? "#start-task"
         : !region ? "#start-region" : "#start-email")?.focus(), 0);
       return;
     }
@@ -504,8 +518,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           ...(read("startTask") ? { taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION } } : {}),
           ...(read("startSuccess") ? { successCriteria: { successDefinition: read("startSuccess") } } : {}),
           // Sharing is the service (2026-11-12): no share box. The job is shared with approved deployment companies
-          // because recording statement v4, the line under the button, says so; the server writes the listing record.
-          // Screening happens after the first submission.
+          // because description authority v7, the line under the button, says so; the server writes the listing record.
           siteTaskGates: {},
           siteTaskSpec: {},
           // The site films its own job: the only capture path (owner, 2026-11-11).
@@ -519,10 +532,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // button, like the Terms, and recorded with its version.
           // Granted by starting, under the one line the site reads under the button
           // (SITE_START_CONSENT_*); the full statements are one tap away, word for word.
+          // A site in the United States posts under v7; a site outside it saves under v3 (`startDescriptionVersion`).
           descriptionAuthority: {
             granted: true,
-            statementVersion: !START_FORM_SHORT_CONSENT ? DESCRIPTION_AUTHORITY_VERSION
-              : footageWanted ? DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION : DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION,
+            statementVersion: startDescriptionVersion(region),
           },
           consentAttestation: footageWanted ? {
             granted: true,
@@ -682,9 +695,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         uploadMessage,
         processingRetryAvailable,
       });
-      if (!recoveredSubmission && onAPhone && regionApproved && !submissionFootageWanted && captureUrl) {
+      // Posted (owner, 2026-11-29): the job page opens at once, on its few quick questions the first time.
+      if (regionApproved && !submissionFootageWanted && captureUrl) {
         try {
-          const nextPage = new URL(captureUrl, window.location.origin);
+          const nextPage = new URL(postedJobPageUrl(captureUrl, !recoveredSubmission), window.location.origin);
           if (nextPage.origin === window.location.origin && /^\/capture-upload\/[A-Za-z0-9_.-]+$/.test(nextPage.pathname)) {
             window.location.assign(nextPage.href);
           }
@@ -790,20 +804,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                 <CaptureHandoffQr url={uploaderUrl} label="Open this job on another device" />
               </details>}
             </> : <>
-              <BareGroup><BareLabel>Draft saved</BareLabel><h1>Now film the job.</h1></BareGroup>
+              {/* Posted (owner, 2026-11-29): the job page opens by itself; this is what shows if it does not. */}
+              <StartProgress step={1} />
+              <BareGroup><BareLabel>Saved</BareLabel><h1>Your job is saved.</h1></BareGroup>
               <BareGroup>
-                <p>One full round of the job, about 30 seconds. The recorder opens in your browser.</p>
-                <BareNotice>{FILMING_NOTICE}</BareNotice>
+                <BareButton href={postedJobPageUrl(done.captureUrl, true)} helper={keepLink(done.email)}>Open my job</BareButton>
               </BareGroup>
-              <BareGroup>
-                {onAPhone
-                  ? <BareButton href={done.captureUrl} helper={keepLink(done.email)}>Open the camera</BareButton>
-                  : <>
-                    <CaptureHandoffQr url={done.captureUrl} label="Point your phone's camera at this code to film" />
-                    <p className="bare-helper">{keepLink(done.email)}</p>
-                  </>}
-              </BareGroup>
-              {!onAPhone && <BareLinks links={[{ key: "job", label: "Open my job page", href: done.captureUrl }]} />}
             </>}
             {/* The laptop, watching the phone through the server's own status rather than guessing. Renders nothing
                 until there is something real to say, and never blocks the capture happening elsewhere. */}
@@ -824,12 +830,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     );
   }
 
-  const sendsVideo = method === "upload" && region !== "non_us";
-  const consentLine = sendsVideo ? SITE_START_CONSENT_WITH_VIDEO_V6 : SITE_START_CONSENT_NO_VIDEO;
-  const submitLabel = sendsVideo ? "Send video" : region === "non_us" ? "Save my job" : "Next: film the job";
+  // A video is added on the job page (owner, 2026-11-29). A site in the United States posts its job here, under v7; a
+  // site outside it saves its job, under v3, as before.
+  const consentLine = region === "non_us" ? SITE_START_CONSENT_NO_VIDEO : SITE_START_CONSENT_DESCRIBED_V7;
+  const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
   // The country select shows once asked (above), while the address has given no country or the person chose one.
   const showCountry = countryAsked && (!region || regionManuallySet);
-  const busyLabel = uploadPercent !== null ? `Uploading video… ${uploadPercent}%` : "Working…";
+  const busyLabel = "Posting…";
   const consentWithLinks = (line: string) => {
     const [before, afterTerms] = line.split("Terms");
     const [middle, after] = afterTerms.split("Privacy Policy");
@@ -837,10 +844,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   };
 
   return (
-    <form key={resetVersion} ref={formRef} className="bare-start-form" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Start a job">
+    <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Start a job">
       <BareScreen>
         <BareBack href="/" />
+        <StartProgress step={0} />
         <h1>Start a job</h1>
+        <p className="dj-start-sub">One sentence, the place and your email. No video needed.</p>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           <BareButton onClick={() => void submit()} disabled={!interactive || loading || startingNew}>
@@ -870,62 +879,26 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           </BareCheck>
         )}
 
-        {method === "upload" ? (
-          <div className="bare-field">
-            <span className="bare-label" id="start-footage-label">Video of the job</span>
-            {/* Outside the US the notice under the country says it once (`captureRegionNotice`): no video field here. */}
-            {region === "non_us" ? null : <>
-              <BareFile id="start-footage" name="startFootage" accept={CAPTURE_VIDEO_ACCEPT} required
-                label="Choose a video" hint=".mov or .mp4" describedBy={describedBy("start-footage", { helper: true, error: footageError })}
-                chosen={footage ? `${footage.name} · ${formatBytes(footage.size)}` : null}
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  if (file && !isCaptureVideoFile(file)) {
-                    event.target.value = "";
-                    setFootage(null);
-                    setFootageError("That file is not a .mov or .mp4 video. Pick the video straight from your phone's library.");
-                    return;
-                  }
-                  if (file && isCaptureVideoTooLarge(file)) {
-                    event.target.value = "";
-                    setFootage(null);
-                    setFootageError(VIDEO_TOO_LARGE);
-                    return;
-                  }
-                  setFootage(file);
-                  setFootageError(null);
-                }} />
-              <p className="bare-helper" id="start-footage-help">One full round of the job.</p>
-              {footageError && <p role="alert" className="bare-field-error" id="start-footage-error">{footageError}</p>}
-            </>}
-            <button type="button" id="start-method-phone" className="bare-inline-link" onClick={() => { setMethod("phone"); setFootage(null); setFootageError(null); }}>No video yet? Film it next ›</button>
-          </div>
-        ) : (
-          <div className="bare-field">
-            <span className="bare-label">Video of the job</span>
-            <p>Film or upload a video to post your job.</p>
-            <button type="button" id="start-method-upload" className="bare-inline-link" onClick={() => {
-              // Mount the file input during this tap so the browser can open its picker immediately.
-              flushSync(() => setMethod("upload"));
-              formRef.current?.querySelector<HTMLInputElement>("#start-footage")?.click();
-            }}>I have a video ›</button>
-          </div>
-        )}
+        <div className="dj-card">
+        {/* The job in one sentence (owner, 2026-11-20): a job reaches deployment companies only with it. */}
+        <div className="dj-field">
+          <span className="dj-field-icon" aria-hidden="true"><FileText size={20} /></span>
+          <BareField label="The job in one sentence" htmlFor="start-task" error={taskError}
+            helper={<>What should the robot do? Typing it confirms: “{TASK_CONFIRMATION_STATEMENT}”</>}>
+            <BareTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={2} required
+              aria-describedby={describedBy("start-task", { helper: true, error: taskError })} aria-invalid={taskError ? true : undefined}
+              onChange={event => {
+                const length = event.currentTarget.value.trim().length;
+                if (length > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(length));
+                else if (taskError) setTaskError(null);
+              }}
+              placeholder="For example, put each packed carton at the end of the table" />
+          </BareField>
+        </div>
 
-        {/* Asked on this screen (owner, 2026-11-20): a job reaches deployment companies only with its sentence. */}
-        <BareField label="The job in one sentence" htmlFor="start-task" error={taskError}
-          helper={<>What should the robot do? Typing it confirms: “{TASK_CONFIRMATION_STATEMENT}”</>}>
-          <BareTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={2} required
-            aria-describedby={describedBy("start-task", { helper: true, error: taskError })} aria-invalid={taskError ? true : undefined}
-            onChange={event => {
-              const length = event.currentTarget.value.trim().length;
-              if (length > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(length));
-              else if (taskError) setTaskError(null);
-            }}
-            placeholder="For example, put each packed carton at the end of the table" />
-        </BareField>
-
-        <BareField label="Where is the job?" htmlFor="start-location">
+        <div className="dj-field">
+          <span className="dj-field-icon" aria-hidden="true"><MapPin size={20} /></span>
+          <BareField label="Where is the job?" htmlFor="start-location" helper="Companies see the city and state only.">
           <LocationAutocomplete
             id="start-location"
             name="startLocation"
@@ -951,9 +924,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               if (text.trim()) setCountryAsked(true);
             }}
           />
-        </BareField>
+          </BareField>
+        </div>
 
         {showCountry && (
+          <div className="dj-field dj-field-plain">
           <BareField label="Country of the site" htmlFor="start-region" helper="Only needed if your location doesn't show the country."
             error={countryMissing && !region ? "Choose the country of the site." : null}>
             <BareSelect id="start-region" name="startRegion" required value={region}
@@ -970,24 +945,29 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               <option value="non_us">Outside the United States</option>
             </BareSelect>
           </BareField>
+          </div>
         )}
         {region === "non_us" && <div className="bare-group"><BareNotice>{captureRegionNotice}</BareNotice></div>}
 
         {!currentUser && (
+          <div className="dj-field">
+          <span className="dj-field-icon" aria-hidden="true"><Mail size={20} /></span>
           <BareField label="Your email" htmlFor="start-email" helper={emailHint ?? "We send your private job link here."} error={emailError}>
             <BareInput id="start-email" name="startEmail" type="email" defaultValue={recovery.current.draft.email} required autoComplete="email" maxLength={320}
               aria-describedby={describedBy("start-email", { helper: true, error: emailError })} aria-invalid={emailError ? true : undefined}
               onChange={() => { if (emailError) setEmailError(null); if (emailHint) setEmailHint(null); }}
               onBlur={(event) => setEmailHint(hintFor(event.currentTarget.value))} />
           </BareField>
+          </div>
         )}
-        {currentUser && workspaceType !== undefined && <p className="bare-helper bare-group">{siteWorkspace
+        {currentUser && workspaceType !== undefined && <p className="bare-helper dj-account-line">{siteWorkspace
           ? "This job will be saved to your account."
           : "This account isn't set up for sites. We'll email you a private link to your job instead."}</p>}
+        </div>
 
         {/* The optional details open in place, under the fields they add to (owner, 2026-11-12: a drop-down, not a
             screen of their own). A closed disclosure still sends its fields, so a restored answer is never lost. */}
-        <details className="bare-disclosure" style={{ marginTop: 16 }}>
+        <details className="bare-disclosure dj-more">
           <summary>Add details</summary>
           <BareField label="What counts as success?" htmlFor="start-success">
             <BareInput id="start-success" name="startSuccess" type="text" maxLength={1000}
@@ -1021,10 +1001,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               <details className="bare-disclosure" data-agreeing>
                 <summary style={{ fontSize: 15 }}>What you're agreeing to</summary>
                 <div className="bare-disclosure-body">
-                  {sendsVideo && <>
-                    <BareLabel>Your video</BareLabel>
-                    <p>{FOOTAGE_UPLOAD_NOTICE}</p>
-                  </>}
                   <BareLabel>The job in one sentence</BareLabel>
                   <blockquote className="bare-quote">“{TASK_CONFIRMATION_STATEMENT}”</blockquote>
                   <BareLabel>Your details</BareLabel>
@@ -1037,15 +1013,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                 <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a> and confirm:</p>
               <ul className="bare-quote-list">
                 <li>“{DESCRIPTION_AUTHORITY_STATEMENT}”</li>
-                {sendsVideo && <li>“{RECORDING_RIGHTS_STATEMENT}”</li>}
               </ul>
-              {sendsVideo && <p>{FOOTAGE_UPLOAD_NOTICE}</p>}
             </div>}>{submitLabel}</BareSubmit>
         </div>
-
-        {uploadPercent !== null && <div className="bare-group">
-          <BareProgress percent={uploadPercent} label="Video upload progress" note="Keep this page open until the video has finished uploading." />
-        </div>}
         </fieldset>
         <noscript><p>Enable JavaScript to start a job, or contact <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> about your job.</p></noscript>
       </BareScreen>

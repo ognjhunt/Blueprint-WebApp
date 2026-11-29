@@ -1,0 +1,48 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CompanyJobPage } from "@/types/taskBrowse";
+import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
+
+/**
+ * A described job on the company's page (owner, 2026-11-29; spec 12): where the video would be, a quiet panel with a
+ * camera, "No video yet" and "Ask for a video"; one press, then the date. No simulation is offered on a job with no video.
+ */
+const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test" } as null | { uid: string; email: string } }));
+vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth, useAuth: () => auth }));
+vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (user: unknown, headers: Record<string, string> = {}) =>
+  user ? { ...headers, Authorization: "Bearer test-token" } : headers }));
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "X-CSRF-Token": "local-test" }) }));
+vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }), Link: ({ href, children, className }: { href: string; children: unknown; className?: string }) =>
+  <a href={href} className={className}>{children as never}</a> }));
+vi.mock("@/components/blueprint/app/AppShell", () => ({ AppShell: ({ children }: { children: unknown }) => <main>{children as never}</main> }));
+
+const { default: CompanyJob } = await import("@/pages/CompanyJob");
+
+const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
+  schemaVersion: "company_job_page.v1", id: "job-1", title: "Carton palletizing opportunity", taskFamily: "Pallet handling",
+  headline: "Stack cartons on pallets", headlineFacts: [], fitSummary: [], simulationStatus: null, visitMustConfirm: [], aboutSite: [],
+  publishedAtIso: "2026-11-29T10:00:00.000Z", sentence: "Stack cartons onto the pallet.", jobFacts: [], country: "Austin, Texas, United States",
+  video: { state: "none" }, described: true, videoAsk: { askedAtIso: null }, simulation: { state: "not_finished" },
+  simulationDownload: { state: "not_finished" }, myAnswer: null, packetFacts: null,
+  responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }, ...overrides });
+const fetchMock = vi.fn();
+beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); });
+
+describe("a described job on the company's page", () => {
+  it("shows No video yet with Ask for a video, one press, then the date, and offers no simulation", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true, already: false, askedAtIso: "2026-11-29T12:00:00.000Z" }) })
+      .mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: item({ videoAsk: { askedAtIso: "2026-11-29T12:00:00.000Z" } }) }) });
+    render(<CompanyJob />);
+    const panel = await screen.findByTestId("no-video-yet");
+    expect(panel).toHaveTextContent("No video yet");
+    expect(screen.queryByRole("button", { name: /Ask for a simulation/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Simulation of the site" })).toBeNull();
+    fireEvent.click(within(panel).getByRole("button", { name: "Ask for a video" }));
+    expect(await within(panel).findByText("You asked on November 29.")).toBeVisible();
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("/api/site-worlds/jobs/job-1/video-ask");
+    expect(init.method).toBe("POST");
+    await waitFor(() => expect(within(panel).queryByRole("button", { name: "Ask for a video" })).toBeNull());
+  });
+});

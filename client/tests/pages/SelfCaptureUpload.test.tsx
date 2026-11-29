@@ -478,7 +478,9 @@ describe("video first owner return", () => {
     render(<SelfCaptureUpload />);
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
     expect(permission.closest("details")).toBeNull();
-    expect(permission).toHaveTextContent("A video is required to post your job and build its simulation.");
+    // A video is optional (owner, 2026-11-29): the filming step says what to film, never that a video is required.
+    expect(permission).toHaveTextContent("One full round of the job, about 30 seconds on your phone.");
+    expect(permission).not.toHaveTextContent(/required/i);
     expect(screen.queryByRole("heading", { name: "Your job summary" })).not.toBeInTheDocument();
     // Said before the grant: people in the work area are told, and sound is not analysed.
     expect(screen.getByText(/Tell people nearby that the video goes to Blueprint and to deployment companies we approve\. Avoid conversations: we remove the sound\./)).toBeInTheDocument();
@@ -555,7 +557,7 @@ describe("video first owner return", () => {
     expect(screen.getByText(/^Walk slowly in a half circle around where the job happens, keeping it in view\. Move slowly\. Film every surface near the job/))
       .not.toBeVisible();
   });
-  it("requires video on a legacy description listing and still lets the owner withdraw it", async () => {
+  it("offers filming on a legacy description listing, says no video is required, and still lets the owner withdraw it", async () => {
     const fallback = ownerFetch(true);
     let withdrawn = false;
     const json = (body: unknown) => Promise.resolve({ ok: true, json: async () => body });
@@ -574,7 +576,8 @@ describe("video first owner return", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     render(<SelfCaptureUpload />);
-    expect(await screen.findByText("A video is required to post your job and build its simulation.")).toBeVisible();
+    expect(await screen.findByText("One full round of the job, about 30 seconds on your phone.")).toBeVisible();
+    expect(screen.queryByText(/video is required/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Introduce us" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText("Withdraw my job"));
     fireEvent.click(screen.getByRole("button", { name: "Yes, withdraw job" }));
@@ -1744,5 +1747,70 @@ describe("the site's answer leads its job page", () => {
     expect(await screen.findByText("We have your recording.", { selector: "strong" })).toBeVisible();
     expect(screen.queryByText(readyAnswer.headline)).toBeNull();
     expect(screen.queryByText(/On paper, the robot most likely to fit/)).toBeNull();
+  });
+});
+
+/**
+ * A described job (owner, 2026-11-29; spec 12): posted with no video. Its page leads with the status, then the offers,
+ * the quick questions and one "Add a video" card; pressing it opens today's filming step with its own agreement (v6).
+ * Nothing on it says a video is required. Straight after posting (`?step=taps`) the quick questions come first, alone.
+ */
+describe("a described job's page", () => {
+  function describedFetch(view: Record<string, unknown>, posts: Array<{ url: string; body: unknown }> = []) {
+    return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+        return Promise.resolve({ ok: true, json: async () => ({ ok: true, jobFacts: { funding: "approved", updatedAtIso: "2026-11-29T10:00:00.000Z" } }) });
+      }
+      if (url === "/api/csrf") return Promise.resolve({ ok: true, json: async () => ({ csrfToken: "synthetic-qa" }) });
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
+        state: "held", recordingConsentAvailable: true, accepts: ["mov", "mp4"], holdReason: "recording_consent_required",
+        detail: "Confirm recording permission before adding footage.", blockers: [], openQuestions: [] }) });
+      if (url === `/api/site-task-brief/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner",
+        brief: { summary: "Stack cartons onto the pallet", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: "2026-11-29T10:00:00Z" } }) });
+      if (url === `/api/site-task-brief/${TOKEN}/status`) return Promise.resolve({ ok: true, json: async () => ({ ok: true, scope: "owner",
+        captureReceived: false, answer: null, jobFacts: null,
+        status: { decision: "record", headline: "A recording is the next step.", operatorAction: null, missingViews: [], nextUpdateIso: null },
+        companyStatus: { descriptionOnly: true, taskFamily: "Palletizing", sharing: { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z" },
+          described: view } }) });
+      return mockFetch()(input);
+    });
+  }
+
+  it("leads with the status, then the quick questions and the Add a video card, and says no video is required", async () => {
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, askers: 2 }));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    expect(within(page).getByTestId("described-status")).toHaveTextContent("Live");
+    expect(within(page).getByTestId("job-facts")).toBeInTheDocument();
+    const card = within(page).getByTestId("add-video-card");
+    expect(card).toHaveTextContent("2 companies asked to see it.");
+    // Top to bottom: the status first, the card last of the three.
+    expect(within(page).getByTestId("described-status").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(page).getByTestId("job-facts").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.body).not.toHaveTextContent(/video is required|required to post/i);
+    expect(screen.queryByRole("region", { name: "Confirm recording permission" })).toBeNull();
+    // "Add a video" opens today's filming step, with its own agreement (v6) beside its own button.
+    fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    expect(within(permission).getByText(RECORDING_RIGHTS_STATEMENT_V6)).toBeVisible();
+    expect(within(permission).getByRole("button", { name: "Agree and continue" })).toBeVisible();
+    expect(window.location.search).toContain("step=video");
+  });
+
+  it("opens straight after posting on the quick questions alone, and ends in the posted state", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
+    const posts: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: false, waiting: "proof", askers: 0 }, posts));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByRole("progressbar")).toBeVisible();
+    expect(screen.queryByTestId("add-video-card")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(await screen.findByRole("heading", { name: "Your job is saved." })).toBeVisible();
+    expect(screen.getByText("Open the link we emailed you to put your job in front of companies.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "See my job" }));
+    expect(await screen.findByTestId("described-job")).toBeVisible();
+    expect(window.location.search).not.toContain("step=");
   });
 });

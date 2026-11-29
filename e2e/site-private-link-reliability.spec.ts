@@ -436,14 +436,13 @@ test("desktop handoff recognizes retained footage without claiming processing co
   if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Move sealed cartons onto a pallet");
   await page.locator("#start-location").fill("Austin, TX"); await page.locator("#start-region").selectOption("us");
   await page.locator("#start-email").fill("operator@example.test");
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-  await expect(page.getByRole("heading", { name: "Now film the job." })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open my job page ›", exact: true })).toHaveAttribute("href", "/capture-upload/held-fixture");
+  // Posted (owner, 2026-11-29): the form opens the job page itself; the job page says where retained footage stands.
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+  await expect(page).toHaveURL(/\/capture-upload\/held-fixture\?step=taps$/);
   received = true;
   await page.clock.fastForward(6000);
-  await expect(page.getByRole("heading", { name: "We have your video." })).toBeVisible();
-  await expect(page.getByText("Your video is retained. Recording permission needs review.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open my job" })).toBeVisible();
+  // The job page reads the retained footage from the server, never as finished processing.
+  await expect(page.getByText("Your footage is retained; review is pending.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the camera" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start processing again" })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("desktop-held-footage.png"), fullPage: true });

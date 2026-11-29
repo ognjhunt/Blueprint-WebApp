@@ -15,6 +15,7 @@
 import { z } from "zod";
 import { crossRuntimeArtifactDigest, crossRuntimeDigest, matchesCrossRuntimeArtifactDigest } from "./crossRuntimeCanonical";
 import { descriptionStatementShares } from "./jobSharedListing";
+import { postedAsDescribedJob } from "./describedJob";
 import { taskBriefUnclear } from "./siteTaskScope";
 
 export const WEBSITE_JOB_WINDOW_ENDING_FIELD = "website_job_window_ending";
@@ -168,11 +169,12 @@ export function sealWebsiteJobNoGrantEnding(value: Omit<WebsiteJobNoGrantEnding,
 }
 
 /**
- * A legacy job under description statement v5 with a usable brief keeps the no-grant clock exemption from that
- * flow. It stays private and its owner can return to add the required video.
+ * A job that needs no video to go on, with a usable brief: a legacy job under description statement v5, or a job posted
+ * by describing it (description authority v7, owner 2026-11-29; `describedJob.ts`), with or without a video added since.
+ * Nothing ends it or reminds it for lacking a video: the no-grant clock keeps no wait on the site's video for it.
  */
 export function descriptionOnlyJobComplete(record: Record<string, any> | undefined): boolean {
-  return descriptionStatementShares(record) && !taskBriefUnclear(record?.site_task_scope);
+  return (descriptionStatementShares(record) || postedAsDescribedJob(record)) && !taskBriefUnclear(record?.site_task_scope);
 }
 
 /**
@@ -191,6 +193,8 @@ export function recordedWebsiteJobNoGrantEnding(record: Record<string, any> | un
   if (!parsed.success || (requestId !== undefined && parsed.data.request_id !== requestId)
     || !matchesCrossRuntimeArtifactDigest(parsed.data, "ending_digest")) return null;
   if (parsed.data.waiting_on === "site" && !parsed.data.reason && descriptionOnlyJobComplete(record)) return null;
+  // A described job is never ended for its video, whichever video wait was recorded (owner, 2026-11-29).
+  if (parsed.data.waiting_on === "site" && postedAsDescribedJob(record) && !taskBriefUnclear(record?.site_task_scope)) return null;
   return parsed.data;
 }
 

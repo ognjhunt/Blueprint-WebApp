@@ -28,23 +28,28 @@ test("prerendered intake stays inactive while its scripts are unavailable", asyn
   await expect(page.getByRole("status")).toHaveText(/^Loading…$/);
   await expect(page.getByRole("form", { name: "Start a job" })).toHaveCount(0);
   await expect(page.locator("#start-email")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Post my job|Save my job)$/ })).toHaveCount(0);
   expect(intakeRequests).toEqual([]);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
 });
 
-// Bare bones (owner, 2026-11-11): the first screen is the video, where the job is and an email; everything optional is
-// one quiet link away, on its own screen.
-test("phone: the first screen holds the video, the sentence, where the job is, the email and the button", async ({ page }) => {
+// Bare bones (owner, 2026-11-11; describe first, 2026-11-29): the first screen is the sentence, where the job is and an
+// email, with no video field (a video is added on the job page); "Post my job" follows them, and the optional details
+// open in place.
+test("phone: the first screen holds the sentence, where the job is and the email, then the button, and no video", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
-  const video = page.getByRole("button", { name: "I have a video ›", exact: true });
-  await expect(video).toBeVisible();
+  const post = page.getByRole("button", { name: "Post my job", exact: true });
+  await expect(post).toBeVisible();
+  // The three fields fit the first screen (as the video field, the form's first, did before).
   await expect.poll(async () => {
-    const box = await video.boundingBox();
+    const box = await page.locator("#start-email").boundingBox();
     return box ? box.y + box.height : Infinity;
   }).toBeLessThan(844);
+  await expect(page.locator("#start-footage")).toHaveCount(0);
+  await expect(page.locator('input[type="file"]')).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /I have a video|Send video|Next: film the job/ })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Where is the job?" })).toBeVisible();
   await expect(page.locator("#start-email")).toBeVisible();
   // The job's sentence is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details.
@@ -75,14 +80,14 @@ test("capture accepts country permission without an address and keeps non-US fil
   await page.locator("#start-email").fill("owner@example.test");
   // An ambiguous optional city cannot supply permission. Native country
   // validation stops the request without requiring a fuller address.
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect(page.locator("#start-region")).toBeFocused();
   await expect(page.locator("#start-region")).toHaveValue("");
   await expect(page.locator("#start-location")).not.toHaveAttribute("required", "");
   expect(submissions).toHaveLength(0);
   await page.locator("#start-location").fill("");
   await page.locator("#start-region").selectOption("non_us");
-  await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ buyerType: "site_operator", siteLocation: "", captureRegion: "non_us", siteTaskGates: {}, consentAttestation: null,
     taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" } });
@@ -93,38 +98,35 @@ test("capture accepts country permission without an address and keeps non-US fil
 });
 
 // Sharing is the service (2026-11-12): one plain line under the button says the job is shared with approved deployment
-// companies; it is recorded as recording and description authority v4 (with a video) or description v5 (without). No share box.
-test("sending a video shows the sharing line, the same words one tap away, no share box, and records v4", async ({ page }) => {
+// companies. Since 2026-11-29 a job is posted from its description: the line is description authority v7, recorded with
+// no recording grant (a video's own agreement is given on the job page when one is added). No share box.
+test("posting shows the v7 sharing line, the rest one tap away, no share box, and records v7 with no recording grant", async ({ page }) => {
   const submissions: any[] = [];
   await page.route("**/api/inbound-request", route => {
     submissions.push(route.request().postDataJSON());
     return route.fulfill({ status: 202, json: { ok: true, requestId: "captured", captureUrl: null } });
   });
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site.").filter({ visible: true })).toHaveCount(1);
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.getByRole("button", { name: "I have a video ›", exact: true }).click(),
-  ]);
-  const start = page.getByRole("button", { name: "Send video", exact: true });
-  await expect(page.getByText("By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved.").filter({ visible: true })).toHaveCount(1);
+  const start = page.getByRole("button", { name: "Post my job", exact: true });
+  await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved.", { exact: true }).filter({ visible: true })).toHaveCount(1);
+  // Nothing about filming is agreed at posting: no recording line, no video field.
+  await expect(page.getByText(/By sending, you agree|allowed to film/)).toHaveCount(0);
+  await expect(page.locator("#start-footage")).toHaveCount(0);
   await expect(page.locator("#start-rights")).toHaveCount(0);
   await expect(page.getByRole("checkbox", { name: /share an anonymised summary/ })).toHaveCount(0);
-  // The rest of the statements, word for word, open in place under the line (owner, 2026-11-12); the button stays put.
+  // The rest of what pressing agrees to opens in place under the line (owner, 2026-11-12); the button stays put.
   await page.getByText("What you're agreeing to", { exact: true }).click();
-  await expect(page.getByText("Only upload a video you may share.", { exact: false })).toBeVisible();
   await expect(page.getByText("We don't share your name, address or contact details unless you ask for an introduction.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Only upload a video you may share.", { exact: false })).toHaveCount(0);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
   await expect(start).toBeVisible();
   await page.locator("#start-location").fill("Austin, TX"); await page.locator("#start-region").selectOption("us");
-  await chooser.setFiles({ name: "cycle.mov", mimeType: "video/quicktime", buffer: Buffer.from("frames") });
   await page.locator("#start-email").fill("owner@example.test");
   await describeTask(page);
   await start.click();
   await expect.poll(() => submissions.length).toBe(1);
-  expect(submissions[0]).toMatchObject({ captureRegion: "us", hasExistingFootage: true, descriptionOnly: false,
-    descriptionAuthority: { granted: true, statementVersion: "2026-11-23.v6" },
-    consentAttestation: { granted: true, statementVersion: "2026-11-23.v6" } });
+  expect(submissions[0]).toMatchObject({ captureRegion: "us", hasExistingFootage: false, descriptionOnly: true,
+    descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 

@@ -82,7 +82,7 @@ async function saveJob() {
     const first=render(<SiteCaptureStart />);await ready();
     for(const [id,value] of [['start-task','A saved description'],['start-location','Austin, TX']])fireEvent.change(document.querySelector('#'+id)!,{target:{value}});
     chooseCountry('us');
-    fireEvent.submit(screen.getByRole('form'));await screen.findByRole('heading',{name:'Now film the job.'});
+    fireEvent.submit(screen.getByRole('form'));await screen.findByRole('heading',{name:'Your job is saved.'});
     first.unmount();
     const view=render(<SiteCaptureStart />);await ready();
     await screen.findByRole('button',{name:'Return to saved job'});
@@ -152,7 +152,7 @@ it('a Start a new job that fails after the tombstone puts the saved job back, so
     expect(state.rows.get(key)).toMatchObject({retired:false,value:{requestId:saved.requestId,pending:{acknowledged:true}}});
     // The saved job's own copy is back, so returning to it resends the same submission.
     state.failWritesExcept=null;fireEvent.click(screen.getByRole('button',{name:'Return to saved job'}));
-    await screen.findByRole('heading',{name:'Now film the job.'});
+    await screen.findByRole('heading',{name:'Your job is saved.'});
     const posts=fetchMock.mock.calls.filter(c=>c[1]?.method==='POST');
     expect(posts).toHaveLength(2);expect(posts[1][1].body).toBe(posts[0][1].body);
 });

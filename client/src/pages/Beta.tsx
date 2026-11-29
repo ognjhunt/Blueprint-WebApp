@@ -22,10 +22,10 @@ export default function Beta() {
           <BareRows id="scope" title="For sites" rows={[
             { key: "cost", label: "Cost", value: FREE_FOR_SITES },
             { key: "jobs", label: "Jobs", value: JOBS_THAT_FIT },
-            { key: "where", label: "Where", value: "We take videos only from sites in the United States." },
+            { key: "where", label: "Where", value: "We post jobs from sites in the United States." },
           ]} />
           <BareRows title="Your job packet" rows={[
-            { key: "packet", label: "What's in it", value: "Your video and job description, a first look, and a simulation of your site if a company asks for one." },
+            { key: "packet", label: "What's in it", value: "Your job description and answers, a first look, any video you add, and a simulation of your site if a company asks for one." },
             { key: "first-look", label: "First look", value: "An estimate of which robots could fit, based on published specs and prior use." },
             { key: "limits", label: "Simulation", value: "A simulation helps companies review your job. It does not certify performance or safety." },
           ]} />
@@ -34,10 +34,11 @@ export default function Beta() {
             { key: "meet", label: "Applicants", value: `You see each company's name and website with its answer. To meet a company that ${INTRODUCIBLE_ANSWERS}, press Accept beside it. We email the company your email address and the place you gave us, and email you theirs.` },
             { key: "company", label: "Setting it up", value: "You agree any work and its terms with the company directly." },
           ]} />
-          <BareRows title="Your video" rows={[
-            { key: "private", label: "Who sees it", value: "We share it, without its sound, with the deployment companies we approve, so they can decide whether they can do your job. Your name, address and contact details go to a company only if you accept it." },
-            { key: "sharing", label: "Sharing", value: "Sending a job means we share it. You agree to that once, when you send. If your job page asks you to agree, we share the job only after you do." },
-            { key: "stop", label: "Stopping", value: "You can stop us using your video at any time, from your job page. Your job then leaves every company's view at once. We ask any company that saved a copy to delete it, but we cannot take that copy back." },
+          <BareRows title="Your job and video" rows={[
+            { key: "video", label: "Video", value: "Optional. Add one any time from your job page. A company can ask you for one." },
+            { key: "private", label: "Who sees it", value: "We share your job, your answers and its city and state, and any video without its sound, with the deployment companies we approve. Your name, address and contact details go to a company only if you accept it." },
+            { key: "sharing", label: "Sharing", value: "Posting a job means we share it. You agree to that once, when you post. If your job page asks you to agree, we share the job only after you do." },
+            { key: "stop", label: "Stopping", value: "You can withdraw your job, or stop us using your video, at any time from your job page. Your job then leaves every company's view at once. We ask any company that saved a copy to delete it, but we cannot take that copy back." },
           ]} />
           <BareRows id="who-we-are" title="Who we are" rows={[
             { key: "company", label: "Company", value: COMPANY.legalName },

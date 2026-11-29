@@ -1,6 +1,6 @@
 /**
  * The simulation on request (owner, 2026-11-28): the simulation of the site is built only when an approved deployment
- * company asks for it on that job. A video is still required to post a job; everything else about a job is unchanged,
+ * company asks for it on that job, and only once the job has a video (a described job has none: owner, 2026-11-29); everything else about a job is unchanged,
  * and the sound-free clip reaches companies as promptly as before (the Pipeline makes it with no grant and no paid step).
  *
  * - **Which jobs.** A job created from this change on carries `SIMULATION_ON_REQUEST_FIELD` (`simulation_on_request:
@@ -43,6 +43,7 @@
  * - **Withdrawal.** A withdrawn job is not listed, so the press is refused; a queued push stops on a withdrawal before it
  *   sends anything, and the Pipeline refuses one for a withdrawn capture.
  */
+import { SIMULATION_NEEDS_VIDEO } from "../../client/src/lib/videoAsk";
 import { randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -248,6 +249,9 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();
     const mayAct = input.internalTestCompany ? isInternalTestCompanyRow(companyId, company) : companyMaySeeJobs(company as never);
     if (!record || !access.listed || !mayAct || withdrawn(record)) return { ok: false, status: 409, error: SIMULATION_ASK_NOT_SHARED };
+    // A described job has no video (owner, 2026-11-29): a simulation is asked for only once the site adds one. Nothing is
+    // re-issued, written or pushed.
+    if ("described" in access && access.described === true) return { ok: false, status: 409, error: SIMULATION_NEEDS_VIDEO };
     if (!simulationOnRequest(record)) return { ok: false, status: 409, error: SIMULATION_NOT_ON_REQUEST };
     const state = simulationRequestState(record, taskId, nowMs / 1000);
     if (state === "cannot_ask") return { ok: false, status: 409, error: SIMULATION_CANNOT_BE_ASKED };

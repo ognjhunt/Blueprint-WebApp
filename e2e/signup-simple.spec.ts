@@ -24,7 +24,10 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL(/\/contact\/site-operator$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Start a job' })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^(Send video|Next: film the job|Save my job)$/ })).toBeVisible();
+    // Posted from its description (owner, 2026-11-29): the start form's one button is "Post my job", with no video field.
+    await expect(page.getByRole('button', { name: 'Post my job', exact: true })).toBeVisible();
+    await expect(page.locator('#start-footage')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^(Send video|Next: film the job)$/ })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

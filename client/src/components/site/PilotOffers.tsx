@@ -55,6 +55,8 @@ function requestLine(offer: SitePilotOffer): string | null {
 export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: string; pilot: SitePilotOffers; onChanged?: () => void;
   onAddVideo?: () => void }) {
   const needsVideo = pilot.needsVideo === true;
+  // A described job not listed yet (owner, 2026-11-29): the offers that fit, no button until companies can see the job.
+  const waiting = pilot.waitingForListing === true;
   const [busy, setBusy] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requested, setRequested] = useState<Record<string, string>>({});
@@ -134,7 +136,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
     // An introduction cancelled for a reason it may be made again after: its line, and the same button again.
     const again = !pressed && state === "refused" && offer.request?.retry === true;
     const accepts = offered || (again && offer.request?.origin === "company");
-    const button = !needsVideo && (!line || offered || again);
+    const button = !needsVideo && !waiting && (!line || offered || again);
     return { pressed, line, unknown, sheet, state, StateIcon, button, accepts };
   }
   /** The card's one button with the introduction sentence under it, word for word: the card and the company's page share it. */
@@ -171,7 +173,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
     </div>;
   }
   // "Approved companies can still see your job" is not true of a draft: with nothing that fits, the section is not shown.
-  if (needsVideo && pilot.offers.length === 0) return null;
+  if ((needsVideo || waiting) && pilot.offers.length === 0) return null;
   return <section className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
     <h2 id="site-job-pilot-offers">{PILOT_OFFERS_HEADING}</h2>
     {pilot.offers.length === 0 ? <p className="bare-helper">{PILOT_OFFERS_NONE}</p> : <>

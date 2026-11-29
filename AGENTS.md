@@ -5,18 +5,20 @@ Hermes). `CLAUDE.md` is a pointer to it.
 
 ## Mission
 
-A site films one recurring job once. Blueprint turns the video into a **job
-packet** that any robot deployment company can evaluate without visiting,
+A site posts one recurring job by describing it (owner, 2026-11-29); a video is
+optional. Blueprint turns it into a **job packet** that any robot deployment
+company can evaluate without visiting,
 sends it to deployment companies Blueprint has approved, and tells the site
 who will take the job and on what evidence. The site is the user and pays
 nothing. The deployment company is the customer. Deployment companies will
 pay; how is not decided, and no price is stated anywhere. Each introduction is recorded as a billable event. Nothing is charged and no price is stated until the owner sets one.
 
-The packet holds the site's own sentence for the job and its constraints, the
-video with the site's rights recorded, the first look on paper (which kinds of
-robot most likely fit, from published specifications and a cited track
-record), the simulation of the site with the job's object in it, built when a
-deployment company asks for it (owner, 2026-11-28), and the success rule.
+The packet holds the site's own sentence for the job, its answers and its
+constraints, the video when the site adds one, with the site's rights
+recorded, the first look on paper (which kinds of robot most likely fit, from
+published specifications and a cited track record), the simulation of the site
+with the job's object in it, built when a deployment company asks for it and
+the job has a video (owner, 2026-11-28), and the success rule.
 Blueprint no longer runs robot software in the simulation: the
 owner dropped the early trial of openly available robot software on
 2026-11-14. A scripted run only checks our own simulation.
@@ -25,26 +27,37 @@ The site's answer is the responses of deployment companies: who will take the
 job, who will not, and why. Until responses exist the site sees the first look
 and the deployment offers that fit its job on paper, and is told plainly where the
 job stands: not yet sent, sent and waiting, or no response yet. Nothing promises a response
-that has not been given. A job starts as a private draft if the site has yet
-to film or upload. The job reaches companies once its description and playable,
-sound-free video are available, with the first look added when it is ready and
-the simulation once a company has asked for it. No deployment company is
-required to test in the simulation. When
+that has not been given. A job is posted from its description (owner,
+2026-11-29): a sentence, the place, an email and a few taps. A video is
+optional: the site can add one any time, and a company can ask for one ("Ask
+for a video"); the simulation is built when a company asks and a video exists.
+A job reaches companies once its site agreed to share it, its poster is proven
+(signed in with a verified email, or opened the link we emailed) and its sentence passes the
+screening (`server/utils/describedJob.ts`); a video, when added, joins the job
+sound-free. A listed described job's words get the name check a video job's words get
+(owner, 2026-11-29): the same model pass, under the same limits and the job's
+one cap, and nobody reads them until that pass succeeds. It is the only thing a
+described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
+`off` turns it off (`describedJobModelScreening`); a described job's words then
+pass the rule-based screening alone, which does not catch a name typed in
+lower case. No deployment company is required to test in the simulation. When
 several are interested the site decides which of them to meet. After an introduction both sides are asked, at 14, 45 and 90 days, what happened; the answer is recorded on the job.
 
-Sharing is the service. A site that sends a job agrees once, in the statement
-it accepts (recording statement `2026-11-12.v4` or later), that Blueprint
-shares the job with the deployment companies it has approved: the site's
-description, its video without its sound, the simulation built from it when
-one is built, and the success rule; the first look stays with the site
-(2026-11-25). There is no share button, no
+Sharing is the service. A site that posts a job agrees once, in the statement
+it accepts (description statement `2026-11-29.v7` for a job posted from its
+description, or recording statement `2026-11-12.v4` or later with a video),
+that Blueprint shares the job with the deployment companies it has approved:
+the site's description and answers, the city and state, any video without its
+sound, the simulation built from it when one is built, and the success rule;
+the first look stays with the site (2026-11-25). Adding a video keeps its own
+recording agreement at that moment. There is no share button, no
 share setting and no pause. A job under an older statement is not shown to any
 company until its site accepts the current one. A site's name, street address
 and contact details are never shared without asking the site first. A
 withdrawal removes the job from every company's view at once. A copy a company
 already saved cannot be taken back; the company is asked to delete it.
 
-No person at Blueprint stands between a site's video and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off. People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. The website works this way: a job goes to the
+No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off. People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. The website works this way: a job goes to the
 approved companies on its own, the site presses Introduce us, and the follow-up
 questions are sent.
 
@@ -76,7 +89,7 @@ not an agreement. A company's terms are its own, given before a site visit: not
 a quote, and Blueprint does not check or guarantee them. A site is emailed once
 per job when an offer first fits it, with no company's name and no figure
 (`server/utils/siteOfferNotice.ts`). The simulation of a site is built when an
-approved company asks for it on that job (`server/utils/simulationRequest.ts`);
+approved company asks for it on a job with a video (`server/utils/simulationRequest.ts`);
 one request builds it for every company, and until then the job has its
 sound-free video. A company can ask while the job is listed: the first request
 starts a spending window of its own (owner, 2026-11-28). When the job's grant
@@ -85,12 +98,12 @@ grant, same scope and caps, with a new issue time and expiry
 (`reissueWebsiteSceneSponsorshipForSimulationRequest`); nothing widens a cap.
 It is refused, and nothing is written, when that cannot be proven safe: a
 second request, a changed policy or task, a recorded ending, a scene intake, a
-reservation or an owner's amendment under the old grant. A video is still
-required to post a job.
+reservation or an owner's amendment under the old grant. A job with no video
+cannot ask for one.
 
-Fewer steps to a first conversation (owner, 2026-11-28). A site that has typed
-its job and not yet filmed it already sees the offers that fit, and its quick
-questions; asking for an offer needs the video. Every job is also asked three
+Fewer steps to a first conversation (owner, 2026-11-28; 2026-11-29). A posted
+job sees the offers that fit, and its quick questions, at once; asking for an
+offer needs the job to be listed, never a video. Every job is also asked three
 things a company's first call asks: whether the job is approved to go ahead,
 the site's part in the decision and how many people do the job on a shift
 (`DECISION_JOB_FACT_KEYS`: fixed choices, never a figure or a name, and never
@@ -156,11 +169,12 @@ capped. All of it is dark unless Twilio is configured and
 `BLUEPRINT_TEXT_ALERTS=on`; the Privacy Policy must say Blueprint texts, and a
 sender must be registered, before the switch is turned on.
 
-This repo is the site side: start a job with an email and a video, see the
-first look, the deployment offers that fit, where the job stands and the
-responses. A person who works at the site films the job on their own phone
-through this repo; no capture app, outside capturers or Blueprint filming
-visits ("How Capture Works" in `PLATFORM_CONTEXT.md`).
+This repo is the site side: post a job with a sentence, the place and an
+email, answer a few taps, see the first look, the deployment offers that fit,
+where the job stands and the responses, and add a video any time. A person who
+works at the site films the job on their own phone through this repo when it
+adds a video; no capture app, outside capturers or Blueprint filming visits
+("How Capture Works" in `PLATFORM_CONTEXT.md`).
 
 Owner direction, 2026-11-12. It replaces the direction of 2026-11-11.
 

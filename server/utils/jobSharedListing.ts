@@ -7,7 +7,9 @@
  */
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
-import { isSharingDescriptionAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion, isSharingDescriptionAuthorityVersion }
+  from "../../client/src/lib/siteSubmissionAuthority";
+import { describedJobShares } from "./describedJob";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
 import { buildLegalAcceptanceRecord } from "../../client/src/lib/legalAcceptance";
 
@@ -23,7 +25,7 @@ export interface JobSharedListing {
   approvedBy: "recording_statement" | "description_statement";
   /** The recording statement the job is shared under, or null for a job shared by its description statement (v5). */
   recordingStatementVersion: string | null;
-  /** Only for a job sent without a video: the description statement (v5) it is shared under. */
+  /** Only for a job sent without a video: the description statement (v5, or v7 for a described job) it is shared under. */
   descriptionStatementVersion?: string;
   /** The job's thumbnail (`jobThumbnail.ts`): none when the listing is written; set once the frame is made. */
   thumbnailDigest: string | null;
@@ -73,9 +75,42 @@ export function descriptionStatementShares(record: unknown): boolean {
     && isSharingDescriptionAuthorityVersion(request.description_authority.statement_version);
 }
 
-/** The job is shared under the current rule: a sharing statement accepted and its listing record written. */
+/**
+ * The job is shared under the current rule: a sharing statement accepted (a recording statement v4 or later, or a
+ * described job's description authority v7, `describedJobShares`) and its listing record written.
+ */
 export function jobIsShared(record: unknown): boolean {
-  return recordingStatementShares(record) && isJobSharedListing(record);
+  return (recordingStatementShares(record) || describedJobShares(record)) && isJobSharedListing(record);
+}
+
+/**
+ * What agreeing to the described-job statement (v7) on a job's page does to a stored job started without a video under an
+ * older statement (`POST /api/site-task-brief/:token/description-consent`, owner 2026-11-29): v7 becomes the job's
+ * description authority (the older one kept in `description_authority_earlier`), the listing record is written when
+ * missing, and the current Terms and Privacy versions are recorded ("By posting, you agree to our Terms and Privacy
+ * Policy"). Null when it cannot take v7: not a site's job, outside the United States, withdrawn, an internal test job, or
+ * already under v7. Nothing about a video is recorded by it.
+ */
+export function describedConsentWrite(params: { record: Record<string, any>; atIso: string; taskStatement: string | null })
+  : Record<string, unknown> | null {
+  const { record, atIso } = params;
+  const request = record?.request;
+  if (request?.buyerType !== "site_operator" || request.capture_region !== "us" || record.capture_withdrawal
+    || record.internal_test || isDescribedJobAuthorityVersion(request.description_authority?.statement_version)) return null;
+  const attestation = request.consent_attestation;
+  if (attestation && (attestation.revoked_at_iso || attestation.withdrawn_at_iso)) return null;
+  const earlier = Array.isArray(request.description_authority_earlier) ? request.description_authority_earlier : [];
+  const earlierTerms = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
+  // The whole stored `request`, read in the same transaction, with the new authority: no other field of it changes.
+  return {
+    request: { ...request, description_authority: { granted: true, statement_version: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION,
+      recorded_at_iso: atIso, recorded_by: "signed_owner_link" },
+      ...(request.description_authority ? { description_authority_earlier: [...earlier, request.description_authority] } : {}) },
+    ...(isJobSharedListing(record) ? {} : { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso,
+      descriptionStatementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION }) }),
+    terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
+    ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}),
+  };
 }
 
 /**

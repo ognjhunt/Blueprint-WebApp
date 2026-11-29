@@ -758,8 +758,9 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   return {
     ...base,
     decision: "record",
-    headline: "Your job is saved. A video of the job is the next step.",
-    operatorAction: "Film the job from your private job link.",
+    // A video is optional (owner, 2026-11-29): the job is saved, and a video can be added from its page any time.
+    headline: "Your job is saved.",
+    operatorAction: "You can add a video from your job page any time.",
   };
 }
 

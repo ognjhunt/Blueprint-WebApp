@@ -26,6 +26,10 @@ export interface TaskBrowseCard extends TaskListingDetails {
    * no label, when that state cannot be read for certain.
    */
   simulationStage?: LibraryJobStage | null;
+  /** A described job (owner, 2026-11-29): listed with no video yet. */
+  described?: true;
+  /** The job has a video a company can watch now or soon (false for a described job): the card's label and the filter. */
+  hasVideo?: boolean;
   /** A verified simulation package for the job's current capture is stored. */
   simulationDownloadAvailable?: boolean;
   evaluationAvailable: boolean;
@@ -287,7 +291,15 @@ export interface CompanyJobPage {
    * The sound-free company clip behind a short ticket, "The video is being prepared.", or `none`: the site sent the job
    * with its description only, so there is no video yet.
    */
-  video: { state: "ready"; url: string; width: number; height: number; durationSeconds: number | null } | { state: "preparing" };
+  video: { state: "ready"; url: string; width: number; height: number; durationSeconds: number | null } | { state: "preparing" }
+    | { state: "none" };
+  /**
+   * A described job (owner, 2026-11-29): listed with no video yet. The page shows the site's words, answers, kind and
+   * place only, and offers "Ask for a video" (`videoAsk`); no simulation is offered until a video exists.
+   */
+  described?: true;
+  /** This company's "Ask for a video" on a described job: when it asked, or null when it has not. */
+  videoAsk?: { askedAtIso: string | null };
   /** The job's thumbnail (`server/utils/jobThumbnail.ts`), shown before the video plays; null until made. */
   thumbnailUrl?: string | null;
   /** What the thumbnail is: a render of the job's simulation, or a frame of its video. */

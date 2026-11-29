@@ -31,8 +31,8 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, removeIdentifyingDetails, type KnownSiteIdentity }
-  from "../../client/src/lib/contactRedaction";
+import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, removeIdentifyingDetails, removeNamesNotHeld,
+  type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
 
 export const FREE_TEXT_SCREENING_COLLECTION = "freeTextScreenings";
@@ -43,10 +43,12 @@ export type ScreeningWriter = "site" | "company";
 /**
  * How many passes may run (a review of PR #1437, 2026-11-24: one shared, never-reset count of 200 let about fifty edits
  * by one company use up a whole job, after which nobody's new words reached the other side). Each writer has a budget
- * of its own (the site, and each company by its id), under a job total; one pass on the lane's default (gpt-6-luna at
- * $0.10 per million input tokens and $0.50 per million output tokens, `server/utils/openaiPromptCache.ts`) is held at
- * about $0.0014 at most, so the job total bounds a job's passes near a dollar and a half. The job's $40 ledger
- * (`jobLaneSpend.ts`) is the money stop; these counts only keep one writer from crowding out the others.
+ * of its own (the site, and each company by its id), under a job total; one pass on the lane's default (gpt-6-luna,
+ * `server/utils/openaiPromptCache.ts`) is held at $0.0129 at most (`passMaximumUsd`: the adapters' 100,000-token input
+ * ceiling and the lane's 800-token output ceiling; computed 2026-11-29, when an earlier figure here of $0.0014 was
+ * found stale) and settled at the cost its run reports, which for a sentence is a small fraction of that. The job total
+ * bounds what a job's passes can hold near $13. The job's $40 ledger (`jobLaneSpend.ts`) is the money stop; these
+ * counts only keep one writer from crowding out the others.
  */
 export const SCREENING_PASSES_PER_JOB = 1_000;
 export const SCREENING_PASSES_PER_SITE = 300;
@@ -488,6 +490,17 @@ export function screeningsFrom(results: ReadonlyMap<string, string>, limits: Rea
 
 /** Nothing screened: every text that needs a pass reads as not ready. */
 export const NOTHING_SCREENED: () => Screenings = () => screeningsFrom(new Map());
+
+/**
+ * For a described job with its name check off (`describedJob.describedJobModelScreening`), which then spends nothing: no model pass is asked for, and each
+ * text reads as the deterministic name pass leaves it (`removeNamesNotHeld`: a name the record does not hold, each as
+ * "[removed]"), between the deterministic passes every reader already applies before and after. Nothing is missing.
+ */
+export const DETERMINISTIC_ONLY: () => Screenings = () => ({
+  missing: [],
+  stateOf: (_writer, text) => ({ state: "shown", text: removeNamesNotHeld(text) }),
+  shown: (_writer, text) => removeNamesNotHeld(text),
+});
 
 const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap"];
 

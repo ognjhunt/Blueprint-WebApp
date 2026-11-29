@@ -387,12 +387,19 @@ export function pilotSheetOf(request: Data, words: { sentence: string; done: str
  * Terms that fits the job on paper, and every offer the site already asked for, as it was then. Nothing for a job that
  * is not listed, or an internal test job (no real company may act on one). Reads only.
  *
- * `draft` (owner, 2026-11-28): a job saved without its video, whose only missing piece is that video (`teamJobAccess`,
- * reason `video_required`; the caller decides). The same fit, from the site's own words and answers, marked `needsVideo`:
- * the page offers no request until the video is in and the job is listed. Nothing of the site is shared by this read.
+ * `draft` (owner, 2026-11-28; 2026-11-29): a job not listed yet whose only missing piece is its listing (`teamJobAccess`
+ * reasons `video_required`, `poster_not_proven`, `described_words_held`; the caller decides). The same fit, from the
+ * site's own words and answers, marked `waitingForListing`: the page offers no request until the job is listed. Nothing
+ * of the site is shared by this read.
  */
 export async function pilotOffersForSite(jobId: string, record: Data, input: { taskFamily: string; listed: boolean;
-  draft?: boolean; activity?: SiteCompanyActivity; brief?: { summary?: unknown; successCriteria?: any } | null }): Promise<SitePilotOffers | null> {
+  draft?: boolean;
+  /**
+   * A described job not listed yet (owner, 2026-11-29): its poster's proof or a reworded sentence is the only thing
+   * missing, not a video. The same fit, marked `waitingForListing`: no request until the job is listed.
+   */
+  describedWaiting?: boolean;
+  activity?: SiteCompanyActivity; brief?: { summary?: unknown; successCriteria?: any } | null }): Promise<SitePilotOffers | null> {
   const draft = input.draft === true && !input.listed;
   if ((!input.listed && !draft) || isInternalTestJob(record)) return null;
   const store = requireDb();
@@ -461,7 +468,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       ...await markOf(companyId, company) });
   }
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
-    ...(draft ? { needsVideo: true as const } : {}) };
+    // A video is optional (owner, 2026-11-29): what a draft waits for is its listing, never a video.
+    ...(draft ? { waitingForListing: true as const } : {}) };
 }
 
 /**

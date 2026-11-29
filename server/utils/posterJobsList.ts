@@ -49,11 +49,8 @@ async function placeForSite(record: Record<string, any>): Promise<string | null>
 }
 
 async function statusOf(id: string, record: Record<string, any>, listed: boolean): Promise<PosterJobStatus> {
-  // A job companies can see has its video; any other says whether the video is still to come.
-  if (!listed) {
-    const walkthrough = await savedWalkthrough(siteWalkthroughIdentity(id, record)).catch(() => null);
-    return walkthrough && !walkthrough.received ? { kind: "needs_video" } : { kind: "not_posted" };
-  }
+  // A job companies cannot see is not posted yet; a video is optional (owner, 2026-11-29), so no job "needs a video".
+  if (!listed) return { kind: "not_posted" };
   try {
     const { loadSiteCompanyActivity } = await import("./jobCompanies");
     const activity = await loadSiteCompanyActivity(id);

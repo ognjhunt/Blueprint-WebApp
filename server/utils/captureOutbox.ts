@@ -108,6 +108,11 @@ export type OutboxKind =
   | "pilot_requested_company"
   /** Site: a deployment offer first fits its job; once per job, no company named (owner, 2026-11-28; `siteOfferNotice.ts`). */
   | "site_offers_fit"
+  /** Site: a company first asked to see a video of its described job; once per job, no company named (owner, 2026-11-29;
+   * `videoAsks.ts`). */
+  | "site_video_asked"
+  /** Company: the site added a video to a job it asked about; once per company and job (`videoAsks.ts`). */
+  | "company_video_added"
   /** Blueprint's ops address only: a deployment company applied, or its application waited three working days; once per
    * application and notice, link-only (`ownerApplicationNotice.ts`). */
   | "ops_access_application";
@@ -518,9 +523,10 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentSimulationNotice = await simulationReadyNoticeIsCurrent(entry, tx);
       const currentPilotRequest = await pilotRequestEmailIsCurrent(entry, tx);
       const currentOfferNotice = await siteOfferNoticeIsCurrent(entry, tx);
+      const currentVideoAskNotice = await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
         || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
-        || !currentOfferNotice) {
+        || !currentOfferNotice || !currentVideoAskNotice) {
         // An introduction that may no longer go ahead is cancelled as a whole (G3): the other email, the record and its
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "wouter";
-import { ArrowLeft, ArrowDown, ArrowRight, Box, Building2, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowRight, Box, Building2, Camera, Check, CircleAlert, CircleCheck, Clock, Download, Eye, FileText, Handshake, MapPin, Send, Sparkles } from "lucide-react";
 import type { User } from "firebase/auth";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -33,6 +33,7 @@ import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_
 import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
+import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, videoAskedLine } from "@/lib/videoAsk";
 
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
@@ -305,7 +306,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {canAskForSimulation && <AskForSimulation user={user!} jobId={page.id} onChanged={refreshTickets} />}
     </div>
     {/* What the download holds, or where the simulation stands, in a line under its buttons. */}
-    {(simulationReady || page.simulation.state !== "ready") && <section className="company-job-simulation" aria-label="Simulation of the site">
+    {/* A described job has no video yet (owner, 2026-11-29): no simulation can be asked for, so none is spoken of. */}
+    {!page.described && (simulationReady || page.simulation.state !== "ready") && <section className="company-job-simulation" aria-label="Simulation of the site">
       {simulationReady
         ? <p className="ms-field-hint">{SIMULATION_DOWNLOAD_HINT}</p>
         // Where a company can ask, the button above says it: the line is kept for a screen reader, not shown twice.
@@ -349,6 +351,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
           {page.video.state === "ready"
             ? <CompanyJobVideo url={page.video.url} poster={page.thumbnailUrl ?? undefined} width={page.video.width}
                 height={page.video.height} onTicketEnded={refreshTickets} />
+            : page.video.state === "none" ? <NoVideoYet user={user} jobId={page.id} askedAtIso={page.videoAsk?.askedAtIso ?? null}
+              onChanged={refreshTickets} />
             : <p>{VIDEO_PREPARING}</p>}
         </section>
 
@@ -397,6 +401,41 @@ function MoreFromThisSite({ more }: { more: MoreFromSite }) {
     {seeAll && <a className="company-site-jobs-all" href={`${JOB_LIBRARY_URL}?${SITE_FILTER_PARAM}=${encodeURIComponent(more.siteRef)}`}>
       {seeAllSiteJobs(more.others, more.capped === true)}<ArrowRight size={16} aria-hidden="true" /></a>}
   </section>;
+}
+
+/**
+ * Where the video would be, on a described job (owner, 2026-11-29): a quiet panel with a camera icon, "No video yet", and
+ * "Ask for a video". One press per company; the first ask on the job emails the site once. After asking, the date.
+ */
+function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null; jobId: string; askedAtIso: string | null; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [asked, setAsked] = useState<string | null>(askedAtIso);
+  const [message, setMessage] = useState("");
+  useEffect(() => { if (askedAtIso) setAsked(askedAtIso); }, [askedAtIso]);
+  async function ask() {
+    if (busy || !user) return;
+    setBusy(true); setMessage("");
+    try {
+      const response = await fetch(`/api/site-worlds/jobs/${encodeURIComponent(jobId)}/video-ask`, { method: "POST",
+        credentials: "include", headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })),
+        body: "{}" });
+      const body = await response.json().catch(() => null);
+      if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : VIDEO_ASK_FAILED); return; }
+      setAsked(typeof body.askedAtIso === "string" ? body.askedAtIso : new Date().toISOString());
+      onChanged();
+    } catch { setMessage(VIDEO_ASK_FAILED); }
+    finally { setBusy(false); }
+  }
+  return <div className="dj-novideo" data-testid="no-video-yet">
+    <span className="dj-novideo-icon" aria-hidden="true"><Camera size={26} /></span>
+    <strong>{NO_VIDEO_YET}</strong>
+    {asked ? <p className="dj-asked" role="status"><Check size={16} aria-hidden="true" />{videoAskedLine(asked)}</p> : <>
+      {user && <button type="button" onClick={() => void ask()} disabled={busy}><Camera size={17} aria-hidden="true" />
+        {busy ? "Asking…" : ASK_FOR_VIDEO_LABEL}</button>}
+      <p>{ASK_FOR_VIDEO_LINE}</p>
+    </>}
+    {message && <p role="alert">{message}</p>}
+  </div>;
 }
 
 /**
