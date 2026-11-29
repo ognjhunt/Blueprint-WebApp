@@ -183,7 +183,7 @@ test("the site's page shows the offers that fit at once after posting, before an
   const birchCard = section.getByRole("listitem").filter({ has: page.getByRole("heading", { name: birch.name }) });
   await expect(birchCard).toContainText("$2,000 to $3,000");
   await expect(birchCard).toContainText("Company's figure, not a quote");
-  await expect(section).toContainText("Each offer is the company's own, made before a site visit. Blueprint does not check it.");
+  await expect(section).toContainText("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
   // No icon is stored for a company whose website the harness cannot reach: its initials.
   await expect(birchCard.locator("img")).toHaveCount(0);
   // Once listed, each card has its button.

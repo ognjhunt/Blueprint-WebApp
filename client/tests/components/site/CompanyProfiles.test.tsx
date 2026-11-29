@@ -9,7 +9,7 @@ import CompanyPublicPage from "@/pages/CompanyPublicPage";
 import Companies from "@/pages/Companies";
 import Home from "@/pages/Home";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import type { SitePilotOffer, SitePilotOffers } from "@/lib/pilotOffers";
+import { PILOT_OFFERS_NOT_CHECKED, type SitePilotOffer, type SitePilotOffers } from "@/lib/pilotOffers";
 import { footerLinks, primaryNavLinks } from "@/components/site/navigation";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
@@ -91,7 +91,9 @@ describe("the company's page for a site whose job fits", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("heading", { name: "Their own work" });
     expect(dialog).toHaveTextContent("Company's figure, not a quote");
-    expect(dialog).toHaveTextContent("Each offer is the company's own, made before a site visit. Blueprint does not check it.");
+    // The one sentence the site's offer cards carry (AGENTS.md: not a quote; Blueprint does not check or guarantee it).
+    expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
+    expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
   });
 
   it("opens from elsewhere on the page only for an offer it shows, and closes with Escape", async () => {
