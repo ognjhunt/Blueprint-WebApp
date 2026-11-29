@@ -1,3 +1,4 @@
+import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import { validSiteLocationParts, type SiteLocationParts } from "./placeParts";
 import { readDurableSiteCaptureRecovery, writeDurableSiteCaptureRecovery, retireDurableSiteCaptureRecovery, durableSiteCaptureRecoveryKeys } from "./siteCaptureDurability";
 /** Local recovery only; server authorization and saved submission remain authoritative. */
@@ -63,8 +64,11 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
       || (draft.purchaseReadiness !== undefined && !["", "exploring", "planning", "ready_for_proposals", "unsure"].includes(draft.purchaseReadiness))
       || !draft || !["phone", "upload", "description", "visit"].includes(draft.method)
       || !["", "us", "non_us"].includes(draft.region) || typeof draft.regionManuallySet !== "boolean"
-      || !([[draft.task, 2000], [draft.location, 300], [draft.email, 320]] as const)
-        .every(([field, limit]) => typeof field === "string" && field.length <= limit)) return null;
+      || !([[draft.location, 300], [draft.email, 320]] as const)
+        .every(([field, limit]) => typeof field === "string" && field.length <= limit)
+      // The description is counted as the form and the routes count it, trimmed (`JOB_DESCRIPTION_MAX_LENGTH`; stress test
+      // 2026-11-29: 2,000 characters with a line break after them could not be saved, so the job could not be posted).
+      || typeof draft.task !== "string" || draft.task.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return null;
     if (value.pending !== null) {
       const pending = value.pending;
       if (!pending || typeof pending.body !== "string" || pending.body.length > 16000

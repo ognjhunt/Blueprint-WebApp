@@ -83,3 +83,15 @@ it("positive control: future clock inside the frozen 60s tolerance", () => {
  const key=siteCaptureDraftKey(null,"clock-positive");
  for (const age of [-1,-60000]) {localStorage.clear();vi.setSystemTime(now); const row=make();expect(writeSiteCaptureRecovery(key,row)).toBe(true);vi.setSystemTime(now+age);expect(readSiteCaptureRecovery(key)?.requestId).toBe(row.requestId);}
 });
+
+// Stress test 2026-11-29 (lane A, A-5): the draft counts the description as the form and the routes do, trimmed.
+it("keeps a 2,000-character description typed with spaces or a line break around it, and refuses one over", () => {
+    const key = siteCaptureDraftKey(null, "none");
+    const row = make();
+    row.draft.task = `  ${"t".repeat(2000)}\n`;
+    expect(writeSiteCaptureRecovery(key, row)).toBe(true);
+    expect(readSiteCaptureRecovery(key)?.draft.task).toBe(row.draft.task);
+    localStorage.clear();
+    expect(writeSiteCaptureRecovery(key, { ...row, draft: { ...row.draft, task: ` ${"t".repeat(2001)} ` } })).toBe(true);
+    expect(readSiteCaptureRecovery(key)).toBeNull();
+});

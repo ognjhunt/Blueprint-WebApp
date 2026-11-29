@@ -611,6 +611,25 @@ it("says a description over 2,000 characters is too long, keeps it whole and sen
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toHaveLength("Move sealed cartons to the dock. ".repeat(40).trim().length);
 });
 
+// Stress test 2026-11-29 (lane A, A-5): the form and the routes count the description trimmed, but the browser's draft
+// counted the box as typed, so 2,000 characters with a space or a line break around them could not be saved or sent, and
+// the site was told its browser could not save.
+it("posts a 2,000-character description typed with spaces and a line break around it, and never blames the browser", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  const sentence = "Stack each sealed carton onto the pallet. ".repeat(60).slice(0, 1999) + ".";
+  expect(sentence).toHaveLength(2000);
+  describeTask(`  ${sentence}\n`);
+  expect(screen.queryByText(/^Your description is/)).toBeNull();
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(screen.queryByText(/This browser can't save/)).toBeNull();
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe(sentence);
+});
+
 it("asks no street address, and says it will reply when no job link comes back", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
