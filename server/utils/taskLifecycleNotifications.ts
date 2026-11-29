@@ -277,7 +277,7 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
     ...(detailLine(company.website) ? [`Website: ${detailLine(company.website)}`] : []),
     ...(detailLine(company.bookingUrl, 300) ? [`${BOOK_A_TIME_EMAIL_LINE} ${detailLine(company.bookingUrl, 300)}`] : []),
     "",
-    // A reply to this email reaches Blueprint (every outbox row is sent with Reply-To hello@, `captureOutbox.ts`).
+    // A reply to this email goes to the company (`outboxSendIdentity`, `captureOutbox.ts`); the email also names its address.
     "We've given them your details. Write to them at the email above.",
     "",
     `Open your job:\n${url}`,
@@ -301,7 +301,7 @@ export function buildIntroductionMadeSiteNotification(params: { requestId: strin
   const companyEmail = detailLine(params.company.email);
   return { idempotencyKey: `${requestId}:introduction_made_site:${companyId}`, requestId, kind: "introduction_made_site",
     to: params.to, subject, body,
-    // Recorded on the row; dispatch sends every outbox row with Reply-To hello@ (`captureOutbox.ts`), so the email
-    // says to write to the address it gives, not to reply.
+    // Recorded on the row; dispatch sends an introduction email with this Reply-To (`outboxSendIdentity`), and the email
+    // also says to write to the address it gives.
     replyTo: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail) ? companyEmail : "hello@tryblueprint.io" };
 }

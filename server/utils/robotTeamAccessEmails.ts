@@ -247,7 +247,7 @@ export function introductionCompanyEmail(params: { site: IntroductionSiteDetails
       "Open the job:",
       params.jobUrl,
       "",
-      // A reply to this email reaches Blueprint (every outbox row is sent with Reply-To hello@, `captureOutbox.ts`).
+      // A reply to this email goes to the site (`outboxSendIdentity`, `captureOutbox.ts`); the email also names its address.
       "We are sending the site your company's name and your contact details now. Write to them at the email above.",
       "",
       EMAIL_SIGN_OFF,

@@ -180,6 +180,17 @@ export function outboxSendIdentity(entry: { kind: string; replyTo?: string | nul
     ? entry.replyTo : CUSTOMER_JOB_EMAIL_IDENTITY.replyTo;
   return { ...CUSTOMER_JOB_EMAIL_IDENTITY, replyTo };
 }
+/**
+ * The text and HTML parts of a row's email. A commercial footer (the new-job email's) stays in the text part; the HTML
+ * part shows its link as "Unsubscribe". Under an introduction email whose reply goes to the other side
+ * (`outboxSendIdentity`), the HTML footer does not say a reply reaches Blueprint (stress test lane G, 2026-11-29).
+ */
+export function outboxEmailParts(entry: { kind: string; replyTo?: string | null; subject: string; body: string }) {
+  const repliesToOtherSide = outboxSendIdentity(entry).replyTo !== CUSTOMER_JOB_EMAIL_IDENTITY.replyTo;
+  return brandedEmail({ subject: entry.subject, text: entry.body, unsubscribeUrl: commercialUnsubscribeUrl(entry.body),
+    ...(repliesToOtherSide ? { footerNote: `Questions for Blueprint? Write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.` } : {}) });
+}
+
 /** The digest a sent or cancelled row keeps in place of its recipient, so an identity check can still match it. */
 export function outboxRecipientDigest(to: string): string {
   return createHash("sha256").update(`captureOutbox.to:${to}`).digest("hex");
@@ -477,8 +488,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
     ? await import("./videoAsks").then(({ siteVideoSaved }) => siteVideoSaved(entry.requestId)).catch(() => false) : false;
   const claimedStatus = uncertain ? "unknown" : "claimed";
   const idempotencyKey = providerIdempotencyKey(doc.id);
-  // A commercial footer (the new-job email's) stays in the text part; the HTML part shows its link as "Unsubscribe".
-  const message = brandedEmail({ subject: entry.subject, text: entry.body, unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
+  const message = outboxEmailParts(entry);
   let dispatched: boolean;
   try {
     dispatched = await store.runTransaction(async tx => {

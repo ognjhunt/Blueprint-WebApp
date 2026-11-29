@@ -254,6 +254,23 @@ describe("delivery sends what is pending, once", () => {
     expect(outboxSendIdentity({ kind: "task_received", replyTo: "ops@tryblueprint.io" }).replyTo).toBe("hello@tryblueprint.io");
   });
 
+  // Stress test lane G, 2026-11-29 (G-2): the HTML footer said "Questions? Reply to this email or write to hello@" under an
+  // introduction email, whose reply goes to the other side: a question for Blueprint reached the company (or the site).
+  it("does not tell the reader of an introduction email that a reply reaches Blueprint; every other email still says so", async () => {
+    const { outboxEmailParts } = await import("../utils/captureOutbox");
+    for (const kind of ["introduction_made_company", "introduction_made_site"]) {
+      const { html, text } = outboxEmailParts({ kind, replyTo: "ops@north.example", subject: "Meet North", body: "Email: ops@north.example" });
+      expect(html, kind).not.toMatch(/Reply to this email/i);
+      expect(html, kind).toContain("Questions for Blueprint? Write to hello@tryblueprint.io.");
+      expect(text, kind).not.toMatch(/Reply to this email/i);
+    }
+    // An introduction row without a usable other-side address replies to Blueprint, and says so as every other email does.
+    expect(outboxEmailParts({ kind: "introduction_made_site", replyTo: null, subject: "s", body: "b" }).html)
+      .toContain("Questions? Reply to this email or write to hello@tryblueprint.io.");
+    expect(outboxEmailParts({ kind: "task_received", replyTo: null, subject: "s", body: "b" }).html)
+      .toContain("Questions? Reply to this email or write to hello@tryblueprint.io.");
+  });
+
   it("does not send a message it already sent", async () => {
     sendEmailMock.mockResolvedValue({ sent: true, provider: "smtp", messageId: "m1" });
     await enqueueOutbox(entry());
