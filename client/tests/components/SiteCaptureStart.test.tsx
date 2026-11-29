@@ -642,7 +642,10 @@ it("asks no street address, and says it will reply when no job link comes back",
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
-  expect(screen.getByText("We'll email the link to film or upload your video to owner@example.test.")).toBeInTheDocument();
+  // A job is posted from its description and a video is optional (owner, 2026-11-29): the email is the job's private
+  // link ("Your Blueprint job link"), not a link to film (stress test 2026-11-29, lane J).
+  expect(screen.getByText("We'll email your private job link to owner@example.test.")).toBeInTheDocument();
+  expect(screen.queryByText(/film or upload your video/)).toBeNull();
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
   expect(sent).toMatchObject({ taskStatement: "Move sealed cartons to the dock", captureMode: "self_capture", descriptionOnly: true,
     consentAttestation: null, siteLocation: "100 Congress Ave, Austin, TX" });

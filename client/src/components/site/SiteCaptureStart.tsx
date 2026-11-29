@@ -826,7 +826,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       <BareScreen>
         <div aria-live="polite">
           <BareGroup><BareLabel>Saved</BareLabel><h1>Your job is saved.</h1></BareGroup>
-          <BareGroup><p>We'll email the link to film or upload your video to {done.email}.</p></BareGroup>
+          {/* The job link email ("Your Blueprint job link"): a job is posted from its description, a video optional. */}
+          <BareGroup><p>We'll email your private job link to {done.email}.</p></BareGroup>
           {savedLinks(done)}
         </div>
       </BareScreen>
