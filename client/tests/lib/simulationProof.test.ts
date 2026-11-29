@@ -5,7 +5,7 @@ import { SIMULATION_ACCURACY } from "@/data/simulationAccuracy";
 import { SIMULATION_POLICIES } from "@/data/simulationPolicies";
 import type { AnswerRobot } from "@/lib/siteAnswer";
 import { AHEAD, CLEAR, ROBOT_NOT_CONFIRMED, GAP_COULD_BE_CHANCE, GAP_UNLIKELY_CHANCE, NO_POLICY_COMPLETED, NO_POLICY_SCORED, SCALE_ESTIMATED,
-  probabilityAhead, projectSimulationProof } from "@/lib/simulationProof";
+  COULD_NOT_RUN, PLAIN_COULD_NOT_RUN, WAITING, probabilityAhead, projectSimulationProof, testNotRunLine, type SimulationProof } from "@/lib/simulationProof";
 import type { JobManagedEvidenceSummary } from "@/types/jobMarketplace";
 
 /** The no-clear-difference headline when the policies ran on the Franka research arm. */
@@ -442,5 +442,28 @@ describe("the comparison sentence: the leader against every other policy on the 
         expect(sentence).not.toMatch(/we ran|did best|was ahead|completed the job|tries/i);
       }
     }
+  });
+});
+
+/**
+ * Blueprint dropped its early trial of robot software on 2026-11-14 (client/src/AGENTS.md: copy never offers one). An older
+ * job's run record must not promise a later trial, a newer run, a pause that ends or a robot "we can try" (stress test
+ * 2026-11-29, J-16): every line that record can give the site says only what happened.
+ */
+describe("an older job's early-trial lines", () => {
+  const PROMISE = /\byet\b|later|newer run|goes on|continues|paused|we can try|can run|it will show|shows here/i;
+  it("never promise or offer a later trial, for any stored outcome", () => {
+    const lines = [
+      ...Object.values(COULD_NOT_RUN).map(headline => testNotRunLine({ state: "could_not_run", headline } as SimulationProof)),
+      ...Object.values(WAITING).map(headline => testNotRunLine({ state: "preparing", headline } as SimulationProof)),
+      ...Object.values(PLAIN_COULD_NOT_RUN), ...Object.values(WAITING).filter(line => !/^The simulation is paused/.test(line)),
+      ...Object.values(COULD_NOT_RUN),
+    ];
+    expect(lines.every(line => typeof line === "string" && line.length > 0)).toBe(true);
+    expect(lines.filter(line => PROMISE.test(line!))).toEqual([]);
+  });
+  it("say a waiting trial plainly ended", () => {
+    for (const headline of Object.values(WAITING))
+      expect(testNotRunLine({ state: "preparing", headline } as SimulationProof)).toBe("Our early trial stopped before it finished. We no longer run it.");
   });
 });
