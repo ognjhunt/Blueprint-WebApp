@@ -40,12 +40,11 @@ describe("the site's job tracker", () => {
   it("does not ask for Accept while the only application's introduction is on its way", () => {
     const steps = jobTrackerSteps(visible, { interested: true, views: 1, firstAnswerAtIso: "2026-11-12T09:00:00.000Z",
       entries: [answered("Company A", "interested", { canIntroduce: false, introductionPending: true })] });
-    expect(states(steps).slice(0, 4)).toEqual(["posted:done", "looking:done", "responses:done", "introduced:current"]);
-    expect(steps[3].detail).toBe("We are emailing you both each other's contact details");
-    // Another company still to accept: Accept is the next step.
-    const more = jobTrackerSteps(visible, { interested: true, views: 2, entries: [
-      answered("Company A", "interested", { canIntroduce: false, introductionPending: true }), answered("Company B", "interested")] });
-    expect(more[3].detail).toBe("Press Accept below to meet a company");
+    // An introduction on its way is an acceptance, as the job page reads it (`accepted` in SiteAnswer.tsx; lane H's
+    // test beside this one): Accepted is done and nothing asks for a press there is no button for.
+    expect(states(steps).slice(0, 5)).toEqual(["posted:done", "looking:done", "responses:done", "introduced:done", "visit:current"]);
+    expect(steps[3].detail).toBe("1 company");
+    expect(steps.map(step => step.detail)).not.toContain("Press Accept below to meet a company");
   });
 
   it("dates Applications only when the first answer was the application", () => {

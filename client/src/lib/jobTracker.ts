@@ -29,11 +29,11 @@ const earliest = (dates: Array<string | undefined>) => dates.filter((value): val
 export function jobTrackerSteps(sharing: JobSharing, activity: SiteCompanyActivity | undefined): TrackerStep[] {
   const answered = (activity?.entries ?? []).filter(entry => entry.kind === "answered");
   const interested = answered.filter(entry => INTRODUCIBLE_RESPONSE_STATES.includes(entry.state));
-  const introduced = answered.filter(entry => entry.company || entry.introducedAtIso);
-  // An application the site can still accept, and one whose introduction is on its way (asked, being emailed): with
-  // only the second, there is no Accept to press.
+  // Accepted: the introduction is made, or on its way (the site accepted, or a company confirmed its request, and the
+  // emails are being sent), as the job page's own rule says (`accepted` in `SiteAnswer.tsx`); an application the site can
+  // still accept is the only one that asks for Accept (stress test 2026-11-29, lanes H and J).
+  const introduced = answered.filter(entry => entry.company || entry.introducedAtIso || entry.introductionPending === true);
   const toAccept = interested.filter(entry => !entry.company && !entry.introducedAtIso && entry.introductionPending !== true);
-  const onItsWay = interested.some(entry => !entry.company && !entry.introducedAtIso && entry.introductionPending === true);
   const visited = introduced.filter(entry => entry.progress?.visitAtIso);
   const piloted = introduced.filter(entry => entry.progress?.pilotAtIso);
   const views = activity?.views ?? 0;
@@ -60,8 +60,7 @@ export function jobTrackerSteps(sharing: JobSharing, activity: SiteCompanyActivi
       : sentCount ? `Sent to ${plural(sentCount, "approved company", "approved companies")}; waiting for one to open it`
       : "Waiting for companies to open it",
     responses: "Waiting for a company to apply",
-    introduced: toAccept.length ? "Press Accept below to meet a company"
-      : onItsWay ? "We are emailing you both each other's contact details" : "Waiting for a company to apply",
+    introduced: toAccept.length ? "Press Accept below to meet a company" : "Waiting for a company to apply",
     visit: "Mark it below when a company visits",
     pilot: "Mark it below when you agree a deployment",
   };
