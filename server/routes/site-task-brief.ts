@@ -1447,13 +1447,16 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
 /**
  * What companies read of a described job's sentence (`describedJobWordsForCompany`): no model pass, nothing spent. With
  * the name check on (`describedJobModelScreening`, the default), what a video job's page shows (`companiesReadSiteWords`):
- * the words once the model pass has succeeded, else "being prepared" or the limit.
+ * the words once the model pass has succeeded, else "being prepared" or the limit. The sentence only, in both
+ * positions: a described job's company page shows no success rule (`loadDescribedCompanyJobPage`), so the site is not
+ * told companies read one, and no pass is spent on it (stress test lane F, 2026-11-29).
  */
 async function describedCompaniesRead(params: StatusAnswerParams) {
   const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource, withSummaryLine }] =
     await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
   if (describedJobModelScreening())
-    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
+    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>,
+      { summary: (params.brief as { summary?: unknown } | null | undefined)?.summary });
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);

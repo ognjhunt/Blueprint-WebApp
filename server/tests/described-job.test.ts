@@ -544,6 +544,21 @@ describe("the name check for a described job, switched on", () => {
     expect([...state.docs.keys()].some(key => key.includes("job_brief_lesson") || key.includes("jobBriefLessonRuns"))).toBe(false);
   });
 
+  // Stress test lane F (2026-11-29): a success rule typed under "Add details" was shown on the site's page as what
+  // companies read, and a pass was spent on it, while a described job's company page shows no success rule.
+  it("the site's page says companies read only what a described job's company page shows, and spends nothing on the rest", async () => {
+    patchJob(proven());
+    const rule = "All cartons on the pallet by noon, ask harbor fresh.";
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT,
+      successCriteria: { successDefinition: rule, successRate: null, cycleTimeSeconds: null, unknown: false } });
+    const opened = await page();
+    expect(opened.raw).not.toContain("All cartons on the pallet by noon");
+    const read = (await siteStatus()).body.companyStatus.companiesRead;
+    expect(read.sentence).toEqual({ text: opened.body.item.sentence });
+    expect(read.successRule).toBeUndefined();
+    expect(script.texts.some(item => item.text.includes("All cartons on the pallet by noon"))).toBe(false);
+  });
+
   it("a reply not yet screened is said so on the company's page, never shown", async () => {
     patchJob(proven());
     await page();
