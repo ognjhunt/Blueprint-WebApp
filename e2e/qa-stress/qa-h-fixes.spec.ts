@@ -203,3 +203,24 @@ test("the site's offer card: the company's name button is a 24 px target", async
   await context.close();
   expect(missing).toEqual([]);
 });
+
+// H17: the company Settings' "Skip to content" link, when the keyboard reaches it, read light grey on paper (axe
+// color-contrast 1.14:1): a keyboard user saw an empty box. It now reads in the page's ink.
+test("the company Settings' Skip to content link is readable when focused", async ({ page, browser, request }) => {
+  const { missing, companyPage, context } = await listedJobAndCompany(page, browser, request);
+  await companyPage.goto("/settings/deployment-offer");
+  await expect(companyPage.getByRole("form", { name: "Your deployment offer" })).toBeVisible({ timeout: 30_000 });
+  const skip = companyPage.locator(".ws-skip");
+  await skip.focus();
+  const ratio = await skip.evaluate(el => {
+    const rgb = (value: string) => (value.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+    const lum = ([r, g, b]: number[]) => { const c = [r, g, b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const style = getComputedStyle(el);
+    const [a, b] = [lum(rgb(style.color)), lum(rgb(style.backgroundColor))].sort((x, y) => y - x);
+    return (a + 0.05) / (b + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+  await context.close();
+  expect(missing).toEqual([]);
+});

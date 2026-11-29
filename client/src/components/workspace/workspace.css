@@ -136,6 +136,8 @@
   left: 20px;
   z-index: 99;
   padding: 12px;
+  /* Its own ink: it inherited a light link colour, near invisible on the paper when the keyboard reached it. */
+  color: var(--ws-ink);
   background: var(--ws-paper);
 }
 .ws-skip:focus {
