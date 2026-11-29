@@ -630,6 +630,20 @@ it("posts a 2,000-character description typed with spaces and a line break aroun
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe(sentence);
 });
 
+// Stress test lane H, 2026-11-29: a sentence one character over the limit also said "This browser can't save your
+// progress. Try another browser" (the draft over the limit fails its own check, read as a storage failure). The limit's
+// own line is the one thing said; the last draft within the limit stays saved.
+it("says only the limit's line while the description is over it, never that the browser cannot save", async () => {
+  fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ features: [] }) }));
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Move sealed cartons to the dock.");
+  await waitFor(() => expect(window.localStorage.length).toBeGreaterThan(0));
+  describeTask("x".repeat(2001));
+  expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toBeInTheDocument();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+});
+
 it("asks no street address, and says it will reply when no job link comes back", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));

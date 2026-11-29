@@ -376,6 +376,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!interactive || recovery.current.pending || !formRef.current) return;
     const data = new FormData(formRef.current);
     const field = (name: string) => String(data.get(name) ?? "");
+    // A sentence over the limit is not a draft the saved copy may hold (`readSiteCaptureRecovery` refuses it), and its
+    // refusal is not a browser that cannot save: the limit's own line under the box says what to do, and the last
+    // draft within the limit stays saved until the sentence is short enough again.
+    if (field("startTask").length > JOB_DESCRIPTION_MAX_LENGTH) return;
     retain({ ...recovery.current, savedAt: Date.now(), draft: {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
       ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
