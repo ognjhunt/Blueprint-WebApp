@@ -325,4 +325,23 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       expect(family(sentence.replace(/\n/g, " ")), sentence).toBe(kind);
     }
   });
+
+  // A-1: the lead's seed "Mop the hard floors in the packing hall…" was filed as packaging ("Pack items") and asked whether
+  // items arrive in the same position for packing and how heavy they are; a pallet in the room made it pallet handling.
+  it("reads a sentence led by a cleaning word as cleaning, whatever room or thing it names", () => {
+    for (const sentence of ["Mop the hard floors in the packing hall every night after the last shift",
+      "MOP THE HARD FLOORS IN THE PACKING HALL EVERY NIGHT", "Sweep the packing area", "Wash the windows in the packing hall",
+      "Mop the floor around the pallets", "Vacuum the pallet storage room", "Pick up the pallets and sweep the dock",
+      "Wipe each carton before it is packed"])
+      expect(family(sentence), sentence).toBe("Cleaning");
+    expect(jobFactKeysFor(family("Mop the hard floors in the packing hall every night after the last shift"), null))
+      .toEqual(["variation", "areaChange", "perHour", "hours", "timing"]);
+    // A packing or pallet job that only names clean things, or no cleaning at all, keeps its kind.
+    for (const [sentence, kind] of [["Pack each order into a padded mailer", "Packaging"], ["Pack orders", "Packaging"],
+      ["Wrap each pallet in film.", "Pallet handling"], ["Move empty pallets between stations.", "Pallet handling"],
+      ["Pack the clean towels into bags", "Packaging"], ["Unload the dishwasher and put the plates away.", "Dish handling"],
+      ["Inspect every bottle cap for cracks", "Quality inspection"], ["Move clean towels from the laundry to the shelves.", "Material handling"],
+      ["Stack the cartons onto the pallet, then sweep the floor", "Palletizing"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
 });

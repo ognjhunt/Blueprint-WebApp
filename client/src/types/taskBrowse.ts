@@ -253,11 +253,14 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   if (/\bcase[ -]pack\w*\b|\b(?:pack|load)\w*\b.{0,55}\binto (?:\w+ ){0,2}(?:cases?|cartons?|boxes)\b/.test(text)) return categoryDraft(categories.casePacking);
   if (/\binspect\w*\b|\bquality (?:check|control)\b/.test(text)) return categoryDraft(categories.inspection);
   if (/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.dishes);
-  if (/\bpallets?\b/.test(text)) return categoryDraft(categories.palletHandling);
-  if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(text)) return categoryDraft(categories.packaging);
   const cleaningText = text.replace(NOT_CLEANING, " ");
   const moving = MOVING_WORDS.test(text);
-  if (CLEANING_ACTION.test(cleaningText) || (!moving && CLEANING_WORDS.test(cleaningText))) return categoryDraft(categories.cleaning);
+  // A clause led by a cleaning word is the job's action, so it wins over a pallet or a packing word that only names the
+  // room or the things (stress test, 2026-11-29: "Mop the hard floors in the packing hall…" was filed as packaging).
+  if (CLEANING_ACTION.test(cleaningText)) return categoryDraft(categories.cleaning);
+  if (/\bpallets?\b/.test(text)) return categoryDraft(categories.palletHandling);
+  if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(text)) return categoryDraft(categories.packaging);
+  if (!moving && CLEANING_WORDS.test(cleaningText)) return categoryDraft(categories.cleaning);
   if (moving) return categoryDraft(categories.materialHandling);
   return categoryDraft(categories.other);
 }
