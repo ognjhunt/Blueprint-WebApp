@@ -333,6 +333,9 @@ async function repairTaskReceivedNotification(existing: InboundRequest): Promise
   }
 }
 
+/** A job's request id: one plain path segment (the job id rule of `videoAsks.ts` and `simulationRequest.ts`), never a path. */
+export const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const RATE_LIMIT_MAX_IP = 10; // Max 10 submissions per IP per window
 // Per sender address, never per domain. A domain key throttled everyone on
@@ -1120,6 +1123,15 @@ export async function submitInboundRequest(req: Request, res: Response) {
         missingFields.push("targetSiteTypeOrSiteNameOrLocation");
       }
       if (!proofPathPreference) missingFields.push("proofPathPreference");
+    }
+
+    // The request id names the job's records everywhere (`inboundRequests/{id}`, its brief, its link), and the store reads
+    // a slash as a path: one plain segment only, the job id rule the company routes already use, or a request could write
+    // inside another job's records (stress test 2026-11-29, finding I-1). Refused before any record, counter or email.
+    if (payload.requestId !== undefined && payload.requestId !== null && payload.requestId !== ""
+      && !(typeof payload.requestId === "string" && REQUEST_ID_PATTERN.test(payload.requestId))) {
+      return res.status(400).json({ ok: false, requestId: "", status: "submitted", code: "request_id_invalid",
+        message: "Something went wrong starting this job. Reload the page and try again." } satisfies SubmitInboundRequestResponse);
     }
 
     // Test job ids are the internal route's own (`internal-test-jobs.ts`): no form may take one first.

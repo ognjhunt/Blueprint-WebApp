@@ -1459,3 +1459,51 @@ describe("the bot trap", () => {
     } finally { await stopServer(server); }
   });
 });
+
+// Stress test, 2026-11-29 (lane I, finding I-1): the request id came from the body unchecked, and the store reads a
+// slash as a path, so `<another job's id>/introductions/<company id>` wrote a whole intake record inside another job's
+// introductions (that job's Accept then answered "You have already accepted this company"), and a 409 against a 201
+// told a stranger whether another job had a given record. A request id is one plain segment, as the company routes'
+// job id rule (`videoAsks.ts`) says; anything else is refused before any record, counter or email.
+describe("a request id that is not one plain segment", () => {
+  const sitePayload = (requestId: unknown) => ({ ...buildPayload("placeholder", `site+${crypto.randomUUID()}@example.com`),
+    requestId, accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture" });
+
+  it.each([
+    ["another job's record", "capture-victim/introductions/" + "a".repeat(64)],
+    ["another job's sends", "capture-victim/companySends/system-" + "b".repeat(64)],
+    ["a dot segment", ".."],
+    ["a leading dot", ".capture-victim"],
+    ["a space", "capture victim"],
+    ["too long", "x".repeat(121)],
+    ["a number", 42],
+    ["an object", { id: "capture-victim" }],
+  ])("refuses %s and saves nothing", async (_label, requestId) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId)) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, code: "request_id_invalid",
+        message: "Something went wrong starting this job. Reload the page and try again." });
+      const saved = fs.existsSync(devLogPath) ? fs.readFileSync(devLogPath, "utf8") : "";
+      expect(typeof requestId === "string" && requestId.length > 2 && saved.includes(JSON.stringify(requestId))).toBe(false);
+      expect(sendEmail).not.toHaveBeenCalled();
+    } finally { await stopServer(server); }
+  });
+
+  it.each([`capture-${crypto.randomUUID()}`, `consent-${Date.now()}-2026-11-25.2`, `itest_like_${Date.now()}`])(
+    "still accepts an id of one plain segment (%s)", async (requestId) => {
+      process.env.NODE_ENV = "development";
+      vi.resetModules();
+      const { server, baseUrl } = await startRouterServer();
+      try {
+        const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sitePayload(requestId)) });
+        expect(response.status).toBe(201);
+      } finally { await stopServer(server); }
+    });
+});
