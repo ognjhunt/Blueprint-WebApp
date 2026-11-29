@@ -2331,7 +2331,7 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ kind: "robot_team_new_task", to: NORTH.email, subject: "Jobs on Blueprint you can open now",
       jobAlert: { jobId: ID, companyId: sha(NORTH.email) } });
-    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/contact\/robot-team\n/);
+    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/sign-in\?next=%2Fcontact%2Frobot-team\n/);
     expectNoSiteIn("the open-jobs email", JSON.stringify(open));
     const { jobAlertIsCurrent } = await import("../utils/newJobAlerts");
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
