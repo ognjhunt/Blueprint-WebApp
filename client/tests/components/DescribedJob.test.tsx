@@ -60,6 +60,18 @@ describe("a described job's own pieces", () => {
     expect(screen.getByText(MAIL_LINE)).toBeVisible();
   });
 
+  // Stress test 2026-11-29 (lane A, A-6): a verified poster with no approved company yet was told "Approved companies can
+  // see it." at the end of the taps, while its job page said no approved company can see jobs yet.
+  it("ends the taps with the job page's own line when no approved company can see jobs yet", () => {
+    const { unmount } = render(<PostedState view={{ posted: true, listed: true, askers: 0 }} noCompanyCanSee onContinue={() => undefined} />);
+    expect(screen.getByRole("heading", { name: "Your job is posted." })).toBeVisible();
+    expect(screen.getByText("No approved company can see jobs yet. Your job shows here when one can.")).toBeVisible();
+    expect(screen.queryByText(/Approved companies can see it/)).toBeNull();
+    unmount();
+    render(<PostedState view={{ posted: true, listed: true, askers: 0 }} onContinue={() => undefined} />);
+    expect(screen.getByText("Approved companies can see it. Offers that fit show on your page.")).toBeVisible();
+  });
+
   it("says where the job stands in one chip and one line", () => {
     const { rerender } = render(<DescribedJobStatus token="tok" view={{ posted: true, listed: true, askers: 0 }} onChanged={() => undefined} />);
     expect(screen.getByTestId("described-status")).toHaveTextContent("LiveApproved companies can see your job.");
