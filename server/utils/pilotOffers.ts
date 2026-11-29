@@ -554,7 +554,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
   }
   const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights }] = await Promise.all([
     import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights")]);
-  type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } };
+  type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } }
+    | { sentMeanwhile: Data };
   const pressed = await store.runTransaction(async (tx): Promise<Pressed> => {
     const stored = (await tx.get(jobRef)).data() ?? null;
     if (stored && (projectWebsiteCaptureRights(stored).consent_revoked || stored.capture_withdrawal)) return { ok: false, reason: "withdrawn" };
@@ -566,6 +567,9 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
       (await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(companyId))).data(),
       (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data(),
       (await tx.get(jobRef.collection("introductions").doc(companyId))).data(), (await tx.get(outboxRef)).exists];
+    // The company's Send committed after the read above (this transaction may be a retry after it): its offer stands and
+    // this press is the second agreement, the site's Accept, never a request written over it (stress test 2026-11-29).
+    if (prior?.origin === "company" && prior.state === "offered") return { sentMeanwhile: prior };
     // A second press: the request stands as it is (a refused one may be asked again).
     if (prior && prior.state !== "refused" && instant(prior.requestedAtIso))
       return { ok: true, requestedAtIso: String(prior.requestedAtIso), already: true };
@@ -592,6 +596,7 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
     return { ok: true, requestedAtIso };
   });
+  if ("sentMeanwhile" in pressed) return acceptSentOffer({ ...input, companyId, sent: pressed.sentMeanwhile }, now);
   if (!("auto" in pressed)) return pressed;
   return introduceAtOnce({ requestId: input.requestId, companyId, requestedAtIso: pressed.requestedAtIso, ...pressed.auto }, now);
 }

@@ -40,7 +40,20 @@ vi.mock("../utils/field-encryption", async importOriginal => {
 });
 const seams = vi.hoisted(() => ({ tokens: new Map<string, { uid: string; email: string }>(),
   /** Run once, right after the next answer is recorded: a press that lands while another is under way. */
-  afterAnswer: null as null | (() => Promise<void>) }));
+  afterAnswer: null as null | (() => Promise<void>),
+  /** Run once, at the next read of the job's listing: a write by another press that commits while this one is recorded. */
+  atListingRead: null as null | (() => void) }));
+// The real listing rule; the test may land another press's committed writes at its next read, as a transaction that
+// Firestore retries after another one committed would see them.
+vi.mock("../utils/teamJobAccess", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/teamJobAccess")>();
+  return { ...actual, loadCompanyJobAccess: vi.fn(async (...args: Parameters<typeof actual.loadCompanyJobAccess>) => {
+    const step = seams.atListingRead;
+    seams.atListingRead = null;
+    step?.();
+    return actual.loadCompanyJobAccess(...args);
+  }) };
+});
 // The real `recordCompanyAnswer`; the test may run one step right after it, as another press landing meanwhile would.
 vi.mock("../utils/companyAnswer", async importOriginal => {
   const actual = await importOriginal<typeof import("../utils/companyAnswer")>();
@@ -150,6 +163,7 @@ beforeEach(async () => {
   state.docs.clear();
   seams.tokens.clear();
   seams.afterAnswer = null;
+  seams.atListingRead = null;
   vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
   vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
   state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: sharedCompanyClip(CAPTURE) });
@@ -903,6 +917,29 @@ describe("a site's request that lands while the company sends its offer (fault A
     // No extra request email: the one the site's press queued (it found no offer sent yet) is never sent now.
     expect(pilotRequestEmails()).toHaveLength(1);
     expect(await sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(pilotRequestEmails()[0] as never, tx as never))).toBe(false);
+    expect(await listTag(NORTH)).toBe("introduced");
+  });
+});
+
+describe("a company's Send that commits while the site's press is being recorded (fault A, the other order)", () => {
+  // Stress test 2026-11-29, lane E: the site's press read no offer sent, then the company's Send committed (its Apply and
+  // its offer as sent) before the press's transaction read the request; the press wrote "requested" over the sent offer.
+  it("is the site's Accept: one introduction, one billable event, never a request written over the sent offer", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    const before = new Map([...state.docs].map(([key, value]) => [key, structuredClone(value)]));
+    const sent = await sendOffer(NORTH);
+    expect(sent.body, sent.raw).toEqual({ ok: true, offeredAtIso: expect.any(String) });
+    const committed = new Map([...state.docs].map(([key, value]) => [key, structuredClone(value)]));
+    // The store as the press found it first (no offer sent), then the company's Send lands inside the press.
+    state.docs.clear();
+    for (const [key, value] of before) state.docs.set(key, value);
+    seams.atListingRead = () => { state.docs.clear(); for (const [key, value] of committed) state.docs.set(key, structuredClone(value)); };
+    const press = await requestPilot(offer.offerRef);
+    expect(press.body, press.raw).toMatchObject({ ok: true, introduced: true });
+    expect(introductionDocs()).toHaveLength(1);
+    expect(billable()).toHaveLength(1);
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ origin: "company", state: "confirmed" });
     expect(await listTag(NORTH)).toBe("introduced");
   });
 });
