@@ -261,7 +261,9 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   // Depalletizing by its words, not only by its name (stress test, 2026-11-24: "Take each carton off the incoming
   // pallet" was read as pallet handling): taking things off or out of a pallet, or unloading or unstacking pallets.
   if (/\bde-?palleti[sz]\w*\b/.test(text) || DEPALLETIZING_WORDS.test(text)) return categoryDraft(categories.depalletizing);
-  if (/\bpalleti[sz]\w*\b|\bstack\w*\b.{0,70}\b(?:on|onto) (?:\w+ ){0,3}pallets?\b/.test(text)) {
+  // Building a pallet: stacking things on one, or putting, placing, lifting, loading or moving things onto one (stress test,
+  // 2026-11-29: "Put each 25 kg bag of flour onto the pallet" was pallet handling). Pallets moved as the load are not.
+  if (/\bpalleti[sz]\w*\b|\bstack\w*\b.{0,70}\b(?:on|onto) (?:\w+ ){0,3}pallets?\b|\b(?:put|plac|lift|load|set|mov|transfer)\w*\b(?:(?!\bpallets?\b).){0,70}\bonto (?:\w+ ){0,3}pallets?\b/.test(text)) {
     return categoryDraft(/\b(?:cartons?|box(?:es)?)\b/.test(text) ? categories.cartonPalletizing : categories.palletizing);
   }
   if (UNLOADING_WORDS.test(text) && !/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.unloading);

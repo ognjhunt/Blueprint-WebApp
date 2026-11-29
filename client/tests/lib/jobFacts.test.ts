@@ -361,4 +361,20 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       ["Put the hoses into the pressure washer bay", "Other"], ["Load parcels onto the truck", "Other"]] as const)
       expect(family(sentence), sentence).toBe(kind);
   });
+
+  // A-4: only "stack … on the pallet" read as palletizing, so "Lift 50 lb sacks from the conveyor onto a pallet" and "Put
+  // each 25 kg bag of flour onto the pallet" were pallet handling, asked where the robot picks up the load and never the
+  // stack pattern.
+  it("reads putting, placing, lifting or loading things onto a pallet as palletizing", () => {
+    for (const sentence of ["Lift 50 lb sacks from the conveyor onto a pallet, 300 a day", "Put each 25 kg bag of flour onto the pallet",
+      "Place the cases onto the outgoing pallet", "Load the boxes onto pallets", "Move each carton from the line onto the pallet",
+      "Stack each sealed carton from the conveyor onto the pallet"])
+      expect(family(sentence), sentence).toBe("Palletizing");
+    expect(jobFactKeysFor(family("Put each 25 kg bag of flour onto the pallet"), null)).toContain("palletPattern");
+    // Pallets that are themselves the load, or things taken off one, keep their kind.
+    for (const [sentence, kind] of [["Move empty pallets from the dock to the wrapping station", "Pallet handling"],
+      ["Load pallets onto the truck", "Pallet handling"], ["Move the pallet onto the wrapper", "Pallet handling"],
+      ["Take each carton off the incoming pallet and put it on the conveyor", "Depalletizing"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
 });
