@@ -17,9 +17,10 @@ import { applyAndApprove, companyBrowser, companyFor, listedJob, autoSend, deliv
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const SENTENCE = "Maria will show you the line. Pick up the sealed carton from the end of the conveyor and place it on the cart "
-  + "at our plant at 12 N 5th St. Questions: call 1-800-FLOWERS or see harborfresh.farm.";
-const REPLY = "Joe at harbor fresh foods counts about 12 a minute; call 1-800-FLOWERS.";
+// A sentence holding a street address, a phone or a web address is held until reworded, video or not (owner, 2026-11-29;
+// `server/tests/described-job-video-proof.test.ts`), so those are planted in the site's reply, which companies also read.
+const SENTENCE = "Maria will show you the line. Pick up the sealed carton from the end of the conveyor and place it on the cart.";
+const REPLY = "Joe at harbor fresh foods counts about 12 a minute; call 1-800-FLOWERS or see harborfresh.farm, at 12 N 5th St.";
 const SECRETS = ["Maria", "Joe", "12 N 5th", "5th St", "1-800-FLOWERS", "FLOWERS", "harborfresh.farm", "harbor fresh"];
 
 test("nothing a company sees before Accept names the site, a person, an address, a phone or a web address", async ({ page, request, browser }) => {

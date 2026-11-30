@@ -22,6 +22,7 @@ import { crossRuntimeArtifactDigest } from "../server/utils/crossRuntimeCanonica
 import { VIDEO_TOO_LARGE } from "../client/src/lib/captureVideoLimit";
 import { FILMING_NOTICE } from "../client/src/lib/footageNotice";
 import { PROJECT, VIDEO, localOnly, publishCompanyClip, startWithVideo, tick } from "./site-answer-journey-helpers";
+import { openEmailedJobLink } from "./helpers/describedStart";
 
 const ORIGIN = "http://127.0.0.1:4183";
 const db = () => getFirestore(getApps()[0] ?? initializeApp({ projectId: PROJECT }));
@@ -46,7 +47,8 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["ph
     const missing: string[] = [];
     await localOnly(page.context(), missing);
     const stamp = Date.now();
-    const started = await startWithVideo(page, `outreach-site-${label}-${stamp}@example.invalid`, `Testville ${stamp}, TX`);
+    const siteEmail = `outreach-site-${label}-${stamp}@example.invalid`;
+    const started = await startWithVideo(page, siteEmail, `Testville ${stamp}, TX`);
     const { requestId } = started;
     const captureId = `walkthrough-${requestId}`;
     console.log(`[${label}] done screen:`, (await pageText(page)).slice(0, 600));
@@ -56,6 +58,8 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["ph
 
     await tick(request, requestId);
     await publishCompanyClip(request, requestId);
+    // A video never skips the poster's proof (owner, 2026-11-29): the site opens the link we emailed it.
+    await openEmailedJobLink(request, requestId, siteEmail);
     await page.reload();
     await expect(page.getByText("Your job is ready for deployment companies, but no approved company can see it yet.")).toBeVisible();
     console.log(`[${label}] listed, no company approved:`, (await pageText(page)).slice(0, 1600));

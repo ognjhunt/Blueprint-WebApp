@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
 
 /**
  * The start of a site's job as it works since 2026-11-29 (owner: "the video is optional and on request"): the start
@@ -37,4 +37,29 @@ export async function postThenAddVideo(page: Page, input: { email: string; addre
   await expect(page.getByText("Video received.", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
   const link = { getAttribute: async (_name: "href") => jobUrl, click: async () => { await page.goto(jobUrl); } };
   return { link, body, jobUrl };
+}
+
+/**
+ * The site opens the job link we emailed it (its token carries `via: "email"`), as it does from its inbox: that read proves
+ * the poster (`recordPosterEmailProof`). A job posted from its description reaches companies only once its poster is
+ * proven, with or without a video (owner, 2026-11-29). Read before any delivery pass: a sent row's body is cleared.
+ */
+export async function openEmailedJobLink(request: APIRequestContext, requestId: string, email: string, origin = "http://127.0.0.1:4183") {
+  const viaEmail = (token: string) => {
+    try { return JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")).via === "email"; } catch { return false; }
+  };
+  let token: string | undefined;
+  await expect.poll(async () => {
+    const response = await request.get(`${origin}/api/reliability/outbox?requestId=${encodeURIComponent(requestId)}`);
+    const rows = ((await response.json()).rows ?? []) as Array<{ to: string; body: string }>;
+    token = rows.filter(row => row.to === email.toLowerCase()).map(row => /\/capture-upload\/([A-Za-z0-9_.-]+)/.exec(row.body ?? "")?.[1])
+      .find((value): value is string => Boolean(value) && viaEmail(value as string));
+    return Boolean(token);
+  }, { timeout: 15_000 }).toBe(true);
+  const read = await request.get(`${origin}/api/site-task-brief/${token}/status`);
+  expect(read.ok(), await read.text()).toBe(true);
+  await expect.poll(async () => {
+    const job = await request.get(`${origin}/api/reliability/job?requestId=${encodeURIComponent(requestId)}`);
+    return (await job.json()).access?.reason;
+  }, { timeout: 15_000 }).not.toBe("poster_not_proven");
 }
