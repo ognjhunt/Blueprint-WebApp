@@ -158,7 +158,7 @@ describe("the first event email", () => {
     }
   });
 
-  it("tells a site outside the US that saves its description not to send a video yet", async () => {
+  it("tells a site outside the US that saves its description that companies can't see its job, and why", async () => {
     const { server, baseUrl } = await start();
     try {
       const response = await fetch(`${baseUrl}/`, {
@@ -170,8 +170,37 @@ describe("the first event email", () => {
       });
       expect(response.status).toBe(201);
       const row = sharedFakeFirestoreState.docs.get("captureOutbox/abroad-description:task_received") as Record<string, string>;
-      expect(row.body).toContain("We can only take videos from sites in the United States for now, so please don't send a video yet.");
+      expect(row.body).toContain("Deployment companies can't see your job: for now we list only jobs from sites in the United States.");
+      expect(row.body).not.toMatch(/video/i);
       expect(row.body).not.toContain("A video is required");
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  });
+
+  // Stress test 2026-11-29 (lane G): a job posted from its description whose sentence holds a phone number, an email, a
+  // link or a street address is not listed until it is reworded (`describedJobSentenceHold`). Its job link email said
+  // "One step left: open your job from this link to put it in front of approved deployment companies", and opening the
+  // link put it in front of no one. The email says what the job page says instead.
+  it("tells a described job whose sentence holds a contact detail to reword it, never that the link posts it", async () => {
+    const { server, baseUrl } = await start();
+    try {
+      const response = await fetch(`${baseUrl}/`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...payload("held-described", "held-described@example.test"), captureRegion: "us",
+          taskStatement: "Call 512 555 0199, then stack the cartons onto the pallet.",
+          taskDescription: "Call 512 555 0199, then stack the cartons onto the pallet.",
+          consentAttestation: null, descriptionOnly: true, acceptedTerms: true,
+          descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } }),
+      });
+      expect(response.status).toBe(201);
+      const row = sharedFakeFirestoreState.docs.get("captureOutbox/held-described:task_received") as Record<string, string>;
+      expect(row.body).not.toContain("put it in front of approved deployment companies");
+      expect(row.body).not.toContain("Your job is posted.");
+      expect(row.body).toContain("Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.");
+      // The held job is saved, not posted (this branch's held-job email, lane B): never "posted" or "one step left".
+      expect(row.body).toContain("/capture-upload/");
     } finally {
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }

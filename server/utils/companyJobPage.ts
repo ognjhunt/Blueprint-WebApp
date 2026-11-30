@@ -3,34 +3,49 @@
  *
  * Built field by field. It reads the site's own sentence (the brief's summary), the site's quick answers (`job_facts`),
  * the country (decrypted from the place's country alone, else the capture region; with the state or city only under a
- * statement listed in `RECORDING_VERSION_PLACE_LEVEL`), the job packet's media identities,
- * the first look and the Pipeline's facts about the job's object (`packetFactsForCompany`). It never reads the site's name, typed address, email, phone or the submitter's name, so none can
+ * statement listed in `RECORDING_VERSION_PLACE_LEVEL`), the job packet's media identities and the Pipeline's facts
+ * about the job's object (`packetFactsForCompany`). Not the first look: it stays on the site's own pages (owner,
+ * 2026-11-25). It never reads the site's name, typed address, email, phone or the submitter's name, so none can
  * reach the payload; plant-and-prove tests keep it so. Media are tickets bound to this viewer, re-checked on every
  * request (`companyMediaAllowed`).
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import type { CompanyFirstLookRow, CompanyJobPage } from "../../client/src/types/taskBrowse";
-import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState } from "../../client/src/lib/companyResponses";
+import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
+import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
 import { jobFactsInWords } from "../../client/src/lib/jobFacts";
-import { firstLookRowFromAnswerRobot, firstLookRowInWords } from "../../client/src/lib/firstLookWords";
+import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, describedJobHeadline, fitObjectRow, fitSummary,
+  jobHeadline, rateInWords, visitMustConfirm, type FitSummaryRow } from "../../client/src/lib/companyJobPage";
+import { jobBriefFitSummary, jobBriefWords, type JobBriefEstimates, type StoredJobBrief } from "../../client/src/lib/jobBrief";
 import { readJobFacts } from "./jobFacts";
-import { firstLookFromStoredPreparation } from "./firstLookTable";
-import { companySimulationUrl, storedCompanySimulation } from "./websiteCompanySimulation";
-import { removeIdentifyingDetails, removeNamesNotHeld } from "../../client/src/lib/contactRedaction";
-import { clarificationOnReply, questionOnReply } from "./jobClarifications";
+import { jobThumbnailViewUrl } from "./jobThumbnailTicket";
+import { jobReadingOf, readingActionsOf } from "./siteRobotFit";
+import { companySimulationFileName, companySimulationUrl, storedCompanySimulation } from "./websiteCompanySimulation";
+import { REMOVED, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
+import { clarificationOnReply, questionOnReply, queueClarificationNotice } from "./jobClarifications";
 import { knownSiteIdentity } from "./siteIdentity";
-import { loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL } from "./teamJobAccess";
+import { loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { recordingStatementShares } from "./jobSharedListing";
+import { describedJobModelScreening, describedJobWordsForCompany } from "./describedJob";
+import { describedJobShares } from "./describedJob";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { companyClipUrl, storedCompanyClip } from "./websiteCompanyClip";
+import { companyClipUrl } from "./websiteCompanyClip";
 import { viewableWebsiteScenePreview, websiteScenePreviewCompanyViewerUrl } from "./websiteScenePreview";
-import { loadJobCardAnswerWithRobots } from "./jobCardAnswer";
 import { logger } from "../logger";
 import { decryptFieldValue } from "./field-encryption";
 import { companyMaySeeJobs } from "./companyTerms";
+import { hasInternalTestCompanyMarker, isInternalTestCompanyRow } from "./internalTestCompany";
+import { internalTestJobCreatedAtIso, isInternalTestJob } from "./internalTestJob";
 import { storedPacketFacts, type PacketFacts, type PACKET_FACT_QUESTIONS } from "./websitePreparationStatus";
-import type { JobFactKey, JobFacts } from "../../client/src/lib/jobFacts";
+import type { JobFactKey, JobFacts, JobReading } from "../../client/src/lib/jobFacts";
 import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
+import { loadScreenings, NOTHING_SCREENED, screenAndWait, siteReplyStateForCompany, siteWordsDeterministic, siteWordsForCompany,
+  siteWordsStateForCompany, type Screenings } from "./freeTextScreening";
+export { siteWordsDeterministic, siteWordsForCompany };
+import type { CompaniesReadSiteWords } from "../../client/src/lib/companiesRead";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
+import { simulationContentsOf } from "../../client/src/lib/simulationContents";
+import { usStateCodeOf } from "../../client/src/lib/pilotOffers";
+import { companySimulationStatus } from "./simulationRequest";
 
 /**
  * The company still stands approved as a deployment company (never a technology partner: the site agreed to share its
@@ -38,10 +53,21 @@ import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
  * Read on every page, media request and introduction.
  */
 export async function companyStillApproved(companyId: string, tx?: FirebaseFirestore.Transaction): Promise<boolean> {
-  if (!db || !/^[a-f0-9]{64}$/.test(companyId)) return false;
+  return (await companyReaderOf(companyId, tx)).approved;
+}
+
+/**
+ * Who reads a job page or its media: an approved deployment company under the current Terms (`companyMaySeeJobs`), or
+ * Blueprint's own internal test company (`internalTestCompany.ts`), which is shown internal test jobs only: its reads pass
+ * `internalTestCompany` to `loadCompanyJobAccess`, which closes every real job to it.
+ */
+export async function companyReaderOf(companyId: string, tx?: FirebaseFirestore.Transaction):
+  Promise<{ approved: boolean; internalTestCompany: boolean; record: Record<string, any> | undefined }> {
+  if (!db || !/^[a-f0-9]{64}$/.test(companyId)) return { approved: false, internalTestCompany: false, record: undefined };
   const ref = db.collection("robotTeamAccess").doc(companyId);
   const record = (tx ? await tx.get(ref) : await ref.get()).data();
-  return companyMaySeeJobs(record);
+  const internalTestCompany = isInternalTestCompanyRow(companyId, record);
+  return { approved: internalTestCompany || companyMaySeeJobs(record), internalTestCompany, record };
 }
 
 /**
@@ -58,13 +84,20 @@ export async function companyMediaAllowed(requestId: string, captureId: string, 
  * has not accepted the current Terms (checked first, so the answer says nothing about the job); else `unavailable`.
  */
 export async function companyMediaRefusal(requestId: string, captureId: string, companyId: string,
-  record?: Record<string, any> | null): Promise<null | "terms_acceptance_required" | "unavailable"> {
+  record?: Record<string, any> | null,
+  /** `clip`: the job's sound-free video, which may be the earlier capture's while a new one is prepared (finding D-8). */
+  media: "clip" | "other" = "other"): Promise<null | "terms_acceptance_required" | "unavailable"> {
   if (!db || !/^[a-f0-9]{64}$/.test(companyId)) return "unavailable";
   const company = (await db.collection("robotTeamAccess").doc(companyId).get()).data();
-  if (company?.status === "approved" && company.partnerRole !== "technology" && !companyMaySeeJobs(company)) return "terms_acceptance_required";
-  if (!companyMaySeeJobs(company)) return "unavailable";
-  const { record: job, access } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null);
-  return Boolean(job) && access.listed && siteWalkthroughIdentity(requestId, job ?? undefined).captureId === captureId ? null : "unavailable";
+  // Blueprint's own internal test company: an internal test job's media only, and no Terms asked of it.
+  const internalTestCompany = isInternalTestCompanyRow(companyId, company);
+  if (!internalTestCompany && company?.status === "approved" && company.partnerRole !== "technology"
+    && !hasInternalTestCompanyMarker(company) && !companyMaySeeJobs(company)) return "terms_acceptance_required";
+  if (!internalTestCompany && !companyMaySeeJobs(company)) return "unavailable";
+  const { record: job, access, clipShown } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null, undefined,
+    internalTestCompany ? { internalTestCompany } : undefined);
+  const served = media === "clip" && clipShown ? clipShown.captureId : siteWalkthroughIdentity(requestId, job ?? undefined).captureId;
+  return Boolean(job) && access.listed && served === captureId ? null : "unavailable";
 }
 
 const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
@@ -118,9 +151,8 @@ async function placeField(stored: unknown): Promise<string | null> {
 export async function companyPlaceOf(record: Record<string, any>,
   levels: Readonly<Record<string, "state" | "city">> = RECORDING_VERSION_PLACE_LEVEL): Promise<string | null> {
   const country = await countryOf(record);
-  if (!country || !recordingStatementShares(record)) return country;
-  const level = levels[String(record.request?.consent_attestation?.statement_version ?? "")];
-  if (level !== "state" && level !== "city") return country;
+  const level = placeLevelOf(record, levels);
+  if (!country || !level) return country;
   const metadata = record.request?.siteLocationMetadata;
   const state = await placeField(metadata?.state);
   if (!state) return country;
@@ -128,116 +160,518 @@ export async function companyPlaceOf(record: Record<string, any>,
   return city ? `${city}, ${state}, ${country}` : `${state}, ${country}`;
 }
 
+/**
+ * How much of the place the site agreed a company sees: by its sharing recording statement (`RECORDING_VERSION_PLACE_LEVEL`),
+ * or "city" for a described job, whose statement (description authority v7) names "the city and state it is in". Null:
+ * the country alone.
+ */
+function placeLevelOf(record: Record<string, any>, levels: Readonly<Record<string, "state" | "city">>): "state" | "city" | null {
+  if (describedJobShares(record)) return "city";
+  if (!recordingStatementShares(record)) return null;
+  const level = levels[String(record.request?.consent_attestation?.statement_version ?? "")];
+  return level === "state" || level === "city" ? level : null;
+}
+
+/**
+ * The job's US state as a two-letter code, for the pilot-offer fit (`pilotOfferFit.ts`), under exactly the rule of
+ * `companyPlaceOf`: a job in the United States whose recording statement shares its place at state level or finer, read
+ * from the structured state field only. Null for anything else, never a guess.
+ */
+export async function companyStateOf(record: Record<string, any>,
+  levels: Readonly<Record<string, "state" | "city">> = RECORDING_VERSION_PLACE_LEVEL): Promise<string | null> {
+  if (await countryOf(record) !== "United States") return null;
+  const level = placeLevelOf(record, levels);
+  if (!level) return null;
+  return usStateCodeOf(await placeField(record.request?.siteLocationMetadata?.state));
+}
+
 /** Everything the job record holds that names or reaches the site (`siteIdentity.ts`). */
 export { knownSiteIdentity };
 
-/** What nothing in a job packet measures or asks: a company judges these itself. True of every packet. */
-export const PACKET_NOT_SHOWN = [
-  "No test at the site: everything here comes from what the site sent and what Blueprint built from it.",
-  "No safety assessment of any robot at this site.",
-  "The way in: doorways, aisles, steps, ramps and floors between the entrance and the job were not measured. "
-    + "The simulation holds only what the video filmed.",
-  "The surroundings: lighting, how busy the area is and whether people work near the job were not assessed.",
-  "The site's safety rules, such as guarding, speed limits and when people are nearby, were not asked.",
-] as const;
 /** The site's quick question each Pipeline estimate answers (`PACKET_FACT_QUESTIONS`), as the job page keys it. */
 const SITE_QUESTION: Readonly<Record<(typeof PACKET_FACT_QUESTIONS)[number], JobFactKey>> = {
   item_weight: "weight", item_size_longest_side: "size", items_per_hour: "perHour", hours_per_day: "hours" };
-/** Said for a rate question neither the site nor Blueprint's estimate answers. */
-export const UNSTATED_RATE: Readonly<Record<"items_per_hour" | "hours_per_day", string>> = {
-  items_per_hour: "How many an hour: not stated by the site, and not estimated.",
-  hours_per_day: "How many hours a day the job runs: not stated by the site, and not estimated." };
+
+/**
+ * Words from a model reading of the site's video and sentence, as a company may read them (round 2, 2026-11-24: an
+ * object's name such as "Harbor Fresh Foods produce crate" and a place such as "Dana Whitfield's returns cart" reached
+ * companies through the identity pass alone). Shown only exactly as written, and only when nothing would be taken out of
+ * them: not by the site's known identity (`identifyingDetailsRemoved`) and not by the model pass over free text, which
+ * judges a name the record does not hold (owner, 2026-11-27) (`server/utils/freeTextScreening.ts`, the site's words and budget). A text any of
+ * them would change is left out whole rather than shown with a gap; until the model pass has succeeded for the exact
+ * text nothing is shown (it fails closed). Blueprint's own name is read by the model pass as "the company", a phrase it
+ * leaves alone, so "Blueprint's estimate" is never taken for a business that may name the site; "Blueprint" followed
+ * by another capitalised word ("Blueprint Bakery") is read as written.
+ */
+const OUR_NAME = /\bBlueprint\b(?![^\S\n]*\p{Lu})/gu;
+const asScreened = (text: string) => text.replace(OUR_NAME, "the company");
+/** Untouched by the site's identity: the text as written could be shown, once the model pass keeps it too. A name the
+ * record does not hold is the model pass's to judge (owner, 2026-11-27), not the name-shape pass's. */
+function deterministicPassesKeep(text: string, known: KnownSiteIdentity): boolean {
+  return Boolean(text.trim()) && !text.includes(REMOVED) && !identifyingDetailsRemoved(text, known);
+}
+type ScreenedLines = { state: "shown"; kept: boolean[] } | { state: "pending" };
+/**
+ * Lines read by the model pass as one text, one line each (one pass for a whole set, so the site's budget is not spent
+ * line by line). Each line is kept only when the pass left it exactly as it was; a result whose lines no longer line
+ * up keeps none.
+ */
+function modelPassKeeps(lines: readonly string[], screenings: Screenings): ScreenedLines {
+  if (!lines.length) return { state: "shown", kept: [] };
+  const read = lines.map(line => asScreened(line).replace(/\s*\n\s*/g, " "));
+  const screened = screenings.stateOf("site", read.join("\n"), "site");
+  if (screened.state !== "shown") return { state: "pending" };
+  const back = screened.text.split("\n");
+  return { state: "shown", kept: back.length === read.length ? read.map((line, index) => back[index] === line && !line.includes(REMOVED))
+    : read.map(() => false) };
+}
 
 /**
  * The Pipeline's packet facts as a company reads them. Blueprint's estimate of a question the site answered on its job
- * page is left out (the site's own answer is shown; "Not sure" answers nothing). Every line goes through
- * `removeIdentifyingDetails` with the site's known identity, as the site's sentence does: the object's name and the
- * place's label are the video analysis's words, which may echo the site's.
+ * page is left out (the site's own answer is shown; "Not sure" answers nothing). The object's name, the place's label,
+ * the material and the basis of an estimate are a model's reading of the site's video and sentence, written into
+ * Blueprint's own lines, so every line is read as words that may echo the site's (`deterministicPassesKeep`,
+ * `modelPassKeeps`): a line any pass would change is left out whole. Until the model pass over the lines has succeeded,
+ * none is shown and `pending` says so. `estimated` names the site's questions that a line Blueprint shows does answer,
+ * so the fit summary can point to it.
  */
 export function packetFactsForCompany(facts: PacketFacts | null, answers: Partial<JobFacts> | null,
-  known: KnownSiteIdentity): { packetFacts: CompanyJobPage["packetFacts"]; notShown: string[] } {
+  known: KnownSiteIdentity, screenings: Screenings = NOTHING_SCREENED()):
+  { packetFacts: CompanyJobPage["packetFacts"]; estimated: JobFactKey[]; pending: boolean } {
+  if (!facts) return { packetFacts: null, estimated: [], pending: false };
   const answered = (question: keyof typeof SITE_QUESTION) => {
     const code = answers?.[SITE_QUESTION[question]];
     return typeof code === "string" && code !== "unsure";
   };
-  const words = (rows: PacketFacts["object"]) => rows.filter(row => !(row.answers && answered(row.answers)))
-    .map(row => removeIdentifyingDetails(row.text, known)).filter(text => text.trim().length > 0);
-  const estimatedQuestions = new Set((facts?.estimated ?? []).map(row => row.answers));
-  const unstated = (["items_per_hour", "hours_per_day"] as const)
-    .filter(question => !answered(question) && !estimatedQuestions.has(question)).map(question => UNSTATED_RATE[question]);
-  return { packetFacts: facts ? { object: words(facts.object), measured: words(facts.measured), estimated: words(facts.estimated) } : null,
-    notShown: [...PACKET_NOT_SHOWN, ...unstated] };
+  const sections = (["object", "measured", "estimated"] as const).map(section => ({ section,
+    rows: facts[section].filter(row => !(row.answers && answered(row.answers)) && deterministicPassesKeep(row.text, known)) }));
+  const screened = modelPassKeeps(sections.flatMap(({ rows }) => rows.map(row => row.text)), screenings);
+  if (screened.state !== "shown") return { packetFacts: null, estimated: [], pending: true };
+  let index = 0;
+  const kept = sections.map(({ section, rows }) => ({ section, rows: rows.filter(() => screened.kept[index++]) }));
+  const lines = (section: (typeof kept)[number]["section"]) => kept.find(item => item.section === section)!.rows.map(row => row.text);
+  const estimated = new Set<JobFactKey>();
+  for (const { rows } of kept) for (const row of rows) if (row.answers) estimated.add(SITE_QUESTION[row.answers]);
+  return { packetFacts: { object: lines("object"), measured: lines("measured"), estimated: lines("estimated") },
+    estimated: [...estimated], pending: false };
+}
+
+const isName = (value: string | null): value is string => Boolean(value);
+/**
+ * A name from the video reading as a company may read it: exactly as written when neither the site's identity, the name
+ * pass nor the model pass would change it, else nothing (`deterministicPassesKeep`, `modelPassKeeps`).
+ */
+function companyJobObject(name: string | null, known: KnownSiteIdentity, screenings: Screenings): string | null {
+  const clean = name?.trim() ?? "";
+  if (!clean || clean !== name || !deterministicPassesKeep(clean, known)) return null;
+  const screened = modelPassKeeps([clean], screenings);
+  return screened.state === "shown" && screened.kept[0] ? clean : null;
 }
 
 /**
- * The site's own sentence as a deployment company reads it, on the job page and on its card in the list: the brief's
- * summary with the site's known identity removed. Empty when the identity cannot be read, never one that might name it.
+ * The "At a glance" rows as a company reads them: the job's brief (`client/src/lib/jobBrief.ts`) when it is current and
+ * at least three of its rows can be shown (`jobBriefFitSummary`), else the catalog's rows (`fitSummary`). The brief's
+ * labels, quotes and choices are a model's words and the site's own, so each is read as the reading's words are
+ * (`deterministicPassesKeep`, then `modelPassKeeps` over all of them as one text): a word any pass would change is not
+ * shown, a row whose label or value is not shown is left out, and while the model pass has not read them, or the
+ * site's identity cannot be read, the catalog's rows are shown. Every value is written by code from the job record.
  */
-export function siteSentenceForCompany(brief: { summary?: unknown } | undefined | null, known: KnownSiteIdentity | null): string {
-  return known ? removeNamesNotHeld(removeIdentifyingDetails(String(brief?.summary ?? "").trim().slice(0, 2000), known)) : "";
+export function companyFitSummary(input: { jobBrief: StoredJobBrief | null; estimates: JobBriefEstimates | null; sentence: string;
+  facts: Partial<JobFacts> | null; taskFamily: string; reading: Pick<JobReading, "kind" | "object" | "others"> | null;
+  estimated: ReadonlySet<JobFactKey> }, known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED()): FitSummaryRow[] {
+  const catalog = () => fitSummary(input.facts, input.taskFamily, input.reading, input.estimated);
+  if (!input.jobBrief || !known) return catalog();
+  const words = jobBriefWords(input.jobBrief).filter(text => deterministicPassesKeep(text, known));
+  const screened = modelPassKeeps(words, screenings);
+  if (screened.state !== "shown") return catalog();
+  const kept = new Set(words.filter((_, index) => screened.kept[index]));
+  return jobBriefFitSummary(input.jobBrief, { facts: input.facts, estimates: input.estimates, sentence: input.sentence,
+    estimated: input.estimated, shown: text => kept.has(text), objectRow: fitObjectRow(input.reading) }) ?? catalog();
+}
+
+/**
+ * The job's title from the video reading (`jobHeadline`), with the object's name only as `companyJobObject` allows: no
+ * name at all without the site's identity, or while the model pass over it has not succeeded.
+ */
+export function companyJobHeadline(record: Record<string, any>, taskFamily: string, fallback: string,
+  known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED()): string {
+  const reading = jobReadingOf(record);
+  const object = known ? companyJobObject(reading?.object ?? null, known, screenings) : null;
+  return jobHeadline({ kind: reading?.kind ?? null, object, actions: readingActionsOf(record), taskFamily, fallback });
+}
+
+/**
+ * About the site, with nothing that identifies it: that its identity comes only with an introduction it asks for, and
+ * how quickly it has answered companies' questions here (the median, from questions asked and answered on this job;
+ * nothing when none has been). That the site agreed to share the job is not said to the company (owner, 2026-11-25:
+ * the page said more than a company acts on).
+ */
+export async function aboutTheSite(requestId: string): Promise<string[]> {
+  const lines: string[] = [SITE_IDENTITY_RULE];
+  if (!db) return lines;
+  try {
+    // One row per company that answered this job; bounded, as the job page reads it on every visit.
+    const replies = await db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").limit(200).get();
+    const hours: number[] = [];
+    for (const doc of replies.docs) {
+      const reply = doc.data();
+      const asked = Date.parse(String(reply?.questionAskedAtIso ?? ""));
+      const answered = Date.parse(String(reply?.siteClarification?.answeredAtIso ?? ""));
+      if (reply?.siteClarification?.questionId === reply?.questionId && Number.isFinite(asked) && Number.isFinite(answered)
+        && answered >= asked) hours.push((answered - asked) / 3_600_000);
+    }
+    hours.sort((a, b) => a - b);
+    const median = hours.length ? hours[Math.floor((hours.length - 1) / 2)] : null;
+    const speed = answerSpeedInWords(median);
+    if (speed) lines.push(speed);
+  } catch (error) {
+    logger.warn({ error, requestId }, "Could not read how quickly the site answers questions");
+  }
+  return lines;
+}
+
+/** The site's sentence as the deterministic pass reads it: the brief's summary, at most the one description limit. */
+export const siteSentenceSource = (brief: { summary?: unknown } | undefined | null) => String(brief?.summary ?? "").trim().slice(0, JOB_DESCRIPTION_MAX_LENGTH);
+/** The site's success rule as the deterministic pass reads it, or "" when the site said it does not know. */
+export const siteSuccessRuleSource = (brief: { successCriteria?: any } | undefined | null) =>
+  brief?.successCriteria?.unknown ? "" : String(brief?.successCriteria?.successDefinition ?? "").trim().slice(0, 1000);
+
+/**
+ * The site's own sentence as a deployment company reads it, on the job page and on its card in the list
+ * (`siteWordsForCompany`). Empty while its model pass has not succeeded, or when the identity cannot be read.
+ */
+export function siteSentenceForCompany(brief: { summary?: unknown } | undefined | null, known: KnownSiteIdentity | null,
+  screenings: Screenings): string {
+  return siteWordsForCompany(siteSentenceSource(brief), known, screenings);
+}
+
+/**
+ * What deployment companies read of the site's own sentence and success rule, for the site's own page (2026-11-24):
+ * exactly the words a company's page shows (`siteWordsForCompany`), or `pending` while the model pass over them has not
+ * succeeded. A text the pass has not read yet is screened now, waiting at most `waitMs`. Null when the site's identity
+ * cannot be read (a company then reads none of its words either).
+ */
+export async function companiesReadSiteWords(requestId: string, record: Record<string, any>,
+  brief: { summary?: unknown; successCriteria?: any } | null | undefined, waitMs = 5_000): Promise<CompaniesReadSiteWords | null> {
+  const known = await knownSiteIdentity(record).catch(() => null);
+  if (!known) return null;
+  const read = (screenings: Screenings) => {
+    const view: CompaniesReadSiteWords = {};
+    for (const [field, source] of [["sentence", siteSentenceSource(brief)], ["successRule", siteSuccessRuleSource(brief)]] as const) {
+      if (!siteWordsDeterministic(source, known).trim()) continue;
+      const read = siteWordsStateForCompany(source, known, screenings);
+      // Shown, being prepared, could not be checked yet after three failed passes (F-10), or held at a limit: each said
+      // plainly on the site's page.
+      view[field] = read.state === "shown" && read.text ? { text: read.text } : read.state === "limit" ? { limit: true }
+        : read.state === "pending" && read.checkFailed ? { pending: true, checkFailed: true } : { pending: true };
+    }
+    return view;
+  };
+  const first = await loadScreenings(requestId);
+  // `read` records the texts still to screen in `first.missing`, so it is read first. Read again once the passes it
+  // started have answered or failed, so the page says where they stand now.
+  const firstView = read(first);
+  if (first.missing.length) await screenAndWait(requestId, first.missing, waitMs);
+  const view = first.missing.length ? read(await loadScreenings(requestId)) : firstView;
+  return withSummaryLine(requestId, view, known, siteSentenceSource(brief));
+}
+
+/**
+ * The site's view with the job's summary line beside the sentence when there is one (`jobSummaryLine.ts`), read for
+ * exactly the sentence a company reads; one is started in the background when none is stored. `siteSentence`: the
+ * site's own sentence (`siteSentenceSource`), whose removal by the site holds however it is screened (F-6).
+ */
+export async function withSummaryLine(requestId: string, view: CompaniesReadSiteWords, known: KnownSiteIdentity,
+  siteSentence: string): Promise<CompaniesReadSiteWords> {
+  const text = view.sentence && "text" in view.sentence ? view.sentence.text : "";
+  if (!text) return view;
+  const { readSummaryLine } = await import("./jobSummaryLine");
+  const summary = await readSummaryLine(requestId, text, { known, siteSentence });
+  return summary ? { ...view, summary: { ...summary.fields, key: summary.key } } : view;
+}
+
+/**
+ * The job's summary line for a company's page or card, for exactly the sentence it shows (`jobSummaryLine.ts`), read
+ * from the site's own sentence `siteSentence` (`siteSentenceSource`).
+ */
+export async function summaryLineForCompany(requestId: string, sentence: string, known: KnownSiteIdentity | null, siteSentence: string) {
+  if (!sentence || !known) return null;
+  const { readSummaryLine } = await import("./jobSummaryLine");
+  return (await readSummaryLine(requestId, sentence, { known, siteSentence }))?.fields ?? null;
 }
 
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
 export async function loadCompanyJobPage(requestId: string, viewer: { companyId: string }): Promise<CompanyJobPage | null> {
   if (!db) throw new Error("company_job_store_unavailable");
-  // The viewer must still be an approved deployment company, whatever the library gate decided.
-  const [{ record, access, brief, session }, approved] = await Promise.all([loadCompanyJobAccess(requestId), companyStillApproved(viewer.companyId)]);
-  if (!record || !access.listed || !approved) return null;
+  // The viewer must still be an approved deployment company, whatever the library gate decided, or Blueprint's internal
+  // test company, which reads an internal test job only (`companyReaderOf`).
+  const reader = await companyReaderOf(viewer.companyId);
+  if (!reader.approved) return null;
+  const { record, access, brief, session, clipShown } = await loadCompanyJobAccess(requestId, undefined, undefined,
+    reader.internalTestCompany ? { internalTestCompany: true } : undefined);
+  if (!record || !access.listed) return null;
+  // A described job (owner, 2026-11-29): its own page (`describedJob.ts`).
+  if ("described" in access && access.described === true)
+    return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief);
   const { captureId } = siteWalkthroughIdentity(requestId, record);
-  const [answerRow, firstLook, country, known] = await Promise.all([
+  const [answerRow, country, known, about, stage, screenings] = await Promise.all([
     db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
-    loadJobCardAnswerWithRobots(requestId, record),
     companyPlaceOf(record),
     knownSiteIdentity(record).catch(() => null),
+    aboutTheSite(requestId),
+    import("./taskBrowse").then(({ libraryJobStage }) => libraryJobStage(requestId, record)).catch(() => null),
+    loadScreenings(requestId),
   ]);
   const facts = readJobFacts(record);
-  // Identity that cannot be read right now: no sentence and no packet facts this time, never one that might name the site.
-  const packet = known ? packetFactsForCompany(storedPacketFacts(session?.website_preparation), facts, known)
-    : packetFactsForCompany(null, facts, { names: [], addresses: [], contacts: [] });
-  const clip = storedCompanyClip(session, captureId);
-  const clipUrl = clip ? companyClipUrl(requestId, captureId, viewer.companyId) : null;
+  const storedFacts = storedPacketFacts(session?.website_preparation);
+  const reading = jobReadingOf(record);
+  // The job's brief, when it was written from what the record holds now; a job with a reading and none gets one
+  // written in the background, never waited for (the catalog's rows are shown meanwhile).
+  const { jobBriefOfRecord, requestJobBrief } = await import("./jobBrief");
+  const jobBrief = jobBriefOfRecord(record, brief);
+  if (jobBrief.wanted) requestJobBrief(requestId);
+  const taskFamily = access.details.taskFamily;
+  // The current video's clip, or while a new one is prepared the one it replaces (finding D-8; `companyClipShown`).
+  const clip = clipShown?.clip ?? null;
+  const clipUrl = clipShown ? companyClipUrl(requestId, clipShown.captureId, viewer.companyId) : null;
   const preview = viewableWebsiteScenePreview(record, session, captureId);
   const simulationPackage = storedCompanySimulation(session, captureId);
   const simulationUrl = simulationPackage ? companySimulationUrl(requestId, captureId, viewer.companyId) : null;
   const viewerUrl = preview ? websiteScenePreviewCompanyViewerUrl(requestId, captureId, viewer.companyId) : null;
-  // The Pipeline's first look in words (the same function the site's page uses), else today's two robots.
-  const table = firstLookFromStoredPreparation(session?.website_preparation, record);
-  const rows: CompanyFirstLookRow[] = table ? table.rows.map(({ verdict, text, robot }) => ({ verdict, text, robot })) : firstLook.robots.map(robot => {
-    const words = firstLookRowInWords(firstLookRowFromAnswerRobot(robot), facts);
-    return { verdict: words.verdict, text: words.text, robot: words.robot };
-  });
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
-  const successRule = known && !brief?.successCriteria?.unknown
-    ? removeNamesNotHeld(removeIdentifyingDetails(String(brief?.successCriteria?.successDefinition ?? "").trim().slice(0, 1000), known))
-    : "";
+  // The site's words as this company reads them (`siteWordsForCompany`, `siteReplyForCompany`): each empty (or the reply
+  // null) while the model pass over it has not succeeded. Words it has not read yet are screened now, the page waiting
+  // a few seconds for them; a pass still running then goes on, and a later visit shows its result.
+  // The words a model read from the site's video and sentence go the same way: the Pipeline's packet facts and the
+  // reading's object names (`packetFactsForCompany`, `companyJobObject`). Identity that cannot be read right now: no
+  // sentence, no packet facts and no object name this time, never one that might name the site.
+  const siteWords = (results: Screenings) => {
+    const packet = known ? packetFactsForCompany(storedFacts, facts, known, results)
+      : { packetFacts: null, estimated: [] as JobFactKey[], pending: Boolean(storedFacts) };
+    const readingShown = reading && known ? { ...reading, object: companyJobObject(reading.object, known, results),
+      others: reading.others.map(item => companyJobObject(item, known, results)).filter(isName) }
+      : reading ? { ...reading, object: null, others: [] } : null;
+    return {
+      sentence: siteSentenceForCompany(brief, known, results),
+      successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
+      clarification: clarification === undefined ? undefined : siteReplyStateForCompany(clarification, known, results),
+      packet,
+      headline: companyJobHeadline(record, taskFamily, jobTitleForDisplay(access.details.title), known, results),
+      // The job's brief, else the questions the site's page asked, chosen the same way, "Not stated" where the site
+      // skipped one; the object's name only as `companyJobObject` allows it (`companyFitSummary`).
+      fit: companyFitSummary({ jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts,
+        taskFamily, reading: readingShown, estimated: new Set(packet.estimated) }, known, results),
+    };
+  };
+  let words = siteWords(screenings);
+  if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000))
+    words = siteWords(await loadScreenings(requestId));
+  const { sentence, successRule: successRead, clarification: clarificationRead, packet, headline, fit } = words;
+  // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
+  if (clarificationRead?.state === "shown") await queueClarificationNotice(requestId, viewer.companyId);
+  // The job's summary line, picked from exactly this sentence, shown above it (`jobSummaryLine.ts`); none: nothing.
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
+  const successRule = successRead.state === "shown" ? successRead.text : "";
+  // A rule the site gave that is not shown yet is said so, never as "The site has not said what counts as done yet"
+  // (a review of PR #1437).
+  const successRulePending = successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
+  // The simulation says where it stands instead of showing an empty box.
+  // A job whose simulation is built only when a company asks (owner, 2026-11-28; `simulationRequest.ts`): the button while
+  // one can be asked for, and when it was asked once it has been, until the simulation is built or has ended. Every other
+  // job, and this one once built or ended, keeps the lines above.
+  const { simulationStatus, simulationRequest } = simulationUrl || viewerUrl ? { simulationStatus: null, simulationRequest: undefined }
+    : companySimulationStatus(record, requestId, stage);
+  // The site's request for this company's pilot, if it made one (owner, 2026-11-28): the company's own terms as of the
+  // request, never anything of the site. The pilot sheet once the introduction is made, with the site's words exactly as
+  // this page already shows them.
+  const pilot = reader.internalTestCompany ? null : await import("./pilotOffers").then(({ companyPilotRequestOf }) =>
+    companyPilotRequestOf(requestId, viewer.companyId, answerRow)).catch(error => {
+    logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
+  const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
+    pilotSheetOf(pilot.stored, { sentence, done: successRule || null })) : null;
+  // This company's own published offer when it fits this job on paper and nothing has passed between them on it yet
+  // (Part 1, owner 2026-11-28): the page offers "Send my offer". Only the company's own terms; nothing of the site.
+  const pilotOfferFit = reader.internalTestCompany || pilot || isInternalTestJob(record) ? null
+    : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
+  // The site's other listed jobs (owner, 2026-11-28): counts and small cards, linked only by the same proven poster and
+  // only from jobs this company could open by itself (`sitePoster.ts`). Never for an internal test job or company.
+  const moreFromSite = reader.internalTestCompany || isInternalTestJob(record) ? undefined
+    : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
     title: access.details.title,
-    taskFamily: access.details.taskFamily,
-    publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),
+    // The title built from the job's facts ("Scrape and scoop cake batter"); the category title until a reading names it.
+    headline,
+    headlineFacts: rateInWords(facts),
+    taskFamily,
+    // When the job was shared: its listing's approval; an internal test job, never listed, from its creation, as the
+    // site's own page dates it (`jobSharingOf`).
+    publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? internalTestJobCreatedAtIso(record) ?? ""),
     // The site's own words, with its own known name, organisation, typed address, email and phone, any street-shaped
-    // text and any other contact detail removed (`removeIdentifyingDetails`), then any name-shaped text the record does
-    // not hold (`removeNamesNotHeld`): a company gets the site's name only through an introduction the site asks for.
-    sentence: siteSentenceForCompany(brief, known),
+    // text and any other contact detail removed (`removeIdentifyingDetails`), then whatever the model pass finds (a name
+    // the record does not hold is its to judge, owner 2026-11-27), then the first pass again (`siteWordsForCompany`):
+    // a company gets the site's name only through an introduction the site asks for. Empty until the model pass is done.
+    sentence,
+    ...(summaryLine ? { summaryLine } : {}),
     ...(successRule ? { successRule } : {}),
-    jobFacts: jobFactsInWords(facts, access.details.taskFamily),
+    ...(successRulePending ? { successRulePending: true as const } : {}),
+    // The questions the site's page asked, chosen the same way: the reading's kind of job, else the keyword match.
+    jobFacts: jobFactsInWords(facts, taskFamily, reading),
+    // The facts that decide this job, from its brief (`companyFitSummary`), else the catalog's: "Not stated" where the
+    // site skipped one; the object's name only as `companyJobObject` allows it.
+    fitSummary: fit,
     country,
     video: clip && clipUrl ? { state: "ready", url: clipUrl, width: clip.width, height: clip.height, durationSeconds: clip.duration_seconds }
       : { state: "preparing" },
-    simulationDownload: simulationUrl ? { state: "ready", url: simulationUrl } : { state: "not_finished" },
+    // The ticketed address this company's browser can load as the video's poster (`jobThumbnailViewUrl`).
+    thumbnailUrl: taskThumbnailUrl(requestId, record) ? jobThumbnailViewUrl(requestId, viewer.companyId) : null,
+    thumbnailSource: taskThumbnailUrl(requestId, record) ? thumbnailSourceOf(record) : null,
+    // Whether the package holds the job's object: the Pipeline's `object_included`, else its files (`simulationContentsOf`;
+    // 5 of the 7 room packages built before 2026-11-27 carry no flag); said only when it does not. The
+    // button says the stored size, and the file is saved under the package's version (owner, 2026-11-25).
+    simulationDownload: simulationUrl && simulationPackage ? { state: "ready", url: simulationUrl,
+      sizeBytes: simulationPackage.size_bytes, fileName: companySimulationFileName(simulationPackage),
+      ...(!simulationContentsOf(simulationPackage).objectIncluded ? { objectIncluded: false as const } : {}) } : { state: "not_finished" },
     simulation: viewerUrl ? { state: "ready", viewerUrl } : { state: "not_finished" },
-    firstLook: firstLook.summary,
-    firstLookRows: rows,
-    firstLookMore: table?.more ?? null,
+    simulationStatus,
+    ...(simulationRequest ? { simulationRequest } : {}),
     packetFacts: packet.packetFacts,
-    notShown: packet.notShown,
+    ...(packet.pending ? { packetFactsPending: true as const } : {}),
+    visitMustConfirm: [...visitMustConfirm(reading?.kind ?? null, taskFamily)],
+    aboutSite: about,
     myAnswer: answerRow && isCompanyResponseState(answerRow.state) ? { state: answerRow.state,
       inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
       statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,
       ...(answerRow.details ? { details: answerRow.details } : {}) } : null,
-    ...(question && clarification ? { clarification: { question: question.text, answer: clarification } } : {}),
+    // The site's reply: null while the model pass over it has not succeeded (the page says it is being prepared).
+    ...(question && clarification ? { clarification: { question: question.text,
+      answer: clarificationRead?.state === "shown" ? clarificationRead.text : null,
+      ...(clarificationRead?.state === "limit" ? { limitReached: true as const } : {}) } } : {}),
+    // The company's own question while the site has not replied, with its reply date (`REPLY_WINDOW_MS`).
+    ...(question && !clarification && replyByIso(answerRow?.questionAskedAtIso) ? { pendingQuestion: {
+      askedAtIso: String(answerRow!.questionAskedAtIso), replyByIso: replyByIso(answerRow!.questionAskedAtIso)!,
+      reminded: answerRow?.replyReminder?.questionId === question.id } } : {}),
     responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
+    ...(pilot ? { pilotRequest: pilot.request } : {}),
+    ...(pilotSheet ? { pilotSheet } : {}),
+    ...(pilotOfferFit ? { pilotOfferFit } : {}),
+    ...(moreFromSite ? { moreFromSite } : {}),
+  };
+}
+
+/**
+ * The company's page for a described job (owner, 2026-11-29; spec 12): listed with no video yet. A company reads the
+ * site's sentence and, when the site typed one under "Add details", its success rule, each after the deterministic
+ * screening (`describedJobWordsForCompany`: the site's known identity, contact details and name-shaped words out; no
+ * model pass, so nothing is spent; with the name check on, `describedJobModelScreening`, the video job's screening
+ * instead: one pass for each exact text, under the job's one cap, nothing of it shown until that pass succeeds), the
+ * site's tapped answers, the kind of job and the city and state. The success rule is shown where and as a video job's
+ * is (`successRule`, `successRulePending`; owner, 2026-11-29, C-2). Never the site's name, street address, email or
+ * anything else of it, and no packet facts, video reading, brief or simulation: none exists, and none is started from
+ * here. Where the video would be, the page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details,
+ * Send my offer and Confirm work as on any listed job.
+ */
+async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyId: string }, record: Record<string, any>,
+  details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined): Promise<CompanyJobPage> {
+  const jobRef = db!.collection("inboundRequests").doc(requestId);
+  const [answerRow, country, known, about, askRow] = await Promise.all([
+    jobRef.collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
+    companyPlaceOf(record),
+    knownSiteIdentity(record).catch(() => null),
+    aboutTheSite(requestId),
+    import("./videoAsks").then(({ VIDEO_ASKS_COLLECTION }) => jobRef.collection(VIDEO_ASKS_COLLECTION).doc(viewer.companyId).get())
+      .then(doc => doc.data()).catch(() => undefined),
+  ]);
+  const facts = readJobFacts(record);
+  const taskFamily = details.taskFamily;
+  const question = questionOnReply(answerRow);
+  const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
+  // The name check off: the deterministic screening alone, nothing spent. On (`describedJobModelScreening`, the default):
+  // the sentence, the success rule and the reply as a video job's page reads them (`siteSentenceForCompany`,
+  // `siteWordsStateForCompany`, `siteReplyStateForCompany`), empty or not ready until the model pass has succeeded for
+  // the exact text, which is started here, waiting a little.
+  let sentence: string, successRead: ReturnType<typeof siteWordsStateForCompany>, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
+  if (!describedJobModelScreening()) {
+    sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    successRead = known ? { state: "shown", text: describedJobWordsForCompany(siteSuccessRuleSource(brief), known) } : { state: "pending" };
+    const text = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
+    replyRead = text === null ? null : { state: "shown", text };
+  } else {
+    const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+      successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
+      reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results) });
+    const screenings = await loadScreenings(requestId);
+    let words = read(screenings);
+    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000)) words = read(await loadScreenings(requestId));
+    sentence = words.sentence;
+    successRead = words.successRule;
+    replyRead = words.reply;
+  }
+  const reply = replyRead?.state === "shown" ? replyRead.text : null;
+  // As on a video job's page: the rule once shown; while the site gave one that is not shown yet, said so, never its words.
+  const successRule = successRead.state === "shown" ? successRead.text : "";
+  const successRulePending = successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
+  // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
+  if (reply !== null) await queueClarificationNotice(requestId, viewer.companyId);
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
+  const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
+    .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
+  const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
+    pilotSheetOf(pilot.stored, { sentence, done: successRule || null })) : null;
+  const pilotOfferFit = pilot || isInternalTestJob(record) ? null
+    : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
+  const moreFromSite = isInternalTestJob(record) ? undefined
+    : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
+      .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
+  const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
+  // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video".
+  const videoSaved = await import("./videoAsks").then(({ describedVideoSaved }) => describedVideoSaved(requestId, record));
+  return {
+    schemaVersion: "company_job_page.v1",
+    id: requestId,
+    title: details.title,
+    // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
+    headline: describedJobHeadline(taskFamily, jobHeadline({ kind: null, object: null, actions: [], taskFamily,
+      fallback: jobTitleForDisplay(details.title) }), summaryLine),
+    headlineFacts: rateInWords(facts),
+    taskFamily,
+    publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),
+    sentence,
+    ...(summaryLine ? { summaryLine } : {}),
+    ...(successRule ? { successRule } : {}),
+    ...(successRulePending ? { successRulePending: true as const } : {}),
+    jobFacts: jobFactsInWords(facts, taskFamily, null),
+    fitSummary: fitSummary(facts, taskFamily, null, new Set()),
+    country,
+    video: videoSaved ? { state: "preparing" } : { state: "none" },
+    described: true,
+    ...(videoSaved ? {} : { videoAsk: { askedAtIso } }),
+    thumbnailUrl: null,
+    thumbnailSource: null,
+    simulationDownload: { state: "not_finished" },
+    simulation: { state: "not_finished" },
+    simulationStatus: null,
+    packetFacts: null,
+    visitMustConfirm: [...visitMustConfirm(null, taskFamily)],
+    aboutSite: about,
+    myAnswer: answerRow && isCompanyResponseState(answerRow.state) ? { state: answerRow.state,
+      inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
+      statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,
+      ...(answerRow.details ? { details: answerRow.details } : {}) } : null,
+    ...(question && clarification ? { clarification: { question: question.text, answer: reply,
+      ...(replyRead?.state === "limit" ? { limitReached: true as const } : {}) } } : {}),
+    ...(question && !clarification && replyByIso(answerRow?.questionAskedAtIso) ? { pendingQuestion: {
+      askedAtIso: String(answerRow!.questionAskedAtIso), replyByIso: replyByIso(answerRow!.questionAskedAtIso)!,
+      reminded: answerRow?.replyReminder?.questionId === question.id } } : {}),
+    responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
+    ...(pilot ? { pilotRequest: pilot.request } : {}),
+    ...(pilotSheet ? { pilotSheet } : {}),
+    ...(pilotOfferFit ? { pilotOfferFit } : {}),
+    ...(moreFromSite ? { moreFromSite } : {}),
   };
 }

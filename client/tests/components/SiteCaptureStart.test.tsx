@@ -4,6 +4,7 @@
  * An inferred country is not asked twice; no street address is required
  * (Blueprint filming visits are retired, 2026-11-11).
  */
+import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { act, fireEvent, render as renderView, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,7 +13,7 @@ import { resetClientEnvCacheForTests } from "@/lib/client-env";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
-import { SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 /** The share box the start form had until 2026-11-12: sharing is now the service, said in the line under the button. */
@@ -60,10 +61,10 @@ vi.mock("@/lib/siteCaptureDurability", () => ({
     const current = durability.rows.get(key);
     if (!replaceIdentity && current && (current.retired || current.value?.requestId !== value.requestId
       || current.value?.retryToken !== value.retryToken)) throw new Error("Fixture durability transaction aborted");
-    const { task, location, email, method, region, regionManuallySet, regionFromPlace, privateHandling, jobFrequency, purchaseReadiness } = value.draft;
+    const { task, location, email, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness } = value.draft;
     durability.rows.set(key, { retired: false, value: {
       version: value.version, savedAt: value.savedAt, requestId: value.requestId, retryToken: value.retryToken,
-      draft: { task, location, email, method, region, regionManuallySet, ...(regionFromPlace ? { regionFromPlace } : {}), ...(privateHandling === true ? { privateHandling } : {}), ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}) },
+      draft: { task, location, email, method, region, regionManuallySet, ...(regionFromPlace ? { regionFromPlace } : {}), ...(regionFromPlace && placeParts ? { placeParts } : {}), ...(privateHandling === true ? { privateHandling } : {}), ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}) },
       pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null,
     } });
   },
@@ -132,7 +133,9 @@ function askCountry() {
 
 // The country is not printed any more. A US location shows neither the country select nor the
 // outside-the-US notice; a non-US one shows the notice.
-const nonUsNotice = /We can only take videos from sites in the United States for now\. You can save your job/;
+// Stress test 2026-11-29 (lane J, J-10): a site outside the United States is saved and never listed, so the notice says
+// that, not only that a video cannot be taken.
+const nonUsNotice = /For now we list only jobs from sites in the United States\. You can save your job, but deployment companies won't see it\./;
 function expectInferredUnitedStates() {
   expect(region()).toBeNull();
   expect(screen.queryByText(nonUsNotice)).toBeNull();
@@ -193,7 +196,7 @@ it("opens the optional details and the statements in place, on the same screen a
     // Both stay on the one form: the heading, the fields and the button are all still there, at the same address.
     expect(screen.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "Next: film the job" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Post my job" })).toBeVisible();
     expect(window.location.pathname + window.location.hash).toBe("/contact/site-operator");
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
   } finally { window.history.replaceState(null, "", previousUrl); }
@@ -366,7 +369,7 @@ describe("SiteCaptureStart and the country", () => {
       fireEvent.change(location, { target: { value: "Austin, TX" } });
       chooseCountry("us");
       fireEvent.submit(screen.getByRole("form"));
-      await screen.findByText("Now film the job.", { selector: "h1" });
+      await screen.findByText("Your job is saved.", { selector: "h1" });
       expect(postsTo("/api/inbound-request")).toHaveLength(1);
       expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).toMatchObject({
         siteLocation: "Austin, TX", captureRegion: "us", descriptionOnly: true, consentAttestation: null,
@@ -415,6 +418,18 @@ describe("SiteCaptureStart and the country", () => {
     expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
     await waitFor(() => expect(document.activeElement).toBe(region()));
     expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(0);
+  });
+
+  // Stress test, 2026-11-29: the sentence and email fields are marked invalid with their error; the country was not.
+  it("marks the country invalid while its error shows, and clears the mark once one is chosen", async () => {
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Pack cartons");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin" } });
+    fireEvent.submit(screen.getByRole("form"));
+    expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
+    expect(region()).toHaveAttribute("aria-invalid", "true");
+    chooseCountry("non_us");
+    expect(region()).not.toHaveAttribute("aria-invalid");
   });
 });
 
@@ -496,26 +511,26 @@ it("prepares the phone capture with explicit description authority and no record
   chooseCountry("us");
   expect(document.querySelector("#start-description-authority")).toBeNull();
   // The line under the button is the one the site agrees to; the full statement is one tap away.
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
+  // A job posted by describing it (owner, 2026-11-29): the line under the button is the described-job statement v7.
+  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   const payload = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
-  expect(payload).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" }, consentAttestation: null });
+  expect(payload).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
   expect(payload.matchFee).toBeUndefined();
   expect(upload.send).not.toHaveBeenCalled();
-  expect(screen.getByRole("link", { name: "Open my job page ›" })).toHaveAttribute("href", "/capture-upload/tok.signed");
-  expect(screen.queryByRole("link", { name: "Open my job" })).not.toBeInTheDocument();
+  // The job page opens on its quick taps; this link is what shows if it does not open by itself.
+  expect(screen.getByRole("link", { name: "Open my job" })).toHaveAttribute("href", "/capture-upload/tok.signed?step=taps");
 });
 
-it("keeps optional details when switching between upload and recording", async () => {
+// Owner, 2026-11-29: the form is three fields; a video is added on the job page, never here.
+it("has no video field and no film-it-next path: three fields and one button", async () => {
   await renderReady(<SiteCaptureStart />);
-  openDetails();
-  describeTask("Pack cartons");
-  fireEvent.click(screen.getByRole("button", { name: "I have a video ›" }));
-  expect(screen.getByLabelText("The job in one sentence")).toHaveValue("Pack cartons");
-  fireEvent.click(screen.getByRole("button", { name: "No video yet? Film it next ›" }));
-  expect(screen.getByLabelText("The job in one sentence")).toHaveValue("Pack cartons");
-  expect(screen.queryByRole("button", { name: /Describe the job without video/ })).toBeNull();
+  expect(document.querySelector("#start-footage")).toBeNull();
+  expect(screen.queryByRole("button", { name: /I have a video|Film it next/ })).toBeNull();
+  expect(screen.queryByText(/Video of the job/)).toBeNull();
+  for (const id of ["#start-task", "#start-location", "#start-email"]) expect(document.querySelector(id)).toBeVisible();
+  expect(screen.getAllByRole("button", { name: /Post my job|Save my job|Send video/ }).map(button => button.textContent)).toEqual(["Post my job"]);
 });
 
 // Owner direction 2026-11-11: a site sends an email and a video; Blueprint drafts the job
@@ -539,7 +554,7 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   fireEvent.change(task, { target: { value: "Pack cartons into the shipping box" } });
   fireEvent.change(document.querySelector("#start-success")!, { target: { value: "Every carton is sealed and upright" } });
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   const sent = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
   expect(sent).toMatchObject({
     taskStatement: "Pack cartons into the shipping box", taskDescription: "Pack cartons into the shipping box",
@@ -548,7 +563,7 @@ it("asks for the sentence on the first screen, required, and sends it as the con
     captureMode: "self_capture", hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
   });
   expect(sent).not.toHaveProperty("publicTaskListing");
-  expect(screen.getByText(/One full round of the job, about 30 seconds/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open my job" })).toHaveAttribute("href", "/capture-upload/tok.signed?step=taps");
   expect(upload.send).not.toHaveBeenCalled();
 });
 
@@ -560,10 +575,10 @@ it("starts the film-on-a-phone path with only a sentence, a country and an email
   fireEvent.change(askCountry(), { target: { value: "us" } });
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
   expect(sent).toMatchObject({ taskStatement: "Move sealed cartons to the dock", captureMode: "self_capture", captureRegion: "us",
-    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" }, consentAttestation: null,
+    descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
     acceptedTerms: true, taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION } });
   expect(sent).not.toHaveProperty("publicTaskListing");
 });
@@ -584,8 +599,115 @@ it("asks for the sentence under its field and sends nothing until it is given", 
   describeTask("Move sealed cartons to the dock");
   expect(screen.queryByText("Say what the robot should do in one sentence.")).toBeNull();
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock");
+});
+
+// A-13 (stress test 2026-11-29, owner-approved): "...!!!???" and "🧹🧽✨" were posted and, once proven, listed to every
+// approved company with no word saying what the robot should do. A sentence with no letter in it is asked for like an empty one.
+it("asks for the sentence when it has no letter in it, and sends nothing until it has", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
+  for (const words of ["...!!!???", "🧹🧽✨", "  12 / 34  "]) {
+    describeTask(words);
+    fireEvent.submit(screen.getByRole("form"));
+    expect(await screen.findByText("Say what the robot should do in one sentence.")).toHaveAttribute("id", "start-task-error");
+    expect(task).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  // A letter in any script is a sentence: it is sent as typed.
+  describeTask("📦 Стопку коробок на поддон");
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("📦 Стопку коробок на поддон");
+});
+
+// Stress test, 2026-11-24: one limit everywhere (`JOB_DESCRIPTION_MAX_LENGTH`), said under the box, never a silent cut.
+it("says a description over 2,000 characters is too long, keeps it whole and sends nothing until it is shorter", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
+  expect(task).not.toHaveAttribute("maxlength");
+  describeTask("x".repeat(2001));
+  expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toHaveAttribute("id", "start-task-error");
+  expect(task.value).toHaveLength(2001);
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(document.activeElement).toBe(task));
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  describeTask("Move sealed cartons to the dock. ".repeat(40).trim());
+  expect(screen.queryByText(/^Your description is/)).toBeNull();
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toHaveLength("Move sealed cartons to the dock. ".repeat(40).trim().length);
+});
+
+// Stress test 2026-11-29 (lane A, A-5): the form and the routes count the description trimmed, but the browser's draft
+// counted the box as typed, so 2,000 characters with a space or a line break around them could not be saved or sent, and
+// the site was told its browser could not save.
+it("posts a 2,000-character description typed with spaces and a line break around it, and never blames the browser", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  const sentence = "Stack each sealed carton onto the pallet. ".repeat(60).slice(0, 1999) + ".";
+  expect(sentence).toHaveLength(2000);
+  describeTask(`  ${sentence}\n`);
+  expect(screen.queryByText(/^Your description is/)).toBeNull();
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(screen.queryByText(/This browser can't save/)).toBeNull();
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe(sentence);
+});
+
+// Stress test lane H, 2026-11-29: a sentence one character over the limit also said "This browser can't save your
+// progress. Try another browser" (the draft over the limit fails its own check, read as a storage failure). The limit's
+// own line is the one thing said; the last draft within the limit stays saved.
+it("says only the limit's line while the description is over it, never that the browser cannot save", async () => {
+  fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ features: [] }) }));
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Move sealed cartons to the dock.");
+  await waitFor(() => expect(window.localStorage.length).toBeGreaterThan(0));
+  describeTask("x".repeat(2001));
+  expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toBeInTheDocument();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+});
+
+// Stress test 2026-11-29 (A-7; owner-approved): the browser's draft refused a description over the limit, so a reload
+// brought back the last draft under it, not what was typed. The draft keeps it (up to the store's own bound): a reload
+// shows it whole with only the limit's line, and nothing is posted until it is within the limit.
+it("keeps a description over the limit through a reload, with only the limit's line, and posts it only once within the limit", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  const view = await renderReady(<SiteCaptureStart />);
+  const over = "Move sealed cartons to the dock. ".repeat(70).trim();
+  expect(over.length).toBeGreaterThan(2000);
+  describeTask(over);
+  const key = siteCaptureDraftKey(null, "default");
+  await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(over));
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+  view.unmount();
+  await renderReady(<SiteCaptureStart />);
+  expect(document.querySelector("#start-task")).toHaveValue(over);
+  expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 2,000 characters or fewer.`)).toBeInTheDocument();
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  describeTask("Move sealed cartons to the dock.");
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock.");
 });
 
 it("asks no street address, and says it will reply when no job link comes back", async () => {
@@ -600,50 +722,42 @@ it("asks no street address, and says it will reply when no job link comes back",
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
-  expect(screen.getByText("We'll email the link to film or upload your video to owner@example.test.")).toBeInTheDocument();
+  // A job is posted from its description and a video is optional (owner, 2026-11-29): the email is the job's private
+  // link ("Your Blueprint job link"), not a link to film (stress test 2026-11-29, lane J).
+  expect(screen.getByText("We'll email your private job link to owner@example.test.")).toBeInTheDocument();
+  expect(screen.queryByText(/film or upload your video/)).toBeNull();
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
   expect(sent).toMatchObject({ taskStatement: "Move sealed cartons to the dock", captureMode: "self_capture", descriptionOnly: true,
     consentAttestation: null, siteLocation: "100 Congress Ave, Austin, TX" });
 });
 
-it("asks one question about the video and sets the consent in one line under the button, with the full statements one tap away", async () => {
+// Owner, 2026-11-29: three fields and one button; the described-job statement v7 in one line under it, the rest one tap away.
+it("asks for the job, the place and the email, and sets the consent in one line under the button, with the full statements one tap away", async () => {
   await renderReady(<SiteCaptureStart />);
   // The sentence is the one thing asked about the job itself: on the screen, required, never in the optional details.
   expect(document.querySelector("#start-task")!.closest("details")).toBeNull();
   expect(document.querySelector("#start-task")).toBeRequired();
-  // Filming later is the default; the video is one quiet link away.
-  expect(screen.getByText("Film or upload a video to post your job.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Next: film the job" })).toBeInTheDocument();
+  expect(screen.queryByText(/Film or upload a video/)).toBeNull();
+  expect(document.querySelector("#start-footage")).toBeNull();
   expect(document.querySelector("#start-filmer")).toBeNull();
   expect(document.querySelector("#start-name")).toBeNull();
   expect(document.querySelector("#start-rights")).toBeNull();
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
-  // Filming later attests nothing here: the job link asks for permission first.
+  // Nothing about filming is agreed here: adding a video keeps its own agreement on the job page.
   expect(screen.queryByText(`“${RECORDING_RIGHTS_STATEMENT}”`)).toBeNull();
-
-  fireEvent.click(screen.getByRole("button", { name: "I have a video ›" }));
-  // Sending the video is the grant, so no separate box: one line under the button, and the rest, word for word,
-  // under "What you're agreeing to".
-  expect(document.querySelector("#start-rights")).toBeNull();
-  // No box on the form: sharing is the service, said in the one line under the button (2026-11-12).
   expect(Array.from(document.querySelectorAll("input[type=checkbox]")).map(box => box.id)).toEqual([]);
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
-  const start = screen.getByRole("button", { name: "Send video" });
+  const start = screen.getByRole("button", { name: "Post my job" });
   const line = document.querySelector("[data-consent-line]")!;
-  expect(line).toHaveTextContent(SITE_START_CONSENT_WITH_VIDEO);
+  expect(line).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
   expect(start.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(start).toHaveAttribute("aria-describedby", line.parentElement!.id);
   const agreeing = document.querySelector<HTMLDetailsElement>("details[data-agreeing]")!;
   expect(line.parentElement).toContainElement(agreeing);
   fireEvent.click(within(agreeing).getByText("What you're agreeing to", { selector: "summary" }));
   expect(agreeing).toHaveAttribute("open");
-  // The one line is the statement recorded (v4), shown once, word for word, right above; inside are the video notice
-  // and the "also" line.
-  expect(agreeing).not.toHaveTextContent(SITE_START_CONSENT_WITH_VIDEO);
-  expect(within(agreeing).getByText(FOOTAGE_UPLOAD_NOTICE)).toBeVisible();
+  expect(agreeing).not.toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(within(agreeing).queryByText(FOOTAGE_UPLOAD_NOTICE)).toBeNull();
   expect(within(agreeing).getByText(/We don't share your name, address or contact details unless you ask for an introduction\./)).toBeVisible();
-  // A guest's account comes from its email, so the video is asked for here.
-  expect(document.querySelector("#start-footage")).toBeRequired();
   expect(document.querySelector("#start-password")).toBeNull();
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
@@ -707,32 +821,28 @@ it("tells a robot-team account up front that the site goes to the emailed link, 
   expect(postsTo("/api/inbound-request")).toHaveLength(1);
 });
 
-it("lets a signed-in account with no workspace type yet send the job and its video with the form", async () => {
+it("lets a signed-in account with no workspace type yet post the job with the form, and sends no video", async () => {
   signedIn({ workspaceType: null, siteSetupAvailable: true }, [{ ok: true, body: { captureUrl: "https://tryblueprint.io/capture-upload/tok.signed" } }]);
   upload.send.mockResolvedValue({ status: "done" });
-  const file = new File(["frames"], "cycle.mov", { type: "video/quicktime" });
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
   describeTask("Pack cartons");
-  chooseUploadNow();
-  fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [file] } });
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   chooseCountry("us");
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByText("We have your video.", { selector: "h1" });
+  await screen.findByText("Your job is saved.", { selector: "h1" });
   expect(postsTo("/api/workspace/capture-start")).toHaveLength(1);
   expect(postsTo("/api/inbound-request")).toHaveLength(0);
-  expect(upload.send).toHaveBeenCalledWith("tok.signed", file, expect.any(Function));
+  expect(upload.send).not.toHaveBeenCalled();
 });
 
-// A legacy-role account (a capturer, say) has no workspace type but is never
-// set up as a site by the form, so it is not offered an upload that would wait.
-it("lets a legacy-role account send footage through its private job link", async () => {
+// A legacy-role account (a capturer, say) has no workspace type and is never set up as a site by the form: it posts
+// through its private job link, and is offered no upload on the form (no one is, since 2026-11-29).
+it("lets a legacy-role account post through its private job link, with no upload on the form", async () => {
   signedIn({ workspaceType: null, siteSetupAvailable: false }, [{ ok: true, body: { captureUrl: "https://example.test/capture" } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText("This account isn't set up for sites. We'll email you a private link to your job instead.");
-  chooseUploadNow();
-  expect(document.querySelector("#start-footage")).toBeRequired();
+  expect(document.querySelector("#start-footage")).toBeNull();
   expect(screen.queryByRole("note", { name: "Save this job to an account first" })).toBeNull();
 });
 
@@ -748,281 +858,62 @@ it("falls back to the emailed link with the same answers when the workspace refu
   expect(fallback[0][1].body).toBe(refused[0][1].body);
 });
 
-it("moves the laptop from the QR code to the brief once the phone's recording lands", async () => {
+// Posted (owner, 2026-11-29): the job page opens on its quick taps; no QR code or filming handoff on the form any more.
+it("opens the job page after posting, with no filming handoff on the form", async () => {
   const captureUrl = "https://tryblueprint.io/capture-upload/tok.signed";
-  let received = false;
-  fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
-    if (String(url).startsWith("/api/site-task-brief/") && String(url).endsWith("/status")) {
-      return { ok: true, json: async () => ({ status: { headline: received ? "We have your recording." : "Now film the job.", stage: null }, captureReceived: received }) };
-    }
-    if (String(url).endsWith("/api/self-capture/uploads/tok.signed/status")) {
-      return { ok: true, json: async () => ({ state: "ready", captureReceived: received, uploadState: received ? "processing_ready" : "not_received" }) };
-    }
-    if (init?.method === "POST") return { ok: true, status: 200, json: async () => ({ captureUrl }) };
-    return photon([]);
-  });
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+    ? { ok: true, status: 200, json: async () => ({ captureUrl }) } : photon([]));
   await renderReady(<SiteCaptureStart />);
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   chooseCountry("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.com" } });
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByText("Now film the job.", { selector: "h1" });
-  expect(screen.getByRole("link", { name: "Open my job page ›" })).toHaveAttribute("href", captureUrl);
-  expect(screen.queryByRole("link", { name: "Open my job" })).toBeNull();
-  expect(screen.getByText(/The recorder opens in your browser/)).toBeInTheDocument();
-  expect(screen.queryByText(/No app and nothing to install/)).toBeNull();
-
-  received = true;
-  await screen.findByText("We have your video.", { selector: "h1" }, { timeout: 10_000 });
-  expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/tok.signed/status");
-  expect(fetchMock).not.toHaveBeenCalledWith("/api/self-capture/uploads/tok.signed");
-  expect(screen.getByRole("link", { name: "Open my job" })).toHaveAttribute("href", captureUrl);
-  expect(screen.queryByRole("link", { name: "Open my job page ›" })).toBeNull();
+  await screen.findByText("Your job is saved.", { selector: "h1" });
+  expect(screen.getByRole("link", { name: "Open my job" })).toHaveAttribute("href", `${captureUrl}?step=taps`);
+  expect(screen.queryByText(/The recorder opens in your browser|Now film the job/)).toBeNull();
   expect(screen.queryByRole("img", { name: "Point your phone's camera at this code to film" })).toBeNull();
-}, 15_000);
+  expect(upload.send).not.toHaveBeenCalled();
+});
 
 /**
- * The video goes with the form only for a signed-in site account, which owns
- * the job from the start: footage waits for a saved job (owner decision
- * 2026-10-18), so a guest's video waits for the account instead.
+ * A video is added on the job page (owner, 2026-11-29: "the video is optional and on request"), under its own recording
+ * agreement at that moment: the start form never takes one, for a guest or a signed-in site account. The upload itself
+ * is tested where it now happens (`client/tests/pages/SelfCaptureUpload.test.tsx`).
  */
 describe("SiteCaptureStart and a video that already exists", () => {
-  const captureUrl = "https://tryblueprint.io/capture-upload/tok.signed";
-  const video = () => new File(["frames"], "cycle.mov", { type: "video/quicktime" });
   const SITE_SETUP = { ok: true, json: async () => ({ workspaceType: "site_operator" }) };
-
   beforeEach(() => {
     account.user = { uid: "owner-1", email: "owner@example.com", getIdToken: async () => "owner-token" };
-    fetchMock.mockImplementation(async (url: string) => String(url) === "/api/workspace/setup" ? SITE_SETUP : photon([]));
+    fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => String(url) === "/api/workspace/setup" ? SITE_SETUP
+      : init?.method === "POST" ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) } : photon([]));
   });
-
-  async function renderAsSiteAccount() {
+  it("posts a signed-in site's job with no video and no recording grant, and uploads nothing", async () => {
     await renderReady(<SiteCaptureStart />);
     await screen.findByText(/This job will be saved to your account\./);
-  }
-
-  function answerPosts(body: Record<string, unknown>) {
-    fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
-      if (String(url) === "/api/workspace/setup") return SITE_SETUP;
-      if (String(url).startsWith("/api/site-task-brief/") && String(url).endsWith("/status")) return { ok: true, json: async () => ({ status: { headline: "", stage: null }, captureReceived: false }) };
-      if (init?.method === "POST") return { ok: true, status: 200, json: async () => body };
-      return photon([]);
-    });
-  }
-
-  function fillFor(video: File | null) {
+    expect(document.querySelector("#start-footage")).toBeNull();
     describeTask("Pack cartons");
-    chooseUploadNow();
-    if (video) fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [video] } });
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
     chooseCountry("us");
     fireEvent.submit(screen.getByRole("form"));
-  }
-
-  it("asks for the upload only when that is the chosen way, and offers video only", async () => {
-    await renderAsSiteAccount();
-    expect(document.querySelector("#start-footage")).toBeNull();
-
-    chooseUploadNow();
-
-    const input = document.querySelector("#start-footage") as HTMLInputElement;
-    expect(input).toBeRequired();
-    expect(input.accept).toContain(".mp4");
-    expect(input.accept).not.toMatch(/image/);
-    expect(screen.queryByText(/photos/i)).toBeNull();
-
-    { const toPhone = document.querySelector("#start-method-phone"); if (toPhone) fireEvent.click(toPhone); };
-    expect(document.querySelector("#start-footage")).toBeNull();
-  });
-
-  it("refuses a file that is not a .mov or .mp4 before anything is sent", async () => {
-    await renderAsSiteAccount();
-    chooseUploadNow();
-    fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [new File(["x"], "site.jpg", { type: "image/jpeg" })] } });
-    expect(screen.getByRole("alert")).toHaveTextContent(/not a \.mov or \.mp4/);
-  });
-
-  it("does not ask for the upload from a site outside the US", async () => {
-    fetchMock.mockImplementation(async (url: string) => String(url) === "/api/workspace/setup" ? SITE_SETUP
-      : photon([{ name: "Munich", country: "Germany", countrycode: "DE" }]));
-    await renderAsSiteAccount();
-    chooseUploadNow();
-    expect(document.querySelector("#start-footage")).not.toBeNull();
-    expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_WITH_VIDEO);
-
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "munich" } });
-    fireEvent.click(await screen.findByText("Munich, Germany"));
-
-    // Outside the US the notice under the country says it once; the video field is gone.
-    await screen.findByText(nonUsNotice);
-    expect(screen.queryByText(/Hold on to the video/)).toBeNull();
-    expect(document.querySelector("#start-footage")).toBeNull();
-    expect(document.querySelector("[data-consent-line]")).not.toHaveTextContent(SITE_START_CONSENT_WITH_VIDEO);
-    expect(document.querySelector("details[data-agreeing]")).not.toHaveTextContent(FOOTAGE_UPLOAD_NOTICE);
-  });
-
-  it("creates the task, then sends the video through the capture link", async () => {
-    answerPosts({ captureUrl });
-    upload.send.mockResolvedValue({ status: "done" });
-    const file = video();
-    await renderAsSiteAccount();
-    fillFor(file);
-
-    await screen.findByText("We have your video.", { selector: "h1" });
-    const [, init] = fetchMock.mock.calls.find((call) => call[1]?.method === "POST")!;
-    expect(JSON.parse(init.body)).toMatchObject({ captureMode: "self_capture", hasExistingFootage: true, captureRegion: "us" });
-    expect(JSON.parse(init.body).filmerContact).toBeUndefined();
-    expect(JSON.parse(init.body)).not.toHaveProperty("budgetBucket");
-    expect(JSON.parse(init.body).consentAttestation).toEqual({ granted: true, statementVersion: "2026-11-12.v4" });
-    expect(upload.send).toHaveBeenCalledWith("tok.signed", file, expect.any(Function));
-    expect(screen.getByRole("link", { name: "Open my job" })).toHaveAttribute("href", captureUrl);
-    // What comes next, without an email nobody may send: the site is emailed only when its job goes to companies, a
-    // company answers, or the job needs something from it.
-    expect(screen.getByText("Next, we watch your video. Your job page shows what we find.")).toBeInTheDocument();
-    expect(screen.queryByText(/and email you/)).not.toBeInTheDocument();
-  });
-
-  // Owner direction 2026-11-11: a video, the country and the account are enough. Nothing is
-  // typed, so nothing is confirmed or shared; Blueprint drafts the description from the video.
-  it("does not start from the video alone: the sentence is asked under its field, then the video is sent", async () => {
-    answerPosts({ captureUrl });
-    upload.send.mockResolvedValue({ status: "done" });
-    const file = video();
-    await renderAsSiteAccount();
-    chooseUploadNow();
-    fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [file] } });
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-    chooseCountry("us");
-    fireEvent.submit(screen.getByRole("form"));
-    await screen.findByText("Say what the robot should do in one sentence.");
-    expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
+    await screen.findByRole("heading", { name: "Your job is saved." });
+    const sent = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
+    expect(sent).toMatchObject({ hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
+      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
     expect(upload.send).not.toHaveBeenCalled();
-    describeTask("Move sealed cartons to the dock");
-    fireEvent.submit(screen.getByRole("form"));
-    await screen.findByText("We have your video.", { selector: "h1" });
-    const submitted = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
-    expect(submitted).toMatchObject({ taskStatement: "Move sealed cartons to the dock", descriptionOnly: false, hasExistingFootage: true,
-      siteTaskGates: {}, siteTaskSpec: {}, consentAttestation: { granted: true, statementVersion: "2026-11-12.v4" },
-      taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION } });
-    expect(submitted).not.toHaveProperty("publicTaskListing");
-    expect(submitted).not.toHaveProperty("successCriteria");
-    expect(upload.send).toHaveBeenCalledWith("tok.signed", file, expect.any(Function));
+    expect(screen.queryByText(/Upload the video|We have your video/)).toBeNull();
   });
-
-  // The server journey that proves an approved robot team can request an
-  // evaluation on this job starts from this exact body, never a hand-built record.
-  // It is a new guest site's body; the signed private job link authorizes upload.
-  it("sends the exact body the request-step journey starts from", async () => {
-    // The journey starts from what production sends today: the one-line consent, recording v4 (shares the job).
-    account.user = null;
-    answerPosts({ captureUrl });
-    upload.send.mockResolvedValue({ status: "done" });
+  // The line under "Save my job" names that press (owner, 2026-11-30; finding A-15): v9, "By saving". v3 ("By continuing")
+  // stays the record of the jobs saved under it.
+  it("saves a site outside the US under v9, with the hold notice and no video field", async () => {
     await renderReady(<SiteCaptureStart />);
-    describeTask(SITE_CAPTURE_START_FORM.task);
-    { const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
-    fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [video()] } });
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: SITE_CAPTURE_START_FORM.location } });
-    chooseCountry("us");
-    fireEvent.change(document.querySelector("#start-email")!, { target: { value: SITE_CAPTURE_START_FORM.email } });
-    // No share box: the line under the button (v4) shares the job.
-    fireEvent.submit(screen.getByRole("form"));
-    await screen.findByRole("heading", { name: "We have your video." });
-    const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
-    expect(sent).toEqual(siteCaptureStartSubmission({ requestId: sent.requestId, retryToken: sent.retryToken,
-      sourcePageUrl: window.location.href }));
-  });
-
-  it("keeps the job when the video does not send, and links to the uploader", async () => {
-    answerPosts({ captureUrl });
-    upload.send.mockResolvedValue({ status: "failed", message: "The connection dropped before the video finished." });
-    await renderAsSiteAccount();
-    fillFor(video());
-
-    await screen.findByText("Your job is saved. Check your video upload.", { selector: "h1" });
-    expect(screen.getByText(/Keep your original video and open your job page/)).toBeInTheDocument();
-    expect(screen.queryByText(/Nothing was lost|Film the work, not the worker/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Upload the video ›" })).toHaveAttribute("href", `${captureUrl}?video=existing`);
-    expect(screen.queryByRole("img", { name: "Point your phone's camera at this code to film" })).not.toBeInTheDocument();
-  });
-
-  it("retries the selected original file without creating a second job after metadata failure", async () => {
-    answerPosts({ captureUrl });
-    upload.send.mockResolvedValueOnce({ status: "failed", message: "This browser could not read the video's frame rate. Keep your original video." })
-      .mockResolvedValueOnce({ status: "done" });
-    await renderAsSiteAccount(); const original = video(); fillFor(original);
-    fireEvent.click(await screen.findByRole("button", { name: "Try the selected video again" }));
-    await screen.findByRole("heading", { name: "We have your video." });
-    expect(upload.send.mock.calls[1][1]).toBe(original);
-    expect(fetchMock.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(1);
-  });
-
-  it("keeps processing recovery optional after receipt and retries without another file upload", async () => {
-    answerPosts({ captureUrl });
-    upload.send.mockResolvedValue({ status: "processing_pending", message: "Your video is saved. We could not confirm that processing started.", processingRetryAvailable: true });
-    let finishRetry!: (result: { status: "done" }) => void;
-    upload.retry.mockImplementation(() => new Promise((resolve) => { finishRetry = resolve; }));
-    await renderAsSiteAccount();
-    fillFor(video());
-    await screen.findByRole("heading", { name: "We have your video." });
-    expect(screen.getByText(/We'll continue from your saved video/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Start processing again" })).not.toBeVisible();
-    expect(upload.retry).not.toHaveBeenCalled();
-    expect(screen.queryByText(/The video did not send|Nothing was lost/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: /film/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText("Processing status"));
-    const button = screen.getByRole("button", { name: "Start processing again" });
-    fireEvent.click(button); fireEvent.click(button);
-    expect(upload.retry).toHaveBeenCalledTimes(1);
-    expect(upload.retry).toHaveBeenCalledWith("tok.signed");
-    finishRetry({ status: "done" });
-    await screen.findByRole("heading", { name: "We have your video." });
-    expect(upload.send).toHaveBeenCalledTimes(1);
-  });
-
-  it("offers no processing retry for a current consent or authorization hold", async () => {
-    answerPosts({ captureUrl });
-    upload.send.mockResolvedValue({ status: "held", message: "Processing is on hold until current consent is confirmed." });
-    await renderAsSiteAccount(); fillFor(video());
-    await screen.findByText(/current consent is confirmed/);
-    expect(screen.queryByRole("button", { name: "Start processing again" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: /film/i })).not.toBeInTheDocument();
-  });
-
-  it("does not create a job or freeze recording consent when upload mode has no file", async () => {
-    answerPosts({ captureUrl }); await renderAsSiteAccount();
-    fillFor(null);
-    expect((document.querySelector("#start-footage") as HTMLInputElement).files).toHaveLength(0);
-    expect(screen.queryByText(/Add the country to the address/)).toBeNull();
-    expect(upload.send).not.toHaveBeenCalled();
-    expect(fetchMock.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
-    const key = siteCaptureDraftKey("owner-1", "default");
-    await waitFor(() => {
-      expect(JSON.parse(localStorage.getItem(key)!)).toMatchObject({ pending: null });
-      expect(durability.rows.get(key)?.value).toMatchObject({ pending: null });
-    });
-  });
-
-  it("guards a repeated Start while the first intake is still saving", async () => {
-    let intakeCalls = 0;
-    fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
-      if (String(url) === "/api/workspace/setup") return SITE_SETUP;
-      if (init?.method === "POST") { intakeCalls++; return new Promise(() => undefined); }
-      return photon([]);
-    });
-    await renderAsSiteAccount(); fillFor(video());
-    fireEvent.submit(screen.getByRole("form"));
-    await vi.waitFor(() => expect(intakeCalls).toBe(1));
-    expect(upload.send).not.toHaveBeenCalled();
-  });
-
-  it("does not send the video when no camera link comes back", async () => {
-    answerPosts({ captureUrl: null });
-    await renderAsSiteAccount();
-    fillFor(video());
-
-    await screen.findByRole("heading", { level: 1, name: "Your job is saved." });
-    expect(upload.send).not.toHaveBeenCalled();
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "London" } });
+    chooseCountry("non_us");
+    expectInferredOutsideUnitedStates();
+    expect(document.querySelector("#start-footage")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save my job" })).toBeVisible();
+    expect(document.querySelector("[data-consent-line]")!.textContent).toBe(SITE_START_CONSENT_SAVED_V9);
+    expect(document.querySelector("[data-consent-line]")).not.toHaveTextContent(/By continuing/);
   });
 });
 
@@ -1060,7 +951,7 @@ it("recovers the same intake identity and draft after a lost response and reload
   await screen.findByText(/This job will be saved to your account\./);
   expect(document.querySelector<HTMLTextAreaElement>("#start-task")!.value).toBe("Pack cartons");
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   expect(postsTo("/api/workspace/capture-start")[1][1].body).toBe(original);
 });
 
@@ -1123,7 +1014,7 @@ it("replays uncertain original answers, ignoring later edits", async () => {
   chooseUploadNow();
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "other@example.invalid" } });
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   // The original answers replay as sent: no account is created and no file goes.
   expect(created.create).not.toHaveBeenCalled();
   expect(upload.send).not.toHaveBeenCalled();
@@ -1131,6 +1022,38 @@ it("replays uncertain original answers, ignoring later edits", async () => {
   const posts = postsTo("/api/inbound-request");
   expect(posts[1][1].body).toBe(posts[0][1].body);
 });
+
+// Stress test 2026-11-29 (lane B): a refusal by a daily intake limit (`betaAbuseCaps.ts`, a 429 whose code ends in
+// `_daily_limit`) saved nothing, as the server says. The form said "Your job may already be saved" and offered only
+// "Recover saved job", which sent the refused request again, with every field locked.
+for (const code of ["intake_email_daily_limit", "intake_ip_daily_limit", "intake_global_daily_limit"]) {
+  it(`says what a daily limit refusal said, never that the job may be saved, and keeps the form open (${code})`, async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/self-capture")) return { ok: true, json: async () => ({ captureReceived: false }) };
+      const count = postsTo("/api/inbound-request").length;
+      return count === 1 ? { ok: false, status: 429, json: async () => ({ ok: false, code, message: "Please try again tomorrow." }) }
+        : { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) };
+    });
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Original task");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
+    chooseCountry("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "first@example.invalid" } });
+    fireEvent.submit(screen.getByRole("form"));
+    // Finding B-09 (owner, 2026-11-29): it says the job was not saved, and keeps what the site typed.
+    await screen.findByText("Your job was not saved. Please try again tomorrow.");
+    expect(document.querySelector("#start-task")).toHaveValue("Original task");
+    expect(screen.queryByText(/may already be saved/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recover saved job" })).toBeNull();
+    // The site may use another address: the form sends what it now holds, under the same job identity.
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "second@example.invalid" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await vi.waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
+    const posts = postsTo("/api/inbound-request").map(call => JSON.parse(call[1].body));
+    expect(posts[1].email).toBe("second@example.invalid");
+    expect(posts[1].requestId).toBe(posts[0].requestId);
+  });
+}
 
 it("isolates account drafts after an authenticated account switch", async () => {
   signedIn({ workspaceType: "site_operator" }, []);
@@ -1214,7 +1137,7 @@ it("asks no frequency or buying-stage question and submits without either", asyn
   expect(document.querySelector("#start-readiness")).toBeNull();
   expect(document.querySelector('[name*="Budget"]')).toBeNull();
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   const body = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
   expect(body).toMatchObject({ siteTaskSpec: {}, descriptionOnly: true });
   expect(body.siteTaskSpec).not.toHaveProperty("jobFrequency");
@@ -1240,7 +1163,7 @@ it("A-R-033 v2 a pre-mounted tab replays the same uncertain request despite edit
   await screen.findByText("Uncertain save");
   fireEvent.change(second.container.querySelector("#start-email")!, { target: { value: "another-edit@example.invalid" } });
   fireEvent.submit(second.container.querySelector("form")!);
-  await screen.findByRole("heading", { name: "Now film the job." });
+  await screen.findByRole("heading", { name: "Your job is saved." });
   const posts = postsTo("/api/inbound-request");
   expect(posts).toHaveLength(2);
   expect(posts[1][1].body).toBe(posts[0][1].body);
@@ -1264,19 +1187,36 @@ it("RETURN-PERSISTED-RELOAD-001 keeps restored fields in both stores before subm
   expect(restored.draft).toEqual(previous.draft);
   expect(durability.rows.get(key)?.value?.draft).toEqual(previous.draft);
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", {name: "Now film the job."});
+  await screen.findByRole("heading", {name: "Your job is saved."});
   expect(postsTo("/api/inbound-request")).toHaveLength(1);
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).toMatchObject({requestId: previous.requestId,
     retryToken: previous.retryToken, taskStatement: "Restored task"});
 });
 
-// Sharing is the service (owner, 2026-11-12): no share box. With a video the form records recording and description
-// authority v4, which share the job; without one, description authority v3; never a card grant of its own.
-it("submits under v4 with a video and v3 without one, with no share box and no card grant", async () => {
+// Stress test 2026-11-29 (lane J, J-10): a site outside the United States is saved and never listed. Its saved screen
+// said "We can only take videos from sites in the United States for now. Nothing has been shared." and "Please don't send
+// a video yet: we would have to delete it unwatched.", naming only the video. It now says once that deployment companies
+// can't see its job, and why, and says nothing of a video.
+it("tells a site outside the US once that companies can't see its saved job, and why, with no video line", async () => {
+  fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => init?.method === "POST"
+    ? { ok: true, status: 201, json: async () => ({ captureUrl: null, claimUrl: "/claim/job.signed" }) } : photon([]));
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Move totes from the shelf to the packing table");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
+  chooseCountry("non_us");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(screen.getAllByText("Deployment companies can't see your job: for now we list only jobs from sites in the United States.")).toHaveLength(1);
+  expect(document.body.textContent).not.toMatch(/video|Nothing has been shared/i);
+});
+
+// Sharing is the service (owner, 2026-11-12): no share box. A site in the United States posts under description
+// authority v7 (owner, 2026-11-29), which shares the described job; one outside it saves under v3; never a card grant.
+it("submits under v7 in the United States and v9 outside it, with no share box and no card grant", async () => {
   fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => init?.method === "POST"
     ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) }
     : String(url).includes("/status") ? { ok: true, json: async () => ({ captureReceived: false, uploadState: "not_received" }) } : photon([]));
-  upload.send.mockResolvedValue({ status: "done" });
   const first = await renderReady(<SiteCaptureStart />);
   const task = "Acme at 123 High Street slides dishwasher racks";
   describeTask(task);
@@ -1285,41 +1225,28 @@ it("submits under v4 with a video and v3 without one, with no share box and no c
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   openDetails();
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
+  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
   fireEvent.submit(screen.getByRole("form"));
-  await screen.findByRole("heading", { name: "Now film the job." });
-  const noVideo = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
-  expect(noVideo).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" }, consentAttestation: null });
-  expect(noVideo).not.toHaveProperty("publicTaskListing");
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  const posted = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
+  expect(posted).toMatchObject({ descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
+  expect(posted).not.toHaveProperty("publicTaskListing");
   first.unmount();
   localStorage.clear(); durability.rows.clear();
   window.history.replaceState(null, "", window.location.pathname);
 
   await renderReady(<SiteCaptureStart />);
   describeTask(task);
-  fireEvent.click(screen.getByRole("button", { name: "I have a video ›" }));
-  fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [new File(["frames"], "cycle.mov", { type: "video/quicktime" })] } });
-  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
+  chooseCountry("non_us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_WITH_VIDEO);
+  expect(document.querySelector("[data-consent-line]")!.textContent).toBe(SITE_START_CONSENT_SAVED_V9);
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
-  const withVideo = JSON.parse(postsTo("/api/inbound-request")[1][1].body);
-  expect(withVideo).toMatchObject({ descriptionOnly: false, descriptionAuthority: { granted: true, statementVersion: "2026-11-12.v4" },
-    consentAttestation: { granted: true, statementVersion: "2026-11-12.v4" } });
-  expect(withVideo).not.toHaveProperty("publicTaskListing");
-});
-
-it("tells a site uploading footage that people seen or heard must know, and that sound is removed", async () => {
-  signedIn({ workspaceType: "site_operator" }, []);
-  await renderReady(<SiteCaptureStart />);
-  await screen.findByText(/This job will be saved to your account\./);
-  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
-  expect(screen.queryByText(/People seen or heard in it must know/)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "I have a video ›" }));
-  expect(screen.getByText("Only upload a video you may share. People in it must know it goes to Blueprint and to deployment companies we approve. Avoid conversations: we remove the sound.")).toBeInTheDocument();
+  const saved = JSON.parse(postsTo("/api/inbound-request")[1][1].body);
+  expect(saved).toMatchObject({ descriptionOnly: true, captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" },
+    consentAttestation: null });
+  expect(saved).not.toHaveProperty("publicTaskListing");
 });
 
 it("offers account setup only after the site and job have been saved", async () => {
@@ -1343,30 +1270,28 @@ describe("guest intake without account ceremony", () => {
     if(url.includes("/status")) return {ok:true,json:async()=>({captureReceived:false,uploadState:"not_received"})};
     return photon([]);
   }); }
+  // Owner, 2026-11-29: a guest posts with a sentence, the place and an email; a video is added on the job page.
   function fillGuest() {
-    { const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
-    fireEvent.change(document.querySelector("#start-footage")!,{target:{files:[video()]}});
+    void video;
     fireEvent.change(document.querySelector("#start-location")!,{target:{value:"Austin, TX"}});
     chooseCountry("us");
     fireEvent.change(document.querySelector("#start-email")!,{target:{value:"Owner@Example.com"}});
     describeTask("Pack cartons");
   }
-  it("uploads with email and country permission while leaving the site address unknown", async () => {
+  it("posts with email and country permission while leaving the site address unknown, and sends no video", async () => {
     answer(); upload.send.mockResolvedValue({ status: "done" });
     await renderReady(<SiteCaptureStart />);
-    chooseUploadNow();
     fireEvent.change(askCountry(), { target: { value: "us" } });
-    fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [video()] } });
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.com" } });
     describeTask("Pack cartons");
     expect(document.querySelector("#start-location")).not.toBeRequired();
     fireEvent.submit(screen.getByRole("form"));
-    await screen.findByRole("heading", { name: "We have your video." });
+    await screen.findByRole("heading", { name: "Your job is saved." });
     const [[, request]] = postsTo("/api/inbound-request");
     expect(JSON.parse(request.body)).toMatchObject({ siteName: "", siteLocation: "", captureRegion: "us",
-      email: "owner@example.com", taskStatement: "Pack cartons", accountSignup: false });
+      email: "owner@example.com", taskStatement: "Pack cartons", accountSignup: false, descriptionOnly: true, hasExistingFootage: false });
     expect(created.create).not.toHaveBeenCalled();
-    expect(upload.send).toHaveBeenCalledWith("tok.signed", expect.any(File), expect.any(Function));
+    expect(upload.send).not.toHaveBeenCalled();
   });
   it("retains country permission across reload without manufacturing an address", async () => {
     answer();
@@ -1387,30 +1312,31 @@ describe("guest intake without account ceremony", () => {
     expect(document.querySelector("#start-footage")).toBeNull();
     expect(upload.send).not.toHaveBeenCalled();
   });
-  it("sends the video under the signed private job link without company or password",async()=>{
+  it("posts under the signed private job link without company or password",async()=>{
     answer(); upload.send.mockResolvedValue({status:"done"}); await renderReady(<SiteCaptureStart/>);fillGuest();
     expect(document.querySelector("#start-password")).toBeNull();
     fireEvent.submit(screen.getByRole("form"));
-    await screen.findByRole("heading",{name:"We have your video."});
+    await screen.findByRole("heading",{name:"Your job is saved."});
     expect(created.create).not.toHaveBeenCalled();expect(created.verify).not.toHaveBeenCalled();
     expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
     const [[,request]]=postsTo("/api/inbound-request");
     expect(JSON.parse(request.body)).toMatchObject({email:"owner@example.com",accountSignup:false});
     expect(JSON.parse(request.body)).not.toHaveProperty("company");
-    expect(upload.send).toHaveBeenCalledWith("tok.signed",expect.any(File),expect.any(Function));
+    expect(upload.send).not.toHaveBeenCalled();
   });
   it("does not require an existing email account holder to leave intake to sign in",async()=>{
     answer();created.create.mockRejectedValue({code:"auth/email-already-in-use"});upload.send.mockResolvedValue({status:"done"});
     await renderReady(<SiteCaptureStart/>);fillGuest();fireEvent.submit(screen.getByRole("form"));
-    await screen.findByRole("heading",{name:"We have your video."});
-    expect(created.create).not.toHaveBeenCalled();expect(upload.send).toHaveBeenCalledTimes(1);
+    await screen.findByRole("heading",{name:"Your job is saved."});
+    expect(created.create).not.toHaveBeenCalled();expect(upload.send).not.toHaveBeenCalled();
   });
   it("recovers an uncertain guest save with the same private retry authority",async()=>{
     let saves=0;fetchMock.mockImplementation(async (_url:string,init?:{method?:string})=>init?.method==="POST"
       ?{ok:++saves>1,status:saves>1?201:503,json:async()=>saves>1?{captureUrl}:{message:"Uncertain save"}}:photon([]));
     await renderReady(<SiteCaptureStart/>);fillGuest();fireEvent.submit(screen.getByRole("form"));
     await screen.findByText("Uncertain save");fireEvent.click(screen.getByRole("button",{name:"Recover saved job"}));
-    await screen.findByRole("link",{name:/^Upload the video/});
+    // A recovered save opens the job page as it is (no taps step: the job was posted before).
+    expect(await screen.findByRole("link",{name:"Open my job"})).toHaveAttribute("href", `${captureUrl}?step=taps`);
     const posts=postsTo("/api/inbound-request");expect(posts).toHaveLength(2);expect(posts[1][1].body).toBe(posts[0][1].body);
     expect(created.create).not.toHaveBeenCalled();expect(upload.send).not.toHaveBeenCalled();
   });
@@ -1419,8 +1345,8 @@ describe("guest intake without account ceremony", () => {
 it("keeps the form to the fields it needs, and the reply time off it", async () => {
   await renderReady(<SiteCaptureStart />);
   expect(screen.queryByText(/reply within/i)).toBeNull();
-  const start = screen.getByRole("button", { name: "Next: film the job" });
-  expect(start.nextElementSibling).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
+  const start = screen.getByRole("button", { name: "Post my job" });
+  expect(start.nextElementSibling).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
 });
 
 // The off position (set START_FORM_SHORT_CONSENT to false to return to the long form): the recorded statements are
@@ -1433,7 +1359,8 @@ describe("with the one-line consent switched off", () => {
     expect(actual.START_FORM_SHORT_CONSENT).toBe(true);
   });
 
-  it.each([["film it next", false], ["send a video now", true]])("quotes the recorded statements under the button and records today's versions (%s)", async (_label, withVideo) => {
+  // A video is added on the job page (owner, 2026-11-29): the form has only its no-video case.
+  it.each([["post my job", false]])("quotes the recorded statements under the button and records today's versions (%s)", async (_label, withVideo) => {
     fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => init?.method === "POST"
       ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) }
       : String(url).includes("/status") ? { ok: true, json: async () => ({ captureReceived: false, uploadState: "not_received" }) } : photon([]));
@@ -1443,10 +1370,10 @@ describe("with the one-line consent switched off", () => {
       fireEvent.click(screen.getByRole("button", { name: "I have a video ›" }));
       fireEvent.change(document.querySelector("#start-footage")!, { target: { files: [new File(["frames"], "cycle.mov", { type: "video/quicktime" })] } });
     }
-    const button = screen.getByRole("button", { name: withVideo ? "Send video" : "Next: film the job" });
+    const button = screen.getByRole("button", { name: withVideo ? "Send video" : "Post my job" });
     const block = document.querySelector("[data-consent-statements]")!;
     expect(button.nextElementSibling).toContainElement(block as HTMLElement);
-    expect(block).toHaveTextContent(`By pressing ${withVideo ? "Send video" : "Next: film the job"}, you agree to our Terms and Privacy Policy and confirm:`);
+    expect(block).toHaveTextContent(`By pressing ${withVideo ? "Send video" : "Post my job"}, you agree to our Terms and Privacy Policy and confirm:`);
     expect(block).toHaveTextContent("“I am authorized to share this job description with Blueprint on behalf of the site.”");
     if (withVideo) {
       expect(block).toHaveTextContent(`“${RECORDING_RIGHTS_STATEMENT}”`);
@@ -1528,6 +1455,11 @@ describe("the country a place gave is kept", () => {
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
     expect(JSON.parse(postsTo("/api/inbound-request")[1][1].body)).toMatchObject({ siteLocation: FILLED, captureRegion: "us" });
+    // The place's structured parts go with both sends; never the street the reverse lookup also returned.
+    for (const [, init] of postsTo("/api/inbound-request")) {
+      expect(JSON.parse(init.body).siteLocationMetadata).toEqual({ source: "photon", city: "Austin", state: "Texas", country: "US" });
+      expect(init.body).not.toMatch(/Parmer|4201|30\.44|97\.72/);
+    }
   });
 
   it("keeps it from \"Use my location\" across a reload while the address is unedited", async () => {
@@ -1535,11 +1467,18 @@ describe("the country a place gave is kept", () => {
     const first = await renderReady(<SiteCaptureStart />);
     await useMyLocation();
     const key = siteCaptureDraftKey(null, "default");
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ location: FILLED, region: "us", regionFromPlace: FILLED }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ location: FILLED, region: "us", regionFromPlace: FILLED,
+      placeParts: { source: "photon", city: "Austin", state: "Texas", country: "US" } }));
     first.unmount();
     await renderReady(<SiteCaptureStart />);
     expect(document.querySelector("#start-location")).toHaveValue(FILLED);
     expectInferredUnitedStates();
+    describeTask("Move sealed cartons to the dock");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).siteLocationMetadata)
+      .toEqual({ source: "photon", city: "Austin", state: "Texas", country: "US" });
   });
 
   it("keeps it from a chosen suggestion across a reload, and asks once the restored address is edited", async () => {
@@ -1566,11 +1505,21 @@ describe("the country a place gave is kept", () => {
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Perth, WA" } });
     const key = siteCaptureDraftKey(null, "default");
     await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ location: "Perth, WA", region: "" }));
+    expect(JSON.parse(localStorage.getItem(key)!).draft.placeParts).toBeUndefined();
     first.unmount();
     await renderReady(<SiteCaptureStart />);
     expect(region()).toHaveValue("");
     fireEvent.submit(screen.getByRole("form"));
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    // Typed over, the picked place's parts are gone: the typed text is sent alone.
+    describeTask("Move sealed cartons to the dock");
+    fireEvent.change(region()!, { target: { value: "non_us" } });
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
+    expect(sent.siteLocation).toBe("Perth, WA");
+    expect(sent.siteLocationMetadata).toBeUndefined();
   });
 
   it("does not keep a stored country whose place label no longer matches the address (a stale write)", async () => {
@@ -1690,17 +1639,17 @@ describe("an email we cannot send to", () => {
     expect(region()).toHaveValue("us");
   });
 
-  it("does every check itself: no browser bubble, a missing video said under its field", async () => {
+  it("does every check itself: no browser bubble, a missing sentence said under its field", async () => {
     await renderReady(<SiteCaptureStart />);
     expect(screen.getByRole("form")).toHaveAttribute("novalidate");
     // Type and autocomplete stay, for the phone keyboard and autofill.
     expect(document.querySelector("#start-email")).toHaveAttribute("type", "email");
     expect(document.querySelector("#start-email")).toHaveAttribute("autocomplete", "email");
-    fireEvent.click(screen.getByRole("button", { name: "I have a video ›" }));
-    fillWith("owner@example.test");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.change(askCountry(), { target: { value: "us" } });
     fireEvent.submit(screen.getByRole("form"));
-    expect(document.querySelector("#start-footage-error")).toHaveTextContent("Choose the video of the job, or film it next.");
-    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-footage")));
+    expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do in one sentence.");
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
     expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(0);
   });
 
@@ -1757,5 +1706,34 @@ describe("the bot trap", () => {
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).honeypot).toBe("https://spam.example");
+  });
+
+  // Stress test 2026-11-29 (A-16): the bot trap's pretend success (the server's 202 with no job link, nothing saved) said
+  // "We'll email the link to film or upload your video". It now reads exactly as a real post with no job link (the
+  // words changed in 9705f704e; this pins the trap's own answer to them).
+  it("shows the trap's pretend success exactly as a real post with no job link, with nothing about a video", async () => {
+    const post = async (trapValue: string) => {
+      describeTask("Move sealed cartons to the dock");
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+      chooseCountry("us");
+      fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+      if (trapValue) fireEvent.change(trap(), { target: { value: trapValue } });
+      fireEvent.submit(screen.getByRole("form"));
+      await screen.findByRole("heading", { name: "Your job is saved." });
+      return document.body.textContent;
+    };
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 202, json: async () => ({ ok: true, requestId: "fake-id", status: "submitted" }) } : photon([]));
+    const trapped = await renderReady(<SiteCaptureStart />);
+    const pretend = await post("https://spam.example");
+    expect(screen.getByText("We'll email your private job link to owner@example.test.")).toBeInTheDocument();
+    expect(pretend).not.toMatch(/film|upload|video/i);
+    trapped.unmount();
+    window.localStorage.clear();
+    durability.rows.clear();
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
+    await renderReady(<SiteCaptureStart />);
+    expect(await post("")).toBe(pretend);
   });
 });

@@ -29,7 +29,7 @@
 .auth-password { position: relative; }
 .auth-password input { padding-right: 50px; }
 .auth-password button { position: absolute; inset: 3px 3px 3px auto; width: 44px; display: flex; align-items: center; justify-content: center; color: var(--ms-muted); }
-.auth-forgot { align-self: flex-end; margin-top: -9px; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
+.auth-forgot { display: inline-flex; align-items: center; min-height: 24px; align-self: flex-end; margin-top: -11px; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; }
 .auth-account-link { font-size: 14px; line-height: 1.7; margin-top: 26px; color: var(--ms-muted); }
 .auth-account-link a { color: var(--ms-green); text-decoration: underline; text-underline-offset: 4px; }
 .auth-utility { display: inline-block; font-size: 11px; color: var(--ms-muted); margin-top: 15px; }

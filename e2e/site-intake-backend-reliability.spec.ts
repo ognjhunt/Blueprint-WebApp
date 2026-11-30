@@ -47,12 +47,17 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
     if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Move sealed cartons from the conveyor onto a pallet.");
     await page.locator("#start-location").fill(parameters.location);
     await page.locator("#start-email").fill(`reliability-${index + 1}@example.invalid`);
-    // The video choice is one quiet link (bare bones, 2026-11-11): "I have a video ›" switches to the upload.
-    if (parameters.method === "upload") await page.locator("#start-method-upload").click();
+    // A job is posted from its description (owner, 2026-11-29): the start form has no video field and no method choice.
+    await expect(page.locator("#start-footage")).toHaveCount(0);
     if (parameters.boundary === "draft-reload") {
+      // The draft is saved under a cross-tab lock, after the typing, so the reload waits for the saved copy to hold
+      // what was typed (the same wait as e2e/description-first-intake.spec.ts).
+      await expect.poll(() => page.evaluate(() => {
+        const draft = JSON.parse(localStorage.getItem("bp-site-capture:v1:anonymous:default") ?? "null")?.draft;
+        return draft ? { location: draft.location, email: draft.email } : null;
+      })).toEqual({ location: parameters.location, email: `reliability-${index + 1}@example.invalid` });
       await page.reload();
       await expect(page.locator("#start-task")).toHaveValue("Move sealed cartons from the conveyor onto a pallet.");
-      await expect(page.locator(parameters.method === "upload" ? "#start-method-phone" : "#start-method-upload")).toBeVisible();
     }
     if (parameters.boundary === "lost-response") {
       let lost = false;
@@ -71,8 +76,8 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
     await expect(page.locator("#start-location")).toHaveValue(parameters.location);
     // Typed text is never read for a country (the privacy gate): the site chooses it.
     await page.locator("#start-region").selectOption(parameters.location.startsWith("Austin") ? "us" : "non_us");
-    if (!parameters.location.startsWith("Austin")) await expect(page.getByText(/We can only take videos from sites in the United States for now\. You can save your job/)).toBeVisible();
-    await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+    if (!parameters.location.startsWith("Austin")) await expect(page.getByText(/For now we list only jobs from sites in the United States\. You can save your job, but deployment companies won't see it\./)).toBeVisible();
+    await page.getByRole("button", { name: parameters.location.startsWith("Austin") ? "Post my job" : "Save my job", exact: true }).click();
     if (parameters.boundary === "lost-response") {
       await expect(page.getByRole("alert")).toContainText("could not reach Blueprint");
       await page.reload();
@@ -81,26 +86,35 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
       await page.getByRole("button", { name: "Recover saved job", exact: true }).click();
     }
     const canRecord = parameters.location.startsWith("Austin") && parameters.method === "phone";
-    const expectSaved = async () => {
-      // Browser storage never keeps the private (bearer) job link, so a fresh
-      // page shows the saved job behind "Return to saved job", which replays the
-      // same idempotent submission to fetch the link again.
-      const returnButton = page.getByRole("button", { name: "Return to saved job", exact: true });
-      const saved = page.getByRole("heading", { name: !parameters.location.startsWith("Austin") ? "Your job is saved."
-        : "Now film the job.", exact: true });
-      await expect(returnButton.or(saved)).toBeVisible();
-      if (await returnButton.isVisible()) await returnButton.click();
-      await expect(saved).toBeVisible();
+    // A posted job (in the United States) opens its job page at once: on its quick taps the first time, and plainly when
+    // the form recovered or returned to a saved job. A job outside it stays on "Your job is saved." with no job page.
+    const jobPage = /^\/capture-upload\/[^/?#]+$/;
+    const landedToken = async (firstVisit: boolean) => {
+      await page.waitForURL(url => jobPage.test(url.pathname) && url.search === (firstVisit ? "?step=taps" : ""), { timeout: 30_000 });
+      return new URL(page.url()).pathname;
+    };
+    const expectSavedHere = async () => {
+      await expect(page.getByRole("heading", { name: "Your job is saved.", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/contact\/site-operator$/);
+      await expect(page.locator('a[href*="/capture-upload/"]')).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Open my job", exact: true })).toHaveCount(0);
     };
-    await expectSaved();
-    const privateLink = page.getByRole("link", { name: "Open my job page ›", exact: true });
-    const target = canRecord ? await privateLink.getAttribute("href") : null;
+    // Browser storage never keeps the private (bearer) job link, so a fresh form shows the saved job behind "Return to
+    // saved job", which replays the same idempotent submission to fetch the link again.
+    const returnToSaved = async () => {
+      const returnButton = page.getByRole("button", { name: "Return to saved job", exact: true });
+      await expect(returnButton).toBeVisible();
+      await returnButton.click();
+    };
+    const target = canRecord ? await landedToken(parameters.boundary !== "lost-response") : null;
     if (canRecord) expect(target).toMatch(/\/capture-upload\//);
+    else await expectSavedHere();
     if (parameters.boundary === "lost-response") {
       expect(submittedBodies).toHaveLength(2);
       expect(submittedBodies[1]).toBe(submittedBodies[0]);
     }
+    // A posted job has left the form for its job page: the form is opened again, where each boundary is crossed.
+    if (canRecord && parameters.boundary !== "second-tab" && parameters.boundary !== "browser-restart") await page.goto("http://127.0.0.1:4181/contact/site-operator");
     if (parameters.boundary === "saved-reload") await page.reload();
     if (parameters.boundary === "second-tab") {
       page = await context!.newPage();
@@ -112,7 +126,8 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
       page = await start();
       await page.goto("http://127.0.0.1:4181/contact/site-operator");
     }
-    await expectSaved();
+    if (!canRecord && !["second-tab", "browser-restart", "saved-reload"].includes(parameters.boundary)) await page.reload();
+    await returnToSaved();
     if (canRecord) {
       // Returning re-issues the private link (a fresh expiry, so a new signature)
       // for the SAME job: compare what the link names, not its bytes.
@@ -120,11 +135,14 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
         const { exp: _exp, ...subject } = JSON.parse(Buffer.from(new URL(href, "http://127.0.0.1:4181").pathname.split("/").pop()!.split(".")[0], "base64url").toString("utf8"));
         return subject;
       };
-      const returned = await page.getByRole("link", { name: "Open my job page ›", exact: true }).getAttribute("href");
-      expect(linkSubject(returned!)).toEqual(linkSubject(target!));
-      await page.getByRole("link", { name: "Open my job page ›", exact: true }).click();
-      // Every case that reaches the job page here is a phone job in Austin, which waits on the owner's recording
-      // permission before any video: that step, and no upload control yet.
+      const returned = await landedToken(false);
+      expect(linkSubject(returned)).toEqual(linkSubject(target!));
+      // The job page of a posted job: no video is asked for at posting. The recording permission is asked only once the
+      // site presses "Add a video", and no upload control shows before it is given.
+      const addVideo = page.getByTestId("add-video-card");
+      await expect(addVideo).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("button", { name: "Agree and continue", exact: true })).toHaveCount(0);
+      await addVideo.getByRole("button", { name: "Add a video", exact: true }).click();
       await expect(page.getByRole("button", { name: "Agree and continue", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: /^(Upload a video file|Choose or record a video)$/ })).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Your job summary", exact: true })).toHaveCount(0);
@@ -134,8 +152,8 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
       expect(response.ok()).toBe(true);
       expect(await response.json()).toMatchObject({ scope: "owner" });
     } else {
-      // Visit requests and regions awaiting transfer terms must not expose an active recording path.
-      await expect(page.getByRole("link", { name: "Open my job page ›", exact: true })).toHaveCount(0);
+      // Regions awaiting transfer terms must not expose an active recording path.
+      await expectSavedHere();
     }
     await writeFile(path.join(output, `A-J-${String(index + 1).padStart(3, "0")}.json`), JSON.stringify({
       caseId: `A-J-${String(index + 1).padStart(3, "0")}`, parameters, layer: "real-backend/firebase-emulators/no-provider",

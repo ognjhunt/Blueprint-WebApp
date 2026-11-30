@@ -100,6 +100,19 @@ describe("no price in any email to a site or a deployment company", () => {
     expect(priceFindings(`${email.subject}\n${email.body}`)).toEqual([]);
   });
 
+  it("does not read a link's opaque token as words, and still reads everything around it", () => {
+    // The sentence that failed this file on an unrelated change (CI, 2026-11-30): ciphertext spelling "-usd8".
+    const footer = "Unsubscribe from new-job emails and Blueprint updates: https://tryblueprint.io/api/growth/email/"
+      + "unsubscribe?token=sHdiCLeBgd-HpdYnjwUfo4kDX8wgEgJGxJq_kfDuTn2-usd8InCwtX8sOOAEMQkfK3o7WqjU4TmD46cfip9zMu";
+    expect(priceFindings(footer)).toEqual([]);
+    expect(priceFindings("Open your job: https://tryblueprint.io/jobs/req-1?link=Skc7W_im-ETFMrUnRh21cJ6Sl3FB36R-aud1belJCX&next=1")).toEqual([]);
+    // A short value is words, and so is the sentence around a link.
+    expect(priceFindings("See https://tryblueprint.io/offer?amount=30usd").map(finding => finding.split(": ")[0]))
+      .toEqual(["an amount of money"]);
+    expect(priceFindings(`It is $30 per introduction. ${footer}`).map(finding => finding.split(": ")[0]))
+      .toEqual(["an amount of money", "a rate"]);
+  });
+
   it("would catch a price in an introduction email", () => {
     const priced = introductionCompanyEmail({ site: SITE, jobUrl: "https://tryblueprint.io/jobs/req-1",
       contactName: COMPANY.contactName, answerLabel: "Interested $250 per introduction" });

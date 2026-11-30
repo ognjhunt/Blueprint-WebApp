@@ -8,7 +8,8 @@
  * reads are fakes. (The viewer gate itself, unmocked, is pinned in `robot-team-early-access.test.ts`.)
  */
 import express from "express";
-import { LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION } from "../../client/src/lib/legalAcceptance";
+import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
+  DESCRIBE_FIRST_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION } from "../../client/src/lib/legalAcceptance";
 import { createHash } from "node:crypto";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,9 @@ import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
-import { INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
+// The fixture's site holds a name of its own and a person's, so its page shows the sentence of 2026-11-12, true for it
+// (`introductionStatementVersionFor`); a job from the start form shows the current one.
+import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
 
@@ -256,7 +259,7 @@ afterEach(async () => {
 const { companyClipUrl } = await import("../utils/websiteCompanyClip");
 const { companySimulationUrl } = await import("../utils/websiteCompanySimulation");
 const { websiteScenePreviewCompanyViewerUrl } = await import("../utils/websiteScenePreview");
-const { companyMaySeeJobs, recordCompanyTermsAcceptance, syncCompanyTerms } = await import("../utils/companyTerms");
+const { companyMaySeeJobs, recordCompanyTermsAcceptance, serverAcceptanceMarker, syncCompanyTerms } = await import("../utils/companyTerms");
 const { planWithdrawalCompanyNotices, withdrawalNoticeIsCurrent, withdrawalCompanyKey, WITHDRAWAL_COMPANY_KIND } =
   await import("../utils/withdrawalCompanyNotice");
 const { JOB_OUTCOME_QUESTION_KIND, outcomeQuestionIsCurrent, outcomeQuestionKey } = await import("../utils/jobOutcomeGate");
@@ -358,6 +361,107 @@ describe("the launch-copy Terms and Privacy ask no approved company to agree aga
   it("a company that was already asked again is still asked", () => {
     expect(companyMaySeeJobs(record("2026-11-12.1", LAUNCH_COPY_VERSION) as never)).toBe(false);
     expect(companyMaySeeJobs(record(LAUNCH_COPY_VERSION, "2026-11-02.1") as never)).toBe(false);
+  });
+});
+
+describe("the application Terms and Privacy ask no approved company to agree again", () => {
+  // Owner, 2026-11-23 ("yes, update both"): Terms and Privacy 2026-11-23.2 say that a company applies and that a site
+  // sees its name and website with each answer and accepts it. A company's name reaches a site only under the answer
+  // line it answered under, `company-response-2026-11-23`, not under the Terms (as its reason does under
+  // `company-response-2026-11-12`), so every acceptance that let a company see jobs before still does.
+  const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
+    termsAcceptedByUid: "uid-company", termsAcceptance: { ...currentTermsAcceptance(), terms_version: termsVersion, privacy_version: privacyVersion } });
+  it("a company holding any acceptance that counted under Terms 2026-11-21.1 and Privacy 2026-11-23.1 keeps seeing jobs", () => {
+    for (const terms of ["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION])
+      for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
+        COMPANY_APPLICATION_VERSION])
+        expect(companyMaySeeJobs(record(terms, privacy) as never), `${terms} ${privacy}`).toBe(true);
+  });
+  it("a company that was already asked again is still asked", () => {
+    expect(companyMaySeeJobs(record("2026-11-12.1", COMPANY_APPLICATION_VERSION) as never)).toBe(false);
+    expect(companyMaySeeJobs(record(COMPANY_APPLICATION_VERSION, "2026-11-02.1") as never)).toBe(false);
+  });
+});
+
+describe("the estimate Terms ask no approved company to agree again", () => {
+  // Owner, 2026-11-23 ("yes build it this way"): Terms 2026-11-23.3 say that an estimate a company gives with its answer is
+  // its own, given before a site visit, and not a quote; the Privacy Policy keeps 2026-11-23.2. An estimate reaches a site
+  // only under the answer line it was given under, `company-response-2026-11-23.2`, not under the Terms (as a company's
+  // name does under `company-response-2026-11-23`), so every acceptance that let a company see jobs before still does.
+  const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
+    termsAcceptedByUid: "uid-company", termsAcceptance: { ...currentTermsAcceptance(), terms_version: termsVersion, privacy_version: privacyVersion } });
+  it("a company holding any acceptance that counted under Terms and Privacy 2026-11-23.2 keeps seeing jobs", () => {
+    for (const terms of ["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
+      COMPANY_ESTIMATE_TERMS_VERSION])
+      for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
+        COMPANY_APPLICATION_VERSION])
+        expect(companyMaySeeJobs(record(terms, privacy) as never), `${terms} ${privacy}`).toBe(true);
+  });
+  it("a company that was already asked again is still asked", () => {
+    expect(companyMaySeeJobs(record("2026-11-12.1", COMPANY_APPLICATION_VERSION) as never)).toBe(false);
+    expect(companyMaySeeJobs(record(COMPANY_ESTIMATE_TERMS_VERSION, "2026-11-02.1") as never)).toBe(false);
+  });
+});
+
+describe("the library-model Terms ask no approved company to agree again", () => {
+  // Owner, 2026-11-23: Terms 2026-11-23.4 add one sentence: a model in a simulation that comes from a public library stays
+  // under that library's license, named in the simulation's README; Blueprint does not own it, and the Terms do not
+  // restrict it. The Privacy Policy keeps 2026-11-23.2. It only loosens what a company may do with a job, so every
+  // acceptance that let a company see jobs before still does, and nothing is asked again.
+  const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
+    termsAcceptedByUid: "uid-company", termsAcceptance: { ...currentTermsAcceptance(), terms_version: termsVersion, privacy_version: privacyVersion } });
+  it("a company holding any acceptance that counted under Terms 2026-11-23.3 keeps seeing jobs", () => {
+    for (const terms of ["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
+      COMPANY_ESTIMATE_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION])
+      for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
+        COMPANY_APPLICATION_VERSION])
+        expect(companyMaySeeJobs(record(terms, privacy) as never), `${terms} ${privacy}`).toBe(true);
+  });
+  it("a company that was already asked again is still asked", () => {
+    expect(companyMaySeeJobs(record("2026-11-12.1", COMPANY_APPLICATION_VERSION) as never)).toBe(false);
+    expect(companyMaySeeJobs(record(LIBRARY_MODEL_TERMS_VERSION, "2026-11-02.1") as never)).toBe(false);
+  });
+});
+
+describe("the 2026-11-25.2 Terms and Privacy ask no approved company to agree again", () => {
+  // Owner, 2026-11-25 ("approve terms"): Terms and Privacy 2026-11-25.2 say our first look stays with the site and a company
+  // answers Apply, Not a fit or Need more details; a stored "Tested it: can do" can still be accepted, and the company's
+  // sentence still names it. It only narrows what a company receives and is offered, and asks nothing new of it, so every
+  // acceptance that let a company see jobs before still does, and nothing is asked again.
+  const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
+    termsAcceptedByUid: "uid-company", termsAcceptance: { ...currentTermsAcceptance(), terms_version: termsVersion, privacy_version: privacyVersion } });
+  it("a company holding any acceptance that counted under Terms 2026-11-23.4 and Privacy 2026-11-23.2 keeps seeing jobs", () => {
+    for (const terms of ["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
+      COMPANY_ESTIMATE_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, NO_TESTED_ANSWER_VERSION])
+      for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
+        COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION])
+        expect(companyMaySeeJobs(record(terms, privacy) as never), `${terms} ${privacy}`).toBe(true);
+  });
+  it("a company that was already asked again is still asked, and an acceptance of the version published ahead still asks", () => {
+    expect(companyMaySeeJobs(record("2026-11-12.1", NO_TESTED_ANSWER_VERSION) as never)).toBe(false);
+    expect(companyMaySeeJobs(record(NO_TESTED_ANSWER_VERSION, "2026-11-02.1") as never)).toBe(false);
+    expect(companyMaySeeJobs(record("2026-11-25.1", "2026-11-25.1") as never)).toBe(false);
+  });
+});
+
+describe("the 2026-11-29.1 Terms and Privacy ask no approved company to agree again by default", () => {
+  // Owner, 2026-11-29 ("update the terms and privacy to match what's live"; a draft for the owner): Terms and Privacy
+  // 2026-11-29.1 say what is live. They do not change what a company may do with a job, and by default ask nothing again
+  // (`LEGAL_VERSIONS_THAT_ASK_AGAIN` is empty), so every acceptance that let a company see jobs before still does. Whether
+  // to ask again is the owner's decision.
+  const record = (termsVersion: string, privacyVersion: string) => ({ status: "approved", partnerRole: "deployment",
+    termsAcceptedByUid: "uid-company", termsAcceptance: { ...currentTermsAcceptance(), terms_version: termsVersion, privacy_version: privacyVersion } });
+  it("a company holding any acceptance that counted under Terms and Privacy 2026-11-25.2 keeps seeing jobs, and one under 2026-11-29.1 sees them", () => {
+    for (const terms of ["2026-11-12.2", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, COMPANY_APPLICATION_VERSION,
+      COMPANY_ESTIMATE_TERMS_VERSION, LIBRARY_MODEL_TERMS_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION])
+      for (const privacy of ["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
+        COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION])
+        expect(companyMaySeeJobs(record(terms, privacy) as never), `${terms} ${privacy}`).toBe(true);
+  });
+  it("a company that was already asked again is still asked", () => {
+    expect(companyMaySeeJobs(record("2026-11-12.1", DESCRIBE_FIRST_VERSION) as never)).toBe(false);
+    expect(companyMaySeeJobs(record(DESCRIBE_FIRST_VERSION, "2026-11-02.1") as never)).toBe(false);
+    expect(companyMaySeeJobs(record("2026-11-25.1", "2026-11-25.1") as never)).toBe(false);
   });
 });
 
@@ -476,7 +580,19 @@ describe("T3 the accept route", () => {
     state.docs.set("users/u-north", { termsAcceptance: currentTermsAcceptance(), termsAcceptanceSource: { kind: "site_capture_intake", requestId: "x" } });
     await syncCompanyTerms({ uid: "u-north" }, id, recordOf(NORTH) as never);
     expect(companyMaySeeJobs(recordOf(NORTH) as never)).toBe(false);
-    state.docs.set("users/u-north", { termsAcceptance: currentTermsAcceptance() });
+    // An account acceptance without the server's mark may be the account's own client write (stress test round 2,
+    // 2026-11-24: any date, any versions): never copied.
+    state.docs.set("users/u-north", { termsAcceptance: { ...currentTermsAcceptance(), accepted_at: "2019-01-01T00:00:00.000Z" },
+      acceptedTerms: true, termsAcceptanceSource: { kind: "deployment_company", companyId: id } });
+    await syncCompanyTerms({ uid: "u-north" }, id, recordOf(NORTH) as never);
+    expect(companyMaySeeJobs(recordOf(NORTH) as never)).toBe(false);
+    // A mark that names other versions than the acceptance is not the server's for it.
+    state.docs.set("users/u-north", { termsAcceptance: currentTermsAcceptance(),
+      termsAcceptanceByServer: { ...serverAcceptanceMarker(currentTermsAcceptance(), "workspace_setup"), terms_version: "2026-11-02.1" } });
+    await syncCompanyTerms({ uid: "u-north" }, id, recordOf(NORTH) as never);
+    expect(companyMaySeeJobs(recordOf(NORTH) as never)).toBe(false);
+    state.docs.set("users/u-north", { termsAcceptance: currentTermsAcceptance(),
+      termsAcceptanceByServer: serverAcceptanceMarker(currentTermsAcceptance(), "workspace_setup") });
     await syncCompanyTerms({ uid: "u-north" }, id, recordOf(NORTH) as never);
     expect(recordOf(NORTH).termsAcceptedByUid).toBe("u-north");
     expect(companyMaySeeJobs(recordOf(NORTH) as never)).toBe(true);
@@ -538,7 +654,8 @@ describe("an introduction that may no longer go ahead at dispatch is cancelled a
     expect(a).not.toHaveProperty("introducedAtIso");
     expect(a).not.toHaveProperty("company");
     expect(a.canIntroduce).toBe(false);
-    expect(JSON.stringify(activity)).not.toMatch(/North Robotics|contact@north|Person North/);
+    // The applicant's name and website show with its answer (owner, 2026-11-23); its contact details never before Accept.
+    expect(JSON.stringify(activity)).not.toMatch(/contact@north|Person North/);
     expect(activity.introductions.used).toBe(0);
     // A cancelled introduction does not count among those made.
     seams.sendEmail.mockClear();
@@ -663,7 +780,8 @@ describe("one commit point: the company's email first, then the site's, which th
     expect(a).toMatchObject({ introductionCancelled: true,
       canIntroduce: reason === "company_email_failed" || reason === "company_email_not_sent" });
     expect(a).not.toHaveProperty("company");
-    expect(JSON.stringify(activity)).not.toMatch(/North Robotics|contact@north|Person North/);
+    // The applicant's name and website show with its answer (owner, 2026-11-23); its contact details never before Accept.
+    expect(JSON.stringify(activity)).not.toMatch(/contact@north|Person North/);
     expect(activity.introductions.used).toBe(0);
   }
 
@@ -804,7 +922,7 @@ describe("T5 the withdrawal notice goes to every company the job was sent to, wh
     const planned = await sharedFakeFirestore.runTransaction(async (tx: any) => planWithdrawalCompanyNotices(tx, ID, jobDoc()));
     const to = planned.map(p => String(p.data.to)).sort();
     expect(to).toEqual([NORTH, SOUTH, EAST, WEST, QUIET, MUTED].map(record => record.email).sort());
-    expect(String(planned[0].data.body)).toMatch(/^A site has withdrawn a job you were sent on [A-Z][a-z]+ \d{1,2}, \d{4}: [A-Za-z ]+\. It is no longer listed in Find jobs\. If you saved its video or its simulation, delete your copy now\.$/);
+    expect(String(planned[0].data.body)).toMatch(/^A site has withdrawn a job you were sent on [A-Z][a-z]+ \d{1,2}, \d{4}: [A-Za-z ]+\. It is no longer listed in Find jobs\. If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now\.$/);
     const notice = (record: { email: string }) => ({ kind: WITHDRAWAL_COMPANY_KIND, requestId: ID,
       idempotencyKey: withdrawalCompanyKey(ID, sha(record.email)) });
     expect(await withdrawalNoticeIsCurrent(notice(NORTH))).toBe(true);

@@ -16,8 +16,9 @@
  * confirmed or for staff to share it.
  */
 import {
-  ALSO_INVOLVES_PREFIX, ALSO_INVOLVES_SUFFIX, JOB_FAMILY_LABELS, REASON_UNSIZED, SITE_ANSWER_NOTE, SITE_ANSWER_SCHEMA, sceneOutrankedNote,
-  UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP, UNKNOWN_SCENE_NOT_COVERED,
+  ALSO_INVOLVES_PREFIX, ALSO_INVOLVES_SUFFIX, JOB_FAMILY_LABELS, REASON_DESCRIBED_CLEANING, REASON_NOT_READ, REASON_UNSIZED, SITE_ANSWER_NOTE,
+  SITE_ANSWER_SCHEMA, sceneOutrankedNote,
+  UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP, UNKNOWN_SCENE_NOT_COVERED, UNKNOWN_TRANSPORT,
   type AnswerBasis, type AnswerCheck, type AnswerEvidence, type AnswerRobot, type AnswerVerdict, type JobFamily,
   type JobSharing, type SiteAnswer,
 } from "../../client/src/lib/siteAnswer";
@@ -35,7 +36,9 @@ import { multiStepEvidence } from "./siteTaskScope";
 import { getMeasurements, type SiteTaskMeasurementRecord } from "./siteTaskMeasurements";
 import type { PublicRobotFit } from "./websitePreparationStatus";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
+import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { teamJobAccess } from "./teamJobAccess";
+import { internalTestJobCreatedAtIso, isInternalTestJob } from "./internalTestJob";
 import { jobIsShared } from "./jobSharedListing";
 import { hasCurrentRecordingConsent } from "./recordingConsent";
 
@@ -275,13 +278,20 @@ function alsoInvolves(actions: string[]): string {
  * Why a job the reader says is another kind cannot be checked, with what the reader saw, and the one thing the
  * site can do: a summary edit causes a new reading.
  */
+/** Why a job the reader says is only getting between places, with nothing carried, cannot be checked. */
+const REASON_GOING_ONLY = "From your video, the job is mainly getting from place to place with nothing picked up, which we can't check robots against yet. If that is not right, edit the job description to say what the robot should do, and we will read the video again.";
+
 function reasonOtherKind(actions: string[]): string {
   const seen = actions.length ? ` (${listInWords(actions)})` : "";
   return `From your video, the job looks like more than picking an object up and putting it down${seen}, which we can't check robots against yet. If that is not right, edit the job description to say what the robot should do, and we will read the video again.`;
 }
 
-const READER_FAMILY: Record<"pick_and_place" | "palletizing" | "machine_tending", JobFamily> = {
-  pick_and_place: "pick_place", palletizing: "palletizing", machine_tending: "machine_tending",
+/**
+ * A job that moves between places is checked as the carry at each end (pick and place), the one part the first look
+ * can check; its kind is not stated as pick and place, and a scope note says what the check covers.
+ */
+const READER_FAMILY: Record<"pick_and_place" | "palletizing" | "machine_tending" | "transport", JobFamily> = {
+  pick_and_place: "pick_place", palletizing: "palletizing", machine_tending: "machine_tending", transport: "pick_place",
 };
 
 interface Scope {
@@ -295,6 +305,8 @@ interface Scope {
   kindUnknown: boolean;
   /** The reader judged the job a carrying kind: only then is the kind of job stated. */
   readerJudged: boolean;
+  /** The reader says the job is mainly getting between places: only the carry at each end is checked. */
+  transport: boolean;
   multiStep: boolean;
 }
 
@@ -308,7 +320,8 @@ function scopeOf(inputs: RobotFitInputs, jobSentences: string[]): Scope {
     family: kind && kind !== "other" ? READER_FAMILY[kind] : "pick_place",
     otherActions: estimates?.otherActions ?? [],
     kindUnknown: kind === null,
-    readerJudged: kind !== null && kind !== "other",
+    readerJudged: kind !== null && kind !== "other" && kind !== "transport",
+    transport: kind === "transport",
     multiStep: jobSentences.some((sentence) => Boolean(multiStepEvidence(sentence))),
   };
 }
@@ -634,7 +647,7 @@ function confidenceOf(pick: Rated | null, job: Job, familyLabel: string, kindUnk
   if (!job.facts.distance || job.spanEstimated) raiseIt.push("Tell us how far apart the two spots are.");
   if (!pick) return { level: "low", reasons: ["No robot we checked fits this job on the numbers we have."], raiseIt: [...raiseIt, "A measured scene of your work area."] };
   if (!pick.sceneChecked) raiseIt.push("A measured scene of your work area.");
-  raiseIt.push("A pilot at your site.");
+  raiseIt.push("A deployment at your site.");
 
   const reasons: string[] = [];
   const estimatedKeys = new Set(pick.checks.filter((entry) => entry.estimated).map((entry) => entry.key));
@@ -646,7 +659,8 @@ function confidenceOf(pick: Rated | null, job: Job, familyLabel: string, kindUnk
     .filter(Boolean);
   if (parts.length) reasons.push(`The ${parts.join(" and ")} ${parts.length > 1 || parts[0] !== "weight" ? "are" : "is"} estimated from your video.`);
   if (pick.verdict === "possible") reasons.push("Some of its checks could not be settled on the numbers we have.");
-  if (pick.sceneChecked) reasons.push("Its reach was checked in the scene rebuilt from your video.");
+  // Measured geometry against a published figure: no robot is run in the scene (outreach audit, 2026-11-27).
+  if (pick.sceneChecked) reasons.push("Your spots were measured in the simulation of your site and compared with the robot's published reach.");
   if (sceneNotCovered) reasons.push(SURENESS_SCENE_NOT_COVERED);
   const top = pick.evidence[0];
   // The source's own words for the family, with "family" added only when they do not already say what it is.
@@ -654,7 +668,8 @@ function confidenceOf(pick: Rated | null, job: Job, familyLabel: string, kindUnk
   const subject = top?.scope === "family" && top.family ? `robots in the ${familyWords}` : "this robot";
   if (!top) reasons.push("We found no documented use of this robot on this kind of job.");
   else if (top.level === "production") reasons.push(`We found documented production use of ${subject} for ${familyLabel}.`);
-  else if (top.level === "pilot") reasons.push(`We found a documented pilot of ${subject} for ${familyLabel}.`);
+  // The "pilot" level, said as the card says it (`EVIDENCE_LEVEL_LABELS`): pages say "deployment", never "pilot".
+  else if (top.level === "pilot") reasons.push(`We found ${subject} tried at a named customer for ${familyLabel}.`);
   else reasons.push(`We found ${subject} offered for ${familyLabel}, with no named customer.`);
 
   const fits = pick.verdict === "fits" || pick.verdict === "fits_on_paper";
@@ -720,10 +735,20 @@ const PREPARING_REASONS = new Set<string>(["no_job_sentence", "not_listed", "vid
  * - `not_visible`: shared, but held (Blueprint's hold, a rights hold, the site closed it);
  * - `not_shared`: never shared. `olderStatement` says the site agreed to an older statement and its page offers v4.
  * The date is when the site accepted the statement that shares the job.
+ *
+ * An internal test job, with `internalTestCompany` and the whole rule read for Blueprint's internal test company
+ * (`internalTestCompany.ts`, owner 2026-11-25): where it stands with that company, the only one it is shown to, dated from
+ * the test job's creation. Without that option a test job is never shared, as before.
  */
 export function jobSharingOf(request: Record<string, any>,
   /** The whole rule's answer (`loadCompanyJobAccess`), when the caller read it; else the record-only rule. */
-  wholeAccess?: { listed: boolean; reason: string | null }): JobSharing {
+  wholeAccess?: { listed: boolean; reason: string | null },
+  options: { internalTestCompany?: boolean } = {}): JobSharing {
+  if (options.internalTestCompany === true && wholeAccess && isInternalTestJob(request)) {
+    const sharedAtIso = internalTestJobCreatedAtIso(request);
+    if (wholeAccess.listed) return { state: "visible", sharedAtIso };
+    return { state: wholeAccess.reason && PREPARING_REASONS.has(wholeAccess.reason) ? "preparing" : "not_visible", sharedAtIso };
+  }
   if (!jobIsShared(request)) {
     const older = isRecord(request.request) && request.request.buyerType === "site_operator"
       && hasCurrentRecordingConsent(request.request.consent_attestation) && !projectWebsiteCaptureRights(request).consent_revoked;
@@ -738,6 +763,16 @@ export function jobSharingOf(request: Record<string, any>,
 
 function coverageDone(request: Record<string, any>, inputs: RobotFitInputs): boolean {
   return Boolean(request.capture_coverage) || Boolean(videoEvidence(inputs)?.estimates);
+}
+
+/**
+ * The video reading ended without a first look and nothing will read the video again by itself: it ended (the video
+ * could not be read, the job's window or its spending cap ended it) or it was parked after its automatic reads failed.
+ * "We're watching your video." is then untrue. A requeued reading is pending again and is still being read.
+ */
+function readingEnded(request: Record<string, any>): boolean {
+  const review = request.capture_coverage_review;
+  return isRecord(review) && (review.state === "ended" || review.state === "review_required") && request.capture_coverage_pending !== true;
 }
 
 /**
@@ -804,9 +839,19 @@ export function composeSiteAnswer(inputs: SiteAnswerInputs): SiteAnswer | null {
     ({ ...answer, basisDigest: digestOf({ ...basis, state: answer.state, ...extra }) });
 
   if (scope.otherKind) return finish({ ...base, state: "cannot_assess", headline: HEADLINE_CANNOT, reason: reasonOtherKind(scope.otherActions) });
-  if (!coverageDone(request, fitInputs) && !siteNumbers) return finish({ ...base, state: "reading", headline: HEADLINE_READING });
+  if (scope.transport && !readingObject(request)) return finish({ ...base, state: "cannot_assess", headline: HEADLINE_CANNOT, reason: REASON_GOING_ONLY });
+  // A reading that ended without a first look is said as it is; the job goes on without one.
+  const notRead = () => finish({ ...base, state: "cannot_assess", headline: HEADLINE_CANNOT, reason: REASON_NOT_READ });
+  if (!coverageDone(request, fitInputs) && !siteNumbers)
+    return readingEnded(request) ? notRead() : finish({ ...base, state: "reading", headline: HEADLINE_READING });
   if (!facts.distance && !facts.mass && !facts.size) {
-    if (!coverageDone(request, fitInputs)) return finish({ ...base, state: "reading", headline: HEADLINE_READING });
+    if (!coverageDone(request, fitInputs))
+      return readingEnded(request) ? notRead() : finish({ ...base, state: "reading", headline: HEADLINE_READING });
+    // Nothing to size, and no kind named by the reading: where the site's own sentence says the work is cleaning, that
+    // is why, not the video (stress test, 2026-11-27).
+    if (scope.kindUnknown && summary && anonymizedOpportunityDraft(summary).taskFamily === "Cleaning")
+      return finish({ ...base, state: "cannot_assess", headline: HEADLINE_CANNOT, reason: REASON_DESCRIBED_CLEANING },
+        { described: "cleaning" });
     return finish({ ...base, state: "cannot_assess", headline: HEADLINE_CANNOT, reason: REASON_UNSIZED });
   }
 
@@ -848,7 +893,7 @@ export function composeSiteAnswer(inputs: SiteAnswerInputs): SiteAnswer | null {
     // Decided here once, so the page, the card and the emails say the same.
     sceneNote: pick && pick.sceneOverruled && pick.verdict !== "ruled_out" ? sceneOutrankedNote(pick.model.name) : null,
     approach: approachOf(fitInputs, request, pick),
-    unknowns: [...(scope.kindUnknown ? [UNKNOWN_JOB_KIND] : []), ...unknownsOf(fitInputs, job),
+    unknowns: [...(scope.kindUnknown ? [UNKNOWN_JOB_KIND] : []), ...(scope.transport ? [UNKNOWN_TRANSPORT] : []), ...unknownsOf(fitInputs, job),
       ...(scope.otherActions.length ? [alsoInvolves(scope.otherActions)] : []),
       ...(scope.multiStep ? [UNKNOWN_MULTI_STEP] : [])],
     confidence: confidenceOf(pick, job, familyLabel, scope.kindUnknown, sceneNotCovered(request)),

@@ -56,20 +56,27 @@ describe("site-content route", () => {
       // The frame of 2026-11-12: free for sites, no price stated, a job packet whose summary deployment companies
       // see only with the site's permission, the video private; Blueprint's own early trial is no longer described (2026-11-14).
       expect(JSON.stringify(payload)).toContain("Free for sites. Nothing is charged today.");
-      expect(payload.summary).toContain("Blueprint turns a site's video of one recurring job into a job packet.");
+      // A job is posted from its description; a video is optional (owner, 2026-11-29).
+      expect(payload.summary).toContain("Blueprint turns a site's description of one recurring job into a job packet.");
+      expect(payload.summary).toContain("a video is optional");
       expect(payload.summary).not.toMatch(/judge|evaluate the packet|receive the packet/i);
       expect(payload.summary).toContain("We add a first look at which robots could fit when we have enough detail. We use published specifications and a cited track record.");
       expect(payload.summary).not.toMatch(/early trial|openly available/i);
       // Sharing is the service (2026-11-12): the job packet goes to approved companies; contact details only by introduction.
-      expect(payload.summary).toContain("The packet includes the video without sound and adds the simulation when it is ready. Blueprint sends each job automatically to the deployment companies it has approved.");
-      expect(payload.summary).toContain("A site's name, address and contact details go to a company only when the site asks for an introduction.");
+      // The simulation is built when a deployment company asks for it (owner, 2026-11-28).
+      expect(payload.summary).toContain("The packet includes any video the site adds, without sound. A simulation of the site is built when a deployment company asks for one on a job with a video. Blueprint sends each job automatically to the deployment companies it has approved.");
+      // A deployment offer (owner, 2026-11-28: "deployment", never "pilot").
+      expect(payload.summary).toContain("Blueprint sends each job automatically to the deployment companies it has approved. A company can publish a deployment offer, and a site whose job fits it on paper can ask for it.");
+      expect(payload.summary).toContain("A site sees each company's name and website with its answer, and its own name, address and contact details go to a company only when the site accepts that company.");
       expect(payload.summary).not.toMatch(/stays private|only the summary/);
       expect(payload.summary).not.toMatch(/never sees? the site's own sentence/);
       expect(payload.summary).not.toMatch(/proves it|which did best|top AI robots|paper check/);
       expect(JSON.stringify(payload.pages)).not.toMatch(/\$\s?\d/);
       expect(JSON.stringify(payload)).not.toMatch(/compare delivery proposals|full evaluation|join by invitation|evaluated free when invited/);
       expect(JSON.stringify(payload)).not.toContain("books it in one step");
-      expect(JSON.stringify(payload)).toContain("anyone can start a job");
+      // Stress test 2026-11-29 (J-21; owner-approved words): a site outside the United States is saved, never listed.
+      expect(JSON.stringify(payload)).toContain("anyone at a site in the United States can post a job");
+      expect(JSON.stringify(payload)).not.toContain("anyone can post a job");
       expect(JSON.stringify(payload)).not.toMatch(/\$2,500|No pilot, no fee/);
       // Page and offer copy never speaks of matching sites to teams.
       const offerCopy = JSON.stringify([

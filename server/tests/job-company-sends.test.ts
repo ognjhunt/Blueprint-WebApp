@@ -17,6 +17,8 @@ import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { siteCookies } from "./helpers/siteProof";
+import { modelPassFindsNothing } from "./helpers/freeTextScreening";
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { currentTermsAcceptance, sharedJobFields } from "./helpers/sharedJob";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
@@ -59,6 +61,8 @@ const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
 const sendToCompanies = () => sendJobToApprovedCompanies(ID);
 
 const ID = "req-c1";
+/** The job's contact email, as the fixture stores it (encrypted). */
+const SITE_EMAIL = "owner@site.example";
 let server: Server;
 let base = "";
 
@@ -98,7 +102,7 @@ const PLANTED = [
 function job(extra: Record<string, unknown> = {}) {
   return {
     requestId: ID,
-    contact: { email: "encrypted:owner@site.example" },
+    contact: { email: `encrypted:${SITE_EMAIL}` },
     ...sharedJobFields(ID, { capture_mode: "self_capture" }),
     capture_coverage: { covers_scene: true },
     walkthrough_job_estimates: { capture_id: `walkthrough-${ID}`, job_estimates: {
@@ -144,8 +148,20 @@ const siteEmailText = () => JSON.stringify([sent(), outbox().filter(row => !row.
 const expectNoCompanyIn = (label: string, text: string) => {
   for (const planted of PLANTED) expect(text.toLowerCase(), `${label} contains ${planted}`).not.toContain(planted.toLowerCase());
 };
+/**
+ * The site's page since 2026-11-23 (owner: a company applies, the site sees its applicants): the applicant's name and
+ * website show with an answer given under the current line; nothing else of the company does before the site accepts.
+ */
+const NOT_SHOWN_BEFORE_ACCEPT = PLANTED.filter(value => ![NORTH, SOUTH].some(record => value === record.company
+  || value === record.website || value === record.website.replace(/^https:\/\/www\./, "").replace(/\/.*$/, "")
+  || value === record.company.split(" ")[0].replace(/PLANT$/, "")));
+const expectNoContactIn = (label: string, text: string) => {
+  for (const planted of NOT_SHOWN_BEFORE_ACCEPT) expect(text.toLowerCase(), `${label} contains ${planted}`).not.toContain(planted.toLowerCase());
+};
 
 beforeEach(async () => {
+  // The model pass over free text finds nothing more than the deterministic pass (the site's words still reach a company).
+  modelPassFindsNothing();
   state.docs.clear();
   seams.sendEmail.mockClear();
   seams.slack.mockClear();
@@ -219,11 +235,14 @@ describe("what the site receives", () => {
     const { raw, body } = await siteStatus();
     const entries = body.answer.companies.entries as Array<Record<string, unknown>>;
     expect(body.answer.companies.interested).toBe(true);
-    expect(Object.keys(body.answer.companies).sort()).toEqual(["entries", "firstAnswerAtIso", "interested", "introductions", "sent"]);
+    expect(Object.keys(body.answer.companies).sort()).toEqual(["entries", "firstAnswerAtIso", "interested", "introductionStatementVersion", "introductions", "sent"]);
     expect(body.answer.companies.sent).toMatchObject({ count: 2 });
     expect(body.answer.companies.introductions).toEqual({ used: 0 });
     expect(entries.map(entry => Object.keys(entry).sort())).toEqual([
-      ["alias", "atIso", "canIntroduce", "kind", "question", "reason", "state"], ["alias", "atIso", "canIntroduce", "kind", "reason", "state"]]);
+      ["alias", "applicant", "atIso", "canIntroduce", "kind", "question", "reason", "state"],
+      ["alias", "applicant", "atIso", "canIntroduce", "kind", "reason", "state"]]);
+    expect(entries.map(entry => entry.applicant)).toEqual([{ name: SOUTH.company, website: new URL(SOUTH.website).origin },
+      { name: NORTH.company, website: new URL(NORTH.website).origin }]);
     // Why: the company's own words, with its name, email and website taken out (2026-11-20).
     expect(entries.map(entry => entry.reason)).toEqual([SOUTH_REASON, NORTH_REASON]);
     // Interested can be introduced; Need more details is not (E6).
@@ -232,7 +251,7 @@ describe("what the site receives", () => {
       { kind: "answered", alias: "Company A", answer: "needs_something" },
       { kind: "answered", alias: "Company B", answer: "interested" },
     ]);
-    expectNoCompanyIn("the site's status payload", raw);
+    expectNoContactIn("the site's status payload", raw);
 
     // The emails: one per company and answer, each by the fixed words. The send itself emails the site nothing: its job
     // link email already said where the job goes (ledger AL38).
@@ -251,8 +270,8 @@ describe("what the site receives", () => {
       .split("\n\n--\n")[0];
     // The company's own "Need more details" carries the question the site answers on its page; North's Interested
     // answer is one the site can ask to be introduced after, so the email says how.
-    expect(bodyOf(questionEvent)).toMatch(/^A deployment company needs more details about your job\. Read their question and answer it on your job page\.\n\nOpen your job:\nhttps:\/\/\S+$/);
-    expect(bodyOf("company_answered:B-interested")).toMatch(/^A deployment company answered "Interested" about your job\. To meet them, press Introduce us on your job page\.\n\nOpen your job:\n/);
+    expect(bodyOf(questionEvent)).toMatch(/^A deployment company needs more details about your job\. Read their question and answer it on your job page\.\n\nThis link opens your job without a password, so please don't forward it\.\n\nOpen your job:\nhttps:\/\/\S+$/);
+    expect(bodyOf("company_answered:B-interested")).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\.\n\nThis link opens your job without a password, so please don't forward it\.\n\nOpen your job:\n/);
     expect(rows.every(row => row.status === "sent")).toBe(true);
     expectNoCompanyIn("the site's emails", siteEmailText());
 
@@ -268,7 +287,7 @@ describe("what the site receives", () => {
     expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(3);
     expect((await siteStatus()).body.answer.companies.entries).toContainEqual(expect.objectContaining({ alias: "Company A", state: "needs_something" }));
     expectNoCompanyIn("the site's emails", siteEmailText());
-    expectNoCompanyIn("the site's status payload", (await siteStatus()).raw);
+    expectNoContactIn("the site's status payload", (await siteStatus()).raw);
 
     // The operator, and only the operator, sees the names and the words.
     const read = await panel();
@@ -282,15 +301,42 @@ describe("what the site receives", () => {
     vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
     expect(await sendToCompanies()).toMatchObject({ sent: true });
     expect((await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north })).status).toBe(200);
-    const before = (await siteStatus()).body.answer.companies.entries.find((entry: Record<string, unknown>) => entry.kind === "answered");
+    const status = (await siteStatus()).body.answer.companies;
+    const before = status.entries.find((entry: Record<string, unknown>) => entry.kind === "answered");
     expect(before).toMatchObject({ alias: "Company A", state: "interested", canIntroduce: true, reason: NORTH_REASON });
+    // The job holds no name (as one from the start form): its page shows the sentence of what the company is given, the
+    // site's email and the place it gave (2026-11-24), and a press under the older sentence is refused.
+    expect(status.introductionStatementVersion).toBe("introduction-request-2026-11-24");
     const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
-    const response = await fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
-      body: JSON.stringify({ alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }),
-      headers: { "content-type": "application/json", cookie: "csrf_token=c1-test", "x-csrf-token": "c1-test" } });
+    // From the site's own browser, which opened a link we emailed for the job (`siteProof.ts`).
+    const cookie = await siteCookies("csrf_token=c1-test", ID, SITE_EMAIL);
+    const press = (statementVersion: string) => fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
+      body: JSON.stringify({ alias: "A", statementVersion }),
+      headers: { "content-type": "application/json", cookie, "x-csrf-token": "c1-test" } });
+    const older = await press("introduction-request-2026-11-12");
+    expect(older.status).toBe(409);
+    // The refusal names the sentence true for the job, so the page shows it next rather than loop on "reload".
+    expect(await older.json()).toMatchObject({ code: "introduction_statement_changed", statementVersion: "introduction-request-2026-11-24" });
+    expect([...state.docs.keys()].filter(key => key.startsWith("billableEvents/"))).toEqual([]);
+    const response = await press(INTRODUCTION_REQUEST_STATEMENT_VERSION);
     expect(response.status, await response.clone().text()).toBe(200);
+    expect(state.docs.get(`inboundRequests/${ID}/introductions/${sha(NORTH.email)}`))
+      .toMatchObject({ statementVersion: "introduction-request-2026-11-24" });
+    // The company's email names the place as the sentence did.
+    const companyRow = [...state.docs.entries()].find(([key]) => key.startsWith("captureOutbox/") && key.includes("introduction_made_company"))?.[1] as
+      Record<string, string> | undefined;
+    expect(companyRow?.body ?? "").not.toMatch(/^Address: /m);
     const after = (await siteStatus()).body.answer.companies.entries.find((entry: Record<string, unknown>) => entry.kind === "answered");
-    expect(after).toMatchObject({ alias: "Company A", canIntroduce: false, introducedAtIso: expect.any(String) });
+    // Asked, not made: the company's email has not been sent yet (H2).
+    expect(after).toMatchObject({ alias: "Company A", canIntroduce: false, introductionPending: true });
+    expect(after).not.toHaveProperty("introducedAtIso");
+    expect(after).not.toHaveProperty("company");
+    await deliverOutbox();
+    const made = (await siteStatus()).body.answer.companies.entries.find((entry: Record<string, unknown>) => entry.kind === "answered");
+    expect(made).toMatchObject({ alias: "Company A", canIntroduce: false, introducedAtIso: expect.any(String),
+      // This file mocks decryption, so the details' contents are pinned in company-job-automation and plant-and-prove.
+      company: expect.any(Object) });
+    expect(made).not.toHaveProperty("introductionPending");
     expect(state.docs.get(`inboundRequests/${ID}/introductions/${sha(NORTH.email)}`)).toMatchObject({ alias: "A", by: "site" });
   });
 
@@ -320,6 +366,20 @@ describe("what the site receives", () => {
       sent: { count: 1, firstAtIso: "2026-11-12T00:00:00.000Z" }, introductions: { used: 0 } });
   });
 
+  // Stress test round 2 (2026-11-24): an application whose company's approval was withdrawn read like any other.
+  it("marks an application the site cannot accept because Blueprint's approval of the company was withdrawn", () => {
+    const answer = { id: "n", data: { state: "interested", updatedAtIso: "2026-11-12T01:00:00.000Z", inputs: "", recordedBy: "company",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } };
+    const project = (status: string, approved: boolean) => projectSiteCompanyActivity({ aliases: { n: "A" }, sends: [], responses: [answer],
+      listed: true, approvedDeploymentCompanies: new Set(approved ? ["n"] : []),
+      companies: new Map([["n", { status, partnerRole: "deployment", company: NORTH.company, website: NORTH.website }]]) }).entries[0];
+    expect(project("declined", false)).toMatchObject({ canIntroduce: false, notApprovedNow: true });
+    expect(project("approved", true)).toMatchObject({ canIntroduce: true });
+    expect(project("approved", true)).not.toHaveProperty("notApprovedNow");
+    // Approved, waiting only for its own Terms: not said to be unapproved.
+    expect(project("approved", false)).not.toHaveProperty("notApprovedNow");
+  });
+
   it("never shows an answer given before this change (no recordedBy), gives it no alias, and the status read writes nothing", async () => {
     // A legacy answer, as the library stored it before C1, even one that somehow carries an alias.
     state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`, { state: "interested", inputs: WORDS.south,
@@ -327,12 +387,16 @@ describe("what the site receives", () => {
     expect(projectSiteCompanyActivity({ aliases: { [sha(SOUTH.email)]: "A" }, sends: [],
       responses: [{ id: sha(SOUTH.email), data: state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as never }] }))
       .toMatchObject({ entries: [], interested: false });
-    const before = JSON.stringify([...state.docs.entries()].filter(([key]) => !key.startsWith("captureOutbox/")));
+    // The one thing a read may store is the model pass's result over the site's own words (`freeTextScreening.ts`):
+    // a derived copy with names taken out, and that pass's hold on the job's spending cap; never an alias or a record.
+    const records = () => JSON.stringify([...state.docs.entries()].filter(([key]) => !key.startsWith("captureOutbox/")
+      && !key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`) && !key.startsWith(`inboundRequests/${ID}/modelLaneReservations/`)));
+    const before = records();
     const { body } = await siteStatus();
     expect(body.answer.companies).toMatchObject({ entries: [], interested: false, sent: null });
     await siteStatus();
     // Nothing the status read could write changed: no alias, no record.
-    expect(JSON.stringify([...state.docs.entries()].filter(([key]) => !key.startsWith("captureOutbox/")))).toBe(before);
+    expect(records()).toBe(before);
     expect(jobDoc().company_aliases).toBeUndefined();
     expect((await panel()).responses).toEqual([expect.objectContaining({ company: SOUTH.company, recordedBy: "before_c1", alias: null })]);
   });
@@ -430,6 +494,10 @@ describe("the site's email is a durable intent of the activity", () => {
   });
 
   it("leaves neither the activity nor its email when the transaction fails, on both paths", async () => {
+    // The title's object name from the video reading is read by the model pass before the send (`jobAutoSend`), in a
+    // transaction of its own; read first here so the failing commit is the send's.
+    const { screenText } = await import("../utils/freeTextScreening");
+    expect(await screenText(ID, "site", "carton")).toBe("carton");
     failNextCommit();
     await expect(sendToCompanies()).rejects.toThrow("SYNTHETIC commit failure");
     expect(companyRows()).toEqual([]);
@@ -457,6 +525,69 @@ describe("the site's email is a durable intent of the activity", () => {
     expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(2);
   });
 
+  // Finding G-04 (owner, 2026-11-29): an application whose email was cancelled before it went (the company changed its
+  // answer first) and that the company then makes again is the application that stands now: the site is emailed about
+  // it, once. An email that already went is never sent again.
+  it("an application made again after its email was cancelled unsent is emailed once", async () => {
+    const accepts = () => sent().filter(message => (message.text ?? message.body ?? "").includes("To meet them, press Accept"));
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
+    expect(accepts()).toHaveLength(0);
+    await companyAnswers(NORTH, { state: "interested", inputs: `${WORDS.north} (again)` });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "sent" });
+    expect(accepts()).toHaveLength(1);
+    // Changed and made again once more: that email went already, so nothing more is sent.
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How tall is the pallet?" });
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await deliverOutbox();
+    expect(accepts()).toHaveLength(1);
+  });
+
+  // Finding G-03 (owner, 2026-11-29; main's G-8 is the other direction): "Read their question and answer it on your job
+  // page" waits until the site's page shows the company's question. While the name check over the question has not
+  // succeeded the row waits (not sent, not cancelled), and it goes once the check succeeds; one that never succeeds within
+  // three days is cancelled, never sent untrue.
+  it("the site's question email waits until its page can show the company's question", async () => {
+    const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+    let release!: () => void;
+    const gate = new Promise<string[]>(resolve => { release = () => resolve([]); });
+    resetFreeTextScreeningForTests();
+    useFreeTextRedactor(async () => gate);
+    const asks = () => sent().filter(message => (message.text ?? message.body ?? "").includes("Read their question"));
+    const key = `captureOutbox/${ID}:company_answered:A-needs_something`;
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "pending", lastError: "waiting_for_question_check" });
+    expect(asks()).toHaveLength(0);
+    // The check succeeds: at its next turn the email goes.
+    release();
+    await vi.waitFor(() => expect([...state.docs.entries()].some(([doc, row]) => doc.startsWith(`inboundRequests/${ID}/freeTextScreenings/`)
+      && (row as Record<string, unknown>).status === "done")).toBe(true));
+    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>), nextAttemptAtMs: 0 });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "sent" });
+    expect(asks()).toHaveLength(1);
+  });
+
+  it("a question email whose question the site's page never shows within three days is cancelled, never sent", async () => {
+    const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+    resetFreeTextScreeningForTests();
+    useFreeTextRedactor(async () => new Promise<string[]>(() => undefined));
+    const key = `captureOutbox/${ID}:company_answered:A-needs_something`;
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>),
+      createdAtIso: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 - 1000).toISOString() });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "cancelled" });
+    expect(sent().filter(message => (message.text ?? message.body ?? "").includes("Read their question"))).toHaveLength(0);
+  });
+
   it("an answer queued while visible is cancelled at dispatch once the job is held, and once it is withdrawn", async () => {
     await sendToCompanies();
     await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
@@ -469,6 +600,46 @@ describe("the site's email is a durable intent of the activity", () => {
     await deliverOutbox();
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-interested`)).toMatchObject({ status: "cancelled" });
     expect(sent().map(message => message.subject)).not.toContain("A deployment company answered");
+  });
+
+  it("an application's email is cancelled at dispatch once the site and that company are being introduced: one email, not two", async () => {
+    vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await companyAnswers(SOUTH, { state: "interested", inputs: WORDS.south });
+    const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
+    const pressed = await fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
+      body: JSON.stringify({ alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }),
+      headers: { "content-type": "application/json", cookie: await siteCookies("csrf_token=c1-test", ID, SITE_EMAIL),
+        "x-csrf-token": "c1-test" } });
+    expect(pressed.status, await pressed.clone().text()).toBe(200);
+    await deliverOutbox();
+    // "To meet them, press Accept" is no longer true of the company being introduced; it stays true of the other.
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-interested`)).not.toMatchObject({ status: "cancelled" });
+    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(1);
+  });
+
+  // Stress test lane G, 2026-11-29 (G-1): "To meet them, press Accept" and "answer it on your job page" are untrue once
+  // Blueprint withdraws that company's approval: the site's page then offers neither (`notApprovedNow`, `canAnswer`).
+  it("an application's or a question's email is cancelled at dispatch once that company's approval is withdrawn; a Not a fit still goes", async () => {
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await companyAnswers(SOUTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    for (const record of [NORTH, SOUTH]) state.docs.set(`robotTeamAccess/${sha(record.email)}`, { ...record, status: "declined" });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-needs_something`)).toMatchObject({ status: "cancelled" });
+    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(0);
+    // The page agrees: the application is said to be not approved now, with no Accept.
+    const activity = (await siteStatus()).body;
+    expect(JSON.stringify(activity)).toMatch(/notApprovedNow"?:true/);
+    // A company that answers "Not a fit" and then loses its approval: "answered Not a fit" is still true, and goes.
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    await companyAnswers(NORTH, { state: "declined", inputs: WORDS.north });
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "declined" });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-declined`)).toMatchObject({ status: "sent" });
   });
 });
 

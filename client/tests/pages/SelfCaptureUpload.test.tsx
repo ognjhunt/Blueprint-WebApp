@@ -9,13 +9,34 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import SelfCaptureUpload, { LAST_STATUS_HOLD_MS, SCENE_LINK_KEEP_MS, STATUS_POLL_TIMEOUT_MS } from "@/pages/SelfCaptureUpload";
-import { RECORDING_RIGHTS_STATEMENT_V4 } from "@/lib/recordingRightsStatement";
+import SelfCaptureUpload, { LAST_STATUS_HOLD_MS, SCENE_LINK_KEEP_MS, STATUS_POLL_TIMEOUT_MS, STATUS_READ_FAILED, STATUS_READ_RETRY, applicantsAsOf } from "@/pages/SelfCaptureUpload";
+import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legalAcceptance";
+
+/**
+ * The agreement line in a filming step: exactly the recorded sentence, with "Terms" and "Privacy Policy" linked as on the
+ * start form (stress test 2026-11-30, STMT-2). Its text is read whole, since the links split it into several nodes.
+ */
+function expectAgreementLine(permission: HTMLElement, sentence: string) {
+  const line = permission.querySelector<HTMLElement>("[data-consent-line]")!;
+  expect(line).toBeVisible();
+  expect(line.textContent).toBe(sentence);
+  const links = within(line).getAllByRole("link");
+  expect(links.map(link => [link.textContent, link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]))
+    .toEqual([["Terms", TERMS_URL, "_blank", "noreferrer"], ["Privacy Policy", PRIVACY_URL, "_blank", "noreferrer"]]);
+}
+import { READING_LINE } from "@/lib/jobOutlook";
 import { processingFailure } from "../../../server/utils/taskPreparationOutcome";
 import { allZeroEvaluation, cannotAssessAnswer, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
 
 const route = vi.hoisted(() => ({ token: "tok-e2e", navigate: vi.fn() }));
+// The add-video statement's switch (`ADD_VIDEO_STATEMENT_V8`): the shipped position unless a test turns it on.
+const addVideoSwitch = vi.hoisted(() => ({ on: undefined as boolean | undefined }));
+vi.mock("@/lib/recordingRightsStatement", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/recordingRightsStatement")>();
+  return { ...actual, addVideoRecordingStatement: (on?: boolean) => actual.addVideoRecordingStatement(on ?? addVideoSwitch.on ?? actual.ADD_VIDEO_STATEMENT_V8) };
+});
 vi.mock("wouter", () => ({ useRoute: () => [true, { token: route.token }], useLocation: () => ["/capture-upload/test", route.navigate] }));
 
 /** The existing job's one click (owner decision 2026-11-07): the step that lets Blueprint run it. */
@@ -72,6 +93,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  addVideoSwitch.on = undefined;
   vi.unstubAllGlobals();
   setUserAgent("");
   window.history.replaceState(null, "", "/");
@@ -145,9 +167,10 @@ describe("video first owner return", () => {
       expect(screen.getByRole("region", { name: "Where your job stands" })).toBeVisible();
       expect(screen.getByText(/^This is your job as of .+\. We could not check for anything newer just now and are trying again\.$/)).toBeVisible();
       expect(screen.queryByText("Checking where your job stands…")).not.toBeInTheDocument();
-      // Past the hold, unknown is unknown again.
+      // Past the hold, unknown is unknown again, and the page says the read failed, with a retry (stress test, 2026-11-24).
       await act(async () => { await vi.advanceTimersByTimeAsync(LAST_STATUS_HOLD_MS); });
-      expect(screen.getAllByText("Checking where your job stands…")).toHaveLength(1);
+      expect(screen.getByRole("alert")).toHaveTextContent(`${STATUS_READ_FAILED}${STATUS_READ_RETRY}`);
+      expect(screen.queryByText("Checking where your job stands…")).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Where your job stands" })).not.toBeInTheDocument();
       expect(screen.queryByText(/^This is your job as of /)).not.toBeInTheDocument();
       available = true; stopped = false;
@@ -211,13 +234,55 @@ describe("video first owner return", () => {
       // A 503 after a good read holds that status, said as of its time.
       expect(screen.getByText(AS_OF)).toBeVisible();
       expect(sceneLink()).toBeVisible();
-      // Past the hold the status is unknown, and the link, which changes no status, is still there.
+      // Past the hold the status is unknown, said as a failed read, and the link, which changes no status, is still there.
       await flush(LAST_STATUS_HOLD_MS);
-      expect(screen.getAllByText(UNKNOWN)).toHaveLength(1);
+      expect(screen.getByText(STATUS_READ_FAILED)).toBeVisible();
+      expect(screen.queryByText(UNKNOWN)).not.toBeInTheDocument();
       expect(sceneLink()).toBeVisible();
       // Not past its view ticket.
       await flush(SCENE_LINK_KEEP_MS);
       expect(sceneLink()).not.toBeInTheDocument();
+    } finally { page.unmount(); vi.useRealTimers(); }
+  });
+
+  // Stress test, 2026-11-24: a failing status read left "Checking where your job stands…" and dropped the applicants.
+  it("says a failing status read with a retry, keeps the last applicants it read, and drops them once a read is refused", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const harness = scenePage();
+    const companies = { interested: true, entries: [{ kind: "answered", alias: "Company A", atIso: "2026-11-20T10:00:00.000Z",
+      state: "interested", canIntroduce: true, applicant: { name: "Northwind Robotics", website: null } }] };
+    const read = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const answered = await harness.read(input, init) as { ok: boolean; status: number; json: () => Promise<Record<string, unknown>> };
+      if (String(input) !== `/api/site-task-brief/${TOKEN}/status` || !answered.ok) return answered;
+      const body = await answered.json();
+      return { ...answered, json: async () => ({ ...body, companyStatus: { sharing: { state: "visible", sharedAtIso: "2026-11-19T10:00:00.000Z" }, companies } }) };
+    });
+    vi.stubGlobal("fetch", read);
+    const page = render(<SelfCaptureUpload />);
+    const reads = () => read.mock.calls.filter(([input]) => String(input) === `/api/site-task-brief/${TOKEN}/status`).length;
+    try {
+      await flush();
+      expect(screen.getByRole("heading", { name: "Northwind Robotics" })).toBeVisible();
+      harness.state.mode = 503;
+      await flush(6000);
+      await flush(LAST_STATUS_HOLD_MS);
+      expect(screen.getByRole("alert")).toHaveTextContent(STATUS_READ_FAILED);
+      expect(screen.getByText(new RegExp(`^${applicantsAsOf(".+").replace(":", "")}:$`))).toBeVisible();
+      expect(screen.getByRole("heading", { name: "Northwind Robotics" })).toBeVisible();
+      // "Try again" reads at once; a good read ends the failure.
+      harness.state.mode = "ok";
+      const before = reads();
+      fireEvent.click(screen.getByRole("button", { name: STATUS_READ_RETRY }));
+      await flush();
+      expect(reads()).toBe(before + 1);
+      expect(screen.queryByText(STATUS_READ_FAILED)).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Northwind Robotics" })).toBeVisible();
+      // A refused read keeps nothing of the job.
+      harness.state.mode = 404;
+      await flush(6000);
+      expect(screen.queryByRole("heading", { name: "Northwind Robotics" })).not.toBeInTheDocument();
+      expect(screen.queryByText(STATUS_READ_FAILED)).not.toBeInTheDocument();
+      expect(screen.getAllByText(UNKNOWN)).toHaveLength(1);
     } finally { page.unmount(); vi.useRealTimers(); }
   });
 
@@ -371,14 +436,14 @@ describe("video first owner return", () => {
     vi.stubGlobal("fetch", fetchMock);
     const first = render(<SelfCaptureUpload />);
     fireEvent.click(await screen.findByRole("button", { name: "Change my job description" }));
-    fireEvent.click(screen.getByText("Your recorded pilot preferences"));
-    expect(screen.getByRole("combobox", { name: /would you consider a pilot/ })).toHaveValue("subject_to_review");
+    fireEvent.click(screen.getByText("Your recorded deployment preferences"));
+    expect(screen.getByRole("combobox", { name: /would you consider a deployment/ })).toHaveValue("subject_to_review");
     expect(screen.getByRole("combobox", { name: /what could happen next/ })).toHaveValue("multiple_sites");
-    fireEvent.change(screen.getByRole("combobox", { name: /would you consider a pilot/ }), { target: { value: "evaluation_only" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /would you consider a deployment/ }), { target: { value: "evaluation_only" } });
     fireEvent.change(screen.getByRole("textbox", { name: /Your name/ }), { target: { value: "Synthetic Operator" } });
     fireEvent.click(screen.getByRole("button", { name: "This is right — confirm it" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/could not reach Blueprint/);
-    expect(screen.getByRole("combobox", { name: /would you consider a pilot/ })).toHaveValue("evaluation_only");
+    expect(await screen.findByText(/could not reach Blueprint/)).toHaveAttribute("role", "alert");
+    expect(screen.getByRole("combobox", { name: /would you consider a deployment/ })).toHaveValue("evaluation_only");
     fireEvent.click(screen.getByRole("button", { name: "This is right — confirm it" }));
     await screen.findByRole("button", { name: "Change my job description" });
     const posts = fetchMock.mock.calls.filter(call => String(call[0]).endsWith("/confirm"));
@@ -387,8 +452,8 @@ describe("video first owner return", () => {
     first.unmount();
     render(<SelfCaptureUpload />);
     fireEvent.click(await screen.findByRole("button", { name: "Change my job description" }));
-    fireEvent.click(screen.getByText("Your recorded pilot preferences"));
-    expect(screen.getByRole("combobox", { name: /would you consider a pilot/ })).toHaveValue("evaluation_only");
+    fireEvent.click(screen.getByText("Your recorded deployment preferences"));
+    expect(screen.getByRole("combobox", { name: /would you consider a deployment/ })).toHaveValue("evaluation_only");
     expect(screen.getByRole("combobox", { name: /what could happen next/ })).toHaveValue("multiple_sites");
     expect(videoUpload.send).not.toHaveBeenCalled();
   });
@@ -428,32 +493,62 @@ describe("video first owner return", () => {
     expect(screen.queryByRole("region", { name: "Confirm your job brief" })).not.toBeInTheDocument();
     expect(videoUpload.send).not.toHaveBeenCalled();
   });
+  // Stress test, 2026-11-29: the job page had a header and no main landmark, so a screen reader could not jump to the job.
+  it("holds the job page in one main landmark, under its header", async () => {
+    // A no-video job waits for its status before any filming step (lane H): a video-first job's status, read.
+    const owner = ownerFetch(true);
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === `/api/site-task-brief/${TOKEN}/status`
+      ? Promise.resolve({ ok: true, json: async () => ({ scope: "owner", captureReceived: false, status: { decision: "confirm_brief",
+        headline: "Check your job brief.", operatorAction: null, missingViews: [], nextUpdateIso: null } }) })
+      : owner(input, init)));
+    render(<SelfCaptureUpload />);
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    const main = screen.getByRole("main");
+    expect(main).toContainElement(permission);
+    expect(main).not.toContainElement(screen.getByRole("link", { name: "Blueprint home" }));
+  });
+
   it("foregrounds required recording permission and keeps its grant explicit", async () => {
-    const fetcher = ownerFetch(true);
+    // The job's status is read (a no-video job waits for it before any filming step: stress test lane H, 2026-11-29), and
+    // it is a video-first job: no described view.
+    const owner = ownerFetch(true);
+    const fetcher = vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === `/api/site-task-brief/${TOKEN}/status`
+      ? Promise.resolve({ ok: true, json: async () => ({ scope: "owner", captureReceived: false, status: { decision: "confirm_brief",
+        headline: "Check your job brief.", operatorAction: null, missingViews: [], nextUpdateIso: null } }) })
+      : owner(input, init));
     vi.stubGlobal("fetch", fetcher);
     render(<SelfCaptureUpload />);
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
     expect(permission.closest("details")).toBeNull();
-    expect(permission).toHaveTextContent("A video is required to post your job and build its simulation.");
+    // A video is optional (owner, 2026-11-29): the filming step says what to film, never that a video is required.
+    expect(permission).toHaveTextContent("One full round of the job, about 30 seconds on your phone.");
+    expect(permission).not.toHaveTextContent(/required/i);
     expect(screen.queryByRole("heading", { name: "Your job summary" })).not.toBeInTheDocument();
     // Said before the grant: people in the work area are told, and sound is not analysed.
     expect(screen.getByText(/Tell people nearby that the video goes to Blueprint and to deployment companies we approve\. Avoid conversations: we remove the sound\./)).toBeInTheDocument();
-    // Recording statement v4, word for word, directly above the one button that agrees to it (2026-11-12): pressing it is the act.
+    // Recording statement v6, word for word, directly above the one button that agrees to it (2026-11-12): pressing it is the act.
     const button = screen.getByRole("button", { name: "Agree and continue" });
     expect(fetcher.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
     // The line is exactly the sentence its version records.
     // Nothing to withdraw yet: no recording permission given and no video, so "Stop using my video" is not offered.
     expect(screen.queryByText("Stop using my video")).toBeNull();
     expect(screen.queryByText("Withdraw recording permission")).toBeNull();
-    expect(within(permission).getByText(RECORDING_RIGHTS_STATEMENT_V4)).toBeVisible();
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V8);
     expect(within(permission).queryByRole("checkbox")).toBeNull();
     expect(permission).not.toHaveTextContent(/robot teams/i);
+    button.focus();
     fireEvent.click(button);
+    // While it saves the button keeps the keyboard (stress test H-22): aria-disabled, never disabled.
+    expect(screen.getByRole("button", { name: "Saving permission…" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Saving permission…" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Saving permission…" })).toHaveFocus();
     await screen.findByRole("button", { name: "Upload a video file" });
+    // The filming step that replaces it then takes focus.
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("id", "job-film-step"));
     const posts = fetcher.mock.calls.filter(call => call[1]?.method === "POST");
     expect(posts).toHaveLength(1);
     expect(posts[0][0]).toContain("/recording-consent");
-    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ granted: true, statementVersion: "2026-11-12.v4" });
+    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ granted: true, statementVersion: "2026-11-30.v8" });
     expect(videoUpload.send).not.toHaveBeenCalled();
     expect(videoUpload.retry).not.toHaveBeenCalled();
   });
@@ -511,7 +606,7 @@ describe("video first owner return", () => {
     expect(screen.getByText(/^Walk slowly in a half circle around where the job happens, keeping it in view\. Move slowly\. Film every surface near the job/))
       .not.toBeVisible();
   });
-  it("requires video on a legacy description listing and still lets the owner withdraw it", async () => {
+  it("offers filming on a legacy description listing, says no video is required, and still lets the owner withdraw it", async () => {
     const fallback = ownerFetch(true);
     let withdrawn = false;
     const json = (body: unknown) => Promise.resolve({ ok: true, json: async () => body });
@@ -530,13 +625,41 @@ describe("video first owner return", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     render(<SelfCaptureUpload />);
-    expect(await screen.findByText("A video is required to post your job and build its simulation.")).toBeVisible();
+    expect(await screen.findByText("One full round of the job, about 30 seconds on your phone.")).toBeVisible();
+    expect(screen.queryByText(/video is required/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Introduce us" })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByText("Withdraw my job"));
     fireEvent.click(screen.getByRole("button", { name: "Yes, withdraw job" }));
     expect(await screen.findByText("Job withdrawn.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Introduce us" })).not.toBeInTheDocument();
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/recording-consent"))).toBe(false);
+  });
+
+  // Stress test 2026-11-29 (H-18, G-10; owner-approved): a job withdrawn before it ever had a video, reopened, said
+  // "Permission to use your video was withdrawn", asked for recording permission and offered "Save to my account".
+  it("says a job withdrawn before it had a video was withdrawn, with no recording permission and no account to save to", async () => {
+    const json = (body: unknown) => Promise.resolve({ ok: true, json: async () => body });
+    const fetcher = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/csrf") return json({ csrfToken: "synthetic-qa" });
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return json({ ok: true, state: "held", recordingConsentAvailable: false,
+        accepts: ["mov", "mp4"], holdReason: "recording_consent_required",
+        detail: "The site owner must confirm the current recording permission before uploading.", blockers: [], openQuestions: [] });
+      if (url === `/api/site-task-brief/${TOKEN}/status`) return json({ ok: true, scope: "owner", captureReceived: false, answer: null,
+        claimUrl: "https://tryblueprint.io/claim/claim-token", companyStatus: null,
+        status: { decision: "received", headline: "Your job was withdrawn. Companies can no longer see your job.", operatorAction: null,
+          missingViews: [], nextUpdateIso: null, withdrawnWithoutVideo: true } });
+      if (url.endsWith("/withdrawal")) return json({ ok: true, withdrawn: true, withdrawal: { descriptionOnly: true, requestedAtIso: null } });
+      return mockFetch()(input);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByText("Your job was withdrawn. Companies can no longer see your job.")).toBeVisible();
+    expect(screen.queryByText(/recording permission/i)).toBeNull();
+    expect(screen.queryByText("Save to my account")).toBeNull();
+    expect(screen.queryByText("Keep this link to return to your job.")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Your jobs/ })).toBeNull();
+    expect(screen.queryByText(/video/i)).toBeNull();
   });
 
   it("lets the owner link withdraw recording permission after an explicit confirmation", async () => {
@@ -681,6 +804,39 @@ describe("retained video processing recovery", () => {
     expect(videoUpload.send.mock.calls[1][1]).toBe(file);
     expect(window.location.search).toBe("?video=existing");
     expect(screen.queryByText(/Nothing was saved/)).not.toBeInTheDocument();
+  });
+
+  it("does not offer a file the route refused outright again (stress test lane D, 2026-11-29)", async () => {
+    const refusal = "This file does not look like a video. Upload the .mov or .mp4 straight from your phone's camera.";
+    videoUpload.send.mockResolvedValueOnce({ status: "failed", message: refusal, final: true });
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Upload a video file" });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["text"], "notes.mp4")] } });
+    expect(await screen.findByText(refusal)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Try the selected video again" })).not.toBeInTheDocument();
+    // Another file can still be chosen.
+    expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
+  });
+
+  // Stress test 2026-11-29 (H-22): a button disabled while it saves dropped the keyboard to the page's body, and so did
+  // the result that replaced it. The upload button keeps focus while it uploads; "Video received." then takes it.
+  it("keeps focus on the upload button while it uploads, then puts it on Video received.", async () => {
+    let complete!: (result: { status: "done" }) => void;
+    videoUpload.send.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+    render(<SelfCaptureUpload />);
+    const button = await screen.findByRole("button", { name: "Upload a video file" });
+    button.focus();
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["video"], "job.mov")] } });
+    const busy = await screen.findByRole("button", { name: "Uploading…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    fireEvent.click(busy);
+    expect(videoUpload.send).toHaveBeenCalledTimes(1);
+    complete({ status: "done" });
+    await screen.findByText("Video received.");
+    await waitFor(() => expect(document.activeElement).toHaveClass("job-video-received"));
+    expect(document.activeElement).toHaveTextContent(/^Video received\./);
   });
 
   it("does not apply an interrupted page's late upload result after navigating back", async () => {
@@ -1043,6 +1199,31 @@ describe("SelfCaptureUpload keeps an existing job's confirmation one click away 
     expect(screen.getByRole("button", { name: "This is right — confirm it" })).toBeVisible();
   });
 
+  // Owner, 2026-11-28 (Part F): a draft saved without its video sees its quick questions. Stress test 2026-11-29 (J-24):
+  // its offers asked for a video first ("Add your video to ask") only on a `needsVideo` flag the server no longer sends
+  // (a video is optional, owner 2026-11-29); a stray flag asks for no video.
+  it("shows a draft without its video its quick questions, and never asks for a video before asking a company", async () => {
+    setUserAgent(DESKTOP_UA);
+    const base = ownerFetch({ captureReceived: false, confirmedAtIso: null });
+    const pilotOffers = { introductionStatementVersion: "introduction-request-2026-11-24", needsVideo: true, offers: [{ offerRef: `p-${"a".repeat(32)}`,
+      company: { name: "North Robotics", website: "https://north.example" }, unknown: [],
+      offer: { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: null, minHours: null, states: "all_us" },
+        terms: { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" } } }] };
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (!String(input).endsWith(`/api/site-task-brief/${TOKEN}/status`)) return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, companyStatus: { sharing: { state: "preparing", sharedAtIso: "2026-11-28T10:00:00.000Z",
+        videoReceived: false }, descriptionOnly: false, taskFamily: "Palletizing", pilotOffers } }) };
+    }));
+    render(<SelfCaptureUpload />);
+    expect(within(await screen.findByTestId("job-facts")).getByText("How heavy is the heaviest loaded item?")).toBeVisible();
+    // The film or upload step the page already has is there, as an option.
+    expect(screen.getByRole("button", { name: "Upload a video file" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Add your video to ask" })).toBeNull();
+    expect(screen.queryByText("Companies need to see the job before you ask.")).toBeNull();
+  });
+
   it("says a brief confirmed at submission was confirmed then, and never shows the submitter's job identity as a name", async () => {
     setUserAgent(DESKTOP_UA);
     const base = ownerFetch({ captureReceived: true, confirmedAtIso: "2026-11-07T14:00:00.000Z" });
@@ -1298,6 +1479,33 @@ describe("the site's answer leads its job page", () => {
     });
   }
 
+  // Stress test 2026-11-29 (A-20): the site's own sentence on a job with a video keeps its punctuation as typed too.
+  it("shows the site's own sentence on a job with a video as typed", async () => {
+    setUserAgent(DESKTOP_UA);
+    vi.stubGlobal("fetch", answerFetch({ answer: { ...readyAnswer, job: { ...readyAnswer.job, sentence: "Can a robot move the cartons?", drafted: false } } }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByText("“Can a robot move the cartons?”")).toBeVisible();
+  });
+
+  // Stress test 2026-11-29 (H-25; owner-approved): a job with a video showed the site's sentence under its title and again
+  // under "What companies read". It shows it once, as companies read it, as a described job's page does.
+  it("shows the sentence once on a job with a video, as companies read it", async () => {
+    setUserAgent(DESKTOP_UA);
+    const sentence = "Lift engine blocks from the cart onto the test stand.";
+    const base = answerFetch({ answer: { ...readyAnswer, job: { ...readyAnswer.job, sentence, drafted: false } } });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input) !== `/api/site-task-brief/${TOKEN}/status`) return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, companyStatus: { descriptionOnly: false,
+        sharing: { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z" }, companiesRead: { sentence: { text: sentence } } } }) };
+    }));
+    render(<SelfCaptureUpload />);
+    const read = await screen.findByRole("region", { name: "What companies read" });
+    expect(within(read).getByText(`“${sentence}”`)).toBeVisible();
+    expect(screen.getAllByText(`“${sentence}”`)).toHaveLength(1);
+  });
+
   it("says the simulation is being built while the job's preparation status says so, with the first look and nothing to share", async () => {
     setUserAgent(DESKTOP_UA);
     vi.stubGlobal("fetch", answerFetch({ answer: readyAnswer, decision: "assessing", headline: "We are preparing your job. Keep your original recording.",
@@ -1383,8 +1591,8 @@ describe("the site's answer leads its job page", () => {
     // Nothing is asked of the site, so the card does not speak as if the job were waiting.
     expect(screen.queryByText("We have your recording.")).toBeNull();
     expect(screen.getByText("On paper, the robot most likely to fit: Universal Robots UR10e.")).toBeVisible();
-    // Deployment companies come first under the title.
-    expect(within(answer).getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Deployment companies");
+    // The applicants come first under the title.
+    expect(within(answer).getAllByRole("heading", { level: 2 })[0]).toHaveTextContent("Applicants");
     // The drafted job, in grey under the title, said as what we read.
     expect(screen.getByText("We read your job as: “Move cartons from the end of the conveyor onto the pallet.”")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Robot fit" })).toBeNull();
@@ -1406,8 +1614,9 @@ describe("the site's answer leads its job page", () => {
     unmount();
     vi.stubGlobal("fetch", answerFetch({ answer: cannotAssessAnswer }));
     render(<SelfCaptureUpload />);
-    // The server's reason, in plain words: the video did not show the job clearly enough to size it.
-    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).toBeVisible();
+    // The server's reason, in plain words: the video did not show the job clearly enough to size it. Under "Why", closed
+    // (owner, 2026-11-28).
+    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).not.toBeVisible();
     expect(screen.queryByText("Blueprint will update this job as the work progresses.")).toBeNull();
   });
 
@@ -1499,8 +1708,42 @@ describe("the site's answer leads its job page", () => {
     vi.stubGlobal("fetch", answerFetch({ answer: drafted }));
     render(<SelfCaptureUpload />);
     const facts = await screen.findByTestId("job-facts");
-    const companies = screen.getByRole("region", { name: "Deployment companies" });
+    const companies = screen.getByRole("region", { name: "Applicants" });
     expect(companies.nextElementSibling).toBe(facts);
+  });
+
+  // Owner, 2026-11-28 (pilot offers, spec addendum A7): the quick questions do not wait for the first look. A saved video is
+  // enough, and the kind's weight question comes first.
+  it("asks the quick questions as soon as the video is saved, while the first look is still being read", async () => {
+    setUserAgent(DESKTOP_UA);
+    const reading = { ...readingAnswer, sharing: { state: "visible", sharedAtIso: "2026-11-12T10:00:00.000Z" } };
+    vi.stubGlobal("fetch", answerFetch({ answer: reading, outlook: { phase: "reading", reason: null, sentence: null } }));
+    render(<SelfCaptureUpload />);
+    const facts = await screen.findByTestId("job-facts");
+    expect(within(facts).getByText(/^How heavy is the heaviest/)).toBeVisible();
+    expect(within(screen.getByRole("region", { name: "Your job" })).getByText(READING_LINE)).toBeVisible();
+  });
+
+  it("shows the pilot offers that fit above Applicants, with the introduction sentence under the button", async () => {
+    setUserAgent(DESKTOP_UA);
+    const shared = { ...readyAnswer, sharing: { state: "visible", sharedAtIso: "2026-11-12T10:00:00.000Z" } };
+    const base = answerFetch({ answer: shared });
+    const pilotOffers = { introductionStatementVersion: "introduction-request-2026-11-24", offers: [{ offerRef: `p-${"a".repeat(32)}`,
+      company: { name: "North Robotics", website: "https://north.example" }, unknown: [],
+      offer: { kinds: ["palletizing"], limits: { maxKg: 25, maxSide: null, minHours: null, states: "all_us" },
+        terms: { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" } } }] };
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input) !== `/api/site-task-brief/${TOKEN}/status`) return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, companyStatus: { sharing: shared.sharing, descriptionOnly: false, pilotOffers } }) };
+    }));
+    render(<SelfCaptureUpload />);
+    const pilot = await screen.findByRole("region", { name: "Deployment offers that fit your job" });
+    expect(within(pilot).getByText("North Robotics")).toBeVisible();
+    expect(within(within(pilot).getByRole("group", { name: "North Robotics's terms" })).getByText("6 weeks")).toBeVisible();
+    expect(within(pilot).getByText("We give North Robotics your email address and the place you gave us, and give you theirs.")).toBeVisible();
+    expect(pilot.compareDocumentPosition(screen.getByRole("region", { name: "Applicants" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("asks no quick questions on an older job, whose page asks for the current statement first", async () => {
@@ -1549,7 +1792,7 @@ describe("the site's answer leads its job page", () => {
     const unsized = answerFetch({ answer: cannotAssessAnswer });
     vi.stubGlobal("fetch", unsized);
     const { unmount } = render(<SelfCaptureUpload />);
-    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).toBeVisible();
+    expect(await screen.findByText("Your video didn't show the job clearly enough for us to measure it.")).not.toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Send a new video" }));
     await waitFor(() => expect(unsized.mock.calls.some(([input]) => String(input).endsWith(`/api/self-capture/uploads/${TOKEN}/supplement`))).toBe(true));
     unmount();
@@ -1637,5 +1880,161 @@ describe("the site's answer leads its job page", () => {
     expect(await screen.findByText("We have your recording.", { selector: "strong" })).toBeVisible();
     expect(screen.queryByText(readyAnswer.headline)).toBeNull();
     expect(screen.queryByText(/On paper, the robot most likely to fit/)).toBeNull();
+  });
+});
+
+/**
+ * A described job (owner, 2026-11-29; spec 12): posted with no video. Its page leads with the status, then the offers,
+ * the quick questions and one "Add a video" card; pressing it opens today's filming step with its own agreement (v6).
+ * Nothing on it says a video is required. Straight after posting (`?step=taps`) the quick questions come first, alone.
+ */
+describe("a described job's page", () => {
+  function describedFetch(view: Record<string, unknown>, posts: Array<{ url: string; body: unknown }> = [],
+    sharing: Record<string, unknown> = { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z" }) {
+    return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (init?.method === "POST") {
+        posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+        return Promise.resolve({ ok: true, json: async () => ({ ok: true, jobFacts: { funding: "approved", updatedAtIso: "2026-11-29T10:00:00.000Z" } }) });
+      }
+      if (url === "/api/csrf") return Promise.resolve({ ok: true, json: async () => ({ csrfToken: "synthetic-qa" }) });
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
+        state: "held", recordingConsentAvailable: true, accepts: ["mov", "mp4"], holdReason: "recording_consent_required",
+        detail: "Confirm recording permission before adding footage.", blockers: [], openQuestions: [] }) });
+      if (url === `/api/site-task-brief/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner",
+        brief: { summary: "Stack cartons onto the pallet", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: "2026-11-29T10:00:00Z" } }) });
+      if (url === `/api/site-task-brief/${TOKEN}/status`) return Promise.resolve({ ok: true, json: async () => ({ ok: true, scope: "owner",
+        captureReceived: false, answer: null, jobFacts: null,
+        status: { decision: "record", headline: "A recording is the next step.", operatorAction: null, missingViews: [], nextUpdateIso: null },
+        companyStatus: { descriptionOnly: true, taskFamily: "Palletizing", sharing, described: view } }) });
+      return mockFetch()(input);
+    });
+  }
+
+  it("leads with the status, then the quick questions and the Add a video card, and says no video is required", async () => {
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, askers: 2 }));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    expect(within(page).getByTestId("described-status")).toHaveTextContent("Live");
+    expect(within(page).getByTestId("job-facts")).toBeInTheDocument();
+    const card = within(page).getByTestId("add-video-card");
+    expect(card).toHaveTextContent("2 companies asked to see it.");
+    // Top to bottom: the status first, the card last of the three.
+    expect(within(page).getByTestId("described-status").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(page).getByTestId("job-facts").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.body).not.toHaveTextContent(/video is required|required to post/i);
+    expect(screen.queryByRole("region", { name: "Confirm recording permission" })).toBeNull();
+    // "Add a video" opens today's filming step, with its own agreement (v8) beside its own button.
+    fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V8);
+    expect(within(permission).getByRole("button", { name: "Agree and continue" })).toBeVisible();
+    expect(window.location.search).toContain("step=video");
+  });
+
+  // Owner, 2026-11-30 (finding D-6): "Add a video" shows recording statement v8, word for word above "Agree and continue",
+  // and the press records v8. With the switch off (a rollback) it shows and records v6.
+  it("with the add-video statement switched off, shows v6 above its button and records v6", async () => {
+    addVideoSwitch.on = false;
+    const posts: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, askers: 0 }, posts));
+    render(<SelfCaptureUpload />);
+    const card = await screen.findByTestId("add-video-card");
+    fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V6);
+    expect(permission).not.toHaveTextContent(RECORDING_RIGHTS_STATEMENT_V8);
+    expect(permission).not.toHaveTextContent(/By continuing/);
+    fireEvent.click(within(permission).getByRole("button", { name: "Agree and continue" }));
+    await waitFor(() => expect(posts.filter(post => post.url.endsWith("/recording-consent"))).toHaveLength(1));
+    expect(posts.find(post => post.url.endsWith("/recording-consent"))!.body).toEqual({ granted: true, statementVersion: "2026-11-23.v6" });
+  });
+
+  // Stress test 2026-11-29 (A-20): the page replaced the sentence's last punctuation with a full stop ("…?" read "….").
+  it("shows the site's sentence with its punctuation as typed", async () => {
+    const fetcher = describedFetch({ posted: true, listed: true, askers: 0 });
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === `/api/site-task-brief/${TOKEN}`
+      ? Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner", brief: { summary: "Can a robot stack the cartons?!",
+        captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: "2026-11-29T10:00:00Z" } }) })
+      : fetcher(input, init)));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    expect(await within(page).findByText("“Can a robot stack the cartons?!”")).toBeVisible();
+    expect(page).not.toHaveTextContent("cartons.");
+  });
+
+  it("opens straight after posting on the quick questions alone, and ends in the posted state", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
+    const posts: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: false, waiting: "proof", askers: 0 }, posts));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByRole("progressbar")).toBeVisible();
+    expect(screen.queryByTestId("add-video-card")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(await screen.findByRole("heading", { name: "Your job is saved." })).toBeVisible();
+    expect(screen.getByText("Open the link we emailed you to put your job in front of companies.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "See my job" }));
+    expect(await screen.findByTestId("described-job")).toBeVisible();
+    expect(window.location.search).not.toContain("step=");
+  });
+
+  // Stress test, 2026-11-29 (lane A): a job posted at once (a verified account) before any deployment company was approved
+  // ended its taps on "Approved companies can see it.", and the status under it said no approved company can see jobs yet.
+  it("ends the taps on the truth when no approved company can see jobs yet", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, askers: 0 }, [],
+      { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z", noCompanyCanSee: true }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByRole("progressbar")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(await screen.findByRole("heading", { name: "Your job is posted." })).toBeVisible();
+    // The owner-approved words of H-23 (this branch): the job goes to companies once one is approved.
+    expect(screen.getByText("Your job goes to companies as soon as one is approved.")).toBeVisible();
+    expect(screen.queryByText("Approved companies can see it. Offers that fit show on your page.")).toBeNull();
+  });
+});
+
+/**
+ * Stress test 2026-11-29 (lane J): a site outside the United States saves its job, and its link cannot take a video
+ * (`CAPTURE_REGION_UNAPPROVED_DETAIL`). Its page said "You can add a video from your job page any time." right beside
+ * "We can only take videos from sites in the United States for now, so this link can't take a video yet."
+ */
+describe("SelfCaptureUpload for a site outside the United States", () => {
+  const OUTSIDE = "We can only take videos from sites in the United States for now, so this link can't take a video yet.";
+  const NOT_LISTED = "Deployment companies can't see your job: for now we list only jobs from sites in the United States.";
+  it("does not tell it that it can add a video any time", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({
+        ok: true, state: "held", holdReason: "capture_region_unapproved", detail: OUTSIDE, blockers: [], openQuestions: [] }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
+        scope: "owner", status: { decision: "record", headline: "Your job is saved.",
+          operatorAction: "You can add a video from your job page any time.", missingViews: [], nextUpdateIso: null } }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false, scope: "owner" }) });
+      return mockFetch()(input);
+    }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByText(NOT_LISTED)).toBeInTheDocument();
+    expect(await screen.findByText("Your job is saved.")).toBeInTheDocument();
+    expect(screen.queryByText("You can add a video from your job page any time.")).not.toBeInTheDocument();
+  });
+
+  // J-10: its job is saved and never listed, yet the page named only the video. It now says once that deployment
+  // companies can't see the job, and why, and nothing of a video.
+  it("says once that deployment companies can't see the job, and why, and nothing of a video", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({
+        ok: true, state: "held", holdReason: "capture_region_unapproved", detail: OUTSIDE, blockers: [], openQuestions: [] }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
+        scope: "owner", status: { decision: "record", headline: "Your job is saved.",
+          operatorAction: "You can add a video from your job page any time.", missingViews: [], nextUpdateIso: null } }) });
+      if (url.endsWith(`/api/site-task-brief/${TOKEN}`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false, scope: "owner" }) });
+      return mockFetch()(input);
+    }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findAllByText(NOT_LISTED)).toHaveLength(1);
+    await screen.findByText("Your job is saved.");
+    expect(document.body.textContent).not.toMatch(/video/i);
   });
 });

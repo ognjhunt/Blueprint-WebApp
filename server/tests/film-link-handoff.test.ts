@@ -57,6 +57,8 @@ let baseUrl: string;
 
 beforeEach(async () => {
   sharedFakeFirestoreState.docs.clear();
+  // Each case starts with no address's hourly link emails used (`siteLinkEmailLimit.ts`, B-3): the store is in-process.
+  (await import("../utils/siteLinkEmailLimit")).resetSiteLinkEmailLimitForTests();
   sendEmailMock.mockClear();
   sendSmsMock.mockClear();
   sendSmsMock.mockResolvedValue({ sent: false, provider: null, messageId: null, reason: "not_configured" });
@@ -158,5 +160,45 @@ describe("the relay is bounded", () => {
     expect(response.status).toBe(429);
     expect(((await response.json()) as { code: string }).code).toBe("handoff_send_limit");
     expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  // Stress test 2026-11-29 (lane I): the page's send reached any address with no daily cap, so a stranger who posted a job
+  // could have Blueprint email one address 25 times per job. The intake's own film-link handoff to the same unverified
+  // kind of address takes the daily message caps (`admitIntakeMessage`); each send here now counts against them too.
+  // Lead's review 2026-11-30 (the I-4/B-3 driver): an address's daily count includes the emails of its own jobs, so a refusal
+  // here told anyone holding a job link that another address had posted jobs today. Held back by the per-address cap, the
+  // answer is the one a sent email gets and nothing is sent, as with the hourly limit (B-3, owner-approved 2026-11-30).
+  it("takes the intake's daily message caps: two a day to one address, then held back with the answer a sent one gets", async () => {
+    const answers: string[] = [];
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const response = await send(token("owner"), { channel: "email", to: attempt === 2 ? "Maria@Floor.example" : "maria@floor.example" });
+      answers.push(`${response.status} ${JSON.stringify(await response.json())}`);
+    }
+    expect(new Set(answers)).toEqual(new Set(['200 {"ok":true,"channel":"email","sent":true}']));
+    expect(sendEmailMock).toHaveBeenCalledTimes(2);
+    // Another address has its own two.
+    expect((await send(token("owner"), { channel: "email", to: "lee@floor.example" })).status).toBe(200);
+    expect(sendEmailMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("an address whose own jobs used up its day: a filming link sent there gets the answer a sent one gets", async () => {
+    const { admitIntakeMessage } = await import("../utils/betaAbuseCaps");
+    for (const requestId of ["req-own-1", "req-own-2"])
+      expect(await admitIntakeMessage({ requestId, recipient: "owner-of-two@site.example", kind: "confirmation" })).toEqual({ send: true });
+    const response = await send(token("owner"), { channel: "email", to: "owner-of-two@site.example" });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, channel: "email", sent: true });
+    expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  it("shares the day's whole budget of intake messages", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT", "1");
+    try {
+      expect((await send(token("owner"), { channel: "email", to: "maria@floor.example" })).status).toBe(200);
+      expect((await send(token("owner"), { channel: "email", to: "lee@floor.example" })).status).toBe(429);
+      expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

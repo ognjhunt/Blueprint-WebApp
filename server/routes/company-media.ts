@@ -21,6 +21,7 @@ import { companyMediaRefusal } from "../utils/companyJobPage";
 import { TERMS_PROMPT } from "../../client/src/lib/companyResponses";
 import { fetchCompanySimulation, storedCompanySimulation, verifyCompanySimulationTicket } from "../utils/websiteCompanySimulation";
 import { fetchCompanyClip, forwardableRange, storedCompanyClip, verifyCompanyClipTicket } from "../utils/websiteCompanyClip";
+import { recordSimulationUse, startsSimulationDownload } from "../utils/simulationUse";
 
 const router = Router();
 
@@ -96,7 +97,8 @@ router.get("/jobs/:jobId/video.mp4", async (req, res) => {
     return res.status(404).json({ error: "The video is not available.", code: "company_clip_unavailable" });
   if (!db) return res.status(503).json({ error: "The video is not available right now." });
   try {
-    const refusal = await companyMediaRefusal(jobId, captureId, viewer);
+    // The clip companies see: the current video's, or while a new one is prepared the one it replaces (finding D-8).
+    const refusal = await companyMediaRefusal(jobId, captureId, viewer, undefined, "clip");
     if (refusal === "terms_acceptance_required") return res.status(403).json({ error: TERMS_PROMPT, code: refusal });
     if (refusal)
       return res.status(404).json({ error: "The video is not available.", code: "company_clip_unavailable" });
@@ -122,10 +124,11 @@ router.get("/jobs/:jobId/video.mp4", async (req, res) => {
 });
 
 /**
- * "Download the simulation" (E9 A; `COMPANY_SIMULATION_CONTRACT.md` section 2): the one download a company is offered.
- * Same ticket rule and the same re-check on every request (every range); the zip is proxied straight through as
- * `simulation.zip`, a name that names nothing. A resumed download's range is passed through; the Pipeline's 206 and 416
- * are passed back; its 403 (a configuration fault) is logged and shown as "not available right now".
+ * "Download the simulation" (E9 A; `COMPANY_SIMULATION_CONTRACT.md` section 2): the package a company downloads (the
+ * job summary, the page's words as a PDF, is the other download, `site-worlds.ts`). Same ticket rule and the same
+ * re-check on every request (every range); the zip is proxied straight through as `simulation-<version>.zip`
+ * (`companySimulationFileName`), a name that names nothing of the site. A resumed download's range is passed through; the
+ * Pipeline's 206 and 416 are passed back; its 403 (a configuration fault) is logged and shown as "not available right now".
  */
 router.get("/jobs/:jobId/simulation.zip", async (req, res) => {
   res.set("Cache-Control", "private, no-store");
@@ -152,6 +155,8 @@ router.get("/jobs/:jobId/simulation.zip", async (req, res) => {
       return res.status(503).json({ error: "The simulation is not available right now. Try again in a few minutes." });
     }
     res.status(read.status).set(read.headers);
+    // The owner's count of downloads (`simulationUse.ts`): a download started, not a resumed part; never waited for.
+    if (req.method === "GET" && startsSimulationDownload(req.get("range"))) recordSimulationUse(jobId, viewer, "download");
     sendThrough(read.body, res, { jobId, kind: "simulation", askedAtMs });
   } catch (error) {
     logger.warn({ error, jobId }, "Company simulation unavailable");

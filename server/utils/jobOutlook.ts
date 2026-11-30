@@ -8,13 +8,16 @@
  * - `building`: on the way to a simulation and no ending recorded (before the Pipeline's first status, preparing,
  *   waiting on capacity, awaiting inputs, a retryable failure, handed off, a scene built with no run yet, and any
  *   state that is unknown or unreadable).
- * - `simulation_ready`: the simulation of the site is ready, and no ending recorded. There is no "testing" or "result"
+ * - `simulation_ready`: the simulation of the site is ready, and no ending recorded: the scene is ready, or the job's
+ *   simulation package is delivered to the website (`storedCompanySimulation`, the same stored fact that gives an
+ *   approved deployment company "Download the simulation"), a room package without the job's object included. There is no "testing" or "result"
  *   phase: Blueprint runs no robot software in the simulation (dropped 2026-11-14; ledger AL29).
  * - `no_test`: an ending is recorded and no result exists; the paper check is the answer, with `sentence`.
  * - `ended_by_site`: the site withdrew recording permission or closed the run; never building, never an answer email.
  *
- * Holds that retry by themselves are not endings (a scene outcome that is a wait). The job window bounds `building` and `simulation_ready`: once its ending is recorded the
- * job is `no_test`.
+ * Holds that retry by themselves are not endings (a scene outcome that is a wait). The job window bounds `building`: once
+ * its ending is recorded the job is `no_test`, unless its simulation package was already delivered, which stays
+ * `simulation_ready` (companies can still download it).
  */
 import { RUN_ENDED_WITHOUT_RESULT, testNotRunLine, type SimulationProof } from "../../client/src/lib/simulationProof";
 import { REASON_UNSIZED, type SiteAnswer } from "../../client/src/lib/siteAnswer";
@@ -25,7 +28,7 @@ import type { TaskSceneProgression } from "./taskStatusProjection";
 import type { SiteTaskBriefRecord } from "./siteTaskBrief";
 
 export { OUTLOOK_SENTENCES, type JobOutlook, type JobOutlookReason, type JobPhase } from "../../client/src/lib/jobOutlook";
-import { OUTLOOK_SENTENCES, type JobOutlook, type JobOutlookReason, type JobPhase } from "../../client/src/lib/jobOutlook";
+import { OUTLOOK_SENTENCES, TASK_NOT_NAMED_ON_REQUEST, type JobOutlook, type JobOutlookReason, type JobPhase } from "../../client/src/lib/jobOutlook";
 
 export interface JobOutlookInput {
   consentRevoked: boolean;
@@ -40,6 +43,11 @@ export interface JobOutlookInput {
   preparation: { state: string; geometryOnlyEnd: boolean; terminalReason?: string | null } | null;
   /** The scene's progression after hand-off; `attemptFailed` when a build attempt failed and another is coming. */
   scene: { state: string; attemptFailed?: boolean; endingKind?: string } | null;
+  /**
+   * The job's simulation package is stored for its current capture and verifies (`storedCompanySimulation`), as a
+   * company's page reads it before offering the download. A room package counts: nothing more may be built for the job.
+   */
+  simulationDelivered?: boolean;
   /** The verified preview for this capture ended at the job's cap before a native scene was built. */
   atlasSpendingCapReached?: boolean;
   /** The job's simulation proof (`projectSimulationProof`), or null when there is no evaluation to read. */
@@ -56,6 +64,11 @@ export interface JobOutlookInput {
   nowEpoch?: number;
   /** The Pipeline says the job has no sentence to prepare from, and the site has not given one since. */
   awaitsSiteSentence?: boolean;
+  /**
+   * Where a job created from 2026-11-28 on stands on its simulation request (`simulationRequestState`); absent or
+   * `not_on_request` for every earlier job, whose outlook is exactly as before.
+   */
+  simulationRequest?: "not_on_request" | "can_ask" | "asked" | "cannot_ask";
 }
 
 /**
@@ -87,17 +100,35 @@ export function jobOutlook(input: JobOutlookInput): JobOutlook {
   // The site's own endings come first: never building, never an answer.
   if (input.consentRevoked === true) return outlook("ended_by_site", "permission_withdrawn");
   if (input.closedByOwner === true) return outlook("ended_by_site", "closed_by_owner");
-  const working = (): JobOutlook => input.scene?.state === "ready" ? outlook("simulation_ready")
+  // A job whose simulation waits for a company to ask (owner, 2026-11-28) is not being built: it says so, until a request
+  // is on record or the Pipeline has moved on past its preparation (an older Pipeline that built it anyway).
+  const waitsForRequest = (input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask")
+    && input.preparation?.state !== "handed_off" && !input.scene;
+  const working = (): JobOutlook => input.scene?.state === "ready" || input.simulationDelivered === true ? outlook("simulation_ready")
+    : waitsForRequest ? outlook("building", input.simulationRequest === "can_ask" ? "simulation_on_request" : "simulation_not_built")
     : outlook("building", input.preparation?.state === "failed_retryable" || input.scene?.attemptFailed ? "step_failed" : null);
   // Ordered by where each fact lives (review, 2026-11-11): the facts recorded on the website's side first (above, the
   // site's own endings; then every recorded ending). A read that failed elsewhere (`uncertain`) never hides one of
   // them; it only keeps a job with none of them working.
   const ending = recordedEndingOf(input);
   if (ending?.reason === "spending_cap_reached") return ending;
+  // A package already delivered outlives the job's time running out: it stays stored and approved companies can still
+  // download it, so the site reads that its simulation is ready, not that time ran out (outreach audit D4, 2026-11-27).
+  if (input.simulationDelivered === true && ending?.reason && TIME_ENDINGS.has(ending.reason)) return outlook("simulation_ready");
+  // Once the job's time has run out nothing reads its video any more (`captureCoverageQueue.ts` ends the reading), so
+  // "We're watching your video." would not be true: the ending is said instead.
+  if (ending?.reason === "window_expired" || ending?.reason === "no_grant") return ending;
   if (!input.answer || input.answer.state === "reading") return outlook("reading");
   // Waiting for the site to name its job: neither building nor an ending.
-  return ending ?? (input.awaitsSiteSentence === true ? outlook("waiting_on_site", "task_not_named") : working());
+  // A job on request with no request on record is asked for its sentence without a promise of a simulation (J-28).
+  const onRequestUnasked = input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask";
+  return ending ?? (input.awaitsSiteSentence === true
+    ? outlook("waiting_on_site", "task_not_named", onRequestUnasked ? TASK_NOT_NAMED_ON_REQUEST : undefined) : working());
 }
+
+/** Endings that say only that the job's time or authority ran out: none of them takes back a delivered package. */
+const TIME_ENDINGS: ReadonlySet<JobOutlookReason> = new Set(["window_expired", "authority_ended", "job_ended", "no_grant",
+  "window_ended_during_test"]);
 
 /**
  * A run is live only on positive evidence: a run record in a running state (or queued with its plan), and never past
@@ -206,9 +237,10 @@ async function decideJobOutlook(requestId: string, known: JobOutlookKnownReads |
   Promise<{ outlook: JobOutlook; certain: boolean; ending: JobOutlook | null; resultUnknown: boolean }> {
   const [{ siteWalkthroughIdentity }, { projectWebsiteCaptureRights }, { websiteRunClosure },
     { recordedWebsiteJobWindowEnding, recordedWebsiteJobNoGrantEnding }, { loadSiteAnswer },
-    { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview }] = await Promise.all([
+    { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview }, { storedCompanySimulation }, { simulationRequestState }] = await Promise.all([
     import("./siteWalkthrough"), import("./websiteCaptureRights"),
-    import("./websiteRunClosure"), import("./websiteJobWindowEnding"), import("./siteAnswer"), import("./websiteAtlasPreview")]);
+    import("./websiteRunClosure"), import("./websiteJobWindowEnding"), import("./siteAnswer"), import("./websiteAtlasPreview"),
+    import("./websiteCompanySimulation"), import("./simulationRequest")]);
   if (!dbAdmin) throw new Error("job_outlook_unavailable");
   // What the caller read is used only for the job's current capture; otherwise every read is made here.
   const given = known && known.captureId === siteWalkthroughIdentity(requestId, known.record).captureId ? known : undefined;
@@ -274,7 +306,9 @@ async function decideJobOutlook(requestId: string, known: JobOutlookKnownReads |
     windowEndedAtEpoch,
     runStoppedByWindow, resultUnknown,
     awaitsSiteSentence,
+    simulationRequest: simulationRequestState(record, requestId),
     atlasSpendingCapReached: atlasPreviewReachedSpendingCap(selectWebsiteAtlasPreview(record, captureId)),
+    simulationDelivered: storedCompanySimulation(session, captureId) !== null,
     preparation, scene, proof, uncertain,
   };
   const outlook = jobOutlook(input);

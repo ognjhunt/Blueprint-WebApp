@@ -10,6 +10,7 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { sendSlackMessage } from "./slack";
+import { appOrigin } from "./appOrigin";
 
 export const PILOT_OPS_ALERTS_COLLECTION = "pilotOpsAlerts";
 
@@ -20,7 +21,7 @@ function webhook(): string | null {
 }
 
 function appUrl(): string {
-  return (process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "");
+  return appOrigin();
 }
 
 function safeId(value: string): string {

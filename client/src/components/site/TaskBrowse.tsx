@@ -1,5 +1,5 @@
 import { TaskThumbnail } from "./TaskThumbnail";
-import { ArrowRight, Box, MapPin, Search } from "lucide-react";
+import { ArrowRight, Box, Building2, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X, type LucideIcon } from "lucide-react";
 import { TaskFacts } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
@@ -8,6 +8,17 @@ import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH, type LibraryAccess } from "@/lib/r
 import { RobotTeamEarlyAccess } from "./RobotTeamEarlyAccess";
 import { CompanyTermsPrompt } from "./CompanyTermsPrompt";
 import { jobTitleForDisplay, libraryStageLabels, type TaskBrowseCard } from "@/types/taskBrowse";
+import { OFFER_FIT_FILTER_LABEL, OFFER_TAG_LABELS, type OfferTag } from "@/lib/pilotOffers";
+import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
+import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
+import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
+import { SummaryLine } from "./SummaryLine";
+import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
+
+/** The mark on a card for the company's deployment offer (owner, 2026-11-28). Decoration: the tag says it in words. */
+const OFFER_TAG_ICONS: Readonly<Record<OfferTag, LucideIcon>> = { fits: Sparkles, asked: Clock, sent: Send, introduced: Handshake };
+/** What passed on a job outranks a fit: one tag per card. */
+const offerTagOf = (item: TaskBrowseCard): OfferTag | null => item.offerState ?? (item.offerFit === "fits" ? "fits" : null);
 
 function browseParam(key: string) {
   return typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get(key) ?? "";
@@ -20,6 +31,13 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const [retry, setRetry] = useState(0);
   const [search, setSearch] = useState(() => browseParam("q").slice(0, 100));
   const [readyToTest, setReadyToTest] = useState(() => browseParam("test") === "1");
+  const [fitsOffer, setFitsOffer] = useState(() => browseParam("fits") === "1");
+  // Jobs that have a video (owner, 2026-11-29): a described job has none until its site adds one.
+  const [hasVideo, setHasVideo] = useState(() => browseParam("video") === "1");
+  // One site's listed jobs (owner, 2026-11-28): the opaque reference a card's chip or a job page's "See all" sets.
+  const [siteFilter, setSiteFilter] = useState(() => { const value = browseParam(SITE_FILTER_PARAM); return SITE_REF_PATTERN.test(value) ? value : ""; });
+  // Only a company with a published offer is offered the filter (`offerPublished`).
+  const [offerPublished, setOfferPublished] = useState(false);
   const [access, setAccess] = useState<LibraryAccess | null>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const auth = useOptionalAuth();
@@ -45,6 +63,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
       if (controller.signal.aborted) return;
       if (!Array.isArray(data.items)) throw new Error("invalid library");
       setAccess(data.access ?? null);
+      setOfferPublished(data.offerPublished === true);
       setItems(data.items); setState("ready");
     }).catch(() => { if (!controller.signal.aborted) setState("error"); })
       .finally(() => window.clearTimeout(timeout));
@@ -61,14 +80,15 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     const applied = Boolean(access && ["applied", "declined", "approved"].includes(access.status));
     if (state !== "loading") onLibrary?.(state === "ready" ? access === null || access.allowed : Boolean(currentUser), applied);
   }, [state, access, currentUser, onLibrary]);
-  const filterParams = { q: search, test: readyToTest ? "1" : "" };
+  const fitsFilter = fitsOffer && offerPublished;
+  const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "", video: hasVideo ? "1" : "", [SITE_FILTER_PARAM]: siteFilter };
   const filtersQuery = new URLSearchParams(Object.entries(filterParams).filter(([, value]) => value !== "")).toString();
   useEffect(() => {
     if (state !== "ready" || access?.allowed === false || window.location.pathname !== BROWSE_JOBS_PATH) return;
     const url = new URL(window.location.href);
     const selected = new URLSearchParams(filtersQuery);
     // "view" was the open/past toggle, and "type" and "region" were filters; an old link's values are dropped.
-    for (const key of ["q", "type", "region", "view", "test"]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM]) {
       const value = selected.get(key);
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -78,12 +98,16 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const filtered = items.filter(item => {
     if (readyToTest && item.simulationDownloadAvailable !== true) return false;
-    const listing = [item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects, item.siteType].join(" ").toLowerCase();
+    if (fitsFilter && item.offerFit !== "fits") return false;
+    if (hasVideo && item.hasVideo === false) return false;
+    if (siteFilter && item.siteRef !== siteFilter) return false;
+    const listing = [item.headline, item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects,
+      item.siteType].join(" ").toLowerCase();
     return terms.every(term => listing.includes(term));
   }).sort((left, right) => (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
-  const filtersActive = Boolean(terms.length || readyToTest);
+  const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || hasVideo || siteFilter);
   function clearFilters() {
-    setSearch(""); setReadyToTest(false);
+    setSearch(""); setReadyToTest(false); setFitsOffer(false); setHasVideo(false); setSiteFilter("");
     searchInput.current?.focus();
   }
   // Nothing library-shaped renders until the server has said who may see it,
@@ -108,7 +132,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     {items.length === 0 ? <div className="opportunities-empty">
       <Box size={24} aria-hidden="true" />
       <h2>No jobs yet.</h2>
-      <p>New jobs appear here when their video is ready.</p>
+      <p>New jobs appear here as sites post them.</p>
     </div> : <>
       <div className="opportunities-toolbar">
         <div className="opportunities-filters">
@@ -118,9 +142,20 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
             <input ref={searchInput} type="search" value={search} maxLength={100} placeholder="Search jobs" onChange={event => setSearch(event.currentTarget.value)} />
           </label>
           <label className="opportunities-ready">
-            <input type="checkbox" checked={readyToTest} onChange={event => setReadyToTest(event.currentTarget.checked)} />
-            Ready to test
+            <input type="checkbox" checked={hasVideo} onChange={event => setHasVideo(event.currentTarget.checked)} />
+            <Video size={15} aria-hidden="true" />{HAS_VIDEO_FILTER}
           </label>
+          <label className="opportunities-ready">
+            <input type="checkbox" checked={readyToTest} onChange={event => setReadyToTest(event.currentTarget.checked)} />
+            Simulation ready
+          </label>
+          {offerPublished && <label className="opportunities-ready">
+            <input type="checkbox" checked={fitsOffer} onChange={event => setFitsOffer(event.currentTarget.checked)} />
+            {OFFER_FIT_FILTER_LABEL}
+          </label>}
+          {siteFilter && <button type="button" className="opportunities-ready opportunities-site-filter" aria-pressed="true"
+            onClick={() => setSiteFilter("")}><Building2 size={16} aria-hidden="true" />{SITE_FILTER_LABEL}
+            <X size={15} aria-hidden="true" /><span className="sr-only">Remove this filter</span></button>}
         </div>
       </div>
       <div className="opportunities-result-line">
@@ -131,26 +166,43 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         <Search size={24} aria-hidden="true" />
         <h2>No jobs match these filters.</h2>
       </div> : <ul className="opportunities-list">{filtered.map(item => {
-        const title = jobTitleForDisplay(item.title);
+        const title = item.headline || jobTitleForDisplay(item.title);
         const ready = item.simulationDownloadAvailable === true;
         // No label when the stage is unknown, or built but not yet downloadable.
-        const simulationStatus = ready ? "Ready to test" : item.simulationStage && item.simulationStage !== "simulation_built"
-          ? libraryStageLabels[item.simulationStage] : null;
+        // A described job's card says "No video yet" by its video label, so no stage label repeats it.
+        const simulationStatus = ready ? "Simulation ready" : item.simulationStage && item.simulationStage !== "simulation_built"
+          && item.simulationStage !== "no_video" ? libraryStageLabels[item.simulationStage] : null;
+        const videoTag = item.hasVideo === false ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{NO_VIDEO_YET}</span>
+          : item.hasVideo === true ? <span className="dj-video-tag"><Video size={13} aria-hidden="true" />{HAS_VIDEO_LABEL}</span> : null;
+        const offerTag = offerTagOf(item);
+        const OfferIcon = offerTag ? OFFER_TAG_ICONS[offerTag] : null;
+        const siteChip = item.siteRef && (item.siteJobs ?? 0) > 1 ? siteJobsChip(item.siteJobs!) : null;
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
-          {item.thumbnailUrl ? <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} />
-            : <span className="opportunity-icon" aria-hidden="true"><Box size={24} strokeWidth={1.5} /></span>}
+          {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
+          <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
           <div className="opportunity-content">
             <h2 id={`job-title-${item.id}`}>{title}</h2>
-            {item.sentence && <p className="opportunity-sentence">{item.sentence}</p>}
+            {/* A sentence still in the name check says so, in the job page's words, instead of nothing (C-8). */}
+            {item.sentence ? <p className="opportunity-sentence">{item.sentence}</p>
+              : <p className="opportunity-sentence opportunity-sentence-pending">{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
+            {/* The job in one standard shape, beside the site's sentence, never in its place (owner, 2026-11-29). */}
+            {item.sentence && isJobSummaryFields(item.summaryLine) && <SummaryLine fields={item.summaryLine} label={SUMMARY_LINE_LABEL} compact />}
             <div className="opportunity-meta">
               {item.taskFamily !== "Other" && item.taskFamily && <span>{item.taskFamily}</span>}
               {item.region && <span><MapPin size={14} aria-hidden="true" />{item.region}</span>}
+              {(item.headlineFacts ?? []).map(fact => <span key={fact}>{fact}</span>)}
             </div>
-            {simulationStatus && <div className="opportunity-labels">
-              <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>
+            {(videoTag || simulationStatus || offerTag || siteChip) && <div className="opportunity-labels">
+              {videoTag}
+              {simulationStatus && <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>}
+              {offerTag && OfferIcon && <span className={`opportunity-label-offer opportunity-label-offer-${offerTag}`}>
+                <OfferIcon size={13} aria-hidden="true" />{OFFER_TAG_LABELS[offerTag]}</span>}
+              {/* A site with other listed jobs: the chip shows them all (the same filter as a job page's "See all"). */}
+              {siteChip && !siteFilter && <button type="button" className="opportunity-label-site" onClick={() => setSiteFilter(item.siteRef!)}>
+                <Building2 size={13} aria-hidden="true" />{siteChip}</button>}
+              {siteChip && siteFilter && <span className="opportunity-label-site"><Building2 size={13} aria-hidden="true" />{siteChip}</span>}
             </div>}
             <TaskFacts details={item} omitRegion />
-            {item.answerHeadline && <p className="opportunity-first-look">{item.answerHeadline}</p>}
           </div>
           <a className="opportunity-open" aria-describedby={`job-title-${item.id}`}
             href={`${item.jobUrl ?? `/jobs/${encodeURIComponent(item.id)}`}${filtersQuery ? `?from=${encodeURIComponent(filtersQuery)}` : ""}`}>

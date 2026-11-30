@@ -5,8 +5,8 @@
  * - records one `companySends` row per approved deployment company, `sentBy: "system"`, id `system-<companyId>`;
  * - queues the new-job email (kind `robot_team_new_task`) to each of those companies that has not turned job emails
  *   off and is not suppressed (`companyWantsJobEmails`, owner 2026-11-20); the dispatch gate (`jobAlertIsCurrent`) re-checks listing, approval, preference and suppression;
- * The site gets no email of its own here: its job link email already said the job goes to approved deployment
- *   companies once the video is in, and how to stop (ledger AL38, 2026-11-23).
+ * The site gets no email of its own here: its job link email already said where the job goes (to approved deployment
+ *   companies once posted), and how to stop (ledger AL38, 2026-11-23).
  * - writes `company_auto_send = { schemaVersion: 1, sentAtIso, count }` on the job, so it happens once.
  * A job with no approved deployment company yet is left for a later pass. A company that accepts the Terms after a job
  * was sent sees it in its library and gets ONE email about the jobs open to it (`emailOpenJobsToCompany`, audit B-03).
@@ -22,11 +22,17 @@ import { companyMaySeeJobs } from "./companyTerms";
 import { newJobEmail, openJobsEmail } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { countryOf } from "./companyJobPage";
+import { companyJobHeadline, countryOf, knownSiteIdentity } from "./companyJobPage";
+import { loadScreenings, screenAndWait } from "./freeTextScreening";
+import { readJobFacts } from "./jobFacts";
+import { rateInWords } from "../../client/src/lib/companyJobPage";
+import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, suppressedForJobAlerts } from "./newJobAlerts";
+import { companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS, suppressedForJobAlerts } from "./newJobAlerts";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
+import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./request-review-auth";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
+import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 
 export const AUTO_SEND_FIELD = "company_auto_send";
 
@@ -64,7 +70,17 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
   if (!db) return { sent: false, reason: "store_unavailable" };
   const store = db;
   const jobRef = store.collection("inboundRequests").doc(requestId);
-  return store.runTransaction(async (tx): Promise<AutoSendResult> => {
+  // What the model pass over free text has read for this job: the title's object name only once it has
+  // (`companyJobHeadline`). An object name it has not read yet is read now, waiting a few seconds; without it the
+  // title names the kind of job only.
+  let screenings = await loadScreenings(requestId);
+  const before = await loadCompanyJobAccess(requestId).catch(() => null);
+  if (before?.record && before.access.listed) {
+    const known = await knownSiteIdentity(before.record).catch(() => null);
+    companyJobHeadline(before.record, before.access.details.taskFamily, jobTitleForDisplay(before.access.details.title), known, screenings);
+    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 5_000)) screenings = await loadScreenings(requestId);
+  }
+  const result = await store.runTransaction(async (tx): Promise<AutoSendResult> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
     if (!record || !access.listed) return { sent: false, reason: "not_listed" };
     if (record[AUTO_SEND_FIELD]?.sentAtIso) return { sent: false, reason: "already_sent" };
@@ -77,7 +93,7 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       .sort((a, b) => a.id.localeCompare(b.id));
     if (!companies.length) return { sent: false, reason: "no_companies" };
     // Reads first: each company's saved preference and suppression, and the site's notice row.
-    const emailed: Array<{ id: string; email: string }> = [];
+    const emailed: Array<{ id: string; email: string; revision: string | null }> = [];
     for (const company of companies) {
       const email = String(company.data.email ?? "").trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
@@ -86,17 +102,23 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       if (!companyWantsJobEmails(company.data, user)) continue;
       const suppression = (await tx.get(store.collection("email_suppressions").doc(email))).data();
       if (suppressedForJobAlerts(suppression)) continue;
-      emailed.push({ id: company.id, email });
+      emailed.push({ id: company.id, email, revision: typeof company.data.decidedAtIso === "string" ? company.data.decidedAtIso : null });
     }
     const sentAtIso = now().toISOString();
     const jobUrl = companyJobUrl(requestId);
     const country = await countryOf(record);
+    // The job's title and how often it runs, as its page leads with them (`companyJobHeadline`, `rateInWords`); the
+    // reading's object name only when the site's identity can be read and the model pass over it has succeeded.
+    const known = await knownSiteIdentity(record).catch(() => null);
+    const title = companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
+    const often = rateInWords(readJobFacts(record));
     for (const company of companies) {
       tx.set(jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
         sentAtIso, sentBy: "system", sentByEmail: null });
     }
     for (const company of emailed) {
-      const message = newJobEmail({ to: company.email, jobUrl, kind: access.details.taskFamily, country });
+      const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(jobUrl, requestId, company), kind: access.details.taskFamily,
+        country, title, facts: often });
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(requestId, company.id)), buildOutboxEntry({
         idempotencyKey: newJobAlertKey(requestId, company.id), requestId, kind: "robot_team_new_task", to: company.email,
         subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
@@ -105,6 +127,82 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     tx.set(jobRef, { [AUTO_SEND_FIELD]: { schemaVersion: 1, sentAtIso, count: companies.length } }, { merge: true });
     return { sent: true, count: companies.length, emailed: emailed.length, sentAtIso };
   });
+  // The job is now in front of companies: if a deployment offer already fits it, the site is told once
+  // (`siteOfferNotice.ts`). Best effort; it never throws into the send, and the sweep catches a lost call.
+  if (result.sent) await import("./siteOfferNotice").then(({ queueSiteOfferNoticeSoon }) => queueSiteOfferNoticeSoon(requestId))
+    .catch(error => logger.warn({ error, requestId }, "The offer-fits notice was not queued; the sweep will try again"));
+  return result;
+}
+
+export type InternalTestSendResult =
+  | { sent: true; sentAtIso: string; emailed: boolean }
+  | { sent: false; reason: "store_unavailable" | "no_test_company" | "not_found" | "not_a_test_job" | "not_listed"
+    | "already_sent"; closedReason?: string | null };
+
+/**
+ * Send one internal test job to Blueprint's internal test company (owner, 2026-11-25; `internalTestCompany.ts`), as the
+ * automatic send does for one company: its `companySends` row (`system-<companyId>`) and its new-job email to the
+ * internal test inbox, in one transaction, once. Only for the pair: the job must be an internal test job listed for that
+ * company (`loadCompanyJobAccess` with `internalTestCompany`). The automatic send never sends a test job; this is called
+ * by the signed internal route only. The email is decided again at dispatch (`jobAlertIsCurrent`, the outbox).
+ */
+export async function sendJobToInternalTestCompany(requestId: string, now: () => Date = () => new Date()): Promise<InternalTestSendResult> {
+  if (!db) return { sent: false, reason: "store_unavailable" };
+  const store = db;
+  const { isInternalTestJob } = await import("./internalTestJob");
+  const { loadInternalTestCompany } = await import("./internalTestCompany");
+  const jobRef = store.collection("inboundRequests").doc(requestId);
+  // The title's object name only once the model pass has read it, as for the automatic send.
+  let screenings = await loadScreenings(requestId);
+  const before = await loadCompanyJobAccess(requestId, undefined, undefined, { internalTestCompany: true }).catch(() => null);
+  if (before?.record && before.access.listed) {
+    const known = await knownSiteIdentity(before.record).catch(() => null);
+    companyJobHeadline(before.record, before.access.details.taskFamily, jobTitleForDisplay(before.access.details.title), known, screenings);
+    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 5_000)) screenings = await loadScreenings(requestId);
+  }
+  return store.runTransaction(async (tx): Promise<InternalTestSendResult> => {
+    const company = await loadInternalTestCompany(store, tx);
+    if (!company) return { sent: false, reason: "no_test_company" };
+    const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx, { internalTestCompany: true });
+    if (!record) return { sent: false, reason: "not_found" };
+    if (!isInternalTestJob(record)) return { sent: false, reason: "not_a_test_job" };
+    if (!access.listed) return { sent: false, reason: "not_listed", closedReason: access.reason };
+    const sendRef = jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`);
+    const alertRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(requestId, company.id));
+    const [send, alert] = [await tx.get(sendRef), await tx.get(alertRef)];
+    if (send.exists) return { sent: false, reason: "already_sent" };
+    const email = String(company.record.email ?? "").trim().toLowerCase();
+    const user = company.record.preferencesAccountUid
+      ? (await tx.get(store.collection("users").doc(company.record.preferencesAccountUid))).data()?.updatePreferences : undefined;
+    const suppression = (await tx.get(store.collection("email_suppressions").doc(email))).data();
+    const emailed = !alert.exists && companyWantsJobEmails(company.record, user) && !suppressedForJobAlerts(suppression);
+    const sentAtIso = now().toISOString();
+    const country = await countryOf(record);
+    const known = await knownSiteIdentity(record).catch(() => null);
+    const title = companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
+    tx.set(sendRef, { schemaVersion: 1, companyId: company.id, sentAtIso, sentBy: "system", sentByEmail: null });
+    if (emailed) {
+      const revision = typeof company.record.decidedAtIso === "string" ? company.record.decidedAtIso : null;
+      const message = newJobEmail({ to: email, jobUrl: jobEmailUrl(companyJobUrl(requestId), requestId, { id: company.id, email, revision }),
+        kind: access.details.taskFamily, country, title, facts: rateInWords(readJobFacts(record)) });
+      tx.create(alertRef, buildOutboxEntry({ idempotencyKey: alertRef.id, requestId, kind: "robot_team_new_task", to: email,
+        subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
+        jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId: requestId, companyId: company.id } }));
+    }
+    return { sent: true, sentAtIso, emailed };
+  });
+}
+
+/**
+ * The job's page with this company's one-use sign-in link for it (owner, 2026-11-23): a company that is not signed in
+ * is signed in on the way, and one that is goes straight to the job (`CompanyJob.tsx`). The link is bound to the
+ * company's approved record and its decision, so a withdrawn or re-decided approval ends it.
+ */
+export function jobEmailUrl(jobUrl: string, jobId: string, company: { id: string; email: string; revision: string | null }): string {
+  if (!company.revision) return jobUrl;
+  const token = createAccountSignInToken({ email: company.email, sourceId: company.id, revision: company.revision, job: jobId },
+    JOB_EMAIL_SIGN_IN_TTL_SECONDS);
+  return `${jobUrl}?link=${encodeURIComponent(token)}`;
 }
 
 /** Best effort, for a caller at the moment a job may have become listed: never throws. */
@@ -136,11 +234,12 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
     const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get()).data() as RobotTeamAccessRecord | undefined;
     const email = String(company?.email ?? "").trim().toLowerCase();
     if (!company || !companyMaySeeJobs(company) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
-    // Every page of shared jobs is read until one qualifies: a full first page of withdrawn or already-sent jobs
-    // must not hide an open one behind it.
-    let jobId: string | null = null;
+    // Every page of shared jobs is read: a full first page of withdrawn or already-sent jobs must not hide an open one
+    // behind it. Every job open to the company is named on the row (up to `OPEN_JOBS_ALERT_MAX_JOBS`), so the email
+    // stands while any of them is still open (finding G-08).
+    const jobIds: string[] = [];
     let after: FirebaseFirestore.QueryDocumentSnapshot | null = null;
-    while (!jobId) {
+    while (jobIds.length < OPEN_JOBS_ALERT_MAX_JOBS) {
       let query = store.collection("inboundRequests")
         .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).orderBy("__name__").limit(OPEN_JOBS_PAGE);
       if (after) query = query.startAfter(after);
@@ -149,16 +248,18 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
         if (!doc.data()?.[AUTO_SEND_FIELD]?.sentAtIso) continue;
         const sent = await doc.ref.collection(COMPANY_SENDS_COLLECTION).where("companyId", "==", companyId).limit(1).get();
         if (!sent.empty) continue;
-        if ((await loadCompanyJobAccess(doc.id, doc.data())).access.listed) { jobId = doc.id; break; }
+        if ((await loadCompanyJobAccess(doc.id, doc.data())).access.listed) jobIds.push(doc.id);
+        if (jobIds.length >= OPEN_JOBS_ALERT_MAX_JOBS) break;
       }
       if (jobs.docs.length < OPEN_JOBS_PAGE) break;
       after = jobs.docs[jobs.docs.length - 1];
     }
+    const jobId = jobIds[0];
     if (!jobId) return false;
     const message = openJobsEmail({ to: email });
     await ref.create(buildOutboxEntry({ idempotencyKey: ref.id, requestId: jobId, kind: "robot_team_new_task", to: email,
       subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
-      jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId, companyId } }));
+      jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId, companyId, jobIds } }));
     return true;
   } catch (error) {
     logger.warn({ error }, "Could not queue the open-jobs email for a company");
@@ -193,7 +294,11 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
   return { examined: due.length, sent, wrapped };
 }
 
-/** The worker's sweep, on the automation leader lease, once a minute. */
+/**
+ * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
+ * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), and at most
+ * five owed company website icons (`companyMark.ts`).
+ */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
   if (isPullRequestPreview()) return () => undefined;
@@ -204,7 +309,20 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
     if (stopped) return;
     if (!running && lease.isLeader()) {
       running = true;
-      try { await sweepAutomaticSends(); await recordWorkerLoopPass("automatic-send"); }
+      try {
+        await sweepAutomaticSends();
+        await import("./simulationReadyNotice").then(({ sweepSimulationReadyNotices }) => sweepSimulationReadyNotices())
+          .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
+        await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
+          .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
+        // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
+        await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
+          .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));
+        // A deployment company's own website icon, owed since its offer was published (`companyMark.ts`).
+        await import("./companyMark").then(({ sweepCompanyMarks }) => sweepCompanyMarks())
+          .catch(error => logger.warn({ err: error }, "Company icon sweep failed; it will retry"));
+        await recordWorkerLoopPass("automatic-send");
+      }
       catch (error) { logger.error({ err: error }, "Automatic send sweep failed; it will retry"); }
       finally { running = false; }
     }

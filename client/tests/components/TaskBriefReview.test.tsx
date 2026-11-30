@@ -226,10 +226,17 @@ describe("bounded progressive review", () => {
     expect(screen.getByLabelText(/between shifts/i)).toHaveValue("reconfigured");
     expect(screen.getByLabelText(/successful cycle/i)).toHaveValue("Customer's edited goal");
   });
-  it("loads the operator's recorded pilot preferences for optional correction", () => {
+  it("loads the operator's recorded deployment preferences for optional correction", () => {
     render(<TaskBriefReview token="tok" brief={brief({ pilotIntent: { pilotConsideration: "evaluation_only", deploymentPath: "pilot_only" } })} />);
-    expect(screen.getByLabelText(/would you consider a pilot here/i)).toHaveValue("evaluation_only");
-    expect(screen.getByLabelText(/if a pilot meets the agreed targets/i)).toHaveValue("pilot_only");
+    expect(screen.getByLabelText(/would you consider a deployment here/i)).toHaveValue("evaluation_only");
+    expect(screen.getByLabelText(/if its first stage meets the agreed targets/i)).toHaveValue("pilot_only");
+  });
+  // Owner, 2026-11-28: pages say "deployment", never "pilot" (stress test 2026-11-29, J-15). The stored values stay.
+  it("says deployment, never pilot, on an older job's recorded preferences", () => {
+    render(<TaskBriefReview token="tok" brief={brief({ pilotIntent: { pilotConsideration: "evaluation_only", deploymentPath: "pilot_only" } })} />);
+    const block = screen.getByText("Your recorded deployment preferences").closest("details")!;
+    expect(block.textContent).not.toMatch(/pilot/i);
+    expect(screen.getByRole("option", { name: "The first stage only" })).toHaveValue("pilot_only");
   });
 });
 
@@ -328,6 +335,36 @@ describe("the job in the site's own sentence", () => {
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
     await waitFor(() => expect(screen.getByText(/that is confirmed/i)).toBeInTheDocument());
     expect(lastConfirmBody().summary).toBe("Pick each carton off the conveyor and set it on the table");
+  });
+
+  // Stress test, 2026-11-24: the start form takes 2,000 characters, the editor took 300, so a longer description could
+  // not be corrected (typing was blocked, a paste was cut, and the confirmation was refused as unreadable).
+  it("lets a site correct a description as long as the start form takes, and says plainly when it is too long", async () => {
+    fetchMock.mockResolvedValue(confirmed);
+    const long = "Pick up each sealed carton from the end of the conveyor and place it on the cart beside the line. ".repeat(4)
+      + "The cartons come in three sizes.";
+    expect(long.length).toBeGreaterThan(300);
+    render(<TaskBriefReview token="tok" brief={brief({ summary: long })} />);
+    const summary = screen.getByLabelText(/what is the job, in one sentence/i);
+    expect(summary.tagName).toBe("TEXTAREA");
+    expect(summary).toHaveValue(long);
+    expect(summary).not.toHaveAttribute("maxlength");
+    fireEvent.change(summary, { target: { value: long.replace("three sizes", "four sizes") } });
+    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
+    fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
+    await waitFor(() => expect(screen.getByText(/that is confirmed/i)).toBeInTheDocument());
+    expect(lastConfirmBody().summary).toBe(long.replace("three sizes", "four sizes"));
+  });
+
+  it("refuses a description over 2,000 characters in a plain sentence, and sends nothing", () => {
+    render(<TaskBriefReview token="tok" brief={brief()} />);
+    const summary = screen.getByLabelText(/what is the job, in one sentence/i);
+    fireEvent.change(summary, { target: { value: "x".repeat(2001) } });
+    expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toBeVisible();
+    expect(summary).toHaveAttribute("aria-invalid", "true");
+    fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
+    fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/confirm"))).toBe(false);
   });
 
   it("shows the server's field error when the sentence is still missing", async () => {

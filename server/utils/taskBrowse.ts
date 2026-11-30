@@ -1,12 +1,20 @@
+import { createHmac } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import type { InboundRequest } from "../types/inbound-request";
-import type { LibraryJobStage, TaskBrowseCard, TaskCardDetail } from "../../client/src/types/taskBrowse";
-import { jobCardAnswerShared, loadJobCardAnswer, loadJobCardAnswerHeadline } from "./jobCardAnswer";
-import { loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, type TeamJobAccess, type TeamJobAccessContext } from "./teamJobAccess";
+import { jobTitleForDisplay, type LibraryJobStage, type PublicLiveJob, type TaskBrowseCard, type TaskCardDetail } from "../../client/src/types/taskBrowse";
+export type { PublicLiveJob } from "../../client/src/types/taskBrowse";
+import { jobCardAnswerShared, loadJobCardAnswerHeadline } from "./jobCardAnswer";
+import { loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceOf, type TeamJobAccess, type TeamJobAccessContext } from "./teamJobAccess";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyPlaceOf, knownSiteIdentity, siteSentenceForCompany } from "./companyJobPage";
+import { companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
+import { readJobFacts } from "./jobFacts";
+import { describedJobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
+import { KINDS_OF_JOB_TYPE } from "../../client/src/lib/jobFacts";
+import { jobReadingOf } from "./siteRobotFit";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { storedCompanySimulation } from "./websiteCompanySimulation";
+import { loadScreenings, screenAndWait, screenInBackground } from "./freeTextScreening";
+import { siteGroupsForList } from "./sitePoster";
 
 /**
  * The job card approved deployment companies see in the library: category title and stage (the site's sentence is added
@@ -25,8 +33,15 @@ export function projectTaskBrowseCard(id: string, record: InboundRequest, decide
   return { ...access.details, id, stage: ready ? "ready" : captured ? "preparing" : "capture",
     evaluationAvailable: ready,
     publishedAtIso: raw.public_task_listing.approvedAtIso, jobUrl: `/jobs/${encodeURIComponent(id)}`,
-    thumbnailUrl: taskThumbnailUrl(id, record) };
+    thumbnailUrl: taskThumbnailUrl(id, record),
+    ...(taskThumbnailUrl(id, record) ? { thumbnailSource: thumbnailSourceOf(record) } : {}),
+    ...("described" in access && access.described ? { described: true as const } : {}) };
 }
+
+/** Recorded endings after which no simulation is built for the job: everything but a hold. */
+const NO_SIMULATION_ENDINGS: ReadonlySet<string> = new Set(["preparation_failed", "scene_stopped", "simulation_stopped",
+  "spending_cap_reached", "not_processed_in_time", "no_grant", "window_expired", "authority_ended", "job_ended",
+  "window_ended_during_test", "robot_fit_only", "unsized", "no_ai_robot_scored", "run_ended"]);
 
 /**
  * Where a listed job's simulation stands, from its real state: the stored recording, the Pipeline's rebuilt scene and
@@ -45,8 +60,13 @@ export async function libraryJobStage(id: string, record: Record<string, any>): 
     if (!decision.certain) return null;
     const { phase } = decision.outlook;
     if (phase === "simulation_ready") return "simulation_built";
+    // A job whose simulation waits for a company to ask (owner, 2026-11-28), and one for which none can be asked now.
+    if (phase === "building" && decision.outlook.reason === "simulation_on_request") return "simulation_on_request";
+    if (phase === "building" && decision.outlook.reason === "simulation_not_built") return "no_simulation";
     if (phase === "building") return "simulation_building";
     if (phase === "reading" || phase === "waiting_on_site") return "video_received";
+    // A recorded ending after which nothing more is built; a hold (which may resume) keeps no label.
+    if (phase === "no_test" && decision.outlook.reason && NO_SIMULATION_ENDINGS.has(decision.outlook.reason)) return "no_simulation";
     return null;
   } catch {
     return null;
@@ -54,48 +74,150 @@ export async function libraryJobStage(id: string, record: Record<string, any>): 
 }
 
 async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
-  session?: FirebaseFirestore.DocumentData, brief?: FirebaseFirestore.DocumentData): Promise<TaskBrowseCard> {
+  session?: FirebaseFirestore.DocumentData, brief?: FirebaseFirestore.DocumentData,
+  /** How long one card's own read waits for a model pass its sentence still needs; the whole list waits for none. */
+  screeningWaitMs = 0): Promise<TaskBrowseCard> {
   const { captureId } = siteWalkthroughIdentity(card.id, record);
+  // A described job (owner, 2026-11-29): no video yet; its words as its page reads them (`describedJob.ts`).
+  if (card.described) {
+    const [country, known, { describedJobModelScreening, describedJobWordsForCompany }, { siteSentenceSource }] = await Promise.all([
+      companyPlaceOf(record), knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage")]);
+    let sentence: string;
+    // The name check off: the deterministic screening alone. On (the default): the sentence as a video job's card reads
+    // it, empty until the model pass over it has succeeded, which starts now.
+    if (!describedJobModelScreening()) sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    else {
+      const screenings = await loadScreenings(card.id);
+      sentence = siteSentenceForCompany(brief, known, screenings);
+      if (screenings.missing.length && screeningWaitMs > 0) {
+        if (await screenAndWait(card.id, screenings.missing, screeningWaitMs))
+          sentence = siteSentenceForCompany(brief, known, await loadScreenings(card.id));
+      } else screenInBackground(card.id, screenings.missing);
+    }
+    const summaryLine = await summaryLineForCompany(card.id, sentence, known, siteSentenceSource(brief));
+    return { ...card, region: card.region || country || "", sentence, ...(summaryLine ? { summaryLine } : {}),
+      simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
+      // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
+      headline: describedJobHeadline(card.taskFamily, jobTitleForDisplay(card.title), summaryLine), headlineFacts: rateInWords(readJobFacts(record)) };
+  }
   const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
-  const [country, simulationStage, known] = await Promise.all([
+  const [country, simulationStage, known, screenings] = await Promise.all([
     companyPlaceOf(record),
     simulationDownloadAvailable ? "simulation_built" as const : libraryJobStage(card.id, record),
     knownSiteIdentity(record).catch(() => null),
+    loadScreenings(card.id),
   ]);
+  // The site's sentence, and the title's object name from the video reading, only once the model pass over each has
+  // succeeded (`siteWordsForCompany`, `companyJobHeadline`); else it starts now.
+  const read = (results: typeof screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+    headline: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results) });
+  let words = read(screenings);
+  if (screenings.missing.length && screeningWaitMs > 0) {
+    if (await screenAndWait(card.id, screenings.missing, screeningWaitMs)) words = read(await loadScreenings(card.id));
+  } else screenInBackground(card.id, screenings.missing);
   // The country, with the state or city only as the accepted statement allows (`companyPlaceOf`): never the site's name or address.
-  return { ...card, region: card.region || country || "", sentence: siteSentenceForCompany(brief, known), simulationStage,
-    simulationDownloadAvailable };
+  // The title and how often the job runs, as its page leads with them, like a load post.
+  // The job's summary line, picked from exactly the sentence the card shows (`jobSummaryLine.ts`); none: nothing.
+  const summaryLine = await summaryLineForCompany(card.id, words.sentence, known, siteSentenceSource(brief));
+  return { ...card, region: card.region || country || "", sentence: words.sentence, ...(summaryLine ? { summaryLine } : {}), simulationStage,
+    simulationDownloadAvailable, hasVideo: true, headline: words.headline,
+    headlineFacts: rateInWords(readJobFacts(record)) };
 }
 
 /**
  * `withAnswerHeadlines` adds the answer's headline to a card whose site chose to share its answer and whose
  * current listing consent still names it (`jobCardAnswerShared`). No answer is composed for any other card.
  */
-export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean } = {}): Promise<TaskBrowseCard[]> {
+export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean;
+  /** A signed-in company: each card says whether its published offer (read once by the caller) fits, and what passed. */
+  offerMarks?: { companyId: string; offer: import("../../client/src/lib/pilotOffers").PilotOfferBody | null };
+  /** A signed-in company: each card of a site with other listed jobs carries that site's reference for this company and
+   * the count (`siteGroupsForList`), from the list's own records. */
+  siteGroups?: { companyId: string } } = {}): Promise<TaskBrowseCard[]> {
   if (!db) throw new Error("Task library unavailable");
   // Only jobs shared under the current listing record can be listed (E2); older cards are not read at all. Every such
   // job is read (no cap), and the list is put in one order below: newest shared first, then by id.
   const snapshot = await db.collection("inboundRequests")
     .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+  const listedRecords: Array<{ id: string; record: Record<string, any> }> = [];
   const cards = await Promise.all(snapshot.docs.map(async (doc): Promise<TaskBrowseCard | null> => {
     const record = doc.data() as InboundRequest;
     const { access, session, brief } = await loadCompanyJobAccess(doc.id, record);
     const listed = projectTaskBrowseCard(doc.id, record, access);
     if (!listed) return null;
-    const [card, headline] = await Promise.all([libraryCard(listed, record, session, brief),
-      options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null]);
-    return headline ? { ...card, answerHeadline: headline } : card;
+    listedRecords.push({ id: doc.id, record: record as unknown as Record<string, any> });
+    const marks = options.offerMarks;
+    const [card, headline, offerMarks] = await Promise.all([libraryCard(listed, record, session, brief),
+      options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null,
+      marks ? import("./pilotOffers").then(({ companyListMarks }) => companyListMarks(doc.id, marks.companyId,
+        record as unknown as Record<string, any>, listed.taskFamily, marks.offer)).catch(() => ({})) : {}]);
+    return { ...card, ...offerMarks, ...(headline ? { answerHeadline: headline } : {}) };
   }));
+  // Only listed cards are grouped, so a job a company could not open is never counted (`sitePoster.ts`).
+  const groups = options.siteGroups ? siteGroupsForList(listedRecords, options.siteGroups.companyId) : null;
   return cards.filter((card): card is TaskBrowseCard => card !== null)
+    .map(card => { const group = groups?.get(card.id); return group ? { ...card, ...group } : card; })
     .sort((a, b) => b.publishedAtIso.localeCompare(a.publishedAtIso) || a.id.localeCompare(b.id));
 }
 
-/** One listed card as an approved company opens it, with the answer when the site shared it. Null when not listed. */
+/**
+ * The live jobs as anyone sees them on /jobs (owner, 2026-11-23: let deployment companies see that real jobs exist
+ * before they apply). Exactly the jobs approved companies see (`teamJobAccess`), each with only what Blueprint itself
+ * derives: its kind from the fixed categories, the country, the day it was shared and whether its simulation is ready.
+ * Never the site's words, its state or city, its video, an answer or the job's id: each site agreed to share its job
+ * only with deployment companies Blueprint has approved.
+ */
+/**
+ * A live job's public reference: an HMAC of its id, never the id itself, so the public list names no job a company
+ * could look up elsewhere. The row opens `/jobs/<ref>`; the job page resolves it to the job only for an approved company
+ * (`resolvePublicLiveJobRef`), and a visitor who is not signed in is asked to apply and comes back to the same address.
+ * Null when no signing secret is configured: the row is then shown without a link.
+ */
+export const PUBLIC_LIVE_JOB_REF = /^l-[a-f0-9]{32}$/;
+export function publicLiveJobRef(id: string): string | null {
+  const secret = String(process.env.TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET || "").trim();
+  return secret ? `l-${createHmac("sha256", secret).update(`public-live-job:${id}`).digest("hex").slice(0, 32)}` : null;
+}
+
+/** The job a public reference names, while it is still listed; null otherwise. Read for an approved company only. */
+export async function resolvePublicLiveJobRef(ref: string): Promise<string | null> {
+  if (!db || !PUBLIC_LIVE_JOB_REF.test(ref)) return null;
+  const snapshot = await db.collection("inboundRequests")
+    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+  const match = snapshot.docs.find(doc => publicLiveJobRef(doc.id) === ref);
+  return match ? match.id : null;
+}
+
+export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
+  if (!db) throw new Error("Task library unavailable");
+  const snapshot = await db.collection("inboundRequests")
+    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+  const jobs = await Promise.all(snapshot.docs.map(async (doc): Promise<PublicLiveJob | null> => {
+    const record = doc.data() as InboundRequest;
+    const { access, session } = await loadCompanyJobAccess(doc.id, record);
+    const listed = projectTaskBrowseCard(doc.id, record, access);
+    if (!listed || !/^\d{4}-\d{2}-\d{2}/.test(String(listed.publishedAtIso ?? ""))) return null;
+    const raw = record as unknown as Record<string, any>;
+    const { captureId } = siteWalkthroughIdentity(doc.id, raw);
+    // The video reading's kind of job where the keyword category says less (owner, 2026-11-23): fixed words only.
+    const { kind, kindKey } = publicJobKind({ taskFamily: listed.taskFamily, categoryTitle: jobTitleForDisplay(listed.title),
+      readerKind: jobReadingOf(raw)?.kind ?? null, categoryKinds: KINDS_OF_JOB_TYPE[listed.taskFamily] });
+    const ref = publicLiveJobRef(doc.id);
+    return { ...(ref ? { ref } : {}), kind, kindKey, country: await countryOf(raw).catch(() => null),
+      postedOn: listed.publishedAtIso.slice(0, 10), simulationReady: Boolean(storedCompanySimulation(session, captureId)) };
+  }));
+  return jobs.filter((job): job is PublicLiveJob => job !== null)
+    .sort((a, b) => b.postedOn.localeCompare(a.postedOn) || a.kind.localeCompare(b.kind));
+}
+
+/**
+ * One listed card as an approved company opens it. Null when not listed. No first look: it stays with the site
+ * (Terms 2026-11-25.2; owner, 2026-11-25), so none is composed for a company here.
+ */
 export async function readTaskCardDetail(id: string): Promise<TaskCardDetail | null> {
   if (!db) throw new Error("Task library unavailable");
   const { record, access, session, brief } = await loadCompanyJobAccess(id);
   const listed = record ? projectTaskBrowseCard(id, record as InboundRequest, access) : null;
   if (!listed || !record) return null;
-  const [card, answerSummary] = await Promise.all([libraryCard(listed, record as InboundRequest, session, brief), loadJobCardAnswer(id, record)]);
-  return answerSummary ? { ...card, answerHeadline: answerSummary.headline, answerSummary } : card;
+  return libraryCard(listed, record as InboundRequest, session, brief, 4_000);
 }

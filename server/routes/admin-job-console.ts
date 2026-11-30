@@ -8,10 +8,12 @@
  * refused once recording consent is withdrawn. Deployment companies (package C1) records, by hand, a send and what a
  * company answered by email, and holds the job back from every company when needed (`server/utils/jobCompanies.ts`).
  * Robot fit is read and ranked here for the reviewed-job form on `/admin/robot-team-access`.
+ * The job brief's lessons, per kind of job, are listed for staff at `/brief-lessons`.
  * The simulation package download serves staff the same bytes a company's download serves, for any job that has a
  * package, internal test jobs included.
  * "View the simulation of the site" mints the same kind of 15-minute viewer ticket the site's own job page mints, under
  * its own domain, for any job with a stored scene preview, internal test jobs included (`websiteScenePreview.ts`).
+ * The owner's marketplace numbers are read here too (`server/utils/marketplaceNumbers.ts`): ids, times and counts only.
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -19,6 +21,7 @@ import { requireAdminRole } from "../middleware/requireAdminRole";
 import { logger } from "../logger";
 import { getJobConsoleDetail, jobScenePreview, jobSimulationPackage, listJobConsoleRows, loadSiteJobRecord, PAGE_LIMIT_MAX } from "../utils/jobConsoleData";
 import { billableEventsCsv, loadJobTotals } from "../utils/ownerTotals";
+import { loadMarketplaceNumbers } from "../utils/marketplaceNumbers";
 import { websiteScenePreviewAdminViewerUrl } from "../utils/websiteScenePreview";
 import { fetchCompanySimulation, forwardableRange } from "../utils/websiteCompanySimulation";
 import { sendThrough } from "./company-media";
@@ -74,6 +77,45 @@ router.get("/totals", async (_req: Request, res: Response) => {
   }
 });
 
+const numbersQuery = z.object({
+  window: z.enum(["7", "30"]).default("7"),
+  includeTests: z.enum(["0", "1"]).default("0"),
+}).strict();
+
+/**
+ * The owner's marketplace numbers for the jobs shared in the last 7 or 30 UTC days (`marketplaceNumbers.ts`), internal
+ * test jobs left out unless `includeTests=1`. Registered before `/:requestId`.
+ */
+router.get("/marketplace-numbers", async (req: Request, res: Response) => {
+  const parsed = numbersQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid marketplace numbers query." });
+  try {
+    const numbers = await loadMarketplaceNumbers({ windowDays: parsed.data.window === "30" ? 30 : 7,
+      includeTests: parsed.data.includeTests === "1" });
+    res.set("Cache-Control", "no-store");
+    return res.json(numbers);
+  } catch (error) {
+    logger.error({ err: error }, "Marketplace numbers failed");
+    return res.status(503).json({ error: "The marketplace numbers are unavailable. Try again." });
+  }
+});
+
+/**
+ * The job brief's lessons for each kind of job (`server/utils/jobBriefLessons.ts`): what companies asked with "Need more
+ * details" and why they said "Not a fit", as checked lessons with how many companies gave each (once per company per job)
+ * and when. No job, no company and no company's own words. Registered before `/:requestId`.
+ */
+router.get("/brief-lessons", async (_req: Request, res: Response) => {
+  try {
+    const { loadAllJobBriefLessons } = await import("../utils/jobBriefLessons");
+    res.set("Cache-Control", "no-store");
+    return res.json({ kinds: await loadAllJobBriefLessons() });
+  } catch (error) {
+    logger.error({ err: error }, "Job brief lessons failed");
+    return res.status(503).json({ error: "The lessons are unavailable. Try again." });
+  }
+});
+
 /** Every billable event as CSV: ids, times and status; no site identity, no price. */
 router.get("/billable-events.csv", async (_req: Request, res: Response) => {
   try {
@@ -104,8 +146,10 @@ router.get("/:requestId", async (req: Request, res: Response) => {
 
 /**
  * "Download the simulation package": the zip a company's download serves (`company-media.ts`), read through the same
- * signed Pipeline read and proxied straight through, ranges included. Not the company rule: an internal test job's
- * package is served here too. A job with no package, or whose site has withdrawn, answers as the company route does.
+ * signed Pipeline read and proxied straight through, ranges included, with the company download's own headers (its name
+ * is the package's version, `companySimulationFileName`; the console saves it with the job's id before the version). Not
+ * the company rule: an internal test job's package is served here too. A job with no package, or whose site has
+ * withdrawn, answers as the company route does.
  */
 router.get("/:requestId/simulation.zip", async (req: Request, res: Response) => {
   res.set("Cache-Control", "private, no-store");

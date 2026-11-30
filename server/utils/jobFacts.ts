@@ -3,12 +3,14 @@
  *
  * The code lists, labels and words live in `client/src/lib/jobFacts.ts` so both pages read the same
  * ones; this file adds what only the server does: validate a choice or bounded measurement, write it,
- * and read the stored value back for a payload. Free text is never accepted.
+ * and read the stored value back for a payload. Free text is never accepted: an answer to a question of the job's
+ * brief (`client/src/lib/jobBrief.ts`) is the index of the choice tapped, under `custom`.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import {
-  JOB_FACT_KEYS, isJobFactCode, isJobFactKey, sanitizeJobFacts, type JobFactKey, type JobFacts,
+  CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
+  type JobFactKey, type JobFacts,
 } from "../../client/src/lib/jobFacts";
 
 export {
@@ -31,13 +33,35 @@ export function parseJobFactTap(body: unknown): { ok: true; tap: JobFactTap } | 
   return { ok: true, tap: { key: raw.key, code: raw.code as string } };
 }
 
+/** One tap on a question of the job's brief: the row's id, and the index of the choice tapped or "unsure". */
+export type CustomJobFactTap = { id: string; code: CustomJobFactAnswer; version: string };
+
+/** The brief's version as the site's page received it (`siteJobBriefPayload`): 16 hex characters. */
+const BRIEF_VERSION = /^[0-9a-f]{16}$/;
+
+/**
+ * Exactly `{ custom, code, version }`: a brief row's id, a choice index or "unsure", and the version of the brief the
+ * site's page showed. Whether the job's current brief is that version and asks that question, with that many choices,
+ * is checked when it is saved (`saveCustomJobFactTap`).
+ */
+export function parseCustomJobFactTap(body: unknown): { ok: true; tap: CustomJobFactTap } | { ok: false; reason: JobFactTapRefusal } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, reason: "body_not_object" };
+  const raw = body as Record<string, unknown>;
+  if (Object.keys(raw).some(field => field !== "custom" && field !== "code" && field !== "version")) return { ok: false, reason: "unexpected_field" };
+  if (typeof raw.custom !== "string" || !CUSTOM_JOB_FACT_ID.test(raw.custom)) return { ok: false, reason: "unknown_question" };
+  if (!isCustomJobFactAnswer(raw.code)) return { ok: false, reason: "unknown_answer" };
+  if (typeof raw.version !== "string" || !BRIEF_VERSION.test(raw.version)) return { ok: false, reason: "unknown_question" };
+  return { ok: true, tap: { id: raw.custom, code: raw.code, version: raw.version } };
+}
+
 /** The stored answers of a job record, known codes only, or null. For the site's and the company's payloads. */
 export function readJobFacts(record: Record<string, unknown> | null | undefined): JobFacts | null {
   return sanitizeJobFacts(record?.[JOB_FACTS_FIELD]);
 }
 
 export class JobFactsRefused extends Error {
-  constructor(readonly code: "job_missing" | "consent_withdrawn" | "store_unavailable") { super(code); }
+  constructor(readonly code: "job_missing" | "consent_withdrawn" | "store_unavailable" | "unknown_question" | "unknown_answer"
+    | "brief_changed") { super(code); }
 }
 
 /**
@@ -57,9 +81,43 @@ export async function saveJobFactTap(requestId: string, tap: JobFactTap, now = n
     const next: Record<string, string> = {};
     for (const key of JOB_FACT_KEYS) if (current?.[key]) next[key] = current[key] as string;
     next[tap.key] = tap.code;
-    const stored = { ...next, updatedAtIso: now.toISOString() } as JobFacts;
+    // The answers to the job brief's own questions stay as they are.
+    const stored = { ...next, ...(current?.custom ? { custom: current.custom } : {}), updatedAtIso: now.toISOString() } as JobFacts;
     // `update` with the whole map replaces the field's value, so nothing but known codes remains under it;
     // every other field on the job is untouched.
+    tx.update(ref, { [JOB_FACTS_FIELD]: stored });
+    return stored;
+  });
+}
+
+/**
+ * Write one tap on a question of the job's brief, in one transaction that re-reads the job and its sentence: refused
+ * for a withdrawn site, and refused (nothing written) unless the brief the site's page shows now asks that question
+ * (`siteJobBriefOf`: current, and used) and the choice is one of its choices. The catalog answers stay as they are.
+ * The tap names the version of the brief the site saw: a brief written again since (its choices may have moved, so the
+ * same index may name another answer) refuses it as `brief_changed`, so the site's page reloads its questions rather
+ * than record an answer the site did not give (Codex review, 2026-11-25).
+ */
+export async function saveCustomJobFactTap(requestId: string, tap: CustomJobFactTap, now = new Date()): Promise<JobFacts> {
+  if (!db) throw new JobFactsRefused("store_unavailable");
+  const store = db;
+  const [{ siteJobBriefOf }, { siteJobBriefPayload }] = await Promise.all([import("./jobBrief"), import("../../client/src/lib/jobBrief")]);
+  const ref = store.collection("inboundRequests").doc(requestId);
+  const briefRef = store.collection("siteTaskBriefs").doc(requestId);
+  return store.runTransaction(async tx => {
+    const [snapshot, briefSnapshot] = [await tx.get(ref), await tx.get(briefRef)];
+    if (!snapshot.exists) throw new JobFactsRefused("job_missing");
+    const record = (snapshot.data() ?? {}) as Record<string, any>;
+    if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
+    const shown = siteJobBriefOf(record, briefSnapshot.data() ?? null);
+    if (shown && siteJobBriefPayload(shown).version !== tap.version) throw new JobFactsRefused("brief_changed");
+    const row = shown?.rows.find(item => item.id === tap.id);
+    if (row?.evidence !== "ask_site") throw new JobFactsRefused("unknown_question");
+    if (tap.code !== "unsure" && tap.code >= row.choices.length) throw new JobFactsRefused("unknown_answer");
+    const current = readJobFacts(record);
+    const next: Record<string, unknown> = {};
+    for (const key of JOB_FACT_KEYS) if (current?.[key]) next[key] = current[key];
+    const stored = { ...next, custom: { ...(current?.custom ?? {}), [tap.id]: tap.code }, updatedAtIso: now.toISOString() } as JobFacts;
     tx.update(ref, { [JOB_FACTS_FIELD]: stored });
     return stored;
   });

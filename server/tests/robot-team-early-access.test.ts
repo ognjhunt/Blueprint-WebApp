@@ -37,6 +37,12 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 vi.mock("../utils/slack", () => ({ notifySlackRobotTeamAccessApplication: slack }));
 vi.mock("../utils/email", () => ({ sendEmail }));
+// The automatic company check has its own tests (company-check.test.ts); here it only rings the bell, as it does.
+const companyCheck = vi.hoisted(() => vi.fn(async (record: { email: string }) => {
+  const { notifySlackRobotTeamAccessApplication } = await import("../utils/slack");
+  await notifySlackRobotTeamAccessApplication({ email: record.email, autoApproved: false });
+}));
+vi.mock("../utils/companyCheck", () => ({ checkNewCompanyApplication: companyCheck }));
 // The per-address limit would otherwise carry across tests from one address.
 vi.mock("express-rate-limit", () => ({
   default: () => (_req: unknown, _res: unknown, next: () => void) => next(),
@@ -136,6 +142,7 @@ beforeEach(async () => {
   state.docs.clear();
   tokens.clear();
   slack.mockClear();
+  companyCheck.mockClear();
   await withApp();
 });
 
@@ -181,6 +188,16 @@ describe("who sees the job library", () => {
     const body = await tasks("tech");
     expect(body.access).toMatchObject({ status: "approved", allowed: false });
     expect(body.items).toEqual([]);
+    // C-7 (owner, 2026-11-30): the page says jobs are shown to approved deployment companies, not "Apply".
+    expect(body.access).toMatchObject({ notDeploymentCompany: true });
+  });
+
+  // C-7: no other account is told it is not a deployment company.
+  it("marks no other account as not a deployment company", async () => {
+    approve("ada@arm.example");
+    tokens.set("approved", { uid: "u1", email: "ada@arm.example", email_verified: true });
+    tokens.set("unverified", { uid: "u2", email: "ada@arm.example", email_verified: false });
+    for (const token of [undefined, "approved", "unverified"]) expect((await tasks(token)).access).not.toHaveProperty("notDeploymentCompany");
   });
 
   it("refuses an approved email that is not verified, since anyone can type an address", async () => {
@@ -223,6 +240,21 @@ describe("applying", () => {
     expect(records[0][1]).not.toHaveProperty("termsAcceptedByUid");
     expect([...state.docs.keys()].some(key => key.startsWith("captureOutbox/"))).toBe(false);
     expect(slack).toHaveBeenCalledTimes(1);
+  });
+
+  // Stress test round 2 (2026-11-24): a hundred junk applications from a handful of addresses.
+  it("takes at most a day's applications from one address, says how long to wait, and records nothing over it", async () => {
+    const { consumeDailyCaps } = await import("../utils/durableDailyCaps");
+    const { APPLICATIONS_PER_ADDRESS_DAILY } = await import("../routes/robot-team-access");
+    for (const subject of ["127.0.0.1", "::ffff:127.0.0.1", "::1"])
+      await consumeDailyCaps({ scope: "company_application", failClosed: false, amount: APPLICATIONS_PER_ADDRESS_DAILY,
+        caps: [{ name: "company_application_address", limit: APPLICATIONS_PER_ADDRESS_DAILY, subject }] });
+    const response = await fetch(`${base}/api/robot-team-access/apply`, { method: "POST",
+      headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify(form) });
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await response.json()).error).toMatch(/^Too many applications from this network today\. Try again in (?:a minute|\d+ minutes|\d+ hours)\.$/);
+    expect([...state.docs.keys()].some(key => key.startsWith("robotTeamAccess/"))).toBe(false);
   });
 
   it("rejects an application without the company website", async () => {
@@ -280,7 +312,8 @@ describe("applying", () => {
       body: JSON.stringify({ ...form, company: "Mallory Corp", name: "Mallory", partnerRole: "deployment" }) });
     expect({ status: response.status, body: await response.json() }).toEqual(newAnswer);
     expect(state.docs.get(`robotTeamAccess/${id}`)).toEqual(stored);
-    expect([...state.docs.keys()].filter(key => !before.has(key))).toEqual([]);
+    // Nothing but the address's daily count (`APPLICATIONS_PER_ADDRESS_DAILY`), which every application from it takes alike.
+    expect([...state.docs.keys()].filter(key => !before.has(key) && !key.startsWith("durableDailyCap"))).toEqual([]);
     const { companyMaySeeJobs } = await import("../utils/companyTerms");
     expect(companyMaySeeJobs(state.docs.get(`robotTeamAccess/${id}`) as never)).toBe(Boolean((decided as { termsAcceptedByUid?: string }).termsAcceptedByUid));
   });
@@ -378,7 +411,9 @@ describe("the review queue", () => {
 });
 
 describe("an application has no fit checklist", () => {
-  it("is left to a person, with no checklist on the record or the bell", async () => {
+  // Owner direction 2026-11-23: a new deployment company goes to the automatic check (company-check.test.ts) once,
+  // after the answer; the route itself approves nothing and stores no checklist.
+  it("answers at once, hands a new deployment company to the automatic check, and stores no checklist", async () => {
     listedSite("site-1");
     vi.stubEnv("BLUEPRINT_ROBOT_TEAM_AUTO_APPROVE_MIN_TASKS", "1");
     const response = await fetch(`${base}/api/robot-team-access/apply`, {
@@ -389,8 +424,25 @@ describe("an application has no fit checklist", () => {
     expect(record).toMatchObject({ status: "applied", decidedBy: null });
     expect(record).not.toHaveProperty("fit");
     expect([...state.docs.keys()].some(key => key.startsWith("captureOutbox/robot_team_access_approved"))).toBe(false);
-    expect(slack).toHaveBeenCalledWith(expect.objectContaining({ company: "Arm Co", autoApproved: false }));
+    await vi.waitFor(() => expect(companyCheck).toHaveBeenCalledTimes(1));
+    expect(companyCheck).toHaveBeenCalledWith(expect.objectContaining({ email: "ada@arm.example", status: "applied" }));
     expect(slack.mock.calls[0][0]).not.toHaveProperty("fit");
+  });
+
+  it("gives a technology partner the plain bell and no automatic check", async () => {
+    const response = await fetch(`${base}/api/robot-team-access/apply`, {
+      method: "POST", headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify({ ...form, partnerRole: "technology" }),
+    });
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(slack).toHaveBeenCalledWith({ email: "ada@arm.example", autoApproved: false }));
+    expect(companyCheck).not.toHaveBeenCalled();
+  });
+
+  it("checks only a new application: applying again while pending starts no second check", async () => {
+    const post = () => fetch(`${base}/api/robot-team-access/apply`, {
+      method: "POST", headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify(form) });
+    await post(); await post();
+    await vi.waitFor(() => expect(companyCheck).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -471,15 +523,24 @@ describe("access decisions and their durable email intent", () => {
   });
   const resend = () => post("/api/robot-team-access/invitation", { email });
 
+  // Fails the first outbox write of whichever transaction makes it, once. A once-only mock of the next transaction could
+  // be taken by another transaction still settling from the test before (the decision's own follow-ups), and the invite
+  // then committed: CI saw 201 for the 503 here on 2026-11-30.
   function failOutboxWriteOnce() {
     const original = store.runTransaction.bind(store);
-    vi.spyOn(store, "runTransaction").mockImplementationOnce(fn => original(async tx => fn({
-      ...tx,
-      create: (ref, row) => {
-        if (ref.path.startsWith("captureOutbox/")) throw new Error("outbox_write_unavailable");
-        tx.create(ref, row);
+    let failed = false;
+    vi.spyOn(store, "runTransaction").mockImplementation(fn => original(async tx => fn(new Proxy(tx, {
+      get(target, property, receiver) {
+        if (property === "create" && !failed) {
+          return (ref: { path: string }, row: unknown) => {
+            if (!failed && ref.path.startsWith("captureOutbox/")) { failed = true; throw new Error("outbox_write_unavailable"); }
+            return target.create(ref as never, row as never);
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
       },
-    })));
+    }))));
   }
 
   beforeEach(() => {

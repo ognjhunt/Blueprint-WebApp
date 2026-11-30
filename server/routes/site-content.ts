@@ -15,12 +15,12 @@ const definitions = [
   {
     term: "Site sign-up",
     definition:
-      "Sign-up is open for sites: anyone can start a job with an email, where the job is, and a video of the job. Deployment companies apply, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
+      "Sign-up is open for sites: anyone at a site in the United States can post a job with an email, one sentence and where the job is; approved companies see it once the site opens the link we email. A video is optional. Deployment companies apply, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
   },
   {
     term: "Job packet",
     definition:
-      `Blueprint's one service for a site. The job packet gives the site's description of one recurring job and what counts as done when known. ${FIRST_LOOK_WHEN_READY} It includes the sound-free video and simulation when available. Blueprint sends it automatically to the deployment companies it has approved.`,
+      `Blueprint's one service for a site. The job packet gives the site's description of one recurring job and what counts as done when known. ${FIRST_LOOK_WHEN_READY} It includes the site's answers, any video the site added without sound, and a simulation when a deployment company asks for one on a job with a video. Blueprint sends it automatically to the deployment companies it has approved.`,
   },
 ];
 

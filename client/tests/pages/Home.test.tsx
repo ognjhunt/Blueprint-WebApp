@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
-import { COMPANY_RESPONSE_LABELS } from "@/lib/companyResponses";
+import { SITE_RESPONSE_LABELS } from "@/lib/companyResponses";
 import { HOW_STEPS } from "@/lib/publicCopy";
 
 const SITES = ["Warehouse", "Café", "Lab"];
@@ -11,7 +11,7 @@ describe("Site-led homepage", () => {
   it("says the outcome, shows three steps and offers one button", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Post a job for robots.");
-    expect(container).toHaveTextContent("Film one repetitive job and find out who wants to deploy robots for it.");
+    expect(container).toHaveTextContent("Describe one repetitive job and see who wants to deploy robots for it.");
     const starts = screen.getAllByRole("link", { name: "Start a job" });
     expect(starts).toHaveLength(1);
     expect(starts[0]).toHaveAttribute("href", "/contact/site-operator");
@@ -21,7 +21,7 @@ describe("Site-led homepage", () => {
     expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI robot|AI software|how sure|confidence|%/i);
   });
 
-  it("shows three steps from the video through responses and introductions", () => {
+  it("shows three steps from the description through the video to introductions", () => {
     render(<Home />);
     const steps = within(screen.getByRole("list", { name: "How it works" })).getAllByRole("listitem");
     // How it works is part of the home page: each step shows its title and its line.
@@ -40,7 +40,7 @@ describe("Site-led homepage", () => {
     const card = screen.getByRole("region", { name: "Example job" });
     expect(within(card).getByText("Example job")).toBeVisible();
     expect(within(card).getAllByRole("tab").map(tab => tab.textContent)).toEqual(SITES);
-    const labels = Object.values(COMPANY_RESPONSE_LABELS);
+    const labels = Object.values(SITE_RESPONSE_LABELS);
     const counts = new Set<number>();
     for (const tab of within(card).getAllByRole("tab")) {
       fireEvent.click(tab);
@@ -64,8 +64,8 @@ describe("Site-led homepage", () => {
     expect(counts.size).toBeGreaterThan(1);
     fireEvent.click(within(card).getByRole("tab", { name: "Warehouse" }));
     expect(within(card).getByRole("tabpanel")).toHaveTextContent(
-      /Picking small parcels.*6 views.*3 responses.*Company A.*Interested.*Company B.*Need more details.*Company C.*Not a fit/);
-    // No example shows a "Tested it" answer: no company can give one until a job's simulation can be downloaded.
+      /Picking small parcels.*6 views.*3 responses.*Company A.*Applied.*Company B.*Need more details.*Company C.*Not a fit/);
+    // No example shows a "Tested it" answer: no company can give one (owner, 2026-11-25).
     for (const tab of within(card).getAllByRole("tab")) {
       fireEvent.click(tab);
       expect(within(card).getByRole("tabpanel")).not.toHaveTextContent(/Tested it/);

@@ -6,8 +6,12 @@
  * jobs may carry a listing under description statement v5. These records are kept for history.
  */
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
-import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
-import { isSharingDescriptionAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION,
+  isSharingRecordingStatementVersion }
+  from "../../client/src/lib/recordingRightsStatement";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion, isSharingDescriptionAuthorityVersion }
+  from "../../client/src/lib/siteSubmissionAuthority";
+import { describedJobShares } from "./describedJob";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
 import { buildLegalAcceptanceRecord } from "../../client/src/lib/legalAcceptance";
 
@@ -23,9 +27,10 @@ export interface JobSharedListing {
   approvedBy: "recording_statement" | "description_statement";
   /** The recording statement the job is shared under, or null for a job shared by its description statement (v5). */
   recordingStatementVersion: string | null;
-  /** Only for a job sent without a video: the description statement (v5) it is shared under. */
+  /** Only for a job sent without a video: the description statement (v5, or v7 for a described job) it is shared under. */
   descriptionStatementVersion?: string;
-  thumbnailDigest: null;
+  /** The job's thumbnail (`jobThumbnail.ts`): none when the listing is written; set once the frame is made. */
+  thumbnailDigest: string | null;
   reviewRequired: false;
 }
 
@@ -72,9 +77,42 @@ export function descriptionStatementShares(record: unknown): boolean {
     && isSharingDescriptionAuthorityVersion(request.description_authority.statement_version);
 }
 
-/** The job is shared under the current rule: a sharing statement accepted and its listing record written. */
+/**
+ * The job is shared under the current rule: a sharing statement accepted (a recording statement v4 or later, or a
+ * described job's description authority v7, `describedJobShares`) and its listing record written.
+ */
 export function jobIsShared(record: unknown): boolean {
-  return recordingStatementShares(record) && isJobSharedListing(record);
+  return (recordingStatementShares(record) || describedJobShares(record)) && isJobSharedListing(record);
+}
+
+/**
+ * What agreeing to the described-job statement (v7) on a job's page does to a stored job started without a video under an
+ * older statement (`POST /api/site-task-brief/:token/description-consent`, owner 2026-11-29): v7 becomes the job's
+ * description authority (the older one kept in `description_authority_earlier`), the listing record is written when
+ * missing, and the current Terms and Privacy versions are recorded ("By posting, you agree to our Terms and Privacy
+ * Policy"). Null when it cannot take v7: not a site's job, outside the United States, withdrawn, an internal test job, or
+ * already under v7. Nothing about a video is recorded by it.
+ */
+export function describedConsentWrite(params: { record: Record<string, any>; atIso: string; taskStatement: string | null })
+  : Record<string, unknown> | null {
+  const { record, atIso } = params;
+  const request = record?.request;
+  if (request?.buyerType !== "site_operator" || request.capture_region !== "us" || record.capture_withdrawal
+    || record.internal_test || isDescribedJobAuthorityVersion(request.description_authority?.statement_version)) return null;
+  const attestation = request.consent_attestation;
+  if (attestation && (attestation.revoked_at_iso || attestation.withdrawn_at_iso)) return null;
+  const earlier = Array.isArray(request.description_authority_earlier) ? request.description_authority_earlier : [];
+  const earlierTerms = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
+  // The whole stored `request`, read in the same transaction, with the new authority: no other field of it changes.
+  return {
+    request: { ...request, description_authority: { granted: true, statement_version: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION,
+      recorded_at_iso: atIso, recorded_by: "signed_owner_link" },
+      ...(request.description_authority ? { description_authority_earlier: [...earlier, request.description_authority] } : {}) },
+    ...(isJobSharedListing(record) ? {} : { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso,
+      descriptionStatementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION }) }),
+    terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
+    ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}),
+  };
 }
 
 /**
@@ -88,13 +126,24 @@ export function jobIsShared(record: unknown): boolean {
  * `request` is merged into the stored `request`; `listing` holds top-level fields written with `update`, so the listing
  * record replaces any older card whole and no older card detail survives inside it. The v4 sentence begins "By sending,
  * you agree to our Terms and Privacy Policy", so accepting it records the current Terms and Privacy versions on the job
- * (`terms_acceptance`), keeping the earlier acceptance in `terms_acceptance_earlier`.
+ * (`terms_acceptance`), keeping the earlier acceptance in `terms_acceptance_earlier`. Under v4 that acceptance is written
+ * with the listing record; v6 and v8 record it with every grant they record (`TERMS_WITH_EVERY_GRANT`).
  */
 export type RecordingConsentWrite =
   | { outcome: "granted" | "upgraded" | "existing"; request: Record<string, unknown> | null; listing: Record<string, unknown> | null;
       /** A site-set pause from before sharing was the service (`workspace_task.paused`) is lifted with v4 (never for a withdrawn job). */
       unpause: boolean }
   | { outcome: "held" };
+
+/**
+ * The recording statements that record the current Terms and Privacy versions with every grant they record, not only with
+ * a listing record they write: v8, the sentence at "Add a video" (owner, 2026-11-30; stress-test finding D-7), and v6, the
+ * sentence "Add a video" shows while v8 is off (owner, 2026-11-29; finding D-07). Each begins "By …, you agree to our
+ * Terms and Privacy Policy", and on a described job, which has its listing record from posting, it would otherwise record
+ * no acceptance. Recorded as the described-job agreement records it (`describedConsentWrite`), with the start form's
+ * recorder (`buildLegalAcceptanceRecord`). v4 keeps exactly what it records.
+ */
+const TERMS_WITH_EVERY_GRANT: readonly string[] = [RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION];
 
 export function recordingConsentWrite(params: {
   record: Record<string, any>;
@@ -114,18 +163,21 @@ export function recordingConsentWrite(params: {
   const attestation = { granted: true, statement_version: statementVersion, recorded_at_iso: atIso, recorded_by: "signed_owner_link" };
   const unpause = sharing && record.workspace_task?.paused === true;
   const earlierTerms = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
+  const termsAcceptance = { terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
+    ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}) };
   const listing = sharing && !isJobSharedListing(record)
     ? { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso, recordingStatementVersion: statementVersion }),
-      summary_shared_notice: { owed: true },
-      terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
-      ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}) } : null;
+      summary_shared_notice: { owed: true }, ...termsAcceptance } : null;
+  // What a recorded grant writes beside it: the listing record when missing (with the acceptance), else, under v6 and v8,
+  // the acceptance alone. Nothing else of the job changes.
+  const withGrant = listing ?? (TERMS_WITH_EVERY_GRANT.includes(statementVersion) ? termsAcceptance : null);
   if (params.hasCurrentGrant) {
     const stored = record.request.consent_attestation as Record<string, unknown>;
     // Not a sharing statement, or already under one: no second grant (a missing listing record is still written).
     if (!sharing || isSharingRecordingStatementVersion(stored.statement_version)) return { outcome: "existing", request: null, listing, unpause: unpause && listing !== null };
     const earlier = Array.isArray(record.request.consent_attestation_earlier) ? record.request.consent_attestation_earlier : [];
-    return { outcome: "upgraded", request: { consent_attestation: attestation, consent_attestation_earlier: [...earlier, stored] }, listing, unpause };
+    return { outcome: "upgraded", request: { consent_attestation: attestation, consent_attestation_earlier: [...earlier, stored] }, listing: withGrant, unpause };
   }
   if (!params.canGrantInitial) return { outcome: "held" };
-  return { outcome: "granted", request: { consent_attestation: attestation }, listing, unpause };
+  return { outcome: "granted", request: { consent_attestation: attestation }, listing: withGrant, unpause };
 }

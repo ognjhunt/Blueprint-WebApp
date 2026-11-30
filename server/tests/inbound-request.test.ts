@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION } from "../../client/src/lib/legalAcceptance";
+import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
+  DESCRIBE_FIRST_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION } from "../../client/src/lib/legalAcceptance";
 import express from "express";
 import { createServer } from "http";
 import fs from "node:fs";
@@ -59,6 +60,25 @@ describe("description authority independent from recording", () => {
       expect(row.request.consent_attestation).toBeNull();
       expect(row.request.pilot_opportunity_visibility).not.toBe("public");
       expect(row.request.match_fee_authorized).toBeUndefined();
+    } finally { await stopServer(server); }
+  });
+
+  // A-13 (stress test 2026-11-29, owner-approved): a sentence with no letter in it ("...!!!???", emoji only) was saved as the
+  // job's sentence and listed. The route treats it like an empty one: the job is saved with no sentence, and its page asks
+  // for one, as for a job sent with none.
+  it.each(["...!!!???", "🧹🧽✨", "   "])("saves a sentence with no letter in it as no sentence (%j)", async (words) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `no-words-${Buffer.from(words).toString("hex").slice(0, 12)}-${Date.now()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...descriptionPayload(requestId), taskStatement: words, taskDescription: words }) });
+      expect(response.status).toBe(201);
+      const row = fs.readFileSync(devLogPath, "utf8").trim().split("\n").map(line => JSON.parse(line)).find(row => row.requestId === requestId);
+      expect(row.request.taskStatement).toBe("");
+      expect(row.request.taskDescription ?? null).toBeNull();
+      expect(JSON.stringify(row)).not.toContain(words.trim() || "\u0000");
     } finally { await stopServer(server); }
   });
 
@@ -824,8 +844,26 @@ describe("inbound request route", () => {
   // so the Pipeline still blurs it; only a job started from the current form is under 2026-11-17.1. Since 2026-11-19.1
   // (no early trial) a form opened before it records the 2026-11-17.1 pair it showed, which still counts. Since
   // 2026-11-21.1 (launch copy) a form opened before it records the 2026-11-19.1 pair it showed, which still counts.
+  // Since Privacy 2026-11-23.1 (a company sees the city and state) a start under it records Terms 2026-11-21.1 beside
+  // Privacy 2026-11-23.1, and a form opened before it records the 2026-11-21.1 pair it showed, which still counts. Since
+  // 2026-11-23.2 (a company applies; a site sees its name and website) a start under it records both as 2026-11-23.2, and
+  // a form opened before it records Terms 2026-11-21.1 beside Privacy 2026-11-23.1, which still counts. Since Terms
+  // 2026-11-23.3 (a company's estimate is its own, not a quote) a start under it records Terms 2026-11-23.3 beside Privacy
+  // 2026-11-23.2, and a form opened before it records the 2026-11-23.2 pair it showed, which still counts. Since Terms
+  // 2026-11-23.4 (a library model in a simulation stays under its own license) a start under it records Terms 2026-11-23.4
+  // beside Privacy 2026-11-23.2, and a form opened before it records Terms 2026-11-23.3 beside Privacy 2026-11-23.2, which
+  // still counts. Since 2026-11-25.2 (our first look stays with the site; a company answers Apply, Not a fit or Need more
+  // details) a start under it records both as 2026-11-25.2, and a form opened before it records Terms 2026-11-23.4 beside
+  // Privacy 2026-11-23.2, which still counts. Since 2026-11-29.1 (the documents say what is live) a start under it records
+  // both as 2026-11-29.1, and a form opened before it records the 2026-11-25.2 pair it showed, which still counts.
   it.each([
-    ["the current form", { termsVersion: LAUNCH_COPY_VERSION, privacyVersion: LAUNCH_COPY_VERSION }, [LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION]],
+    ["the current form", { termsVersion: DESCRIBE_FIRST_VERSION, privacyVersion: DESCRIBE_FIRST_VERSION }, [DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION]],
+    ["a form opened before 2026-11-29.1", { termsVersion: NO_TESTED_ANSWER_VERSION, privacyVersion: NO_TESTED_ANSWER_VERSION }, [NO_TESTED_ANSWER_VERSION, NO_TESTED_ANSWER_VERSION]],
+    ["a form opened before 2026-11-25.2", { termsVersion: LIBRARY_MODEL_TERMS_VERSION, privacyVersion: COMPANY_APPLICATION_VERSION }, [LIBRARY_MODEL_TERMS_VERSION, COMPANY_APPLICATION_VERSION]],
+    ["a form opened before Terms 2026-11-23.4", { termsVersion: COMPANY_ESTIMATE_TERMS_VERSION, privacyVersion: COMPANY_APPLICATION_VERSION }, [COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION]],
+    ["a form opened before Terms 2026-11-23.3", { termsVersion: COMPANY_APPLICATION_VERSION, privacyVersion: COMPANY_APPLICATION_VERSION }, [COMPANY_APPLICATION_VERSION, COMPANY_APPLICATION_VERSION]],
+    ["a form opened before 2026-11-23.2", { termsVersion: LAUNCH_COPY_VERSION, privacyVersion: CITY_STATE_PRIVACY_VERSION }, [LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION]],
+    ["a form opened before Privacy 2026-11-23.1", { termsVersion: LAUNCH_COPY_VERSION, privacyVersion: LAUNCH_COPY_VERSION }, [LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION]],
     ["a form opened before the launch-copy version", { termsVersion: NO_EARLY_TRIAL_VERSION, privacyVersion: NO_EARLY_TRIAL_VERSION }, [NO_EARLY_TRIAL_VERSION, NO_EARLY_TRIAL_VERSION]],
     ["a form opened before the no-early-trial version", { termsVersion: NO_FACE_BLUR_VERSION, privacyVersion: NO_FACE_BLUR_VERSION }, [NO_FACE_BLUR_VERSION, NO_FACE_BLUR_VERSION]],
     ["a form opened before the no-blur version", { termsVersion: "2026-11-12.2", privacyVersion: "2026-11-13.1" }, ["2026-11-12.2", "2026-11-13.1"]],
@@ -838,7 +876,7 @@ describe("inbound request route", () => {
     const { server, baseUrl } = await startRouterServer();
 
     try {
-      const requestId = `consent-${Date.now()}-${expected[1]}-${Object.keys(versions).length}`;
+      const requestId = `consent-${Date.now()}-${expected[0]}-${expected[1]}-${Object.keys(versions).length}`;
       const payload = { ...buildPayload(requestId, `consent+${Date.now()}@example.com`) } as Record<string, unknown>;
       delete payload.termsVersion;
       delete payload.privacyVersion;
@@ -861,7 +899,7 @@ describe("inbound request route", () => {
       // The job's version for the Privacy gate: the one the form showed, written once, at submission.
       expect(savedRequest?.privacy_version_at_submission).toBe(expected[1]);
       expect(Number.isNaN(Date.parse(String(savedRequest?.terms_acceptance?.accepted_at ?? "")))).toBe(false);
-      expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([LAUNCH_COPY_VERSION, LAUNCH_COPY_VERSION]);
+      expect([TERMS_VERSION, PRIVACY_VERSION]).toEqual([DESCRIBE_FIRST_VERSION, DESCRIBE_FIRST_VERSION]);
     } finally {
       await stopServer(server);
     }
@@ -870,7 +908,14 @@ describe("inbound request route", () => {
   it.each([
     ["an older Privacy version", { termsVersion: "2026-11-12.2", privacyVersion: "2026-11-02.1" }],
     ["an older Terms version", { termsVersion: "2026-11-12.1", privacyVersion: "2026-11-13.1" }],
-    ["an older Terms version beside the current Privacy Policy", { termsVersion: "2026-11-12.1", privacyVersion: LAUNCH_COPY_VERSION }],
+    ["an older Terms version beside the current Privacy Policy", { termsVersion: "2026-11-12.1", privacyVersion: DESCRIBE_FIRST_VERSION }],
+    ["the current Privacy Policy beside a Terms version no page showed it with", { termsVersion: NO_TESTED_ANSWER_VERSION, privacyVersion: DESCRIBE_FIRST_VERSION }],
+    ["the previous Privacy Policy beside an older Terms version no page showed it with", { termsVersion: LIBRARY_MODEL_TERMS_VERSION, privacyVersion: NO_TESTED_ANSWER_VERSION }],
+    ["the previous Privacy Policy beside a Terms version no page showed it with", { termsVersion: LAUNCH_COPY_VERSION, privacyVersion: COMPANY_APPLICATION_VERSION }],
+    ["the current Terms beside a Privacy version no page showed them with", { termsVersion: DESCRIBE_FIRST_VERSION, privacyVersion: NO_TESTED_ANSWER_VERSION }],
+    ["the previous Terms beside an older Privacy version no page showed them with", { termsVersion: NO_TESTED_ANSWER_VERSION, privacyVersion: COMPANY_APPLICATION_VERSION }],
+    ["the previous Terms beside a Privacy version no page showed them with", { termsVersion: LIBRARY_MODEL_TERMS_VERSION, privacyVersion: CITY_STATE_PRIVACY_VERSION }],
+    ["the version published ahead and replaced before it took effect", { termsVersion: "2026-11-25.1", privacyVersion: "2026-11-25.1" }],
     ["unknown versions", { termsVersion: "client-supplied-stale", privacyVersion: "client-supplied-stale" }],
   ])("refuses a form that showed %s, recording nothing", async (_label, versions) => {
     process.env.NODE_ENV = "development";
@@ -969,6 +1014,25 @@ describe("inbound request route", () => {
       expect(json.ok).toBe(true);
       // The whole point: a site that skipped identity still gets its camera.
       expect(json.captureUrl ?? "").toContain("/capture-upload/");
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  // Stress test, 2026-11-24: one limit on a job's description everywhere, the start form's 2,000 characters, so a site can
+  // always correct what it sent; a longer one is refused in a plain sentence and nothing is saved.
+  it("refuses a job description over 2,000 characters in a plain sentence", async () => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `long-description-${Date.now()}`;
+      const payload = buildPayload(requestId, `site+${Date.now()}@example.com`);
+      payload.taskStatement = "x".repeat(2001);
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, code: "task_statement_too_long",
+        message: "Shorten the description to 2,000 characters or fewer." });
     } finally {
       await stopServer(server);
     }
@@ -1402,6 +1466,101 @@ describe("an email it cannot send to", () => {
     });
 });
 
+// Stress test I-9 (owner-approved, 2026-11-30): an email sent as a number or a list, or the sentence as a number or an
+// object, answered 500. A field of the wrong type is a malformed form: a 400 naming the field, and nothing saved.
+describe("a field of the wrong type", () => {
+  const sitePayload = (requestId: string, override: Record<string, unknown>) => ({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...override });
+
+  it.each([
+    ["email", 12345], ["email", ["a@example.com", "b@example.com"]], ["taskStatement", { $gt: "" }], ["taskStatement", 42],
+    ["siteLocation", ["Austin, TX"]], ["siteName", 7], ["company", { name: "x" }], ["firstName", true], ["captureRegion", ["us"]],
+    ["taskDescription", 3], ["filmerContact", 5], ["retryToken", 9],
+  ])("answers %s sent as %j with 400 naming the field, and saves nothing", async (field, value) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `wrong-type-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, { [field]: value })) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, field, code: "field_invalid",
+        message: "Some details could not be read. Check the form and try again." });
+      expect(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)).toBeFalsy();
+    } finally { await stopServer(server); }
+  });
+});
+
+// Stress test I-10 (owner-approved, 2026-11-30): the place, the site's name and the company had no length limit at the
+// public start route (a 300 KB company name was saved, a 220 KB place answered 500). Each is now refused past its limit
+// with the field named and a plain sentence, as the description's limit is.
+describe("the place, the site's name and the company have a length limit", () => {
+  const sitePayload = (requestId: string, override: Record<string, unknown>) => ({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...override });
+  const post = async (override: Record<string, unknown>) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `length-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, override)) });
+      return { status: response.status, body: await response.json(),
+        saved: Boolean(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)) };
+    } finally { await stopServer(server); }
+  };
+
+  it.each([
+    ["siteLocation", "A".repeat(301), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["siteLocation", "Austin, TX ".repeat(5_000), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["siteName", "B".repeat(301), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["company", "C".repeat(201), "company_name_too_long", "Shorten the company name to 200 characters or fewer."],
+    ["company", "C".repeat(60_000), "company_name_too_long", "Shorten the company name to 200 characters or fewer."],
+  ])("refuses a %s past its limit with the field named, and saves nothing", async (field, value, code, message) => {
+    const result = await post({ [field]: value });
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({ ok: false, field, code, message });
+    expect(result.saved).toBe(false);
+  });
+
+  it("takes each at its limit", async () => {
+    const result = await post({ siteLocation: "A".repeat(300), siteName: "B".repeat(300), company: "C".repeat(200) });
+    expect(result.status).toBe(201);
+    expect(result.saved).toBe(true);
+  });
+});
+
+// Stress test I-14 (owner-approved, 2026-11-30): NUL and BEL in a site's sentence were stored and reached the company's
+// job page. Control characters other than a newline and a tab are taken out of the sentence and the answers at intake,
+// before anything is stored.
+describe("control characters in a site's words", () => {
+  it("are taken out of the sentence and the answers before storage, keeping newlines and tabs", async () => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `control-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`), accountSignup: false,
+          descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" }, consentAttestation: null,
+          captureRegion: "us", captureMode: "self_capture",
+          taskStatement: "Pick up each carton\u0000 and place it\u0007 on the cart.\nThen\tstack\u001b it\u007f\u0085.",
+          taskDescription: "Cartons\u0000 to the cart", siteTaskGates: { frequency: "Every\u0008 day" },
+          successCriteria: { successDefinition: "Each\u0000 carton on the cart" } }) });
+      expect(response.status).toBe(201);
+      const line = fs.readFileSync(devLogPath, "utf8").trim().split("\n").find(row => row.includes(requestId)) ?? "";
+      expect(line).not.toBe("");
+      expect(line).not.toMatch(/\\u00(?:0[0-8bcef]|1[0-9a-f]|7f|8[0-9a-f]|9[0-9a-f])/i);
+      const row = JSON.parse(line);
+      expect(JSON.stringify(row)).toContain("Pick up each carton and place it on the cart.\\nThen\\tstack it.");
+      expect(JSON.stringify(row)).toContain("Every day");
+    } finally { await stopServer(server); }
+  });
+});
+
 describe("the bot trap", () => {
   it("answers a filled trap with a fake success and saves nothing", async () => {
     process.env.NODE_ENV = "development";
@@ -1411,10 +1570,77 @@ describe("the bot trap", () => {
       const requestId = `bot-trap-${crypto.randomUUID()}`;
       const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...buildPayload(requestId, "owner@example.com"), honeypot: "https://spam.example" }) });
-      expect(response.status).toBe(202);
-      expect(await response.json()).toMatchObject({ ok: true });
+      // Stress test I-7 (owner-approved, 2026-11-30): a 202 without the job links told a bot it was caught. The trap now
+      // answers with a real post's status and shape, its links pointing nowhere usable.
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(Object.keys(body).sort()).toEqual(["captureUrl", "claimUrl", "ok", "requestId", "siteSubmissionId", "status"]);
+      expect(body).toMatchObject({ ok: true, requestId, siteSubmissionId: requestId, status: "submitted" });
+      expect(body.captureUrl).toMatch(/\/capture-upload\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      expect(body.claimUrl).toMatch(/^\/claim\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      const { verifyCaptureUploadToken, requestIdFromExpiredCaptureUploadToken } = await import("../utils/captureUploadToken");
+      const { verifySiteClaimToken } = await import("../utils/request-review-auth");
+      const captureToken = String(body.captureUrl).split("/capture-upload/")[1];
+      expect(verifyCaptureUploadToken(captureToken)).toBeNull();
+      expect(requestIdFromExpiredCaptureUploadToken(captureToken)).toBeNull();
+      expect(verifySiteClaimToken(String(body.claimUrl).slice("/claim/".length))).toBeNull();
       expect(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)).toBeFalsy();
+      expect(sendEmail).not.toHaveBeenCalled();
+      // Whatever the trap holds, the answer is the same shape.
+      for (const honeypot of [1, true, [], {}]) {
+        const other = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...buildPayload(`bot-trap-${crypto.randomUUID()}`, "owner@example.com"), honeypot }) });
+        expect(other.status).toBe(201);
+        expect(Object.keys(await other.json()).sort()).toEqual(["captureUrl", "claimUrl", "ok", "requestId", "siteSubmissionId", "status"]);
+      }
+    } finally { await stopServer(server); }
+  });
+});
+
+// Stress test, 2026-11-29 (lane I, finding I-1): the request id came from the body unchecked, and the store reads a
+// slash as a path, so `<another job's id>/introductions/<company id>` wrote a whole intake record inside another job's
+// introductions (that job's Accept then answered "You have already accepted this company"), and a 409 against a 201
+// told a stranger whether another job had a given record. A request id is one plain segment, as the company routes'
+// job id rule (`videoAsks.ts`) says; anything else is refused before any record, counter or email.
+describe("a request id that is not one plain segment", () => {
+  const sitePayload = (requestId: unknown) => ({ ...buildPayload("placeholder", `site+${crypto.randomUUID()}@example.com`),
+    requestId, accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture" });
+
+  it.each([
+    ["another job's record", "capture-victim/introductions/" + "a".repeat(64)],
+    ["another job's sends", "capture-victim/companySends/system-" + "b".repeat(64)],
+    ["a dot segment", ".."],
+    ["a leading dot", ".capture-victim"],
+    ["a space", "capture victim"],
+    ["too long", "x".repeat(121)],
+    ["a number", 42],
+    ["an object", { id: "capture-victim" }],
+  ])("refuses %s and saves nothing", async (_label, requestId) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId)) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, code: "request_id_invalid",
+        message: "Something went wrong starting this job. Reload the page and try again." });
+      const saved = fs.existsSync(devLogPath) ? fs.readFileSync(devLogPath, "utf8") : "";
+      expect(typeof requestId === "string" && requestId.length > 2 && saved.includes(JSON.stringify(requestId))).toBe(false);
       expect(sendEmail).not.toHaveBeenCalled();
     } finally { await stopServer(server); }
   });
+
+  it.each([`capture-${crypto.randomUUID()}`, `consent-${Date.now()}-2026-11-25.2`, `itest_like_${Date.now()}`])(
+    "still accepts an id of one plain segment (%s)", async (requestId) => {
+      process.env.NODE_ENV = "development";
+      vi.resetModules();
+      const { server, baseUrl } = await startRouterServer();
+      try {
+        const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sitePayload(requestId)) });
+        expect(response.status).toBe(201);
+      } finally { await stopServer(server); }
+    });
 });

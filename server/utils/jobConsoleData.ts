@@ -15,9 +15,10 @@ import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
 import { OUTLOOK_HOLDS, READING_LINE, SIMULATION_BUILDING, SIMULATION_READY } from "../../client/src/lib/jobOutlook";
 import { projectWebsiteCaptureWithdrawal } from "./websiteCaptureWithdrawal";
 import { decryptInboundRequestForAdmin } from "./field-encryption";
+import { givenSitePlace } from "./sitePlace";
 import { iso, object, text } from "./workspace-projection";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { adminCompanySimulation, storedCompanySimulation, type WebsiteCompanySimulation } from "./websiteCompanySimulation";
+import { adminCompanySimulation, companySimulationFileName, storedCompanySimulation, type WebsiteCompanySimulation } from "./websiteCompanySimulation";
 import { isInternalTestJob } from "./internalTestJob";
 import { adminViewableWebsiteScenePreview } from "./websiteScenePreview";
 import { isPlaceholderSummary } from "./siteTaskBrief";
@@ -28,6 +29,9 @@ import { loadJobOutlook, type JobOutlook, type JobOutlookKnownReads } from "./jo
 import type { PublicWebsitePreparationStatus } from "./websitePreparationStatus";
 import type { TaskSceneProgression } from "./taskStatusProjection";
 import type { AdminJobCompanies } from "../../client/src/types/jobCompanies";
+import { selectWebsiteAtlasPreview } from "./websiteAtlasPreview";
+import { isAccountMonthlySpendReason } from "./taskPreparationOutcome";
+import { SCENE_ACCOUNT_LIMIT_WAIT_REASON } from "./sceneIntentOutcome";
 
 /** At most this many records are scanned for one page of the list. */
 export const SCAN_LIMIT = 200;
@@ -277,6 +281,31 @@ const MONEY_STOPS: Readonly<Record<string, string>> = {
   screening_job_ceiling: "Testing was held back at this job's spending limit.",
 };
 
+/**
+ * The account's monthly spend check holding the job's paid work (round 2, 2026-11-24), as the Pipeline names it: the
+ * scene's wait (`account_limit_wait`) or the Atlas preview's reason (`account_monthly_spend_*`). The site is told its
+ * job is paused for a spending limit and resumes by itself; staff see which check holds it.
+ */
+const ACCOUNT_LIMIT_STOPS: Readonly<Record<string, string>> = {
+  account_limit_wait: "Paid work on this job waits: the account's monthly spending check refuses new spend.",
+  account_monthly_spend_limit_reached: "Paid work on this job waits: the account reached its monthly spending limit.",
+  account_monthly_spend_journal_unreadable: "Paid work on this job waits: a spend journal of the month could not be read, so the account's monthly limit refuses new spend.",
+  account_monthly_spend_report_stale: "Paid work on this job waits: the account's spend report is out of date, so its monthly limit refuses new spend.",
+  account_monthly_spend_limit_not_configured: "Paid work on this job waits: no monthly spending limit is installed for the account, so new spend is refused.",
+};
+export function accountLimitStop(reason: string): AdminJobStop {
+  const words = ACCOUNT_LIMIT_STOPS[reason] ?? `Paid work on this job waits: the account's monthly spending check refuses new spend (${plain(reason)}).`;
+  return { key: "money-account_limit", text: words, whose: "blueprint", atIso: null };
+}
+/** The account-limit stop the job's scene wait or Atlas preview names, or null. */
+export function accountLimitReason(record: Data, captureId: string, scene: TaskSceneProgression | null): string | null {
+  const outcome = scene?.sceneOutcome;
+  if (outcome && !outcome.terminal && outcome.reasonCode === SCENE_ACCOUNT_LIMIT_WAIT_REASON) return outcome.reasonCode;
+  const preview = selectWebsiteAtlasPreview(record, captureId);
+  return preview && (preview.state === "needs_input" || preview.state === "failed") && isAccountMonthlySpendReason(preview.reason)
+    ? preview.reason : null;
+}
+
 /** The stops the job's own record holds: a withdrawal, a rights reason, Blueprint's hold. */
 function recordStops(record: Data): AdminJobStop[] {
   if (projectWebsiteCaptureRights(record).consent_revoked) return [withdrawalStop(record)];
@@ -295,7 +324,8 @@ function recordStops(record: Data): AdminJobStop[] {
 const WAIT_WORDS: Readonly<Record<string, string>> = {
   withdrawn: "withdrawal cleanup", "rights-rights_blocked": "rights review", "rights-rights_needs_review": "rights review",
   "blueprint-hold": "its hold on sharing",
-  "money-budget": "budget", "money-safety_limit": "budget", "money-screening_job_ceiling": "budget",
+  "money-budget": "budget", "money-safety_limit": "budget", "money-screening_job_ceiling": "budget", "money-words_limit": "budget",
+  "money-account_limit": "the account's monthly spending limit",
 };
 function blueprintWaits(stops: AdminJobStop[]): string[] {
   return [...new Set(stops.filter(stop => stop.whose === "blueprint").map(stop => WAIT_WORDS[stop.key] ?? "a step of its own"))];
@@ -305,14 +335,26 @@ function epochIso(value: unknown): string | null {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? new Date(value * 1000).toISOString() : null;
 }
 
+/** Words left unread by the other side at a limit on preparing them (`freeTextScreening.ts`), said on the admin page. */
+const WORDS_LIMIT_STOPS: Readonly<Record<string, string>> = {
+  writer_passes: "Some words were not shown to the other side: one writer reached its limit on checking words for names and contact details.",
+  job_passes: "Some words were not shown to the other side: this job reached its limit on checking words for names and contact details.",
+  text_passes: "Some words were not shown to the other side: one text reached its limit on checking words for names and contact details.",
+  job_spending_cap: "Some words were not shown to the other side: this job's spending limit left no room to check them for names and contact details.",
+};
+
 async function moneyStops(requestId: string): Promise<AdminJobStop[]> {
   if (!db) return [];
   const rows = await db.collection("opsWebsiteJobOverBudgetAlerts").where("request_id", "==", requestId).limit(20).get();
-  return rows.docs.flatMap(doc => {
+  const stops = rows.docs.flatMap(doc => {
     const data = doc.data() ?? {};
     return Object.entries(MONEY_STOPS).filter(([kind]) => data[kind]).map(([kind, words]) => ({ key: `money-${kind}`, text: words,
       whose: "blueprint" as const, atIso: epochIso(object(data[kind]).recorded_at_epoch) ?? (text(data.alerted_at_iso) || null) }));
   });
+  const { screeningLimitReached } = await import("./freeTextScreening");
+  const limit = await screeningLimitReached(requestId).catch(() => null);
+  return limit ? [...stops, { key: "money-words_limit", text: WORDS_LIMIT_STOPS[limit.limit], whose: "blueprint" as const,
+    atIso: limit.atIso }] : stops;
 }
 
 /** What the job's ledgers count (`websiteJobSpend`), or null when the job has no ledger entry at all. */
@@ -325,6 +367,8 @@ async function costOf(requestId: string, record: Data): Promise<AdminJobDetail["
   const counted = {
     sceneIntakes: async () => { const rows = await ledgers.sceneIntakes(); entries += rows.length; return rows; },
     screeningRuns: async () => { const rows = await ledgers.screeningRuns(); entries += rows.length; return rows; },
+    laneReservations: async () => { const rows = await ledgers.laneReservations(); entries += rows.length; return rows; },
+    videoReadings: async () => { const rows = await ledgers.videoReadings(); entries += rows.length; return rows; },
   };
   const spend = await websiteJobSpend({ record, reader: counted });
   if (!entries) return null;
@@ -335,7 +379,7 @@ async function costOf(requestId: string, record: Data): Promise<AdminJobDetail["
 async function siteOf(record: Data): Promise<{ name: string | null; place: string | null }> {
   try {
     const decrypted = await decryptInboundRequestForAdmin(record as never) as unknown as Data;
-    return { name: text(object(decrypted.request).siteName) || null, place: text(object(decrypted.request).siteLocation) || null };
+    return { name: text(object(decrypted.request).siteName) || null, place: givenSitePlace(text(object(decrypted.request).siteLocation)) || null };
   } catch {
     return { name: null, place: null };
   }
@@ -362,7 +406,8 @@ function companyEvents(companies: AdminJobCompanies | null): AdminJobEvent[] {
     events.push({ key: `send-${send.sendId}`, atIso: send.sentAtIso, text: `Sent to ${name(send)} by hand` });
   for (const row of companies.responses) if (row.updatedAtIso && row.recordedBy !== "before_c1")
     events.push({ key: `response-${row.companyId}`, atIso: row.updatedAtIso,
-      text: `${name(row)} answered: ${row.state ? COMPANY_RESPONSE_LABELS[row.state] : "an answer this page cannot read"}` });
+      text: row.state === "interested" ? `${name(row)} applied`
+        : `${name(row)} answered: ${row.state ? COMPANY_RESPONSE_LABELS[row.state] : "an answer this page cannot read"}` });
   for (const row of companies.introductions ?? []) {
     if (row.requestedAtIso)
       events.push({ key: `introduction-${row.companyId}`, atIso: row.requestedAtIso, text: `The site asked to meet ${name(row)}` });
@@ -371,11 +416,19 @@ function companyEvents(companies: AdminJobCompanies | null): AdminJobEvent[] {
     if (row.latestOutcome?.atIso) events.push({ key: `outcome-${row.companyId}`, atIso: row.latestOutcome.atIso,
       text: `After the introduction to ${name(row)}, the ${row.latestOutcome.by === "site" ? "site" : "company"} said: ${row.latestOutcome.label}` });
   }
-  // Each introduction is recorded as a billable event: said as recorded or voided, never with a price.
-  for (const event of companies.billableEvents ?? []) if (event.atIso)
-    events.push({ key: `billable-${event.id}`, atIso: event.atIso, text: event.status === "void"
-      ? `Billable event for the introduction to ${name(event)}: voided`
-      : `Billable event recorded for the introduction to ${name(event)}` });
+  // Each introduction is recorded as a billable event: said as recorded or voided, never with a price. It counts only
+  // once the introduction is made (owner, 2026-11-23); one not made yet says so, so the state is seen, not counted.
+  for (const event of companies.billableEvents ?? []) {
+    const made = event.status !== "void" && Boolean(event.madeAtIso);
+    if (event.atIso)
+      events.push({ key: `billable-${event.id}`, atIso: event.atIso, text: event.status === "void"
+        ? `Billable event for the introduction to ${name(event)}: voided`
+        : made ? `Billable event recorded for the introduction to ${name(event)}`
+          : `Billable event recorded for the introduction to ${name(event)}; not made yet, so not counted` });
+    if (made && event.madeAtIso)
+      events.push({ key: `billable-made-${event.id}`, atIso: event.madeAtIso,
+        text: `The introduction to ${name(event)} was made; its billable event counts` });
+  }
   return events;
 }
 
@@ -428,6 +481,8 @@ export async function getJobConsoleDetail(requestId: string): Promise<AdminJobDe
   if (preparation?.state === "failed_terminal" && preparation.terminalReason === "budget_exhausted")
     stops.push({ key: "money-budget", text: "The Pipeline stopped at this job's budget.", whose: "blueprint", atIso: null });
   stops.push(...(money ?? []));
+  const accountLimit = revoked ? null : accountLimitReason(record, captureId, scene);
+  if (accountLimit) stops.push(accountLimitStop(accountLimit));
 
   const builtAtIso = stored ? epochIso(stored.updated_at_epoch) : null;
   const events: AdminJobEvent[] = [
@@ -446,7 +501,8 @@ export async function getJobConsoleDetail(requestId: string): Promise<AdminJobDe
     standing: { phase, phrase, siteSees,
       companies: companies && !revoked ? companies.sharing.words : null, pipeline: pipelineWords(preparation, scene) },
     simulationPackageUrl: packageReady ? `/api/admin/jobs/${encodeURIComponent(requestId)}/simulation.zip` : null,
-    simulationPackage: packageReady ? { files: packageReady.files, sizeBytes: packageReady.size_bytes, builtAtIso } : null,
+    simulationPackage: packageReady ? { files: packageReady.files, sizeBytes: packageReady.size_bytes, builtAtIso,
+      fileName: companySimulationFileName(packageReady, requestId) } : null,
     // The same reading as the view route's own (`jobScenePreview`), from the session this read already holds.
     scenePreviewViewUrl: adminViewableWebsiteScenePreview(record, session ?? undefined, captureId)
       ? `/api/admin/jobs/${encodeURIComponent(requestId)}/scene-preview-view` : null,

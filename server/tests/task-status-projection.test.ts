@@ -149,7 +149,8 @@ describe("the decision ladder", () => {
     const status = projectTaskStatus(base({ briefDrafted: true, briefConfirmed: true }));
     expect(status.decision).toBe("record");
     // Nothing is claimed about the job before any video: only what is saved and what comes next.
-    expect(status.headline).toBe("Your job is saved. A video of the job is the next step.");
+    // A video is optional (owner, 2026-11-29): the next step is not said to be a video.
+    expect(status.headline).toBe("Your job is saved.");
   });
 
   it("reaches assessing when coverage is measured as sufficient", () => {
@@ -484,6 +485,23 @@ describe("a video that arrived before the job's account", () => {
     expect(projectTaskStatus(base({ hasStoredCapture: true, footageBeforeAccount: true, consentRevoked: true })).headline)
       .toBe("Permission to use your video was withdrawn. Companies can no longer see your job.");
   });
+
+  // Stress test 2026-11-29 (H-18, G-10; owner-approved): a job withdrawn before it ever had a video was told its video's
+  // permission was withdrawn. It says only that the job was withdrawn; a withdrawn job with a video keeps its words.
+  it("says a job withdrawn before it had a video was withdrawn, with nothing about a video", () => {
+    const withdrawn = projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null, consentRevoked: true,
+      withdrawnWithoutVideo: true }));
+    expect(withdrawn).toMatchObject({ decision: "received", stage: null, operatorAction: null, missingViews: [], nextUpdateIso: null,
+      headline: "Your job was withdrawn. Companies can no longer see your job.", withdrawnWithoutVideo: true });
+    expect(withdrawn.headline).not.toMatch(/video|permission|record/i);
+    // A stored video outranks the flag: that job had a video, and keeps its words.
+    const withVideo = projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null, consentRevoked: true,
+      withdrawnWithoutVideo: true, hasStoredCapture: true }));
+    expect(withVideo.headline).toBe("Permission to use your video was withdrawn. Companies can no longer see your job.");
+    expect(withVideo).not.toHaveProperty("withdrawnWithoutVideo");
+    expect(projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null, consentRevoked: true })).headline)
+      .toBe("Permission to use your video was withdrawn. Companies can no longer see your job.");
+  });
 });
 
 
@@ -645,5 +663,52 @@ describe("a stop's next step with no stored video", () => {
     expect(status.outcome?.reason).toBe("A step on our side stopped before it finished. We can't simulate this kind of job yet.");
     expect(status.outcome?.reason).not.toMatch(/retries/);
     expect(status.headline).not.toMatch(/Reference|bp-prep/);
+  });
+});
+
+// The card decides "ready" from the stored fact the job page's outlook and a company's download read: the job's simulation
+// package delivered to the website (`storedCompanySimulation`). Every ending and every step of the site's own stays ahead.
+describe("a job whose simulation package is delivered", () => {
+  const delivered = (overrides: Partial<Parameters<typeof projectTaskStatus>[0]> = {}) => projectTaskStatus(base({
+    briefDrafted: true, briefConfirmed: true, hasStoredCapture: true, coversScene: true, simulationDelivered: true,
+    preparationStatus: { state: "handed_off", correlationId: null }, ...overrides }));
+
+  it.each([
+    ["a newer build of the scene is under way", { sceneProgression: { state: "in_progress" as const } }],
+    ["the scene build waits on our side", { sceneProgression: { state: "waiting" as const } }],
+    ["a build attempt failed and another is coming", { sceneProgression: { state: "waiting" as const, attemptFailed: true as const } }],
+    ["the scene is built and its package read as not yet published", { sceneProgression: { state: "completed" as const } }],
+    ["the scene could not be read", { sceneProgression: null }],
+    ["an older preparation status is still preparing", { preparationStatus: { state: "preparing" as const, correlationId: null } }],
+  ])("says ready while %s", (_case, overrides) => {
+    expect(delivered(overrides)).toMatchObject({ decision: "assessing", headline: READY, operatorAction: null });
+  });
+
+  it("still asks the site for its step", () => {
+    const status = delivered({ sceneProgression: { state: "waiting", sceneOutcome:
+      { kind: "awaiting_site", terminal: false, reasonCode: "unknown_reason", digest: `sha256:${"1".repeat(64)}` } } });
+    expect(status.operatorAction).toBeTruthy();
+    expect(status.headline).not.toBe(READY);
+  });
+
+  it("keeps every ending ahead of it", () => {
+    expect(delivered({ sceneProgression: { state: "ended" } }).headline).not.toBe(READY);
+    expect(delivered({ sceneProgression: { state: "held", heldReason: "held_capability" } }).headline).not.toBe(READY);
+    expect(delivered({ preparationStatus: { state: "authority_ended", correlationId: null } }).headline)
+      .toMatch(/^This job has ended because we no longer have permission to work on it\./);
+    expect(delivered({ preparationStatus: { state: "failed_terminal", correlationId: null } }).headline).not.toBe(READY);
+    expect(delivered({ consentRevoked: true }).headline).toMatch(/withdrawn/i);
+  });
+
+  it("says nothing new while no package is delivered", () => {
+    expect(delivered({ simulationDelivered: false, sceneProgression: { state: "waiting" } }).headline)
+      .toBe("We're preparing the simulation of your site. Nothing is needed from you.");
+    expect(delivered({ simulationDelivered: false, sceneProgression: { state: "in_progress" } }).headline)
+      .toBe("Your video covers the work area. We're preparing your job.");
+  });
+
+  it("is carried from the record", () => {
+    expect(taskStatusInputFrom({ briefDrafted: true, stage: null, simulationDelivered: true }).simulationDelivered).toBe(true);
+    expect(taskStatusInputFrom({ briefDrafted: true, stage: null }).simulationDelivered).toBeUndefined();
   });
 });

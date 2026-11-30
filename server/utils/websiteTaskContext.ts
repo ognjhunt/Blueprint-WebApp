@@ -4,8 +4,10 @@ import { canonicalArtifactDigest } from "./taskCandidateContract";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import type { TaskItem, TaskItemInventoryRecord } from "./taskItemInventory";
-import { REMOVED, identifyingDetailsRemoved, removeIdentifyingDetails, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
+import { REMOVED, asWritten, identifyingDetailsRemoved, removeIdentifyingDetails, type KnownSiteIdentity, type RedactionRules }
+  from "../../client/src/lib/contactRedaction";
 import { knownSiteIdentity } from "./siteIdentity";
+import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
 
 /**
  * The Pipeline never receives the site's identity (data minimisation, 2026-11-19). The site's own words in the task
@@ -25,19 +27,48 @@ import { knownSiteIdentity } from "./siteIdentity";
 export const TASK_CONTEXT_IDENTITY_FIELD = "task_context_without_site_identity";
 
 /**
+ * A job created from 2026-11-27 on carries this field, set once when it is created: when something is removed from one
+ * of its texts, the rest of that text reaches the Pipeline as the site wrote it (`asWritten`), not in the folded form
+ * the removal reads (stress test, 2026-11-27: a sentence that held a phone number reached the Pipeline's reading with
+ * every accent and Japanese voicing mark dropped, "ガラス棚", a glass shelf, as "カラス棚", a crow shelf). The removals
+ * themselves are the 2026-11-19 rules' as before. A job created before keeps its folded text, byte for byte, so nothing
+ * bound to its context's digest changes.
+ */
+export const TASK_CONTEXT_AS_WRITTEN_FIELD = "task_context_as_written";
+
+/**
  * The identity a job's task context is cleaned of: the record's decrypted identity for a job created with
  * `TASK_CONTEXT_IDENTITY_FIELD`, else null (its text goes as typed). Every projection whose text or digest matters
  * passes this, so every digest of one job is computed from the same text.
  */
-export async function taskContextSiteIdentity(record: Record<string, any> | null | undefined): Promise<KnownSiteIdentity | null> {
-  return record?.[TASK_CONTEXT_IDENTITY_FIELD] === true ? knownSiteIdentity(record) : null;
+export async function taskContextSiteIdentity(record: Record<string, any> | null | undefined): Promise<TaskContextIdentity | null> {
+  if (record?.[TASK_CONTEXT_IDENTITY_FIELD] !== true) return null;
+  const identity = await knownSiteIdentity(record);
+  return { ...identity, ...(record?.[TASK_CONTEXT_AS_WRITTEN_FIELD] === true ? { asWritten: true as const } : {}),
+    ...(record?.[SIMULATION_ON_REQUEST_FIELD] === true ? { simulationOnRequest: true as const } : {}) };
 }
+
+/**
+ * The identity a job's task context is cleaned of, whether its kept words go as written (`TASK_CONTEXT_AS_WRITTEN_FIELD`),
+ * and whether its simulation is built only on request (`SIMULATION_ON_REQUEST_FIELD`, `simulationRequest.ts`). The last
+ * rides here because every projection whose digest matters already passes this one value: so every digest of one job is
+ * computed with the same field. A job is only ever given that field at creation, alongside `TASK_CONTEXT_IDENTITY_FIELD`.
+ */
+export type TaskContextIdentity = KnownSiteIdentity & { asWritten?: true; simulationOnRequest?: true };
+
+/**
+ * The rules the task context is cleaned with: those of 2026-11-19, fixed. The rules for what crosses between a site and
+ * a company were widened on 2026-11-24; this copy keeps the rules its digests were sealed under, so a job in flight keeps
+ * the same text and nothing bound to its digest is bought again.
+ */
+export const TASK_CONTEXT_REDACTION_RULES: RedactionRules = "2026-11-19";
 
 /** One text without the site's identity, or the very same text when there is nothing to remove. A text that was
  * nothing but the site's identity reads `[removed]`, never empty: the Pipeline refuses a context with no description. */
-function withoutIdentity(text: string, identity: KnownSiteIdentity): string {
-  if (!identifyingDetailsRemoved(text, identity)) return text;
-  const cleaned = removeIdentifyingDetails(text, identity);
+function withoutIdentity(text: string, identity: TaskContextIdentity): string {
+  if (!identifyingDetailsRemoved(text, identity, TASK_CONTEXT_REDACTION_RULES)) return text;
+  const folded = removeIdentifyingDetails(text, identity, { rules: TASK_CONTEXT_REDACTION_RULES });
+  const cleaned = identity.asWritten ? asWritten(text, folded, TASK_CONTEXT_REDACTION_RULES) : folded;
   return cleaned.trim() ? cleaned : REMOVED;
 }
 
@@ -52,7 +83,7 @@ export async function manifestTaskDescription(requestId: string, summary: string
 }
 
 /** The brief with the site's identity removed from every free text the task context carries. Pure. */
-export function briefWithoutSiteIdentity(brief: SiteTaskBriefRecord, identity: KnownSiteIdentity | null): SiteTaskBriefRecord {
+export function briefWithoutSiteIdentity(brief: SiteTaskBriefRecord, identity: TaskContextIdentity | null): SiteTaskBriefRecord {
   if (!identity) return brief;
   const text = (value: unknown) => typeof value === "string" ? withoutIdentity(value, identity) : value;
   const texts = <T extends Record<string, unknown> | null | undefined>(value: T): T => value && typeof value === "object"
@@ -125,9 +156,12 @@ export function projectWebsiteTaskContext(stored: SiteTaskBriefRecord, captureRi
   // Legacy confirmed captures retain their digest. An unconfirmed proposal
   // must bind its explicit task semantics before any native preparation can
   // default it into a narrower evaluator; old ambiguous grants fail closed.
+  // A brief the Pipeline's reading decides (`taskFamilyFromReading`, every brief from 2026-11-23) is sent as
+  // general_task: the Pipeline reads the whole job, word-checked against the site's own text, rather than taking a
+  // keyword guess. Every older brief keeps the family it was sealed with, so no retained grant's digest moves.
   const inferred = screenTaskScope({ summary: brief.summary, successDefinition: brief.successCriteria?.successDefinition });
-  const family = brief.taskFamily !== undefined || !brief.confirmedAtIso || !inferred.supported
-    ? inferred.kind ?? "general_task" : undefined;
+  const family = brief.taskFamilyFromReading ? "general_task"
+    : brief.taskFamily !== undefined || !brief.confirmedAtIso || !inferred.supported ? inferred.kind ?? "general_task" : undefined;
   const value = {
     schema_version: "website_site_task_context.v1",
     ...(evidence?.purpose ? { purpose: evidence.purpose } : {}),
@@ -152,6 +186,11 @@ export function projectWebsiteTaskContext(stored: SiteTaskBriefRecord, captureRi
     ...(evidence?.captureBinding ? { capture_binding: evidence.captureBinding } : {}),
     ...(evidence?.inventory?.items.some(countsTowardTask) ? { task_items: evidence.inventory.items.filter(countsTowardTask)
       .map(item => projectTaskItem(item, brief.requestId)) } : {}),
+    // A job created from 2026-11-28 on (`SIMULATION_ON_REQUEST_FIELD`): the Pipeline builds its simulation only once an
+    // approved deployment company asks for it (`simulationRequest.ts`). Absent on every earlier job, whose context and
+    // digest stay byte for byte what they were.
+    ...((evidence?.siteIdentity as TaskContextIdentity | null | undefined)?.simulationOnRequest === true
+      ? { simulation_on_request: true as const } : {}),
   };
   const sealed = evidence?.preparationGrantContextDigest;
   const parent = brief.confirmedAtIso && sealed && confirmationParents(stored, captureRights, evidence).answered.includes(sealed)

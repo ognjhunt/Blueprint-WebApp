@@ -12,7 +12,7 @@ describe("the questions page", () => {
     expect(sites).toHaveAttribute("id", "scope");
     expect(sites).toHaveTextContent(/Cost\s*Free for sites\./);
     expect(sites).toHaveTextContent(/Jobs\s*Any job someone does over and over, like moving boxes, loading a cart or sorting items\./);
-    expect(sites).toHaveTextContent(/Where\s*We take videos only from sites in the United States\./);
+    expect(sites).toHaveTextContent(/Where\s*We post jobs from sites in the United States\./);
     // Launch copy (2026-11-20): no promised reply time, and no refunds link beside the only money sentence.
     expect(document.body.textContent).not.toMatch(/reply within|Refunds/i);
     expect(screen.queryByRole("link", { name: /Refunds/ })).toBeNull();
@@ -22,7 +22,10 @@ describe("the questions page", () => {
   it("says what is in the job packet and what it is not", () => {
     render(<Beta />);
     const packet = screen.getByRole("region", { name: "Your job packet" });
-    expect(packet).toHaveTextContent(/Your video and job description, a first look, and a simulation of your site when ready\./);
+    // A video is optional (owner, 2026-11-29).
+    // The simulation is built when a company asks and the job has a video (owner, 2026-11-28); a company cannot ask on a
+    // job without one (stress test 2026-11-29, lane J).
+    expect(packet).toHaveTextContent(/Your job description and answers, a first look, any video you add, and a simulation of your site if you add a video and a company asks for one\./);
     expect(packet).not.toHaveTextContent(/early trial|openly available/i);
     expect(packet).toHaveTextContent(/It does not certify performance or safety\./);
     expect(packet).not.toHaveTextContent(/proof|guarantee|which did best|AI robot/i);
@@ -31,19 +34,30 @@ describe("the questions page", () => {
   it("promises no response from a company", () => {
     render(<Beta />);
     expect(screen.getByRole("region", { name: "Deployment companies" }))
-      .toHaveTextContent("A company can answer Interested, Not a fit or Need more details. Once the simulation can be downloaded, it can also answer Tested it: can do or Tested it: cannot yet. We can't promise any will say yes.");
+      .toHaveTextContent("A company can choose Apply, Not a fit or Need more details. We can't promise any will say yes.");
     expect(screen.getByRole("region", { name: "Deployment companies" }))
-      .toHaveTextContent("Press Introduce us beside a company that answered Interested or Tested it: can do. We email the company your name, address and contact details, and email you theirs.");
+      .toHaveTextContent("You see each company's name and website with its answer. To meet a company that applied, press Accept beside it. We email the company your email address and the place you gave us, and email you theirs.");
+    // The form offers no tested answer (owner, 2026-11-25), so the page names none.
+    expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/Tested it|once the simulation can be downloaded/i);
   });
 
-  it("says who sees the video, what stays with us, how to stop, and who we are", () => {
+  // Stress test 2026-11-29 (J-22; owner-approved words): the page named only Accept, not the deployment offer presses.
+  it("says how a site meets a company through its deployment offer", () => {
     render(<Beta />);
-    const video = screen.getByRole("region", { name: "Your video" });
-    expect(video).toHaveTextContent(/We share it, without its sound, with the deployment companies we approve, so they can decide whether they can do your job\. Your name, address and contact details go to a company only if you ask for an introduction\./);
-    expect(video).toHaveTextContent(/Who sees it\s*We share it, without its sound/);
-    expect(video).toHaveTextContent("Sending a job means we share it. You agree to that once, when you send. If your job page asks you to agree, we share the job only after you do.");
+    expect(screen.getByRole("region", { name: "Deployment companies" })).toHaveTextContent(
+      /Offers\s*A company's offer that fits your job shows on your job page\. Press Request this deployment, or Accept this offer if the company sent it\./);
+    expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/pilot/i);
+  });
+
+  it("says who sees the job and any video, what stays with us, how to stop, and who we are", () => {
+    render(<Beta />);
+    // A job is posted from its description (owner, 2026-11-29): the video is optional, and the row says so.
+    const video = screen.getByRole("region", { name: "Your job and video" });
+    expect(video).toHaveTextContent(/Video\s*Optional\. Add one any time from your job page\. A company can ask you for one\./);
+    expect(video).toHaveTextContent(/Who sees it\s*We share your job, your answers and its city and state, and any video without its sound, with the deployment companies we approve\. Your name, address and contact details go to a company only if you accept it\./);
+    expect(video).toHaveTextContent("Posting a job means we share it. You agree to that once, when you post. If your job page asks you to agree, we share the job only after you do.");
     expect(video).not.toHaveTextContent(/12 November 2026/);
-    expect(video).toHaveTextContent(/stop us using your video at any time, from your job page\. Your job then leaves every company's view at once\./);
+    expect(video).toHaveTextContent(/withdraw your job, or stop us using your video, at any time from your job page\. Your job then leaves every company's view at once\./);
     expect(video).toHaveTextContent("We ask any company that saved a copy to delete it, but we cannot take that copy back.");
     expect(video).not.toHaveTextContent(/stays private|summary/);
     const who = screen.getByRole("region", { name: "Who we are" });

@@ -12,6 +12,6 @@ test("legacy site signup preserves job intent without an invitation or staff app
   await page.goto("/signup/business?buyerType=site_operator&intent=pilot-opportunity");
   await expect(page).toHaveURL(/\/contact\/site-operator\?intent=pilot-opportunity$/);
   await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Post my job|Save my job)$/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
 });

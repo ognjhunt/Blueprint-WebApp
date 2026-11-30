@@ -64,7 +64,9 @@ for (const item of catalog.cases.filter(item => item.layer === "local-storage-he
         case "null_record": raw = "null"; break;
         case "missing_draft": delete value.draft; break;
         case "wrong_task_type": value.draft.task = {}; break;
-        case "task_overlong": value.draft.task = "t".repeat(2001); break;
+        // A draft keeps a description over the limit (stress test A-7, owner-approved); a submission waiting to be sent
+        // again never holds one, so the catalog's refusal is of that record.
+        case "task_overlong": value.draft.task = "t".repeat(2001); pending(value); break;
         case "location_overlong": value.draft.location = "l".repeat(301); break;
         case "email_overlong": value.draft.email = "e".repeat(321); break;
         case "wrong_method": value.draft.method = "unknown"; break;

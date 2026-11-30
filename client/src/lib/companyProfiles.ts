@@ -1,0 +1,303 @@
+/**
+ * A deployment company's page and the list of companies (spec 10, owner 2026-11-28: each side should see the other's
+ * "profile" and decide in a minute; "proof of past work either w/ blueprint or by themselves" and "which robots it uses";
+ * "we can use existing successful platform similar UI/UX"). A marketplace profile as people know it from agency, pro and
+ * company pages: a header (mark, name, one checked line), a row of plain stats, what they do, the robots they use, their
+ * own past work as small cards, what sites marked on Blueprint, and one button.
+ *
+ * What is shown, and to whom, is fixed by the offer statement the company published under (`pilotOffers.ts`):
+ * - under `deployment-offer-2026-11-28.1`: a site whose job fits sees the name, website, icon and terms; nothing more,
+ *   and the company is never listed;
+ * - under `deployment-offer-2026-11-28.2` (`pilotOfferStatementLists`): also listed for anyone to see (`/companies`), with
+ *   the jobs it takes, where it works, the robots it uses and the past work it enters. Its terms stay for a site whose job
+ *   fits: the public page and the list never carry them.
+ *
+ * Every word a company types here (a robot model, a past-work line) is refused at save when it holds a contact detail or
+ * a name (`profileTextProblem`), and read through the same checks again before anyone sees it. A past-work line also
+ * goes through the model name check a site's words get (`server/utils/freeTextScreening.ts`) when the company saves it,
+ * since the rule-based screening reads no name typed in lower case (E-3, owner 2026-11-29): a name it finds refuses the
+ * save, and a line it has not cleared is shown to nobody. No contact detail of a company appears before an
+ * introduction, and no site is ever named.
+ */
+import { containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld } from "./contactRedaction";
+import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
+
+/* ------------------------------------------------------------------ what a company adds */
+
+export const ROBOT_KINDS = ["arm", "mobile", "mobile_arm", "humanoid", "cleaning", "other"] as const;
+export type RobotKind = (typeof ROBOT_KINDS)[number];
+export const ROBOT_KIND_LABELS: Readonly<Record<RobotKind, string>> = {
+  arm: "Robot arm", mobile: "Mobile robot", mobile_arm: "Arm on a mobile base", humanoid: "Humanoid", cleaning: "Cleaning robot",
+  other: "Other",
+};
+export const ROBOT_MODELS_MAX = 5;
+export const ROBOT_MODEL_MAX_CHARS = 40;
+export const PAST_WORK_MAX = 6;
+export const PAST_WORK_LINE_MAX_CHARS = 120;
+export const PAST_WORK_URL_MAX_CHARS = 300;
+/** The earliest year a past job may carry: a four-digit year, and none in the future (`pastWorkYearOk`). */
+export const PAST_WORK_YEAR_MIN = 1900;
+
+export interface OfferRobots { kinds: RobotKind[]; models: string[] }
+export interface PastWorkEntry { kind: OfferJobType; robot: RobotKind; year: number; line: string; url: string | null }
+
+export const pastWorkYearOk = (year: unknown, now: Date = new Date()): year is number =>
+  typeof year === "number" && Number.isInteger(year) && year >= PAST_WORK_YEAR_MIN && year <= now.getUTCFullYear();
+
+const hostWithoutWww = (host: string) => host.toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+
+/**
+ * A past job's link as stored, or null: an https address without credentials, at most 300 characters, on the company's
+ * own website's host (`www.` ignored), the own-host rule of the booking link (`acceptedBookingUrl`) without its list of
+ * calendar services.
+ */
+export function acceptedOwnSiteUrl(value: unknown, website: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const typed = value.trim();
+  if (!typed || typed.length > PAST_WORK_URL_MAX_CHARS) return null;
+  let url: URL;
+  try { url = new URL(typed); } catch { return null; }
+  if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
+  if (typeof website !== "string" || !website.trim()) return null;
+  let own: string;
+  try { own = hostWithoutWww(new URL(/^https?:\/\//i.test(website.trim()) ? website.trim() : `https://${website.trim()}`).hostname); }
+  catch { return null; }
+  return own && hostWithoutWww(url.hostname) === own ? url.href : null;
+}
+
+/** Who the company is, from its approved record: its own name may be in its words; its person's name and email never. */
+export interface CompanyIdentity { company: string | null; person: string | null; email: string | null }
+
+const STATE_WORDS = new RegExp(`\\b(?:${Object.values(US_STATE_NAMES).map(name => name.replace(/ /g, "\\s+")).join("|")})\\b`, "g");
+
+/**
+ * Why a company's own words may not be shown, or null when they may: `contact` when they hold an email address, a phone
+ * number, a link, a handle, or its own person's name or email (`containsContactDetails`, `identifyingDetailsRemoved`);
+ * `name` when, for a past-work line (`names: true`), they hold a name the screening reads as a person's, a business's
+ * or a brand's (`removeNamesNotHeld`), other than the company's own name and a US state. A robot model is a brand's
+ * name by nature, so its field is checked for contact details only.
+ */
+export function profileTextProblem(text: string, identity: CompanyIdentity, options: { names: boolean }): "contact" | "name" | null {
+  if (containsContactDetails(text)) return "contact";
+  // A street address or place written out, whoever's it is.
+  if (identifyingDetailsRemoved(text, { names: [], addresses: [], contacts: [] })) return "contact";
+  // The company's own name first, so a word it shares with its person's name ("Smith Robotics", "Jo Smith") is its name.
+  const own = profileTextForNameCheck(text, identity);
+  const held = { names: [identity.person], people: [identity.person], contacts: [identity.email], addresses: [] };
+  if (identifyingDetailsRemoved(own, held)) return "contact";
+  if (!options.names) return null;
+  const plain = own.replace(STATE_WORDS, "somewhere");
+  return removeNamesNotHeld(plain) !== plain ? "name" : null;
+}
+
+/**
+ * A company's own words with its own name read as "the company" (`removeIdentifyingDetails`, `nameAs: "company"`): what
+ * the screening reads for a name, and what the model name check over a past-work line reads (E-3, owner 2026-11-29),
+ * so the company's own name is never taken for a customer's.
+ */
+export function profileTextForNameCheck(text: string, identity: CompanyIdentity): string {
+  return identity.company ? removeIdentifyingDetails(text, { names: [identity.company], organisations: [identity.company],
+    addresses: [], contacts: [] }, { nameAs: "company" }) : text;
+}
+
+/** Each refusal at save, in one plain sentence. */
+export const PROFILE_REFUSALS = ["profile_contact", "profile_name", "past_work_link"] as const;
+export type ProfileRefusal = (typeof PROFILE_REFUSALS)[number];
+export const PROFILE_REFUSAL_SENTENCES: Readonly<Record<ProfileRefusal, string>> = {
+  profile_contact: "Leave out email addresses, phone numbers, links and people's names: a site gets your contact details only through an introduction.",
+  profile_name: "Leave out the names of customers, people and brands in your past work: say what the job was, not who it was for.",
+  past_work_link: "Use an https link on your own website for past work.",
+};
+export const PAST_WORK_YEAR_REFUSED = "Enter each past job's year as four digits, not in the future.";
+/**
+ * After a save whose past-work line the model name check could not read (it did not answer, or the company's daily
+ * limit was reached): the rest is saved, and the line is not shown until a later save checks it (E-3, owner 2026-11-29).
+ */
+export const PAST_WORK_NOT_CHECKED = "We could not check a past-work line for names just now, so it is not shown yet. Save again later to check it.";
+export const PAST_WORK_TOO_MANY = `Add at most ${PAST_WORK_MAX} past jobs.`;
+export const ROBOTS_REFUSED = `Choose robots from the list, with at most ${ROBOT_MODELS_MAX} model names of ${ROBOT_MODEL_MAX_CHARS} characters each.`;
+export const PAST_WORK_REFUSED = `Give each past job its kind, robot and year, and one line of at most ${PAST_WORK_LINE_MAX_CHARS} characters.`;
+
+const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
+  typeof value === "string" && (list as readonly string[]).includes(value);
+const cleanLine = (value: unknown, max: number) => typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
+
+/** Only well-formed robots; anything else is empty. */
+export function sanitizeOfferRobots(value: unknown): OfferRobots {
+  const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const kinds = Array.isArray(raw.kinds) ? [...new Set(raw.kinds.filter((kind): kind is RobotKind => isOneOf(ROBOT_KINDS, kind)))] : [];
+  const models = Array.isArray(raw.models) ? [...new Set(raw.models.map(model => cleanLine(model, ROBOT_MODEL_MAX_CHARS)).filter(Boolean))]
+    .slice(0, ROBOT_MODELS_MAX) : [];
+  return { kinds: ROBOT_KINDS.filter(kind => kinds.includes(kind)), models };
+}
+
+/** Only well-formed past jobs, at most six; anything else is left out. */
+export function sanitizePastWork(value: unknown, now: Date = new Date()): PastWorkEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(item => {
+    if (!item || typeof item !== "object") return [];
+    const raw = item as Record<string, unknown>;
+    const line = cleanLine(raw.line, PAST_WORK_LINE_MAX_CHARS);
+    if (!isOneOf(PILOT_OFFER_JOB_TYPES, raw.kind) || !isOneOf(ROBOT_KINDS, raw.robot) || !pastWorkYearOk(raw.year, now) || !line) return [];
+    return [{ kind: raw.kind, robot: raw.robot, year: raw.year, line,
+      url: typeof raw.url === "string" && /^https:\/\//.test(raw.url) && raw.url.length <= PAST_WORK_URL_MAX_CHARS ? raw.url : null }];
+  }).slice(0, PAST_WORK_MAX);
+}
+
+/* ------------------------------------------------------------------ what a page shows */
+
+/** What sites marked on Blueprint for one company, across every job: numbers only, never a job, a place or a date. */
+export interface OnBlueprintCounts { introductions: number; visits: number; deployments: number }
+
+/**
+ * The company on its page. `listed`: published under the statement that lists it (`.2`), so the stats, robots, past work
+ * and counts are here; a company under `.1` has its header only (and, for a site whose job fits, its terms beside it).
+ */
+export interface CompanyProfileView {
+  name: string;
+  /** The website's origin, as a site reads it beside an offer (`applicantWebsiteOrigin`). */
+  website: string | null;
+  /** The approval matched its work email to its website's domain (`companyDomainChecked`). */
+  domainChecked: boolean;
+  /** The icon's address on Blueprint, never the company's server; absent: initials. */
+  markUrl?: string;
+  listed: boolean;
+  kinds?: OfferJobType[];
+  states?: string[] | "all_us";
+  robots?: OfferRobots;
+  pastWork?: PastWorkEntry[];
+  onBlueprint?: OnBlueprintCounts;
+}
+
+/** One card in the list: exactly what the card shows, and the page's address. */
+export interface CompanyCard {
+  slug: string;
+  name: string;
+  markUrl?: string;
+  kinds: OfferJobType[];
+  robots: RobotKind[];
+  states: string[] | "all_us";
+  /** Introductions on Blueprint that stand; absent when there are none. */
+  introductions?: number;
+}
+export interface CompanyListPage { companies: CompanyCard[]; total: number; nextPage: number | null }
+
+/** A public page's address part: opaque, generated once for this purpose, never the company's id or its email's hash. */
+export const COMPANY_SLUG = /^c-[a-f0-9]{20}$/;
+export const companyPagePath = (slug: string) => `/companies/${slug}`;
+export const COMPANIES_PATH = "/companies";
+export const COMPANIES_PAGE_SIZE = 24;
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+const isMarkUrl = (value: unknown): value is string => typeof value === "string" && /^\/api\/[\w/%.-]+\?v=[a-f0-9]{64}$/.test(value);
+const statesOf = (value: unknown): string[] | "all_us" | null => value === "all_us" ? "all_us"
+  : Array.isArray(value) && value.length && value.every(code => US_STATE_CODES.includes(String(code))) ? value as string[] : null;
+const kindsOf = (value: unknown): OfferJobType[] =>
+  Array.isArray(value) ? value.filter((kind): kind is OfferJobType => isOneOf(PILOT_OFFER_JOB_TYPES, kind)) : [];
+
+/** A cheap shape check for a company's page; anything else is null and never shown. */
+export function sanitizeCompanyProfile(value: unknown): CompanyProfileView | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, any>;
+  if (typeof raw.name !== "string" || !raw.name.trim()) return null;
+  const base: CompanyProfileView = { name: raw.name.trim(), website: typeof raw.website === "string" && /^https?:\/\//.test(raw.website)
+    ? raw.website : null, domainChecked: raw.domainChecked === true, listed: false,
+    ...(isMarkUrl(raw.markUrl) ? { markUrl: raw.markUrl } : {}) };
+  if (raw.listed !== true) return base;
+  const counts = raw.onBlueprint;
+  return { ...base, listed: true, kinds: kindsOf(raw.kinds), states: statesOf(raw.states) ?? "all_us",
+    robots: sanitizeOfferRobots(raw.robots), pastWork: sanitizePastWork(raw.pastWork),
+    onBlueprint: counts && isCount(counts.introductions) && isCount(counts.visits) && isCount(counts.deployments)
+      ? { introductions: counts.introductions, visits: counts.visits, deployments: counts.deployments }
+      : { introductions: 0, visits: 0, deployments: 0 } };
+}
+
+/** A cheap shape check for one page of the list. */
+export function sanitizeCompanyList(value: unknown): CompanyListPage | null {
+  if (!value || typeof value !== "object" || !Array.isArray((value as Record<string, unknown>).companies)) return null;
+  const raw = value as { companies: unknown[]; total?: unknown; nextPage?: unknown };
+  const companies = raw.companies.flatMap((item): CompanyCard[] => {
+    if (!item || typeof item !== "object") return [];
+    const card = item as Record<string, any>;
+    const states = statesOf(card.states);
+    if (typeof card.slug !== "string" || !COMPANY_SLUG.test(card.slug) || typeof card.name !== "string" || !card.name.trim() || !states) return [];
+    return [{ slug: card.slug, name: card.name.trim(), kinds: kindsOf(card.kinds), states,
+      robots: Array.isArray(card.robots) ? card.robots.filter((kind: unknown): kind is RobotKind => isOneOf(ROBOT_KINDS, kind)) : [],
+      ...(isMarkUrl(card.markUrl) ? { markUrl: card.markUrl } : {}),
+      ...(isCount(card.introductions) && card.introductions > 0 ? { introductions: card.introductions } : {}) }];
+  });
+  return { companies, total: isCount(raw.total) ? raw.total : companies.length,
+    nextPage: isCount(raw.nextPage) ? raw.nextPage : null };
+}
+
+/* ------------------------------------------------------------------ the words */
+
+export const COMPANIES_TITLE = "Deployment companies";
+export const COMPANIES_LEAD = "Companies that deploy robots, approved on Blueprint. See what each one does, then post your job.";
+export const COMPANIES_SEO_DESCRIPTION = "Browse robot deployment companies approved on Blueprint: the jobs each one takes, where it "
+  + "works and the robots it uses.";
+export const COMPANIES_EMPTY = "No deployment companies are listed yet.";
+export const COMPANIES_NONE_MATCH = "No company matches these filters.";
+export const COMPANIES_CLEAR_FILTERS = "Clear filters";
+export const COMPANIES_MORE = "Show more";
+export const COMPANIES_LOAD_FAILED = "The list could not be loaded. Reload the page to try again.";
+export const COMPANIES_HOME_LINK = "Browse deployment companies";
+export const COMPANIES_FOOTER_LINK = "Deployment companies";
+export const COMPANY_CARD_OPEN = "See company";
+export const FILTER_KIND_LABEL = "Kind of job";
+export const FILTER_ROBOT_LABEL = "Robot";
+export const FILTER_STATE_LABEL = "State";
+export const FILTER_ANY = "Any";
+export const companiesCount = (total: number) => `${total} ${total === 1 ? "company" : "companies"}`;
+
+/** The header's one checked line: only what the approval checked (`server/utils/companyCheck.ts`). */
+export const APPROVED_LINE = "Approved by Blueprint";
+export const DOMAIN_CHECKED_LINE = "Work email on this website's domain";
+
+export const STAT_JOBS_LABEL = "Jobs it takes";
+export const STAT_WHERE_LABEL = "Where it works";
+export const STAT_ROBOTS_LABEL = "Robots it uses";
+export const WHAT_THEY_DO_HEADING = "What they do";
+export const ROBOT_MODELS_LABEL = "Models";
+export const THEIR_WORK_HEADING = "Their own work";
+export const THEIR_WORK_CLAIM = "The company's own claim. Blueprint has not checked it.";
+export const THEIR_WORK_NONE = "No past work added yet.";
+export const PAST_WORK_LINK_LABEL = "On their website";
+export const ON_BLUEPRINT_HEADING = "On Blueprint";
+/** Introductions are read from Blueprint's records; visits and deployments are what sites marked (owner-approved, J-20). */
+export const ON_BLUEPRINT_NOTE = "Introductions from Blueprint's records; site visits and deployments as sites marked them.";
+export const ON_BLUEPRINT_NONE = "No introductions on Blueprint yet.";
+export const introductionsLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} to a site`;
+export const visitsLine = (count: number) => `${count} ${count === 1 ? "site visit" : "site visits"}`;
+export const deploymentsLine = (count: number) => `${count} ${count === 1 ? "deployment" : "deployments"} agreed`;
+/** The list card's one short line, only when there is anything to say. */
+export const cardOnBlueprintLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} on Blueprint`;
+/** The lines of "On Blueprint", each only when its number is at least one; none at all says so. */
+export function onBlueprintLines(counts: OnBlueprintCounts): string[] {
+  return [counts.introductions > 0 ? introductionsLine(counts.introductions) : null,
+    counts.visits > 0 ? visitsLine(counts.visits) : null,
+    counts.deployments > 0 ? deploymentsLine(counts.deployments) : null].filter((line): line is string => Boolean(line));
+}
+
+/** The site's own page: the way back to its job. */
+export const BACK_TO_JOB = "Back to your job";
+export const COMPANY_PROFILE_LOAD_FAILED = "This company's page could not be loaded. Go back to your job and try again.";
+/** The public page's one button goes to the start page. */
+export const PUBLIC_PROFILE_LINE = "Post your job. Companies whose offer fits it can be asked from your job page.";
+export const COMPANY_NOT_FOUND = "This company page does not exist.";
+export const COMPANY_PAGE_LOAD_FAILED = "This company's page could not be loaded. Reload the page to try again.";
+export const BACK_TO_COMPANIES = "All deployment companies";
+
+export const jobKindLabel = (kind: OfferJobType) => PILOT_OFFER_JOB_TYPE_LABELS[kind];
+const listInWords = (items: readonly string[]) =>
+  items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
+/** Where a company works, short: "Every US state", "Texas", "Ohio, Michigan and Indiana", "Ohio, Michigan +3". */
+export function statesShort(states: string[] | "all_us", shown = 3): string {
+  if (states === "all_us") return "Every US state";
+  const names = states.map(code => US_STATE_NAMES[code] ?? code);
+  return names.length <= shown ? listInWords(names) : `${names.slice(0, shown - 1).join(", ")} +${names.length - (shown - 1)}`;
+}
+/** Up to `shown` items, then "+N". */
+export function firstFew<T>(items: readonly T[], shown = 3): { items: T[]; more: number } {
+  return { items: items.slice(0, shown), more: Math.max(0, items.length - shown) };
+}

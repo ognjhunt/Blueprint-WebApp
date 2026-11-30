@@ -31,12 +31,16 @@ import internalCaptureReconstructionRouter from "./routes/internal-capture-recon
 import internalWebsitePreparationRouter from "./routes/internal-website-preparation";
 import internalCaptureWorldsRouter from "./routes/internal-capture-worlds";
 import internalTestJobsRouter from "./routes/internal-test-jobs";
+import internalTestCompanyRouter from "./routes/internal-test-company";
 import internalAccountSpendOverheadRouter from "./routes/internal-account-spend-overhead";
 import selfCaptureUploadsRouter from "./routes/self-capture-uploads";
 import siteTaskBriefRouter from "./routes/site-task-brief";
+import yourJobsRouter from "./routes/your-jobs";
 import siteClaimRouter from "./routes/site-claim";
 import internalTaskEvaluationLaunchesRouter from "./routes/internal-task-evaluation-launches";
 import siteWorldsRouter from "./routes/site-worlds";
+import publicLiveJobsRouter from "./routes/public-live-jobs";
+import publicCompaniesRouter from "./routes/public-companies";
 import verifyFirebaseToken from "./middleware/verifyFirebaseToken";
 import { requireAdminRole } from "./middleware/requireAdminRole";
 import { csrfCookieHandler, csrfProtection } from "./middleware/csrf";
@@ -70,12 +74,16 @@ export function registerRoutes(app: Express) {
   app.use("/api/internal/pipeline", internalCaptureWorldsRouter);
   // Internal test jobs (owner, 2026-11-15): signed Pipeline calls only; never shown to a company, nothing sent.
   app.use("/api/internal/pipeline", internalTestJobsRouter);
+  // The internal test company (owner, 2026-11-25): signed Pipeline calls only; internal test jobs only.
+  app.use("/api/internal/pipeline", internalTestCompanyRouter);
   // The WebApp's own agent runs for the account's month, as named overhead (owner, 2026-11-20): signed reads only.
   app.use("/api/internal/pipeline", internalAccountSpendOverheadRouter);
   app.use("/api/self-capture/uploads", selfCaptureUploadsRouter);
   // Same signed link as the camera, because it is the same person doing two
   // things about one submission.
   app.use("/api/site-task-brief", siteTaskBriefRouter);
+  // A site's list of all its jobs, behind the sealed link emailed to its own address (owner, 2026-11-28).
+  app.use("/api/your-jobs", yourJobsRouter);
   // The claim link's own read: what the operator would be claiming. The
   // attach is /api/workspace/claim, behind Firebase auth.
   app.use("/api/site-claim", siteClaimRouter);
@@ -97,6 +105,10 @@ export function registerRoutes(app: Express) {
     adminRobotTeamAccessRouter,
   );
   app.use("/api/site-worlds", siteWorldsRouter);
+  // The live jobs anyone may see on /jobs: kind, country, day and whether the simulation is ready, nothing else.
+  app.use("/api/public/live-jobs", publicLiveJobsRouter);
+  // The deployment companies anyone may see (spec 10): only those listed under the offer statement that says so.
+  app.use("/api/public/companies", publicCompaniesRouter);
   app.use("/api/website-atlas-preview-downloads", websiteAtlasPreviewDownloadsRouter);
   app.use("/api/website-atlas-preview-views", websiteAtlasPreviewViewsRouter);
   app.use("/api/website-destination-pictures", websiteDestinationPicturesRouter);

@@ -77,15 +77,16 @@ test("the site page is the start form alone, on a phone too", async ({ page }) =
 
 test("the public pages show how sites post video and companies review jobs", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("list", { name: "How it works" })).toContainText("Film the job");
-  await expect(page.getByRole("list", { name: "How it works" })).toContainText("Use your phone to show one full round of a job that repeats.");
-  await expect(page.getByRole("list", { name: "How it works" })).toContainText("We share your video and job description with approved companies");
+  await expect(page.getByRole("list", { name: "How it works" })).toContainText("Describe the job");
+  // A video is optional (owner, 2026-11-29).
+  await expect(page.getByRole("list", { name: "How it works" })).toContainText("A sentence, the place and a few taps.");
+  await expect(page.getByRole("list", { name: "How it works" })).toContainText("Open the link we email you, and approved companies see your job. Any offers that fit show on your page.");
 
   await page.goto("/how-it-works");
   await expect(page).toHaveURL(/\/#how-it-works$/);
 
   await page.goto("/partners");
-  await expect(page.locator("main")).toContainText("Review real jobs, each with the site's video and description.");
+  await expect(page.locator("main")).toContainText("Review real jobs, each with the site's description and answers, and a video where it added one.");
   await expect(page.locator("main")).not.toContainText("You answer in a minute.");
 });
 

@@ -7,7 +7,8 @@
  * `spending_cap_reached`).
  *
  * The first video is the one ask the job link email already carries, so it is asked again once, a day into the site's
- * week (owner, 2026-11-20): the reminder, with the date the job stays open until.
+ * week (owner, 2026-11-20): the reminder, with the date the job stays open until. Never for a described job, which needs
+ * no video (owner, 2026-11-29).
  *
  * The ask's title as the subject, its reason and next step as the body, and the private link. Once per distinct ask:
  * the outbox document id names the job, the capture and the ask's own words, so the same ask is never sent twice,
@@ -19,9 +20,10 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { captureUploadUrlFor } from "./captureUploadToken";
 import { enqueueOutbox, type OutboxInput } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
-import { finePrintLast } from "./emailLayout";
+import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
+import { postedAsDescribedJob } from "./describedJob";
 import { websiteRunClosure } from "./websiteRunClosure";
 import { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview } from "./websiteAtlasPreview";
 import { noGrantClockEndsAtEpoch, recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding,
@@ -108,6 +110,8 @@ export async function currentSiteAsk(requestId: string, record: Record<string, a
  */
 async function firstVideoReminder(requestId: string, record: Record<string, any>, captureId: string, nowMs: number): Promise<SiteAsk | null> {
   if (record.website_scene_sponsorship) return null;
+  // A described job needs no video (owner, 2026-11-29): it is never reminded for one.
+  if (postedAsDescribedJob(record)) return null;
   const clock = websiteJobNoGrantClock(record, requestId);
   if (!clock || clock.waiting_on !== "site" || (clock.capture_id !== undefined && clock.capture_id !== captureId)) return null;
   const nowEpoch = Math.floor(nowMs / 1000);
@@ -124,11 +128,11 @@ async function firstVideoReminder(requestId: string, record: Record<string, any>
  * and the private link.
  */
 export function buildSiteActionNotification(params: { requestId: string; to: string; ask: SiteAsk; captureUrl?: string }): OutboxInput {
-  const url = params.captureUrl ?? captureUploadUrlFor(params.requestId.trim(), "owner");
+  const url = params.captureUrl ?? captureUploadUrlFor(params.requestId.trim(), "owner", { via: "email" });
   const said = [params.ask.reason?.trim(), params.ask.nextStep].filter(Boolean).join(" ");
   return { idempotencyKey: siteActionNoticeKey(params.requestId, params.ask), requestId: params.requestId.trim(), kind: SITE_ACTION_KIND,
     to: params.to, subject: params.ask.title, replyTo: "hello@tryblueprint.io",
-    body: finePrintLast(`${said}\n\nOpen your job:\n${url}`) };
+    body: finePrintLast(`${said}\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}`) };
 }
 
 /** Queue the job's current ask once. Never throws for a job with nothing asked; a repeat of the same ask queues nothing. */

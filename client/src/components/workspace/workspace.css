@@ -92,6 +92,7 @@
 }
 .ws-account button {
   display: block;
+  min-height: 24px;
   margin-top: 18px;
   font-size: 12px;
   color: var(--ws-muted);
@@ -136,6 +137,8 @@
   left: 20px;
   z-index: 99;
   padding: 12px;
+  /* Its own ink: it inherited a light link colour, near invisible on the paper when the keyboard reached it. */
+  color: var(--ws-ink);
   background: var(--ws-paper);
 }
 .ws-skip:focus {
@@ -1120,8 +1123,12 @@
     width: 80px;
   }
 }
+/* Each a 24 px target (stress test H-26). */
 .ws-footer a,
 .ws-footer button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--ws-muted);
 }
 .ws-footer button {
@@ -1168,3 +1175,91 @@
   line-height: 1.5;
   white-space: pre;
 }
+
+/* The company's pilot offer form (owner, 2026-11-28): plain labels and fieldsets, laid out like the other forms. */
+.ws-pilot-offer {
+  display: grid;
+  gap: 20px;
+}
+.ws-pilot-offer > label,
+.ws-pilot-offer [role="group"] > label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+.ws-pilot-offer input:not([type="checkbox"]):not([type="radio"]),
+.ws-pilot-offer select {
+  width: 100%;
+  max-width: 420px;
+  min-height: 48px;
+  padding: 12px;
+  border: 1px solid #b7bead;
+  border-radius: 2px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--ws-ink);
+  background: #fafbf5;
+}
+.ws-pilot-offer fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ws-pilot-offer legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+.ws-pilot-offer fieldset > label,
+.ws-checkbox-grid > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.ws-pilot-offer [role="group"] {
+  display: grid;
+  gap: 12px;
+  margin-top: 6px;
+}
+.ws-checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 2px 16px;
+}
+/* A short list of choices runs in columns where there is room, so the form is not one long column of ticks. */
+.ws-pilot-offer fieldset.ws-option-columns {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 2px 16px;
+}
+.ws-pilot-offer [role="group"] {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  max-width: 420px;
+}
+/* On a phone the two amounts stack: two 180 px columns are wider than a 390 px screen's form (sideways scroll). */
+@media (max-width: 480px) {
+  .ws-pilot-offer [role="group"] { grid-template-columns: minmax(0, 1fr); }
+}
+.ws-pilot-offer [role="group"] > .ws-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+/* The offer form's one switch (owner, 2026-11-28), and the response line it applies under while on. */
+.ws-auto-introduce { display: grid; gap: 6px; }
+.ws-auto-introduce .ws-switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.ws-auto-introduce .ws-switch input { width: 18px; height: 18px; accent-color: #2f6b47; }
+.ws-auto-introduce .ws-note { margin: 0; }
+
+/* The offer form's header (owner, 2026-11-28): the company's mark, its name and website as a site sees them. */
+.ws-pilot-offer-company { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
+.ws-pilot-offer-company > div { display: grid; gap: 1px; min-width: 0; }
+.ws-pilot-offer-company strong { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.ws-pilot-offer-company span:not(.company-mark) { color: var(--ws-muted); font-size: 13px; overflow-wrap: anywhere; }
+/* A hint sits under its field, and the buttons follow the last field without a tall gap (the held switch is not shown). */
+.ws-pilot-offer > .ws-note { margin: -12px 0 0; }
+.ws-pilot-offer > .ws-form-actions { margin-top: 4px; }

@@ -7,6 +7,7 @@ import type { TaskOutcome } from "../../client/src/types/taskOutcome";
 import { atlasPreviewReachedSpendingCap, selectWebsiteAtlasPreview, type WebsiteAtlasPreview } from "./websiteAtlasPreview";
 import { OUTLOOK_SENTENCES } from "../../client/src/lib/jobOutlook";
 import { websiteLargeVideoAsk } from "./websiteJobWindowEnding";
+import { SIMULATION_ON_REQUEST_SITE } from "../../client/src/lib/simulationRequest";
 
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 /**
@@ -15,7 +16,12 @@ const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
  * does not know (`KNOWN_PREPARATION_OUTCOME_CATEGORIES`).
  */
 const category = z.string().regex(/^[a-z][a-z0-9_:.-]{0,127}$/);
-export const KNOWN_PREPARATION_OUTCOME_CATEGORIES: readonly string[] = ["robot_incompatibility", "insufficient_evidence"];
+// `processing_failure`: the retries-spent ending's own category (Pipeline `website_preparation_outcome`), known since
+// that ending was read; it raised a false unknown-category alert on every such job (round 2, 2026-11-24).
+// `held`: the category of a job that waits for a company to ask for its simulation (owner, 2026-11-28; Pipeline
+// `website_simulation_request.waiting_outcome`), so the wait raises no staff alert.
+export const KNOWN_PREPARATION_OUTCOME_CATEGORIES: readonly string[] = ["robot_incompatibility", "insufficient_evidence", "processing_failure",
+  "held"];
 const carryPathRejected = z.object({ reason: z.literal("robot_carry_path_rejected"), category,
   basis: z.literal("conservative_configuration_check"), robot_id: z.literal("franka_panda"), evidence_digest: digest }).passthrough();
 const taskEvidenceIncomplete = z.object({ reason: z.literal("task_evidence_incomplete"), category,
@@ -114,8 +120,24 @@ function robotFitHold(receipt: Extract<PreparationOutcomeReceipt, { reason: "rob
   };
 }
 
+/**
+ * A job created from 2026-11-28 on waits for an approved deployment company to ask for its simulation (Pipeline
+ * `website_simulation_request`): its preparation completed with everything free and needed to share the job, and bought
+ * nothing. Not a failure, not a stop and not the site's to clear: it reads as it is. Its reason is listed here
+ * (`unknownPreparationCodes`), so no staff alert fires for it. Read only from v7 up, the shape the Pipeline sends.
+ */
+export const AWAITING_SIMULATION_REQUEST_REASON = "awaiting_simulation_request";
+export const isAwaitingSimulationRequestOutcome = (receipt: { reason?: unknown; category?: unknown; basis?: unknown } | null | undefined) =>
+  receipt?.reason === AWAITING_SIMULATION_REQUEST_REASON && receipt.category === "held" && receipt.basis === "simulation_on_request";
+export function awaitingSimulationRequestOutcome(evidenceDigest: string): TaskOutcome {
+  return { category: "held", basis: "simulation_on_request", title: SIMULATION_ON_REQUEST_SITE, reason: "", scope: "",
+    nextStep: "Nothing is needed from you. Your video is saved.", actionOwner: "none",
+    evidence: [{ label: "Preparation finding", digest: evidenceDigest }] };
+}
+
 export function projectPreparationOutcome(receipt: PreparationOutcomeReceipt, precheck?: RobotFitHoldEvidence | null,
   objectName?: string | null): TaskOutcome {
+  if (isAwaitingSimulationRequestOutcome(receipt)) return awaitingSimulationRequestOutcome(receipt.evidence_digest);
   if (receipt.reason === TASK_NOT_NAMED_REASON) return taskNotNamedOutcome(receipt.evidence_digest);
   if (isRecaptureReason(receipt.reason)) return recaptureNeeded(receipt.reason, receipt.evidence_digest, objectName);
   if (receipt.reason === PREPARATION_NOT_POSSIBLE_REASON) return preparationNotPossible((receipt as { cause?: string }).cause, receipt.evidence_digest);
@@ -202,7 +224,10 @@ export const PLANNER_ABSTAINED_SENTENCES = {
   nextStep: "Nothing is needed from you now. Your video stays saved.",
 } as const;
 
-/** Every stop with no words of its own. Its title is the retries-spent title: the same situation, said the same way. */
+/**
+ * Every final stop with no words of its own. Its title is the retries-spent title: the same situation, said the same
+ * way. A stop the Pipeline will run again by itself is `processingRetrying` instead.
+ */
 export const PROCESSING_FAILURE_SENTENCES = {
   title: PREPARATION_RETRIES_SPENT_SENTENCES.title,
   reason: "A step on our side stopped before it finished.",
@@ -212,6 +237,63 @@ export function processingFailure(evidence?: {label: string; digest: string}): T
   return { category: "processing_failure", basis: "execution_failure", title: PROCESSING_FAILURE_SENTENCES.title,
     reason: PROCESSING_FAILURE_SENTENCES.reason, scope: "", nextStep: PROCESSING_FAILURE_SENTENCES.nextStep,
     actionOwner: "blueprint", evidence: evidence ? [evidence] : [] };
+}
+/**
+ * A stop the Pipeline runs again by itself (round 2, 2026-11-24), titled as still being worked on, never as final: a
+ * preparation `failed_retryable`, or an Atlas job parked on a reason with no words here, which the Pipeline reopens by
+ * the clock (`atlas_preparation_job_control.automatic_reopens`, Pipeline 0bcbe320c). A preparation that then ends
+ * (`failed_terminal`) is said with `processingFailure`'s final title (`taskStatusProjection`).
+ */
+export const PROCESSING_RETRYING_SENTENCES = {
+  title: "We're still working on your job",
+  reason: "A step on our side stopped before it finished. We will try it again by ourselves.",
+  nextStep: PROCESSING_FAILURE_SENTENCES.nextStep,
+} as const;
+export function processingRetrying(evidence?: {label: string; digest: string}): TaskOutcome {
+  return { ...processingFailure(evidence), title: PROCESSING_RETRYING_SENTENCES.title, reason: PROCESSING_RETRYING_SENTENCES.reason };
+}
+export const isProcessingRetrying = (outcome: Pick<TaskOutcome, "title"> | null | undefined) =>
+  outcome?.title === PROCESSING_RETRYING_SENTENCES.title;
+
+/**
+ * The account's monthly spending limit holds new paid work (round 2, 2026-11-24): a scene outcome `account_limit_wait`,
+ * or an Atlas preview whose reason is the account's monthly spend check (`account_monthly_spend_*`: the limit reached,
+ * the month's spend journal or report unreadable or stale, no limit configured, ...). Each refuses new spend until the
+ * check passes again, and the job resumes by itself; nothing is the site's to do. Money is Blueprint's control, never
+ * a step for the site, and staff see it as a money stop on the job's admin page (`jobConsoleData`). Only the paid work on
+ * the simulation waits: the job stays in front of companies, so the words never say the job is paused (outreach audit
+ * D8, 2026-11-27).
+ */
+export const ACCOUNT_LIMIT_WAIT_SENTENCES = {
+  title: "Building the simulation of your site is paused on our side",
+  reason: "Building the simulation of your site is paused on our side for a spending limit.",
+  nextStep: "It resumes by itself; nothing is needed from you.",
+} as const;
+export const ACCOUNT_LIMIT_WAIT_REASON = "account_limit_wait";
+/** The account's monthly spend check's codes, as the Pipeline names them (`account_monthly_spend`). */
+export const ACCOUNT_MONTHLY_SPEND_REASONS = ["account_monthly_spend_limit_reached", "account_monthly_spend_journal_unreadable",
+  "account_monthly_spend_report_stale", "account_monthly_spend_limit_not_configured", "account_monthly_spend_limit_config_invalid",
+  "account_monthly_spend_report_missing_or_invalid", "account_monthly_spend_limit_unavailable",
+  "account_monthly_spend_call_cost_invalid"] as const;
+/**
+ * The Google Cloud project's monthly budget check (Pipeline `gcp_monthly_budget_admission`), which refuses new spend the
+ * same way until its next report passes (stress round 2, 2026-11-24): the same money wait on our side. Its policy file
+ * unreadable (`gcp_monthly_budget_policy_invalid`) refuses the same way (sweep of the Pipeline's codes, 2026-11-24).
+ */
+export const GCP_MONTHLY_BUDGET_REASONS = ["gcp_monthly_budget_admission_blocked", "gcp_monthly_budget_report_missing_or_invalid",
+  "gcp_monthly_budget_report_unavailable", "gcp_monthly_budget_project_binding_missing",
+  "gcp_monthly_budget_policy_invalid"] as const;
+/**
+ * A code of a monthly spending check: the account's (one listed, or any other it names by its own prefix) or the Google
+ * Cloud project's budget.
+ */
+export const isAccountMonthlySpendReason = (reason: unknown): reason is string =>
+  typeof reason === "string" && (reason.startsWith("account_monthly_spend_")
+    || (GCP_MONTHLY_BUDGET_REASONS as readonly string[]).includes(reason));
+export function accountLimitWaitOutcome(evidence?: {label: string; digest: string}): TaskOutcome {
+  return { category: "processing_failure", basis: "execution_failure", title: ACCOUNT_LIMIT_WAIT_SENTENCES.title,
+    reason: ACCOUNT_LIMIT_WAIT_SENTENCES.reason, scope: "", nextStep: ACCOUNT_LIMIT_WAIT_SENTENCES.nextStep,
+    actionOwner: "none", evidence: evidence ? [evidence] : [] };
 }
 
 /**
@@ -255,6 +337,11 @@ const OBJECT_PLACEMENT_SENTENCES = {
   reason: "We could not place the object in our rebuild of your space: what your video shows of it did not line up with the room around it in one clear position.",
   nextStep: "Please film again with the object clear of clutter, resting where the job starts, and move around it so it is seen from several sides. Then send us the new video.",
 } as const;
+/** A rebuild whose shape and look did not line up: a fresh video gives a fresh rebuild. It does not fault the filming. */
+const REBUILD_MISMATCH_SENTENCES = {
+  reason: "We could not rebuild your space from this video: the shape of the room and how it looks did not line up in our rebuild.",
+  nextStep: "Please film again in one slow, steady pass through the work area, so we can rebuild it from a fresh video. Then send us the new video.",
+} as const;
 export const RECAPTURE_SENTENCES = {
   atlas_task_and_scene_coverage_gap: {
     reason: "Your video does not connect the place where the job happens to the room around it: we could not find views that overlap between them.",
@@ -291,10 +378,25 @@ export const RECAPTURE_SENTENCES = {
     reason: "We could not use any of the frames in your video.",
     nextStep: "Please film again slowly, in good light. Then send us the new video.",
   },
-  atlas_scale_review_unresolved: {
-    reason: "From your video we could not work out how large the space is: nothing in it gave us a size we could rely on.",
-    nextStep: "Please film again with an object of standard size in view near where the job happens, such as a door or a tape measure laid open on the floor. Then send us the new video.",
+  // Pipeline `atlas_video_inputs` (round 2, 2026-11-24): too few frames were sharp and still enough to rebuild from.
+  // The same video gives the same answer, so only a new one clears it.
+  atlas_insufficient_sharp_static_views: {
+    reason: "Too few of the frames in your video are sharp enough for us to rebuild your space: they are too blurred, or too bright or too dark.",
+    nextStep: "Please film again slowly, in even light. Then send us the new video.",
   },
+  // Pipeline `atlas_video_inputs` (round 2, 2026-11-24): the file says it is turned by an angle that is not a quarter
+  // turn, which a phone camera never writes, so the file was rotated or edited after it was recorded. The same file
+  // gives the same answer; the video as the phone recorded it does not.
+  atlas_source_rotation_unsupported: {
+    reason: "Your video file is turned at an angle we cannot read.",
+    nextStep: "Please film again with your phone and leave the file as it was recorded, without rotating or editing it. Then send us the new video.",
+  },
+  // Pipeline (stress round 1, 2026-11-24): the room's mesh lay on none of its look (`atlas_mesh_not_registered_to_splat`),
+  // or as well on two framings (`atlas_mesh_frame_ambiguous`). The job now ends at once instead of waiting for a
+  // release until its deadline; only a fresh rebuild clears it. The evidence points at the rebuild, not the filming,
+  // so these sentences ask for a new video without saying what was wrong with it.
+  atlas_mesh_not_registered_to_splat: REBUILD_MISMATCH_SENTENCES,
+  atlas_mesh_frame_ambiguous: REBUILD_MISMATCH_SENTENCES,
 } as const satisfies Record<string, { reason: string; nextStep: string }>;
 export type RecaptureReason = keyof typeof RECAPTURE_SENTENCES;
 export const isRecaptureReason = (value: unknown): value is RecaptureReason =>
@@ -325,6 +427,29 @@ export function recaptureSentences(reason: RecaptureReason, objectName?: string 
     ? { reason: `We could not find ${name} in your video.`, nextStep: "Please film again with it in view. Then send us the new video." }
     : RECAPTURE_SENTENCES.website_task_object_not_observed;
 }
+
+/**
+ * The room was rebuilt and nothing in the video gave its size (Pipeline `atlas_scale_review_unresolved`), or the size
+ * review waits for its provider (`atlas_scale_review_waiting_on_provider`). Neither asks for a new video any more: the
+ * Pipeline ships the room with its sizes relative, flagged as not measured (`atlas_unscaled_room`, owner 2026-11-23),
+ * and asks a waiting review again by itself. A new video with an object of known size is the site's to send if it
+ * wants the simulation measured; nothing waits on it.
+ */
+export const SCALE_NOT_MEASURED_SENTENCES = {
+  title: "The size of the simulation of your site is not measured",
+  reason: "Nothing in your video gave us a size we could rely on, so the simulation of your site keeps its sizes relative, not in metres.",
+  nextStep: "Nothing is needed from you. If you'd like it measured, you can send a new video with an object of known size in view "
+    + "near where the job happens, such as a door or a tape measure laid open on the floor.",
+} as const;
+export const SCALE_REVIEW_WAITING_SENTENCES = {
+  title: "We haven't measured the size of the simulation of your site yet",
+  reason: "Measuring the size of your space waits on a service we use. We will try again by ourselves.",
+  nextStep: "Nothing is needed from you. Your video is saved.",
+} as const;
+const SCALE_REASONS: Readonly<Record<string, typeof SCALE_NOT_MEASURED_SENTENCES | typeof SCALE_REVIEW_WAITING_SENTENCES>> = {
+  atlas_scale_review_unresolved: SCALE_NOT_MEASURED_SENTENCES,
+  atlas_scale_review_waiting_on_provider: SCALE_REVIEW_WAITING_SENTENCES,
+};
 
 /** The verified Atlas preview of the job's capture says the job has no sentence to prepare from. */
 export function jobAwaitsItsSentence(record: Record<string, any> | null | undefined, captureId: string): boolean {
@@ -496,6 +621,12 @@ export function projectAtlasPreparationOutcome(preview: WebsiteAtlasPreview | nu
     scope: ANSWER_STAYS_ON_JOB_PAGE, nextStep: "Nothing is needed from you.", actionOwner: "none",
     evidence: [{ label: "Reconstruction status", digest: preview.preview_digest }] };
   if (preview.state === "ready" || preview.state === "processing" || preview.state === "withdrawn") return null;
+  // Money first: the account's monthly limit holds new spend, and the job resumes by itself.
+  if (isAccountMonthlySpendReason(preview.reason))
+    return accountLimitWaitOutcome({ label: "Reconstruction status", digest: preview.preview_digest });
+  const scale = preview.state === "needs_input" && Object.hasOwn(SCALE_REASONS, preview.reason ?? "") ? SCALE_REASONS[preview.reason!] : null;
+  if (scale) return { category: "insufficient_evidence", basis: "missing_evidence", title: scale.title, reason: scale.reason,
+    scope: "", nextStep: scale.nextStep, actionOwner: "none", evidence: [{ label: "Scale finding", digest: preview.preview_digest }] };
   const held = earlyTaskHoldOf(preview);
   if (held) return earlyTaskHoldOutcome(held, preview.preview_digest);
   if (preview.state === "needs_input" && preview.reason === TASK_NOT_NAMED_REASON) return taskNotNamedOutcome(preview.preview_digest);
@@ -520,5 +651,201 @@ export function projectAtlasPreparationOutcome(preview: WebsiteAtlasPreview | nu
       title: "We haven't finished building the simulation from your video",
       reason: "Part of your video still needs to go into the simulation.",
       nextStep: "Nothing is needed from you. Your video is saved." };
-  return processingFailure({ label: "Reconstruction status", digest: preview.preview_digest });
+  // A privacy, rights or money stop is said as that once the job has ended on it too (`WALL_PAUSES`).
+  const pause = atlasPauseOf(preview.reason);
+  const paused = pause && (preview.state === "needs_input" || (preview.state === "failed"
+    && (FAILED_ON_OUR_SIDE.has(preview.reason ?? "") || WALL_PAUSES.has(pause)))) ? pause : null;
+  if (paused) return { category: "processing_failure", basis: "execution_failure", title: paused.title, reason: paused.reason,
+    scope: "", nextStep: paused.nextStep, actionOwner: paused.actionOwner,
+    evidence: [{ label: "Reconstruction status", digest: preview.preview_digest }] };
+  // A reason with no words here: parked for input on no wall, the Pipeline reopens it by the clock, so it is still
+  // being worked on; ended `failed` (only a release reopens it) or parked on a wall, it is said as stopped.
+  return preview.state === "needs_input" && !namesAWall(preview.reason)
+    ? processingRetrying({ label: "Reconstruction status", digest: preview.preview_digest })
+    : processingFailure({ label: "Reconstruction status", digest: preview.preview_digest });
 }
+
+/**
+ * Whether a refusal code's words name a privacy, rights or money stop, as the Pipeline reads them
+ * (`job_retry_policy.hard_stop_kind`, whole words): an Atlas job parked on one is not reopened by the clock.
+ */
+const WALL_WORDS = new Set(["consent", "revoked", "revocation", "revoke", "withdrawn", "withdrawal", "rights", "license",
+  "licence", "privacy", "takedown", "authority", "authorization", "authorisation", "unauthorized", "unauthorised",
+  "spend", "spent", "budget", "ceiling", "credit", "billing", "paid", "price", "cost", "money", "funding", "funds",
+  "payment", "usd"]);
+const namesAWall = (reason: string | null | undefined) => (reason ?? "").split(/[^0-9a-z]+/).some(word => WALL_WORDS.has(word));
+
+/**
+ * Atlas stops that are neither the site's to clear nor retried by the clock (round 2, 2026-11-24), each said as only
+ * what is true. The site has no control that gives permission, so none asks it to.
+ *
+ * - The permission on record does not cover the step (a rights refusal): the recording's consent does not allow scene
+ *   building, the video is not the one the grant covers, the planner's terms changed since the grant, or the grant ran
+ *   out.
+ * - Blueprint's own setup is not finished (`website_atlas_consent_unconfigured`, `website_scene_grant_policy_unconfigured`):
+ *   ours to finish. Provider terms not reviewed are a privacy step on our side (`PRIVACY_ON_OUR_SIDE`, below).
+ */
+const PERMISSION_NOT_COVERED = { title: "Building the simulation of your site is paused",
+  reason: "The permission on record for your video does not cover this step.", nextStep: "Your video is saved.",
+  actionOwner: "none" as const };
+const SETUP_ON_OUR_SIDE = { title: "Building the simulation of your site is paused on our side",
+  reason: "A setup step on our side has to be finished before it can go on.", nextStep: "Nothing is needed from you. Your video is saved.",
+  actionOwner: "blueprint" as const };
+/**
+ * The read of the job's reservations grew past what one signed answer carries (`website_atlas_reservation_summary_too_large`,
+ * `website_atlas_accounting_response_too_large`; stress round 2, 2026-11-24): the Pipeline rechecks it and goes on
+ * once it fits. Ours to fix, never the site's.
+ */
+const STEP_ON_OUR_SIDE = { title: "Building the simulation of your site is paused on our side",
+  reason: "A step on our side has to be finished before it can go on.", nextStep: "Nothing is needed from you. Your video is saved.",
+  actionOwner: "blueprint" as const };
+/**
+ * The scene planner's own review did not hold together, so the Pipeline refuses it by the part that failed and rechecks
+ * it until a release decides differently (stress round 3, 2026-11-24). Each is ours: nothing the site filmed or said
+ * is at fault. `atlas_scene_planner_coverage_or_privacy_invalid` is the code those parts had before; stored jobs may
+ * still carry it, and its "privacy" names no wall the site can act on.
+ */
+const PLANNER_REVIEW_CODES = ["atlas_scene_planner_unsafe_frames_invalid", "atlas_scene_planner_required_views_outside_selection",
+  "atlas_scene_planner_required_view_unsafe", "atlas_scene_planner_anchor_not_required",
+  "atlas_scene_planner_task_or_room_coverage_missing", "atlas_scene_planner_coverage_or_privacy_invalid"] as const;
+/**
+ * The review of the views generated for parts of the room no frame saw did not pass, or the record that the job goes
+ * on without them did not read back (stress round 4, 2026-11-24). The Pipeline now goes on without those views, so
+ * these reach a job only from a step that still rechecks them. Ours: the site's video is not at fault.
+ */
+const COMPLETION_REVIEW_CODES = ["atlas_completion_visual_review_required", "atlas_completion_floor_record_invalid",
+  // The Pipeline's own name for a completion that stopped with no code of its own (sweep, 2026-11-24).
+  "atlas_preserved_completion_not_admitted"] as const;
+/**
+ * The scene planner's review refusals the round-3 list did not name, raised the same way (`atlas_scene_planner.
+ * proposal_review`, a deterministic refusal: the same review repeats it until a release decides differently). Ours.
+ */
+const MORE_PLANNER_REVIEW_CODES = ["atlas_scene_planner_intervals_invalid", "atlas_scene_planner_transients_invalid",
+  "atlas_scene_planner_transients_require_automation", "atlas_refinement_state_or_selection_invalid",
+  "atlas_automation_frames_not_selected"] as const;
+/**
+ * A step of building the simulation kept running past its time limit and was ended each time it was tried (stress
+ * round 5, 2026-11-24: the host's memory bound slowed one step for hours). Retried by the clock until the retries run
+ * out, then the job ends `failed` and only a release reopens it. Either way the fix is ours, never the site's.
+ *
+ * Two more are said as ours in either state (sweep, 2026-11-24). The Pipeline reads a wall in their words and so never
+ * reopens them by the clock, though neither guards one: `atlas_scene_planner_context_budget_exceeded` counts the
+ * review's tokens, not money; `atlas_observed_room_privacy_selection_invalid` is the review's answer in the wrong form,
+ * refused before anything is sent (as `atlas_scene_planner_coverage_or_privacy_invalid` was).
+ */
+const FAILED_ON_OUR_SIDE = new Set(["atlas_preview_step_interrupted", "atlas_scene_planner_context_budget_exceeded",
+  "atlas_observed_room_privacy_selection_invalid"]);
+/**
+ * Privacy, rights and money stops the Pipeline can send, each said as exactly that and never as still being worked on,
+ * whether the job waits on it or has ended on it (sweep of the Pipeline's codes, 2026-11-24; the list is
+ * `contracts/pipeline/website-pipeline-codes.v1.json`, mirrored from the Pipeline and checked by
+ * `server/tests/pipeline-codes-fixture.test.ts`).
+ *
+ * - A privacy step on our side: the face blur on the frames sent out is not available or its decision changed
+ *   (`atlas_privacy_screen_*`), or where the frames are kept once sent is not decided yet
+ *   (`website_atlas_provider_retention_decision_required`).
+ * - The permission or the spending approval on record does not cover the step, where one code guards both: a grant or
+ *   its terms changed since the step started, or an admission that covers another request, lapsed or allows no
+ *   disclosure.
+ * - A spending limit on our side: an allowance or a cap, the job's own among them, is too small for the step, or cannot
+ *   be read.
+ *   It does not resume by itself unless the limit changes, so nothing promises that it does.
+ * - One of our spending checks: a reviewed price is missing or out of date, or a paid admission was refused by its own
+ *   check, or a paid request may already have been sent and is never sent twice.
+ */
+const PRIVACY_ON_OUR_SIDE = { title: "Building the simulation of your site is paused on our side",
+  reason: "A privacy step on our side has to be finished before it can go on.", nextStep: STEP_ON_OUR_SIDE.nextStep,
+  actionOwner: "blueprint" as const };
+const PERMISSION_OR_SPENDING_NOT_COVERED = { title: PERMISSION_NOT_COVERED.title,
+  reason: "The permission on record for your video, or one of our own spending approvals, does not cover this step.",
+  nextStep: PERMISSION_NOT_COVERED.nextStep, actionOwner: "none" as const };
+const SPENDING_LIMIT_ON_OUR_SIDE = { title: ACCOUNT_LIMIT_WAIT_SENTENCES.title, reason: ACCOUNT_LIMIT_WAIT_SENTENCES.reason,
+  nextStep: STEP_ON_OUR_SIDE.nextStep, actionOwner: "blueprint" as const };
+const SPENDING_CHECK_ON_OUR_SIDE = { title: ACCOUNT_LIMIT_WAIT_SENTENCES.title,
+  reason: "Work on your job is paused on our side by one of our own spending checks.", nextStep: STEP_ON_OUR_SIDE.nextStep,
+  actionOwner: "blueprint" as const };
+/** Cards said as they are also once the job has ended: each is a privacy, rights or money stop. */
+const WALL_PAUSES: ReadonlySet<object> = new Set([PERMISSION_NOT_COVERED, PRIVACY_ON_OUR_SIDE, PERMISSION_OR_SPENDING_NOT_COVERED,
+  SPENDING_LIMIT_ON_OUR_SIDE, SPENDING_CHECK_ON_OUR_SIDE]);
+/** A paid admission refused by its own check (Pipeline `paid_resource_admission`): a money wall by its type. */
+const PAID_ADMISSION_PREFIX = "paid_resource_";
+type AtlasPause = typeof PERMISSION_NOT_COVERED | typeof SETUP_ON_OUR_SIDE | typeof PRIVACY_ON_OUR_SIDE
+  | typeof PERMISSION_OR_SPENDING_NOT_COVERED | typeof SPENDING_LIMIT_ON_OUR_SIDE;
+const ATLAS_PAUSES: Readonly<Record<string, AtlasPause>> = {
+  ...Object.fromEntries(PLANNER_REVIEW_CODES.map(code => [code, STEP_ON_OUR_SIDE])),
+  ...Object.fromEntries(MORE_PLANNER_REVIEW_CODES.map(code => [code, STEP_ON_OUR_SIDE])),
+  ...Object.fromEntries(COMPLETION_REVIEW_CODES.map(code => [code, STEP_ON_OUR_SIDE])),
+  ...Object.fromEntries([...FAILED_ON_OUR_SIDE].map(code => [code, STEP_ON_OUR_SIDE])),
+  // The worker's own name for a stop that came back with no code of its own (Pipeline `advance_preparation_step`).
+  atlas_background_review_required: STEP_ON_OUR_SIDE,
+  website_atlas_reservation_summary_too_large: STEP_ON_OUR_SIDE,
+  website_atlas_accounting_response_too_large: STEP_ON_OUR_SIDE,
+  website_atlas_source_consent_required: PERMISSION_NOT_COVERED,
+  website_atlas_planner_consent_required: PERMISSION_NOT_COVERED,
+  website_atlas_consent_expired: PERMISSION_NOT_COVERED,
+  website_atlas_consent_unconfigured: SETUP_ON_OUR_SIDE,
+  website_scene_grant_policy_unconfigured: SETUP_ON_OUR_SIDE,
+  // The provider's terms for the site's frames are not reviewed, or changed since: a privacy stop (Pipeline
+  // `hard_stops.WEBAPP_PRIVACY_RIGHTS`), Blueprint's to finish, and said as that since the sweep (2026-11-24).
+  provider_terms_not_configured_or_changed: PRIVACY_ON_OUR_SIDE,
+  // Blueprint's own connection to the scene provider, and its runtime policy, not set up (sweep, 2026-11-24).
+  website_atlas_api_key_missing: SETUP_ON_OUR_SIDE,
+  website_atlas_api_base_url_missing: SETUP_ON_OUR_SIDE,
+  website_atlas_runtime_policy_required: SETUP_ON_OUR_SIDE,
+  // Rights: what is on record does not cover the step (the grant's record, its owner, the consent, what may be
+  // disclosed to a provider and where it keeps the frames).
+  website_atlas_authorization_invalid: PERMISSION_NOT_COVERED,
+  website_atlas_source_owner_mismatch: PERMISSION_NOT_COVERED,
+  consent_expired: PERMISSION_NOT_COVERED,
+  website_atlas_pose_disclosure_not_authorized: PERMISSION_NOT_COVERED,
+  website_atlas_provider_retention_admission_mismatch: PERMISSION_NOT_COVERED,
+  atlas_task_retention_admission_mismatch: PERMISSION_NOT_COVERED,
+  website_image_completion_authorization_missing: PERMISSION_NOT_COVERED,
+  // Privacy, on our side.
+  atlas_privacy_screen_unavailable: PRIVACY_ON_OUR_SIDE,
+  atlas_privacy_screen_decision_changed: PRIVACY_ON_OUR_SIDE,
+  website_atlas_provider_retention_decision_required: PRIVACY_ON_OUR_SIDE,
+  // Rights or money, under one code.
+  atlas_runtime_authority_or_policy_changed: PERMISSION_OR_SPENDING_NOT_COVERED,
+  meta_sam_authorization_missing: PERMISSION_OR_SPENDING_NOT_COVERED,
+  website_preparation_spend_receipt_invalid: PERMISSION_OR_SPENDING_NOT_COVERED,
+  // Money: a spending limit.
+  ...Object.fromEntries(["atlas_completion_remaining_budget_insufficient", "atlas_completion_request_budget_insufficient",
+    "atlas_runtime_budget_insufficient", "atlas_runtime_budget_insufficient_for_pose_and_generation",
+    "atlas_scene_planner_invoker_budget_exhausted", "atlas_scene_planner_token_budget_exceeded",
+    "atlas_selection_budget_insufficient", "atlas_selection_budget_below_accurate_inputs", "website_atlas_pose_budget_insufficient",
+    "website_image_completion_budget_exceeded", "website_image_completion_budget_exhausted",
+    "website_image_completion_budget_missing", "website_job_spend_cap_unavailable"].map(code => [code, SPENDING_LIMIT_ON_OUR_SIDE])),
+  // Money: one of our spending checks.
+  ...Object.fromEntries(["atlas_refined_splat_price_unreviewed", "atlas_reviewed_selection_budget_required",
+    "atlas_runtime_price_review_expired", "atlas_task_reviewed_price_required", "website_atlas_pose_spend_binding_missing",
+    "website_atlas_pose_admission_expired", "paid_spend_meter_journal_unwritable", "runpod_provider_retired",
+    "meta_sam_caller_grant_covers_another_clip", "meta_sam_submission_requires_reconciliation"]
+    .map(code => [code, SPENDING_CHECK_ON_OUR_SIDE])),
+};
+const atlasPauseOf = (reason: string | null | undefined): AtlasPause | null =>
+  !reason ? null : Object.hasOwn(ATLAS_PAUSES, reason) ? ATLAS_PAUSES[reason]
+    : reason.startsWith(PAID_ADMISSION_PREFIX) ? SPENDING_CHECK_ON_OUR_SIDE : null;
+
+/** Whether this release has words of its own for an Atlas preview's reason (`noteUnknownPipelineCode` alerts any other). */
+export function atlasPreviewReasonKnown(reason: string | null | undefined): boolean {
+  if (!reason) return true;
+  return isAccountMonthlySpendReason(reason) || Object.hasOwn(SCALE_REASONS, reason) || isEarlyTaskHoldReason(reason)
+    || reason === TASK_NOT_NAMED_REASON || isRecaptureReason(reason) || COVERAGE_REASONS.has(reason)
+    || reason === "atlas_scene_requires_preserved_capture" || TASK_REASONS.has(reason) || GEOMETRY_REASONS.has(reason)
+    || reason === "atlas_recorded_source_views_must_be_recovered_before_generation" || ATLAS_REASONS_WITHOUT_OWN_WORDS.has(reason)
+    || atlasPauseOf(reason) !== null;
+}
+/**
+ * Reasons the Atlas preview sends that are said with the general card on purpose (no alert): the spending cap is read
+ * from the preview itself (`atlasPreviewReachedSpendingCap`), and an owner's closing of a run has its own card.
+ *
+ * Sweep, 2026-11-24: the general card is what is true of the Atlas worker's own ends, so they are listed too: its
+ * deadline passed (`atlas_preview_expired`), it never had the video (`atlas_preview_source_video_unavailable`), or a
+ * request was too large to send (`meta_sam_inline_clip_exceeds_request_ceiling`). `task_brief_missing` is the
+ * website's own refusal when the job's description record is missing, and the Pipeline's fallback for
+ * `website_task_not_named` on a host that turned that code off; it is rechecked, and which of the two it is cannot be
+ * told from the code, so it keeps the general "still working" card.
+ */
+const ATLAS_REASONS_WITHOUT_OWN_WORDS = new Set(["spending_cap_reached", "website_run_closed_by_owner", "atlas_preview_expired",
+  "atlas_preview_source_video_unavailable", "meta_sam_inline_clip_exceeds_request_ceiling", "task_brief_missing"]);

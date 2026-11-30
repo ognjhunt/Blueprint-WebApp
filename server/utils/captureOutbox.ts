@@ -2,6 +2,9 @@ import { jobAlertIsCurrent, type JobAlertContext } from "./newJobAlerts";
 import { companyIntroductionEmailEnd, HELD_STATUS, introductionEmailCheck, settleHeldSiteIntroductions } from "./jobIntroductionGate";
 import { outcomeQuestionIsCurrent } from "./jobOutcomeGate";
 import { withdrawalNoticeIsCurrent } from "./withdrawalCompanyNotice";
+import { simulationReadyNoticeIsCurrent } from "./simulationReadyNotice";
+import { pilotRequestEmailIsCurrent } from "./pilotOffers";
+import { siteOfferNoticeIsCurrent } from "./siteOfferNotice";
 /**
  * Durable delivery for site lifecycle and evaluation notices once enqueued.
  *
@@ -41,6 +44,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { automationBatch } from "./automationBatch";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { clarificationNoticeIsCurrent } from "./jobClarifications";
+import { replyReminderIsCurrent, SITE_QUESTION_WAIT_MAX_MS, siteQuestionNoticeWaits } from "./siteReplyReminders";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { sendEmail } from "./email";
@@ -51,6 +55,7 @@ import { getOpsAutomationLeaderLease } from "./automationLeaderLease";
 import { accountNoticeDigest, accountNoticeDispatchBlocker, type AccountNoticeContext } from "./accountNotice";
 import { robotTeamAccessNotificationAuthority, type RobotTeamAccessNoticeContext } from "./robotTeamAccessNotificationAuthority";
 import { loadIsInternalTestJob } from "./internalTestJob";
+import { internalTestRowMayBeDelivered } from "./internalTestCompany";
 import { attemptIsDue, MAX_UNDELIVERED_AGE_MS, providerIdempotencyKey, RESEND_WINDOW_MS, retryDelayMs,
   undeliveredAgeMs, unknownRowState } from "./captureOutboxRetry";
 
@@ -67,6 +72,9 @@ export type OutboxKind =
   | "task_received"
   /** Site: a fresh private link to its job page, asked for from an expired one (its way back in, like a password reset). */
   | "fresh_link"
+  /** Site: the link to its list of all its jobs, asked for from one job's page; to the job's own email, no job detail
+   * (owner, 2026-11-28; `posterJobsToken.ts`). */
+  | "your_jobs"
   /** Site: its job went to the approved deployment companies (package E, E4): once per job, with the count. */
   | "job_sent"
   /** Site: a deployment company answered about its job: once per company and answer. */
@@ -86,12 +94,28 @@ export type OutboxKind =
   | "robot_team_new_task"
   /** Company: the site answered its question on the job page. */
   | "job_clarification"
+  /** Site: a company's question is still unanswered at its reply date; once per question (`siteReplyReminders.ts`). */
+  | "site_reply_reminder"
   /** Company: the site asked to meet it; the site's details (E6): once per introduction. */
   | "introduction_made_company"
   /** Both sides, at 14, 45 and 90 days after an introduction: what happened (E8). */
   | "job_outcome_question"
   /** Company: a job it was sent was withdrawn; delete any copy (the site's recording statement asks it; `withdrawalCompanyNotice.ts`). */
-  | "job_withdrawn_company";
+  | "job_withdrawn_company"
+  /** Company: the simulation of a job it answered or opened is ready; once per job (owner, 2026-11-25; `simulationReadyNotice.ts`). */
+  | "company_simulation_ready"
+  /** Company: a site asked for the pilot its standing offer describes; once per job (owner, 2026-11-28; `pilotOffers.ts`). */
+  | "pilot_requested_company"
+  /** Site: a deployment offer first fits its job; once per job, no company named (owner, 2026-11-28; `siteOfferNotice.ts`). */
+  | "site_offers_fit"
+  /** Site: a company first asked to see a video of its described job; once per job, no company named (owner, 2026-11-29;
+   * `videoAsks.ts`). */
+  | "site_video_asked"
+  /** Company: the site added a video to a job it asked about; once per company and job (`videoAsks.ts`). */
+  | "company_video_added"
+  /** Blueprint's ops address only: a deployment company applied, or its application waited three working days; once per
+   * application and notice, link-only (`ownerApplicationNotice.ts`). */
+  | "ops_access_application";
 
 /** `held`: the site's "Meet {company}" email, waiting for the company's introduction email to be sent (H2). */
 export type OutboxStatus = "pending" | "claimed" | "dispatching" | "unknown" | "sent" | "failed" | "cancelled" | "review_required" | "held";
@@ -156,6 +180,26 @@ export function outboxSendIdentity(entry: { kind: string; replyTo?: string | nul
     ? entry.replyTo : CUSTOMER_JOB_EMAIL_IDENTITY.replyTo;
   return { ...CUSTOMER_JOB_EMAIL_IDENTITY, replyTo };
 }
+/**
+ * The HTML footer's line about replies. An introduction's reply goes to the other side (`outboxSendIdentity`), so its
+ * footer must not say a reply reaches Blueprint (stress test 2026-11-29, lanes G and J); every other email keeps the
+ * default line.
+ */
+export function outboxFooterNote(entry: { kind: string; replyTo?: string | null }): string | undefined {
+  const { replyTo } = outboxSendIdentity(entry);
+  return replyTo === CUSTOMER_JOB_EMAIL_IDENTITY.replyTo ? undefined
+    : `A reply to this email goes to the other side of this introduction, not to Blueprint. Questions for Blueprint: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
+}
+
+/**
+ * The text and HTML parts of a row's email. A commercial footer (the new-job email's) stays in the text part; the HTML
+ * part shows its link as "Unsubscribe", and its reply line is `outboxFooterNote`'s.
+ */
+export function outboxEmailParts(entry: { kind: string; replyTo?: string | null; subject: string; body: string }) {
+  return brandedEmail({ subject: entry.subject, text: entry.body, footerNote: outboxFooterNote(entry),
+    unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
+}
+
 /** The digest a sent or cancelled row keeps in place of its recipient, so an identity check can still match it. */
 export function outboxRecipientDigest(to: string): string {
   return createHash("sha256").update(`captureOutbox.to:${to}`).digest("hex");
@@ -407,14 +451,21 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
   runtime: ReturnType<typeof deliveryRuntime>, summary: OutboxDeliverySummary): Promise<void> {
   const store = db!;
   const token = randomUUID();
+  // The job link email is queued before the start form's video uploads; it says "We have your video." when the video
+  // is saved by the time it goes (`jobLinkBodyNow`). Read outside the claim: it reads storage. Never for a row tried before.
+  const queued = doc.data() as OutboxEntry;
+  const bodyNow = queued.kind === "task_received" && queued.status === "pending"
+    ? await import("./taskLifecycleNotifications").then(module => module.jobLinkBodyNow(queued)).catch(() => null) : null;
   const claim = await store.runTransaction(async tx => {
     const current = (await tx.get(doc.ref)).data() as OutboxEntry | undefined;
     const nowMs = Date.now();
     if (current?.status === "pending") {
       if (!attemptIsDue(current, nowMs)) return null;
-      tx.set(doc.ref, { status: "claimed", deliveryToken: token,
-        deliveryDigest: messageDigest(current), deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS }, { merge: true });
-      return { entry: current, uncertain: false };
+      // Only over the exact body it was read from, on a row still never tried.
+      const entry = bodyNow && current.body === queued.body && !current.attempts ? { ...current, body: bodyNow } : current;
+      tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { body: entry.body }), deliveryToken: token,
+        deliveryDigest: messageDigest(entry), deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS }, { merge: true });
+      return { entry, uncertain: false };
     }
     if (current?.status !== "unknown") return null;
     const state = unknownRowState(current, nowMs);
@@ -440,10 +491,13 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
     return;
   }
   const { uncertain } = claim;
+  // The site's ask for a video has lost its reason once its video is saved, while the clip may still be being made
+  // (`videoAsks.siteVideoSaved`). Read outside the dispatch transaction: it reads storage, as the job link's body does.
+  const siteVideoAlreadySaved = entry.kind === "site_video_asked"
+    ? await import("./videoAsks").then(({ siteVideoSaved }) => siteVideoSaved(entry.requestId)).catch(() => false) : false;
   const claimedStatus = uncertain ? "unknown" : "claimed";
   const idempotencyKey = providerIdempotencyKey(doc.id);
-  // A commercial footer (the new-job email's) stays in the text part; the HTML part shows its link as "Unsubscribe".
-  const message = brandedEmail({ subject: entry.subject, text: entry.body, unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
+  const message = outboxEmailParts(entry);
   let dispatched: boolean;
   try {
     dispatched = await store.runTransaction(async tx => {
@@ -461,8 +515,10 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         tx.set(doc.ref, uncertain ? retryEnded(reason) : fields, { merge: true });
         return false;
       };
-      // The last check before any send, however the row was queued: nothing about an internal test job is sent.
-      if (await loadIsInternalTestJob(store, entry.requestId, tx))
+      // The last check before any send, however the row was queued: nothing about an internal test job is sent, but for
+      // the internal test company's own emails (owner, 2026-11-25): a row of a kind the pair uses, to exactly the
+      // configured internal test inbox (`internalTestRowMayBeDelivered`). Such a row still meets every check below.
+      if (await loadIsInternalTestJob(store, entry.requestId, tx) && !internalTestRowMayBeDelivered(entry))
         return stop({ status: "cancelled", lastError: "internal_test_job", ...clearedIntroductionDetails(entry) }, "internal_test_job");
       const accountBlocker = await accountNoticeDispatchBlocker(entry);
       if (accountBlocker) return stop({ status: "review_required", lastError: accountBlocker }, accountBlocker);
@@ -477,6 +533,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentCaptureNotice = await taskLifecycleNotificationIsCurrent(entry, tx);
       const currentJobAlert = await jobAlertIsCurrent(entry, tx);
       const currentClarification = await clarificationNoticeIsCurrent(entry, tx);
+      const currentReplyReminder = await replyReminderIsCurrent(entry, tx);
       const introduction = await introductionEmailCheck(entry, tx);
       const currentIntroduction = introduction.current;
       // The site's "Meet {company}" waits for the company's email to be sent (H2). Not an attempt, not a cancellation.
@@ -486,12 +543,28 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       }
       const currentOutcomeQuestion = await outcomeQuestionIsCurrent(entry, tx);
       const currentWithdrawalNotice = await withdrawalNoticeIsCurrent(entry, tx);
-      if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification
-        || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice) {
+      const currentSimulationNotice = await simulationReadyNoticeIsCurrent(entry, tx);
+      const currentPilotRequest = await pilotRequestEmailIsCurrent(entry, tx);
+      const currentOfferNotice = await siteOfferNoticeIsCurrent(entry, tx);
+      const currentVideoAskNotice = !siteVideoAlreadySaved
+        && await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
+      if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
+        || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
+        || !currentOfferNotice || !currentVideoAskNotice) {
         // An introduction that may no longer go ahead is cancelled as a whole (G3): the other email, the record and its
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);
         return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
+      }
+      // The site's question email waits until its page shows the company's question (G-03; `siteQuestionNoticeWaits`):
+      // not an attempt, not a cancellation, checked again in a minute; past its longest wait it is cancelled, never sent.
+      if (!uncertain && await siteQuestionNoticeWaits(entry, tx)) {
+        const queuedMs = Date.parse(String((entry as { createdAtIso?: unknown }).createdAtIso ?? ""));
+        if (Number.isFinite(queuedMs) && Date.now() - queuedMs < SITE_QUESTION_WAIT_MAX_MS) {
+          tx.set(doc.ref, { status: "pending", lastError: "waiting_for_question_check", nextAttemptAtMs: Date.now() + 60_000 }, { merge: true });
+          return false;
+        }
+        return stop({ status: "cancelled", lastError: "question_never_shown" }, "question_never_shown");
       }
       const nowMs = Date.now();
       tx.set(doc.ref, { status: "dispatching", attempts: entry.attempts + 1,
@@ -603,10 +676,15 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
 export const PUMP_BRIEF_REVIEW_BATCH = 2;
 
 async function deliverPendingNotifications(): Promise<OutboxDeliverySummary> {
-  return deliverOutbox({ limit: 25 }).catch(error => {
+  const summary = await deliverOutbox({ limit: 25 }).catch(error => {
     logger.warn({ error }, "Outbox pump pass failed");
     return { examined: 0, sent: 0, failed: 0, exhausted: 0 };
   });
+  // The optional text alerts' own outbox (`textOutbox.ts`), after the emails they mirror; nothing while the feature is off.
+  const { textAlertsEnabled } = await import("./textAlerts");
+  if (textAlertsEnabled()) await import("./textOutbox").then(module => module.deliverTextOutbox({ limit: 25 }))
+    .catch(() => logger.warn({ event: "text_outbox_pass_failed" }, "Text outbox pump pass failed"));
+  return summary;
 }
 
 async function recoverPendingBriefs(): Promise<void> {

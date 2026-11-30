@@ -30,7 +30,7 @@ import { taskBriefUnclear, UNCLEAR_BRIEF_ASK } from "./siteTaskScope";
 import type { TaskOutcome } from "../../client/src/types/taskOutcome";
 import { ANSWER_STAYS_ON_JOB_PAGE, AUTHORITY_ENDED_SENTENCE, FOOTAGE_BEFORE_ACCOUNT_SENTENCE, JOB_WINDOW_ENDED_SENTENCE, JOB_WINDOW_ENDING_MESSAGE,
   jobNoGrantEndingMessage, PREPARATION_ENDED_NEXT, processingFailure, capacityEnded, TASK_NOT_NAMED_SENTENCES, taskNamedOutcome,
-  isCompletePreparationOutcome, isSpendingCapOutcome } from "./taskPreparationOutcome";
+  isCompletePreparationOutcome, isProcessingRetrying, isSpendingCapOutcome, processingRetrying } from "./taskPreparationOutcome";
 import { simulationHoldSentence, type SceneHoldOutcome, type ScreeningHoldDetail } from "./betaPolicyScreeningContract";
 import { isTerminalSceneOutcomeKind, sceneOutcomeMessage, sceneWaitMessage, type SceneOutcomeReading } from "./sceneIntentOutcome";
 
@@ -117,7 +117,14 @@ export interface TaskStatus {
    * headline says what the job is waiting on. Kept so existing readers keep their shape.
    */
   nextUpdateIso: null;
+  /** The job was withdrawn before it had a video: the page says only that, with nothing about a recording or an account. */
+  withdrawnWithoutVideo?: true;
 }
+
+/** A withdrawn job that had a video: its recording permission was withdrawn. */
+export const VIDEO_PERMISSION_WITHDRAWN_HEADLINE = "Permission to use your video was withdrawn. Companies can no longer see your job.";
+/** A job withdrawn before it ever had a video (owner-approved, stress test 2026-11-29, H-18): only that it was withdrawn. */
+export const JOB_WITHDRAWN_HEADLINE = "Your job was withdrawn. Companies can no longer see your job.";
 
 /**
  * What the runs against a scene add up to, for the two rungs past `assessing`.
@@ -300,6 +307,11 @@ interface TaskStatusInput {
   preparationOverdue?: boolean;
   /** After hand-off: the job's simulation scene, when the caller looked. */
   sceneProgression?: TaskSceneProgression | null;
+  /**
+   * The job's simulation package is delivered to the website for its current capture (`storedCompanySimulation`): the
+   * stored fact the job page's outlook and a company's "Download the simulation" read. A room package counts.
+   */
+  simulationDelivered?: boolean;
   /** Runs against the scene, when the caller looked. Absent means it did not. */
   screening?: SceneScreening | null;
   /**
@@ -329,6 +341,11 @@ interface TaskStatusInput {
   listed?: boolean;
   /** Whether Blueprint has recorded a recommended pilot. Absent when not read. */
   recommended?: boolean;
+  /**
+   * The job was withdrawn before it ever had a video: its withdrawal is recorded as a job posted from its description
+   * alone (`capture_withdrawal.descriptionOnly`). Read only with `consentRevoked`; a stored video outranks it.
+   */
+  withdrawnWithoutVideo?: boolean;
 }
 
 /**
@@ -384,10 +401,13 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   const confirmationAsk = input.briefDrafted && !input.briefConfirmed && !input.hasStoredCapture
     && !input.scenePreviewReady && !input.preparationStatus ? CONFIRM_BRIEF_ACTION : null;
   if (input.consentRevoked) {
+    // A job withdrawn before it ever had a video was never a recording: it says only that the job was withdrawn.
+    if (input.withdrawnWithoutVideo && !input.hasStoredCapture) return { decision: "received", stage: null,
+      headline: JOB_WITHDRAWN_HEADLINE, operatorAction: null, missingViews: [], nextUpdateIso: null, withdrawnWithoutVideo: true };
     return {
       decision: input.hasStoredCapture ? "footage_received" : "received",
       stage: null,
-      headline: "Permission to use your video was withdrawn. Companies can no longer see your job.",
+      headline: VIDEO_PERMISSION_WITHDRAWN_HEADLINE,
       operatorAction: null,
       missingViews: [],
       nextUpdateIso: null,
@@ -430,8 +450,8 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
     // A still-published question means the Pipeline has not yet consumed the
     // new owner choice. Its prior rejection/failure is not the B attempt's stop.
     const correctionStopped = input.preparationStatus?.question ? null : input.preparationStatus?.outcome
-      ?? (input.preparationStatus?.state === "failed_terminal" || input.preparationStatus?.state === "failed_retryable"
-        ? processingFailure() : null);
+      ?? (input.preparationStatus?.state === "failed_terminal" ? processingFailure()
+        : input.preparationStatus?.state === "failed_retryable" ? processingRetrying() : null);
     if (correctionStopped) return {...base, decision: correctionStopped.category, stage: null, missingViews: [],
       headline: correctionStopped.title, operatorAction: null, outcome: correctionStopped, resultSuperseded: true};
     return {...base, decision: 'assessing', stage: null, missingViews: [], operatorAction: null,
@@ -450,9 +470,12 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   if (sceneEnding && !hasRuns) {
     return { ...base, decision: "footage_received", stage: null, missingViews: [], headline: sceneEnding, operatorAction: null };
   }
-  const stopped = pageAskedOutcome(input)
-    ?? (input.preparationStatus?.state === "failed_terminal" || input.preparationStatus?.state === "failed_retryable"
-      || input.scenePreparationFailed && !nativeProgress
+  // A stop the Pipeline runs again by itself is titled as still being worked on (`processingRetrying`); once the
+  // preparation has ended, the same card is said as final.
+  const asked = pageAskedOutcome(input);
+  const stopped = (input.preparationStatus?.state === "failed_terminal" && isProcessingRetrying(asked) ? processingFailure(asked!.evidence[0]) : asked)
+    ?? (input.preparationStatus?.state === "failed_retryable" ? processingRetrying()
+      : input.preparationStatus?.state === "failed_terminal" || input.scenePreparationFailed && !nativeProgress
       || input.sceneProgression?.state === "ended" && !sceneEnding ? processingFailure() : null);
   // A `capacity_blocked` ending is said as ours, with no retry or processing step to speak of (`capacityEnded`).
   const capacityEnd = input.preparationStatus?.state === "failed_terminal" && input.preparationStatus.terminalReason === "capacity_blocked"
@@ -574,6 +597,32 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
     };
   }
 
+  // A hold is said to the site about the simulation, as its email says it, never "held" about the job:
+  // the site has its answer whatever happens here.
+  const sceneHold = sceneProgressionHold(input.sceneProgression);
+  const holdHeadline = sceneHold
+    ? `${simulationHoldSentence(sceneHold, input.sceneProgression?.holdDetail)} ${ANSWER_STAYS_ON_JOB_PAGE}` : null;
+  // A wait the Pipeline named (C-04), in one plain sentence. Older Pipelines name none.
+  const sceneWait = input.sceneProgression?.state === "waiting" && input.sceneProgression.sceneOutcome
+    ? sceneWaitMessage(input.sceneProgression.sceneOutcome) : null;
+  // The simulation of the site is ready once its package is published (the scene's "ready" reads the same stored
+  // package) or delivered while a newer build of the scene or its object is still under way. An ending recorded by the
+  // preparation or the scene, and a wait on the site's own step, stay ahead of it.
+  const preparationEnded = input.preparationStatus?.state === "authority_ended"
+    || input.preparationStatus?.state === "awaiting_inputs" && input.preparationStatus.robotFit?.route === "geometry_only";
+  const simulationReady = input.sceneProgression?.state === "ready" || input.simulationDelivered === true
+    && !preparationEnded && input.sceneProgression?.state !== "ended" && !sceneWait?.operatorAction;
+
+  // A hold, or a simulation whose package is published: nothing is needed from the site either way.
+  if (holdHeadline || simulationReady) {
+    return {
+      ...base,
+      decision: "assessing",
+      headline: `${holdHeadline ?? "The simulation of your site is ready."} Nothing is needed from you.`,
+      operatorAction: null,
+    };
+  }
+
   // Preparation is its own required-stage observation. A viewable preview
   // cannot settle it, and a source-stage handoff cannot become a robot result.
   const preparation = input.preparationStatus;
@@ -651,14 +700,6 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
       operatorAction: null,
     };
   }
-  // A hold is said to the site about the simulation, as its email says it, never "held" about the job:
-  // the site has its answer whatever happens here.
-  const sceneHold = sceneProgressionHold(input.sceneProgression);
-  const holdHeadline = sceneHold
-    ? `${simulationHoldSentence(sceneHold, input.sceneProgression?.holdDetail)} ${ANSWER_STAYS_ON_JOB_PAGE}` : null;
-  // A wait the Pipeline named (C-04), in one plain sentence. Older Pipelines name none.
-  const sceneWait = input.sceneProgression?.state === "waiting" && input.sceneProgression.sceneOutcome
-    ? sceneWaitMessage(input.sceneProgression.sceneOutcome) : null;
   const previewReady = input.scenePreviewReady ? "A preview of your site is ready. " : "";
   // A wait on the site is its one step, so it comes ahead of the optional card below.
   if (sceneWait?.operatorAction) {
@@ -671,16 +712,6 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
       ...base,
       decision: "assessing",
       headline: `${previewReady}${sceneWait?.headline ?? "We're preparing the simulation of your site. Nothing is needed from you."}`,
-      operatorAction: null,
-    };
-  }
-
-  // A hold, or a simulation whose package is published: nothing is needed from the site either way.
-  if (holdHeadline || input.sceneProgression?.state === "ready") {
-    return {
-      ...base,
-      decision: "assessing",
-      headline: `${holdHeadline ?? "The simulation of your site is ready."} Nothing is needed from you.`,
       operatorAction: null,
     };
   }
@@ -742,8 +773,9 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   return {
     ...base,
     decision: "record",
-    headline: "Your job is saved. A video of the job is the next step.",
-    operatorAction: "Film the job from your private job link.",
+    // A video is optional (owner, 2026-11-29): the job is saved, and a video can be added from its page any time.
+    headline: "Your job is saved.",
+    operatorAction: "You can add a video from your job page any time.",
   };
 }
 
@@ -769,6 +801,8 @@ export function taskStatusInputFrom(record: {
   footageBeforeAccount?: boolean;
   /** Recording withdrawal overrides retained derived evidence on every surface. */
   consentRevoked?: boolean;
+  /** The withdrawal is recorded as a job posted from its description alone (`capture_withdrawal.descriptionOnly`). */
+  withdrawnWithoutVideo?: boolean;
   /** `websiteJobWorkWindow(record)`, when the caller read it. */
   jobWorkWindow?: { untilEpoch: number | null; ended: boolean; endingRecorded?: boolean;
     noGrantWaitingOn?: "site" | "blueprint"; noGrantReason?: "video_over_ingest_limit" } | null;
@@ -782,6 +816,8 @@ export function taskStatusInputFrom(record: {
   targetChoiceRestoringGuess?: boolean;
   preparationOverdue?: boolean;
   sceneProgression?: TaskSceneProgression | null;
+  /** `storedCompanySimulation(session, captureId) !== null`, when the caller read the capture's session. */
+  simulationDelivered?: boolean;
   stage: ReadinessStage | null;
   screening?: SceneScreening | null;
   site_task_triage?: { disposition?: string | null } | null;
@@ -806,6 +842,7 @@ export function taskStatusInputFrom(record: {
     sourceOwned: typeof record.capture_owner_uid === "string" && Boolean(record.capture_owner_uid.trim()),
     ...(record.footageBeforeAccount === true ? { footageBeforeAccount: true } : {}),
     consentRevoked: record.consentRevoked === true,
+    ...(record.consentRevoked === true && record.withdrawnWithoutVideo === true ? { withdrawnWithoutVideo: true } : {}),
     ...(record.jobWorkWindow?.ended === true ? { jobWindowEnded: true } : {}),
     ...(record.jobWorkWindow?.endingRecorded === true ? { jobWindowEndingRecorded: true,
       ...(record.jobWorkWindow.noGrantWaitingOn === "site" || record.jobWorkWindow.noGrantWaitingOn === "blueprint"
@@ -823,6 +860,7 @@ export function taskStatusInputFrom(record: {
     ...(record.targetChoiceRestoringGuess ? {targetChoiceRestoringGuess: true} : {}),
     ...(record.preparationOverdue === true ? { preparationOverdue: true } : {}),
     sceneProgression: record.sceneProgression ?? null,
+    ...(record.simulationDelivered === true ? { simulationDelivered: true } : {}),
     briefDrafted: record.briefDrafted,
     briefConfirmed: Boolean(record.site_task_brief_confirmed_at),
     stage: record.stage,

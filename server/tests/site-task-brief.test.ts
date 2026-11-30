@@ -419,7 +419,7 @@ it("preserves an agreed pilot's brief and does not queue video work for a descri
   const request = sharedFakeFirestoreState.docs.get(`inboundRequests/${REQUEST}`)!;
   expect(request.capture_coverage_pending).toBeUndefined();
   sharedFakeFirestoreState.docs.set(`inboundRequests/${REQUEST}`, { ...request, job_marketplace: { agreement: { proposalId: "selected-proposal" } } });
-  await expect(confirmBrief({ requestId: REQUEST, confirmedBy: "Dana", summary: "A different physical task" })).rejects.toThrow("A pilot agreement is recorded");
+  await expect(confirmBrief({ requestId: REQUEST, confirmedBy: "Dana", summary: "A different physical task" })).rejects.toThrow("A deployment agreement is recorded");
   expect(sharedFakeFirestoreState.docs.get(`siteTaskBriefs/${REQUEST}`)).toEqual(prior);
 });
 
@@ -445,7 +445,8 @@ describe("a brief confirmed at submission", () => {
       confirmedAtIso: SUBMITTED, draftedAtIso: SUBMITTED, confirmedBy: "site-job-fixture",
       operatorAnswers: { sceneStability: "stable" }, operatorUnknown: [], successCriteria: null,
       submissionConsent: { statementVersion: "2026-11-07.v1", recordedAtIso: SUBMITTED },
-      taskFamily: "rigid_pick_and_place",
+      // Owner direction 2026-11-23: the Pipeline's reading decides the family, never a keyword guess.
+      taskFamily: "general_task", taskFamilyFromReading: true,
     });
     expect(brief.unresolved).not.toContain("sceneStability");
     expect(confirmedAtSubmission(brief)).toBe(true);

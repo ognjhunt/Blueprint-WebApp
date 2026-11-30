@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom';
 import { afterEach, beforeEach, vi } from "vitest";
 import type { ReactNode } from "react";
+import { clearLiveWebhooks } from "./liveWebhooks";
+import { clearLiveCredentials } from "./liveCredentials";
 
 // No unit test may start a live Firebase client from a shell that holds credentials: this setup runs before
 // every test file loads, so a test that imports the Firebase Admin module without a mock finds none. A test that
@@ -9,6 +11,15 @@ if (process.env.BLUEPRINT_TEST_ALLOW_LIVE_FIREBASE !== "1") {
   delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
   delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 }
+
+// Nor post to a live webhook: every Slack variable and every *_WEBHOOK_URL the shell holds is cleared the same way
+// (`liveWebhooks.ts`). A test that needs one sets its own value. BLUEPRINT_TEST_ALLOW_LIVE_WEBHOOKS=1 keeps the shell's.
+clearLiveWebhooks(process.env);
+
+// Nor read any other live credential or live-service address the shell holds: API keys, tokens, secrets, passwords,
+// service-account paths and provider base URLs (`liveCredentials.ts`; decision 9, owner 2026-11-29). A test that needs
+// one sets its own value. BLUEPRINT_TEST_ALLOW_LIVE_CREDENTIALS=1 keeps the shell's.
+clearLiveCredentials(process.env);
 
 // react-helmet-async's <Helmet> requires a <HelmetProvider> ancestor; without one its
 // context default is `{}`, so HelmetDispatcher.init() crashes on `helmetInstances.add()`.

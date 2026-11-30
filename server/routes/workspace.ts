@@ -23,6 +23,7 @@ import {
 } from "../../client/src/lib/legalAcceptance";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { decryptInboundRequestForAdmin } from "../utils/field-encryption";
+import { givenSitePlace } from "../utils/sitePlace";
 import { submitInboundRequest } from "./inbound-request";
 import { verifySiteClaimToken } from "../utils/request-review-auth";
 import { object, text, iso } from "../utils/workspace-projection";
@@ -32,9 +33,12 @@ import type { InboundRequestStored } from "../types/inbound-request";
 import { deploymentCatalogWithDigest } from "../../client/src/lib/deploymentEmbodimentSupport";
 import { captureUploadUrlFor } from "../utils/captureUploadToken";
 import { accessRecordId, ensureApprovedTeamForAccount } from "../utils/robotTeamEarlyAccess";
+import { recordCompanyTermsAcceptance, serverAcceptanceMarker } from "../utils/companyTerms";
+import { emailOpenJobsToCompany } from "../utils/jobAutoSend";
 import { accountHasAdmission } from "../utils/accountInvitations";
 import { resolveAccessContext } from "../utils/access-control";
 import { projectWebsiteCaptureWithdrawal, recordWebsiteCaptureWithdrawal } from "../utils/websiteCaptureWithdrawal";
+import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 
 const router = Router();
 const id = z
@@ -243,6 +247,8 @@ router.post(
               privacyVersion: termsAcceptance.privacy_version,
               termsAcceptance,
               ...(intakeTermsApply ? { termsAcceptanceSource: { kind: "site_capture_intake", requestId: siteIntakeId } } : {}),
+              // Only the server writes an acceptance; its mark says so (`companyTerms.ts`).
+              termsAcceptanceByServer: serverAcceptanceMarker(termsAcceptance, intakeTermsApply ? "site_capture_intake" : "workspace_setup"),
             }
           : {}),
       };
@@ -255,6 +261,17 @@ router.post(
       ? await ensureApprovedTeamForAccount({ uid: auth.uid, email: text(auth.email).toLowerCase(), verified: true })
         .catch((error) => { logger.warn({ error }, "Could not bind the approved account to its team at setup"); return null; })
       : null;
+    // The sign-up page's one tick is the company's agreement too (owner, 2026-11-23), so a company that just signed up
+    // is not asked a second time before its first job. Only for the versions the page showed, on a verified account
+    // whose approved access record is its own; best effort, as the prompt on the job page still asks if this fails.
+    const shownAtSetup = input.termsVersion !== undefined || input.privacyVersion !== undefined
+      ? shownVersionsCount(input.termsVersion, input.privacyVersion) : null;
+    if (input.workspaceType === "robot_team" && input.acceptedTerms === true && shownAtSetup && auth.email_verified === true && text(auth.email)) {
+      const email = text(auth.email).toLowerCase();
+      await recordCompanyTermsAcceptance({ uid: auth.uid, email }, accessRecordId(email), shownAtSetup)
+        .then(recorded => recorded ? emailOpenJobsToCompany(accessRecordId(email)).catch(() => false) : false)
+        .catch((error) => { logger.warn({ error }, "Could not record the company's Terms at setup"); return false; });
+    }
     return res.json({ ok: true, workspaceType: input.workspaceType, ...(teamId ? { teamId } : {}) });
   }),
 );
@@ -290,9 +307,11 @@ router.post(
       termsVersion: shown.terms_version,
       privacyVersion: shown.privacy_version,
       termsAcceptance: buildLegalAcceptanceRecord({ acceptedAt: now, shown }),
+      termsAcceptanceByServer: serverAcceptanceMarker(shown, "site_start_form"),
     };
     const profileRef = db!.collection("users").doc(auth.uid);
-    const siteSetup = new Set(["buyerType", "workspaceSetupCompletedAt", "acceptedTerms", "termsVersion", "privacyVersion", "termsAcceptance"]);
+    const siteSetup = new Set(["buyerType", "workspaceSetupCompletedAt", "acceptedTerms", "termsVersion", "privacyVersion", "termsAcceptance",
+      "termsAcceptanceByServer"]);
     await db!.runTransaction(async (transaction) => {
       const current = (await transaction.get(profileRef)).data();
       // A type chosen since the read above is someone else's setup; keep it.
@@ -411,7 +430,8 @@ function listedJob(requestId: string, record: Record<string, any>) {
     id: requestId,
     title: text(request.taskStatement) || "Untitled job",
     siteName: text(request.siteName) || "Your site",
-    location: text(request.siteLocation),
+    // An older job posted with no place was stored with a placeholder: no place is shown for it (A-19).
+    location: givenSitePlace(text(request.siteLocation)),
     archived: object(record.workspace_task).archived === true,
     recordingPermissionWithdrawn: projectWebsiteCaptureRights(record).consent_revoked,
     createdAt: iso(record.createdAt),
@@ -530,10 +550,15 @@ router.post(
           termsAcceptanceSource: intakeTermsApply
             ? { kind: "site_capture_intake", requestId: payload.requestId }
             : { kind: "site_claim", requestId: payload.requestId },
+          termsAcceptanceByServer: serverAcceptanceMarker(termsAcceptance, intakeTermsApply ? "site_capture_intake" : "site_claim"),
         } : {}),
       };
       if (Object.keys(profilePatch).length > 0) transaction.update(profileRef, profilePatch);
     });
+    // A claim proves a described job's poster (`describedJob.posterProven`): a job listed by it goes to the approved
+    // companies now, as at the first emailed-link proof, not at the sweep's next turn. Fire and forget; never throws.
+    void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+      .catch(() => undefined);
     return res.json({ ok: true, requestId: payload.requestId });
   }),
 );
@@ -563,7 +588,16 @@ router.post(
     const input = z.object({
       requestId: id,
       siteLocation: z.string().trim().max(300).default(""),
-      taskStatement: z.string().trim().max(2000).default(""),
+      // The picked place's structured parts, as the start form sends them (`siteLocationParts`); any other key is dropped.
+      siteLocationMetadata: z.object({
+        source: z.enum(["google_places", "photon"]),
+        city: z.string().trim().max(100).optional(),
+        state: z.string().trim().max(100).optional(),
+        country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),
+      }).optional(),
+      // The one limit's sentence, as the public route says it (stress test A-17), not zod's own words; a sentence with no
+      // letter in it is no sentence, as the start form and the intake treat it (A-13).
+      taskStatement: z.string().trim().max(JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG).default("").transform(jobDescriptionWords),
       siteTaskSpec: z.object({
         jobFrequency: z.string().trim().max(120).optional(),
         purchaseReadiness: z.enum(["exploring", "planning", "ready_for_proposals", "unsure"]).optional(),
@@ -599,6 +633,9 @@ router.post(
     }).parse(req.body);
     res.locals.workspaceIntake = {
       account_owner_uid: identity(res).uid,
+      // A described job is listed only behind a real address (`describedJob.posterProven`): this account's email was
+      // verified when it posted. An unverified account opens the emailed link like anyone else.
+      ...(identity(res).verified ? { poster_account_verified: true } : {}),
       workspace_task: { archived: false, paused: false },
     };
     req.body = {

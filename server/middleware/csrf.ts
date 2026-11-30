@@ -6,7 +6,8 @@ const CSRF_HEADER_NAME = "x-csrf-token";
 const STATE_CHANGING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const NATIVE_CLIENT_HEADER_NAME = "x-blueprint-native-client";
 
-const parseCookies = (cookieHeader?: string) => {
+/** The request's cookies by name; a malformed entry is skipped. Shared with the site proof check (`siteProof.ts`). */
+export const parseCookies = (cookieHeader?: string) => {
   if (!cookieHeader) {
     return {};
   }

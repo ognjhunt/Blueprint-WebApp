@@ -19,6 +19,7 @@ import { enqueueCoverageReview, reconcileCoverageReviews } from "../utils/captur
 import { issueCaptureSupplement, validateCaptureSupplement } from "../utils/captureSupplement";
 import { verifyCaptureUploadToken } from "../utils/captureUploadToken";
 import { readSiteClarification, submitSiteClarification } from "../utils/siteTaskClarifications";
+import { gateFields } from "../../client/src/data/siteTaskQualification";
 
 beforeEach(() => { state.docs.clear(); review.mockReset(); });
 const put = (path: string, value: any) => state.docs.set(path, value);
@@ -114,6 +115,15 @@ describe("supplementary evidence and owner clarification", () => {
     put("inboundRequests/req", { capture_coverage: { capture_id: "unrelated", covers_scene: false, missing_coverage: ["Top view"] } });
     await expect(issueCaptureSupplement(parent)).rejects.toThrow("website_capture_binding_source_mismatch");
     expect(read(`captureUploadSessions/${parent.captureId}`)).toEqual(originalSource);
+  });
+  // Owner, 2026-11-28 and 2026-11-14: pages say "deployment", never "pilot", and Blueprint runs no robot software, so an
+  // older job's questions say neither "pilot willingness" nor "robot evaluation" (stress test 2026-11-29, J-15).
+  it("asks an older job's open questions plainly, with no pilot and no robot evaluation", async () => {
+    put("siteTaskBriefs/req", { summary: "Pack cartons" }); put("inboundRequests/req", {
+      site_task_brief_confirmed_at: "now", site_task_triage: { disposition: "needs_conversation", unanswered_field_ids: ["sceneStability", "deploymentTimeline"] } });
+    const { questions } = await readSiteClarification("req");
+    expect(questions).toEqual(["sceneStability", "deploymentTimeline"].map(id => gateFields.find(field => field.id === id)!.question));
+    expect(questions.join(" ")).not.toMatch(/pilot|robot evaluation/i);
   });
   it("retains a written explanation without clearing marginal gates and rejects a stale revision", async () => {
     put("siteTaskBriefs/req", { summary: "Pack cartons" }); put("inboundRequests/req", {

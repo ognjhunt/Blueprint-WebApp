@@ -24,6 +24,7 @@ import express from "express";
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { siteCookies } from "./helpers/siteProof";
 import { sharedUploadBucket } from "./helpers/fake-upload-bucket";
 import { siteCaptureStartSubmission } from "./helpers/siteCaptureStartSubmission";
 import { JOB_CARD_ANSWER_STATEMENT_VERSION } from "../../client/src/lib/jobCardAnswerConsent";
@@ -240,10 +241,12 @@ async function readVideoAgain(jobId: string) {
   expect(finding, "the second review ran").not.toBeNull();
 }
 
-function post(path: string, body: unknown) {
+function post(path: string, body: unknown, cookie = `csrf_token=${CSRF}`) {
   return fetch(`${base}${path}`, { method: "POST", body: JSON.stringify(body),
-    headers: { "content-type": "application/json", cookie: `csrf_token=${CSRF}`, "x-csrf-token": CSRF } });
+    headers: { "content-type": "application/json", cookie, "x-csrf-token": CSRF } });
 }
+/** The site's own browser, which opened a link we emailed for the job (`siteProof.ts`): its presses carry the proof. */
+const siteBrowser = (jobId: string) => siteCookies(`csrf_token=${CSRF}`, jobId, `${jobId}@example.test`);
 
 /* ------------------------------------------------------------ the journey */
 
@@ -258,7 +261,7 @@ describe("a site's answer, from an email and a video to a deployment company", (
       sharing: { state: "not_shared" }, descriptionOnly: false,
     } });
     const introduction = await post(`/api/site-task-brief/${token}/introductions`,
-      { alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+      { alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, await siteBrowser(jobId));
     expect(introduction.status).toBe(409);
     expect((await loadCompanyJobAccess(jobId)).access).toMatchObject({ listed: false });
   });

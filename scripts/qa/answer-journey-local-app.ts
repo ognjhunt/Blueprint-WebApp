@@ -25,6 +25,15 @@
  *    pass (`deliverOutbox`) with the transport configured only for that pass; requests to the
  *    provider host are answered here and the payloads (to, Reply-To, subject) are returned.
  *    Nothing reaches the provider and no email is delivered.
+ *  - THE MODEL PASS OVER FREE TEXT (`server/utils/freeTextScreening.ts`). A SCRIPTED, SYNTHETIC pass
+ *    (`scriptedRedactor` below) points at the names the specs plant and at nothing else; no model
+ *    reads the words. Everything around it is real: the deterministic passes before and after, the
+ *    claim and the per-job cap, the stored result, and the other side reading nothing until it exists.
+ *    `POST /api/reliability/redactor-fails?calls=n` makes the next n passes fail, as a provider that
+ *    does not answer.
+ *  - THE SUMMARY LINE'S PASS (`server/utils/jobSummaryLine.ts`). A SCRIPTED, SYNTHETIC picker
+ *    (`scriptedSummaryPicker` below) copies phrases out of the sentence by position; no model reads it. The
+ *    claim, the per-job cap, the code check and the stored result around it are real.
  */
 import http from 'node:http';
 import https from 'node:https';
@@ -59,11 +68,62 @@ const syntheticReading = {
 };
 const SYNTHETIC_TASK = 'Pick up the sealed carton from the end of the conveyor and place it on the cart.';
 
+/**
+ * SYNTHETIC. The names the specs plant in a site's or a company's words that no pattern can know (a person's first name,
+ * a business written in lower case). The scripted pass points at each one found as whole words, case aside, and at
+ * nothing else (a piece the text does not hold fails the pass closed).
+ */
+const PLANTED_NAMES = ['Maria', 'Joe', 'harbor fresh foods', 'harbor fresh', 'dave', 'costco', 'walmart', 'IBM', 'Dana Whitfield'];
+async function scriptedRedactor(input: { text: string }): Promise<string[] | null> {
+  if (harness.redactor.refuseNext > 0) { harness.redactor.refuseNext--; harness.redactor.refused++; return null; }
+  harness.redactor.calls++;
+  const { removalsOf } = await import('../../server/utils/freeTextScreening');
+  return PLANTED_NAMES.filter(name => removalsOf(input.text, [name]).unmatched.length === 0);
+}
+
+/**
+ * SYNTHETIC. The summary line's pass (`server/utils/jobSummaryLine.ts`), scripted: it copies the first word (and "up"
+ * after it) as the action, the words up to "from", "to", "onto", "into", "on" or "and" as the item, and the words after
+ * "from" and after "to", "onto" or "into" as the places. No model reads the words; the code check around it is real.
+ */
+const STOP_WORDS = new Set(['from', 'to', 'onto', 'into', 'on', 'and', 'then', 'at', 'in']);
+async function scriptedSummaryPicker(input: { text: string }) {
+  harness.summaryLine.calls++;
+  const words = input.text.replace(/[.,;:!?]+/g, ' ').split(/\s+/).filter(Boolean);
+  const phrase = (start: number, max: number) => {
+    const out: string[] = [];
+    for (let at = start; at < words.length && out.length < max && !STOP_WORDS.has(words[at].toLowerCase()); at++)
+      if (!(out.length === 0 && ['the', 'a', 'an', 'each'].includes(words[at].toLowerCase()))) out.push(words[at]);
+    return out.length ? out.join(' ') : null;
+  };
+  const action = words[1]?.toLowerCase() === 'up' ? `${words[0]} up` : words[0] ?? null;
+  const item = phrase(action?.endsWith(' up') ? 2 : 1, 6);
+  const at = (names: string[]) => words.findIndex(word => names.includes(word.toLowerCase()));
+  const from = at(['from']) >= 0 ? phrase(at(['from']) + 1, 5) : null;
+  const toAt = words.findIndex((word, index) => ['to', 'onto', 'into'].includes(word.toLowerCase()) && index > Math.max(0, at(['from'])));
+  return { action, item, from, to: toAt >= 0 ? phrase(toAt + 1, 5) : null };
+}
+
 const harness = {
-  videoModel: { generateCalls: 0, uploads: [] as Array<{ bytes: number; contentType: string | null }>, deletes: 0 },
+  videoModel: { generateCalls: 0, uploads: [] as Array<{ bytes: number; contentType: string | null }>, deletes: 0,
+    /** How many of the next generation calls the scripted provider refuses as an account with no credit left (HTTP 429). */
+    refuseNext: 0, refused: 0 },
   signedReads: 0,
-  /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider. */
-  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string }>,
+  /** The scripted model pass over free text: passes run, and how many of the next ones fail (`scriptedRedactor`). */
+  redactor: { calls: 0, refuseNext: 0, refused: 0 },
+  /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
+  summaryLine: { calls: 0 },
+  /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
+   * provider idempotency key (so a caller can tell a repeat of one row from a second email). */
+  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null }>,
+  /** Delivery passes running now: passes may overlap (lane G, 2026-11-29); the provider stays answered until the last ends. */
+  activeDeliveries: 0,
+  mailSeq: 0,
+  savedMailEnv: { key: undefined as string | undefined, from: undefined as string | undefined },
+  /** Off (null) unless a run turns it on (`/api/reliability/direct-mail`): what a route sent straight to the mail provider
+   * (not through the outbox, e.g. the filming link), answered here as the provider would; nothing leaves. */
+  directMail: null as null | Array<{ to: string[]; subject: string; seq: number }>,
+  savedDirectMailEnv: { key: undefined as string | undefined, from: undefined as string | undefined },
 };
 
 function json(body: unknown, init: ResponseInit = {}) {
@@ -89,6 +149,11 @@ async function scriptedVideoModel(url: URL, init: RequestInit = {}): Promise<Res
   }
   if (method === 'DELETE' && url.pathname.startsWith('/v1beta/files/')) { harness.videoModel.deletes++; return json({}); }
   if (method === 'POST' && url.pathname.endsWith(':generateContent')) {
+    if (harness.videoModel.refuseNext > 0) {
+      harness.videoModel.refuseNext--;
+      harness.videoModel.refused++;
+      return json({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'harness: no credit left on this account' } }, { status: 429 });
+    }
     harness.videoModel.generateCalls++;
     const request = JSON.parse(String(init.body || '{}'));
     const prompt: string = request.contents?.[0]?.parts?.find((part: { text?: string }) => typeof part.text === 'string')?.text ?? '';
@@ -113,11 +178,17 @@ function installEdgeFakes(bucketName: string) {
   globalThis.fetch = ((input: any, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname === MODEL_HOST) return scriptedVideoModel(url, input instanceof Request ? { method: input.method, headers: input.headers, body: input.body, ...init } : init);
-    if (url.hostname === MAIL_PROVIDER_HOST && harness.mailPayloads && url.pathname === '/emails' && typeof init?.body === 'string') {
+    if (url.hostname === MAIL_PROVIDER_HOST && (harness.mailPayloads || harness.directMail) && url.pathname === '/emails'
+      && typeof init?.body === 'string') {
       const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string };
       const replyTo = Array.isArray(sent.reply_to) ? sent.reply_to[0] ?? null : sent.reply_to ?? null;
-      harness.mailPayloads.push({ to: [sent.to].flat().map(to => String(to).toLowerCase()), replyTo, subject: sent.subject });
-      return Promise.resolve(json({ id: `harness-mail-${harness.mailPayloads.length}` }));
+      const idempotencyKey = new Headers(init.headers).get('idempotency-key');
+      const to = [sent.to].flat().map(address => String(address).toLowerCase());
+      const seq = ++harness.mailSeq;
+      // A row the outbox hands over carries its provider idempotency key; a route's own send (the filming link) does not.
+      if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey });
+      else harness.directMail?.push({ to, subject: sent.subject, seq });
+      return Promise.resolve(json({ id: `harness-mail-${seq}` }));
     }
     return guardedFetch(input, init);
   }) as typeof fetch;
@@ -137,7 +208,7 @@ function installEdgeFakes(bucketName: string) {
     if (bucket !== bucketName) throw new Error('harness: storage read outside the demo bucket');
     const generation = url.searchParams.get('generation');
     harness.signedReads++;
-    return http.request({ host: '127.0.0.1', port: 9199, method: 'GET', agent: false,
+    return http.request({ host: '127.0.0.1', port: Number(String(process.env.FIREBASE_STORAGE_EMULATOR_HOST).split(':')[1]), method: 'GET', agent: false,
       path: `/v0/b/${bucket}/o/${encodeURIComponent(decodeURIComponent(object.join('/')))}?alt=media${generation ? `&generation=${generation}` : ''}`,
       headers: { Authorization: 'Bearer owner', 'Accept-Encoding': 'identity' } }, typeof options === 'function' ? options : callback);
   }) as typeof https.request;
@@ -153,16 +224,23 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
 
 (globalThis as { __reliabilityHarnessExtension?: (app: Express) => Promise<void> }).__reliabilityHarnessExtension = async (app) => {
   const bucketName = process.env.FIREBASE_STORAGE_BUCKET!;
-  if (process.env.FIREBASE_AUTH_EMULATOR_HOST !== '127.0.0.1:9099') throw new Error('The local Auth emulator is required');
+  if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '')) throw new Error('The local Auth emulator is required');
   if (!/^demo-blueprint-reliability(?:-a|-b)?\.appspot\.com$/.test(bucketName)) throw new Error('Demo bucket required');
   const [{ csrfProtection }, { default: verifyFirebaseToken }, { requireAdminRole }, { default: jobWorkflow }, { default: siteWorlds },
     { default: companyMedia }, { default: robotTeamAccess }, { default: adminRobotTeamAccess }, { default: jobOutcomes },
-    { default: workspace }, { default: jobFacts }, queue, { default: admin }] = await Promise.all([
+    { default: workspace }, { default: jobFacts }, queue, { default: admin }, { default: publicLiveJobs }] = await Promise.all([
     import('../../server/middleware/csrf'), import('../../server/middleware/verifyFirebaseToken'), import('../../server/middleware/requireAdminRole'),
     import('../../server/routes/job-workflow'), import('../../server/routes/site-worlds'), import('../../server/routes/company-media'),
     import('../../server/routes/robot-team-access'), import('../../server/routes/admin-robot-team-access'), import('../../server/routes/job-outcomes'),
     import('../../server/routes/workspace'), import('../../server/routes/job-facts'), import('../../server/utils/captureCoverageQueue'), import('firebase-admin'),
+    import('../../server/routes/public-live-jobs'),
   ]);
+  const { default: accountInvitations } = await import('../../server/routes/account-invitations');
+  // The routes the emails and the public pages link to (2026-11-29 stress test): a site's "Your jobs" list, the public
+  // companies list and pages, the claim link's read and the email preferences link, mounted as server/routes.ts mounts them.
+  const [{ default: yourJobs }, { default: publicCompanies }, { default: siteClaim }, { default: emailPreferences }] = await Promise.all([
+    import('../../server/routes/your-jobs'), import('../../server/routes/public-companies'), import('../../server/routes/site-claim'),
+    import('../../server/routes/email-preferences')]);
   // The app the product's firebaseAdmin module initialized against the emulators.
   const firebaseApp = admin.apps[0];
   if (!firebaseApp) throw new Error('Emulator-backed Firestore and Storage are required');
@@ -175,6 +253,12 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     return [`https://${SIGNED_READ_HOST}/${this.bucket.name}/${this.name.split('/').map(encodeURIComponent).join('/')}?X-Goog-Signature=${SYNTHETIC_SIGNATURE}${generation ? `&generation=${encodeURIComponent(generation)}` : ''}`];
   };
   installEdgeFakes(bucketName);
+  // The model pass over free text, scripted (see the header): the same module instance the routes import.
+  const { useFreeTextRedactor } = await import('../../server/utils/freeTextScreening');
+  useFreeTextRedactor(scriptedRedactor);
+  // The summary line's pass, scripted (see `scriptedSummaryPicker`).
+  const { useSummaryLinePicker } = await import('../../server/utils/jobSummaryLine');
+  useSummaryLinePicker(scriptedSummaryPicker);
 
   // The private job page's own reads (and the deployment-company step it can turn on).
   app.use('/api/job-workflow', csrfProtection, jobWorkflow);
@@ -185,12 +269,45 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/company-media', companyMedia);
   app.use('/api/job-outcomes', jobOutcomes);
   app.use('/api/robot-team-access', csrfProtection, robotTeamAccess);
+  // The approval email's invitation: the account is made on the company's press (e2e/outreach-company-links.spec.ts).
+  app.use('/api/account-invitations', csrfProtection, accountInvitations);
   app.use('/api/admin/robot-team-access', csrfProtection, verifyFirebaseToken, requireAdminRole, adminRobotTeamAccess);
   app.use('/api/site-worlds', siteWorlds);
+  // The live jobs anyone may see on /jobs, read by the companies' page (owner, 2026-11-23).
+  app.use('/api/public/live-jobs', publicLiveJobs);
+  app.use('/api/your-jobs', yourJobs);
+  app.use('/api/public/companies', publicCompanies);
+  app.use('/api/site-claim', siteClaim);
+  // The unsubscribe page's form posts form-encoded, which the app's own parser reads in production (`server/index.ts`).
+  const { default: express } = await import('express');
+  app.use('/api/growth/email', express.urlencoded({ extended: false }), emailPreferences);
 
   // Runs the production entry point once and waits for its single pass to finish.
   // The queue walks pending reviews ten at a time from a stored cursor, so a job can need more
   // than one pass; with `requestId` this ticks until that job's review has left the queue.
+  // The scripted provider refuses the next `calls` generation calls, as an account with no credit left does.
+  app.post('/api/reliability/video-model-refuses', loopbackOnly, (req, res) => {
+    const calls = Number(req.query.calls);
+    if (!Number.isSafeInteger(calls) || calls < 0 || calls > 20) return res.status(400).json({ error: 'calls 0..20 required' });
+    harness.videoModel.refuseNext = calls;
+    res.json({ refuseNext: calls });
+  });
+  // The scripted pass over free text fails the next `calls` passes, as a provider that does not answer.
+  app.post('/api/reliability/redactor-fails', loopbackOnly, (req, res) => {
+    const calls = Number(req.query.calls);
+    if (!Number.isSafeInteger(calls) || calls < 0 || calls > 50) return res.status(400).json({ error: 'calls 0..50 required' });
+    harness.redactor.refuseNext = calls;
+    res.json({ refuseNext: calls });
+  });
+  // Stands in for the provider back-off passing (minutes to an hour) on this one job's reading: nothing else changes.
+  app.post('/api/reliability/provider-wait-elapsed', loopbackOnly, async (req, res) => {
+    const requestId = String(req.query.requestId || '');
+    if (!/^[A-Za-z0-9_-]{1,200}$/.test(requestId)) return res.status(400).json({ error: 'requestId required' });
+    const rows = await dbAdmin.collection('captureCoverageReviews').where('requestId', '==', requestId).get();
+    const waiting = rows.docs.filter(row => row.data().state === 'waiting_provider');
+    for (const row of waiting) await row.ref.set({ retry_after_ms: 0 }, { merge: true });
+    res.json({ waiting: waiting.length, attempts: waiting.map(row => row.data().attempts), refused: harness.videoModel.refused });
+  });
   app.post('/api/reliability/tick', loopbackOnly, async (req, res) => {
     const requestId = typeof req.query.requestId === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(req.query.requestId) ? req.query.requestId : null;
     const before = harness.videoModel.generateCalls;
@@ -228,6 +345,24 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const { sweepAutomaticSends } = await import('../../server/utils/jobAutoSend');
     res.json(await sweepAutomaticSends());
   });
+  // One pass of the company icon sweep (`sweepCompanyMarks`, run by the worker after each automatic send), on demand. Its
+  // fetches go through the product's own SSRF guard; the harness's base guard below it lets only loopback through.
+  app.post('/api/reliability/company-marks', loopbackOnly, async (_req, res) => {
+    const { sweepCompanyMarks } = await import('../../server/utils/companyMark');
+    res.json(await sweepCompanyMarks());
+  });
+  // One pass of the worker's "video added" sweep (`sweepVideoAddedNotices`, run by the automatic-send worker once a
+  // minute), on demand: the clip stand-in above records the clip directly, so nothing else queues those emails here.
+  app.post('/api/reliability/video-added-sweep', loopbackOnly, async (_req, res) => {
+    const { sweepVideoAddedNotices } = await import('../../server/utils/videoAsks');
+    res.json({ queued: await sweepVideoAddedNotices() });
+  });
+  // One pass of the offer-fits notice sweep (`sweepSiteOfferNotices`), which the worker runs beside the automatic send:
+  // a company publishing or changing an offer after a job was sent is answered only by it (2026-11-29 stress test, lane E).
+  app.post('/api/reliability/offer-notices', loopbackOnly, async (_req, res) => {
+    const { sweepSiteOfferNotices } = await import('../../server/utils/siteOfferNotice');
+    res.json(await sweepSiteOfferNotices());
+  });
   // One pass of the outcome-question sweep at a given time (the worker runs it every 15 minutes at "now").
   app.post('/api/reliability/outcomes', loopbackOnly, async (req, res) => {
     const atMs = Number(req.query.atMs);
@@ -239,20 +374,48 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   // by the harness (installEdgeFakes): the response lists what would have been handed to the provider.
   app.post('/api/reliability/deliver-outbox', loopbackOnly, async (_req, res) => {
     const { deliverOutbox } = await import('../../server/utils/captureOutbox');
-    const saved = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
-    harness.mailPayloads = [];
-    process.env.RESEND_API_KEY = 're_harness_not_a_key';
-    process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+    // Passes may overlap: the first to start configures the transport, the last to end puts it back. Each answers with
+    // every payload handed over while it ran (an overlapping pass's too: `seq` tells them apart).
+    if (harness.activeDeliveries++ === 0) {
+      harness.savedMailEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+      harness.mailPayloads = [];
+      process.env.RESEND_API_KEY = 're_harness_not_a_key';
+      process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+    }
+    const start = harness.mailPayloads!.length;
     try {
       const summary = await deliverOutbox({ limit: 25 });
-      res.json({ summary, sent: harness.mailPayloads });
+      res.json({ summary, sent: harness.mailPayloads!.slice(start) });
     } finally {
-      harness.mailPayloads = null;
+      if (--harness.activeDeliveries === 0) {
+        harness.mailPayloads = null;
+        const saved = harness.savedMailEnv;
+        for (const [name, value] of [['RESEND_API_KEY', saved.key], ['RESEND_FROM_EMAIL', saved.from]] as const) {
+          if (value === undefined) delete process.env[name]; else process.env[name] = value;
+        }
+      }
+    }
+  });
+  // Opt-in, off by default (2026-11-30, the email caps): `POST ?on=1` configures the mail transport for a route's own
+  // sends (the filming link calls the provider directly, not through the outbox) and answers them here; `?on=0` puts it
+  // back. `GET` lists what was handed over while it was on. Nothing reaches the provider.
+  app.post('/api/reliability/direct-mail', loopbackOnly, (req, res) => {
+    const on = req.query.on === '1';
+    if (on && !harness.directMail) {
+      harness.savedDirectMailEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+      process.env.RESEND_API_KEY = 're_harness_not_a_key';
+      process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+      harness.directMail = [];
+    } else if (!on && harness.directMail) {
+      harness.directMail = null;
+      const saved = harness.savedDirectMailEnv;
       for (const [name, value] of [['RESEND_API_KEY', saved.key], ['RESEND_FROM_EMAIL', saved.from]] as const) {
         if (value === undefined) delete process.env[name]; else process.env[name] = value;
       }
     }
+    res.json({ on: Boolean(harness.directMail) });
   });
+  app.get('/api/reliability/direct-mail', loopbackOnly, (_req, res) => res.json({ on: Boolean(harness.directMail), sent: harness.directMail ?? [] }));
   // What is recorded for one job: its billable events, its company sends and introductions (ids and times only),
   // and whether approved companies may see it (the product's own predicate).
   app.get('/api/reliability/job', loopbackOnly, async (req, res) => {

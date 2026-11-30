@@ -31,6 +31,11 @@ const TASK_MODEL_SUFFIXES: Partial<Record<AgentTaskKind, string>> = {
   site_video_evidence: "SITE_VIDEO_EVIDENCE_MODEL",
   robot_fit_ranking: "ROBOT_FIT_RANKING_MODEL",
   site_task_follow_up: "SITE_TASK_FOLLOW_UP_MODEL",
+  company_website_check: "COMPANY_WEBSITE_CHECK_MODEL",
+  free_text_redaction: "FREE_TEXT_REDACTION_MODEL",
+  job_brief: "JOB_BRIEF_MODEL",
+  job_brief_lesson: "JOB_BRIEF_LESSON_MODEL",
+  job_summary_line: "JOB_SUMMARY_LINE_MODEL",
 };
 
 /**
@@ -147,6 +152,18 @@ const TASK_REASONING_EFFORT: Partial<Record<AgentTaskKind, OpenAiReasoningEffort
   // The follow-up picker chooses up to three ids from a short list: the small
   // tier at low effort, as it ran before it went through the runtime.
   site_task_follow_up: "low",
+  // One home page and a yes, no or unclear with a quote: the small tier at low effort.
+  company_website_check: "low",
+  // One short piece of text and the pieces of it to take out: the small tier at low effort.
+  free_text_redaction: "low",
+  // A few rows naming one job's facts and where each value comes from, from data already held: the small tier at low
+  // effort (owner, 2026-11-25: a smaller, cheaper model writes it for each job page).
+  job_brief: "low",
+  // One company's words about its answer, as one short question or one reason from a closed list: the small tier at
+  // low effort, as the job brief it feeds.
+  job_brief_lesson: "low",
+  // Four phrases copied from one short sentence: the small tier at low effort, as the name check before it.
+  job_summary_line: "low",
 };
 
 /**
@@ -159,6 +176,11 @@ const TASK_REASONING_EFFORT: Partial<Record<AgentTaskKind, OpenAiReasoningEffort
  */
 const TASK_OPENAI_FIXED_DEFAULTS: Partial<Record<AgentTaskKind, { model: string }>> = {
   site_task_follow_up: { model: "gpt-6-luna" },
+  company_website_check: { model: "gpt-6-luna" },
+  free_text_redaction: { model: "gpt-6-luna" },
+  job_brief: { model: "gpt-6-luna" },
+  job_brief_lesson: { model: "gpt-6-luna" },
+  job_summary_line: { model: "gpt-6-luna" },
 };
 
 function normalizeEffort(value: string | undefined | null): OpenAiReasoningEffort | null {
@@ -484,6 +506,16 @@ const TASK_DEFAULT_PROVIDER: Partial<Record<AgentTaskKind, StructuredProvider>> 
   robot_fit_ranking: "openai_responses",
   // A site's own task text, at the small tier (gpt-6-luna by default).
   site_task_follow_up: "openai_responses",
+  // A company's public home page, at the small tier (gpt-6-luna by default).
+  company_website_check: "openai_responses",
+  // One piece of a site's or a company's own words, at the small tier (gpt-6-luna by default).
+  free_text_redaction: "openai_responses",
+  // One job's sentence, success rule and video reading as text, at the small tier.
+  job_brief: "openai_responses",
+  // One company's words about its answer on a job, as text, at the small tier.
+  job_brief_lesson: "openai_responses",
+  // One site's sentence as companies already read it, at the small tier.
+  job_summary_line: "openai_responses",
 };
 
 /**

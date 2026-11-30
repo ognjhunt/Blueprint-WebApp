@@ -22,10 +22,12 @@
  * manually chosen country. The local Auth emulator answers Firebase Auth requests. The test reads the email outbox.
  */
 import { test, expect, devices, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test";
+import { postThenAddVideo } from "./helpers/describedStart";
+import { openEmailedLink } from "./site-answer-journey-helpers";
 import path from "node:path";
 
-const ORIGIN = "http://127.0.0.1:4183";
-const AUTH_EMULATOR = "http://127.0.0.1:9099";
+const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
+const AUTH_EMULATOR = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 const FIRESTORE_EMULATOR = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
 const PROJECT = "demo-blueprint-reliability";
 const VIDEO = path.resolve("e2e/fixtures/synthetic-transport.mp4");
@@ -89,33 +91,21 @@ async function csrf(request: APIRequestContext) {
   return { "X-CSRF-Token": (await response.json()).csrfToken as string };
 }
 
-/** The start form: upload a video, the job in one sentence, a typed city or region, the country, an email. No share step. */
+/**
+ * The start form (owner, 2026-11-29): the job in one sentence, a typed city or region, the country, an email, and "Post
+ * my job"; the video is added on the job page under its own agreement (`postThenAddVideo`). No share step.
+ */
 async function startWithVideo(page: Page, email: string, address: string) {
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  await page.locator("#start-method-upload").click();
-  await page.locator("#start-footage").setInputFiles(VIDEO);
-  await page.locator("#start-task").fill("Pick up the sealed carton from the end of the conveyor and place it on the cart.");
-  await page.locator("#start-location").fill(address);
-  await page.locator("#start-email").fill(email);
-  const send = page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ });
-  await page.locator("#start-region").selectOption("us");
   // Sharing is the service: nothing on the start form asks to share.
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(/May we share/i);
-  const posted = page.waitForRequest(request => request.method() === "POST"
-    && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(request.url()).pathname));
-  const answered = page.waitForResponse(response => response.request().method() === "POST"
-    && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(response.url()).pathname));
-  await send.click();
-  const body = (await posted).postDataJSON();
-  // The statements the site accepts by starting, at their current versions (video: v4 for both).
-  expect(body.consentAttestation).toEqual({ granted: true, statementVersion: "2026-11-12.v4" });
-  expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-11-12.v4" });
-  expect((await answered).status()).toBeLessThan(300);
-  await expect(page.getByRole("heading", { name: "We have your video.", exact: true })).toBeVisible({ timeout: 60_000 });
+  const { link, body, jobUrl } = await postThenAddVideo(page, { email, address, video: VIDEO,
+    task: "Pick up the sealed carton from the end of the conveyor and place it on the cart." });
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
-  const link = page.getByRole("link", { name: "Open my job", exact: true });
-  return { link, ...jobOf((await link.getAttribute("href"))!) };
+  // A typed place with no suggestion picked sends no structured place.
+  expect(body.siteLocationMetadata).toBeUndefined();
+  return { link, ...jobOf(jobUrl) };
 }
 
 async function tick(request: APIRequestContext, requestId: string) {
@@ -159,18 +149,23 @@ async function jobRecord(request: APIRequestContext, requestId: string): Promise
   return response.json();
 }
 
-const answer = (page: Page) => page.getByRole("region", { name: "Your job" }).last();
-const companies = (page: Page) => page.getByRole("region", { name: "Deployment companies" });
+// Exactly "Your job": the offers section inside it is a region too, and its name ends in the same words.
+const answer = (page: Page) => page.getByRole("region", { name: "Your job", exact: true }).last();
+const companies = (page: Page) => page.getByRole("region", { name: "Applicants", exact: true });
 
 /** The site's job page: where the job stands and the first look, with no answer that was not given. */
 async function expectFirstLook(page: Page) {
   const firstLook = page.getByRole("region", { name: "First look" });
   await expect(firstLook.getByText(/^On paper, the robot most likely to fit: .+\.$/)).toBeVisible({ timeout: 45_000 });
-  await expect(firstLook.getByText("From published specifications and where it has been used.", { exact: true })).toBeVisible();
+  // The first look is its one sentence; what it rests on is folded behind "Why" (owner, 2026-11-28).
+  const source = firstLook.getByText("From published specifications and where it has been used.", { exact: true });
+  await expect(source).toBeHidden();
+  await firstLook.getByText("Why", { exact: true }).first().click();
+  await expect(source).toBeVisible();
   await expect(firstLook).toContainText(/How sure are we\?/);
   // Posted only once an approved company may see jobs (L1-N1); an earlier test in this run may have approved one.
   await expect(companies(page)).toContainText(/Posted for approved deployment companies|no approved company can see it yet/);
-  await expect(answer(page)).not.toContainText(/answered on|Introduce us|early trial|Simulation test/i);
+  await expect(answer(page)).not.toContainText(/answered on|\bAccept\b|early trial|Simulation test/i);
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
 }
 
@@ -180,7 +175,8 @@ test.describe("desktop", () => {
   test("email and video in, shared automatically, a company answers, the site asks for an introduction, follow-ups, withdrawal", async ({ page, request, browser }) => {
     const stamp = Date.now();
     const site = { email: `core-journey-site-${stamp}@example.invalid`, address: `Quillfeather Harbour ${stamp}, Dockside` };
-    const company = { email: `core-journey-company-${stamp}@example.invalid`, name: `Quillfeather Robotics ${stamp}`,
+    // The stamp in letters: a company name with a run of digits reads as a phone number and is refused (stress test round 2).
+    const company = { email: `core-journey-company-${stamp}@example.invalid`, name: `Quillfeather Robotics ${String(stamp).replace(/\d/g, digit => "abcdefghij"[Number(digit)])}`,
       contact: "Ada Corewright", password: "core-journey-company-pass" };
     const missing: string[] = [];
     await localOnly(page.context(), missing);
@@ -195,8 +191,14 @@ test.describe("desktop", () => {
     // 2. The video is read (scripted model): the page shows where the job stands and the first look, and no answer.
     const ticked = await tick(request, requestId);
     expect(ticked).toMatchObject({ finished: true, videoModelCalls: 1 });
-    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "video_required" });
+    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: the job waits on its poster's
+    // proof, and its video does not stand in for it (owner, 2026-11-30; finding D-5).
+    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
     await publishCompanyClip(request, requestId);
+    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    // The site opens the link we emailed for the job, in this browser: its poster is proven, and this browser presses as
+    // the site (owner, 2026-11-30). The presses below come from the original tab, with the link the start form gave it.
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     // No company has applied yet in this run, so the job is not called posted (L1-N1).
@@ -259,7 +261,7 @@ test.describe("desktop", () => {
     const companyJobPath = `/jobs/${requestId}`;
     const companyJobLink = new URL(companyJobPath, ORIGIN).href;
     await companyPage.goto(companyJobPath);
-    await expect(companyPage.getByRole("heading", { name: "Sign in to see this job" })).toBeVisible();
+    await expect(companyPage.getByRole("heading", { name: "Apply to see this job" })).toBeVisible();
     await expect(companyPage.locator("body")).not.toContainText("Pick up the sealed carton");
     const signInLink = companyPage.getByRole("main").getByRole("link", { name: "Sign in", exact: true });
     const signInPath = `/sign-in?next=${encodeURIComponent(companyJobPath)}`;
@@ -306,8 +308,11 @@ test.describe("desktop", () => {
     await expect(companyPage.getByRole("searchbox", { name: "Search jobs" })).toHaveValue(searchTerm);
     await row.getByRole("link", { name: "View job" }).click();
     await expect(companyPage.getByText("Pick up the sealed carton from the end of the conveyor and place it on the cart.")).toBeVisible({ timeout: 30_000 });
-    await expect(companyPage.getByText("Pickup: Moving conveyor", { exact: true })).toBeVisible();
-    await expect(companyPage.getByText("Heaviest loaded item: 9.072 kg", { exact: true })).toBeVisible();
+    // The site's answers as fields at a glance (owner, 2026-11-23), each beside its label.
+    const glance = companyPage.getByLabel("The site's answers");
+    await expect(glance.locator("div").filter({ hasText: /^Pickup/ }).getByRole("definition")).toHaveText("Moving conveyor");
+    // 20 typed in pounds (the box's default unit) reads as typed, with a rounded conversion (stress test, 2026-11-24).
+    await expect(glance.locator("div").filter({ hasText: /^Heaviest loaded item/ }).getByRole("definition")).toHaveText("20 lb (about 9.1 kg)");
     // The approved browser receives a ticket for the published clip. A request without a ticket is refused.
     await expect(companyPage.getByLabel("The site's video, without sound")).toHaveAttribute("src",
       new RegExp(`/api/company-media/jobs/${requestId}/video\\.mp4\\?`));
@@ -315,15 +320,15 @@ test.describe("desktop", () => {
 
     // The company answers Interested on the job's page.
     const form = companyPage.getByRole("form", { name: "Your response" });
-    await form.getByLabel("Interested").check();
+    await form.getByLabel("Apply").check();
     await form.getByRole("textbox", { name: "Note to the site" }).fill("We move cartons like these today.");
     await form.getByText("Add details", { exact: true }).click();
     await form.getByLabel("Question for the site").fill("How many cartons arrive per minute?");
     await form.getByLabel("Earliest start").selectOption("within_month");
     const sent = companyPage.waitForResponse(response => response.url().endsWith(`/api/site-worlds/tasks/${requestId}/interest`));
-    await form.getByRole("button", { name: "Send response" }).click();
+    await form.getByRole("button", { name: "Send" }).click();
     expect((await sent).status()).toBe(200);
-    await expect(form.getByRole("status")).toHaveText("Saved. If the site asks to meet you, we email you both each other's name and contact details.");
+    await expect(form.getByRole("status")).toHaveText("Saved. If the site accepts your application, we email you each other's contact details.");
 
     // Privacy hard stop: nothing the company was sent or shown names the site, its address or its contact.
     const companyPageText = await companyPage.locator("body").innerText();
@@ -333,14 +338,16 @@ test.describe("desktop", () => {
       for (const email of afterSend.filter(item => item.to === company.email)) expect(email.body + email.subject).not.toContain(secret);
     }
 
-    // 4. The site sees the answer under the alias, never the company's name, and nothing is introduced yet.
+    // 4. The site sees the applicant by its company's name and website (owner, 2026-11-23), never its contact details,
+    // and nothing is introduced yet.
     await page.reload();
     const entries = companies(page);
     await expect(entries).toContainText("Posted for approved deployment companies", { timeout: 30_000 });
     await expect(entries).toContainText("Viewed by 1 company", { timeout: 30_000 });
     await expect(entries).toContainText("1 response");
-    const companyReply = entries.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Company A", exact: true }) });
-    await expect(companyReply.getByText("Interested", { exact: true })).toBeVisible();
+    const companyReply = entries.getByRole("listitem").filter({ has: page.getByRole("heading", { name: company.name, exact: true }) });
+    await expect(companyReply.getByRole("link", { name: "https://quillfeather.example" })).toBeVisible();
+    await expect(companyReply.getByText("Applied", { exact: true })).toBeVisible();
     await expect(companyReply.getByText("Within a month", { exact: true })).toBeVisible();
     await expect(companyReply.getByText("How many cartons arrive per minute?", { exact: true })).toBeVisible();
     await companyReply.getByText("Reply", { exact: true }).click();
@@ -349,9 +356,9 @@ test.describe("desktop", () => {
     await expect(companyReply.getByText("12 cartons per minute.", { exact: true })).toBeVisible();
     await companyPage.reload();
     await expect(companyPage.getByRole("region", { name: "Answer from the site" })).toContainText("12 cartons per minute.");
-    await expect(page.locator("body")).not.toContainText(company.name);
     await expect(page.locator("body")).not.toContainText(company.email);
-    await expect(entries).toContainText("We give Company A your name, address and contact details, and give you theirs.");
+    await expect(page.locator("body")).not.toContainText(company.contact);
+    await expect(entries).toContainText(`We give ${company.name} your email address and the place you gave us, and give you theirs.`);
     const beforePress = await outbox(request, requestId);
     expect(beforePress.filter(item => item.kind.startsWith("introduction_"))).toEqual([]);
     for (const item of beforePress) {
@@ -364,12 +371,17 @@ test.describe("desktop", () => {
     // is recorded with no price.
     const introduced = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(token)}/introductions`)
       && response.request().method() === "POST");
-    await entries.getByRole("button", { name: "Introduce us" }).click();
+    await entries.getByRole("button", { name: "Accept" }).click();
     const reply = await introduced;
     expect(reply.status(), await reply.text()).toBe(200);
-    expect(reply.request().postDataJSON()).toEqual({ alias: "A", statementVersion: "introduction-request-2026-11-12" });
-    await expect(entries).toContainText(new RegExp(`You were introduced to ${company.name} on .+\\.`), { timeout: 30_000 });
-    await expect(entries.getByRole("link", { name: company.email })).toBeVisible();
+    // With the time of the answer shown beside the button, so the estimate recorded is the one the site read.
+    expect(reply.request().postDataJSON()).toEqual({ alias: "A", statementVersion: "introduction-request-2026-11-24",
+      answerAtIso: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/) });
+    // Nothing has been sent yet: the company's email waits for the outbox, and the introduction is made only once it
+    // is sent (H2). The site's page must not say it was introduced before then.
+    await page.reload();
+    await expect(entries.getByRole("button", { name: "Accept" })).toHaveCount(0);
+    await expect(entries).not.toContainText("You accepted");
 
     const introEmails = (await outbox(request, requestId)).filter(item => item.kind.startsWith("introduction_"));
     expect(introEmails.map(item => [item.kind, item.to]).sort()).toEqual([
@@ -382,6 +394,10 @@ test.describe("desktop", () => {
     expect(toSite.body).toContain(company.email);
     // Both emails are actually sent, each with the other side as Reply-To, not only queued.
     const delivered = await deliverOutbox(request);
+    await page.reload();
+    await expect(entries).toContainText(new RegExp(`You accepted ${company.name} on .+\\.`), { timeout: 30_000 });
+    await expect(entries.getByRole("link", { name: company.email })).toBeVisible();
+    await expect(entries.getByRole("link", { name: company.email })).toBeVisible();
     const sentTo = (email: string) => delivered.filter(mail => mail.to.includes(email.toLowerCase()));
     expect(sentTo(company.email).map(mail => mail.replyTo)).toContain(site.email.toLowerCase());
     expect(sentTo(site.email).map(mail => mail.replyTo)).toContain(company.email.toLowerCase());
@@ -395,7 +411,7 @@ test.describe("desktop", () => {
 
     // A second press records nothing new.
     const again = await page.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/introductions`, {
-      headers: await csrf(page.request), data: { alias: "A", statementVersion: "introduction-request-2026-11-12" } });
+      headers: await csrf(page.request), data: { alias: "A", statementVersion: "introduction-request-2026-11-24" } });
     expect(again.status()).toBe(409);
     expect((await jobRecord(request, requestId)).billable).toHaveLength(1);
     expect((await outbox(request, requestId)).filter(item => item.kind.startsWith("introduction_"))).toHaveLength(2);
@@ -421,7 +437,7 @@ test.describe("desktop", () => {
       .toEqual(["sent", "sent"]);
     // The site answers from its email's link: a confirm page, then the thank-you page.
     const siteQuestion = questions.find(item => item.to === site.email)!;
-    const outcomeLink = siteQuestion.body.match(/(http:\/\/127\.0\.0\.1:4183\/api\/job-outcomes\/\S+)/)![1];
+    const outcomeLink = siteQuestion.body.match(/(http:\/\/127\.0\.0\.1:\d+\/api\/job-outcomes\/\S+)/)![1];
     await page.goto(outcomeLink);
     await expect(page.getByRole("heading", { name: "Record your answer" })).toBeVisible();
     await page.getByRole("button", { name: "Record this answer" }).click();
@@ -465,10 +481,40 @@ test.describe("phone", () => {
     await link.click();
     expect((await tick(request, requestId)).finished).toBe(true);
     await publishCompanyClip(request, requestId);
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+    expect(missing).toEqual([]);
+  });
+  test("the video model refuses for lack of credit, then answers: the reading waits without using its attempts and the first look comes", async ({ page, request }) => {
+    const missing: string[] = [];
+    await localOnly(page.context(), missing);
+    // The provider refuses the first three calls, as an account with no credit left does (HTTP 429).
+    const refuse = await request.post(`${ORIGIN}/api/reliability/video-model-refuses?calls=3`);
+    expect(refuse.ok()).toBe(true);
+    const stamp = Date.now();
+    const { link, requestId } = await startWithVideo(page, `core-journey-outage-${stamp}@example.invalid`, `14 Outage Street ${stamp}`);
+    await link.click();
+    // While the provider refuses, the reading stays pending: the site reads that its video is being watched.
+    expect((await tick(request, requestId)).finished).toBe(false);
+    await page.reload();
+    await expect(answer(page).getByText("We're watching your video.", { exact: true })).toBeVisible();
+    // Each back-off passes; three refusals later the provider answers. No refusal used one of the three attempts.
+    let finished = false;
+    for (let wait = 0; wait < 5 && !finished; wait++) {
+      const elapsed = await request.post(`${ORIGIN}/api/reliability/provider-wait-elapsed?requestId=${encodeURIComponent(requestId)}`);
+      expect(elapsed.ok()).toBe(true);
+      const { attempts } = await elapsed.json() as { attempts: number[] };
+      expect(attempts.every(count => count === 0)).toBe(true);
+      finished = (await tick(request, requestId)).finished;
+    }
+    expect(finished).toBe(true);
+    await publishCompanyClip(request, requestId);
+    await openEmailedLink(page.context(), request, requestId);
+    await page.reload();
+    await expectFirstLook(page);
     expect(missing).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { logger } from "../logger";
+import { appOrigin } from "./appOrigin";
 // New-intake notices are link-only and live in ./intakeOpsNotice.ts. The old
 // block-kit notifier that copied name, email, company, site and task text
 // into Slack was removed: contact details stay behind admin auth.
@@ -72,7 +73,7 @@ export async function notifySlackCapturePrivacyEscalation(options: {
     return { sent: false };
   }
 
-  const adminUrl = `${process.env.APP_URL || "https://tryblueprint.io"}/admin/jobs?job=${encodeURIComponent(options.requestId)}`;
+  const adminUrl = `${appOrigin()}/admin/jobs?job=${encodeURIComponent(options.requestId)}`;
   const attemptsPart =
     options.attempts !== undefined ? ` after ${options.attempts} attempts` : "";
   const text =
@@ -83,14 +84,15 @@ export async function notifySlackCapturePrivacyEscalation(options: {
 }
 
 /**
- * The bell for a new company application: that a company applied, and one link
- * to its card on the approvals page. No applicant name or email goes to Slack;
- * the page is behind the admin role and approving there is one press.
+ * The bell for a new company application, and one link to its card on the approvals page. With the automatic check's
+ * result (`companyCheck.ts`): "approved automatically", or "needs you" with the reasons in words. No applicant name or
+ * email goes to Slack; the page is behind the admin role and approving there is one press.
  */
 export async function notifySlackRobotTeamAccessApplication(options: {
   email: string;
   fit?: unknown;
   autoApproved?: boolean;
+  check?: { outcome: "approved" | "needs_owner"; reasons: string[] };
 }): Promise<{ sent: boolean; error?: unknown }> {
   const webhookUrl =
     process.env.SLACK_INBOUND_WEBHOOK_URL || process.env.SLACK_WEBHOOK_URL;
@@ -100,9 +102,33 @@ export async function notifySlackRobotTeamAccessApplication(options: {
   }
   // The same id as accessRecordId(): the application's record id, not the email.
   const id = createHash("sha256").update(options.email.trim().toLowerCase()).digest("hex");
-  const pageUrl = `${process.env.APP_URL || "https://tryblueprint.io"}/admin/robot-team-access?application=${id}`;
-  const text = `:robot_face: *A deployment company applied.* Approve or not yet: ${pageUrl}`;
+  const pageUrl = `${appOrigin()}/admin/robot-team-access?application=${id}`;
+  const { companyCheckReasonWords } = await import("../../client/src/lib/companyCheck");
+  const why = options.check?.reasons.length ? ` ${options.check.reasons.map(companyCheckReasonWords).join(" ")}` : "";
+  const text = options.check?.outcome === "approved"
+    ? `:white_check_mark: *A deployment company was approved automatically* (work email at its website's domain, and the website shows it deploys robots). See it: ${pageUrl}`
+    : options.check
+      ? `:robot_face: *A deployment company applied and needs you.*${why} Approve or not yet: ${pageUrl}`
+      : `:robot_face: *A deployment company applied.* Approve or not yet: ${pageUrl}`;
   return sendSlackMessage(text, webhookUrl);
+}
+
+/**
+ * A company the published rule approved no longer passes it on a re-check (`recheckApprovedCompanies`). Its access is
+ * unchanged; the owner decides. Told once per run of failures.
+ */
+export async function notifySlackCompanyRecheck(options: { email: string; reasons: string[] }): Promise<{ sent: boolean; error?: unknown }> {
+  const webhookUrl = process.env.SLACK_INBOUND_WEBHOOK_URL || process.env.SLACK_WEBHOOK_URL;
+  if (!webhookUrl) {
+    logger.warn("No Slack webhook configured; a company re-check has no bell");
+    return { sent: false };
+  }
+  const id = createHash("sha256").update(options.email.trim().toLowerCase()).digest("hex");
+  const pageUrl = `${appOrigin()}/admin/robot-team-access?application=${id}`;
+  const { companyCheckReasonWords } = await import("../../client/src/lib/companyCheck");
+  const why = options.reasons.length ? ` ${options.reasons.map(companyCheckReasonWords).join(" ")}` : "";
+  return sendSlackMessage(`:warning: *An approved deployment company no longer passes the published rule on its re-check.*${why} `
+    + `It keeps its access until you decide: ${pageUrl}`, webhookUrl);
 }
 
 export async function sendSlackDirectMessage(

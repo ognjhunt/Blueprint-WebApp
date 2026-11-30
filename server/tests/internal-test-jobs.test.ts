@@ -400,11 +400,21 @@ describe("the door (W4)", () => {
       for (const id of ids) {
         expect(doc(`inboundRequests/${id}`).intake_message_suppression).toBeUndefined();
       }
-      // ...and the day's one site job is still admitted; the next is refused by the cap, as today.
-      await startSiteJob();
-      const refused = await fetch(`${base}/api/inbound-request`, { method: "POST", headers: { "content-type": "application/json" },
+      // ...and the day's one site job is still admitted; the next is refused by the cap, as today. The global cap counts
+      // only a proven poster's post (stress test I-6), so the site here has opened an emailed link on an earlier job.
+      const { posterEmailKey } = await import("../utils/sitePoster");
+      const key = posterEmailKey("capped@example.test");
+      state.docs.set("inboundRequests/capped-earlier", { requestId: "capped-earlier", request: { buyerType: "site_operator" },
+        poster_email_key: key, poster_email_proof: { key, proven_at_iso: "2026-11-29T10:00:00.000Z" } });
+      // ...from the browser that opened it (the address mark, `siteProof.addressProofCookieFor`).
+      const { addressProofCookieFor } = await import("../utils/siteProof");
+      const mark = addressProofCookieFor("capped@example.test")!;
+      const post = (ip: string) => fetch(`${base}/api/inbound-request`, { method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip, cookie: `${mark.name}=${mark.value}` },
         body: JSON.stringify(siteCaptureStartSubmission({ requestId: `site-capped-${++sequence}`, retryToken: "c".repeat(64),
           sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: "capped@example.test" })) });
+      expect((await post("198.51.100.201")).status).toBe(201);
+      const refused = await post("198.51.100.202");
       expect(refused.status).toBe(429);
     } finally {
       vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "10000");
@@ -748,11 +758,55 @@ describe("the owner observation reads a test job through the masked Firestore re
     const forged = { ...record, internal_test: { label: "forged", footage_id: "forged" },
       request: { ...record.request, consent_attestation: { ...record.request.consent_attestation, basis: "blueprint_internal_test" } } };
     const observed = await observe(site.jobId, forged, "scene_preparation");
-    expect(observed.consent_attestation).toEqual({ granted: true, statement_version: "2026-11-12.v4",
+    expect(observed.consent_attestation).toEqual({ granted: true, statement_version: "2026-11-23.v6",
       recorded_at_iso: record.request.consent_attestation.recorded_at_iso });
-    expect(observed.capture_rights.statement_version).toBe("2026-11-12.v4");
+    expect(observed.capture_rights.statement_version).toBe("2026-11-23.v6");
     // The marker is reported beside the rights (any marker counts); the Pipeline refuses rights with that extra key under
     // a version other than internal_test.v1, so the hand-off stops rather than sharing anything.
     expect(observed.capture_rights.internal_test).toEqual({ label: "forged", footage_id: "forged" });
+  });
+});
+
+/* ----------------------------------------------------------------- the simulation on request (owner, 2026-11-28) */
+
+describe("the simulation on request: the field at creation, and the door's `simulation`", () => {
+  it("is written in the create of a site's job from the public form, and of an internal test job", async () => {
+    const { SIMULATION_ON_REQUEST_FIELD } = await import("../utils/simulationRequest");
+    const site = await startSiteJob();
+    expect(doc(`inboundRequests/${site.jobId}`)[SIMULATION_ON_REQUEST_FIELD]).toBe(true);
+    const test = await createTestJob({ simulation: "on_request" });
+    expect(doc(`inboundRequests/${test.job_id}`)[SIMULATION_ON_REQUEST_FIELD]).toBe(true);
+    // A site's job asks for nothing at creation: only a company's press does.
+    expect(doc(`inboundRequests/${site.jobId}`).simulation_request).toBeUndefined();
+  });
+
+  it.each([["absent", {}], ["now", { simulation: "now" }]])("records the test job's own request at creation when `simulation` is %s",
+    async (_name, overrides) => {
+      const { SIMULATION_REQUESTS_COLLECTION, INTERNAL_TEST_SIMULATION_REQUEST_ROW, storedSimulationRequest, storedSimulationRequestPush,
+        simulationRequestRowDigest } = await import("../utils/simulationRequest");
+      const { job_id } = await createTestJob(overrides);
+      const record = doc(`inboundRequests/${job_id}`);
+      const summary = storedSimulationRequest(record)!;
+      expect(summary).toMatchObject({ source: "internal_test", first_row_id: INTERNAL_TEST_SIMULATION_REQUEST_ROW, count: 1 });
+      const row = doc(`inboundRequests/${job_id}/${SIMULATION_REQUESTS_COLLECTION}/${INTERNAL_TEST_SIMULATION_REQUEST_ROW}`);
+      expect(row).toMatchObject({ source: "internal_test", request_id: job_id, capture_id: `walkthrough-${job_id}` });
+      expect(summary.request_digest).toBe(simulationRequestRowDigest(row));
+      // Queued for the same push a company's press uses; the Pipeline is not configured here, so it waits to try again.
+      expect(storedSimulationRequestPush(record)?.state).toBe("pending");
+      // The same key again asks nothing twice.
+      const again = await signedPost("/api/internal/pipeline/test-jobs", testJobBody(overrides));
+      expect(again.status).toBe(200);
+      expect(storedSimulationRequest(doc(`inboundRequests/${job_id}`))).toEqual(summary);
+    });
+
+  it("sets the field only, with no request, when `simulation` is on_request; any other value is refused", async () => {
+    const { SIMULATION_REQUESTS_COLLECTION } = await import("../utils/simulationRequest");
+    const { job_id } = await createTestJob({ simulation: "on_request" });
+    expect(doc(`inboundRequests/${job_id}`).simulation_request).toBeUndefined();
+    expect(doc(`inboundRequests/${job_id}`).simulation_request_push).toBeUndefined();
+    expect([...state.docs.keys()].filter(key => key.includes(`/${SIMULATION_REQUESTS_COLLECTION}/`))).toEqual([]);
+    await seedFootage("pexels-854533");
+    const refused = await signedPost("/api/internal/pipeline/test-jobs", testJobBody({ simulation: "later" }));
+    expect(refused.status).toBe(400);
   });
 });

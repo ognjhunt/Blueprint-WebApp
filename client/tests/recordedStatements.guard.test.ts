@@ -12,15 +12,19 @@ import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-  RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_SHORT, RECORDING_RIGHTS_STATEMENT_V4, RECORDING_RIGHTS_STATEMENT_VERSIONS,
+  RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_SHORT, RECORDING_RIGHTS_STATEMENT_V4, RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_VERSIONS,
+  RECORDING_RIGHTS_STATEMENT_V8, ADD_VIDEO_STATEMENT_V8, addVideoRecordingStatement,
 } from "@/lib/recordingRightsStatement";
-import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
-import { INTRODUCTION_REQUEST_STATEMENT, INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence } from "@/lib/siteIntroductions";
+import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_RESPONSE_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT_2026_11_12, COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23, COMPANY_RESPONSE_STATEMENT_2026_11_23_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23_2, COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION } from "@/lib/companyResponses";
+import { INTRODUCTION_REQUEST_STATEMENT, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_REQUEST_STATEMENT_2026_11_12,
+  INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSIONS, introduceSentence } from "@/lib/siteIntroductions";
 import { DESCRIPTION_AUTHORITY_STATEMENTS, DESCRIPTION_AUTHORITY_VERSIONS } from "@/lib/siteSubmissionAuthority";
 import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSIONS } from "@/lib/taskConfirmationStatement";
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
-import { SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4 } from "@/lib/siteStartConsent";
+import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
+import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
+import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const sourceText = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\s+/g, " ");
@@ -44,12 +48,54 @@ const CONSTANT_STATEMENTS = [
   { name: "start form, no video, shares the job", version: "2026-11-12.v5", actual: SITE_START_CONSENT_NO_VIDEO_V5, text: "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job with robot deployment companies we've approved." },
   { name: "description authority", version: "2026-11-12.v4", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-12.v4"], text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video and the simulation we build from it, with robot deployment companies we've approved." },
   { name: "description authority", version: "2026-11-12.v5", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-12.v5"], text: "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job with robot deployment companies we've approved." },
+  // The place a company sees (owner, 2026-11-23: "city and state, yes to the wording"): the sharing sentence names the
+  // city and state, on the start form with a video, on a job's page and on the upload page. v4 stays for its records.
+  { name: "recording rights, shares the job with its city and state", version: "2026-11-23.v6", actual: RECORDING_RIGHTS_STATEMENT_V6, text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved." },
+  { name: "start form, with video, shares the job with its city and state", version: "2026-11-23.v6", actual: SITE_START_CONSENT_WITH_VIDEO_V6, text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved." },
+  { name: "description authority", version: "2026-11-23.v6", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-23.v6"], text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved." },
+  // "Add a video" on a job's page (owner, 2026-11-30; stress-test finding D-6): the v6 sentence with the same meaning, where
+  // a simulation is built only when a deployment company asks for one (owner, 2026-11-28) and the press is "Agree and
+  // continue". It shares exactly what v6 shares; v6 stays above for the records made under it. Its words were settled on
+  // 2026-11-30 ("By continuing", the comma after "asks for one") before it was ever shown: no one agreed to another text.
+  { name: "recording rights at Add a video, shares the job with its city and state", version: "2026-11-30.v8", actual: RECORDING_RIGHTS_STATEMENT_V8, text: "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved." },
+  // A job posted by describing it (owner, 2026-11-29: the video is optional; spec 12): the line under "Post my job" for a
+  // site in the United States, and on a job's page for a job started without a video under an older statement.
+  { name: "start form, described job, shares the job with its answers and city and state", version: "2026-11-29.v7", actual: SITE_START_CONSENT_DESCRIBED_V7, text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
+  { name: "description authority", version: "2026-11-29.v7", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-29.v7"], text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
+  // A site outside the United States saves its job (owner, 2026-11-30; stress-test finding A-15): the v3 line under
+  // "Save my job", saying "By saving" for the press it records. Its job is saved and never listed, as under v3, which
+  // stays above for the jobs saved under it.
+  { name: "start form, outside the United States, saves the job", version: "2026-11-30.v9", actual: SITE_START_CONSENT_SAVED_V9, text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
+  { name: "description authority", version: "2026-11-30.v9", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-30.v9"], text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
   // A deployment company's answer (PACKAGE_E E5), recorded on every answer.
-  { name: "company response", version: "company-response-2026-11-12", actual: COMPANY_RESPONSE_STATEMENT_VERSION === "company-response-2026-11-12" ? COMPANY_RESPONSE_STATEMENT : "", text: "The site is told your answer. If you answer Interested or Tested it: can do and the site asks for an introduction, we give the site your company's name and your contact details, and give you theirs." },
+  { name: "company response", version: "company-response-2026-11-12", actual: COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION === "company-response-2026-11-12" ? COMPANY_RESPONSE_STATEMENT_2026_11_12 : "", text: "The site is told your answer. If you answer Interested or Tested it: can do and the site asks for an introduction, we give the site your company's name and your contact details, and give you theirs." },
+  // Owner, 2026-11-23: a company applies, and the site sees its name and website with the answer and accepts.
+  { name: "company response (applicants)", version: "company-response-2026-11-23", actual: COMPANY_RESPONSE_STATEMENT_2026_11_23_VERSION === "company-response-2026-11-23" ? COMPANY_RESPONSE_STATEMENT_2026_11_23 : "", text: "The site sees your company's name and website with your answer. If you apply or answer Tested it: can do and the site accepts, we give the site your contact details, and give you theirs." },
+  // Owner, 2026-11-23 ("yes build it this way"): an application may carry an estimate, shown as one before a site visit.
+  { name: "company response (estimate)", version: "company-response-2026-11-23.2", actual: COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION === "company-response-2026-11-23.2" ? COMPANY_RESPONSE_STATEMENT_2026_11_23_2 : "", text: "The site sees your company's name and website with your answer, and any estimate you give, as an estimate before a site visit, not a quote. If you apply or answer Tested it: can do and the site accepts, we give the site your contact details, and give you theirs." },
+  // Owner, 2026-11-25 ("update the answer line too"): the form no longer offers Tested it: can do.
+  { name: "company response (apply only)", version: "company-response-2026-11-25.1", actual: COMPANY_RESPONSE_STATEMENT_VERSION === "company-response-2026-11-25.1" ? COMPANY_RESPONSE_STATEMENT : "", text: "The site sees your company's name and website with your answer, and any estimate you give, as an estimate before a site visit, not a quote. If you apply and the site accepts, we give the site your contact details, and give you theirs." },
+  // A deployment company's standing offer (owner, 2026-11-28: drafted for the owner's review before merge; the pages say
+  // "deployment offer", and the unshipped "pilot-offer-2026-11-28.1" draft was replaced before it shipped), recorded
+  // on the offer. Before it shipped the owner also approved, the same day, "and its icon" in its first sentence and the
+  // sentence for a company that chooses to be introduced as soon as a site asks. The site's press and the company's Confirm reuse the introduction and response sentences above and below.
+  { name: "deployment offer", version: "deployment-offer-2026-11-28.1", actual: PILOT_OFFER_STATEMENT_VERSION === "deployment-offer-2026-11-28.1" ? PILOT_OFFER_STATEMENT : "", text: "When a site's job fits this offer on paper, we show the site your company's name, your website and its icon, and these terms. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site asks, we do that without asking you again. These terms are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
+  // Spec 10 (2026-11-28; approved by the owner on 2026-11-29): the second offer statement, which lists the
+  // company for anyone to see with its robots and past work; its terms stay for a site whose job fits. `.1` stays above.
+  { name: "deployment offer, listed", version: "deployment-offer-2026-11-28.2", actual: PILOT_OFFER_STATEMENT_2_VERSION === "deployment-offer-2026-11-28.2" ? PILOT_OFFER_STATEMENT_2 : "", text: "We list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
+  // Optional text alerts (owner, 2026-11-28; wording approved by the owner on 2026-11-29; dark until BLUEPRINT_TEXT_ALERTS=on), recorded
+  // with the verified number beside the phone field on a site's job page and in a company's Settings.
+  { name: "site text alerts", version: "site-text-alerts-2026-11-28.1", actual: SITE_TEXT_ALERTS_STATEMENT_VERSION === "site-text-alerts-2026-11-28.1" ? SITE_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number about your job: when a company applies, when an offer fits, and to send your link if you lose it. A few messages a month. Message and data rates may apply. Reply STOP to stop, HELP for help." },
+  { name: "company text alerts", version: "company-text-alerts-2026-11-28.1", actual: COMPANY_TEXT_ALERTS_STATEMENT_VERSION === "company-text-alerts-2026-11-28.1" ? COMPANY_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number when a site asks for your deployment offer. Message frequency varies. Message and data rates may apply. Reply STOP to stop, HELP for help." },
   // The site's agreement beside "Introduce us" (planner, 2026-11-12, 18:25Z): the recorded text is the template.
   { name: "introduction request", version: "introduction-request-2026-11-12",
-    actual: INTRODUCTION_REQUEST_STATEMENT_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT : "",
+    actual: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT_2026_11_12 : "",
     text: "We give {alias} your name, address and contact details, and give you theirs." },
+  // 2026-11-24 (truthfulness): the start form asks for no name and only a city or region, so the sentence says what the
+  // company is given. The 2026-11-12 one stays for its records and for a job whose record holds a name the site gave.
+  { name: "introduction request (email and place)", version: "introduction-request-2026-11-24",
+    actual: INTRODUCTION_REQUEST_STATEMENT_VERSION === "introduction-request-2026-11-24" ? INTRODUCTION_REQUEST_STATEMENT : "",
+    text: "We give {alias} your email address and the place you gave us, and give you theirs." },
   // Records only since 2026-11-12: no surface shows or records them any more ("Share my job" is gone).
   { name: "share my job", version: "public-task-card-with-answer-v3", actual: JOB_CARD_ANSWER_STATEMENTS["public-task-card-with-answer-v3"], text: "Shares a summary of your job and your answer, including later test results, without saying who you are, with companies we've approved. Your video, address and contacts stay private." },
   { name: "share my job", version: "public-task-card-with-answer-v2", actual: JOB_CARD_ANSWER_STATEMENTS["public-task-card-with-answer-v2"], text: "Shares a summary of your job and this answer, without saying who you are, with companies we've approved. Your video, address and contacts stay private." },
@@ -178,30 +224,72 @@ describe("recorded statements keep their exact text under their version", () => 
   it("covers every version the stores accept", () => {
     for (const version of RECORDING_RIGHTS_STATEMENT_VERSIONS.filter(v => v !== "2026-09-18.v1"))
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
-    for (const version of [...DESCRIPTION_AUTHORITY_VERSIONS, ...JOB_CARD_ANSWER_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT_VERSION])
+    for (const version of [...DESCRIPTION_AUTHORITY_VERSIONS, ...JOB_CARD_ANSWER_STATEMENT_VERSIONS, ...COMPANY_RESPONSE_STATEMENT_VERSIONS])
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     // The closed sets themselves: a new version must be added here, and to the rows above, on purpose.
-    expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4"]);
-    expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5"]);
+    expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8"]);
+    expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9"]);
+    for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
+      expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
+    expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2"]);
   });
 
   it("shows the introduction statement word for word beside the button, and the button records its version", () => {
-    expect(introduceSentence("Company A")).toBe("We give Company A your name, address and contact details, and give you theirs.");
-    expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/helper=\{introduceSentence\(entry\.alias\)\}/);
-    expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION/);
-    expect(sourceText("server/routes/site-task-brief.ts")).toMatch(/statementVersion !== INTRODUCTION_REQUEST_STATEMENT_VERSION/);
+    expect(introduceSentence("Company A")).toBe("We give Company A your email address and the place you gave us, and give you theirs.");
+    expect(introduceSentence("Company A", "introduction-request-2026-11-12"))
+      .toBe("We give Company A your name, address and contact details, and give you theirs.");
+    expect([...INTRODUCTION_REQUEST_STATEMENT_VERSIONS]).toEqual(["introduction-request-2026-11-24", "introduction-request-2026-11-12"]);
+    // The company's name where its answer shows it, else its alias (owner, 2026-11-23), in the job's own version.
+    expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/helper=\{introduceSentence\(shownName\(entry\), statementVersion\)\}/);
+    expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/const shownName = \(entry: AnsweredEntry\) => entry\.applicant\?\.name \?\? entry\.alias;/);
+    expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/body: JSON\.stringify\(\{ alias: alias\.replace\(\/\^Company \/, ""\), statementVersion, answerAtIso: atIso \}\)/);
+    // The route refuses a press with no recorded version; the transaction refuses one that is not this job's.
+    expect(sourceText("server/routes/site-task-brief.ts")).toMatch(/!isIntroductionStatementVersion\(body\.data\.statementVersion\)/);
+    expect(sourceText("server/utils/jobIntroductions.ts")).toMatch(/input\.statementVersion !== statementVersion\) return \{ ok: false, reason: "statement_not_current", statementVersion \}/);
   });
 
   it("shows the sharing statement word for word on every surface that records it", () => {
-    // The start form shows the v4 recording or v3 private-draft terms. The job page shows and records v4.
+    // The start form (owner, 2026-11-29) shows the described-job statement v7 to a site in the United States, and to one
+    // outside it the saved-job line v9 under "Save my job" (owner, 2026-11-30; v3 before), and records the same version.
+    // The job page shows and records the add-video statement with a video.
     const start = sourceText("client/src/components/site/SiteCaptureStart.tsx");
-    expect(start).toMatch(/SITE_START_CONSENT_WITH_VIDEO_V4 : SITE_START_CONSENT_NO_VIDEO\b/);
-    expect(start).toMatch(/RECORDING_RIGHTS_STATEMENT_V4_VERSION/);
-    expect(start).toMatch(/DESCRIPTION_AUTHORITY_WITH_VIDEO_V4_VERSION : DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION\b/);
-    for (const file of ["client/src/components/site/SiteAnswer.tsx", "client/src/pages/SelfCaptureUpload.tsx"]) {
-      const source = sourceText(file);
-      expect(source, file).toMatch(/\{RECORDING_RIGHTS_STATEMENT_V4\}|helper=\{RECORDING_RIGHTS_STATEMENT_V4\}/);
-      expect(source, file).toMatch(/statementVersion: RECORDING_RIGHTS_STATEMENT_V4_VERSION/);
+    expect(start).toMatch(/region === "non_us" \? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V7\b/);
+    expect(start).toMatch(/region === "us" \? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION\s*: DESCRIPTION_AUTHORITY_SAVED_V9_VERSION\b/);
+    expect(start).toMatch(/const submitLabel = region === "non_us" \? "Save my job" : "Post my job";/);
+    // The page's v7 agreement for an older no-video job: the sentence beside the button, and its version sent.
+    const described = sourceText("client/src/components/site/DescribedJob.tsx");
+    expect(described).toMatch(/\{SITE_START_CONSENT_DESCRIBED_V7\}/);
+    expect(described).toMatch(/statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION/);
+    // The older job's agreement on its page ("Agree and send my job") shows the same statement as "Add a video", from the
+    // same switch (owner, 2026-11-30: v6, or v8 once on), and records the version of that same sentence.
+    const answer = sourceText("client/src/components/site/SiteAnswer.tsx");
+    expect(answer).toMatch(/const agreement = addVideoRecordingStatement\(\);/);
+    expect(answer).toMatch(/helper=\{agreement\.text\}/);
+    expect(answer).toMatch(/statementVersion: agreement\.version/);
+    expect(answer).not.toMatch(/RECORDING_RIGHTS_STATEMENT_V6\b/);
+    // "Add a video" shows the add-video statement above "Agree and continue" and records the version of that same
+    // sentence: one value read once per press, so the line shown and the version sent cannot differ.
+    const upload = sourceText("client/src/pages/SelfCaptureUpload.tsx");
+    expect(upload).toMatch(/const addVideoStatement = addVideoRecordingStatement\(\);/);
+    // Its "Terms" and "Privacy Policy" linked as on the start form, which uses the same component (STMT-2).
+    expect(upload).toMatch(/data-consent-line><ConsentWithLinks line=\{addVideoStatement\.text\} \/>/);
+    expect(start).toMatch(/<p data-consent-line><ConsentWithLinks line=\{consentLine\} \/><\/p>/);
+    expect(upload).toMatch(/statementVersion: addVideoStatement\.version/);
+    expect(upload).not.toMatch(/RECORDING_RIGHTS_STATEMENT_V6\b/);
+  });
+
+  it("Add a video shows v8 once the Pipeline lists it, and v6 until then (owner, 2026-11-30)", () => {
+    // The Pipeline refuses a capture recorded under a version it does not list (`sharing_statement.py`,
+    // `SHARING_STATEMENT_VERSIONS`, read by `capture_original_owner_observer.py`). It lists 2026-11-30.v8 from the release
+    // deployed before this switch was turned on; turning it off again is a deliberate change too.
+    expect(ADD_VIDEO_STATEMENT_V8).toBe(true);
+    expect(addVideoRecordingStatement()).toEqual({ version: "2026-11-30.v8", text: RECORDING_RIGHTS_STATEMENT_V8 });
+    expect(addVideoRecordingStatement(false)).toEqual({ version: "2026-11-23.v6", text: RECORDING_RIGHTS_STATEMENT_V6 });
+    expect(addVideoRecordingStatement(true)).toEqual({ version: "2026-11-30.v8", text: RECORDING_RIGHTS_STATEMENT_V8 });
+    // Each pair is a pinned row above: the text shown is the text its version records.
+    for (const on of [false, true]) {
+      const { version, text } = addVideoRecordingStatement(on);
+      expect(CONSTANT_STATEMENTS.some(row => row.version === version && row.text === text), version).toBe(true);
     }
   });
 

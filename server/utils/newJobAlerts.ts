@@ -10,10 +10,17 @@ import { savedUpdatePreferences } from './updatePreferences';
 import { accessRecordId, type RobotTeamAccessRecord } from './robotTeamEarlyAccess';
 import { loadCompanyJobAccess } from './teamJobAccess';
 import { companyMaySeeJobs } from './companyTerms';
+import { isInternalTestCompanyRow } from './internalTestCompany';
 
 /** The context a new-job email carries. Rows queued before 2026-11-12 carry another shape and are never sent. */
 export const NEW_JOB_ALERT_SCHEMA = 'job-alert-2026-11-12';
-export type JobAlertContext = { schema: typeof NEW_JOB_ALERT_SCHEMA; jobId: string; companyId: string };
+/**
+ * `jobIds`: the open-jobs email only (`emailOpenJobsToCompany`), every job open to the company when it was queued; it
+ * stands while any of them is still listed for it (finding G-08, owner 2026-11-29). `jobId` is the first of them.
+ */
+export type JobAlertContext = { schema: typeof NEW_JOB_ALERT_SCHEMA; jobId: string; companyId: string; jobIds?: string[] };
+/** The most jobs an open-jobs email names on its row, and so reads at dispatch. */
+export const OPEN_JOBS_ALERT_MAX_JOBS = 25;
 
 /** One new-job email per company per job, ever. */
 export const newJobAlertKey = (jobId: string, companyId: string) => `robot_team_new_task:${jobId}:${companyId}`;
@@ -60,12 +67,20 @@ export async function jobAlertIsCurrent(entry: Pick<OutboxEntry, 'kind' | 'to' |
   ]);
   if (suppressedForJobAlerts(suppression.data())) return false;
   const record = contact.data() as RobotTeamAccessRecord | undefined;
+  // Blueprint's internal test company (`internalTestCompany.ts`): its job read below closes every real job to it.
+  const internalTestCompany = isInternalTestCompanyRow(alert.companyId, record);
   // An approved deployment company that has accepted the current Terms (`companyMaySeeJobs`): no link it cannot open.
-  if (!record || !companyMaySeeJobs(record)
+  if (!record || !(internalTestCompany || companyMaySeeJobs(record))
     || String(record.email ?? '').trim().toLowerCase() !== email) return false;
   const user = record.preferencesAccountUid
     ? (await tx.get(db.collection('users').doc(record.preferencesAccountUid))).data() : null;
   if (!companyWantsJobEmails(record, user?.updatePreferences)) return false;
-  const { access } = await loadCompanyJobAccess(alert.jobId, undefined, tx);
-  return access.listed;
+  // The open-jobs email names every job open to the company when it was queued: it stands while any is still listed.
+  const jobIds = Array.isArray(alert.jobIds) && alert.jobIds.every(id => typeof id === 'string')
+    ? [...new Set(alert.jobIds)].slice(0, OPEN_JOBS_ALERT_MAX_JOBS) : [alert.jobId];
+  for (const jobId of jobIds) {
+    const { access } = await loadCompanyJobAccess(jobId, undefined, tx, internalTestCompany ? { internalTestCompany } : undefined);
+    if (access.listed) return true;
+  }
+  return false;
 }

@@ -41,7 +41,7 @@ import {
   WEBSITE_JOB_SPEND_CAP_REACHED,
   websiteJobSpendUnreadableAlert,
 } from "../utils/websiteSceneSponsorship";
-import { SCENE_INTAKE_COLLECTION, sceneDigest, sceneIntakeCommand, websiteSceneExecution } from "../utils/taskEvaluationSceneIntake";
+import { SCENE_INTAKE_COLLECTION, sceneDigest, sceneIntakeCommand, sponsoredSceneTask, websiteSceneExecution } from "../utils/taskEvaluationSceneIntake";
 import { isNavigationStrategy, navigationIntakeTask } from "../utils/navigationSceneIntake";
 
 import { isCaptureOwnerPath, type CaptureOwnerBody } from "../utils/captureOwnerRawBody";
@@ -49,10 +49,13 @@ import { isTeamEvaluationProfile, TEAM_EVALUATION_EPISODES, TEAM_EVALUATION_PROF
 import { observeWebsiteCaptureOwner } from "../utils/websiteCaptureOwnerObservation";
 import { withWebsiteOwnerDeps } from "../utils/websiteCaptureOwnerTransport";
 import { recordWebsiteAtlasPreview, websiteAtlasPreviewDigestValid, websiteAtlasPreviewSchema } from "../utils/websiteAtlasPreview";
+import { atlasPreviewReasonKnown } from "../utils/taskPreparationOutcome";
+import { noteUnknownPipelineCode } from "../utils/unknownPipelineCode";
 import { recordWebsiteScenePreview, websiteScenePreviewSchema } from "../utils/websiteScenePreview";
 import { loadOwnedCaptureAtlasConfiguration, ownedAtlasConfigurationRequest,
   reserveOwnedCaptureAtlasSpend, settleOwnedCaptureAtlasSpend } from "../utils/ownedCaptureAtlasPreparation";
 import { checkWebsiteJobCeiling, transactionJobLedgerReader } from "../utils/websiteJobCeiling";
+import { recordJobThumbnailRender, websiteJobThumbnailSchema } from "../utils/jobThumbnail";
 
 const router = Router();
 
@@ -217,6 +220,26 @@ router.post("/creator-captures/:captureId/scene-preview", createPipelineSyncRate
     }
   });
 
+// The job's thumbnail as a render of its simulation (owner, 2026-11-23; `jobThumbnail.ts`): one small PNG of the scene
+// preview from the viewer's start view. It takes the place of the frame of the company clip. Rights are rechecked here.
+router.post("/creator-captures/:captureId/job-thumbnail", createPipelineSyncRateLimiter(), guard,
+  async (req: Request, res: Response) => {
+    const parsed = z.object({ request_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/),
+      scene_id: z.string().max(200), thumbnail: websiteJobThumbnailSchema }).strict().safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ code: "website_job_thumbnail_invalid" });
+    const { request_id: requestId, scene_id: sceneId, thumbnail } = parsed.data;
+    try {
+      const accepted = await recordJobThumbnailRender(requestId, sceneId, String(req.params.captureId), thumbnail);
+      res.setHeader("Cache-Control", "no-store");
+      return res.json(accepted);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (/^(source_revoked|task_context_capture_mismatch|website_job_thumbnail_(stale|invalid|digest_invalid|request_missing)|website_capture_binding_)/.test(code))
+        return res.status(409).json({ code });
+      return res.status(503).json({ code: "website_job_thumbnail_unavailable" });
+    }
+  });
+
 // The job's sound-free company clip (package E, E3; `COMPANY_CLIP_CONTRACT.md`): the Pipeline names a private,
 // digest-bound copy; the capture session keeps its identity beside `scene_preview`. Rights and the sharing statement are
 // rechecked here; a company sees it only through `/api/company-media`, behind its own ticket.
@@ -234,6 +257,12 @@ router.post("/creator-captures/:captureId/company-clip", createPipelineSyncRateL
       const sharedClip = clip.permission_basis !== "internal_test";
       if (sharedClip) void import("../utils/jobAutoSend")
         .then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(requestId)).catch(() => undefined);
+      // A described job's video is in (owner, 2026-11-29): each company that asked for it is emailed once (`videoAsks.ts`).
+      if (sharedClip) void import("../utils/videoAsks").then(({ notifyVideoAskersIfVideoIn }) => notifyVideoAskersIfVideoIn(requestId))
+        .catch(() => undefined);
+      // The job's thumbnail: a frame of this clip, for the job cards and the company job page (owner, 2026-11-23).
+      if (sharedClip) void import("../utils/jobThumbnail").then(({ makeJobThumbnailSoon }) => makeJobThumbnailSoon(requestId))
+        .catch(() => undefined);
       res.setHeader("Cache-Control", "no-store");
       return res.json(accepted);
     } catch (error) {
@@ -256,6 +285,10 @@ router.post("/creator-captures/:captureId/company-simulation", createPipelineSyn
     const { request_id: requestId, scene_id: sceneId, simulation } = parsed.data;
     try {
       const accepted = await recordWebsiteCompanySimulation(requestId, sceneId, String(req.params.captureId), simulation);
+      // The companies that already answered or opened the job hear once that its simulation is ready, at once rather
+      // than at the next sweep (`simulationReadyNotice.ts`). Not awaited: the Pipeline never waits for an email.
+      void import("../utils/simulationReadyNotice").then(({ queueSimulationReadyNoticesSoon }) => queueSimulationReadyNoticesSoon(requestId))
+        .catch(() => undefined);
       res.setHeader("Cache-Control", "no-store");
       return res.json(accepted);
     } catch (error) {
@@ -270,7 +303,7 @@ const sponsoredSceneRequest = z.object({
   schema_version: z.literal("task_evaluation_scene_intake_request.v1"),
   submission_id: z.string(), owner: z.object({ user_id: z.string(), organization_id: z.string() }).strict(),
   source: z.object({ kind: z.enum(["gaussian_splat", "mesh"]), binding_id: z.string(), content_digest: z.string() }).strict(),
-  task: z.union([sceneIntakeCommand.shape.task, navigationIntakeTask]), execution: websiteSceneExecution,
+  task: z.union([sponsoredSceneTask, navigationIntakeTask]), execution: websiteSceneExecution,
   consent: sceneIntakeCommand.shape.consent.extend({ task_confirmed: z.boolean(), rights_reference: z.string(),
     accepted_by: z.string(), accepted_at_epoch: z.number().finite().positive() }).strict(),
 }).strict();
@@ -409,12 +442,21 @@ for (const operation of ["scene-sponsorship", "prepared-scene", "preparation-spe
       if (spendCapReached) throw new Error(WEBSITE_JOB_SPEND_CAP_REACHED);
       return res.status(202).json({ id, request_digest: sceneDigest(request), state: "forward_pending" });
     } catch (error) {
-      const code = error instanceof Error ? error.message : "website_scene_sponsorship_unavailable";
-      const known = /^(website_atlas_|website_scene_|website_task_context_|website_capture_binding_|task_context_capture_mismatch$|source_revoked$|consent_expired$|task_brief_missing$|idempotency_conflict$|provider_terms_not_configured_or_changed$)/.test(code);
-      return res.status(known ? 409 : 503).json({ code: known ? code : "website_scene_sponsorship_unavailable" });
+      const refusal = creatorCaptureControlRefusal(error instanceof Error ? error.message : "");
+      return res.status(refusal.status).json({ code: refusal.code });
     }
   },
 );
+
+/**
+ * How the creator-capture control operations answer a refusal: a code the Pipeline acts on is said as itself (409),
+ * anything else as unavailable (503). `website_run_*` (an owner's closing of the run, `assertWebsiteRunOpen`) is a
+ * refusal to say, as the task-context route says it, never "unavailable" (round 2, 2026-11-24).
+ */
+export function creatorCaptureControlRefusal(code: string): { status: 409 | 503; code: string } {
+  const known = /^(website_atlas_|website_scene_|website_task_context_|website_capture_binding_|website_run_|task_context_capture_mismatch$|source_revoked$|consent_expired$|task_brief_missing$|idempotency_conflict$|provider_terms_not_configured_or_changed$)/.test(code);
+  return known ? { status: 409, code } : { status: 503, code: "website_scene_sponsorship_unavailable" };
+}
 
 // The Pipeline's development-only Atlas preview status for one capture. Storing it
 // grants no processing; the owner download re-checks consent and readiness.
@@ -430,7 +472,12 @@ router.post("/creator-captures/:captureId/atlas-preview", createPipelineSyncRate
     if (!websiteAtlasPreviewDigestValid(preview)) return res.status(400).json({ code: "website_atlas_preview_digest_mismatch" });
     try {
       res.setHeader("Cache-Control", "no-store");
-      return res.json(await recordWebsiteAtlasPreview(requestId, captureId, preview));
+      const recorded = await recordWebsiteAtlasPreview(requestId, captureId, preview);
+      // A reason that picks the site's card and has no words of its own here: the site sees the general card, and
+      // staff hear once per job and code (round 2, 2026-11-24).
+      if ((preview.state === "needs_input" || preview.state === "failed") && !atlasPreviewReasonKnown(preview.reason))
+        void noteUnknownPipelineCode(requestId, "atlas_preview.reason", preview.reason!).catch(() => undefined);
+      return res.json(recorded);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       if (code === "website_atlas_preview_request_missing") return res.status(404).json({ code });

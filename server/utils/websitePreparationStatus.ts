@@ -2,7 +2,7 @@ import { websiteCaptureOwnerUid } from "./websiteCaptureOwner";
 /** Current-source preparation status; never a native assessment or preview verdict. */
 import { z } from "zod";
 import { KNOWN_PREPARATION_OUTCOME_CATEGORIES, KNOWN_PREPARATION_OUTCOME_REASONS, PREPARATION_RECAPTURE_REASONS,
-  PREPARATION_NOT_POSSIBLE_REASON, PREPARATION_NOT_POSSIBLE_CAUSES, PREPARATION_OUTCOME_KEYS, PREPARATION_RETRIES_SPENT_REASON, TASK_NOT_NAMED_REASON, pipelineAsksForSentence } from "./taskPreparationOutcome";
+  AWAITING_SIMULATION_REQUEST_REASON, isAwaitingSimulationRequestOutcome, PREPARATION_NOT_POSSIBLE_REASON, PREPARATION_NOT_POSSIBLE_CAUSES, PREPARATION_OUTCOME_KEYS, PREPARATION_RETRIES_SPENT_REASON, TASK_NOT_NAMED_REASON, pipelineAsksForSentence } from "./taskPreparationOutcome";
 import { noteUnknownPipelineCodes } from "./unknownPipelineCode";
 import { preparationOutcomeSchema, preparationOutcomeV6Schema, preparationOutcomeV7Schema, projectPreparationOutcome, ROBOT_FIT_HOLD_PREFIX }
   from "./taskPreparationOutcome";
@@ -154,7 +154,9 @@ export const ROBOT_FIT_V2_CHECKS = ["stance", "reach", "payload", "cycle_time", 
 export const ROBOT_FIT_V2_QUANTITIES = ["item_mass_kg", "reach_m", "hand_height_m", "cycle_time_s", "route_clear", "floor_width_m"] as const;
 export const ROBOT_FIT_V2_CAUSES = ["estimate_straddles_limit", "item_mass_missing", "catalog_figure_missing",
   "tool_figure_missing", "no_clear_station", "footprint_not_searched", "arm_pose_search_inconclusive",
-  "carry_check_undecided", "not_modelled", "not_checked"] as const;
+  "carry_check_undecided", "not_modelled", "not_checked",
+  // Pipeline `website_robot_fit_projection.MISSING_CAUSES` (round 2, 2026-11-24), each with words in `firstLookWords`.
+  "own_stance_reach_unproven", "base_stance_not_found", "job_geometry_not_finite", "point_below_floor", "floor_height_not_found"] as const;
 const figure = z.number().nonnegative().max(1e9);
 const signedFigure = z.number().min(-1e9).max(1e9);
 export const robotFitConditionSchema = z.object({
@@ -289,6 +291,7 @@ export function unknownPreparationCodes(status: WebsitePreparationReceipt): Arra
   const outcome = "outcome" in status ? status.outcome : null;
   if (outcome && !KNOWN_PREPARATION_OUTCOME_REASONS.has(outcome.reason) && !(PREPARATION_RECAPTURE_REASONS as readonly string[]).includes(outcome.reason)
     && outcome.reason !== TASK_NOT_NAMED_REASON && outcome.reason !== PREPARATION_NOT_POSSIBLE_REASON
+    && outcome.reason !== AWAITING_SIMULATION_REQUEST_REASON
     && outcome.reason !== PREPARATION_RETRIES_SPENT_REASON) found.push(["preparation.outcome.reason", outcome.reason]);
   if (outcome && !KNOWN_PREPARATION_OUTCOME_CATEGORIES.includes(outcome.category)) found.push(["preparation.outcome.category", outcome.category]);
   // A cause this release has no words for, and any key the outcome or the question carries that it does not read
@@ -351,6 +354,9 @@ export function nextWebsitePreparationWatch(previous: WebsitePreparationWatch | 
   preparation: StoredWebsitePreparation, nowMs = Date.now()): WebsitePreparationWatch | null {
   const {selector, status} = preparation;
   if (FINAL_STATES.has(status.state)) return null;
+  // A job waiting for a company to ask for its simulation (owner, 2026-11-28) is not stuck: no watch, so no 24-hour alert
+  // and no "taking longer" line. A request moves it to another state, which starts a watch as before.
+  if (status.state === "awaiting_inputs" && "outcome" in status && isAwaitingSimulationRequestOutcome(status.outcome)) return null;
   const base = {schema_version: "website_preparation_watch.v1" as const, request_id: selector.request_id,
     capture_id: selector.capture_id, since_iso: new Date(nowMs).toISOString(), alerted_at_iso: null, delivery: null};
   if (status.state === "failed_terminal") {

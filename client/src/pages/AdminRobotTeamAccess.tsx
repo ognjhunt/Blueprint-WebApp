@@ -6,6 +6,7 @@ import { Button, Card, Eyebrow, StatusChip } from "@/components/blueprint";
 import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
+import { companyCheckReasonWords, type CompanyCheck } from "@/lib/companyCheck";
 
 type Application = {
   id: string;
@@ -32,7 +33,32 @@ type Application = {
   decidedAtIso: string | null;
   decidedBy: string | null;
   decisionNote: string | null;
+  /** The automatic check on a new application (owner direction 2026-11-23). */
+  companyCheck?: CompanyCheck | null;
+  /** The latest 90-day re-check of a company the rule approved (`recheckApprovedCompanies`). */
+  companyRecheck?: (CompanyCheck & { failuresInARow?: number }) | null;
 };
+
+/** The latest re-check: still passes, or what no longer does. Access is never changed by it; the owner decides. */
+function CompanyRecheckSummary({ check }: { check: CompanyCheck & { failuresInARow?: number } }) {
+  return <div className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body" aria-label="Re-check">
+    <p className="runway-meta">Re-check · {new Date(check.checkedAtIso).toLocaleString()}</p>
+    <p className="mt-1 text-runway-text">{check.outcome === "approved" ? "Still passes the published rule."
+      : "No longer passes the published rule. Access is unchanged until you decide."}</p>
+    {check.reasons.length ? <ul className="mt-1 grid gap-1">{check.reasons.map(reason => <li key={reason}>✗ {companyCheckReasonWords(reason)}</li>)}</ul> : null}
+  </div>;
+}
+
+/** What the automatic check found, so the one-press decision has its reasoning in front of it. */
+function CompanyCheckSummary({ check }: { check: CompanyCheck }) {
+  return <div className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body" aria-label="Automatic check">
+    <p className="runway-meta">Automatic check · {new Date(check.checkedAtIso).toLocaleString()}</p>
+    <p className="mt-1 text-runway-text">{check.outcome === "approved" ? "Approved by the published rule." : "Needs you."}</p>
+    {check.reasons.length ? <ul className="mt-1 grid gap-1">{check.reasons.map(reason => <li key={reason}>✗ {companyCheckReasonWords(reason)}</li>)}</ul> : null}
+    {check.modelReason ? <p className="mt-1"><span className="runway-meta">Model ({check.modelAnswer ?? "no answer"}): </span>{check.modelReason}</p> : null}
+    {check.evidenceQuote ? <p className="mt-1"><span className="runway-meta">On the website: </span>“{check.evidenceQuote}”</p> : null}
+  </div>;
+}
 
 function statusTone(status: Application["status"]) {
   if (status === "approved") return "proof" as const;
@@ -123,6 +149,58 @@ function InviteTeam({ onInvited, send }: {
   );
 }
 
+type RuleTrialStep = { step: string; ok: boolean; detail: string };
+const RULE_TRIAL_STEP_NAMES: Record<string, string> = {
+  domain: "Work email at the website's domain", website: "Website read", still_on_domain: "Still on that domain after redirects",
+  page_text: "Text on the home page", day_share: "Today's trial runs", model: "Model: does it deploy robots?", quote: "Model's quote on the page",
+};
+
+/**
+ * Try the automatic rule once on a domain and a website you type (outreach gap 1, 2026-11-27), before a real applicant
+ * meets it. Nothing is recorded: no application, no approval, no email. One model call, at most ten trials a day.
+ */
+export function TryCompanyRule({ send }: { send: (body: Record<string, unknown>) => Promise<Response> }) {
+  const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [result, setResult] = useState<{ check: CompanyCheck; steps: RuleTrialStep[] } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setState("running"); setResult(null); setFailure(null);
+    try {
+      const response = await send({ emailDomain: String(data.get("emailDomain") ?? "").trim(), website: String(data.get("website") ?? "").trim() });
+      const body = await response.json().catch(() => ({})) as { check?: CompanyCheck; steps?: RuleTrialStep[]; error?: string };
+      if (!response.ok || !body.check) throw new Error(body.error || "The rule could not run just now. Try again shortly.");
+      setResult({ check: body.check, steps: body.steps ?? [] });
+      setState("done");
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "The rule could not run just now. Try again shortly.");
+      setState("error");
+    }
+  }
+  return (
+    <Card pad="lg" className="mt-8">
+      <h2 className="text-lg font-semibold text-runway-text">Try the automatic rule</h2>
+      <p className="mt-1 text-sm text-runway-mute">Runs the rule once, as an application meets it. Nothing is recorded: no application, no approval, no email. It makes one model call; at most ten trials a day, apart from applicants' checks.</p>
+      <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={submit} aria-label="Try the automatic rule">
+        <label className="runway-meta flex flex-col gap-1">Work email domain<input name="emailDomain" required maxLength={320} placeholder="company.com" className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
+        <label className="runway-meta flex flex-col gap-1">Website<input name="website" required maxLength={2048} placeholder="https://company.com" className="border border-line bg-transparent px-3 py-2 text-runway-text" /></label>
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <Button variant="secondary" disabled={state === "running"}>{state === "running" ? "Running…" : "Run the rule"}</Button>
+          {failure ? <span role="alert" className="text-sm text-runway-red">{failure}</span> : null}
+        </div>
+      </form>
+      {result ? <div className="mt-4" aria-label="Rule trial result">
+        <p className="text-runway-text">{result.check.outcome === "approved" ? "The rule would approve this company."
+          : `The rule would leave this company to you.${result.check.reasons.length ? ` ${result.check.reasons.map(companyCheckReasonWords).join(" ")}` : ""}`}</p>
+        <ol className="mt-2 grid gap-1 text-sm text-runway-body">
+          {result.steps.map(step => <li key={step.step}>{step.ok ? "✓" : "✗"} {RULE_TRIAL_STEP_NAMES[step.step] ?? step.step}: {step.detail}</li>)}
+        </ol>
+      </div> : null}
+    </Card>
+  );
+}
+
 /**
  * Robot-team early access. Approving grants the task library to that verified
  * email and sends one email with the next step; "not yet" sends one polite
@@ -155,6 +233,15 @@ export default function AdminRobotTeamAccess() {
 
   async function sendInvite(body: Record<string, unknown>) {
     return fetch("/api/admin/robot-team-access/invites", {
+      method: "POST",
+      credentials: "include",
+      headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({ "Content-Type": "application/json" })),
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function sendRuleTrial(body: Record<string, unknown>) {
+    return fetch("/api/admin/robot-team-access/rule-trial", {
       method: "POST",
       credentials: "include",
       headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({ "Content-Type": "application/json" })),
@@ -211,6 +298,7 @@ export default function AdminRobotTeamAccess() {
         </header>
 
         <InviteTeam send={sendInvite} onInvited={() => queryClient.invalidateQueries({ queryKey: ["admin-robot-team-access"] })} />
+        <TryCompanyRule send={sendRuleTrial} />
 
         {error ? <p className="py-4 text-runway-red" role="alert">{error}</p> : null}
         {query.isLoading ? <p className="py-12 text-runway-mute">Loading applications…</p> : null}
@@ -262,6 +350,8 @@ export default function AdminRobotTeamAccess() {
                   ))}
                 </ul>
               ) : null}
+              {application.companyCheck ? <CompanyCheckSummary check={application.companyCheck} /> : null}
+              {application.companyRecheck ? <CompanyRecheckSummary check={application.companyRecheck} /> : null}
               {application.decisionNote ? <p className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body">{application.decisionNote}{application.decidedBy ? ` — ${application.decidedBy}` : ""}</p> : null}
               <div className="flex flex-wrap gap-3 border-t border-line pt-4">
                 {application.status === "approved" && <Button variant="secondary" onClick={() => void refreshInvitation(application)}>Get invitation link</Button>}

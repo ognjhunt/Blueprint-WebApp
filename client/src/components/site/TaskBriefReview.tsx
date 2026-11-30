@@ -21,6 +21,7 @@ import {
   watchAuth,
 } from "@/lib/accountAuth";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
+import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 
 type Basis = "description" | "observation" | "measurement" | "assumption";
 
@@ -119,6 +120,7 @@ export function TaskBriefReview(props: {
   // The job is screened and prepared from this sentence (audit N3).
   const placeholderSummary = !props.brief.summary.trim() || props.brief.summary.trim() === PLACEHOLDER_SUMMARY;
   const [summary, setSummary] = useState(placeholderSummary ? "" : props.brief.summary);
+  const summaryTooLong = summary.trim().length > JOB_DESCRIPTION_MAX_LENGTH;
   const [successDefinition, setSuccessDefinition] = useState(props.brief.successCriteria?.successDefinition ?? "");
   const [successRate, setSuccessRate] = useState(props.brief.successCriteria?.successRate?.toString() ?? "");
   const [cycleTimeSeconds, setCycleTimeSeconds] = useState(props.brief.successCriteria?.cycleTimeSeconds?.toString() ?? "");
@@ -214,6 +216,7 @@ export function TaskBriefReview(props: {
 
   function problem(): string | null {
     if (!summary.trim()) return "Describe the job in one sentence, so we know what the robot should do.";
+    if (summary.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return jobDescriptionTooLong(summary.trim().length);
     if (!name.trim()) return "Please add your name so we know who confirmed this.";
     if (touchedSuccess.current && !successUnknown && !successDefinition.trim() && (successRate || cycleTimeSeconds)) return "Describe which outcome the edited target measures, or leave the targets open.";
     return null;
@@ -432,8 +435,12 @@ export function TaskBriefReview(props: {
               ? "Your words from when you sent the job. If the job has changed, change it here and confirm it again."
               : "We wrote this from what you sent. Correct it if we read the job wrong."}
         </span>
-        <input id="brief-summary" type="text" value={summary} onChange={(event) => setSummary(event.target.value)}
-          required maxLength={300} />
+        {/* A textarea with no `maxLength`: a long description is shown whole and can be edited anywhere, and one over the
+            limit is said under the box, never cut off. */}
+        <textarea id="brief-summary" rows={3} value={summary} onChange={(event) => setSummary(event.target.value)} required
+          aria-invalid={summaryTooLong || undefined} aria-describedby={summaryTooLong ? "brief-summary-too-long" : undefined} />
+        {summaryTooLong && <span id="brief-summary-too-long" className="ms-field-hint" role="alert">
+          {jobDescriptionTooLong(summary.trim().length)}</span>}
       </label>
       {props.brief.proposed.some(answer => answer.basis === "observation") && <details><summary>What your video shows</summary>
         {props.brief.proposed.filter(answer => answer.basis === "observation").map(answer => <p key={answer.fieldId}>{answer.reading} <span className="ms-field-hint">(seen in your video{answer.atSeconds != null ? ` at ${answer.atSeconds}s` : ""})</span></p>)}
@@ -524,17 +531,17 @@ export function TaskBriefReview(props: {
         <label htmlFor="success-unknown"><input id="success-unknown" type="checkbox" checked={successUnknown} onChange={(event) => { touchedSuccess.current = true; setSuccessUnknown(event.target.checked); }} /> I don't know the success criteria yet</label>
       </fieldset>
 
-      {props.brief.pilotIntent && <details><summary>Your recorded pilot preferences</summary>
+      {props.brief.pilotIntent && <details><summary>Your recorded deployment preferences</summary>
       <fieldset style={{ border: "1px solid var(--ms-rule)", padding: "14px", margin: "18px 0" }}>
         <legend style={{ padding: "0 6px", fontWeight: 600 }}>What might come next?</legend>
         <p className="ms-field-hint">These answers describe your plans and commit you to nothing.</p>
-        <label htmlFor="pilot-consideration"><span>If a deployment company looks like a fit, would you consider a pilot here?</span>
+        <label htmlFor="pilot-consideration"><span>If a deployment company looks like a fit, would you consider a deployment here?</span>
           <select id="pilot-consideration" value={pilotConsideration} onChange={(event) => setPilotConsideration(event.target.value as SitePilotIntent["pilotConsideration"])}>
             <option value="">Choose…</option>
             {pilotConsiderationOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
-        <label htmlFor="deployment-path"><span>If a pilot meets the agreed targets, what could happen next?</span>
+        <label htmlFor="deployment-path"><span>If its first stage meets the agreed targets, what could happen next?</span>
           <select id="deployment-path" value={deploymentPath} onChange={(event) => setDeploymentPath(event.target.value as SitePilotIntent["deploymentPath"])}>
             <option value="">Choose…</option>
             {deploymentPathOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

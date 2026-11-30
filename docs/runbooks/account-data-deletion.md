@@ -42,10 +42,17 @@ claim an automated erasure system or a monitored response SLA.
    genuine identity/scope ambiguity; never request a password.
 2. Inventory all linked records before deleting identity links: `users/{uid}`
    and its subcollections; workspace records; account-bound robot teams and
-   their `robotTeamAgentKeys`; inbound/site requests and captures; upload and
+   their `robotTeamAgentKeys`; a deployment company's stored website icon
+   (`companyMarks/{companyId}`); inbound/site requests and captures; upload and
    Pipeline derivatives; result/contact/support/email records; payment/payout
    records, if any; configured analytics identifiers and external processors.
-   Page every query. Account removal alone does not delete these records.
+   Optional text alerts (2026-11-28), when the feature was ever on: the
+   `text_alerts` field on `inboundRequests/{id}` and on `robotTeamAccess/{id}`
+   (the encrypted phone number, its last two digits, its keyed hash, the
+   statement version and times, `lastConsent`), the `textOutbox` rows of that
+   job or company (no number, only its keyed hash) and Twilio's own message
+   log for the number. Page every query. Account removal alone does not delete
+   these records.
 3. Record the actual scope and disposition for each system: delete, anonymize,
    retain, or not found. For retention record the specific legal/contractual
    basis, fields retained, purpose, access restriction, review/expiry trigger,

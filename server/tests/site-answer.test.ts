@@ -26,7 +26,7 @@ const { composeSiteAnswer, loadSiteAnswer, UNKNOWN_JOB_KIND } = await import("..
 const { robotSpecCatalog } = await import("../utils/robotSpecCatalog");
 const { evidenceLookup, parseDeploymentEvidence } = await import("../utils/deploymentEvidence");
 const { sharedFakeFirestoreState } = await import("./helpers/fake-firestore");
-const { SITE_ANSWER_NOTE, isSiteAnswer } = await import("../../client/src/lib/siteAnswer");
+const { SITE_ANSWER_NOTE, UNKNOWN_TRANSPORT, isScopeNote, isSiteAnswer } = await import("../../client/src/lib/siteAnswer");
 type Inputs = Parameters<typeof composeSiteAnswer>[0];
 
 const NOW = "2026-11-11T12:00:00.000Z";
@@ -119,6 +119,17 @@ describe("composeSiteAnswer", () => {
     for (const sentence of [answer.headline, ...answer.unknowns, ...answer.confidence.reasons, ...answer.ruledOut.map((row) => row.reason)]) {
       expect(sentence).not.toMatch(/safe to|guarantee|tested at your site|will work|certif|episode|candidate|screening|embodiment/i);
     }
+  });
+
+  // Owner, 2026-11-23: the site's quick answer outranks the video's guess in the first look itself.
+  it("rules a model out on payload from the site's quick weight answer, over a lighter video estimate", () => {
+    const answered = compose({ request: { job_facts: { weight: "15_30kg", updatedAtIso: "2026-11-23T10:00:00.000Z" } } });
+    expect(answered.ruledOut.find((row) => row.name === "UR5e")).toMatchObject({ estimated: false,
+      reason: expect.stringMatching(/^Payload: your object weighs 15 to 30 kg \(you told us\)/) });
+    expect(answered.pick?.checks.find((check) => check.key === "payload")).toMatchObject({ basis: "site_stated" });
+    // "Not sure" leaves the video's estimate in place.
+    const unsure = compose({ request: { job_facts: { weight: "unsure", updatedAtIso: "2026-11-23T10:00:00.000Z" } } });
+    expect(unsure.pick?.checks.find((check) => check.key === "payload")).toMatchObject({ basis: "video_estimate" });
   });
 
   it("rules a model out on payload from a stated weight, and from a video estimate, saying which", () => {
@@ -223,6 +234,17 @@ describe("composeSiteAnswer", () => {
     expect(one("CRX")).toContain("We found documented production use of robots in the CRX family for pick and place.");
   });
 
+  // Owner, 2026-11-28: pages say "deployment", never "pilot" (stress test 2026-11-29, J-15). A source of the "pilot"
+  // level (its stored name) is said as the card says it: tried at a named customer.
+  it("says a robot tried at a named customer in those words, never \"pilot\"", () => {
+    const reasons = composeSiteAnswer({ ...inputs(), catalog: { ...robotSpecCatalog(),
+      models: robotSpecCatalog().models.filter((model) => model.model_id === "fanuc_crx_10ia") },
+    evidenceFor: lookupOf([evidenceRow({ id: "p", manufacturer: "FANUC", applies_to: ["fanuc_crx_10ia"], level: "pilot" })]) })!
+      .confidence.reasons;
+    expect(reasons).toContain("We found this robot tried at a named customer for pick and place.");
+    expect(reasons.join(" ")).not.toMatch(/pilot/i);
+  });
+
   it("rules out arms that stay in one place when the spots are too far apart, and says the job needs a robot that moves", () => {
     const answer = compose({ measurements: measurements({ pick_to_place_distance: reading(3, "m", 3) }),
       brief: { requestId: "job-1", summary: "Carry parts across the cell", operatorTaskDetails: { item_weight: "1 kg" } } });
@@ -291,6 +313,24 @@ describe("composeSiteAnswer", () => {
     expect(answer).toMatchObject({ state: "cannot_assess", reason: "The video did not show the job clearly enough for us to size it." });
   });
 
+  // Stress test, 2026-11-27: a walkthrough of an empty flat for "Mop the hard floors …" found nothing to size and no kind,
+  // and the site was told its video did not show the job clearly enough, with a button for a new video.
+  it("says a cleaning job is cleaning, not that the video was unclear, when nothing could be sized", () => {
+    const empty = { object: null, object_largest_side_m: null, object_mass_kg_low: null, object_mass_kg_high: null, pick_to_place_m: null };
+    const cleaning = "From your description, the job is cleaning, which we can't check robots against yet: the first look checks only picking up and putting down. If that is not right, edit the job description to say what the robot should do, and we will read the video again.";
+    for (const summary of ["Mop the hard floors in the kitchen, living room and hallway of the empty unit after each move-out.",
+      "Wipe down the tables after each service.", "Floor cleaning in the lobby every night."])
+      expect(compose({ brief: { requestId: "job-1", summary }, estimates: estimates(empty) }), summary)
+        .toMatchObject({ state: "cannot_assess", headline: "We can't check robots against this job yet.", reason: cleaning, pick: null });
+    // A job that moves clean things is still sized from the video, and an unsized one still asks for a new video.
+    expect(compose({ brief: { requestId: "job-1", summary: "Move clean towels to the shelves" }, estimates: estimates(empty) }))
+      .toMatchObject({ state: "cannot_assess", reason: "The video did not show the job clearly enough for us to size it." });
+    // Where the reading named a kind, the video's reading stands.
+    expect(compose({ brief: { requestId: "job-1", summary: "Mop the floor, then put the mop in the bucket" },
+      estimates: estimates({ ...empty, job_kind: "pick_and_place" }) }))
+      .toMatchObject({ state: "cannot_assess", reason: "The video did not show the job clearly enough for us to size it." });
+  });
+
   it("is reading while the video is being read and the site gave no number", () => {
     const answer = compose({ estimates: null, request: { capture_coverage: null }, brief: { requestId: "job-1", summary: "Your site task" } });
     expect(answer).toMatchObject({ state: "reading", headline: "We are reading your video. Your first look will appear here.", pick: null });
@@ -356,7 +396,7 @@ describe("composeSiteAnswer", () => {
     expect(fair.confidence.level).toBe("fair");
     expect(fair.confidence.reasons).toContain("The weight and distances are estimated from your video.");
     expect(fair.confidence.raiseIt).toEqual(["Tell us the object's weight.", "Tell us how far apart the two spots are.",
-      "A measured scene of your work area.", "A pilot at your site."]);
+      "A measured scene of your work area.", "A deployment at your site."]);
     const low = composeSiteAnswer({ ...inputs(), evidenceFor: lookupOf([]) })!;
     expect(low.confidence.level).toBe("low");
     expect(low.confidence.reasons).toContain("We found no documented use of this robot on this kind of job.");
@@ -471,7 +511,8 @@ describe("each check takes its outcome from the best source for its own quantity
       need: null, has: "1.3 m" });
     // The payload is still this check's own, on the video's weight.
     expect(checkOf(answer, "payload")).toMatchObject({ outcome: "pass", basis: "video_estimate", estimated: true });
-    expect(answer.confidence.reasons).toContain("Its reach was checked in the scene rebuilt from your video.");
+    // Changed on purpose 2026-11-27: says what was measured, not that the reach was "checked" like a robot test.
+    expect(answer.confidence.reasons).toContain("Your spots were measured in the simulation of your site and compared with the robot's published reach.");
     // An unsettled payload keeps a scene 'fits' at "may fit".
     const unweighed = composeSiteAnswer({ ...inputs({ estimates: estimates({ object_mass_kg_low: null, object_mass_kg_high: null }),
       robotFit: scene({ ...UR10E, verdict: "fits" }) }), catalog: only("universal_robots_ur10e") })!;
@@ -796,6 +837,22 @@ describe("the reader decides the kind of job; no word list does", () => {
     expect(typed("Move water bottles from the pallet to the shelf").job.family).toBeNull();
     expect(typed("Move boxes", { estimates: estimates({ job_kind: "palletizing" }) }).job).toMatchObject({ family: "palletizing", familyLabel: "palletizing" });
     expect(typed("Move boxes", { estimates: estimates({ job_kind: "pick_and_place" }) }).job).toMatchObject({ family: "pick_place", familyLabel: "pick and place" });
+  });
+
+  // Owner, 2026-11-23: the reader can say a job is mainly getting between places.
+  it("checks a job that moves things between places as the carry at each end, saying so, without calling it pick and place", () => {
+    const moving = typed("Take the linen cart to each floor", { estimates: estimates({ job_kind: "transport", object: "linen cart", pick_to_place_m: 30 }) });
+    expect(moving.state).toBe("ready");
+    expect(moving.unknowns[0]).toBe(UNKNOWN_TRANSPORT);
+    expect(isScopeNote(UNKNOWN_TRANSPORT)).toBe(true);
+    expect(moving.unknowns).not.toContain(UNKNOWN_JOB_KIND);
+    expect(moving.job).toMatchObject({ family: null, familyLabel: null });
+  });
+
+  it("cannot assess a job the reader says is only getting between places, with nothing carried", () => {
+    expect(typed("Do rounds of the warehouse at night", { estimates: estimates({ job_kind: "transport", object: null }) })).toMatchObject({
+      state: "cannot_assess", headline: "We can't check robots against this job yet.", pick: null,
+      reason: "From your video, the job is mainly getting from place to place with nothing picked up, which we can't check robots against yet. If that is not right, edit the job description to say what the robot should do, and we will read the video again." });
   });
 
   it("reads a stored reading without the new fields on its numbers, and junk fields as none", () => {

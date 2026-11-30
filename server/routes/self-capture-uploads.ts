@@ -13,13 +13,14 @@
  * downstream knows or needs to know which way the video arrived.
  */
 
-import { Router, type Request, type Response } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { createReadStream } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import os from "node:os";
 import { open, unlink } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import multer from "multer";
+import { MAX_CAPTURE_VIDEO_BYTES, VIDEO_TOO_LARGE } from "../../client/src/lib/captureVideoLimit";
 import {
   composeParts,
   discardParts,
@@ -126,7 +127,7 @@ export function storedVideoContentType(extension: string, declared: string | und
   return VIDEO_CONTENT_TYPES[extension] ?? "video/quicktime";
 }
 
-const DEFAULT_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+const DEFAULT_MAX_BYTES = MAX_CAPTURE_VIDEO_BYTES;
 
 /**
  * Whole-file uploads land on disk, not in memory.
@@ -496,7 +497,10 @@ async function respondCaptureUploadStatus(req: Request, res: Response, recoverLe
   try {
     const payload = verifyCaptureUploadToken(String(req.params.token || ""));
     if (!payload) {
-      return res.status(404).json({ error: "This job link is not valid or has expired." });
+      // Optional text alerts' way back in (owner, 2026-11-28): said only while the feature is on.
+      const { textAlertsEnabled } = await import("../utils/textAlerts");
+      return res.status(404).json({ error: "This job link is not valid or has expired.",
+        ...(textAlertsEnabled() ? { textAlertsAvailable: true } : {}) });
     }
 
     const authorization = await authorizeCaptureUpload(payload.requestId);
@@ -863,7 +867,31 @@ function authorizeBeforeCaptureBody(kind: "walkthrough" | "part" | "item_image")
   };
 }
 
-router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCaptureBody("walkthrough"), upload.single("video"), async (req: UploadRequest, res: Response) => {
+/**
+ * The walkthrough's file, with a video over the limit refused in words the site can act on (413, `video_too_large`)
+ * rather than the app's generic 500: multer's own size error carries no status.
+ */
+const sizeLimitedField = (uploader: Pick<multer.Multer, "single">, field: string, refusal: { error: string; code: string }) =>
+  (req: Request, res: Response, next: NextFunction) => uploader.single(field)(req, res, (error?: unknown) => {
+    if ((error as { code?: unknown } | undefined)?.code === "LIMIT_FILE_SIZE") {
+      if (!res.headersSent) res.status(413).json(refusal);
+      return;
+    }
+    next(error as never);
+  });
+export const walkthroughVideoField = (uploader: Pick<multer.Multer, "single">) =>
+  sizeLimitedField(uploader, "video", { error: VIDEO_TOO_LARGE, code: "video_too_large" });
+const walkthroughVideo = walkthroughVideoField(upload);
+
+/**
+ * A part of a recording sent in parts, over the part limit, refused the same way (finding D-11, owner 2026-11-29): 413
+ * `part_too_large` with a sentence, never the app's generic 500. The recorder sends parts below the limit it is given.
+ */
+export const PART_TOO_LARGE = "This part of your video is too large to upload. Reload the page and try again.";
+export const capturePartField = (uploader: Pick<multer.Multer, "single">) =>
+  sizeLimitedField(uploader, "part", { error: PART_TOO_LARGE, code: "part_too_large" });
+
+router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCaptureBody("walkthrough"), walkthroughVideo, async (req: UploadRequest, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) {
     return res.status(404).json({ error: "This job link is not valid or has expired." });
@@ -1048,7 +1076,7 @@ router.put(
   "/:token/parts/:index",
   requireAppCheck("upload_part"),
   authorizeBeforeCaptureBody("part"),
-  partUpload.single("part"),
+  capturePartField(partUpload),
   async (req: PartUploadRequest, res: Response) => {
     const payload = verifyCaptureUploadToken(String(req.params.token || ""));
     if (!payload) {

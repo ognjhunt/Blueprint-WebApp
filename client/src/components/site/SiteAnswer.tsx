@@ -1,13 +1,19 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
+import { captureRegionHeldNotice } from "@/data/captureResidency";
+import { CalendarDays, ChevronDown } from "lucide-react";
+import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
+import { openCompanyProfile } from "@/lib/companyProfileOpener";
+import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
-import { RECORDING_RIGHTS_STATEMENT_V4, RECORDING_RIGHTS_STATEMENT_V4_VERSION } from "@/lib/recordingRightsStatement";
+import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
 
 /** The job page's lines for the phase, kept in `@/lib/jobOutlook` so staff see the same words; re-exported here. */
 export { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY };
 import {
-  INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested,
-  isIntroductionRefusalReason,
+  INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionPath, isIntroductionStatementVersion,
+  isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE,
 } from "@/lib/siteIntroductions";
 import type { SimulationProof as SimulationProofView } from "@/lib/simulationProof";
 import {
@@ -15,13 +21,82 @@ import {
   type BareTickState,
 } from "@/components/bare/Bare";
 import {
-  ALSO_INVOLVES_PREFIX, FIRST_LOOK_SOURCE, REASON_UNSIZED, LIMITS_JOB_PAGE, SURENESS_STEPS, TIGHT_FIT_SENTENCE, UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP,
+  ALSO_INVOLVES_PREFIX, FIRST_LOOK_SOURCE, REASON_DESCRIBED_CLEANING, REASON_NOT_READ, REASON_UNSIZED, LIMITS_JOB_PAGE, SURENESS_STEPS, TIGHT_FIT_SENTENCE, UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP,
   firstLookSentence, isScopeNote,
   type AnswerBasis, type AnswerCheck, type AnswerConfidenceLevel, type AnswerEvidence, type AnswerRobot, type JobSharing, type SiteAnswer as SiteAnswerView,
 } from "@/lib/siteAnswer";
 import type { FirstLookWords } from "@/lib/firstLookWords";
-import { COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, SITE_CLARIFICATION_LIMIT, companyReason, elapsedSince, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
+import { simulationContentsLine, youSaidDoneMeans, type SimulationContents } from "@/lib/simulationContents";
+import { PROGRESS_FAILED, PROGRESS_MARK, PROGRESS_UNDO, jobTrackerSteps } from "@/lib/jobTracker";
+import { CHARGE_MODEL_LABELS, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, SITE_ESTIMATE_LABEL, estimateInWords } from "@/lib/companyResponses";
+import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, SITE_RESPONSE_LABELS, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
   NO_REASON_SHOWN, sentToCompany, type SiteCompanyActivity, type SiteCompanyEntry } from "@/lib/companyResponses";
+import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
+  COMPANY_WORDS_BEING_PREPARED, COMPANY_WORDS_LIMIT, isCompaniesReadSummary, replyAsReadLine, replyLimitLine, replyPendingLine, type CompaniesReadSiteWords,
+  type CompaniesReadSummary, type CompaniesReadText } from "@/lib/companiesRead";
+import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
+import { SummaryLine } from "@/components/site/SummaryLine";
+
+/**
+ * Exactly what deployment companies read of the site's own sentence and success rule (2026-11-24), on the site's own
+ * page: the words as a company's page shows them, or a plain line while names and contact details are being taken out
+ * (companies read none of them until then). No step to confirm: the site changes its words if it wants to.
+ */
+export function CompaniesReadYourWords({ view, token, onChanged }: { view: CompaniesReadSiteWords; token?: string; onChanged?: () => void }) {
+  const rows: Array<[string, CompaniesReadText]> = [];
+  if (view.sentence) rows.push([COMPANIES_READ_SENTENCE_LABEL, view.sentence]);
+  if (view.successRule) rows.push([COMPANIES_READ_SUCCESS_LABEL, view.successRule]);
+  // The sentence whose summary the site removed here: the confirmation stays once the refreshed view holds no summary
+  // (stress test lane F, 2026-11-29: it went with the chips, so the press seemed to do nothing), until the sentence changes.
+  const [removedFor, setRemovedFor] = useState<string | null>(null);
+  const sentenceText = view.sentence && "text" in view.sentence ? view.sentence.text : null;
+  if (!rows.length) return null;
+  // The job's summary line, as companies see it beside these words (owner, 2026-11-29), only beside words they read.
+  const summary = view.sentence && "text" in view.sentence && isCompaniesReadSummary(view.summary) ? view.summary : null;
+  const removedNote = !summary && sentenceText !== null && removedFor === sentenceText;
+  return <section className="site-companies-read" aria-label={COMPANIES_READ_TITLE}>
+    <h2 className="bare-label">{COMPANIES_READ_TITLE}</h2>
+    <dl className="company-response-facts">
+      {rows.map(([label, item]) => <div key={label}><dt>{label}</dt>
+        <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT
+          : item.checkFailed ? COMPANIES_READ_NOT_CHECKED : COMPANIES_READ_PENDING}</dd></div>)}
+    </dl>
+    {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged}
+      onRemoved={() => setRemovedFor(sentenceText)} />}
+    {removedNote && <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>}
+    <p className="bare-helper">{COMPANIES_READ_LINE}</p>
+  </section>;
+}
+
+/**
+ * The summary line on the site's own page, with its one press (owner, 2026-11-29): "Wrong? Remove it" removes it for
+ * every company at once, for this exact sentence (`POST /api/site-task-brief/:token/summary-line/remove`). A correction,
+ * not a share setting: nothing else about the job changes.
+ */
+function SiteSummaryLine({ summary, token, onChanged, onRemoved }: { summary: CompaniesReadSummary; token?: string;
+  onChanged?: () => void; onRemoved?: () => void }) {
+  const [state, setState] = useState<"shown" | "removing" | "removed" | "failed">("shown");
+  useEffect(() => { setState("shown"); }, [summary.key]);
+  if (state === "removed") return <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>;
+  async function remove() {
+    if (!token) return;
+    setState("removing");
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/summary-line/remove`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
+        body: JSON.stringify({ key: summary.key }),
+      });
+      if (!response.ok) throw new Error("not removed");
+      setState("removed");
+      onRemoved?.();
+      onChanged?.();
+    } catch { setState("failed"); }
+  }
+  return <SummaryLine fields={summary} label={SUMMARY_LINE_SITE_LABEL}>
+    {token && <button type="button" className="summary-line-remove" onClick={remove} disabled={state === "removing"}>{SUMMARY_LINE_REMOVE}</button>}
+    {state === "failed" && <p className="summary-line-note" role="alert">{SUMMARY_LINE_REMOVE_FAILED}</p>}
+  </SummaryLine>;
+}
 
 /*
  * The site's job page below its title, bare bones (frame of 2026-11-12). Three sections, in order: where the job
@@ -52,7 +127,8 @@ export const KIND_UNKNOWN_LINE = "We couldn't tell exactly what the job is, so w
 /** Under "Why this robot": the first look is a check of the machine; how it is run is set up when it is installed. */
 export const ROBOT_NOT_SOFTWARE = "This is the first look: it looks at the robot's reach, strength and track record, not the software that runs it.";
 /** The section titles. */
-export const SECTION_COMPANIES = "Deployment companies";
+/** Owner, 2026-11-23: companies apply, and the site sees its applicants and accepts the ones it wants to meet. */
+export const SECTION_COMPANIES = "Applicants";
 export const SECTION_FIRST_LOOK = "First look";
 export const SECTION_SIMULATION = "Simulation of your site";
 /** The simulation's own lines, by the phase. */
@@ -119,9 +195,14 @@ export function sureReason(robot: AnswerRobot): string | null {
   if (what && weight) return `We estimated the ${what} and weight from your video.`;
   if (what) return `We estimated the ${what} from your video.`;
   if (weight) return "We estimated the weight from your video.";
-  if (robot.sceneChecked) return "We checked its reach in a simulation of your site.";
+  // What was done: the spots were measured in the simulation of the site and set against the robot's published reach.
+  // No robot software runs in the simulation (dropped 2026-11-14), so the words never sound like a test of a robot.
+  if (robot.sceneChecked) return SCENE_REACH_REASON;
   return null;
 }
+
+/** Under "How sure are we?" when the reach came from the simulation of the site (outreach audit, 2026-11-27). */
+export const SCENE_REACH_REASON = "We measured your spots in the simulation of your site and compared them with the robot's published reach.";
 
 /** Lines that change what the answer covers: never moved to the details. */
 export function scopeLines(answer: SiteAnswerView): string[] {
@@ -134,6 +215,7 @@ export function scopeLines(answer: SiteAnswerView): string[] {
 function cannotLine(reason: string | null): string | null {
   if (!reason) return null;
   if (reason === REASON_UNSIZED) return "Your video didn't show the job clearly enough for us to measure it.";
+  if (reason === REASON_DESCRIBED_CLEANING) return "From your description, the job is cleaning, which we can't check robots against yet.";
   if (reason.startsWith("From your video, the job looks like more than picking an object up and putting it down"))
     return "From your video, the job looks like more than picking something up and putting it down.";
   return reason;
@@ -141,17 +223,214 @@ function cannotLine(reason: string | null): string | null {
 
 type AnsweredEntry = Extract<SiteCompanyEntry, { kind: "answered" }>;
 
+/**
+ * An application at a glance, as the site reads it (owner, 2026-11-23): how the company charges, its estimate before a
+ * site visit (labelled, never a quote), how many similar jobs it has done and what a visit must confirm, each only when
+ * the company gave it. [label, value, label beside the value].
+ */
+function applicationGlance(entry: AnsweredEntry, estimateNote?: string | null): Array<[string, string, string | null]> {
+  const details = entry.details ?? {};
+  const estimate = estimateOf(entry);
+  return [
+    ...(details.chargeModel ? [["Charges", CHARGE_MODEL_LABELS[details.chargeModel], null] as [string, string, null]] : []),
+    ...(estimate ? [["Estimate", estimate, SITE_ESTIMATE_LABEL] as [string, string, string]] : []),
+    // An estimate taken out after the site saw one: the row stays, saying so.
+    ...(!estimate && estimateNote ? [["Estimate", NOT_GIVEN, null] as [string, string, null]] : []),
+    ...(details.similarJobs ? [["Similar jobs done", SIMILAR_JOBS_LABELS[details.similarJobs], null] as [string, string, null]] : []),
+    ...(details.visitMustConfirm ? [["A visit must confirm", details.visitMustConfirm, null] as [string, string, null]] : []),
+  ];
+}
+
+const NOT_GIVEN = "Not given";
+/** The estimate in words ("$4,000 to $6,000 a month"), or null when the answer gives none. */
+const estimateOf = (entry: AnsweredEntry) => {
+  const details = entry.details ?? {};
+  return details.chargeModel && details.estimate ? estimateInWords(details.chargeModel, details.estimate) : null;
+};
+
+/** The site accepted this company: the introduction is made or on its way. */
+const accepted = (entry: AnsweredEntry) => Boolean(entry.company || entry.introducedAtIso || entry.introductionPending);
+/** The site can still accept this company, or already did (stress test, 2026-11-24: a company whose introduction was
+ * cancelled and can no longer be accepted stayed in the table as if it could). */
+const comparable = (entry: AnsweredEntry) => INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) && (entry.canIntroduce === true || accepted(entry));
+
+/** Beside an estimate that changed: the one before, and whether the site had accepted the company by then. */
+export const estimateChangedSinceLooked = (before: string) => `Changed since you last looked. It was ${before}.`;
+export const estimateChangedAfterAccept = (before: string) => `Changed after you accepted. It was ${before}.`;
+export const ESTIMATE_ADDED_AFTER_ACCEPT = "Given after you accepted.";
+export const answerUpdatedAfterAccept = (date: string) => `They updated their answer on ${date}, after you accepted.`;
+
+/**
+ * The applicants side by side, when two or more can be accepted or were (owner, 2026-11-23: "how simple will it be to
+ * decide?"): one row each, the same columns, "Not given" where a company left a field out, "Accepted" beside a company
+ * already accepted. A company that can no longer be accepted is left out; it stays in the list below with its answer.
+ * Accepting several is fine: the choice that matters comes after the visits. Below the phone breakpoint each row is a
+ * card (`marketplace-jobs.css`); the explicit roles keep it a table for screen readers when the CSS stacks it.
+ */
+function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[]; estimateNotes: Readonly<Record<string, string>> }) {
+  const applied = entries.filter(comparable);
+  if (applied.length < 2) return null;
+  const columns = ["Charges", "Estimate", "Similar jobs done", "Earliest start"] as const;
+  // The box scrolls sideways where the table is wider than the card (a tablet): a named region the keyboard can reach,
+  // so it can be scrolled without a mouse (axe: scrollable-region-focusable).
+  return <div className="site-compare" role="region" aria-label="Compare applicants" tabIndex={0}>
+    <table aria-label="Compare applicants" role="table">
+      <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Applicant</th>
+        {columns.map(column => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
+      <tbody role="rowgroup">{applied.map(entry => {
+        const details = entry.details ?? {};
+        const note = estimateNotes[entry.alias];
+        const cells: Record<(typeof columns)[number], ReactNode> = {
+          Charges: details.chargeModel ? CHARGE_MODEL_LABELS[details.chargeModel] : NOT_GIVEN,
+          Estimate: <>{estimateOf(entry) ?? NOT_GIVEN}{note && <span className="site-estimate-changed">{note}</span>}</>,
+          "Similar jobs done": details.similarJobs ? SIMILAR_JOBS_LABELS[details.similarJobs] : NOT_GIVEN,
+          "Earliest start": details.startWindow ? COMPANY_START_LABELS[details.startWindow] : NOT_GIVEN,
+        };
+        return <tr key={entry.alias} role="row">
+          <th scope="row" role="rowheader"><span className="site-compare-name"><CompanyMark name={shownName(entry)} size={24} />{shownName(entry)}</span>{accepted(entry) && <span className="site-compare-accepted">Accepted</span>}</th>
+          {columns.map(column => <td key={column} role="cell" data-label={column}><span>{cells[column]}</span></td>)}
+        </tr>;
+      })}</tbody>
+    </table>
+    <p className="bare-helper">{ESTIMATES_NOT_CHECKED} You can accept as many as you like and choose after meeting them.</p>
+  </div>;
+}
+
+/**
+ * The estimates this browser last showed the site, and the ones it showed when the site pressed Accept, so a change is
+ * said beside the estimate (stress test, 2026-11-24: an estimate raised after the introduction updated silently).
+ * Per viewer and per job (localStorage, keyed by a short hash of the link, never the link): the estimate in words and
+ * the alias letter, nothing else of the company. Storage that throws or is empty only means no change can be said.
+ */
+const estimateStoreKey = (token: string) => {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < token.length; index += 1) hash = Math.imul(hash ^ token.charCodeAt(index), 0x01000193);
+  return `blueprint.siteEstimates.${(hash >>> 0).toString(36)}`;
+};
+type EstimateMemory = Record<string, { seen?: string; accepted?: string }>;
+function readEstimateMemory(token: string): EstimateMemory {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(estimateStoreKey(token)) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw as EstimateMemory : {};
+  } catch { return {}; }
+}
+function writeEstimateMemory(token: string, memory: EstimateMemory) {
+  try { window.localStorage.setItem(estimateStoreKey(token), JSON.stringify(memory)); } catch { /* nothing to say next time */ }
+}
+
+/**
+ * One line per alias whose estimate changed: after Accept first (what this browser showed when Accept was pressed), else
+ * since the site last looked (the earlier visit's estimate, or the first one this visit showed). A first estimate where
+ * there was none is not a change, unless the site had already accepted the company.
+ */
+function useEstimateNotes(token: string, entries: AnsweredEntry[]) {
+  const memory = useRef<EstimateMemory | null>(null);
+  memory.current ??= readEstimateMemory(token);
+  // What the site saw before this visit, fixed for the visit, so a change stays said while the page polls.
+  const baseline = useRef<Record<string, string> | null>(null);
+  baseline.current ??= Object.fromEntries(Object.entries(memory.current)
+    .filter(([, value]) => typeof value?.seen === "string").map(([alias, value]) => [alias, value.seen!]));
+  const notes: Record<string, string> = {};
+  for (const entry of entries) {
+    const now = estimateOf(entry) ?? NOT_GIVEN;
+    const before = baseline.current[entry.alias] ??= now;
+    // Only while the company is accepted: an introduction cancelled since is not "after you accepted" any more. The
+    // server's record of the estimate at Accept first (`acceptedEstimate`), else what this browser showed then.
+    const atAccept = !accepted(entry) ? undefined : entry.acceptedEstimate !== undefined
+      ? (entry.acceptedEstimate ? estimateInWords(entry.acceptedEstimate.chargeModel, entry.acceptedEstimate.estimate) ?? NOT_GIVEN : NOT_GIVEN)
+      : memory.current[entry.alias]?.accepted;
+    if (atAccept && atAccept !== now) notes[entry.alias] = atAccept === NOT_GIVEN ? ESTIMATE_ADDED_AFTER_ACCEPT : estimateChangedAfterAccept(atAccept);
+    else if (!atAccept && before !== now && before !== NOT_GIVEN) notes[entry.alias] = estimateChangedSinceLooked(before);
+  }
+  const shown = entries.map(entry => `${entry.alias}=${estimateOf(entry) ?? NOT_GIVEN}`).join("|");
+  useEffect(() => {
+    const stored = memory.current!;
+    for (const entry of entries) stored[entry.alias] = { ...stored[entry.alias], seen: estimateOf(entry) ?? NOT_GIVEN };
+    if (entries.length) writeEstimateMemory(token, stored);
+  }, [token, shown]);
+  const rememberAccept = (alias: string) => {
+    const entry = entries.find(item => item.alias === alias);
+    if (!entry || !memory.current) return;
+    memory.current[alias] = { ...memory.current[alias], accepted: estimateOf(entry) ?? NOT_GIVEN };
+    writeEstimateMemory(token, memory.current);
+  };
+  return { notes, rememberAccept };
+}
+
+/** The applicant as the site reads it: the company's name when its answer shows it (`applicant`), else its alias. */
+const shownName = (entry: AnsweredEntry) => entry.applicant?.name ?? entry.alias;
+
 /** A company's details after an introduction: what the site was given, nothing more. */
 function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
   const company = entry.company!;
   const website = typeof company.website === "string" && /^https?:\/\//i.test(company.website) ? company.website : null;
+  // The company's own calendar page, given with its contact details through the introduction (owner, 2026-11-28).
+  const booking = typeof company.bookingUrl === "string" && /^https:\/\//i.test(company.bookingUrl) ? company.bookingUrl : null;
   return <div className="site-job-introduced">
-    <BareLead>{introducedOn(company.name, entry.introducedAtIso ? dateInWords(entry.introducedAtIso) : "")}</BareLead>
+    <BareLead>{introducedOn(company.name, entry.introducedAtIso ? dateInWords(entry.introducedAtIso) : "",
+      isIntroductionPath(entry.introductionPath) ? entry.introductionPath : "accepted")}</BareLead>
     <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
       {company.contactName && <li>{company.contactName}</li>}
       <li><a className="ms-text-link" href={`mailto:${company.email}`}>{company.email}</a></li>
       {website && <li><a className="ms-text-link" href={website} target="_blank" rel="noreferrer noopener">{website}</a></li>}
     </ul>
+    {booking && <a className="ms-button site-job-book" href={booking} target="_blank" rel="noreferrer noopener">
+      <CalendarDays size={16} aria-hidden="true" />{BOOK_A_TIME_LABEL}</a>}
+  </div>;
+}
+
+/**
+ * Where the job stands, as a shipment tracker shows a load: six steps, each done, current or not yet. A step ahead is
+ * "not yet", never "to come": nothing promises a response, a visit or a deployment (client/src/AGENTS.md).
+ */
+export function JobTracker({ sharing, activity }: { sharing: JobSharing; activity: SiteCompanyActivity | undefined }) {
+  const steps = jobTrackerSteps(sharing, isSiteCompanyActivity(activity) ? activity : undefined);
+  return <ol className="site-job-tracker" aria-label="Where your job stands">
+    {steps.map(step => <li key={step.key} className={`site-job-tracker-${step.state}`} aria-current={step.state === "current" ? "step" : undefined}>
+      <span className="site-job-tracker-dot" aria-hidden="true" />
+      <span className="site-job-tracker-label">{step.label}<span className="sr-only">{step.state === "done" ? " (done)"
+        : step.state === "current" ? " (now)" : " (not yet)"}</span></span>
+      {step.detail && <span className="site-job-tracker-detail">{step.detail}</span>}
+      {step.atIso && <time className="site-job-tracker-date" dateTime={step.atIso}>{dateInWords(step.atIso)}</time>}
+    </li>)}
+  </ol>;
+}
+
+/**
+ * After an introduction, the site says how it went: a visit happened, a pilot was agreed. Blueprint cannot see either,
+ * so only this press records one, with the date it was pressed; "Undo" takes it back.
+ */
+function IntroductionProgress({ token, entry, onChanged }: { token: string; entry: AnsweredEntry; onChanged?: () => void }) {
+  const [progress, setProgress] = useState(entry.progress ?? {});
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => { setProgress(entry.progress ?? {}); }, [entry.progress?.visitAtIso, entry.progress?.pilotAtIso]);
+  async function mark(step: "visit" | "pilot", done: boolean) {
+    if (busy) return;
+    setBusy(step); setError("");
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/introductions/progress`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
+        body: JSON.stringify({ alias: entry.alias, step, done }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : PROGRESS_FAILED);
+      setProgress(result.progress ?? {});
+      onChanged?.();
+    } catch (failure) { setError(failure instanceof Error && failure.message ? failure.message : PROGRESS_FAILED); }
+    finally { setBusy(null); }
+  }
+  return <div className="site-job-progress" role="group" aria-label={`How it went with ${shownName(entry)}`}>
+    {(["visit", "pilot"] as const).map(step => {
+      const at = step === "visit" ? progress.visitAtIso : progress.pilotAtIso;
+      return at ? <p key={step} className="site-job-progress-done">
+        <span>{PROGRESS_MARK[step].done(dateInWords(at))}</span>
+        <button type="button" className="ms-inline-link" disabled={busy !== null} onClick={() => void mark(step, false)}
+          aria-label={`${PROGRESS_UNDO}: ${PROGRESS_MARK[step].done(dateInWords(at))}`}>{PROGRESS_UNDO}</button>
+      </p> : <button key={step} type="button" className="site-job-progress-mark" disabled={busy !== null}
+        onClick={() => void mark(step, true)}>{busy === step ? "Saving…" : PROGRESS_MARK[step].press}</button>;
+    })}
+    {error && <p role="alert">{error}</p>}
   </div>;
 }
 
@@ -163,30 +442,43 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
  * sentence saying what it shares; beside one that would need something, that an introduction follows a change of its
  * answer. After an introduction, that company's name and contact details, and only that company's.
  */
-function AnswerReason({ entry }: { entry: AnsweredEntry }) {
+function AnswerReason({ entry, estimateNote }: { entry: AnsweredEntry; estimateNote?: string | null }) {
   const reason = typeof entry.reason === "string" && entry.reason.trim() ? entry.reason.trim() : null;
   const verified = entry.details?.verified ?? (entry.state.startsWith("tested_") ? reason : null);
   const start = entry.details?.startWindow && COMPANY_START_LABELS[entry.details.startWindow];
+  const glance = applicationGlance(entry, estimateNote);
   return <>
-    {(verified || start) && <dl className="company-response-facts">
+    {(verified || start || glance.length > 0) && <dl className="company-response-facts">
+      {glance.map(([label, value, hint]) => <div key={label}><dt>{label}</dt><dd>{value}
+        {hint && <span className="bare-helper site-estimate-label"> {hint}</span>}
+        {label === "Estimate" && estimateNote && <span className="site-estimate-changed">{estimateNote}</span>}</dd></div>)}
       {verified && <div><dt>What they checked</dt><dd>{verified}</dd></div>}
       {start && <div><dt>Earliest start</dt><dd>{start}</dd></div>}
     </dl>}
+    {/* Their words are being prepared: said plainly, never "No reason shared." while they exist. */}
+    {entry.wordsPending === true && <p className="bare-helper site-job-company-reason" role="status">{COMPANY_WORDS_BEING_PREPARED}</p>}
+    {/* Held at a limit: said as it is, never "being prepared" (a review of PR #1437). */}
+    {entry.wordsLimit === true && <p className="bare-helper site-job-company-reason">{COMPANY_WORDS_LIMIT}</p>}
     {!(entry.state.startsWith("tested_") && verified) && !(entry.state === "needs_something" && entry.question) &&
       (reason ? <p className="bare-helper site-job-company-reason">{companyReason(reason)}</p>
-        : !INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) && <p className="bare-helper site-job-company-reason">{NO_REASON_SHOWN}</p>)}
+        : !INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) && entry.wordsPending !== true && entry.wordsLimit !== true
+          && <p className="bare-helper site-job-company-reason">{NO_REASON_SHOWN}</p>)}
     {MAY_CHANGE_RESPONSE_STATES.includes(entry.state) && !entry.question && !entry.company && !entry.introducedAtIso
-      && <p className="bare-helper">{introductionIfChanged(entry.alias)}</p>}
+      && !entry.introductionPending && <p className="bare-helper">{introductionIfChanged(shownName(entry))}</p>}
   </>;
 }
 
-function ReplyQuestion({ token, alias, question, onChanged }: { token: string; alias: string;
+/** `alias` is the company's letter on this job, which the route takes; `name` is the company as the site reads it. */
+function ReplyQuestion({ token, alias, name, question, onChanged }: { token: string; alias: string; name: string;
   question: NonNullable<AnsweredEntry["question"]>; onChanged?: () => void }) {
   const [answer, setAnswer] = useState("");
   const [saved, setSaved] = useState(question.answer);
+  // Sent, and its names and contact details are still being taken out: the company does not read it yet.
+  const [savedPending, setSavedPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const shownAnswer = question.answer ?? saved;
+  const replied = Boolean(shownAnswer) || question.answerPending === true || savedPending;
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || answer.trim().length < 2) return;
@@ -197,29 +489,40 @@ function ReplyQuestion({ token, alias, question, onChanged }: { token: string; a
         body: JSON.stringify({ alias: alias.replace(/^Company /, ""), questionId: question.id, answer: answer.trim() }),
       });
       const result = await response.json();
-      if (!response.ok || typeof result.answer !== "string") throw new Error(result.error || "Your answer could not be saved. Try again.");
-      setSaved(result.answer);
+      if (!response.ok || (typeof result.answer !== "string" && result.pending !== true))
+        throw new Error(result.error || "Your answer could not be saved. Try again.");
+      // The server answers with the reply as the company reads it, or says it is still being prepared.
+      if (typeof result.answer === "string") setSaved(result.answer); else setSavedPending(true);
       onChanged?.();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Your answer could not be saved. Try again.");
     } finally { setBusy(false); }
   }
+  // The reply date (three days after the question): a date to aim for, never a lock (`REPLY_WINDOW_MS`).
+  const by = !replied && question.replyByIso ? question.replyByIso : null;
+  const passed = by !== null && Date.parse(by) <= Date.now();
   return <div className="company-question">
     <dl className="company-response-facts">
       <div><dt>What they need to know</dt><dd>{question.text}</dd></div>
       {shownAnswer && <div><dt>Your reply</dt><dd>{shownAnswer}</dd></div>}
     </dl>
-    {!shownAnswer && <details>
+    {/* Exactly what the company reads of the reply (2026-11-24), or that it does not read it yet. */}
+    {shownAnswer && <p className="bare-helper">{replyAsReadLine(name)}</p>}
+    {!shownAnswer && replied && (question.answerLimit === true ? <p className="bare-helper">{replyLimitLine(name)}</p>
+      : <p className="bare-helper" role="status">{replyPendingLine(name)}</p>)}
+    {by && <p className={passed ? "bare-helper site-reply-date-passed" : "bare-helper"}>
+      {passed ? REPLY_DATE_PASSED(dateInWords(by)) : replyByLine(dateInWords(by))}</p>}
+    {!replied && <details>
       <summary className="bare-inline-link">Reply</summary>
       <form className="ms-form" onSubmit={submit}>
         <label>Your reply<textarea rows={2} minLength={2} maxLength={SITE_CLARIFICATION_LIMIT} required value={answer}
           onChange={event => setAnswer(event.target.value)} /></label>
-        <p className="bare-helper">Blueprint shares this reply with {alias} and keeps your contact details private.</p>
+        <p className="bare-helper">Blueprint shares this reply with {name} and keeps your contact details private.</p>
         <button type="submit" className="ms-button" disabled={busy}>{busy ? "Saving…" : "Send reply"}</button>
         {error && <p role="alert">{error}</p>}
       </form>
     </details>}
-    {saved && !question.answer && <p className="bare-helper" role="status">Reply sent.</p>}
+    {(saved || savedPending) && !question.answer && <p className="bare-helper" role="status">Reply sent.</p>}
   </div>;
 }
 
@@ -228,8 +531,17 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
   posted: boolean;
   onIntroduced?: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  // A refusal or failure of Accept, with the answer it was pressed beside (`atIso`): it stays said while that answer is
+  // shown, or while the company cannot be accepted, and goes once the company can be accepted on a newer answer.
+  // A refusal for an answer that changed stays said on the newer answer too, until the next press.
+  const [errors, setErrors] = useState<Record<string, { message: string; atIso: string; changed?: boolean }>>({});
+  // The sentence the server said is true for this job when it refused another (`statement_not_current`): shown until
+  // the job's page reads a sentence of its own again, so a page that could not tell never loops on "reload".
+  const [statementOverride, setStatementOverride] = useState<{ version: string; read: string | undefined } | null>(null);
   const [requested, setRequested] = useState<string[]>([]);
+  const answered = isSiteCompanyActivity(activity)
+    ? activity.entries.filter((entry): entry is AnsweredEntry => entry.kind === "answered") : [];
+  const { notes: estimateNotes, rememberAccept } = useEstimateNotes(token, answered);
   // The "we are emailing you" line holds only until the server reads the introduction back. Once it no longer offers the
   // button, the request is on record, so a later cancellation that may be asked again shows the button again.
   useEffect(() => {
@@ -238,71 +550,121 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
       entry.kind === "answered" && entry.alias === alias && entry.canIntroduce === true)));
   }, [activity]);
   if (!isSiteCompanyActivity(activity)) return null;
-  async function introduce(alias: string) {
+  // The sentence beside Accept that is true for this job, as the server chose it; the press sends its version.
+  const readVersion = isIntroductionStatementVersion(activity.introductionStatementVersion)
+    ? activity.introductionStatementVersion : undefined;
+  const statementVersion = statementOverride && statementOverride.read === readVersion ? statementOverride.version
+    : readVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION;
+  const errorFor = (entry: AnsweredEntry) => {
+    const error = errors[entry.alias];
+    return error?.message && (error.atIso === entry.atIso || entry.canIntroduce !== true || error.changed) ? error.message : null;
+  };
+  async function introduce(alias: string, atIso: string) {
     if (busy) return;
-    setBusy(alias); setErrors(current => ({ ...current, [alias]: "" }));
+    setBusy(alias); setErrors(current => ({ ...current, [alias]: { message: "", atIso } }));
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/introductions`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
-        // The version of the sentence shown beside the button: pressing it is the agreement it records.
-        body: JSON.stringify({ alias: alias.replace(/^Company /, ""), statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }),
+        // The version of the sentence shown beside the button: pressing it is the agreement it records. With it, the
+        // time of the answer shown beside it, so the server records the estimate this page showed, or refuses.
+        body: JSON.stringify({ alias: alias.replace(/^Company /, ""), statementVersion, answerAtIso: atIso }),
       });
       const result = await response.json().catch(() => null);
+      // This browser has not opened a link we emailed for the job (owner, 2026-11-30): said beside this company's button,
+      // nothing recorded, so the page is not read again and the button stays.
+      if (result?.code === SITE_PROOF_REQUIRED_CODE) {
+        setErrors(current => ({ ...current, [alias]: { atIso, message: SITE_PROOF_REQUIRED } }));
+        return;
+      }
       if (response.status === 409 || response.status === 400) {
-        setErrors(current => ({ ...current, [alias]: isIntroductionRefusalReason(result?.reason)
-          ? INTRODUCTION_REFUSAL_SENTENCES[result.reason as keyof typeof INTRODUCTION_REFUSAL_SENTENCES]
-          : result?.code === "introduction_statement_changed" ? INTRODUCTION_STATEMENT_CHANGED : INTRODUCTION_FAILED }));
+        setErrors(current => ({ ...current, [alias]: { atIso, changed: result?.reason === "answer_changed",
+          message: isIntroductionRefusalReason(result?.reason)
+            ? INTRODUCTION_REFUSAL_SENTENCES[result.reason as keyof typeof INTRODUCTION_REFUSAL_SENTENCES]
+            : result?.code === "introduction_statement_changed" ? INTRODUCTION_STATEMENT_CHANGED : INTRODUCTION_FAILED } }));
+        if (result?.code === "introduction_statement_changed" && isIntroductionStatementVersion(result?.statementVersion))
+          setStatementOverride({ version: result.statementVersion, read: readVersion });
+        // A refusal means this page is out of date (stress test, 2026-11-24: a company changed to "Not a fit" while the
+        // page still offered Accept): read the job again, so the entry shows the company's answer as it is now.
+        onIntroduced?.();
         return;
       }
       if (!response.ok || result?.ok !== true) throw new Error(INTRODUCTION_FAILED);
+      rememberAccept(alias);
       setRequested(current => [...current, alias]);
       onIntroduced?.();
-    } catch { setErrors(current => ({ ...current, [alias]: INTRODUCTION_FAILED })); }
+    } catch { setErrors(current => ({ ...current, [alias]: { message: INTRODUCTION_FAILED, atIso } })); }
     finally { setBusy(null); }
   }
-  // "Introduce us" is offered beside each answer the server says can be introduced (`interested`, or `tested_can_do`,
-  // E9), with no limit per job (owner, 2026-11-12).
-  const timeToAnswer = elapsedSince(activity.startedAtIso, activity.firstAnswerAtIso);
+  // "Introduce us" is offered beside each answer the server says can be introduced (`interested`, or a stored
+  // `tested_can_do`, E9), with no limit per job (owner, 2026-11-12).
   const replies = activity.entries.filter(entry => entry.kind === "answered").length;
   const views = activity.views ?? 0;
+  // Where the job stands, in two counts. Not how long the first response took: it decides nothing for the site (owner,
+  // 2026-11-25: the site's screen is cut to whom it meets).
   return <>
-    {(posted || timeToAnswer || replies > 0) && <div className="site-company-summary">
+    {(posted || replies > 0) && <div className="site-company-summary">
       <p className="site-company-metrics">
         {/* `views` counts the distinct approved companies that opened the job (`companyJobViews.ts`). */}
         {activity.views !== null && <span>Viewed by {views} {views === 1 ? "company" : "companies"}</span>}
         <span>{replies} {replies === 1 ? "response" : "responses"}</span>
       </p>
-      {timeToAnswer && <p className="bare-helper">Time to first response: {timeToAnswer}.</p>}
     </div>}
+    <CompareApplicants entries={answered} estimateNotes={estimateNotes} />
     {activity.entries.length > 0 && <ul className="site-job-company-entries" aria-label="Company responses">
       {activity.entries.map((entry, index) => <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
         {entry.kind === "sent" ? <p className="bare-helper">{sentToCompany(entry.alias, dateInWords(entry.atIso))}</p> : <>
           <div className="site-company-response-title">
-            <h3>{entry.alias}</h3>
+            <CompanyMark name={shownName(entry)} size={32} />
+            {/* Spec 10: a row that shows the company's name, whose offer the page shows, opens the company's page. */}
+            <h3>{entry.offerRef && /^p-[a-f0-9]{32}$/.test(entry.offerRef)
+              ? <button type="button" className="pilot-offer-profile-link" aria-haspopup="dialog"
+                onClick={() => openCompanyProfile(entry.offerRef!)}>{shownName(entry)}</button> : shownName(entry)}</h3>
             <span className={INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) ? "opportunity-label-ready" : undefined}>
-              {COMPANY_RESPONSE_LABELS[entry.state]}
+              {SITE_RESPONSE_LABELS[entry.state]}
             </span>
           </div>
+          {entry.applicant?.website && !entry.company && <p className="site-company-website">
+            <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
           <p className="site-company-reply-date">Answered <time dateTime={entry.atIso}>{dateInWords(entry.atIso)}</time></p>
+          {/* Changed after the introduction was made (the server's own times): said even when this browser holds no
+              earlier estimate to compare. */}
+          {!estimateNotes[entry.alias] && entry.introducedAtIso && entry.atIso > entry.introducedAtIso
+            && <p className="bare-helper site-estimate-changed">{answerUpdatedAfterAccept(dateInWords(entry.atIso))}</p>}
         </>}
-        {entry.kind === "answered" && <AnswerReason entry={entry} />}
+        {entry.kind === "answered" && <AnswerReason entry={entry} estimateNote={estimateNotes[entry.alias]} />}
         {entry.kind === "answered" && entry.question && <ReplyQuestion key={entry.question.id} token={token}
-          alias={entry.alias} question={entry.question} onChanged={onIntroduced} />}
+          alias={entry.alias} name={shownName(entry)} question={entry.question} onChanged={onIntroduced} />}
         {entry.kind === "answered" && entry.company && typeof entry.company.name === "string" && typeof entry.company.email === "string"
-          && <IntroducedDetails entry={entry} />}
+          && <><IntroducedDetails entry={entry} /><IntroductionProgress token={token} entry={entry} onChanged={onIntroduced} /></>}
+        {/* Asked, not made yet: the company's email has not been sent, so the site is told it is in progress (H2). */}
+        {entry.kind === "answered" && !entry.company && entry.introductionPending === true
+          && <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>}
         {entry.kind === "answered" && !entry.company && entry.introductionCancelled === true
           && <p className="bare-helper">{INTRODUCTION_CANCELLED}</p>}
-        {entry.kind === "answered" && !entry.company && entry.canIntroduce === true && <>
-          {requested.includes(entry.alias)
-            ? <p className="bare-helper" role="status">{introductionRequested(entry.alias)}</p>
-            : <BareButton onClick={() => void introduce(entry.alias)} disabled={busy !== null} helper={introduceSentence(entry.alias)}>
-              {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
-            </BareButton>}
-          {errors[entry.alias] && <p role="alert">{errors[entry.alias]}</p>}
-        </>}
+        {/* Applied, and Blueprint's approval of the company was withdrawn since: why there is no Accept, said plainly. */}
+        {entry.kind === "answered" && !entry.company && entry.notApprovedNow === true && entry.canIntroduce !== true
+          && <p className="bare-helper" role="status">{companyNotApprovedNow(shownName(entry))}</p>}
+        {entry.kind === "answered" && !entry.company && entry.canIntroduce === true && (requested.includes(entry.alias)
+          ? <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>
+          : <BareButton onClick={() => void introduce(entry.alias, entry.atIso)} disabled={busy !== null} helper={introduceSentence(shownName(entry), statementVersion)}>
+            {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
+          </BareButton>)}
+        {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
+        {entry.kind === "answered" && errorFor(entry) && <p role="alert">{errorFor(entry)}</p>}
       </li>)}
     </ul>}
   </>;
+}
+
+/** What the first look rests on, folded under "Why" with a chevron, closed until the site opens it. */
+export const FIRST_LOOK_WHY = "Why";
+/** The list of checks inside "Why": its own name, not "Why" a second time (heard by a screen reader, not shown). */
+export const FIRST_LOOK_CHECKS_LABEL = "What was checked";
+function FirstLookWhy({ children }: { children: ReactNode }) {
+  return <details className="site-first-look-why">
+    <summary><ChevronDown size={14} aria-hidden="true" className="site-first-look-why-chevron" />{FIRST_LOOK_WHY}</summary>
+    {children}
+  </details>;
 }
 
 /** One section of the page, headed, so each is its own region. */
@@ -329,6 +691,9 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
+  // The current recording statement, the same one "Add a video" shows (v6, or v8 once it is turned on:
+  // `ADD_VIDEO_STATEMENT_V8`), and the version its press records: one pair, so the two cannot differ.
+  const agreement = addVideoRecordingStatement();
   async function agree() {
     if (busy) return;
     setBusy(true); setError("");
@@ -336,7 +701,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
       const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/recording-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
         // The version of the exact sentence shown above the button.
-        body: JSON.stringify({ granted: true, statementVersion: RECORDING_RIGHTS_STATEMENT_V4_VERSION }),
+        body: JSON.stringify({ granted: true, statementVersion: agreement.version }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : OLDER_JOB_FAILED);
@@ -352,21 +717,30 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   else if (sharing.state === "visible" || sharing.state === "preparing" || agreed) body = <BareGroup>
     <BareLead>{sharing.state === "visible" ? (sharing.noCompanyCanSee ? NO_COMPANY_CAN_SEE_LINE : SHARED_LINE) : sharing.videoReceived
       ? "Video received. We're preparing your job for posting."
-      : sharing.videoReceived === false ? "Send a video to post your job." : PREPARING_TO_SHARE_LINE}</BareLead>
+      : sharing.videoReceived === false ? "Not posted yet." : PREPARING_TO_SHARE_LINE}</BareLead>
+    {/* A site with another listed job is told, once, that companies see them side by side, without its name. */}
+    {sharing.state === "visible" && !sharing.noCompanyCanSee && sharing.otherListedJobs && <p className="bare-helper">{SITE_ALSO_SEEN}</p>}
     <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"} />
   </BareGroup>;
   else if (sharing.state === "not_visible") body = <BareGroup>
     <BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>
     <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={false} />
   </BareGroup>;
+  // A job outside the United States is saved and never listed: said once, here, and never that a video would post it.
+  else if (sharing.outsideRegion) body = <BareGroup><BareLead>{captureRegionHeldNotice}</BareLead></BareGroup>;
   else if (sharing.olderStatement) body = <BareGroup>
     <BareLead>{OLDER_JOB_LINES}</BareLead>
-    <BareButton onClick={() => void agree()} disabled={busy} helper={RECORDING_RIGHTS_STATEMENT_V4}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
+    <BareButton onClick={() => void agree()} disabled={busy} helper={agreement.text}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
     {error && <p role="alert">{error}</p>}
   </BareGroup>;
-  else body = <BareGroup><BareLead>{sharing.videoReceived === false ? "Send a video to post your job." : NOT_SHARED_YET}</BareLead></BareGroup>;
+  // Not shared, no older statement: reached by a site's job with no country recorded, which is offered no agreement. A job
+  // is posted from its description (owner, 2026-11-29), so it is never told a video would post it (stress test J-24).
+  else body = <BareGroup><BareLead>{NOT_SHARED_YET}</BareLead></BareGroup>;
+  // The tracker, while the job is being posted or is posted; a withdrawn, closed or hidden job says so instead.
+  const tracked = !ends && (sharing.state === "visible" || sharing.state === "preparing");
   return <section className="site-answer-section site-company-panel" aria-labelledby="site-job-companies">
     <h2 id="site-job-companies">{SECTION_COMPANIES}</h2>
+    {tracked && <JobTracker sharing={sharing} activity={activity} />}
     {body}
   </section>;
 }
@@ -387,10 +761,18 @@ export interface SiteAnswerProps {
   sceneViewUrl?: string | null;
   /** What counts as done, in the site's own words, when it gave them. */
   successRule?: string | null;
+  /** What the delivered simulation holds (`simulationContentsOf`), when one is delivered: said under "ready". */
+  simulationContents?: SimulationContents | null;
   /** The first look as the Pipeline's published table words it; when present it replaces the robot rows. */
   firstLookTable?: FirstLookWords | null;
   /** Optional job questions below company activity, when a required action is not waiting. */
   jobFacts?: ReactNode;
+  /** The pilot offers that fit the job on paper (owner, 2026-11-28), above Applicants, once companies can see the job. */
+  pilotOffers?: ReactNode;
+  /** "Your jobs ›", beside the page's links (owner, 2026-11-28): the owner link only. */
+  yourJobs?: ReactNode;
+  /** The optional text alerts' row (owner, 2026-11-28), below Applicants, only while the feature is on. */
+  textAlerts?: ReactNode;
 }
 
 /**
@@ -398,7 +780,8 @@ export interface SiteAnswerProps {
  * where it stands. There is no share step: a job is shared because its site accepted recording statement v4.
  */
 export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, onUpdateVideo, quietAction = false,
-  onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, firstLookTable = null, jobFacts }: SiteAnswerProps) {
+  onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers,
+  yourJobs, textAlerts }: SiteAnswerProps) {
   const pick = answer.state === "ready" ? answer.pick : null;
   // The phase is the server's (one decision for the page, sharing and emails). When unsure, the job is still being
   // worked on (review, 2026-11-11): with no outlook the page says the packet is being built and offers no button.
@@ -413,88 +796,108 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const endedBySite = phase === "ended_by_site" ? (outlook?.reason === "permission_withdrawn" ? "withdrawn" as const : "closed" as const) : null;
   const companies = <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies} onChanged={onIntroductionRequested} ended={endedBySite} />;
 
-  // Section 2: the first look.
+  // Section 2: the first look: its one headline sentence, and everything else behind "Why" (owner, 2026-11-28).
   let firstLook: ReactNode;
-  if (reading) firstLook = <BareGroup>
-    <div className="bare-spinner" aria-hidden="true" />
-    <BareLead>{READING_LINE}</BareLead>
-    <p className="bare-helper">{READING_HELPER}</p>
-  </BareGroup>;
+  if (reading) firstLook = <>
+    <BareGroup>
+      <div className="bare-spinner" aria-hidden="true" />
+      <BareLead>{READING_LINE}</BareLead>
+    </BareGroup>
+    <FirstLookWhy><BareGroup><p className="bare-helper">{READING_HELPER}</p></BareGroup></FirstLookWhy>
+  </>;
   else if (answer.state === "cannot_assess") {
-    const fix = answer.reason === REASON_UNSIZED ? onUpdateVideo && { label: NEW_VIDEO_LABEL, run: onUpdateVideo } : onEditJob && { label: EDIT_JOB_LABEL, run: onEditJob };
+    // An unread video is not fixed by editing the job: no button is offered for it.
+    const fix = answer.reason === REASON_UNSIZED ? onUpdateVideo && { label: NEW_VIDEO_LABEL, run: onUpdateVideo }
+      : answer.reason === REASON_NOT_READ ? null : onEditJob && { label: EDIT_JOB_LABEL, run: onEditJob };
     const reason = cannotLine(answer.reason);
+    // The one button stays in view: it is what the site can do, not a reason.
     firstLook = <>
-      <BareGroup>
-        <BareLead>{answer.headline}</BareLead>
-        {reason && <p className="bare-helper">{reason}</p>}
-      </BareGroup>
-      {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+      <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
+      {(reason || notices.length > 0) && <FirstLookWhy>
+        {reason && <BareGroup><p className="bare-helper">{reason}</p></BareGroup>}
+        {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+      </FirstLookWhy>}
       {fix && <BareGroup><BareButton onClick={fix.run} quiet={quietAction}>{fix.label}</BareButton></BareGroup>}
     </>;
   } else if (!pick) firstLook = <>
-    <BareGroup>
-      <BareLead>{answer.headline}</BareLead>
-      {answer.reason && <p className="bare-helper">{answer.reason}</p>}
-    </BareGroup>
-    {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+    <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
+    {(answer.reason || notices.length > 0) && <FirstLookWhy>
+      {answer.reason && <BareGroup><p className="bare-helper">{answer.reason}</p></BareGroup>}
+      {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+    </FirstLookWhy>}
   </>;
   else {
     const sure = SURE[answer.confidence.level];
     firstLook = <>
-      <BareGroup>
-        <BareLead>{firstLookSentence(pick)}</BareLead>
-        <p className="bare-helper">{FIRST_LOOK_SOURCE}</p>
-      </BareGroup>
-      <BareGroup>
-        <BareTicks label="Why" items={ticksOf(pick.checks, pick.evidence[0])} />
-        {answer.sceneNote && <BareNotice>{answer.sceneNote}</BareNotice>}
-        {notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}
-      </BareGroup>
-      <BareGroup>
-        {/* The reason is the server's own first reason for its sureness (`confidence.reasons`, composed in server/utils/siteAnswer.ts). */}
-        <BareSureness filled={sure.filled} word={sure.word} reason={answer.confidence.reasons[0] ?? sureReason(pick)} />
-      </BareGroup>
+      <BareGroup><BareLead>{firstLookSentence(pick)}</BareLead></BareGroup>
+      <FirstLookWhy>
+        <BareGroup><p className="bare-helper">{FIRST_LOOK_SOURCE}</p></BareGroup>
+        <BareGroup>
+          <BareTicks label={FIRST_LOOK_CHECKS_LABEL} items={ticksOf(pick.checks, pick.evidence[0])} />
+          {answer.sceneNote && <BareNotice>{answer.sceneNote}</BareNotice>}
+          {notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}
+        </BareGroup>
+        <BareGroup>
+          {/* The reason is the server's own first reason for its sureness (`confidence.reasons`, composed in server/utils/siteAnswer.ts). */}
+          <BareSureness filled={sure.filled} word={sure.word} reason={answer.confidence.reasons[0] ?? sureReason(pick)} />
+        </BareGroup>
+      </FirstLookWhy>
     </>;
   }
 
   // The Pipeline's first-look table, when it exists, replaces the robot rows: each robot, then its sentence.
   const tableRows = !reading && firstLookTable && Array.isArray(firstLookTable.rows) && firstLookTable.rows.length > 0 ? firstLookTable : null;
+  // Its first robot leads; the other rows, the count of more and the source are behind "Why".
   if (tableRows) firstLook = <>
     <BareGroup>
-      <ul className="site-first-look-table" aria-label="Robots checked" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-        {tableRows.rows.map((row, index) => <li key={`${row.robot ?? "robot"}-${index}`}>
-          {row.robot && <strong>{row.robot}</strong>} {row.text}
-        </li>)}
-      </ul>
-      {tableRows.more && <p className="bare-helper">{tableRows.more}</p>}
-      <p className="bare-helper">{FIRST_LOOK_SOURCE}</p>
+      <BareLead>{tableRows.rows[0].robot && <strong>{tableRows.rows[0].robot}</strong>} {tableRows.rows[0].text}</BareLead>
     </BareGroup>
+    <FirstLookWhy>
+      <BareGroup>
+        {tableRows.rows.length > 1 && <ul className="site-first-look-table" aria-label="Robots checked" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          {tableRows.rows.slice(1).map((row, index) => <li key={`${row.robot ?? "robot"}-${index + 1}`}>
+            {row.robot && <strong>{row.robot}</strong>} {row.text}
+          </li>)}
+        </ul>}
+        {tableRows.more && <p className="bare-helper">{tableRows.more}</p>}
+        <p className="bare-helper">{FIRST_LOOK_SOURCE}</p>
+      </BareGroup>
+    </FirstLookWhy>
   </>;
 
   // Section 3: the simulation of the site, by the phase; the server's reason sentence for an ending.
   const ended = phase === "no_test" || phase === "ended_by_site";
   const notRun = cannot || !ended ? null : outlook?.sentence ?? null;
   const simulationLine = outlook?.reason === "spending_cap_reached" ? outlook.sentence
-    : phase === "building" ? (outlook?.reason === "step_failed" && outlook.sentence ? outlook.sentence : SIMULATION_BUILDING)
+    : phase === "building" ? ((outlook?.reason === "step_failed" || outlook?.reason === "simulation_on_request"
+      || outlook?.reason === "simulation_not_built") && outlook.sentence ? outlook.sentence : SIMULATION_BUILDING)
     : phase === "simulation_ready" ? SIMULATION_READY
     : phase === "waiting_on_site" ? outlook?.sentence ?? "Tell us in one sentence what the robot should do, so we can build the simulation of your job."
     : notRun;
-  const rule = successRule?.trim() ? doneMeans(successRule) : null;
+  // What a ready simulation holds, in the facts a company reads (outreach audit D2, 2026-11-27): the room without the
+  // job's object, or no success rule. The site's rule is then said as its own words, not as what the simulation checks.
+  const contents = phase === "simulation_ready" ? simulationContents : null;
+  const contentsLine = simulationContentsLine(contents);
+  const rule = !successRule?.trim() ? null : contents && !contents.successRuleIncluded ? youSaidDoneMeans(successRule) : doneMeans(successRule);
   const viewable = Boolean(sceneViewUrl) && !reading;
   const simulation = simulationLine || rule || viewable ? <Section id="site-job-simulation" title={SECTION_SIMULATION}>
     <BareGroup>
       {simulationLine && <BareLead>{simulationLine}</BareLead>}
+      {contentsLine && <p className="bare-helper">{contentsLine}</p>}
       {rule && <p className="bare-helper">{rule}</p>}
       {viewable && <p><a className="ms-text-link" href={sceneViewUrl!} target="_blank" rel="noreferrer">{VIEW_SIMULATION_LABEL}</a></p>}
     </BareGroup>
   </Section> : null;
 
   return <section className="site-answer-bare" aria-label="Your job">
+    {pilotOffers}
     {companies}
+    {textAlerts}
     {jobFacts}
     <Section id="site-job-first-look" title={SECTION_FIRST_LOOK}>{firstLook}</Section>
     {simulation}
     <BareLinks links={links} />
+    {yourJobs}
     <BareFine>{LIMITS_JOB_PAGE}</BareFine>
   </section>;
 }

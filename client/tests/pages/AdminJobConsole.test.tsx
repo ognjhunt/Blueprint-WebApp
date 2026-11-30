@@ -38,7 +38,8 @@ const testJob: AdminJobDetail = {
   standing: { phase: "simulation_ready", phrase: "Simulation ready", siteSees: null, companies: null,
     pipeline: "The Pipeline reports: the simulation package is published." },
   simulationPackageUrl: "/api/admin/jobs/job-t/simulation.zip",
-  simulationPackage: { files: ["README.txt", "scene.usda"], sizeBytes: 2_000_000, builtAtIso: "2026-11-16T21:40:00.000Z" },
+  simulationPackage: { files: ["README.txt", "scene.usda"], sizeBytes: 2_000_000, builtAtIso: "2026-11-16T21:40:00.000Z",
+    fileName: "simulation-job-t-1a2b3c4d.zip" },
   scenePreviewViewUrl: null,
   cost: { spentOrHeldUsd: 18.42, unreadable: [] },
   stops: [],
@@ -88,7 +89,7 @@ describe("the job list", () => {
 
   it("shows the owner's totals in one line, with the billable events CSV fetched with the admin's sign-in", async () => {
     const totals = { siteJobs: 12, siteJobsThisWeek: 3, withVideo: 10, shownToCompanies: 8, answered: 5,
-      introductionsAsked: 4, introductionsMade: null, outcomeAnswers: 1, billableEvents: 4 };
+      introductionsAsked: 4, introductionsMade: null, outcomeAnswers: 1, billableEvents: 4, billableEventsNotMade: 2 };
     const csv = "/api/admin/jobs/billable-events.csv";
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:csv");
     const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
@@ -102,7 +103,7 @@ describe("the job list", () => {
     renderPage();
     const line = await screen.findByLabelText("Totals");
     await waitFor(() => expect(line).toHaveTextContent("12 site jobs (3 in the last 7 days) · 10 with a video · 8 shown to companies · 5 with an answer"
-      + " · 4 introductions asked · ? made · 1 outcome answers · 4 billable events"));
+      + " · 4 introductions asked · ? made · 1 outcome answers · 4 billable events · 2 recorded but not made (not counted)"));
     expect(line).not.toHaveTextContent(/\$|price/i);
     fireEvent.click(within(line).getByRole("button", { name: "Billable events (CSV)" }));
     await waitFor(() => expect(clicked).toHaveBeenCalled());
@@ -128,6 +129,15 @@ describe("the job list", () => {
     await screen.findByRole("list", { name: "Jobs" });
     expect(screen.getByText("Account and data deletion requests", { selector: "summary" })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/account-deletion"))).toBe(false);
+  });
+
+  it("holds the owner's marketplace numbers on the list, read with the admin's sign-in, and not on a job's page", async () => {
+    renderPage();
+    expect(await screen.findByRole("region", { name: "Marketplace numbers" })).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/admin/jobs/marketplace-numbers?"))).toBe(true));
+    fireEvent.click(await screen.findByRole("link", { name: /Stack cartons/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Dock 4" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Marketplace numbers" })).toBeNull();
   });
 });
 
@@ -231,6 +241,8 @@ describe("a job's page", () => {
       fireEvent.click(button);
       await vi.waitFor(() => expect(clicked).toHaveBeenCalledTimes(1));
       expect(createObjectURL).toHaveBeenCalledTimes(1);
+      // Saved under the job's id and the package's version (owner, 2026-11-25), never a name two packages could share.
+      expect((clicked.mock.contexts[0] as HTMLAnchorElement).download).toBe("simulation-job-t-1a2b3c4d.zip");
       const [, init] = fetchMock.mock.calls.find(([url]) => String(url) === zip)!;
       expect((init as RequestInit).headers).toMatchObject({ Authorization: "Bearer token" });
       // The save gets time to start: the object URL is not revoked with the click, only after the delay.

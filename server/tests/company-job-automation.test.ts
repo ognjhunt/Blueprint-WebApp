@@ -26,10 +26,15 @@ import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { modelPassFindsNothing } from "./helpers/freeTextScreening";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
-import { INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
+// The fixture's site holds a name of its own and a person's, so its page shows the sentence of 2026-11-12, true for it
+// (`introductionStatementVersionFor`); a job from the start form shows the current one.
+import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
+import { JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, SITE_IDENTITY_RULE, VISIT_MUST_CONFIRM } from "../../client/src/lib/companyJobPage";
+import { pdfLinks, pdfPageCount, pdfText } from "./helpers/pdfText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -150,6 +155,8 @@ function scenePreview() {
 const CLIP_BYTES = Buffer.from("0123456789abcdefghijklmnopqrstuvwxyz");
 const ZIP_BYTES = Buffer.from("PK-ZIP-BYTES");
 const ZIP_DIGEST = `sha256:${createHash("sha256").update(ZIP_BYTES).digest("hex")}`;
+/** The package's version in its file name: the first 8 hex of its digest. */
+const ZIP_VERSION = ZIP_DIGEST.slice("sha256:".length, "sha256:".length + 8);
 function companyClip() {
   const value: Record<string, unknown> = { schema_version: "website_company_clip.v1", capture_id: CAPTURE,
     clip_revision: `sha256:${"3".repeat(64)}`, state: "ready", format: "mp4_h264_faststart_video_only", content_type: "video/mp4",
@@ -184,6 +191,12 @@ async function page(record = NORTH) {
   const raw = await response.text();
   return { status: response.status, raw, body: JSON.parse(raw) as Record<string, any> };
 }
+/** "Download the job summary (PDF)": the page's words as a PDF, behind the page's own checks. Signed out with null. */
+async function summary(record: { email: string } | null = NORTH) {
+  const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}/summary.pdf`, { headers: record ? signIn(record) : {} });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, headers: response.headers, bytes, raw: bytes.toString("latin1") };
+}
 async function list(record = NORTH) {
   const response = await realFetch(`${base}/api/site-worlds/tasks`, { headers: signIn(record) });
   const raw = await response.text();
@@ -199,9 +212,21 @@ async function media(url: string, headers: Record<string, string> = {}) {
   const response = await realFetch(`${base}${url}`, { headers: { "sec-fetch-dest": "video", ...headers } });
   return { status: response.status, headers: response.headers, bytes: Buffer.from(await response.arrayBuffer()) };
 }
+/**
+ * A tested answer stored before 2026-11-25, when the form still offered it: no route records one now (owner, 2026-11-25),
+ * so a test gives the company an application through the route and then stores the tested state, as such an answer reads.
+ */
+async function storedTestedAnswer(record: { email: string }, tested: "tested_can_do" | "tested_cannot_yet") {
+  expect((await answer(record, { state: tested })).status).toBe(400);
+  expect((await answer(record)).status).toBe(200);
+  const key = `inboundRequests/${ID}/robotTeamInterest/${sha(record.email)}`;
+  state.docs.set(key, { ...(state.docs.get(key) as object), state: tested });
+}
 const sceneContentUrl = (viewerUrl: string) => new URLSearchParams(viewerUrl.split("?")[1]).get("content")!;
 
 beforeEach(async () => {
+  // The model pass over free text finds nothing more than the deterministic pass (the site's words still reach a company).
+  modelPassFindsNothing();
   state.docs.clear();
   seams.tokens.clear();
   seams.sendEmail.mockClear();
@@ -316,6 +341,609 @@ describe("the company's page for one job (E3)", () => {
     expect(outbox().find(row => row.kind === "job_clarification")).toMatchObject({ status: "sent" });
   });
 
+  // G-6 (owner, 2026-11-30): "The site answered your question" carries that company's one-use sign-in link for the job,
+  // as the new-job email does (`jobEmailUrl`), so a company opening it signed out is signed in on the way.
+  it("links 'The site answered your question' with the company's own one-use sign-in link for that job", async () => {
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const token = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+    expect((await realFetch(`${base}/api/site-task-brief/${token}/clarifications`, { method: "POST",
+      headers: { "content-type": "application/json", cookie: "csrf_token=e2-test", "x-csrf-token": "e2-test" },
+      body: JSON.stringify({ alias: "A", questionId: reply.questionId, answer: "12 cartons per minute." }) })).status).toBe(200);
+    const notice = outbox().find(row => row.kind === "job_clarification")!;
+    expect(notice.body).toMatch(/^Read it on the job page\.\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=\S+$/);
+    const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
+    const payload = verifyAccountSignInToken(decodeURIComponent(/\?link=(\S+)$/.exec(notice.body)![1]))!;
+    expect(payload).toMatchObject({ kind: "account_sign_in", email: NORTH.email, sourceId: sha(NORTH.email), revision: NORTH.decidedAtIso, job: ID });
+    expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
+  });
+
+  // G-8 (owner, 2026-11-30): "The site answered your question. Read it on the job page." goes only once the company can
+  // read the answer: it is queued from the point the name check over the site's reply succeeds, and read again at dispatch.
+  describe("'The site answered your question' waits for the name check over the reply (G-8)", () => {
+    const replyKey = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const notices = () => outbox().filter(row => row.kind === "job_clarification");
+    const sentNotices = () => seams.sendEmail.mock.calls.filter(([message]) => message.subject === "The site answered your question").length;
+    async function questionThenFailingReply() {
+      const { modelPassFails } = await import("./helpers/freeTextScreening");
+      expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      const questionId = (state.docs.get(replyKey) as Record<string, any>).questionId as string;
+      // The provider stops answering: every pass over the site's words fails.
+      modelPassFails();
+      const token = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+      const response = await realFetch(`${base}/api/site-task-brief/${token}/clarifications`, { method: "POST",
+        headers: { "content-type": "application/json", cookie: "csrf_token=e2-test", "x-csrf-token": "e2-test" },
+        body: JSON.stringify({ alias: "A", questionId, answer: "12 cartons per minute." }) });
+      expect({ status: response.status, body: await response.json() }).toMatchObject({ status: 200, body: { answer: null, pending: true } });
+      return questionId;
+    }
+    /** The provider answers again, and the failed passes' wait has passed (the next read may start a pass). */
+    function providerAnswersAgain() {
+      for (const [key, value] of [...state.docs.entries()])
+        if (key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`) && (value as Record<string, any>).status === "failed")
+          state.docs.set(key, { ...(value as object), endedAtMs: 0 });
+      modelPassFindsNothing();
+    }
+
+    it("is not queued while the check fails, then queued once and sent once when a read of the site's page makes it pass", async () => {
+      await questionThenFailingReply();
+      expect(notices()).toEqual([]);
+      // Reads of both pages while the check still fails: the company reads no answer, and nothing is queued or sent.
+      expect((await page()).body.item.clarification).toMatchObject({ answer: null });
+      await loadSiteCompanyActivity(ID);
+      await deliverOutbox({ limit: 50 });
+      expect(notices()).toEqual([]);
+      expect(sentNotices()).toBe(0);
+      providerAnswersAgain();
+      await loadSiteCompanyActivity(ID);
+      expect(notices()).toEqual([expect.objectContaining({ to: NORTH.email, status: "pending" })]);
+      expect((await page()).body.item.clarification.answer).toContain("12 cartons per minute");
+      // More reads and more delivery passes add nothing.
+      await loadSiteCompanyActivity(ID);
+      await page();
+      await deliverOutbox({ limit: 50 });
+      await deliverOutbox({ limit: 50 });
+      expect(notices()).toEqual([expect.objectContaining({ status: "sent" })]);
+      expect(sentNotices()).toBe(1);
+    });
+
+    it("is queued once when the company's own page read is the one that makes the check pass", async () => {
+      await questionThenFailingReply();
+      expect(notices()).toEqual([]);
+      providerAnswersAgain();
+      expect((await page()).body.item.clarification.answer).toContain("12 cartons per minute");
+      expect(notices()).toEqual([expect.objectContaining({ to: NORTH.email, status: "pending" })]);
+      await loadSiteCompanyActivity(ID);
+      await page();
+      expect(notices()).toHaveLength(1);
+    });
+
+    it("never delivers a row queued before the company could read the answer", async () => {
+      const questionId = await questionThenFailingReply();
+      // As the code before the fix queued it, with the reply.
+      const { buildOutboxEntry } = await import("../utils/captureOutbox");
+      const key = `job_clarification:${ID}:${sha(NORTH.email)}:${questionId}`;
+      state.docs.set(`captureOutbox/${key}`, buildOutboxEntry({ idempotencyKey: key, requestId: ID, kind: "job_clarification", to: NORTH.email,
+        subject: "The site answered your question", body: `Read it on the job page.\n\nOpen the job:\nhttps://tryblueprint.io/jobs/${ID}` }));
+      await deliverOutbox({ limit: 50 });
+      expect(state.docs.get(`captureOutbox/${key}`)).toMatchObject({ status: "cancelled" });
+      expect(sentNotices()).toBe(0);
+    });
+  });
+
+  // Owner, 2026-11-23: every job has a thumbnail, a frame of its video until the Pipeline renders its simulation.
+  it("makes the job's thumbnail from its company clip, serves it to approved companies, and drops it on withdrawal", async () => {
+    const thumbnail = await import("../utils/jobThumbnail");
+    const { createRequire } = await import("node:module");
+    const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: { sync: { write: (image: object) => Buffer } } };
+    const frame = PNG.sync.write({ width: 48, height: 30, data: Buffer.alloc(48 * 30 * 4, 120) });
+    const downloads: string[] = [];
+    const deps = { now: () => new Date("2026-11-23T12:00:00.000Z"),
+      downloadClip: async (jobId: string, clip: { digest: string }) => { downloads.push(`${jobId}:${clip.digest}`); return true; },
+      extractFrame: async (_file: string, start: number) => { expect(start).toBeGreaterThanOrEqual(0); return frame; } };
+    expect((await page()).body.item.thumbnailUrl).toBeNull();
+    expect(await thumbnail.makeJobThumbnail(ID, deps)).toBe("made");
+    expect(downloads).toEqual([`${ID}:${companyClip().digest}`]);
+    const stored = state.docs.get(`taskThumbnails/${ID}`) as Record<string, any>;
+    expect(stored).toMatchObject({ consentVersion: thumbnail.JOB_THUMBNAIL_VERSION, source: "company_clip_frame", clipDigest: companyClip().digest });
+    expect((state.docs.get(`inboundRequests/${ID}`) as Record<string, any>).public_task_listing.thumbnailDigest).toBe(stored.digest);
+    // Made once: the same clip is not read again.
+    expect(await thumbnail.makeJobThumbnail(ID, deps)).toBe("current");
+    expect(downloads).toHaveLength(1);
+    // The page gives this company's ticketed address: a browser loads it as an image or poster with no sign-in token.
+    const url = (await page()).body.item.thumbnailUrl as string;
+    expect(url).toMatch(new RegExp(`^/api/site-worlds/tasks/${ID}/thumbnail\\?viewer=${sha(NORTH.email)}&expires=\\d+&signature=`));
+    const served = await realFetch(`${base}${url}`);
+    expect(served.status).toBe(200);
+    expect(Buffer.from(await served.arrayBuffer()).toString("base64")).toBe(stored.pngBase64);
+    // A forged or another company's ticket, and the bare address with no token, give nothing.
+    expect((await realFetch(`${base}${url.replace(/signature=[^&]+/, "signature=forged")}`)).status).toBe(404);
+    expect((await realFetch(`${base}${url.replace(sha(NORTH.email), sha(SOUTH.email))}`)).status).toBe(404);
+    expect((await realFetch(`${base}/api/site-worlds/tasks/${ID}/thumbnail`)).status).toBe(404);
+    // The library's card carries the same kind of address; the bearer route still works for a signed-in caller.
+    const card = ((await list()).body.items as Array<Record<string, any>>).find(item => item.id === ID)!;
+    expect(card.thumbnailUrl).toMatch(/thumbnail\?viewer=/);
+    expect((await realFetch(`${base}/api/site-worlds/tasks/${ID}/thumbnail`, { headers: signIn(NORTH) })).status).toBe(200);
+    // A company that may no longer see jobs gets nothing from a ticket it was given earlier.
+    const north = state.docs.get(`robotTeamAccess/${sha(NORTH.email)}`) as Record<string, any>;
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...north, status: "declined" });
+    expect((await realFetch(`${base}${url}`)).status).toBe(404);
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, north);
+    await thumbnail.deleteJobThumbnail(ID);
+    expect(state.docs.get(`taskThumbnails/${ID}`)).toBeUndefined();
+    expect((await page()).body.item.thumbnailUrl).toBeNull();
+  });
+
+  // Thumbnails step 2: a render of the job's simulation takes the place of the frame.
+  it("keeps the Pipeline's render of the simulation as the thumbnail, over a frame, once, and refuses a stale or forged one", async () => {
+    const thumbnail = await import("../utils/jobThumbnail");
+    const { createHash } = await import("node:crypto");
+    const { createRequire } = await import("node:module");
+    const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: { sync: { write: (image: object) => Buffer } } };
+    const sha = (bytes: Buffer) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+    const frameDeps = { now: () => new Date(), downloadClip: async () => true,
+      extractFrame: async () => PNG.sync.write({ width: 8, height: 5, data: Buffer.alloc(8 * 5 * 4, 9) }) };
+    expect(await thumbnail.makeJobThumbnail(ID, frameDeps)).toBe("made");
+    const render = PNG.sync.write({ width: 48, height: 27, data: Buffer.alloc(48 * 27 * 4, 200) });
+    const sent = { schema_version: "website_job_thumbnail.v1" as const, capture_id: CAPTURE, source: "simulation_render" as const,
+      camera: "scene_preview_start_view" as const, scene_preview_digest: scenePreview().preview_digest, width: 48, height: 27,
+      png_base64: render.toString("base64"), digest: sha(render) };
+    const record = (value = sent) => thumbnail.recordJobThumbnailRender(ID, `site-${ID}`, CAPTURE, value);
+    expect(await record()).toEqual({ schema_version: "website_job_thumbnail_acceptance.v1", accepted: true, digest: sent.digest });
+    const stored = state.docs.get(`taskThumbnails/${ID}`) as Record<string, any>;
+    expect(stored).toMatchObject({ source: "simulation_render", sourceDigest: sent.digest, scenePreviewDigest: sent.scene_preview_digest });
+    const listing = (state.docs.get(`inboundRequests/${ID}`) as Record<string, any>).public_task_listing;
+    expect(listing).toMatchObject({ thumbnailDigest: stored.digest, thumbnailSource: "simulation_render" });
+    expect((await page()).body.item).toMatchObject({ thumbnailUrl: expect.stringMatching(/thumbnail\?viewer=/), thumbnailSource: "simulation_render" });
+    // The same render again is accepted once; a frame never replaces a render.
+    expect(await record()).toMatchObject({ accepted: true });
+    expect(await thumbnail.makeJobThumbnail(ID, frameDeps)).toBe("current");
+    expect((state.docs.get(`taskThumbnails/${ID}`) as Record<string, any>).source).toBe("simulation_render");
+    // Not of the current scene preview, bytes that do not match the digest, or another capture: refused.
+    await expect(record({ ...sent, scene_preview_digest: `sha256:${"0".repeat(64)}` })).rejects.toThrow("website_job_thumbnail_stale");
+    await expect(record({ ...sent, digest: `sha256:${"1".repeat(64)}` })).rejects.toThrow("website_job_thumbnail_digest_invalid");
+    await expect(thumbnail.recordJobThumbnailRender(ID, `site-${ID}`, "walkthrough-other", sent)).rejects.toThrow("task_context_capture_mismatch");
+  });
+
+  it("passes over jobs whose thumbnail cannot be made, so later jobs are still caught up", async () => {
+    const thumbnail = await import("../utils/jobThumbnail");
+    const record = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+    // Three listed jobs read before this one whose thumbnail cannot be made, and this one, which can (read last).
+    state.docs.delete(`inboundRequests/${ID}`);
+    for (const id of ["aaa-1", "aaa-2", "aaa-3"]) state.docs.set(`inboundRequests/${id}`, structuredClone(record));
+    state.docs.set(`inboundRequests/${ID}`, record);
+    let clock = Date.parse("2026-11-23T12:00:00.000Z");
+    const deps = { now: () => new Date(clock), downloadClip: async () => true, extractFrame: async () => null };
+    const tried: string[] = [];
+    const make = async (jobId: string) => { tried.push(jobId); return jobId === ID ? "made" as const : "unavailable" as const; };
+    expect(await thumbnail.sweepJobThumbnails(deps, make)).toBe(0);
+    expect(tried).toEqual(["aaa-1", "aaa-2", "aaa-3"]);
+    // The three that failed wait their six hours; the next pass reaches this job.
+    expect(await thumbnail.sweepJobThumbnails(deps, make)).toBe(1);
+    expect(tried.slice(3)).toEqual([ID]);
+    // Six hours on, the failed ones are tried again.
+    clock += thumbnail.JOB_THUMBNAIL_RETRY_AFTER_MS;
+    await thumbnail.sweepJobThumbnails(deps, make);
+    expect(tried.slice(4)).toEqual(["aaa-1", "aaa-2", "aaa-3"]);
+    expect(state.docs.get(`${thumbnail.JOB_THUMBNAIL_ATTEMPTS_COLLECTION}/aaa-1`)).toMatchObject({ failedAtIso: new Date(clock).toISOString() });
+  });
+
+  it("makes no thumbnail for a job companies cannot see, and catches up listed jobs without one", async () => {
+    const thumbnail = await import("../utils/jobThumbnail");
+    const { createRequire } = await import("node:module");
+    const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: { sync: { write: (image: object) => Buffer } } };
+    const deps = { now: () => new Date(), downloadClip: async () => true,
+      extractFrame: async () => PNG.sync.write({ width: 8, height: 5, data: Buffer.alloc(8 * 5 * 4, 9) }) };
+    expect(await thumbnail.sweepJobThumbnails(deps)).toBe(1);
+    expect(await thumbnail.sweepJobThumbnails(deps)).toBe(0);
+    const record = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+    state.docs.delete(`taskThumbnails/${ID}`);
+    state.docs.set(`inboundRequests/${ID}`, { ...record, capture_rights: { ...(record.capture_rights ?? {}), consent_revoked: true },
+      public_task_listing: { ...record.public_task_listing, thumbnailDigest: null } });
+    expect(await thumbnail.makeJobThumbnail(ID, deps)).toBe("not_listed");
+    expect(state.docs.get(`taskThumbnails/${ID}`)).toBeUndefined();
+  });
+
+  // Owner, 2026-11-23: anyone may see on /jobs that real jobs exist, but only what Blueprint derives about each.
+  it("lists a shared job publicly by its kind, country, day and simulation state only", async () => {
+    const { listPublicLiveJobs } = await import("../utils/taskBrowse");
+    const jobs = await listPublicLiveJobs();
+    expect(jobs).toEqual([{ ref: expect.stringMatching(/^l-[a-f0-9]{32}$/), kind: "Palletize cartons", kindKey: "palletizing",
+      country: "United States", postedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), simulationReady: expect.any(Boolean) }]);
+    const text = JSON.stringify(jobs);
+    expectNoSiteIn("the public live jobs", text);
+    expect(text).not.toContain(ID);
+    expect(text).not.toMatch(/Stack 12 kg|pallet\. Call|\[removed\]/);
+  });
+
+  // Owner, 2026-11-23: a tap on a public live job opens it for an approved company, and asks anyone else to apply.
+  it("opens a public live job's reference as the job for an approved company only, and never names the job's id", async () => {
+    const { listPublicLiveJobs } = await import("../utils/taskBrowse");
+    const [job] = await listPublicLiveJobs();
+    const open = async (record: { email: string }) => {
+      const response = await realFetch(`${base}/api/site-worlds/jobs/${job.ref}`, { headers: signIn(record) });
+      return { status: response.status, body: await response.json() as Record<string, any> };
+    };
+    const north = await open(NORTH);
+    expect(north.status).toBe(200);
+    expect(north.body.item.id).toBe(ID);
+    expect((await open(PENDING)).status).toBe(404);
+    expect((await realFetch(`${base}/api/site-worlds/jobs/${job.ref}`)).status).toBe(404);
+    // A reference no listed job has, and a job that left the list, open nothing.
+    const other = await realFetch(`${base}/api/site-worlds/jobs/l-${"0".repeat(32)}`, { headers: signIn(NORTH) });
+    expect(other.status).toBe(404);
+    const record = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+    state.docs.set(`inboundRequests/${ID}`, { ...record, capture_rights: { ...(record.capture_rights ?? {}), consent_revoked: true } });
+    expect((await open(NORTH)).status).toBe(404);
+  });
+
+  it("names a public live job by the video reading's kind when the category says less", async () => {
+    const { listPublicLiveJobs } = await import("../utils/taskBrowse");
+    patchJob({ walkthrough_job_estimates: { capture_id: CAPTURE, job_estimates: { job_kind: "transport", object: "linen cart" } } });
+    const [job] = await listPublicLiveJobs();
+    // The reading disagrees with the keyword category, so its kind is said; never its object.
+    expect(job).toMatchObject({ kind: "Moving things between places", kindKey: "transport" });
+    expect(JSON.stringify(job)).not.toMatch(/linen/);
+  });
+
+  it("lists nothing publicly for a job companies cannot see", async () => {
+    const { listPublicLiveJobs } = await import("../utils/taskBrowse");
+    const record = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+    state.docs.set(`inboundRequests/${ID}`, { ...record, capture_rights: { ...(record.capture_rights ?? {}), consent_revoked: true } });
+    expect(await listPublicLiveJobs()).toEqual([]);
+  });
+
+  // Owner, 2026-11-23: the company reads the answers to the questions the site was asked, chosen by the reading's kind.
+  it("says the answers to the questions the video reading's kind of job chose, not the keyword match's", async () => {
+    state.docs.set(`inboundRequests/${ID}`, job({
+      job_facts: { route: "floors", palletPattern: "fixed", weight: "5_15kg", updatedAtIso: "2026-11-12T10:00:00.000Z" },
+      walkthrough_job_estimates: { capture_id: CAPTURE, job_estimates: { job_kind: "transport", object: "linen cart" } } }));
+    expect((await page()).body.item.jobFacts).toEqual(["Where it goes: Between floors", "Weight: 5 to 15 kg (11 to 33 lb)"]);
+  });
+
+  // Owner, 2026-11-23 (research report "Robot deployment readiness needs"): the page leads with a title from the job's
+  // facts and its answers as fields, says where each box stands, and lists what a visit must confirm for this kind of job.
+  it("leads with a title from the job's facts, its answers as fields, and what a visit must confirm for its kind", async () => {
+    state.docs.set(`inboundRequests/${ID}`, job({
+      job_facts: { maxLoadedWeightKg: "14", hours: "two_shifts", updatedAtIso: "2026-11-12T10:00:00.000Z" },
+      walkthrough_job_estimates: { capture_id: CAPTURE, job_estimates: { job_kind: "palletizing", object: "cartons" } } }));
+    const item = (await page()).body.item;
+    expect(item.headline).toBe("Stack cartons on pallets");
+    expect(item.headlineFacts).toEqual(["Two shifts"]);
+    expect(item.fitSummary.map((row: Record<string, unknown>) => [row.label, row.value, row.state])).toEqual([
+      ["Object", "cartons", "from_video"],
+      ["Heaviest loaded item", "14 kg", "stated"],
+      ["Peak incoming rate", null, "not_stated"],
+      ["Pallet pattern", null, "not_stated"],
+      ["Hours a day", "Two shifts", "stated"],
+      ["When", null, "not_stated"],
+      // The three every job is asked (owner, 2026-11-28), named when skipped.
+      ["Approval", null, "not_stated"],
+      ["Who you're talking to", null, "not_stated"],
+      ["People on the job", null, "not_stated"],
+    ]);
+    expect(item.visitMustConfirm).toEqual([...VISIT_MUST_CONFIRM.palletizing]);
+    expect(item.aboutSite).toEqual([SITE_IDENTITY_RULE]);
+    expect(item).not.toHaveProperty("notShown");
+    // A viewer exists in this fixture, so the simulation needs no status.
+    expect(item).toMatchObject({ simulationStatus: null });
+    // The first look stays on the site's own pages (owner, 2026-11-25): none of it is in the company's payload.
+    for (const key of ["firstLook", "firstLookRows", "firstLookMore", "firstLookStatus"]) expect(item).not.toHaveProperty(key);
+  });
+
+  it("keeps the site's name out of the title and the fit summary when the video reading echoes it", async () => {
+    state.docs.set(`inboundRequests/${ID}`, job({
+      walkthrough_job_estimates: { capture_id: CAPTURE, job_estimates: { job_kind: "pick_and_place", object: "ZEBRAPLANT jars" } } }));
+    const { body, raw } = await page();
+    // The reading's name carried the site's name, so the title keeps the category title rather than show it.
+    expect(body.item.headline).toBe("Palletize cartons");
+    expect(body.item.fitSummary.some((row: Record<string, unknown>) => row.key === "object")).toBe(false);
+    expectNoSiteIn("the job page payload", raw);
+  });
+
+  // Owner, 2026-11-25: "At a glance" is chosen for this job by its brief, every value written by code from the record.
+  it("leads with the job brief's own rows once one is written, each value from the record and never the site's name", async () => {
+    const { ensureJobBrief, resetJobBriefForTests, useJobBriefWriter } = await import("../utils/jobBrief");
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, confirmedAtIso: null,
+      summary: "Move the lamp from the round bedside table to the glass shelf on the wall." });
+    patchJob({ job_facts: { hours: "two_shifts", updatedAtIso: "2026-11-25T10:00:00.000Z" },
+      walkthrough_job_estimates: { capture_id: CAPTURE, job_estimates: { job_kind: "pick_and_place", object: "bedside lamp",
+        object_largest_side_m: 0.45, object_mass_kg_low: 1, object_mass_kg_high: 3 } } });
+    const rows = (item: Record<string, any>) => item.fitSummary.map((row: Record<string, unknown>) => [row.label, row.value, row.state]);
+    // No brief yet (none can be written here): the reading's own questions for one lamp, not a flow of loads.
+    expect(rows((await page()).body.item)).toEqual([["Object", "bedside lamp", "from_video"], ["Weight", null, "not_stated"],
+      ["Size, longest side", null, "not_stated"], ["Times an hour", null, "not_stated"], ["Hours a day", "Two shifts", "stated"],
+      ["When", null, "not_stated"], ["Approval", null, "not_stated"], ["Who you're talking to", null, "not_stated"],
+      ["People on the job", null, "not_stated"]]);
+    try {
+      useJobBriefWriter(async () => [
+        { id: "lamp_size_weight", label: "Lamp size and weight", evidence: "video_estimate",
+          estimate_fields: ["object_largest_side_m", "object_mass_kg_low", "object_mass_kg_high"] },
+        { id: "table_to_shelf", label: "From table to shelf", evidence: "site_sentence", quote: "from the round bedside table to the glass shelf" },
+        { id: "how_often_moved", label: "How often it is moved", evidence: "ask_site", question: "How often is the lamp moved?",
+          choices: ["Once a day", "A few times a day", "Once a week or less"] },
+        { id: "zebra_care", label: "ZEBRAPLANT lamp care", evidence: "ask_site", question: "Is the lamp fragile?", choices: ["Yes", "No"] },
+        { id: "hours", label: "Hours a day", evidence: "site_answer", answer_key: "hours" },
+      ]);
+      await ensureJobBrief(ID);
+      // The site answers the brief's own question on its page: the second choice.
+      patchJob({ job_facts: { ...jobDoc().job_facts, custom: { how_often_moved: 1 } } });
+      const { body, raw } = await page();
+      expect(body.item.fitSummary).toEqual([
+        { key: "object", label: "Object", value: "bedside lamp", state: "from_video" },
+        { key: "brief:lamp_size_weight", label: "Lamp size and weight", value: "About 45 cm on its longest side, about 1 to 3 kg",
+          state: "from_video", source: "video_estimate" },
+        { key: "brief:table_to_shelf", label: "From table to shelf", value: "from the round bedside table to the glass shelf",
+          state: "stated", source: "site_sentence" },
+        { key: "brief:how_often_moved", label: "How often it is moved", value: "A few times a day", state: "stated", source: "site" },
+        { key: "hours", label: "Hours a day", value: "Two shifts", state: "stated", source: "site" },
+        // The three every job is asked (owner, 2026-11-28), named when skipped.
+        { key: "funding", label: "Approval", value: null, state: "not_stated", source: "site" },
+        { key: "deciderRole", label: "Who you're talking to", value: null, state: "not_stated", source: "site" },
+        { key: "peopleOnJob", label: "People on the job", value: null, state: "not_stated", source: "site" },
+      ]);
+      expectNoSiteIn("the job page payload with a brief", raw);
+    } finally {
+      resetJobBriefForTests();
+    }
+  });
+
+  // Owner, 2026-11-25: every "Need more details" question and "Not a fit" reason is a lesson for the next similar job.
+  it("turns a Need more details question saved through the answer route into one lesson for the job's kind, never an Apply", async () => {
+    const { resetJobBriefLessonsForTests, useJobBriefLessonWriter } = await import("../utils/jobBriefLessons");
+    patchJob({ walkthrough_job_estimates: { capture_id: CAPTURE, job_estimates: { job_kind: "palletizing", object: "cartons" } } });
+    const read: string[] = [];
+    try {
+      useJobBriefLessonWriter(async input => { read.push(input.words); return { lesson: { topic: "peakPerMinute", question: "ignored" } }; });
+      expect((await answer(NORTH, { state: "interested", inputs: "We stack cartons every day." })).status).toBe(200);
+      expect((await answer(NORTH, { state: "needs_something", inputs: `How many cartons arrive per minute at ZEBRAPLANT Foods? ${NORTH.email}` }))
+        .status).toBe(200);
+      await vi.waitFor(() => expect(state.docs.get("jobBriefLessons/palletizing")).toMatchObject({ questions: [
+        { topic: "peakPerMinute", question: "How many items arrive per minute at the busiest time?", count: 1 }] }));
+      // One run, for the question only, and the site's and the company's identity were out of what it read.
+      expect(read).toHaveLength(1);
+      expectNoSiteIn("the lesson lane's input", read[0]);
+      expect(read[0]).not.toContain(NORTH.email);
+    } finally {
+      resetJobBriefLessonsForTests();
+    }
+  });
+
+  // A review of PR #1437: a rule the site gave that is not shown yet is said so, never "has not said what counts as done".
+  it("says the site's rule for done cannot be shown yet while its words are unread, and nothing of the kind when it gave none", async () => {
+    const brief = state.docs.get(`siteTaskBriefs/${ID}`)!;
+    state.docs.set(`siteTaskBriefs/${ID}`, { ...brief, successCriteria: { successDefinition: "Keep each carton upright at 12 cartons per minute." } });
+    const { modelPassFails } = await import("./helpers/freeTextScreening");
+    modelPassFails();
+    const held = (await page()).body.item;
+    expect(held).not.toHaveProperty("successRule");
+    expect(held.successRulePending).toBe(true);
+    state.docs.set(`siteTaskBriefs/${ID}`, brief);
+    expect((await page()).body.item).not.toHaveProperty("successRulePending");
+  });
+
+  it("says how quickly the site answers companies' questions, from questions asked and answered on this job", async () => {
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const ref = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const reply = state.docs.get(ref) as Record<string, any>;
+    expect(typeof reply.questionAskedAtIso).toBe("string");
+    // The same question again keeps the time it was first asked.
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?", details: { startWindow: "within_month" } })).status).toBe(200);
+    expect((state.docs.get(ref) as Record<string, any>).questionAskedAtIso).toBe(reply.questionAskedAtIso);
+    const answeredAtIso = new Date(Date.parse(reply.questionAskedAtIso) + 150 * 60_000).toISOString();
+    state.docs.set(ref, { ...(state.docs.get(ref) as Record<string, any>), siteClarification: { questionId: reply.questionId,
+      text: "About 12.", answeredAtIso } });
+    expect((await page(SOUTH)).body.item.aboutSite).toEqual([SITE_IDENTITY_RULE,
+      "Answers questions from companies here, usually within 3 hours."]);
+  });
+
+  // Owner, 2026-11-23, after freight marketplaces: a pending step carries its date and one reminder, and never closes.
+  it("gives a company's question a three-day reply date, reminds the site once at it, and closes the window on a reply", async () => {
+    const { remindUnansweredQuestions, SITE_REPLY_WINDOWS, replyReminderIsCurrent } = await import("../utils/siteReplyReminders");
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const replyBy = Date.parse(reply.questionAskedAtIso) + 3 * 24 * 60 * 60 * 1000;
+    const windowKey = `${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`;
+    expect(state.docs.get(windowKey)).toMatchObject({ state: "open", questionId: reply.questionId, replyByIso: new Date(replyBy).toISOString() });
+    // The company and the site both read the date.
+    expect((await page()).body.item.pendingQuestion).toEqual({ askedAtIso: reply.questionAskedAtIso,
+      replyByIso: new Date(replyBy).toISOString(), reminded: false });
+    expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A"))
+      .toMatchObject({ question: { id: reply.questionId, replyByIso: new Date(replyBy).toISOString() } });
+    // Before the date: nothing. At it: one reminder to the site, naming no company; never a second.
+    expect(await remindUnansweredQuestions(replyBy - 1)).toBe(0);
+    expect(await remindUnansweredQuestions(replyBy)).toBe(1);
+    expect(await remindUnansweredQuestions(replyBy + 60_000)).toBe(0);
+    const reminders = outbox().filter(row => row.kind === "site_reply_reminder");
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]).toMatchObject({ to: SITE.email, subject: "A company is waiting for your reply" });
+    expect(reminders[0].body).not.toMatch(/North|contact@/);
+    expect(state.docs.get(windowKey)).toMatchObject({ state: "reminded" });
+    expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: true });
+    // Still true at dispatch while unanswered; once the site replies, the reminder is no longer true.
+    const entry = { kind: "site_reply_reminder" as const, requestId: ID, idempotencyKey: reminders[0].key };
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const current = () => sharedFakeFirestore.runTransaction((tx: FirebaseFirestore.Transaction) => replyReminderIsCurrent(entry as never, tx));
+    expect(await current()).toBe(true);
+    state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`, { ...(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as object),
+      siteClarification: { questionId: reply.questionId, text: "About 12.", answeredAtIso: new Date(replyBy).toISOString() } });
+    expect(await current()).toBe(false);
+    expect((await page()).body.item.pendingQuestion).toBeUndefined();
+  });
+
+  // Stress test lane G, 2026-11-29 (G-5): "A company is waiting for your reply ... Answer it on your job page" is untrue once
+  // Blueprint withdrew that company's approval: the site's page then shows no box to answer it (`canAnswer`).
+  it("does not remind the site, nor send a queued reminder, about a question from a company whose approval was withdrawn", async () => {
+    const { remindUnansweredQuestions, replyReminderIsCurrent } = await import("../utils/siteReplyReminders");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const replyBy = Date.parse(reply.questionAskedAtIso) + 3 * 24 * 60 * 60 * 1000;
+    // The site's page has read the question (its words screened), so a reminder about it may go.
+    expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A"))
+      .toMatchObject({ question: { text: "How many cartons arrive per minute?" } });
+    // Queued while approved, then the approval is withdrawn before the outbox sends it: no longer true.
+    expect(await remindUnansweredQuestions(replyBy)).toBe(1);
+    const queued = outbox().find(row => row.kind === "site_reply_reminder")!;
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "declined" });
+    const entry = { kind: "site_reply_reminder" as const, requestId: ID, idempotencyKey: queued.key };
+    expect(await sharedFakeFirestore.runTransaction((tx: FirebaseFirestore.Transaction) => replyReminderIsCurrent(entry as never, tx))).toBe(false);
+    // A question whose company lost its approval before the reply date is not reminded about at all.
+    state.docs.delete(`captureOutbox/${queued.key}`);
+    const { SITE_REPLY_WINDOWS } = await import("../utils/siteReplyReminders");
+    state.docs.set(`${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`, { ...(state.docs.get(`${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`) as object),
+      state: "open" });
+    expect(await remindUnansweredQuestions(replyBy + 60_000)).toBe(0);
+    expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
+  });
+
+  // A review of PR #1437: the site's page shows a company's question only once the model pass over it has succeeded,
+  // so the site is never reminded about a question it cannot read; the window stays open and a later pass reminds it.
+  it("reminds the site about a question only once its page shows it", async () => {
+    const { remindUnansweredQuestions, SITE_REPLY_WINDOWS } = await import("../utils/siteReplyReminders");
+    const { modelPassFails } = await import("./helpers/freeTextScreening");
+    const { budgetFor, screenText } = await import("../utils/freeTextScreening");
+    modelPassFails();
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const replyBy = Date.parse(reply.questionAskedAtIso) + 3 * 24 * 60 * 60 * 1000;
+    const windowKey = `${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`;
+    expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A")).not.toHaveProperty("question.text");
+    expect(await remindUnansweredQuestions(replyBy)).toBe(0);
+    expect(state.docs.get(windowKey)).toMatchObject({ state: "open" });
+    expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
+    // The pass succeeds later: the page shows the question, and the next sweep reminds the site once.
+    for (const key of [...state.docs.keys()]) if (key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`)) state.docs.delete(key);
+    modelPassFindsNothing();
+    expect(await screenText(ID, "company", "How many cartons arrive per minute?", { budget: budgetFor("company", sha(NORTH.email)) }))
+      .toBe("How many cartons arrive per minute?");
+    expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A"))
+      .toMatchObject({ question: { text: "How many cartons arrive per minute?" } });
+    expect(await remindUnansweredQuestions(replyBy + 60_000)).toBe(1);
+    expect(state.docs.get(windowKey)).toMatchObject({ state: "reminded" });
+  });
+
+  // Review of #1425: a new question replaces the window under the same id; a pass that read the old one leaves it open.
+  it("leaves a newer question's window open when the sweep read the one it replaced", async () => {
+    const { remindUnansweredQuestions, SITE_REPLY_WINDOWS } = await import("../utils/siteReplyReminders");
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const key = `${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`;
+    const first = state.docs.get(key) as Record<string, any>;
+    const due = Date.parse(first.replyByIso);
+    // The sweep reads the first window; before its transaction, the company asks a new question.
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const realRun = sharedFakeFirestore.runTransaction.bind(sharedFakeFirestore);
+    let swapped = false;
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation(async (fn: never) => {
+      if (!swapped) {
+        swapped = true;
+        expect((await answer(NORTH, { state: "needs_something", inputs: "What height is the pallet?" })).status).toBe(200);
+      }
+      return realRun(fn);
+    });
+    expect(await remindUnansweredQuestions(due)).toBe(0);
+    spy.mockRestore();
+    const replaced = state.docs.get(key) as Record<string, any>;
+    expect(replaced.questionId).not.toBe(first.questionId);
+    expect(replaced.state).toBe("open");
+    expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
+  });
+
+  // Owner, 2026-11-23 ("yes build it this way"): an application at a glance, with an optional estimate before a visit.
+  it("shows the site an application's charging, estimate, similar jobs and visit note, and never in an email", async () => {
+    const glance = { chargeModel: "subscription", estimate: { lowUsd: 12000, highUsd: 18000 }, similarJobs: "6_20",
+      visitMustConfirm: `Conveyor height at the end of the line. Call ${NORTH.email}.`, startWindow: "within_month" };
+    expect((await answer(NORTH, { state: "interested", details: glance })).status).toBe(200);
+    await deliverOutbox({ limit: 50 });
+    const entry = (await loadSiteCompanyActivity(ID)).entries.find(row => row.alias === "Company A");
+    expect(entry).toMatchObject({ details: { chargeModel: "subscription", estimate: { lowUsd: 12000, highUsd: 18000 },
+      similarJobs: "6_20", startWindow: "within_month" } });
+    // The company's words lose its contact details, as its reason does.
+    expect(entry?.kind === "answered" && entry.details?.visitMustConfirm).toMatch(/^Conveyor height at the end of the line\. Call \[removed\]\.$/);
+    // No email to the site carries the estimate or the way of charging.
+    for (const row of outbox()) expect(`${row.subject} ${row.body}`).not.toMatch(/\$|12,000|subscription/i);
+    // Under the earlier line the company never agreed the site sees an estimate: it is left out, the rest stays.
+    const ref = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    state.docs.set(ref, { ...(state.docs.get(ref) as Record<string, any>), statementVersion: "company-response-2026-11-23" });
+    const older = (await loadSiteCompanyActivity(ID)).entries.find(row => row.alias === "Company A");
+    expect(older?.kind === "answered" && older.details?.estimate).toBeFalsy();
+    expect(older).toMatchObject({ details: { chargeModel: "subscription", similarJobs: "6_20" } });
+  });
+
+  it("keeps the application's fields only with an application, and refuses an estimate it cannot read", async () => {
+    const glance = { chargeModel: "per_hour", estimate: { lowUsd: 30, highUsd: 45 }, similarJobs: "1_5" };
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How tall is the pallet?", details: glance })).status).toBe(200);
+    const stored = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    expect(stored.details ?? {}).not.toHaveProperty("estimate");
+    expect(stored.details ?? {}).not.toHaveProperty("chargeModel");
+    for (const details of [{ estimate: { lowUsd: 30, highUsd: 45 } }, { chargeModel: "undecided", estimate: { lowUsd: 30, highUsd: 45 } },
+      { chargeModel: "per_hour", estimate: { lowUsd: 45, highUsd: 30 } }, { chargeModel: "per_hour", estimate: { lowUsd: 0.005, highUsd: 30 } },
+      { chargeModel: "per_hour", estimate: { lowUsd: 0, highUsd: 30 } }, { chargeModel: "per_hour", estimate: { lowUsd: 30, highUsd: 100_000_001 } }])
+      expect((await answer(SOUTH, { state: "interested", details })).status).toBe(400);
+  });
+
+  // Stress test, 2026-11-24: an estimate under $1, or with cents, could not be given.
+  it("takes an estimate in dollars and cents, at most two decimals, and shows it to the site with its cents", async () => {
+    const details = { chargeModel: "per_task", estimate: { lowUsd: 0.35, highUsd: 0.5 } };
+    expect((await answer(NORTH, { state: "interested", details })).status).toBe(200);
+    const stored = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    expect(stored.details).toMatchObject(details);
+    const entry = (await loadSiteCompanyActivity(ID)).entries.find(row => row.alias === "Company A");
+    expect(entry).toMatchObject({ details });
+    expect((await answer(NORTH, { state: "interested", details: { chargeModel: "per_hour", estimate: { lowUsd: 45, highUsd: 60.25 } } })).status).toBe(200);
+  });
+
+  // Stress test, 2026-11-24: every refusal was said as "keep your note under 2,000 characters", whatever failed.
+  it("names the field that failed when it refuses an answer's details", async () => {
+    const refusal = async (body: Record<string, unknown>) => (await answer(SOUTH, body)).body.error as string;
+    expect(await refusal({ state: "interested", details: { question: "Hi?" } })).toBe("Write your question for the site in 4 to 400 characters.");
+    expect(await refusal({ state: "interested", details: { visitMustConfirm: "x".repeat(301) } }))
+      .toBe("Keep what a visit must confirm to 300 characters or fewer.");
+    expect(await refusal({ state: "interested", details: { chargeModel: "per_hour", estimate: { lowUsd: 45, highUsd: 30 } } }))
+      .toMatch(/^Enter the estimate in US dollars/);
+    // Stress test round 2 (2026-11-24): over the way of charging's ceiling, or digits that read as a phone number; and the
+    // refusal names its field for the form to mark and focus.
+    for (const estimate of [{ lowUsd: 45, highUsd: 20_000 }, { lowUsd: 41_555_501.99, highUsd: 41_555_501.99 }]) {
+      const refused = await answer(SOUTH, { state: "interested", details: { chargeModel: "per_hour", estimate } });
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({ field: "estimate", error: expect.stringMatching(/^Enter the estimate in US dollars/) });
+    }
+    expect((await answer(SOUTH, { state: "interested", details: { visitMustConfirm: "x".repeat(301) } })).body.field).toBe("visitMustConfirm");
+    expect((await answer(SOUTH, { state: "interested", inputs: "x".repeat(2001) })).body.field).toBe("inputs");
+    expect(await refusal({ state: "interested", details: { chargeModel: "undecided", estimate: { lowUsd: 5, highUsd: 9 } } }))
+      .toMatch(/^An estimate needs a way of charging/);
+    expect(await refusal({ state: "interested", details: { chargeModel: "barter" } })).toBe("Choose how you charge from the list.");
+    expect(await refusal({ state: "interested", details: { startWindow: "someday" } })).toBe("Choose the earliest start from the list.");
+    expect(await refusal({ state: "interested", details: { similarJobs: "lots" } })).toBe("Choose how many similar jobs you have done from the list.");
+    expect(await refusal({ state: "interested", inputs: "x".repeat(2001) })).toBe("Keep your note to 2,000 characters or fewer.");
+    expect(await refusal({ state: "maybe" })).toBe("Choose a response.");
+    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-12" }))
+      .toBe("The wording on this page has changed. Reload the page, read it, then send your response again.");
+    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-23" }))
+      .toBe("The wording on this page has changed. Reload the page, read it, then send your response again.");
+    expect(await refusal({ state: "interested", details: { nickname: "x" } })).toBe("Your response could not be read. Reload the page and send it again.");
+  });
+
+  // Owner, 2026-11-25 ("update the answer line too"): a form opened before the release shows the 2026-11-23.2 line, which
+  // shares exactly what the new line does; its answer is accepted and recorded under the line the company read.
+  it("accepts an answer sent from a form that showed the 2026-11-23.2 line, and records that line", async () => {
+    const response = await answer(SOUTH, { state: "interested", statementVersion: "company-response-2026-11-23.2" });
+    expect(response.status).toBe(200);
+    expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as Record<string, any>).statementVersion)
+      .toBe("company-response-2026-11-23.2");
+  });
+
+  it("closes a reply window with no email when the question was answered or changed first", async () => {
+    const { remindUnansweredQuestions, SITE_REPLY_WINDOWS } = await import("../utils/siteReplyReminders");
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const asked = Date.parse((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>).questionAskedAtIso);
+    // The company applies instead: no question is open any more.
+    expect((await answer(NORTH, { state: "interested", inputs: "We do this every day." })).status).toBe(200);
+    expect(await remindUnansweredQuestions(asked + 4 * 24 * 60 * 60 * 1000)).toBe(0);
+    expect(state.docs.get(`${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`)).toMatchObject({ state: "closed" });
+    expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
+  });
+
   it("shows the site's sentence with contact details removed, its answers in words, the country, the media and the form line", async () => {
     const { status, body, raw } = await page();
     expect(status).toBe(200);
@@ -344,16 +972,28 @@ describe("the company's page for one job (E3)", () => {
   });
 
   // Core-journey audit, 2026-11-20: the start form asks for no site or person name, so a name typed into the sentence
-  // is one the record does not hold; it still never reaches a company before an introduction.
+  // is one the record does not hold; it still never reaches a company before an introduction. Since 2026-11-27 (owner)
+  // the model pass judges it, in every language, not a rule that takes out every capitalised word: the model points at
+  // the name, plain code takes it out, and nothing is shown before that pass has succeeded.
   it.each([
-    ["At Joe's Diner, move the trays from the dish pit to the rack.", "At [removed], move the trays from the dish pit to the rack."],
-    ["Acme Fulfillment needs cartons moved from the conveyor to a pallet.", "[removed] needs cartons moved from the conveyor to a pallet."],
-    ["Joe Smith at Smith Bakery wants bread trays stacked on the cart.", "[removed] at [removed] wants bread trays stacked on the cart."],
-  ])("removes a business or person name the record does not hold from the sentence: %s", async (summary, expected) => {
+    ["At Joe's Diner, move the trays from the dish pit to the rack.", ["Joe's Diner"], "At [removed], move the trays from the dish pit to the rack."],
+    ["Acme Fulfillment needs cartons moved from the conveyor to a pallet.", ["Acme Fulfillment"], "[removed] needs cartons moved from the conveyor to a pallet."],
+    ["Joe Smith at Smith Bakery wants bread trays stacked on the cart.", ["Joe Smith", "Smith Bakery"], "[removed] at [removed] wants bread trays stacked on the cart."],
+  ])("removes a business or person name the record does not hold from the sentence: %s", async (summary, names, expected) => {
+    const { modelPassRemoves } = await import("./helpers/freeTextScreening");
+    modelPassRemoves(names);
     state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, confirmedAtIso: null, summary });
     const { body, raw } = await page();
     expect(body.item.sentence).toBe(expected);
     expect(raw).not.toMatch(/Joe|Diner|Acme|Fulfillment|Smith|Bakery/);
+  });
+
+  // Owner, 2026-11-27: German capitalises every noun, and the capitalised-word rule left a German sentence as
+  // "[removed] die [removed] auf das [removed]". A company now reads it as written once the model pass keeps it.
+  it("shows a German sentence whole once the model pass finds no name in it", async () => {
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, confirmedAtIso: null,
+      summary: "Stellen Sie die Kiste auf das Regal über der Tür." });
+    expect((await page()).body.item.sentence).toBe("Stellen Sie die Kiste auf das Regal über der Tür.");
   });
 
   it("makes the job visible with playable video while the simulation is being built", async () => {
@@ -392,6 +1032,12 @@ describe("the company's page for one job (E3)", () => {
   it("is for a signed-in, approved account only", async () => {
     expect((await realFetch(`${base}/api/site-worlds/jobs/${ID}`)).status).toBe(404);
     expect((await page(PENDING)).status).toBe(404);
+    // The job summary too: the page's own checks, so no PDF for anyone the page refuses.
+    for (const refused of [await summary(null), await summary(PENDING)]) {
+      expect(refused.status).toBe(404);
+      expect(refused.headers.get("content-type")).toMatch(/^application\/json/);
+      expect(refused.raw).not.toMatch(/%PDF|Carton|Stack/);
+    }
   });
 
   it("streams the clip through the website with a viewer-bound ticket and range requests, never the Pipeline's address", async () => {
@@ -432,6 +1078,8 @@ describe("the company's page for one job (E3)", () => {
     expect(firstResponse)
       .toMatchObject({ state: "interested", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, recordedBy: "company" });
     expect(firstResponse?.firstAnsweredAtIso).toBe(firstResponse?.updatedAtIso);
+    // When it first applied, for the owner's marketplace numbers (`marketplaceNumbers.ts`).
+    expect(firstResponse?.firstAppliedAtIso).toBe(firstResponse?.updatedAtIso);
     expect((await page()).body.item.myAnswer).toMatchObject({ state: "interested", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
     // The site is queued one email by alias and fixed label only; no person at Blueprint is rung.
     const queued = outbox();
@@ -439,7 +1087,25 @@ describe("the company's page for one job (E3)", () => {
     expect(queued[0]).toMatchObject({ to: SITE.email, subject: "A deployment company answered" });
     expect(JSON.stringify(queued)).not.toMatch(/North|contact@north|We do this every day/);
     expect((await answer(NORTH, { state: "needs_something" })).status).toBe(200);
-    expect(state.docs.get(responsePath)).toMatchObject({ state: "needs_something", firstAnsweredAtIso: firstResponse?.firstAnsweredAtIso });
+    expect(state.docs.get(responsePath)).toMatchObject({ state: "needs_something", firstAnsweredAtIso: firstResponse?.firstAnsweredAtIso,
+      firstAppliedAtIso: firstResponse?.firstAppliedAtIso });
+  });
+
+  it("keeps that an older, edited application applied, when it changes to Not a fit and back, without making up its time", async () => {
+    const responsePath = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    // An application recorded before the first-application fields existed, edited since: its first Apply is not known.
+    state.docs.set(responsePath, { state: "interested", inputs: "We do this every day", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION,
+      email: NORTH.email, company: "North Robotics", recordedBy: "company", firstAnsweredAtIso: "2026-11-20T10:00:00.000Z",
+      updatedAtIso: "2026-11-21T10:00:00.000Z" });
+    expect((await answer(NORTH, { state: "declined" })).status).toBe(200);
+    const declined = state.docs.get(responsePath);
+    expect(declined).toMatchObject({ state: "declined", firstAnsweredAtIso: "2026-11-20T10:00:00.000Z",
+      appliedAtOrBeforeIso: "2026-11-21T10:00:00.000Z" });
+    expect(declined?.firstAppliedAtIso).toBeUndefined();
+    expect((await answer(NORTH)).status).toBe(200);
+    const again = state.docs.get(responsePath);
+    expect(again).toMatchObject({ state: "interested", appliedAtOrBeforeIso: "2026-11-21T10:00:00.000Z" });
+    expect(again?.firstAppliedAtIso).toBeUndefined();
   });
 
   it("lists the job in the library with its page link and nothing that names the site", async () => {
@@ -481,8 +1147,10 @@ describe("every stop closes everything a company can see (E2)", () => {
   it.each(STOPS)("%s closes the card, the page, both media routes, the answer route and introductions", async (_name, stop) => {
     const before = (await page()).body.item;
     expect((await answer(NORTH)).status).toBe(200);
+    expect((await summary()).status).toBe(200);
     stop();
     expect((await page()).status).toBe(404);
+    expect((await summary()).status).toBe(404);
     expect((await list()).body.items).toEqual([]);
     expect((await media(before.video.url)).status).toBe(404);
     expect((await media(sceneContentUrl(before.simulation.viewerUrl), { "sec-fetch-dest": "empty" })).status).toBe(404);
@@ -490,6 +1158,48 @@ describe("every stop closes everything a company can see (E2)", () => {
     const result = await requestIntroduction({ requestId: ID, alias: "A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, { siteEmail: () => ({ subject: "s", body: "b" }) });
     expect(result.ok).toBe(false);
     expect(state.docs.has(`inboundRequests/${ID}/introductions/${sha(NORTH.email)}`)).toBe(false);
+  });
+});
+
+// A withdrawal the Pipeline has not acknowledged and whose deletion has not run yet (the website's deletion waits at
+// least 35 minutes, and up to 2 hours for the acknowledgement): the clip, the simulation package, the scene preview and
+// the thumbnail are all still stored, and none of them is served to a company.
+describe("a recorded withdrawal closes everything a company can see while its deletion is pending", () => {
+  it("refuses the page, the card, the video, the download, the viewer and the thumbnail, though all are still stored", async () => {
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
+    const thumbnail = await import("../utils/jobThumbnail");
+    const { createRequire } = await import("node:module");
+    const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: { sync: { write: (image: object) => Buffer } } };
+    expect(await thumbnail.makeJobThumbnail(ID, { now: () => new Date(), downloadClip: async () => true,
+      extractFrame: async () => PNG.sync.write({ width: 8, height: 5, data: Buffer.alloc(8 * 5 * 4, 9) }) })).toBe("made");
+    const before = (await page()).body.item;
+    // Every address a company was handed before the withdrawal works until then.
+    const addresses: Array<[string, string, Record<string, string>]> = [
+      ["the video", before.video.url, {}],
+      ["the simulation download", before.simulationDownload.url, {}],
+      ["the viewer", sceneContentUrl(before.simulation.viewerUrl), { "sec-fetch-dest": "empty" }],
+      ["the thumbnail", before.thumbnailUrl, { "sec-fetch-dest": "image" }],
+    ];
+    for (const [name, url, headers] of addresses) expect((await media(url, headers)).status, name).toBe(200);
+
+    // The site presses "Stop using my video": the real withdrawal, with no Pipeline acknowledgement.
+    const { recordWebsiteCaptureWithdrawal } = await import("../utils/websiteCaptureWithdrawal");
+    const { created } = await recordWebsiteCaptureWithdrawal({ requestId: ID, requestedBy: "owner_link", authorize: () => undefined });
+    expect(created).toBe(true);
+    expect(jobDoc().capture_withdrawal).toMatchObject({ state: "uploads_stopped_cleanup_pending", pipelineAcknowledged: false,
+      webappDeletion: { phase: "pending", attempts: 0 } });
+    // Nothing has been deleted yet.
+    const session = state.docs.get(`captureUploadSessions/${CAPTURE}`) as Record<string, unknown>;
+    expect(session.company_clip).toBeTruthy();
+    expect(session.company_simulation).toBeTruthy();
+    expect(session.scene_preview).toBeTruthy();
+    expect(state.docs.get(`taskThumbnails/${ID}`)).toBeTruthy();
+
+    expect((await page()).status).toBe(404);
+    expect((await summary()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    for (const [name, url, headers] of addresses) expect((await media(url, headers)).status, name).toBe(404);
+    expect((await realFetch(`${base}/api/site-worlds/tasks/${ID}/thumbnail`, { headers: signIn(NORTH) })).status).toBe(404);
   });
 });
 
@@ -520,6 +1230,7 @@ describe("an internal test job is closed on every company surface, though everyt
     ["the video", async item => (await media(item.video.url)).status === 200],
     ["the scene view", async item => (await media(sceneContentUrl(item.simulation.viewerUrl), { "sec-fetch-dest": "empty" })).status === 200],
     ["the simulation zip", async item => (await media(item.simulationDownload.url)).status === 200],
+    ["the job summary", async () => (await summary()).status === 200],
   ];
   it.each(SURFACES)("%s serves the listed job, and refuses it once it is a test job", async (_name, serves) => {
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
@@ -601,9 +1312,18 @@ describe("the automatic send (E4)", () => {
     const alerts = outbox().filter(row => row.kind === "robot_team_new_task");
     expect(alerts.map(row => row.to).sort()).toEqual([NORTH, SOUTH, EAST, WEST].map(record => record.email).sort());
     // The kind of job and the country, never the site (ledger BL49).
-    expect(alerts[0]).toMatchObject({ subject: "New job on Blueprint: Palletizing" });
+    expect(alerts[0]).toMatchObject({ subject: "New job on Blueprint: Palletize cartons" });
     // The job's link is one labelled button, the company's own ("Open the job"), not the site's default.
-    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nKind of job: Palletizing\nCountry: United States\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\n\nYou get an email like this for each new job\. Turn them off in Settings /);
+    expect(alerts[0].subject).toBe("New job on Blueprint: Palletize cartons");
+    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=\S+\n\nYou get an email like this for each new job\. Turn them off in Settings /);
+    // Owner, 2026-11-23: the job's link signs that company in on the way, once, for a week, and opens this job.
+    const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
+    for (const alert of alerts) {
+      const link = decodeURIComponent(/\/jobs\/req-e2\?link=(\S+)/.exec(alert.body)![1]);
+      const payload = verifyAccountSignInToken(link)!;
+      expect(payload).toMatchObject({ kind: "account_sign_in", email: alert.to, sourceId: sha(alert.to), job: ID });
+      expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
+    }
     // The unsubscribe line names the emails it stops, never the scope's internal name.
     expect(alerts[0].body).toMatch(/\nUnsubscribe from new-job emails and Blueprint updates: https:\/\/\S+\/api\/growth\/email\/unsubscribe\?token=[A-Za-z0-9_-]+$/);
     // The link carries a sealed token: no address in it.
@@ -632,7 +1352,7 @@ describe("the automatic send (E4)", () => {
       .some(record => record.email === to)).sort()).toEqual([NORTH, SOUTH, EAST].map(record => record.email).sort());
     // e-004, e-008: the job is the company's button ("Open the job"); the commercial footer stays in the text part, and the
     // HTML part shows the layout's own footer with its "Unsubscribe" link, not a raw link carrying the reader's address.
-    const alert = seams.sendEmail.mock.calls.map(([message]) => message).find(message => message.to === NORTH.email && message.subject === "New job on Blueprint: Palletizing")!;
+    const alert = seams.sendEmail.mock.calls.map(([message]) => message).find(message => message.to === NORTH.email && message.subject === "New job on Blueprint: Palletize cartons")!;
     const html = String(alert.html), text = String(alert.text);
     expect(text).toMatch(/\n\n--\n.+\nPrivacy: https:\/\/\S+\/privacy\nUnsubscribe from new-job emails and Blueprint updates: https:\/\/\S+$/);
     expect(html).toContain(">Open the job</a>");
@@ -717,8 +1437,9 @@ describe("introductions (E6) and money (E7)", () => {
       atIso: "2026-11-12T15:00:00.000Z", priceUsd: null, status: "recorded_no_price" });
     const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
     expect(toCompany).toMatchObject({ key: `${ID}:introduction_made_company:${companyId}`, to: NORTH.email,
-      subject: "A site wants to talk about its job", replyTo: SITE.email });
-    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/jobs/${ID}`]) expect(toCompany.body).toContain(detail);
+      subject: "A site accepted your application", replyTo: SITE.email });
+    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/sign-in?next=${encodeURIComponent(`/jobs/${ID}`)}`])
+      expect(toCompany.body).toContain(detail);
     // The company's email goes first (H2), so it says the site's email is on its way, not that it has gone (J2).
     // A reply reaches Blueprint (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
     expect(toCompany.body).toContain("We are sending the site your company's name and your contact details now. Write to them at the email above.");
@@ -732,18 +1453,54 @@ describe("introductions (E6) and money (E7)", () => {
     // Nothing else a company can see names the site.
     expectNoSiteIn("the page after an introduction", (await page(SOUTH)).raw);
     expectNoSiteIn("every email to a company but the chosen one", JSON.stringify(outbox().filter(row => row.to !== NORTH.email && row.to !== SITE.email)));
-    // The site's view now carries the company's details on that answer only.
+    // Nothing has been sent yet, so nothing is introduced (H2): the site's view says the request is in progress and
+    // carries none of the company's details.
+    const pending = await loadSiteCompanyActivity(ID);
+    expect(pending.introductions).toEqual({ used: 1 });
+    expect(pending.entries).toEqual([expect.objectContaining({ alias: "Company A", canIntroduce: false, introductionPending: true })]);
+    expect(pending.entries[0]).not.toHaveProperty("introducedAtIso");
+    expect(pending.entries[0]).not.toHaveProperty("company");
+    // The applicant's name and website show with its answer (owner, 2026-11-23); its contact details only once made.
+    expect(pending.entries[0]).toMatchObject({ applicant: { name: "North Robotics", website: "https://north.example" } });
+    expect(JSON.stringify(pending)).not.toMatch(/contact@north|Person North/);
+    // Once the company's email is sent the introduction is made: the site's view carries the company's details on that
+    // answer only, dated when it was made.
+    await deliverOutbox({ limit: 50 });
+    const sentAtIso = outbox().find(row => row.kind === "introduction_made_company")!.sentAtIso;
+    expect(sentAtIso).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     const activity = await loadSiteCompanyActivity(ID);
     expect(activity.introductions).toEqual({ used: 1 });
     expect(activity.entries).toEqual([expect.objectContaining({ alias: "Company A", canIntroduce: false,
-      introducedAtIso: "2026-11-12T15:00:00.000Z", company: { name: NORTH.company, contactName: NORTH.name, email: NORTH.email, website: NORTH.website } })]);
+      introducedAtIso: sentAtIso, company: { name: NORTH.company, contactName: NORTH.name, email: NORTH.email, website: NORTH.website } })]);
+    expect(activity.entries[0]).not.toHaveProperty("introductionPending");
   });
 
-  it("before an introduction the site sees aliases only, and may introduce each Interested company that answered under the new line", async () => {
+  // G-6 (owner, 2026-11-30): the company's introduction email holds the site's contact details and may be forwarded, so
+  // its job link carries no credential: sign-in, with the job as the next step, on the app's own origin.
+  it("links the company's introduction email to sign-in with the job next, and no credential", async () => {
+    await interested(NORTH);
+    expect(await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail, now: () => new Date("2026-11-12T15:00:00.000Z") })).toMatchObject({ ok: true });
+    const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
+    const link = new URL(/\nOpen the job:\n(\S+)\n/.exec(toCompany.body)![1]);
+    const { companyJobUrl } = await import("../utils/jobCompanies");
+    expect(link.origin).toBe(new URL(companyJobUrl(ID)).origin);
+    expect(link.pathname).toBe("/sign-in");
+    expect([...link.searchParams.keys()]).toEqual(["next"]);
+    expect(link.searchParams.get("next")).toBe(`/jobs/${ID}`);
+    expect(toCompany.body).not.toMatch(/[?&](link|token|invitation)=/);
+  });
+
+  // Owner, 2026-11-23: an answer under the current line shows the site the company's name and website, never its
+  // contact details, before the site accepts.
+  it("before the site accepts, it sees each applicant's name and website and no contact details, and may accept each one that applied", async () => {
     await interested(NORTH, SOUTH);
     expect((await answer(EAST, { state: "declined" })).status).toBe(200);
     const activity = await loadSiteCompanyActivity(ID);
-    expect(JSON.stringify(activity)).not.toMatch(/North|South|East|contact@/);
+    expect(activity.entries.map(entry => entry.kind === "answered" && entry.applicant)).toEqual([
+      { name: "North Robotics", website: "https://north.example" }, { name: "South Robotics", website: "https://south.example" },
+      { name: "East Robotics", website: "https://east.example" }]);
+    expect(JSON.stringify(activity)).not.toMatch(/contact@|Person (North|South|East)/);
     expect(activity.entries.map(entry => [entry.alias, entry.kind === "answered" && entry.canIntroduce])).toEqual([
       ["Company A", true], ["Company B", true], ["Company C", false]]);
   });
@@ -783,20 +1540,20 @@ describe("introductions (E6) and money (E7)", () => {
 
   it("tells the site, in its Meet email, the answer the company gave", async () => {
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
-    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(200);
+    await storedTestedAnswer(NORTH, "tested_can_do");
     await interested(SOUTH);
     const labels: unknown[] = [];
     const capture = (input: { answerLabel?: string | null }) => { labels.push(input.answerLabel); return { subject: "s", body: "b" }; };
     for (const alias of ["A", "B"])
       expect(await requestIntroduction({ requestId: ID, alias, actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
         { siteEmail: capture })).toMatchObject({ ok: true });
-    expect(labels).toEqual(["Tested it: can do", "Interested"]);
+    expect(labels).toEqual(["Tested it: can do", "Applied"]);
     // And the site side's real email words it (no stub).
     await interested(EAST);
     expect(await requestIntroduction({ requestId: ID, alias: "C", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }))
       .toMatchObject({ ok: true });
     const toSite = outbox().filter(row => row.kind === "introduction_made_site").map(row => String(row.body));
-    expect(toSite.at(-1)).toContain("Interested");
+    expect(toSite.at(-1)).toContain("applied to your job");
   });
 
   // Owner, 2026-11-12: "if they want to talk to 1 that should be fine if they want to go through the steps with 8 that
@@ -814,6 +1571,30 @@ describe("introductions (E6) and money (E7)", () => {
     const activity = await loadSiteCompanyActivity(ID);
     expect(activity.introductions).toEqual({ used: 5 });
     expect(activity.entries.every(entry => entry.kind !== "answered" || entry.canIntroduce === false)).toBe(true);
+  });
+
+  // Owner, 2026-11-23: the site's job reads like a shipment tracker; a visit and a pilot are the site's own marks.
+  it("records the site's own marks for a visit and a pilot after an introduction, and only after one", async () => {
+    await interested(NORTH, SOUTH);
+    const { markIntroductionProgress } = await import("../utils/jobIntroductions");
+    expect(await markIntroductionProgress({ requestId: ID, alias: "A", step: "visit", done: true })).toEqual({ ok: false, reason: "not_introduced" });
+    expect(await requestIntroduction({ requestId: ID, alias: "A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, { siteEmail })).toMatchObject({ ok: true });
+    const at = (iso: string) => () => new Date(iso);
+    expect(await markIntroductionProgress({ requestId: ID, alias: "A", step: "visit", done: true }, at("2026-11-20T10:00:00.000Z")))
+      .toEqual({ ok: true, progress: { visitAtIso: "2026-11-20T10:00:00.000Z" } });
+    // Pressing again keeps the first date; a pilot is added beside it; "Undo" takes the visit back alone.
+    expect(await markIntroductionProgress({ requestId: ID, alias: "A", step: "visit", done: true }, at("2026-11-21T10:00:00.000Z")))
+      .toEqual({ ok: true, progress: { visitAtIso: "2026-11-20T10:00:00.000Z" } });
+    expect(await markIntroductionProgress({ requestId: ID, alias: "A", step: "pilot", done: true }, at("2026-11-22T10:00:00.000Z")))
+      .toEqual({ ok: true, progress: { visitAtIso: "2026-11-20T10:00:00.000Z", pilotAtIso: "2026-11-22T10:00:00.000Z" } });
+    const entry = (await loadSiteCompanyActivity(ID)).entries.find(row => row.alias === "Company A");
+    expect(entry).toMatchObject({ progress: { visitAtIso: "2026-11-20T10:00:00.000Z", pilotAtIso: "2026-11-22T10:00:00.000Z" } });
+    expect(await markIntroductionProgress({ requestId: ID, alias: "A", step: "visit", done: false }))
+      .toEqual({ ok: true, progress: { pilotAtIso: "2026-11-22T10:00:00.000Z" } });
+    // A company the site was never introduced to has nothing to mark, and a withdrawn job takes no marks.
+    expect(await markIntroductionProgress({ requestId: ID, alias: "B", step: "pilot", done: true })).toEqual({ ok: false, reason: "not_introduced" });
+    patchJob({ capture_withdrawal: { requestedAtIso: "2026-11-23T00:00:00.000Z" } });
+    expect(await markIntroductionProgress({ requestId: ID, alias: "A", step: "pilot", done: true })).toEqual({ ok: false, reason: "withdrawn" });
   });
 
   it("clears both sides' details from the introduction emails' outbox rows once sent; a failed try keeps them for the retry", async () => {
@@ -912,9 +1693,9 @@ function simulationPackage(patch: Record<string, unknown> = {}) {
 }
 
 describe("the simulation download and the tested answers (E9)", () => {
-  it("offers no download and refuses a tested answer until the job has a simulation package", async () => {
+  it("offers no download until the job has a simulation package, and refuses a tested answer", async () => {
     expect((await page()).body.item.simulationDownload).toEqual({ state: "not_finished" });
-    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(409);
+    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(400);
     expect(state.docs.has(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toBe(false);
   });
 
@@ -926,17 +1707,21 @@ describe("the simulation download and the tested answers (E9)", () => {
     expect((await list()).body.items[0]).toMatchObject({ stage: "ready", evaluationAvailable: true, simulationDownloadAvailable: true });
   });
 
-  it("serves the package to the viewer's ticket only, accepts a tested answer, and introduces on tested_can_do", async () => {
+  it("serves the package to the viewer's ticket only, refuses a new tested answer, and introduces on a stored tested_can_do", async () => {
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
-    const url = (await page()).body.item.simulationDownload.url as string;
+    const offered = (await page()).body.item.simulationDownload;
+    const url = offered.url as string;
     expect(url).toMatch(new RegExp(`^/api/company-media/jobs/${ID}/simulation\\.zip\\?`));
+    // The button says the stored size, and the file is named by the package's version (owner, 2026-11-25).
+    expect(offered).toMatchObject({ state: "ready", sizeBytes: ZIP_BYTES.length, fileName: `simulation-${ZIP_VERSION}.zip` });
     const download = await media(url);
     expect(download.status).toBe(200);
     expect(download.bytes.toString()).toBe("PK-ZIP-BYTES");
-    expect(download.headers.get("content-disposition")).toBe('attachment; filename="simulation.zip"');
+    expect(download.headers.get("content-disposition")).toBe(`attachment; filename="simulation-${ZIP_VERSION}.zip"`);
     expect((await media(url.replace(/viewer=[a-f0-9]+/, `viewer=${sha(SOUTH.email)}`))).status).toBe(404);
-    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(200);
-    expect((await answer(SOUTH, { state: "tested_cannot_yet" })).status).toBe(200);
+    // Owner, 2026-11-25: no company can give a tested answer now, with a package or without (stress test, 2026-11-27).
+    await storedTestedAnswer(NORTH, "tested_can_do");
+    await storedTestedAnswer(SOUTH, "tested_cannot_yet");
     const activity = await loadSiteCompanyActivity(ID);
     expect(activity.entries.map(entry => [entry.alias, entry.kind === "answered" && entry.state, entry.kind === "answered" && entry.canIntroduce]))
       .toEqual([["Company A", "tested_can_do", true], ["Company B", "tested_cannot_yet", false]]);
@@ -945,6 +1730,19 @@ describe("the simulation download and the tested answers (E9)", () => {
     // A stop closes the download too.
     patchJob({ operator_listing_hold: { held: true } });
     expect((await media(url)).status).toBe(404);
+  });
+
+  it("a room package says so to the company, whether the Pipeline sent object_included or not (outreach audit D3)", async () => {
+    const session = () => state.docs.get(`captureUploadSessions/${CAPTURE}`);
+    // A full package: nothing said about the object.
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...session(), company_simulation: simulationPackage() });
+    expect((await page()).body.item.simulationDownload.objectIncluded).toBeUndefined();
+    // A room package with the flag, and one without it (5 of the 7 live room packages): the files decide.
+    const room = ["README.txt", "scene.usda", "scene/room.usdz", "scene/room_collision.usdz"];
+    for (const patch of [{ files: room, object_included: false }, { files: room }]) {
+      state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...session(), company_simulation: simulationPackage(patch) });
+      expect((await page()).body.item.simulationDownload).toMatchObject({ state: "ready", objectIncluded: false });
+    }
   });
 
   it("withdrawal deletion removes the clip and the package references", async () => {
@@ -958,6 +1756,56 @@ describe("the simulation download and the tested answers (E9)", () => {
   });
 });
 
+/* ----------------------------------------------------------------- the job summary (owner, 2026-11-25) */
+
+describe("the job summary: the page's words as a PDF, under the page's checks", () => {
+  it("is a PDF named by a short job reference, private and not cached, holding what the page shows", async () => {
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
+    state.docs.set(`siteTaskBriefs/${ID}`, { ...state.docs.get(`siteTaskBriefs/${ID}`),
+      successCriteria: { successDefinition: "Every carton ends up on the pallet, label facing out." } });
+    const item = (await page()).body.item;
+    const read = await summary();
+    expect(read.status).toBe(200);
+    expect(read.headers.get("content-type")).toBe("application/pdf");
+    expect(read.headers.get("content-disposition")).toBe('attachment; filename="job-summary-e2.pdf"');
+    expect(read.headers.get("cache-control")).toBe("private, no-store");
+    expect(read.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(read.raw.startsWith("%PDF-1.4")).toBe(true);
+    expect(pdfPageCount(read.bytes)).toBeLessThanOrEqual(2);
+    const text = pdfText(read.bytes);
+    // What the page shows, in its words: the title, the country, the day shared, the site's words with its contact
+    // details removed, what counts as done, At a glance, what a visit must confirm, and the identity line.
+    expect(item.visitMustConfirm).toEqual(VISIT_MUST_CONFIRM.palletizing);
+    for (const part of [item.headline, "United States", "Shared November 12, 2026", "What counts as done",
+      "Every carton ends up on the pallet, label facing out.", "At a glance", "Weight 5 to 15 kg (11 to 33 lb)", "Not stated yet:",
+      "What a visit must confirm", ...item.visitMustConfirm, NOTHING_TESTED_AT_SITE, SITE_IDENTITY_RULE, JOB_SUMMARY_FOOTER])
+      expect(text.replace(/\n/g, " ")).toContain(part);
+    // No first look, as on the page: it stays on the site's own pages (owner, 2026-11-25).
+    expect(text).not.toMatch(/first look/i);
+    expect(text.replace(/\n/g, " ")).toContain("Stack 12 kg cartons onto the pallet, 2 shifts, 24/7. Call [removed] or email [removed], see [removed]");
+    // The way back to the page for the video and the simulation: the page's address, as a link.
+    expect(pdfLinks(read.bytes)).toEqual([`https://tryblueprint.io/jobs/${ID}`]);
+    // Nothing of the site, and none of the page's media: no video, frame, thumbnail or ticket, and no price.
+    expectNoSiteIn("the job summary", read.raw);
+    expectNoSiteIn("the job summary's text", text);
+    expect(read.raw).not.toMatch(/video\.mp4|simulation\.zip|thumbnail|signature=|expires=|viewer=|splat|pipeline\.invalid|walkthrough-|\/Image|\/XObject/);
+    expect(text).not.toMatch(/[$€£]\s?\d/);
+    expect(text).not.toContain(COMPANY_RESPONSE_STATEMENT);
+  });
+
+  it("leaves out the company's own answer and its question, and opens a public live job's reference as the job", async () => {
+    expect((await answer(NORTH, { inputs: "We palletize these for a grocer in Ohio, ask Jo at 555 0100." })).status).toBe(200);
+    const text = pdfText((await summary()).bytes);
+    expect(text).not.toMatch(/grocer|Ohio|555 0100|Jo at/);
+    const { publicLiveJobRef } = await import("../utils/taskBrowse");
+    const ref = publicLiveJobRef(ID)!;
+    const response = await realFetch(`${base}/api/site-worlds/jobs/${ref}/summary.pdf`, { headers: signIn(NORTH) });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="job-summary-e2.pdf"');
+    expect((await realFetch(`${base}/api/site-worlds/jobs/${ref}/summary.pdf`, { headers: signIn(PENDING) })).status).toBe(404);
+  });
+});
+
 /* ----------------------------------------------------------------- the independent review's findings, as assertions */
 
 const { teamJobAccess, loadCompanyJobAccess } = await import("../utils/teamJobAccess");
@@ -967,6 +1815,7 @@ describe("review findings (must-fix and should-fix)", () => {
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
     const north = (await page()).body.item;
     expect((await page(TECH)).status).toBe(404);
+    expect((await summary(TECH)).status).toBe(404);
     expect((await list(TECH)).body.items).toEqual([]);
     // A ticket minted for a deployment company, replayed under the partner's id, is refused; so is the partner's own id.
     for (const url of [north.video.url, north.simulationDownload.url, sceneContentUrl(north.simulation.viewerUrl)])
@@ -1023,16 +1872,19 @@ describe("review findings (must-fix and should-fix)", () => {
     expect(state.docs.get("automationState/companyAutoSendCursor")).toMatchObject({ after: null });
   });
 
-  it("must-fix 5: the consent line names both answers, and the company's email states its own stored answer", async () => {
-    expect(COMPANY_RESPONSE_STATEMENT).toBe("The site is told your answer. If you answer Interested or Tested it: can do and the "
-      + "site asks for an introduction, we give the site your company's name and your contact details, and give you theirs.");
+  // The line named both answers until 2026-11-25; the form now offers Apply alone (owner: "update the answer line too"),
+  // and a tested answer given before is still introduced and still named in the company's own email.
+  it("must-fix 5: the consent line names applying, and the company's email states its own stored answer", async () => {
+    expect(COMPANY_RESPONSE_STATEMENT).toBe("The site sees your company's name and website with your answer, and any estimate you "
+      + "give, as an estimate before a site visit, not a quote. If you apply and the site accepts, we give the site your contact "
+      + "details, and give you theirs.");
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
-    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(200);
+    await storedTestedAnswer(NORTH, "tested_can_do");
     await interested(SOUTH);
     for (const alias of ["A", "B"]) expect(await requestIntroduction({ requestId: ID, alias, actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, { siteEmail })).toMatchObject({ ok: true });
     const bodyTo = (email: string) => outbox().find(row => row.kind === "introduction_made_company" && row.to === email)!.body as string;
     expect(bodyTo(NORTH.email)).toContain('You answered "Tested it: can do" to a job on Blueprint');
-    expect(bodyTo(SOUTH.email)).toContain('You answered "Interested" to a job on Blueprint');
+    expect(bodyTo(SOUTH.email)).toContain("You applied to a job on Blueprint, and the site accepted your application.");
   });
 
   it("must-fix 6: both media routes refuse an answer without the stored digest, and the download refuses another size", async () => {
@@ -1391,7 +2243,7 @@ describe("the simulation download against COMPANY_SIMULATION_CONTRACT.md section
       return new Response(typeof body === "string" ? body : body, { status, headers });
     }));
 
-  it("200: the whole zip, as simulation.zip, private and not cached, with the signed read named by digest", async () => {
+  it("200: the whole zip, named by its version, private and not cached, with the signed read named by digest", async () => {
     ready();
     const url = (await page()).body.item.simulationDownload.url as string;
     const read = await media(url);
@@ -1400,7 +2252,8 @@ describe("the simulation download against COMPANY_SIMULATION_CONTRACT.md section
     expect(read.headers.get("content-type")).toBe("application/zip");
     expect(read.headers.get("cache-control")).toBe("private, no-store");
     expect(read.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(read.headers.get("content-disposition")).toBe('attachment; filename="simulation.zip"');
+    // `simulation-<first 8 hex of the package digest>.zip`: an old and a new package never share a name.
+    expect(read.headers.get("content-disposition")).toBe(`attachment; filename="simulation-${ZIP_VERSION}.zip"`);
     const pipelineUrl = new URL(pipelineReads.at(-1)!.url);
     expect(pipelineUrl.pathname).toBe(`/api/live-pipeline/website-company-simulations/${CAPTURE}/simulation.zip`);
     expect(Object.fromEntries(pipelineUrl.searchParams)).toEqual({ request_id: ID, digest: ZIP_DIGEST });
@@ -1496,22 +2349,22 @@ describe("the simulation download against COMPANY_SIMULATION_CONTRACT.md section
     ready();
     const url = (await page()).body.item.simulationDownload.url as string;
     expect((await media(url.replace(/viewer=[a-f0-9]+/, `viewer=${sha(TECH.email)}`))).status).toBe(404);
-    expect((await answer(TECH, { state: "tested_can_do" })).status).toBe(403);
+    expect((await answer(TECH)).status).toBe(403);
     // A job whose recording statement does not share it (an older statement).
     patchJob({ request: { ...jobDoc().request, consent_attestation: { ...sharedRecordingGrant(), statement_version: "2026-11-11.v3" } } });
     expect((await media(url)).status).toBe(404);
     expect((await page()).status).toBe(404);
-    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(409);
+    expect((await answer(NORTH)).status).toBe(409);
     // Withdrawn.
     patchJob({ request: { ...jobDoc().request, consent_attestation: sharedRecordingGrant() }, consent_revoked: true });
     expect((await media(url)).status).toBe(404);
   });
 
-  it("an invalid stored reference reads as not finished yet: no button and no tested answers", async () => {
+  it("an invalid stored reference reads as not finished yet: no button, and a tested answer stays refused", async () => {
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`),
       company_simulation: { ...simulationPackage(), size_bytes: 600_000_000 } });
     expect((await page()).body.item.simulationDownload).toEqual({ state: "not_finished" });
-    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(409);
+    expect((await answer(NORTH, { state: "tested_can_do" })).status).toBe(400);
   });
 });
 
@@ -1539,7 +2392,7 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });
     const item = (await page()).body.item;
     withoutTerms(patch);
-    const refusals = [await list(), await page()].map(({ status, raw }) => ({ status, raw }));
+    const refusals = [await list(), await page(), await summary()].map(({ status, raw }) => ({ status, raw }));
     for (const url of [item.video.url, item.simulationDownload.url, sceneContentUrl(item.simulation.viewerUrl)]) {
       const read = await media(url, { "sec-fetch-dest": "empty" });
       refusals.push({ status: read.status, raw: read.bytes.toString() });
@@ -1551,7 +2404,7 @@ describe("a company must accept the current Terms and Privacy Policy before it s
       expect(JSON.parse(refusal.raw)).toMatchObject({ code: "terms_acceptance_required",
         error: "Before you see jobs, read and agree to our Terms and Privacy Policy." });
       // Plant-and-prove: nothing of any job, not even a count.
-      expect(refusal.raw).not.toMatch(/req-e2|Carton|palletiz|items|Stack|United States|video\.mp4|simulation\.zip|PK-ZIP|0123456789/);
+      expect(refusal.raw).not.toMatch(/req-e2|Carton|palletiz|items|Stack|United States|video\.mp4|simulation\.zip|PK-ZIP|0123456789|%PDF/);
       expectNoSiteIn("the refusal", refusal.raw);
     }
     expect(state.docs.has(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toBe(false);
@@ -1611,7 +2464,7 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ kind: "robot_team_new_task", to: NORTH.email, subject: "Jobs on Blueprint you can open now",
       jobAlert: { jobId: ID, companyId: sha(NORTH.email) } });
-    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/contact\/robot-team\n/);
+    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/sign-in\?next=%2Fcontact%2Frobot-team\n/);
     expectNoSiteIn("the open-jobs email", JSON.stringify(open));
     const { jobAlertIsCurrent } = await import("../utils/newJobAlerts");
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
@@ -1619,6 +2472,26 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     // Once: a second acceptance adds nothing.
     expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(false);
     expect(outbox().filter(row => row.key.startsWith("robot_team_open_jobs:"))).toHaveLength(1);
+  });
+
+  // Finding G-08 (owner, 2026-11-29): the open-jobs email is about every job open to the company when it accepted, so it
+  // is cancelled only when none of them is still open, not when the one job it was keyed by closes.
+  it("keeps the open-jobs email while any job in it is still open, and cancels it when none is", async () => {
+    const { emailOpenJobsToCompany } = await import("../utils/jobAutoSend");
+    withoutTerms({ termsAcceptance: undefined });
+    await sendJobToApprovedCompanies(ID);
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(true);
+    const open = outbox().find(row => row.key === `robot_team_open_jobs:${sha(NORTH.email)}`)!;
+    expect(open.jobAlert).toMatchObject({ jobId: ID, jobIds: [ID] });
+    const { jobAlertIsCurrent } = await import("../utils/newJobAlerts");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const current = (jobAlert: Record<string, unknown>) => sharedFakeFirestore.runTransaction(tx =>
+      jobAlertIsCurrent({ ...open, jobAlert } as never, tx as never));
+    // The job it was keyed by is gone; another job in it is still open: it still goes.
+    expect(await current({ ...open.jobAlert, jobId: "req-closed", jobIds: ["req-closed", ID] })).toBe(true);
+    // None of them is open any more: cancelled.
+    expect(await current({ ...open.jobAlert, jobId: "req-closed", jobIds: ["req-closed", "req-gone"] })).toBe(false);
   });
 
   it("sends no open-jobs email when no job was sent yet, or to a company that was on every send", async () => {

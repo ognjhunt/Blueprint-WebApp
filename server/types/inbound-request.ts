@@ -964,7 +964,7 @@ export interface SiteVideoJobEstimates {
   object_mass_kg_high: number | null;
   object_surface: "matte" | "shiny" | "transparent" | "mixed" | null;
   /** What is done to the object. Absent on readings made before it was asked; read as null. */
-  job_kind?: "pick_and_place" | "palletizing" | "machine_tending" | "other" | null;
+  job_kind?: "pick_and_place" | "palletizing" | "machine_tending" | "transport" | "other" | null;
   /** Anything done to the object besides carrying it, as -ing words. Absent on older readings; read as []. */
   other_actions?: string[];
   pick_to_place_m: number | null;
@@ -1386,8 +1386,9 @@ export interface SubmitInboundRequestResponse {
   message?: string;
   /** Machine-readable refusal reason, e.g. `intake_global_daily_limit`. */
   code?: string;
-  /** The form field a refusal is about, when the site can fix it there (`email`); `code` then names the reason. */
-  field?: "email";
+  /** The form field a refusal is about, when the site can fix it there (`email`, or a text field sent as anything but text,
+   * `field_invalid`); `code` then names the reason. */
+  field?: "email" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
   /**
    * The site's own link to this submission, issued whatever the screen said.
    *

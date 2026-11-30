@@ -2,10 +2,16 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { COMPANY } from "@/data/company";
 import {
+  BYGONE_PRIVACY_VERSION,
+  BYGONE_TERMS_VERSION,
   EARLIER_PRIVACY_VERSION,
   EARLIER_TERMS_VERSION,
+  EXPIRED_PRIVACY_VERSION,
+  EXPIRED_TERMS_VERSION,
   FORMER_PRIVACY_VERSION,
   FORMER_TERMS_VERSION,
+  LAPSED_PRIVACY_VERSION,
+  LAPSED_TERMS_VERSION,
   OLDER_PRIVACY_VERSION,
   OLDER_TERMS_VERSION,
   PREVIOUS_PRIVACY_URL,
@@ -13,9 +19,12 @@ import {
   PREVIOUS_TERMS_URL,
   PREVIOUS_TERMS_VERSION,
   PRIOR_PRIVACY_VERSION,
+  PAST_PRIVACY_VERSION,
+  PAST_TERMS_VERSION,
   PRIOR_TERMS_VERSION,
   PRIVACY_URL,
   PRIVACY_VERSION,
+  RETIRED_TERMS_VERSION,
   TERMS_URL,
   TERMS_VERSION,
   legalEffectiveAtMs,
@@ -57,22 +66,45 @@ const documents = {
  */
 const pastVersions: Record<LegalDocument, ReadonlyArray<{ version: string; url?: string; replacedSameDay?: true }>> = {
   terms: [
+    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: PREVIOUS_TERMS_VERSION, url: PREVIOUS_TERMS_URL },
+    // 2026-11-23.4 took effect on November 23 and was replaced on November 25.
     { version: OLDER_TERMS_VERSION },
-    { version: FORMER_TERMS_VERSION },
-    // 2026-11-12.1 was replaced by 2026-11-12.2 on the day it took effect.
+    // 2026-11-23.3 was replaced by 2026-11-23.4 on the day it took effect.
+    { version: FORMER_TERMS_VERSION, replacedSameDay: true },
+    // 2026-11-23.2 was replaced by 2026-11-23.3 on the day it took effect.
     { version: PRIOR_TERMS_VERSION, replacedSameDay: true },
+    { version: PAST_TERMS_VERSION },
+    { version: BYGONE_TERMS_VERSION },
+    { version: LAPSED_TERMS_VERSION },
+    { version: EXPIRED_TERMS_VERSION },
+    // 2026-11-12.1 was replaced by 2026-11-12.2 on the day it took effect.
+    { version: RETIRED_TERMS_VERSION, replacedSameDay: true },
     { version: EARLIER_TERMS_VERSION },
   ],
   privacy: [
+    // 2026-11-25.2 took effect on November 25 and was replaced on November 29.
     { version: PREVIOUS_PRIVACY_VERSION, url: PREVIOUS_PRIVACY_URL },
+    // 2026-11-23.2 took effect on November 23 and was replaced on November 25.
     { version: OLDER_PRIVACY_VERSION },
-    { version: FORMER_PRIVACY_VERSION },
-    // 2026-11-12.2 has the same words as 2026-11-12.1, in force from the same day: one entry.
+    // 2026-11-23.1 was replaced by 2026-11-23.2 on the day it took effect.
+    { version: FORMER_PRIVACY_VERSION, replacedSameDay: true },
     { version: PRIOR_PRIVACY_VERSION },
+    { version: PAST_PRIVACY_VERSION },
+    { version: BYGONE_PRIVACY_VERSION },
+    { version: LAPSED_PRIVACY_VERSION },
+    // 2026-11-12.2 has the same words as 2026-11-12.1, in force from the same day: one entry.
+    { version: EXPIRED_PRIVACY_VERSION },
     { version: EARLIER_PRIVACY_VERSION },
   ],
 };
+
+/**
+ * The version id beside each date (stress test, 2026-11-24): several versions took effect on November 23, 2026, so a
+ * date alone cannot tell them apart. The id is said here, in the shared notes under each page's effective date, so no
+ * pinned page changes (`legalPages.pinned.test.ts` digests each page's own source file, not this one).
+ */
+export const versionLine = (version: string) => `Version ${version}`;
 
 function PastLegalVersions({ document }: { document: LegalDocument }) {
   const doc = documents[document];
@@ -81,7 +113,7 @@ function PastLegalVersions({ document }: { document: LegalDocument }) {
       <summary>Past versions</summary>
       <ul>
         {pastVersions[document].map(({ version, url, replacedSameDay }) => {
-          const label = `Effective ${legalEffectiveDate(version)}${replacedSameDay ? ", replaced the same day" : ""}`;
+          const label = `${versionLine(version)}, effective ${legalEffectiveDate(version)}${replacedSameDay ? ", replaced the same day" : ""}`;
           return <li key={version}>{url ? <a href={url}>{label}</a> : label}</li>;
         })}
       </ul>
@@ -98,14 +130,15 @@ export function CurrentLegalVersionNote({ document }: { document: LegalDocument 
   const doc = documents[document];
   const previous = <a href={doc.previous.url}>previous version</a>;
   return <>
+    <p className="ms-legal-version">{versionLine(doc.current.version)}.</p>
     {legalUpdatePending() ? (
       <p className="ms-legal-version">
-        This version takes effect on {legalEffectiveDate(doc.current.version)}. Until then, the {previous} (effective{" "}
-        {legalEffectiveDate(doc.previous.version)}) applies.
+        This version takes effect on {legalEffectiveDate(doc.current.version)}. Until then, the {previous} (version{" "}
+        {doc.previous.version}, effective {legalEffectiveDate(doc.previous.version)}) applies.
       </p>
     ) : (
       <p className="ms-legal-version">
-        This version replaced the {previous} (effective {legalEffectiveDate(doc.previous.version)}).
+        This version replaced the {previous} (version {doc.previous.version}, effective {legalEffectiveDate(doc.previous.version)}).
       </p>
     )}
     <PastLegalVersions document={document} />
@@ -116,15 +149,20 @@ export function CurrentLegalVersionNote({ document }: { document: LegalDocument 
 export function PreviousLegalVersionNote({ document }: { document: LegalDocument }) {
   const doc = documents[document];
   const date = legalEffectiveDate(doc.current.version);
-  return legalUpdatePending() ? (
-    <p className="ms-legal-version">
-      This version applies until {date}, when the <a href={doc.current.url}>updated {doc.name}</a> {doc.verb.future} effect.
-    </p>
-  ) : (
-    <p className="ms-legal-version">
-      This version applied until {date}, when the <a href={doc.current.url}>current {doc.name}</a> {doc.verb.past} effect.
-    </p>
-  );
+  return <>
+    <p className="ms-legal-version">{versionLine(doc.previous.version)}.</p>
+    {legalUpdatePending() ? (
+      <p className="ms-legal-version">
+        This version applies until {date}, when the <a href={doc.current.url}>updated {doc.name}</a> (version{" "}
+        {doc.current.version}) {doc.verb.future} effect.
+      </p>
+    ) : (
+      <p className="ms-legal-version">
+        This version applied until {date}, when the <a href={doc.current.url}>current {doc.name}</a> (version{" "}
+        {doc.current.version}) {doc.verb.past} effect.
+      </p>
+    )}
+  </>;
 }
 
 const DISMISS_KEY = "blueprint.legalUpdateNotice.dismissed";

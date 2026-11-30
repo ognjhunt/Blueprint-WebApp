@@ -3,6 +3,7 @@ import { logger } from "../logger";
 import { sendEmail } from "./email";
 import { recordBetaOpsFailureSignal } from "./ops-alerts";
 import { sendSlackMessage } from "./slack";
+import { appOrigin } from "./appOrigin";
 
 /**
  * The durable "ops has been told about this intake" record.
@@ -64,8 +65,9 @@ function positiveEnv(key: string, fallback: number) {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
 
+/** The app's origin for the ops links (`appOrigin`, as every generated link). */
 export function appBaseUrl() {
-  return (process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "");
+  return appOrigin();
 }
 
 export function adminLeadUrl(requestId: string) {

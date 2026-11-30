@@ -1,11 +1,13 @@
 import { newWebsiteCaptureOwnerBinding } from "../utils/websiteCaptureOwner";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "../utils/sceneScreenGate";
 import { buildJobSharedListing } from "../utils/jobSharedListing";
+import { isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { describedJobSentenceHold } from "../utils/describedJob";
 import { isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
 import { hasCurrentRecordingConsent } from "../utils/recordingConsent";
 import { hasCurrentDescriptionAuthority } from "../utils/descriptionAuthority";
 import { createInboundRequestWithReceipt } from "../utils/inboundRequestCommit";
-import { buildTaskLifecycleNotification, enqueueTaskLifecycleNotification } from "../utils/taskLifecycleNotifications";
+import { buildTaskLifecycleNotification, companiesCanSeeJobs, enqueueTaskLifecycleNotification } from "../utils/taskLifecycleNotifications";
 import { Request, Response, Router } from "express";
 import crypto from "crypto";
 import fs from "node:fs";
@@ -31,6 +33,8 @@ import { getRateLimitRedisClient, isRedisCommandReady, withRedisTimeout } from "
 import { encryptInboundRequestForStorage } from "../utils/field-encryption";
 import { createSiteClaimToken } from "../utils/request-review-auth";
 import { captureUploadUrlFor } from "../utils/captureUploadToken";
+import { POSTER_EMAIL_KEY_FIELD, emailProvenOnAJob, posterEmailKey } from "../utils/sitePoster";
+import { addressProofHolds } from "../utils/siteProof";
 import {
   inferHandoffChannel,
   sendFilmLinkHandoff,
@@ -184,6 +188,27 @@ function mergeWorkspaceTask(existing: Record<string, unknown> | undefined, confi
   return { ...existing, ...confirmed, ...(mergedTerms ? { terms: mergedTerms } : {}) };
 }
 
+/**
+ * A site's words without control characters: NUL, BEL, escape and the rest are taken out, a newline and a tab are kept
+ * (a carriage return becomes a newline). Applied to the sentence and the answers at intake, before anything is stored
+ * (stress test I-14, owner-approved 2026-11-30: NUL and BEL reached the company's job page).
+ */
+export function withoutControlCharacters(text: string): string {
+  return text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "");
+}
+
+/** The site's free text in the payload, without control characters (`withoutControlCharacters`). */
+function withPlainSiteText<T extends InboundRequestPayload>(payload: T): T {
+  const fields = ["taskStatement", "taskDescription", "whatGoesWrong", "siteName", "siteLocation", "company", "firstName", "lastName",
+    "roleTitle"] as const;
+  const out = { ...payload } as unknown as Record<string, unknown>;
+  for (const field of fields) if (typeof payload[field] === "string") out[field] = withoutControlCharacters(payload[field] as string);
+  const success = payload.successCriteria;
+  if (success && typeof success === "object" && typeof success.successDefinition === "string")
+    out.successCriteria = { ...success, successDefinition: withoutControlCharacters(success.successDefinition) };
+  return out as T;
+}
+
 function normalizeGateAnswers(input: unknown): Record<string, string> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return {};
@@ -191,7 +216,7 @@ function normalizeGateAnswers(input: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
     if (typeof value !== "string") continue;
-    const trimmed = value.trim();
+    const trimmed = withoutControlCharacters(value).trim();
     if (!trimmed || trimmed.length > 120) continue;
     out[key.slice(0, 60)] = trimmed;
   }
@@ -225,7 +250,11 @@ import type {
   PilotOpportunityInput,
   PilotOpportunityVisibility,
 } from "../types/inbound-request";
-import { TASK_CONTEXT_IDENTITY_FIELD } from "../utils/websiteTaskContext";
+import { TASK_CONTEXT_AS_WRITTEN_FIELD, TASK_CONTEXT_IDENTITY_FIELD } from "../utils/websiteTaskContext";
+import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
+import { withTypedUsState } from "../utils/typedPlaceState";
+import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
+import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 
 const router = Router();
 
@@ -257,11 +286,13 @@ function siteCaptureUrl(
   requestId: string,
   captureRegion: CaptureRegion | null,
   descriptionAuthorized = false,
+  /** Only for the link written into an email to the poster's address: opening it proves that address (`sitePoster.ts`). */
+  via?: "email",
 ): string | null {
   if (buyerType !== "site_operator") return null;
   if (!isApprovedCaptureRegion(captureRegion) && !descriptionAuthorized) return null;
   try {
-    return captureUploadUrlFor(requestId);
+    return via ? captureUploadUrlFor(requestId, "owner", { via }) : captureUploadUrlFor(requestId);
   } catch {
     return null;
   }
@@ -270,6 +301,19 @@ function siteCaptureUrl(
 function intakeRetryTokenHash(value: unknown): string | null {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(value)) return null;
   return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+/** The intake's text fields: each, when sent at all, must be text (I-9). */
+export const INTAKE_TEXT_FIELDS = ["retryToken", "firstName", "lastName", "company", "roleTitle", "email", "buyerType", "budgetBucket",
+  "commercialRequestPath", "siteName", "siteLocation", "taskStatement", "captureMode", "captureRegion", "filmerContact", "taskDescription",
+  "whatGoesWrong", "taskVideoUrl", "targetSiteType", "proofPathPreference", "existingStackReviewWorkflow", "humanGateTopics",
+  "workflowContext", "operatingConstraints", "privacySecurityConstraints", "knownBlockers", "targetRobotTeam", "captureRights",
+  "derivedScenePermission", "datasetLicensingPermission", "payoutEligibility", "details", "termsVersion", "privacyVersion"] as const;
+
+/** A link of a real one's shape whose signature is random bytes: it opens nothing (the bot trap's answer, I-7). */
+function decoyLink(link: string): string {
+  const at = link.lastIndexOf(".");
+  return at < 0 ? link : `${link.slice(0, at + 1)}${crypto.randomBytes(32).toString("base64url")}`;
 }
 
 /** Issued automatically after intake, never contingent on qualification or staff review. */
@@ -326,25 +370,34 @@ async function repairTaskReceivedNotification(existing: InboundRequest): Promise
   }
 }
 
+/** A job's request id: one plain path segment (the job id rule of `videoAsks.ts` and `simulationRequest.ts`), never a path. */
+export const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const RATE_LIMIT_MAX_IP = 10; // Max 10 submissions per IP per window
 // Per sender address, never per domain. A domain key throttled everyone on
 // gmail.com (and every colleague at one company) after three submissions in
 // fifteen minutes, which is exactly the burst an outreach send produces.
 const RATE_LIMIT_MAX_EMAIL = 3; // Max 3 submissions per email address per window
-const RATE_LIMIT_PREFIX = "rl:inbound:";
+// v2: each window holds the request ids it counted (a hash, not a counter), so a copy of one request counts once (B-6).
+const RATE_LIMIT_PREFIX = "rl:inbound:v2:";
 const LOCAL_RATE_LIMIT_MAX_ENTRIES = 10_000;
 
-const localRateLimitStore = new Map<string, { count: number; resetAt: number }>();
+const localRateLimitStore = new Map<string, { count: number; members: Map<string, number>; resetAt: number }>();
 
 const rateLimitRedisClient = getRateLimitRedisClient();
 
+/** The request's place in this window: a request id already counted keeps its place, a new one takes the next. */
 const RATE_LIMIT_SCRIPT = `
-local current = redis.call("INCR", KEYS[1])
-if tonumber(current) == 1 then
-  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+local position = redis.call("HGET", KEYS[1], ARGV[2])
+if not position then
+  position = redis.call("HINCRBY", KEYS[1], "__count", 1)
+  redis.call("HSET", KEYS[1], ARGV[2], position)
+  if tonumber(position) == 1 then
+    redis.call("PEXPIRE", KEYS[1], ARGV[1])
+  end
 end
-return current
+return tonumber(position)
 `;
 
 // Valid budget buckets
@@ -398,11 +451,14 @@ function hashIp(ip: string): string {
 }
 
 /**
- * Check rate limit for a given key
+ * Check rate limit for a given key. `member` is the request id (hashed): identical copies of one request sent at the
+ * same moment, which all miss the existing-job read above, count once and share one answer (stress test B-6,
+ * owner-approved 2026-11-30); a request refused once stays refused in that window.
  */
 async function checkRateLimit(
   key: string,
-  maxCount: number
+  maxCount: number,
+  member: string,
 ): Promise<{ allowed: boolean; remaining: number }> {
   const pruneLocalRateLimitStore = (now: number) => {
     for (const [storeKey, record] of localRateLimitStore.entries()) {
@@ -434,13 +490,18 @@ async function checkRateLimit(
     const record = localRateLimitStore.get(key);
 
     if (!record || record.resetAt <= now) {
-      localRateLimitStore.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+      localRateLimitStore.set(key, { count: 1, members: new Map([[member, 1]]), resetAt: now + RATE_LIMIT_WINDOW_MS });
       return { allowed: true, remaining: maxCount - 1 };
     }
 
-    record.count += 1;
+    let position = record.members.get(member);
+    if (position === undefined) {
+      record.count += 1;
+      position = record.count;
+      record.members.set(member, position);
+    }
     const remaining = Math.max(maxCount - record.count, 0);
-    return { allowed: record.count <= maxCount, remaining };
+    return { allowed: position <= maxCount, remaining };
   };
 
   if (!rateLimitRedisClient || !isRedisCommandReady(rateLimitRedisClient)) {
@@ -453,11 +514,11 @@ async function checkRateLimit(
   try {
     const count = await withRedisTimeout(rateLimitRedisClient.eval(RATE_LIMIT_SCRIPT, {
       keys: [key],
-      arguments: [RATE_LIMIT_WINDOW_MS.toString()],
+      arguments: [RATE_LIMIT_WINDOW_MS.toString(), member],
     }));
-    const current = typeof count === "number" ? count : Number(count);
-    const remaining = Math.max(maxCount - current, 0);
-    return { allowed: current <= maxCount, remaining };
+    const position = typeof count === "number" ? count : Number(count);
+    const remaining = Math.max(maxCount - position, 0);
+    return { allowed: position <= maxCount, remaining };
   } catch (error) {
     logger.warn({ error }, "Redis rate limit check failed; using local inbound rate limit fallback");
     return checkLocalRateLimit();
@@ -1012,13 +1073,35 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // 1. Check honeypot (anti-bot)
     if (payload.honeypot) {
       logger.warn("Honeypot triggered - likely bot submission");
-      // Return success to not reveal detection
-      return res.status(HTTP_STATUS.ACCEPTED).json({
+      // Return success to not reveal detection: a real post's status and shape, its job links signed with random bytes
+      // so they open nothing (stress test I-7, owner-approved 2026-11-30). Nothing is saved, counted or sent.
+      const trapId = typeof payload.requestId === "string" && REQUEST_ID_PATTERN.test(payload.requestId) ? payload.requestId : crypto.randomUUID();
+      const siteTrap = normalizeBuyerType(payload.buyerType) === "site_operator";
+      let links: { claimUrl: string | null; captureUrl: string | null } = { claimUrl: null, captureUrl: null };
+      try {
+        if (siteTrap) links = { claimUrl: decoyLink(`/claim/${createSiteClaimToken(trapId)}`), captureUrl: decoyLink(captureUploadUrlFor(trapId)) };
+      } catch { /* no signing secret: the links stay null, as a real post's would */ }
+      return res.status(HTTP_STATUS.CREATED).json({
         ok: true,
-        requestId: payload.requestId || "fake-id",
+        requestId: trapId,
+        siteSubmissionId: trapId,
         status: "submitted",
+        ...links,
       } satisfies SubmitInboundRequestResponse);
     }
+
+    // 1b. A text field sent as anything but text is a malformed form (stress test I-9, owner-approved 2026-11-30): a 400
+    // naming the field, before anything reads it, never a 500.
+    const wrongType = INTAKE_TEXT_FIELDS.find(field => {
+      const value = (payload as unknown as Record<string, unknown>)[field];
+      return value !== undefined && value !== null && typeof value !== "string";
+    });
+    if (wrongType) {
+      return res.status(400).json({ ok: false, requestId: typeof payload.requestId === "string" ? payload.requestId : "", status: "submitted",
+        code: "field_invalid", field: wrongType, message: "Some details could not be read. Check the form and try again." } satisfies SubmitInboundRequestResponse);
+    }
+    // 1c. The site's words without control characters, before anything reads or stores them (I-14).
+    payload = withPlainSiteText(payload);
 
     // 2. Validate required fields
     const requestedLanes = normalizeRequestedLanes(
@@ -1059,10 +1142,12 @@ export async function submitInboundRequest(req: Request, res: Response) {
     });
     const siteName = payload.siteName?.trim() || "";
     const siteLocation = payload.siteLocation?.trim() || "";
-    const siteLocationMetadata = normalizePlaceLocationMetadata(
-      payload.siteLocationMetadata
-    );
-    const taskStatement = payload.taskStatement?.trim() || "";
+    // A job in the United States with no structured state (a place typed, not picked) keeps the state its typed place
+    // ends with, and nothing else from the text (`withTypedUsState`).
+    const siteLocationMetadata = withTypedUsState(
+      normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation, payload.captureRegion);
+    // A sentence with no letter in it ("...!!!???", emoji only) is no sentence, as the start form treats it (A-13).
+    const taskStatement = jobDescriptionWords(payload.taskStatement);
     // Sharing is the service (2026-11-12): there is no share box. A `publicTaskListing` sent by a page opened before
     // the change is ignored; the job is shared only when its recording statement is v4 or later (below).
     const targetSiteType = payload.targetSiteType?.trim() || "";
@@ -1114,6 +1199,15 @@ export async function submitInboundRequest(req: Request, res: Response) {
       if (!proofPathPreference) missingFields.push("proofPathPreference");
     }
 
+    // The request id names the job's records everywhere (`inboundRequests/{id}`, its brief, its link), and the store reads
+    // a slash as a path: one plain segment only, the job id rule the company routes already use, or a request could write
+    // inside another job's records (stress test 2026-11-29, finding I-1). Refused before any record, counter or email.
+    if (payload.requestId !== undefined && payload.requestId !== null && payload.requestId !== ""
+      && !(typeof payload.requestId === "string" && REQUEST_ID_PATTERN.test(payload.requestId))) {
+      return res.status(400).json({ ok: false, requestId: "", status: "submitted", code: "request_id_invalid",
+        message: "Something went wrong starting this job. Reload the page and try again." } satisfies SubmitInboundRequestResponse);
+    }
+
     // Test job ids are the internal route's own (`internal-test-jobs.ts`): no form may take one first.
     if (!internalTest && String(payload.requestId ?? "").startsWith("itest-")) {
       return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "request_id_reserved",
@@ -1129,6 +1223,24 @@ export async function submitInboundRequest(req: Request, res: Response) {
         // The site sees this text as is, so it names no field ids (they are logged above).
         message: "Some details are missing. Check the form and try again.",
       } satisfies SubmitInboundRequestResponse);
+    }
+
+    // The one limit on a job description (`JOB_DESCRIPTION_MAX_LENGTH`): the start form says it under the box, and the
+    // description editor and its routes take the same length, so a site can always correct what it sent.
+    if (taskStatement.length > JOB_DESCRIPTION_MAX_LENGTH) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "task_statement_too_long",
+        message: JOB_DESCRIPTION_TOO_LONG } satisfies SubmitInboundRequestResponse);
+    }
+    // The place, the site's name and the company, the same way (stress test I-10, `intakeFieldLimits.ts`).
+    const tooLongPlace = siteLocation.length > SITE_PLACE_MAX_LENGTH ? "siteLocation" as const
+      : siteName.length > SITE_PLACE_MAX_LENGTH ? "siteName" as const : null;
+    if (tooLongPlace) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "site_location_too_long",
+        field: tooLongPlace, message: SITE_PLACE_TOO_LONG } satisfies SubmitInboundRequestResponse);
+    }
+    if ((payload.company?.trim() ?? "").length > COMPANY_NAME_MAX_LENGTH) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "company_name_too_long",
+        field: "company", message: COMPANY_NAME_TOO_LONG } satisfies SubmitInboundRequestResponse);
     }
 
     // 3. Validate email
@@ -1289,12 +1401,6 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // A form without footage saves a private draft so the site can record on its job link.
-    const initialPublicListing = buyerType === "site_operator" && consentAttestation
-      && isSharingRecordingStatementVersion(consentAttestation.statement_version)
-      ? buildJobSharedListing({ taskStatement, atIso: consentAttestation.recorded_at_iso,
-        recordingStatementVersion: consentAttestation.statement_version ?? undefined })
-      : null;
 
     const invalidApprovedRobotTeamEmails = (
       pilotOpportunity?.approvedRobotTeamEmails || []
@@ -1318,6 +1424,20 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const captureRegion = isCaptureRegion(payload.captureRegion)
       ? payload.captureRegion
       : null;
+    // The listing record: written with a sharing recording statement (a video job), or, for a job posted by describing it
+    // (owner, 2026-11-29), with description authority v7 from a site in the United States and no video. A described job
+    // is listed once its poster is proven (`describedJob.ts`); a site outside the United States is saved, never listed.
+    const describedPost = buyerType === "site_operator" && !internalTest && descriptionOnly && consentAttestation == null
+      && Boolean(descriptionAuthority) && captureRegion === "us"
+      && isDescribedJobAuthorityVersion((descriptionAuthority as { statement_version?: unknown } | null)?.statement_version);
+    const initialPublicListing = buyerType === "site_operator" && consentAttestation
+      && isSharingRecordingStatementVersion(consentAttestation.statement_version)
+      ? buildJobSharedListing({ taskStatement, atIso: consentAttestation.recorded_at_iso,
+        recordingStatementVersion: consentAttestation.statement_version ?? undefined })
+      : describedPost && descriptionAuthority
+        ? buildJobSharedListing({ taskStatement, atIso: descriptionAuthority.recorded_at_iso,
+          descriptionStatementVersion: descriptionAuthority.statement_version ?? undefined })
+        : null;
     // The two development authoring consents: the start form shows their boxes only in a development build, so
     // production ignores them from a hand-made request (finding A-04). Development builds keep them.
     const developmentAuthoring = !isProduction();
@@ -1366,12 +1486,24 @@ export async function submitInboundRequest(req: Request, res: Response) {
       }
     }
 
+    // An address already proven on another of its jobs passes the limits kept for one address: the 15-minute and daily
+    // posting limits and the daily first-email limit (stress test B-1 and I-5, owner-approved 2026-11-30), so a stranger
+    // typing a site's address can neither stop the site posting nor keep its link from it. Read once, by the keyed hash
+    // only (`emailProvenOnAJob`). The day's global limits still apply; the global posting cap counts only a proven
+    // poster's post (I-6, `admitIntake`).
+    // Only for a browser that opened a link emailed to this address (`addressProofHolds`, lead's review of B-1): a
+    // stranger typing a proven address is held by the per-address limits as before.
+    let provenRead: Promise<boolean> | null = null;
+    const addressProven = () => (provenRead ??= addressProofHolds(req, emailLower) ? emailProvenOnAJob(emailLower) : Promise.resolve(false));
+
     // 5. Check rate limits. Not for a test job: it is not open intake.
     const emailDomain = emailLower.split("@")[1];
     if (!internalTest) {
+      const requestMember = hashIp(String(payload.requestId));
       const ipRateLimit = await checkRateLimit(
         `${RATE_LIMIT_PREFIX}ip:${ipHash}`,
-        RATE_LIMIT_MAX_IP
+        RATE_LIMIT_MAX_IP,
+        requestMember,
       );
       if (!ipRateLimit.allowed) {
         logger.warn({ ipHash }, "IP rate limit exceeded");
@@ -1386,15 +1518,18 @@ export async function submitInboundRequest(req: Request, res: Response) {
       const emailHash = hashIp(emailLower);
       const emailRateLimit = await checkRateLimit(
         `${RATE_LIMIT_PREFIX}email:${emailHash}`,
-        RATE_LIMIT_MAX_EMAIL
+        RATE_LIMIT_MAX_EMAIL,
+        requestMember,
       );
-      if (!emailRateLimit.allowed) {
+      if (!emailRateLimit.allowed && !await addressProven()) {
         logger.warn({ emailHash }, "Email address rate limit exceeded");
         return res.status(429).json({
           ok: false,
           requestId: payload.requestId,
           status: "submitted",
-          message: "You have started several jobs in the last few minutes. Please wait a little and try again.",
+          // The words of the limit on one network (stress test I-5, owner-approved 2026-11-30): "You have started several
+          // jobs" told a stranger who typed a site's address that the address had just started jobs.
+          message: "Too many tries in a short time. Please wait a few minutes and try again.",
         } satisfies SubmitInboundRequestResponse);
       }
     }
@@ -1546,7 +1681,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
           has_existing_footage:
             buyerType === "robot_team" ? null : Boolean(payload.hasExistingFootage),
           siteTaskSpec: normalizeGateAnswers(payload.siteTaskSpec) as Record<string, string> | null,
-          taskDescription: payload.taskDescription?.trim() || null,
+          taskDescription: jobDescriptionWords(payload.taskDescription) || null,
           whatGoesWrong: payload.whatGoesWrong?.trim() || null,
           taskVideoUrls: normalizeTaskVideoUrls(payload.taskVideoUrls),
           // Already past the refusal check above, so this is Record | null.
@@ -1638,8 +1773,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // 6b. Durable daily caps: global, per client IP and per mailbox. The
-    // limiter above resets with the process; these hold across restarts. The
+    // 6b. Durable daily caps: global (proven posters only, I-6), per client IP
+    // and per mailbox. The limiter above resets with the process; these hold across restarts. The
     // request id is the idempotency key, so a retried or racing submission of
     // the same request is charged once. An invited robot team's evaluation
     // request is gated by its invitation instead and is not counted.
@@ -1653,7 +1788,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
       const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
-        failClosed: isProduction() });
+        failClosed: isProduction(), accountVerified: res.locals.workspaceIntake?.poster_account_verified === true, addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);
         res.set("Retry-After", String(refusal.retryAfterSeconds));
@@ -1718,7 +1853,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
         has_existing_footage:
           buyerType === "robot_team" ? null : Boolean(payload.hasExistingFootage),
         siteTaskSpec: normalizeGateAnswers(payload.siteTaskSpec) as Record<string, string> | null,
-        taskDescription: payload.taskDescription?.trim() || null,
+        taskDescription: jobDescriptionWords(payload.taskDescription) || null,
         whatGoesWrong: payload.whatGoesWrong?.trim() || null,
         // Every link the visitor pasted, and the first one mirrored into
         // `taskVideoUrl` so every existing consumer keeps reading the same
@@ -1900,9 +2035,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // the generic confirmation) to an address nobody has verified. Capped per
     // mailbox and per day so a stranger's inbox cannot be flooded through this
     // form; when withheld, the record says why and the response below still
-    // hands over the private link. Ops notices are not affected.
+    // hands over the private link. Ops notices are not affected. An address
+    // proven on another of its jobs passes the per-mailbox cap (B-1).
     const messageAdmission = capExempt || internalTest ? { send: true as const }
-      : await admitIntakeMessage({ requestId: payload.requestId, recipient: emailLower, kind: "confirmation" });
+      : await admitIntakeMessage({ requestId: payload.requestId, recipient: emailLower, kind: "confirmation", addressProven });
     const messageSuppression = messageAdmission.send ? null
       : intakeMessageSuppression(receiptUrl ? "task_received" : "confirmation", messageAdmission);
     if (messageSuppression) {
@@ -1911,7 +2047,16 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // A test job gets no first email: it has no address, and nothing about it is sent to anyone.
     const firstReceipt = !internalTest && receiptUrl && messageAdmission.send ? buildTaskLifecycleNotification({ requestId: payload.requestId,
       // The region, so a site outside the US is not asked for a video its saved screen told it not to send (v-B-005).
-      milestone: "task_received", to: emailLower, captureUrl: receiptUrl, captureRegion }) : null;
+      // The email's own link, marked as emailed: the browser is handed `receiptUrl`, which proves nothing (found in
+      // review: a poster who opened only its first email was never proven, so its jobs were never shown together).
+      milestone: "task_received", to: emailLower, captureUrl: siteCaptureUrl(buyerType, payload.requestId, captureRegion,
+        hasCurrentDescriptionAuthority(descriptionAuthority), "email") ?? receiptUrl, captureRegion,
+      // Whether any approved company can see jobs, so the email says truly where the job goes (outreach audit D6).
+      companiesCanSee: await companiesCanSeeJobs(),
+      // A described job (owner, 2026-11-29): posted when its signed-in poster's email is verified already; else this link posts it.
+      // A sentence that holds a contact detail or a street address is posted by nothing until it is reworded (`describedJob.ts`).
+      described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true,
+        held: describedJobSentenceHold(taskStatement) !== null } : null }) : null;
     // Non-PII routing facts for the ops notice; committed with the request so
     // "ops has not been told yet" is durable from the first instant.
     const opsNoticeMeta = {
@@ -1928,7 +2073,16 @@ export async function submitInboundRequest(req: Request, res: Response) {
         // From its first projection, this job's task context reaches the Pipeline without the site's identity
         // (`websiteTaskContext.ts`). Jobs created before this keep theirs as typed, so nothing bound to them changes.
         [TASK_CONTEXT_IDENTITY_FIELD]: true,
+        // …and when something is removed from one of its texts, the rest goes as the site wrote it (2026-11-27).
+        [TASK_CONTEXT_AS_WRITTEN_FIELD]: true,
+        // …and its simulation is built only when an approved deployment company asks for it (owner, 2026-11-28;
+        // `simulationRequest.ts`). Set here, once, in the create; never on or off an existing job.
+        [SIMULATION_ON_REQUEST_FIELD]: true,
         ...(messageSuppression ? { intake_message_suppression: messageSuppression } : {}),
+        // The contact email as a keyed hash (`sitePoster.ts`), so the poster's "Your jobs" list finds this job. Not a
+        // proof that the poster holds the address: that is recorded only when a link sent to it is opened.
+        ...(buyerType === "site_operator" && !internalTest && posterEmailKey(emailLower)
+          ? { [POSTER_EMAIL_KEY_FIELD]: posterEmailKey(emailLower) } : {}),
         // Recording statement v4 says the job is shared with approved deployment companies: the listing record is
         // written with it, and the "your job is with deployment companies" email is owed until the job is first visible.
         ...(initialPublicListing ? { public_task_listing: initialPublicListing, summary_shared_notice: { owed: true } } : {}),
@@ -1963,6 +2117,11 @@ export async function submitInboundRequest(req: Request, res: Response) {
 
     // The first private-link receipt was committed with the request above.
     // Delivery remains the outbox worker's responsibility.
+
+    // A described job posted by a signed-in site is listed now (its poster is proven by its account): it goes to the
+    // approved companies at once, not at the sweep's next turn. Fire and forget; the sweep catches a lost call.
+    if (describedPost) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+      .catch(() => undefined);
 
     // 8a. Draft the task brief, so there is something for the operator to
     // confirm. This is the entry point the Tier 2 mechanism was missing: the

@@ -71,9 +71,13 @@ export const captureRegionOptions: readonly { value: CaptureRegion; label: strin
  * before discovering that you cannot serve it."
  */
 export const captureRegionNotice =
-  "We can only take videos from sites in the United States for now. " +
-  "You can save your job, but please don't film or send a video yet.";
+  "For now we list only jobs from sites in the United States. " +
+  "You can save your job, but deployment companies won't see it. Please don't film or send a video.";
 
-/** What an out-of-region submission is told, in the success state. */
+/**
+ * What a site outside the region is told of its saved job, once in each place it meets it: the start form's saved screen,
+ * its first email and its job page. Such a job is saved and never listed (`describedJobShares`), so this says that, and
+ * nothing of a video (stress test 2026-11-29, J-10).
+ */
 export const captureRegionHeldNotice =
-  "We can only take videos from sites in the United States for now. Nothing has been shared.";
+  "Deployment companies can't see your job: for now we list only jobs from sites in the United States.";

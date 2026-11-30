@@ -68,7 +68,7 @@ export type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number];
 
 export const EVIDENCE_LEVEL_LABELS: Readonly<Record<EvidenceLevel, string>> = {
   production: "In production use",
-  pilot: "Piloted with a named customer",
+  pilot: "Tried at a named customer",
   offered: "Offered for this kind of job",
 };
 
@@ -156,6 +156,13 @@ export const FIRST_LOOK_SOURCE = "From published specifications and where it has
 /** The same lines as an approved deployment company reads them on the card, with the full note in the card's details. */
 export const JOB_CARD_LIMITS = "A first look on paper, not a test at the site. It checks only picking up and putting down. It does not certify performance or safety.";
 
+/** The job card's lead for a company (`JobCardAnswer`), which the job summary repeats. */
+export const JOB_CARD_PICK_LABEL = "The robot most likely to fit";
+export const JOB_CARD_CLOSEST_LABEL = "The closest robot";
+export const JOB_CARD_NO_CLEAR_FIT = "No robot clearly fits.";
+/** The question the sureness line answers (`BareSureness`). */
+export const SURENESS_QUESTION = "How sure are we?";
+
 /** How sure, in words: the one map the job page, the job card and the emails all read. */
 export const SURENESS_WORDS: Readonly<Record<AnswerConfidenceLevel, string>> = { low: "Not sure yet", fair: "Fairly sure", good: "Sure" };
 /** The same words by number of dots, low to high, for a sureness that comes in steps. */
@@ -168,6 +175,8 @@ export const SURENESS_STEPS: ReadonlyArray<{ filled: 1 | 2 | 3; word: string }> 
  */
 /** The reader did not say what is done to the object: said first, so the answer never passes for more than a carry. */
 export const UNKNOWN_JOB_KIND = "We could not tell from your video what is done to the object; this checks only whether a robot can pick it up and put it down.";
+/** The reader says the job is mainly getting between places: the first look checks only the carry at each end. */
+export const UNKNOWN_TRANSPORT = "Your job is mainly moving things between places; this checks only the picking up and putting down at each end.";
 /** The job's own sentence names more than one step. */
 export const UNKNOWN_MULTI_STEP = "Your job has more than one step; this checks one carry.";
 /** The start of the line naming what else the reader saw done to the object (from its closed list). */
@@ -180,10 +189,22 @@ export const TIGHT_FIT_SENTENCE = "This is a tight fit.";
 export const UNKNOWN_SCENE_NOT_COVERED = "Your video does not show the whole work area.";
 /** Why a finished reading gave nothing to size; the answer email keys on it, and the page offers a new video. */
 export const REASON_UNSIZED = "The video did not show the job clearly enough for us to size it.";
+/**
+ * Why a cleaning job has no first look: the reading named no kind of job and found nothing to size, and the site's own
+ * sentence says the work is cleaning, which the first look does not check (stress test, 2026-11-27: "Mop the hard floors
+ * … after each move-out." was told its video did not show the job clearly enough, and offered a new video). An edit of
+ * the description is what changes it.
+ */
+export const REASON_DESCRIBED_CLEANING = "From your description, the job is cleaning, which we can't check robots against yet: the first look checks only picking up and putting down. If that is not right, edit the job description to say what the robot should do, and we will read the video again.";
+/**
+ * Why there is no first look: the video reading ended without one, because the video could not be read or every
+ * automatic read of it failed (`server/utils/captureCoverageQueue.ts`). The job goes on without it.
+ */
+export const REASON_NOT_READ = "We couldn't read your video, so this job has no first look.";
 
 /** A line of `unknowns` that changes what the answer covers: shown with the answer, never folded away. */
 export function isScopeNote(line: string): boolean {
-  return line === UNKNOWN_JOB_KIND || line === UNKNOWN_MULTI_STEP
+  return line === UNKNOWN_JOB_KIND || line === UNKNOWN_MULTI_STEP || line === UNKNOWN_TRANSPORT
     || (line.startsWith(ALSO_INVOLVES_PREFIX) && line.endsWith(ALSO_INVOLVES_SUFFIX));
 }
 
@@ -263,6 +284,10 @@ export interface JobSharing {
   olderStatement?: boolean;
   /** Listed, but no approved deployment company may see jobs yet (`anyCompanyMaySeeJobs`): the page does not say posted. */
   noCompanyCanSee?: boolean;
+  /** Listed, and the same proven poster has another listed job: companies see them side by side (`SITE_ALSO_SEEN`). */
+  otherListedJobs?: boolean;
+  /** Not shared: the site is outside the United States, where jobs are listed only from (`captureRegionHeldNotice`). */
+  outsideRegion?: boolean;
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";

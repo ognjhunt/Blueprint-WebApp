@@ -1,0 +1,169 @@
+/**
+ * A job posted by describing it (owner, 2026-11-29: "LETS STREAMLINE THIS AND REMOVE FRICTION"; spec 12). A site in the
+ * United States posts its sentence, its place and its email under description authority `2026-11-29.v7`, and the job is
+ * listed to approved deployment companies with no video. A video is optional: the site can add one any time, under its
+ * own recording agreement at that moment, and a company can ask for one.
+ *
+ * Every rule a described job is listed under is here, read by `teamJobAccess` (the one listing rule):
+ * - rights: the site agreed to v7, and nothing else lists a job with no video (`describedJobShares`);
+ * - a real address: the poster is proven (`posterProven`): signed in with a verified email, or it opened the job from a
+ *   link that went only to its email (`poster_email_proof`, `sitePoster.ts`). A typed address proves nothing;
+ * - privacy: a sentence holding a contact detail or a street address holds the job (`describedJobSentenceHold`: not
+ *   listed; the site is told why and asked to reword it). A listed job's words then get the name check a video job's
+ *   words get before the other side reads them (`describedJobModelScreening`, on: owner, 2026-11-29);
+ * - money: the name check is the only thing a described job spends on, held against the job's one cap like a video
+ *   job's (`freeTextScreening.ts`). No grant, no simulation, no Pipeline call. A described job's kind is the rule-based
+ *   reading of its sentence (`anonymizedOpportunityDraft`), and its questions are the catalog's for that kind.
+ */
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { REMOVED, asWritten, containsContactDetails, foldDigits, identifyingDetailsRemoved, lookAlikesAsLatin, removeIdentifyingDetails,
+  removeNamesNotHeld,
+  type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
+import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
+
+export { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION };
+
+const isRecord = (value: unknown): value is Record<string, any> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const EMAIL_KEY = /^e1-[a-f0-9]{64}$/;
+
+/** The job was posted, or later agreed on its page, under v7 (current, not withdrawn), whether or not a video was added since. */
+export function postedAsDescribedJob(record: unknown): boolean {
+  const request = isRecord(record) && isRecord(record.request) ? record.request : null;
+  return request?.buyerType === "site_operator" && hasCurrentDescriptionAuthority(request.description_authority)
+    && isDescribedJobAuthorityVersion(request.description_authority.statement_version);
+}
+
+/**
+ * The site agreed that its job is shared with no video (v7), its site is in the United States (a site outside it is
+ * saved, never listed), and the agreement stands (no withdrawal of the job or of its recording).
+ */
+export function describedJobShares(record: unknown): boolean {
+  if (!postedAsDescribedJob(record)) return false;
+  const raw = record as Record<string, any>;
+  if (raw.request.capture_region !== "us" || raw.capture_withdrawal) return false;
+  const attestation = raw.request.consent_attestation;
+  return !(isRecord(attestation) && (attestation.revoked_at_iso || attestation.withdrawn_at_iso || attestation.granted === false));
+}
+
+/** On the job: its signed-in poster's email was verified when it posted (`workspace.ts`); a claim always needs one. */
+export const POSTER_ACCOUNT_VERIFIED_FIELD = "poster_account_verified";
+
+/**
+ * The account half of `posterProven`: the job is saved to an account whose email was verified at posting
+ * (`POSTER_ACCOUNT_VERIFIED_FIELD`) or at the claim. A job proven this way needs no proof in the browser that presses
+ * (`siteProof.ts`); one proven only by its emailed link does.
+ */
+export function posterProvenByAccount(record: unknown): boolean {
+  if (!isRecord(record)) return false;
+  const account = typeof record.account_owner_uid === "string" && Boolean(record.account_owner_uid.trim());
+  return account && (record[POSTER_ACCOUNT_VERIFIED_FIELD] === true || typeof record.claimed_at_iso === "string");
+}
+
+/**
+ * The poster is proven: a real address stands behind the job. Either the job is saved to an account whose email was
+ * verified (at posting, `POSTER_ACCOUNT_VERIFIED_FIELD`, or at the claim, which refuses an unverified one), or the
+ * poster opened the job from a link that went only to its email and the job still carries that address
+ * (`sitePoster.provenPosterKeys`). Never a typed address alone, and never an account that has not verified its email:
+ * that account opens the emailed link like anyone else.
+ */
+export function posterProven(record: unknown): boolean {
+  if (!isRecord(record)) return false;
+  if (posterProvenByAccount(record)) return true;
+  const proof = isRecord(record.poster_email_proof) ? record.poster_email_proof.key : null;
+  const current = record.poster_email_key;
+  return typeof proof === "string" && EMAIL_KEY.test(proof) && (current === undefined || current === proof);
+}
+
+/** Why a described job's sentence holds the job, or null when a company may read it. */
+export type DescribedSentenceHold = "contact_detail";
+
+/**
+ * The hold a described job's sentence passes before the job is listed at all, with nothing spent: the deterministic
+ * pass decides alone here, and fails closed (the name check, `describedJobModelScreening`, comes after, on a listed job). An email address, a phone number, a link, a handle, a street
+ * address or a place written out (`containsContactDetails`, `identifyingDetailsRemoved` with no identity) holds the job.
+ */
+export function describedJobSentenceHold(sentence: string | null | undefined): DescribedSentenceHold | null {
+  const text = String(sentence ?? "").trim();
+  if (!text) return null;
+  if (containsContactDetails(text)) return "contact_detail";
+  // A street or place written with look-alike letters ("12 Testfield Rоad", a Cyrillic "о") holds it too (stress test lane F).
+  const none = { names: [], addresses: [], contacts: [] };
+  const plain = lookAlikesAsLatin(text);
+  // Coordinates, a plus code, a lower-case street address or an extension hold it too, in either form (owner decision 3).
+  if (holdOnlyDetail(text) || (plain !== text && holdOnlyDetail(plain))) return "contact_detail";
+  return identifyingDetailsRemoved(text, none) || (plain !== text && identifyingDetailsRemoved(plain, none)) ? "contact_detail" : null;
+}
+
+/*
+ * Owner decision 3 (2026-11-29; stress test lanes A and B): what holds a described job's sentence on top of the shared
+ * redaction, read by the hold alone (the redaction other surfaces show is not widened): a precise place (coordinates as a
+ * decimal pair or in degrees, or a plus code), a street address written in lower case, and a phone extension written on
+ * its own. Each pattern is narrow on purpose, so a clean job sentence (counts, sizes, rates, rack bays, lines, "the same
+ * way") is never held; what each leaves out is said beside it.
+ */
+/** Two decimals with at least three places, a latitude then a longitude ("39.7817, -89.6501"), not a size with a unit and
+ * not two parts of a position with three ("(0.277, -0.182, 0.539) m"). Two places or fewer ("39.78, -89.65") are left out:
+ * sizes and spacings are written that way. */
+const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)[-+]?(\d{1,2}\.\d{3,})\s*°?\s*[NS]?(?:\s*[,;]\s*|\s+)[-+]?(\d{1,3}\.\d{3,})\s*°?\s*[EW]?(?![\p{N}.])(?!\s*[,;]\s*[-+]?\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
+/** A value in degrees with its hemisphere letter ("39°46'54\"N", "39.7817° N", "N 39° 46.9'"); a bare angle ("90°") or a
+ * temperature ("180°C") is not a place. Degrees with no hemisphere letter are left out. */
+const DEGREES = /(?<![\p{L}\p{N}])\d{1,3}(?:\.\d+)?\s*°\s*(?:\d{1,2}(?:\.\d+)?\s*['’′]\s*(?:\d{1,2}(?:\.\d+)?\s*(?:["”″]|['’′]{2})\s*)?)?[NSEW](?![\p{L}])|(?<![\p{L}])[NSEW]\s*\d{1,3}(?:\.\d+)?\s*°\s*\d{1,2}(?:\.\d+)?\s*['’′]/u;
+/** A plus code (Open Location Code): four, six or eight of its letters and digits, "+", then two or three ("86HJQ8HV+2X",
+ * "Q8HV+2X"), with at least one letter. A code padded with zeros (an area, "86HJ0000+") is left out. */
+const PLUS_CODE = /(?<![\p{L}\p{N}+])(?:[23456789CFGHJMPQRVWX]{8}|[23456789CFGHJMPQRVWX]{6}|[23456789CFGHJMPQRVWX]{4})\+[23456789CFGHJMPQRVWX]{2,3}(?![\p{L}\p{N}])/giu;
+/** A house number, an optional direction, one to three name words and a plain street word, in any case ("15 mill road",
+ * "1200 n main st"). Only street words that are not also everyday job words; "lane", "way", "drive", "place" and "court"
+ * are left out ("pick lane 12", "the same way"). */
+const LOWER_CASE_STREET = /(?<![\p{L}\p{N}])\d{1,6}[a-z]?\s+(?:(?:n|s|e|w|ne|nw|se|sw|north|south|east|west)\.?\s+)?((?:\p{L}[\p{L}'-]*\s+){1,3})(?:street|st|avenue|ave|road|rd|boulevard|blvd|highway|hwy|parkway|pkwy)\.?(?![\p{L}\p{N}])/giu;
+/** Words that make the number a count, not a house number ("3 carts down the road", "2 pallets on main road"). */
+const NOT_A_STREET_NAME = new Set(["the", "a", "an", "to", "from", "on", "in", "of", "at", "by", "for", "into", "onto", "off", "out", "up",
+  "down", "over", "under", "and", "or", "then", "per", "each", "every", "same", "other", "more", "less", "than", "with", "along", "across",
+  "near", "past", "lane", "lanes", "way", "sided", "story", "storey", "level", "floor", "wide", "deep", "high", "long", "boxes", "box",
+  "cartons", "carton", "cases", "case", "totes", "tote", "pallets", "pallet", "parts", "part", "items", "item", "pieces", "piece", "units",
+  "bins", "bin", "trays", "tray", "crates", "crate", "bags", "bag", "bottles", "cans", "carts", "cart", "trucks", "truck", "vans", "loads",
+  "orders", "packages", "parcels", "rolls", "sheets", "times", "minutes", "hours", "days", "shifts", "people", "workers", "robots", "miles",
+  "mile", "km", "kg", "lb", "lbs", "m", "cm", "mm", "ft", "feet", "foot", "meters", "metres", "inch", "inches"]);
+/** A phone extension: "ext 4471", "extension 4471", "x4471" (a lower-case x and three to six digits, not after a number,
+ * so "1200 x 800" and a model "X400" are not one); a length after it ("extension 12 m") is not one. */
+const EXTENSION = /(?<![\p{L}])(?:ext|extn|extension)\.?\s*(?:no\.?\s*)?#?\s*\d{2,6}(?![\p{N}])(?!\s*(?:mm|cm|m|km|ft|in|inch|inches|feet|metres|meters|kg|lbs?|%)(?![\p{L}]))|(?<![\p{L}\p{N}.])(?<!\d\s{0,2})x\d{3,6}(?![\p{L}\p{N}])/giu;
+
+/** Whether the sentence holds one of the hold-only forms above (owner decision 3). */
+function holdOnlyDetail(sentence: string): boolean {
+  const text = foldDigits(sentence.replace(/[º˚]/g, "°").normalize("NFKC")).replace(/[\u2212\u2012\u2013]/g, "-");
+  for (const match of text.matchAll(COORDINATE_PAIR)) if (Number(match[1]) <= 90 && Number(match[2]) <= 180) return true;
+  if (DEGREES.test(text)) return true;
+  for (const match of text.matchAll(PLUS_CODE)) if (/[a-z]/i.test(match[0])) return true;
+  for (const match of text.matchAll(LOWER_CASE_STREET))
+    if (!match[1].trim().toLowerCase().split(/\s+/).some(word => NOT_A_STREET_NAME.has(word))) return true;
+  // The bare "x" form is read in lower case only ("X400" is a model); the worded forms in any case.
+  for (const match of text.matchAll(EXTENSION)) if (!/^X/.test(match[0])) return true;
+  return false;
+}
+
+/**
+ * The name check for a described job: whether a listed described job's words go through the model pass a video job's
+ * words get (`freeTextScreening.ts`: the same lane, the same per-job cap and pass limits, the same fail-closed reading,
+ * the same "being prepared" and "limit" lines), paid from the job's one cap. On (owner, 2026-11-29: "yes to the paid
+ * name check"): rule-based screening alone lets a name typed in lower case through (a review of PR #1473). Off only
+ * when `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` is exactly "off", read at each call: then a described job's words pass the
+ * deterministic screening alone (`describedJobWordsForCompany`, `DETERMINISTIC_ONLY`) and nothing is spent. In both
+ * positions the deterministic hold (`describedJobSentenceHold`) comes first, a job no company can see starts no pass,
+ * and no lesson run starts.
+ */
+export function describedJobModelScreening(): boolean {
+  return process.env.BLUEPRINT_DESCRIBED_JOB_NAME_CHECK !== "off";
+}
+
+/**
+ * A described job's own words as a company reads them: the site's known identity out (its email, its typed place and any
+ * name the record holds, as `freeTextScreening.siteWordsDeterministic` takes it out), then every name-shaped word the record does not hold
+ * (`removeNamesNotHeld`: a business, a person or a brand), each as "[removed]". The reading with the name check off: no
+ * model pass, so nothing is spent, and a name typed in lower case is not caught. Empty
+ * when the identity cannot be read (never words that might name the site) or when nothing is left.
+ */
+export function describedJobWordsForCompany(text: string, known: KnownSiteIdentity | null): string {
+  if (!known) return "";
+  const source = String(text ?? "");
+  const out = removeNamesNotHeld(asWritten(source, removeIdentifyingDetails(source, known))).trim();
+  return out.split(REMOVED).join("").replace(/[\s.,;:!?-]/g, "") ? out : "";
+}

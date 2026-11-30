@@ -36,7 +36,10 @@ export interface AdminJobTotals {
   introductionsAsked: number | null;
   introductionsMade: number | null;
   outcomeAnswers: number | null;
+  /** Standing billable events whose introduction was made (the company's email was sent). Only these count. */
   billableEvents: number | null;
+  /** Billable events recorded but not made yet: shown apart, never counted. */
+  billableEventsNotMade: number | null;
 }
 
 export interface AdminJobListResponse {
@@ -82,8 +85,9 @@ export interface AdminJobDetail {
   };
   /** "Download the simulation package": the console's own route, only while a package is stored. */
   simulationPackageUrl: string | null;
-  /** What the stored package record says it holds. */
-  simulationPackage: { files: string[]; sizeBytes: number; builtAtIso: string | null } | null;
+  /** What the stored package record says it holds, and the name the console saves it under, by the job and the
+   * package's version (`companySimulationFileName`). */
+  simulationPackage: { files: string[]; sizeBytes: number; builtAtIso: string | null; fileName: string } | null;
   /** The admin route that opens the job's scene preview in the viewer, when one is stored; else null. */
   scenePreviewViewUrl: string | null;
   /** What the job's ledgers count so far, in US dollars; null when the job has no ledger entry. */

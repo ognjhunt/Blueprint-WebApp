@@ -34,7 +34,8 @@ describe("the site's emails", () => {
     expect((await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" })).enqueued).toBe(false);
     const row = sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as Record<string, string>;
     expect(row).toMatchObject({ to: "owner@example.com", kind: "task_received", subject: "Your Blueprint job link" });
-    expect(row.body).toMatch(/^Your job link is ready\.\n\nA video is required to post your job\./);
+    // A video is optional (owner, 2026-11-29): this job (a video job's statement, no video yet) is not told one is required.
+    expect(row.body).toMatch(/^Your job link is ready\.\n\nUse the link to add your video or check your upload\./);
     expect(row.body).toMatch(/\/capture-upload\//);
     await deliverOutbox();
     expect(send).toHaveBeenCalledTimes(1);
@@ -46,11 +47,13 @@ describe("the site's emails", () => {
     (sharedFakeFirestoreState.docs.get("inboundRequests/req-1") as Record<string, any>).request.capture_region = "non_us";
     expect((await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" })).enqueued).toBe(true);
     const row = sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as Record<string, string>;
-    expect(row.body).toMatch(/^Your job is saved\.\n\nWe can only take videos from sites in the United States for now, so please don't send a video yet\. This link opens your job without a password, so please don't forward it\.\n\nOpen your job:\nhttps:\/\/\S+\/capture-upload\//);
+    // J-10 (stress test 2026-11-29): its job is saved and never listed, so the email says that, once, and nothing of a video.
+    expect(row.body).toMatch(/^Your job is saved\.\n\nDeployment companies can't see your job: for now we list only jobs from sites in the United States\. This link opens your job without a password, so please don't forward it\.\n\nOpen your job:\nhttps:\/\/\S+\/capture-upload\//);
+    expect(row.body).not.toMatch(/video/i);
     expect(row.body).not.toMatch(/A video is required/);
     for (const captureRegion of ["us", null, "encrypted:abc"]) {
       expect(buildTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received", to: "owner@example.com", captureRegion })
-        .body).toMatch(/^Your job link is ready\.\n\nA video is required to post your job\./);
+        .body).toMatch(/^Your job link is ready\.\n\nUse the link to add your video or check your upload\./);
     }
   });
 
@@ -71,7 +74,10 @@ describe("the site's emails", () => {
   it("says in the job link email where the job goes once the video is in, what is never shared and how to stop", () => {
     const message = buildTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received", to: "owner@example.com" });
     expect(message).toMatchObject({ kind: "task_received", subject: "Your Blueprint job link" });
-    expect(SHARING_AND_HOW_TO_STOP).toBe("Once your video is in, your job goes to approved deployment companies. We don't share "
+    // Changed on purpose 2026-11-27 (outreach audit D6): with whether a company is approved not read, the words are true
+    // either way; the enqueue path reads it and says which (task-received-video-in.test.ts, outreach-site-journey-proof).
+    expect(SHARING_AND_HOW_TO_STOP).toBe("Once your video is in, your job goes to the deployment companies we have approved. "
+      + "Your job page shows when one can see it. We don't share "
       + "your name, address or contact details with a deployment company unless you ask for an introduction to it. To stop, "
       + "open your job page and withdraw your job there. It then leaves every company's view at once, and each company it "
       + "was sent to is asked to delete any copy it saved.");

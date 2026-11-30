@@ -613,9 +613,8 @@ export async function encryptInboundRequestForStorage<
       siteName: await encryptFieldValue(
         request.request.siteName || request.contact.company || "Untitled site"
       ),
-      siteLocation: await encryptFieldValue(
-        request.request.siteLocation || "Location pending"
-      ),
+      // What the site gave: no place is stored as none (A-19, `sitePlace.ts`), never a placeholder.
+      siteLocation: await encryptFieldValue(request.request.siteLocation || ""),
       siteLocationMetadata: await encryptLocationMetadata(
         request.request.siteLocationMetadata ?? null
       ),

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 
 import { OwnerRecordingWithdrawal, OWNER_WITHDRAWAL_CONFIRMATION } from "@/components/site/OwnerRecordingWithdrawal";
 
@@ -28,7 +29,30 @@ function server(initial: Record<string, unknown> | null, post: () => Promise<unk
 beforeEach(() => { vi.stubGlobal("fetch", server(null)); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
+// Stress test lane D (2026-11-29; finding D-13): the job page moves this control when the job's status arrives (from the
+// page's own list into the answer's), which remounted it and closed an open confirmation under the site's finger. The page
+// now holds whether it is open, so the confirmation stays open wherever it is shown.
+function MovingPage({ answer }: { answer: boolean }) {
+  const [open, setOpen] = useState(false);
+  const control = <OwnerRecordingWithdrawal token={TOKEN} open={open} onOpenChange={setOpen} />;
+  return answer ? <section aria-label="Under the answer">{control}</section> : <div><aside aria-label="More for this job">{control}</aside></div>;
+}
+
 describe("owner-link withdrawal", () => {
+  it("keeps an open confirmation open when the page moves the control (the job's status arrived)", async () => {
+    const fetcher = server(null);
+    vi.stubGlobal("fetch", fetcher);
+    const { rerender } = render(<MovingPage answer={false} />);
+    fireEvent.click(await screen.findByText("Stop using my video"));
+    expect(screen.getByRole("alertdialog", { name: "Stop using your video?" })).toBeInTheDocument();
+    rerender(<MovingPage answer />);
+    const moved = screen.getByRole("region", { name: "Under the answer" });
+    expect(within(moved).getByRole("alertdialog", { name: "Stop using your video?" })).toBeInTheDocument();
+    fireEvent.click(within(moved).getByRole("button", { name: "Yes, stop using my video" }));
+    expect(await screen.findByText("Video withdrawn.")).toBeInTheDocument();
+    expect(fetcher.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(1);
+  });
+
   it("asks for explicit confirmation before posting, and can be cancelled", async () => {
     const fetcher = server(null);
     vi.stubGlobal("fetch", fetcher);
@@ -38,6 +62,34 @@ describe("owner-link withdrawal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(fetcher.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
+  });
+
+  // Stress test 2026-11-29 (H-21): the confirmation's heading was an h3 straight under the page's h1 (axe heading-order).
+  it("titles the confirmation with an h2, under the page's h1", async () => {
+    render(<OwnerRecordingWithdrawal token={TOKEN} descriptionOnly summaryLabel="Withdraw my job" />);
+    fireEvent.click(await screen.findByText("Withdraw my job"));
+    expect(screen.getByRole("heading", { level: 2, name: "Withdraw your job?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Withdraw your job?" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  });
+
+  // Stress test 2026-11-29 (H-22): "Yes, withdraw job" was disabled while it saved and then replaced, so the keyboard fell
+  // to the page's body. It keeps focus while it saves; the withdrawal's own words then take it.
+  it("keeps focus on Yes, withdraw job while it saves, then puts it on what the withdrawal did", async () => {
+    let answer!: (value: unknown) => void;
+    vi.stubGlobal("fetch", server(null, () => new Promise(resolve => { answer = resolve; })));
+    render(<OwnerRecordingWithdrawal token={TOKEN} descriptionOnly summaryLabel="Withdraw my job" />);
+    fireEvent.click(await screen.findByText("Withdraw my job"));
+    const confirm = screen.getByRole("button", { name: "Yes, withdraw job" });
+    expect(confirm).toHaveFocus();
+    fireEvent.click(confirm);
+    const busy = await screen.findByRole("button", { name: "Withdrawing…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    answer({ ok: true, json: async () => ({ ok: true, created: true, withdrawal: status({ descriptionOnly: true }) }) });
+    expect(await screen.findByText("Job withdrawn.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
   });
 
   it("posts the confirmation once and says what withdrawal does, without claiming deletion", async () => {

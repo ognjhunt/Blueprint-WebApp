@@ -33,12 +33,40 @@ export const SITE_START_CONSENT_NO_VIDEO =
 export const SITE_START_CONSENT_WITH_VIDEO_V4 =
   "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
   + "We share your job, including this video and the simulation we build from it, with robot deployment companies we've approved.";
+/**
+ * The place a company sees (owner, 2026-11-23: "city and state, yes to the wording"): the line under "Send video" from
+ * now on, recorded as recording rights and description authority `2026-11-23.v6`, and on the job page and the upload
+ * page where v4 was shown. A job recorded under it shows a company the city and state it is in; v4 stays as the record
+ * of what earlier sites agreed to, with the country alone.
+ */
+export const SITE_START_CONSENT_WITH_VIDEO_V6 =
+  "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
+  + "We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved.";
 /** The same where no video is sent with the form: description authority `2026-11-12.v5`. */
 export const SITE_START_CONSENT_NO_VIDEO_V5 =
   "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. "
   + "We share your job with robot deployment companies we've approved.";
 /**
- * The "Your details" line under "What you're agreeing to" (PACKAGE_E). Not a recorded statement. The Terms and Privacy
+ * A job posted by describing it (owner, 2026-11-29: "remove all outdated rules"; the video is optional): the line under
+ * "Post my job" from now on for a site in the United States, recorded as description authority `2026-11-29.v7`, and on
+ * the job page as the agreement for a job started without a video under an older statement. It names what a company
+ * reads of a job with no video: the job, the site's answers and the city and state. Nothing about filming is agreed by
+ * it: adding a video keeps its own agreement (recording rights `2026-11-23.v6`) at that moment. The lines above stay as
+ * the records of what earlier sites agreed to.
+ */
+export const SITE_START_CONSENT_DESCRIBED_V7 =
+  "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. "
+  + "We share your job, your answers and the city and state it is in with robot deployment companies we've approved.";
+/**
+ * A site outside the United States saves its job (owner, 2026-11-30; stress-test finding A-15): the line under "Save my
+ * job" from now on, recorded as description authority `2026-11-30.v9`. It is the v3 line (`SITE_START_CONSENT_NO_VIDEO`)
+ * saying "By saving" for the press it records, and means what v3 means: such a job is saved and never listed. v3 stays
+ * as the record of what earlier sites agreed to.
+ */
+export const SITE_START_CONSENT_SAVED_V9 =
+  "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site.";
+/**
+ * The "Your details" line under "What you're agreeing to" (PACKAGE_E).Not a recorded statement. The Terms and Privacy
  * Policy are named, with links, in the consent line right above it, so they are not repeated here.
  */
 export const AGREEING_ALSO_LINE =

@@ -28,7 +28,7 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL(/\/contact\/site-operator$/);
     // The country is asked for only when needed: pressing the button with no address asks for it.
     await page.locator("#start-email").fill("qa@example.invalid");
-    await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
+    await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
     await page.locator("#start-region").selectOption("us");
     await expect(page.locator("#start-location")).not.toHaveAttribute("required", "");
     await expect(page.locator("#start-location")).toHaveValue("");
@@ -37,16 +37,15 @@ for (const width of [1440, 390]) {
     if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Pack cartons");
     await expect(page.locator("#start-company")).toHaveCount(0);
     await expect(page.locator("#start-password")).toHaveCount(0);
-    await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-    // An account stays optional: one quiet link after the job is saved (bare bones, 2026-11-11).
-    const optionalAccount = page.getByRole("link", { name: "Save to my account ›", exact: true });
-    await expect(optionalAccount).toBeVisible();
+    await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+    // Posted (owner, 2026-11-29): the job page opens on its quick taps. An account stays optional: no account step comes
+    // before the job, and the private claim link (from the job page's settings) opens the optional account form.
+    await expect(page).toHaveURL(/\/capture-upload\/fixture\.capture\?step=taps$/);
     expect(mutations).toEqual(["/api/inbound-request"]);
     expect(intakeBodies).toEqual([expect.objectContaining({ siteName: "", siteLocation: "", captureRegion: "us", accountSignup: false,
-      taskStatement: "Pack cartons", taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" } })]);
-    await expect(optionalAccount).toHaveAttribute("href", "/claim/fixture.claim");
-    expect(mutations).toEqual(["/api/inbound-request"]);
-    await optionalAccount.click();
+      taskStatement: "Pack cartons", taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" },
+      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } })]);
+    await page.goto("/claim/fixture.claim");
     await expect(page.getByRole("heading", { name: "Keep track of Synthetic QA site.", exact: true })).toBeVisible();
     await expect(page.getByRole("textbox", { name: /^Email/ })).toHaveValue("qa@example.invalid");
     await expect(page.getByRole("textbox", { name: /^Email/ })).toHaveAttribute("readonly", "");

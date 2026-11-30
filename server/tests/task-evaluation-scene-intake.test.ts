@@ -29,6 +29,8 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => {
   const reference = (key: string): any => ({
     key,
     get: async () => snapshot(key),
+    // A job's subcollections (its model lane ledger, `jobLaneSpend.ts`), read inside the admission transaction.
+    collection: (sub: string) => ({ doc: (id: string) => reference(`${key}/${sub}/${id}`), ...query(`${key}/${sub}`) }),
   });
   const snapshot = (key: string): any => ({
     id: key.split("/")[1],
@@ -479,6 +481,54 @@ describe("the website job window is one policy value", () => {
     expect(stored()[1].state).toBe("accepted");
     expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(request);
   });
+});
+
+it("takes a several-object job's further objects from the Pipeline's own intake only, and forwards them as sent", async () => {
+  sponsoredCapture();
+  const base = (await app()).replace(/\/intakes$/, "/internal/creator-captures/walkthrough-req1");
+  const post = (operation: string, extra = {}) => realFetch(`${base}/${operation}`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ request_id: "req1", scene_id: "site-req1", ...extra }),
+  });
+  const grant = await (await post("scene-sponsorship")).json();
+  const further = [
+    { rank: 2, subject: { description: "tote", geometry_origin: "removed_before_reconstruction" } },
+    { rank: 4, subject: { description: "carton", geometry_origin: "synthetic_design" } },
+  ];
+  const request = (additional_objects: unknown) => ({
+    schema_version: "task_evaluation_scene_intake_request.v1", submission_id: grant.capture_id,
+    owner: grant.owner, consent: grant.consent,
+    source: { kind: "gaussian_splat", binding_id: `website-splat-${"a".repeat(32)}`, content_digest: sha("a") },
+    task: { ...command().task, task_id: `website-${grant.task_context_digest.slice(7, 27)}`,
+      subject: { description: "box", geometry_origin: "removed_before_reconstruction" }, additional_objects },
+    execution: { ...command().execution, max_total_spend_usd: grant.max_total_spend_usd,
+      max_paid_attempts: grant.max_paid_attempts, expires_at_epoch: grant.expires_at_epoch,
+      allowed_providers: ["vast", "openai"] },
+  });
+  // Ranks out of order or repeated, an empty or over-long list, a field the contract does not name, an object of
+  // another origin, a test environment on a further object: each refused before anything is queued.
+  for (const bad of [
+    [further[1], further[0]], [further[0], further[0]], [],
+    Array.from({ length: 8 }, (_, index) => ({ rank: index + 2, subject: further[0].subject })),
+    [{ ...further[0], rank: 1 }], [{ ...further[0], pose: [0, 0, 0] }],
+    [{ rank: 2, subject: { description: "tote", geometry_origin: "captured_mesh" } }],
+    [{ rank: 2, subject: { ...further[0].subject, test_environment: {} } }],
+  ]) expect((await post("prepared-scene", { request: request(bad) })).status, JSON.stringify(bad)).not.toBe(202);
+  expect([...store.rows.keys()].filter(key => key.startsWith("taskEvaluationSceneIntakes/"))).toHaveLength(0);
+
+  const accepted_ = request(further);
+  expect((await post("prepared-scene", { request: accepted_ })).status).toBe(202);
+  const fetcher = vi.fn(async (_url: any, init: any) => new Response(JSON.stringify(accepted(JSON.parse(init.body)))));
+  vi.stubGlobal("fetch", fetcher);
+  await processSceneIntakeQueue();
+  expect(stored()[1].state).toBe("accepted");
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual(accepted_);
+
+  // The public command never names them: a release that does not build them would ignore them.
+  const { sceneIntakeCommand } = await import("../utils/taskEvaluationSceneIntake");
+  expect(sceneIntakeCommand.safeParse({ ...command(), task: { ...command().task, additional_objects: further } }).success)
+    .toBe(false);
+  expect(sceneIntakeCommand.safeParse(command()).success).toBe(true);
 });
 
 it("derives a supplementary preparation binding without renewing the original allowance or expiry", async () => {
@@ -1865,7 +1915,7 @@ it("requires source-bound Atlas consent and preserves separate budgets across re
   const spend = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("1"),
     resource_class: "provider_reconstruction_api" as const, provider: "world_labs_atlas" as const,
     source_video_digest: sha("a"), maximum_cost_usd: 3, request_count: 1 };
-  await expect(reserveWebsitePreparationSpend("req1", spend)).rejects.toThrow("website_atlas_source_consent_required");
+  await expect(reserveWebsitePreparationSpend("req1", spend)).rejects.toThrow("website_atlas_consent_unconfigured");
   process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON = JSON.stringify({
     ...JSON.parse(process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON!),
     world_labs_atlas: { digest: sha("b"), label: "Atlas beta terms", url: "https://atlas-beta.worldlabs.ai/docs" },
@@ -2011,6 +2061,32 @@ it("reserves image edits and SAM against the same sponsor cap and checks the sel
   terms.openai.digest = sha("f");
   process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON = JSON.stringify(terms);
   await expect(reserveWebsitePreparationSpend("req1", image)).rejects.toThrow("provider_terms_not_configured_or_changed");
+});
+
+// Several objects per job, stage 6 (owner decision 2026-11-23): a further object's $12 ARTISAN reservation is checked
+// with what the scored object still needs counted beside it (`held_ahead_usd`), never written as a hold.
+it("refuses a further object's reservation that would take the scored object's allowance, and holds only its quote", async () => {
+  sponsoredCapture();
+  const grant = await loadWebsiteSceneSponsorship("req1", true);
+  spentElsewhere(8);  // the scan so far
+  const ceiling = (additionalCostUsd: number) => assertWithinWebsiteJobCeiling({
+    record: store.rows.get("inboundRequests/req1"), additionalCostUsd,
+    reader: transactionJobLedgerReader(dbAdmin as any, { get: (ref: any) => ref.get() }, "req1") });
+  // The scored object's scene intake will hold its $20 allowance; held ahead, $8 + $12 + $20 fits the job's $40.
+  const extra = (key: string) => ({ task_context_digest: grant.task_context_digest, allocation_binding_digest: sha(key),
+    resource_class: "openai_api_candidate" as const, provider: "openai" as const, maximum_cost_usd: 12, request_count: 1,
+    held_ahead_usd: grant.max_total_spend_usd });
+  const first = await reserveWebsitePreparationSpend("req1", extra("c"));
+  expect(first).toMatchObject({ status: "admitted", maximum_cost_usd: 12, held_ahead_usd: 20 });
+  expect(await reserveWebsitePreparationSpend("req1", extra("c"))).toEqual({ ...first, status: "already_reserved" });
+  await expect(reserveWebsitePreparationSpend("req1", { ...extra("c"), held_ahead_usd: 19 })).rejects.toThrow("idempotency_conflict");
+  // A second $12 would leave $8 for an allowance of $20: refused, though without the hold ahead it would fit.
+  await expect(reserveWebsitePreparationSpend("req1", extra("d"))).rejects.toThrow("budget_exhausted");
+  const { held_ahead_usd: _held, ...plain } = extra("d");
+  await ceiling(plain.maximum_cost_usd);
+  // Nothing of the hold ahead is held: the job counts $8 and the first row's $12, so the scored object's intake fits.
+  expect((await ceiling(20)).spend.total_micros).toBe(20_000_000);
+  await expect(ceiling(20.000001)).rejects.toThrow("website_scene_preparation_budget_exhausted");
 });
 
 it("funds a single Marble operation from the same upstream cap with explicit World Labs terms", async () => {
@@ -2238,6 +2314,31 @@ it("settles a Gemini call at its reported usage, one request, never above its qu
   expect(record.website_preparation_reservations[sha("7").slice(7)].settlement.actual_cost_usd).toBe(0.004211);
   await expect(settleWebsitePreparationSpend("req1", { ...settlement, provider_charge_amount_usd: 0.001 }))
     .rejects.toThrow("idempotency_conflict");
+});
+
+it("settles Meta SAM holds at their reported usage, every covered request, never above the quote (round 2, 2026-11-24)", async () => {
+  sponsoredCapture();
+  const terms = JSON.parse(process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON!);
+  process.env.TASK_EVALUATION_SCENE_PROVIDER_TERMS_JSON = JSON.stringify({ ...terms, meta: terms.openai });
+  const grant = await loadWebsiteSceneSponsorship("req1", true);
+  const spend = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("8"),
+    resource_class: "evaluator_api" as const, provider: "meta" as const, maximum_cost_usd: 0.03, request_count: 2 };
+  expect(await reserveWebsitePreparationSpend("req1", spend)).toMatchObject({ status: "admitted", provider: "meta" });
+  const settlement = { task_context_digest: grant.task_context_digest, allocation_binding_digest: sha("8"),
+    provider: "meta" as const, completed_request_count: 2, provider_charge_amount_usd: 0.0186, usage_receipt_digest: sha("c") };
+  // Not before every request the hold covered has a receipt, never above the quote, and only for this job's task.
+  await expect(settleWebsitePreparationSpend("req1", { ...settlement, completed_request_count: 1 })).rejects.toThrow("settlement_invalid");
+  await expect(settleWebsitePreparationSpend("req1", { ...settlement, provider_charge_amount_usd: 0.031 })).rejects.toThrow("settlement_invalid");
+  await expect(settleWebsitePreparationSpend("req1", { ...settlement, task_context_digest: sha("b") })).rejects.toThrow("settlement_invalid");
+  await expect(settleWebsitePreparationSpend("req1", { ...settlement, allocation_binding_digest: sha("9") })).rejects.toThrow("settlement_invalid");
+  expect(await settleWebsitePreparationSpend("req1", settlement)).toMatchObject({ status: "settled", actual_cost_usd: 0.0186 });
+  const record = (await (dbAdmin as any).collection("inboundRequests").doc("req1").get()).data();
+  expect(record.website_preparation_reservations[sha("8").slice(7)].settlement.actual_cost_usd).toBe(0.0186);
+  expect(await settleWebsitePreparationSpend("req1", settlement)).toMatchObject({ actual_cost_usd: 0.0186 });
+  await expect(settleWebsitePreparationSpend("req1", { ...settlement, provider_charge_amount_usd: 0.01 })).rejects.toThrow("idempotency_conflict");
+  // The shape is Meta's own: no field of another provider's settlement, and a count no reservation can have.
+  await expect(settleWebsitePreparationSpend("req1", { ...settlement, total_credits: 1 } as never)).rejects.toThrow();
+  await expect(settleWebsitePreparationSpend("req1", { ...settlement, completed_request_count: 33 })).rejects.toThrow();
 });
 
 it("cannot release a reservation using missing, mismatched or excessive provider billing", async () => {

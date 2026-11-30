@@ -1,4 +1,4 @@
-import { SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4 } from "./siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "./siteStartConsent";
 
 /** Sharing a job description grants no recording, listing or fee authority. */
 export const DESCRIPTION_AUTHORITY_VERSION = "2026-10-06.v1";
@@ -18,11 +18,27 @@ export const DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION = "2026-11-11.v3";
  */
 export const DESCRIPTION_AUTHORITY_WITH_VIDEO_V4_VERSION = "2026-11-12.v4";
 export const DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION = "2026-11-12.v5";
+/** With a video, from 2026-11-23: the same sentence as recording rights v6, which names the city and state. v4 stays as a record. */
+export const DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION = "2026-11-23.v6";
+/**
+ * A job posted by describing it (owner, 2026-11-29): the sentence under "Post my job" (`SITE_START_CONSENT_DESCRIBED_V7`),
+ * which names the job, the site's answers and the city and state. The only statement under which a job with no video is
+ * shown to companies (`describedJobShares`). v3 and v5 stay as records; a job under them is listed once its site agrees
+ * to this one on its job page.
+ */
+export const DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION = "2026-11-29.v7";
+/**
+ * A site outside the United States (owner, 2026-11-30; finding A-15): the sentence under "Save my job"
+ * (`SITE_START_CONSENT_SAVED_V9`), v3's sentence saying "By saving". It shares nothing, as v3 shares nothing: in no
+ * sharing set below, and never the described-job statement. v3 stays valid for the jobs saved under it.
+ */
+export const DESCRIPTION_AUTHORITY_SAVED_V9_VERSION = "2026-11-30.v9";
 
 /** Every version a stored or submitted description authority may name, and no other. */
 export const DESCRIPTION_AUTHORITY_VERSIONS = [
   DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION,
-  DESCRIPTION_AUTHORITY_WITH_VIDEO_V4_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION,
+  DESCRIPTION_AUTHORITY_WITH_VIDEO_V4_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION,
+  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION,
 ] as const;
 export type DescriptionAuthorityVersion = (typeof DESCRIPTION_AUTHORITY_VERSIONS)[number];
 
@@ -33,6 +49,9 @@ export const DESCRIPTION_AUTHORITY_STATEMENTS: Readonly<Record<DescriptionAuthor
   [DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION]: SITE_START_CONSENT_NO_VIDEO,
   [DESCRIPTION_AUTHORITY_WITH_VIDEO_V4_VERSION]: SITE_START_CONSENT_WITH_VIDEO_V4,
   [DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION]: SITE_START_CONSENT_NO_VIDEO_V5,
+  [DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION]: SITE_START_CONSENT_WITH_VIDEO_V6,
+  [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION]: SITE_START_CONSENT_DESCRIBED_V7,
+  [DESCRIPTION_AUTHORITY_SAVED_V9_VERSION]: SITE_START_CONSENT_SAVED_V9,
 };
 
 export function isDescriptionAuthorityVersion(value: unknown): value is DescriptionAuthorityVersion {
@@ -43,8 +62,14 @@ export function isDescriptionAuthorityVersion(value: unknown): value is Descript
  * The description authority whose sentence says the job is shared with approved deployment companies when no video is
  * sent: v5 ("We share your job with robot deployment companies we've approved."). Such a job is listed with no video yet.
  */
-export const SHARING_DESCRIPTION_AUTHORITY_VERSIONS: readonly DescriptionAuthorityVersion[] = [DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION];
+export const SHARING_DESCRIPTION_AUTHORITY_VERSIONS: readonly DescriptionAuthorityVersion[] = [DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION,
+  DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION];
 
 export function isSharingDescriptionAuthorityVersion(value: unknown): boolean {
   return typeof value === "string" && (SHARING_DESCRIPTION_AUTHORITY_VERSIONS as readonly string[]).includes(value);
+}
+
+/** The one description authority that lists a job with no video (owner, 2026-11-29): v7, matched exactly. */
+export function isDescribedJobAuthorityVersion(value: unknown): boolean {
+  return value === DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION;
 }

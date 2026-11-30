@@ -9,10 +9,10 @@
  * One site is planted with distinctive fake identity in every place the website stores it (contact, request, place
  * metadata, display metadata, top-level copies), in the site's own sentence and answers, in the video reader's free
  * text, in the capture session and in stored listing text. Then:
- * - before an introduction, nothing a company receives (library list, card, job page, every signed media link and
- *   its headers, the 3D viewer's files, the answer route, its own access state, every email the outbox sends it, the
- *   withdrawal notice) carries any planted value, nor ANY email address (other than Blueprint's and the recipient's
- *   own), phone number or street address (other than Blueprint's own postal line);
+ * - before an introduction, nothing a company receives (library list, card, job page, the job summary PDF, every
+ *   signed media link and its headers, the 3D viewer's files, the answer route, its own access state, every email the
+ *   outbox sends it, the withdrawal notice) carries any planted value, nor ANY email address (other than Blueprint's and
+ *   the recipient's own), phone number or street address (other than Blueprint's own postal line);
  * - after the site asks to meet one company, exactly one email carries the site's details: the introduction email to
  *   that company. Its pages still carry none; the other company gets nothing.
  */
@@ -24,11 +24,15 @@ import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state, sharedFakeFirestore } from "./helpers/fake-firestore";
+import { modelPassFindsNothing } from "./helpers/freeTextScreening";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedRecordingGrant } from "./helpers/sharedJob";
-import { INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
+// The fixture's site holds a name of its own and a person's, so its page shows the sentence of 2026-11-12, true for it
+// (`introductionStatementVersionFor`); a job from the start form shows the current one.
+import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { COMPANY, COMPANY_POSTAL_LINE } from "../../client/src/data/company";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
+import { pdfLinks, pdfText } from "./helpers/pdfText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -99,7 +103,9 @@ const SITE = {
 };
 /** Every value that names, places or reaches the site. None may reach a company before an introduction. */
 const PLANTED = ["Zorblax", "Quillfeather", "Thaddeus", "Vexworthy", "zorblax-plant", "555-0199", "(628)", "Marrowbone",
-  "Glimmerton", SITE.postalCode, "ChIJplant", "45.43219", "-122.76541", "Brindle", "Snorkwell"];
+  "Glimmerton", SITE.postalCode, "ChIJplant", "45.43219", "-122.76541", "Brindle", "Snorkwell",
+  // The site's text-alert number and its keyed hash (owner, 2026-11-28): a contact detail like any other.
+  "6285550199", "a1b2c3d4e5f6plantedphonehash"];
 /** The site's own sentence, typing every one of them, a street we do not hold and spelled contact forms. */
 const SENTENCE = "Stack 12 kg cartons onto the pallet at Zorblax Provisions (Quillfeather Holdings), "
   + "4417 Marrowbone Avenue, Suite 12, Glimmerton, OR 97035. Ask Thaddeus Vexworthy on +1 (628) 555-0199 or "
@@ -135,6 +141,9 @@ function plantedJob(extra: Record<string, unknown> = {}) {
       other_items_likely: [`${SITE.siteName} totes`], cycle_seconds: null,
       basis: `A person stacks cartons under the ${SITE.siteName} sign at ${SITE.street}.` } },
     job_facts: { weight: "5_15kg", updatedAtIso: "2026-11-12T10:00:00.000Z" },
+    // Optional text alerts, on and verified (stored as the feature stores them, the number planted in the clear as well).
+    text_alerts: { schemaVersion: 1, state: "on", phone: enc("+16285550199"), ending: "99", phoneHash: "a1b2c3d4e5f6plantedphonehash",
+      statementVersion: "site-text-alerts-2026-11-28.1", acceptedAtIso: "2026-11-12T10:00:00.000Z", verifiedAtIso: "2026-11-12T10:01:00.000Z" },
     ...extra,
   };
 }
@@ -252,6 +261,13 @@ async function everythingFetchable(record: { email: string }): Promise<Array<[st
   await take("the company's access state", "/api/robot-team-access/me");
   const page = await take("the job page", `/api/site-worlds/jobs/${ID}`);
   expect(page.status).toBe(200);
+  // The job summary (owner, 2026-11-25): its bytes and headers, and the words it draws, read back line by line.
+  const summary = await take("the job summary PDF", `/api/site-worlds/jobs/${ID}/summary.pdf`);
+  expect(summary.status).toBe(200);
+  const pdf = Buffer.from(summary.text, "latin1");
+  // It carries the site's words as the page does, with the site's identity taken out, so the sweep reads real content.
+  expect(pdfText(pdf).replace(/\n/g, " ")).toContain("Stack 12 kg cartons onto the pallet at the site");
+  seen.push(["the job summary's text", pdfText(pdf)], ["the job summary's links", pdfLinks(pdf).join("\n")]);
   const item = JSON.parse(page.text).item;
   expect(item.video.state).toBe("ready");
   expect(item.simulationDownload.state).toBe("ready");
@@ -278,6 +294,8 @@ function emailsToCompanies() {
 }
 
 beforeEach(async () => {
+  // The model pass over free text finds nothing more than the deterministic pass (the site's words still reach a company).
+  modelPassFindsNothing();
   state.docs.clear();
   seams.tokens.clear();
   seams.sendEmail.mockClear();
@@ -347,10 +365,13 @@ describe("before the site asks for an introduction, nothing a company receives n
     expect(item.sentence).toMatch(/^Stack 12 kg cartons onto the pallet at the site/);
     expect(item.sentence).toContain("We stack 12 cartons on 3 pallets in aisle 4, 2 shifts, 24/7.");
     expect(item.title).toBe("Carton palletizing opportunity");
-    // The Pipeline's facts about the object reach the page, each line cleaned; the site answered the weight, so
+    // The Pipeline's facts about the object reach the page; a line with any of the site's identity in it is left out
+    // whole (round 2, 2026-11-24), as is the measured line with its phone and email. The site answered the weight, so
     // Blueprint's own weight estimate is left out for the site's answer.
-    expect(item.packetFacts.object).toEqual(["Object: The site carton.", "Goes to: the dock; about 80 cm above the floor."]);
+    expect(item.packetFacts.object).toEqual([]);
+    expect(item.packetFacts.measured).toEqual([]);
     expect(item.packetFacts.estimated).toEqual(["How many an hour: 40 to 80 (Blueprint's estimate; the site did not say)."]);
+    expect(item.packetFactsPending).toBeUndefined();
     expect(item.jobFacts).toContain("Weight: 5 to 15 kg (11 to 33 lb)");
   });
 
@@ -365,12 +386,28 @@ describe("before the site asks for an introduction, nothing a company receives n
     expect(JSON.parse((await get(`/api/site-worlds/tasks/${ID}`, auth)).text).item.sentence).toBe(page.sentence);
   });
 
+  // Recording statement 2026-11-23.v6 names "the city and state it is in" (owner, 2026-11-23): a job recorded under it
+  // shows a company its city and state, on the job page and on its card; the address, postal code and name never.
+  it("a job recorded under v6 shows its city and state on the job page and its card, and nothing more of the place", async () => {
+    const v6 = plantedJob();
+    v6.request.consent_attestation = { ...sharedRecordingGrant(), statement_version: "2026-11-23.v6" };
+    state.docs.set(`inboundRequests/${ID}`, v6);
+    const auth = signIn(NORTH);
+    const page = JSON.parse((await get(`/api/site-worlds/jobs/${ID}`, auth)).text).item;
+    expect(page.country).toBe("Glimmerton, OR, United States");
+    const card = JSON.parse((await get("/api/site-worlds/tasks", auth)).text).items.find((entry: { id: string }) => entry.id === ID);
+    expect(card.region).toBe("Glimmerton, OR, United States");
+    for (const text of [JSON.stringify(page), JSON.stringify(card)]) {
+      for (const planted of PLANTED.filter(value => value !== SITE.city)) expect(text).not.toContain(planted);
+    }
+  });
+
   it("the answer route's reply, and the email it queues (to the site, under an alias)", async () => {
     const reply = await answer(NORTH);
     expect(reply.status).toBe(200);
     expectNothingOfTheSite("the answer route's reply", reply.text);
     // One sentence saying what happens next.
-    expect(JSON.parse(reply.text).nextAction).toBe("Saved. If the site asks to meet you, we email you both each other's name and contact details.");
+    expect(JSON.parse(reply.text).nextAction).toBe("Saved. If the site accepts your application, we email you each other's contact details.");
     const { rows } = emailsToCompanies();
     expect(rows).toEqual([]);
   });
@@ -404,7 +441,7 @@ describe("after the site asks to meet one company", () => {
     const carrying = sent.filter(message => PLANTED.some(value => scrubbed(JSON.stringify(message)).toLowerCase().includes(value.toLowerCase())));
     expect(carrying).toHaveLength(1);
     const [introduction] = carrying;
-    expect(introduction).toMatchObject({ to: NORTH.email, subject: "A site wants to talk about its job" });
+    expect(introduction).toMatchObject({ to: NORTH.email, subject: "A site accepted your application" });
     for (const detail of [SITE.siteName, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address])
       expect(String(introduction.text)).toContain(detail);
     // Every other email to any company carries nothing of the site.

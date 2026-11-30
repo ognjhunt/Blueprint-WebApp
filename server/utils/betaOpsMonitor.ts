@@ -37,6 +37,18 @@ import {
  *     per job safety-limit or unreadable-spend marker (scanOverBudgetWebsiteJobs);
  *  7. reminds the owner once per deployment company application that waited
  *     three working days without an answer (accessApplicationReminder).
+ *  8. checks a deployment company application the automatic check missed
+ *     (the server restarted mid-check, or it applied before the rule), and
+ *     rings Slack with what it found (companyCheck, owner 2026-11-23);
+ *  9. makes the thumbnail of a listed job that has none yet, at most three a
+ *     pass (jobThumbnail, owner 2026-11-23);
+ * 12. tells the owner once per site withdrawal the Pipeline has not
+ *     acknowledged 15 minutes after the request, with the cause
+ *     (withdrawalNoticeAlerts). Readiness (3) also names a worker that has no
+ *     Pipeline address for the withdrawal notice.
+ * 13. tells the owner once per account deletion request at 25 days (warning)
+ *     and once at 30 (overdue), the Privacy Policy's promise
+ *     (accountDeletionAgeAlerts). A notice only: nothing is blocked or deleted.
  *
  * Retired 2026-11-22: the no-grant wait page and the over-budget extension
  * report (grants and the extension are gone).
@@ -367,11 +379,11 @@ export async function scanUnknownOutboxOutcomes(options: {
 }
 
 async function checkLaunchReadiness() {
-  const [{ buildLaunchReadinessSnapshot }, { maybeAlertOnLaunchReadinessTransition }] = await Promise.all([
+  const [{ buildLaunchReadinessWithWorkerFacts }, { maybeAlertOnLaunchReadinessTransition }] = await Promise.all([
     import("./launch-readiness"),
     import("./ops-alerts"),
   ]);
-  await maybeAlertOnLaunchReadinessTransition(buildLaunchReadinessSnapshot());
+  await maybeAlertOnLaunchReadinessTransition(await buildLaunchReadinessWithWorkerFacts());
 }
 
 async function scanWebsitePreparations() {
@@ -399,14 +411,28 @@ export async function runBetaOpsMonitorPass() {
     // 6. website captures whose preparation went quiet or ended (beta L3/L6).
     scanWebsitePreparations(),
     scanUnknownOutboxOutcomes(),
-    // 7. a deployment company application that waited three working days: one reminder to the owner.
+    // 7. a deployment company application that waited three working days: one reminder to the owner, by Slack and email.
     import("./accessApplicationReminder").then(({ remindWaitingAccessApplications }) => remindWaitingAccessApplications()),
+    // 8. a deployment company application the automatic check missed: checked now, and the owner is told by Slack and email.
+    import("./companyCheck").then(({ sweepUncheckedCompanyApplications }) => sweepUncheckedCompanyApplications()),
+    // 9. a listed job with no thumbnail yet: a frame of its company clip.
+    import("./jobThumbnail").then(({ sweepJobThumbnails }) => sweepJobThumbnails()),
+    // 10. a company the published rule approved, due its 90-day re-check: checked again; a failure is told, never acted on.
+    import("./companyCheck").then(({ recheckApprovedCompanies }) => recheckApprovedCompanies()),
+    // 11. a company's question still unanswered at its reply date: one reminder to the site.
+    import("./siteReplyReminders").then(({ remindUnansweredQuestions }) => remindUnansweredQuestions()),
+    // 12. a site's withdrawal the Pipeline has not acknowledged 15 minutes on: the owner is told once, with the cause.
+    import("./withdrawalNoticeAlerts").then(({ scanUnacknowledgedWithdrawals }) => scanUnacknowledgedWithdrawals()),
+    // 13. an account deletion request at 25 and at 30 days: the owner is told once at each, by Slack and email.
+    import("./accountDeletionAgeAlerts").then(({ scanAgingAccountDeletionRequests }) => scanAgingAccountDeletionRequests()),
   ]);
   for (const [index, result] of results.entries()) {
     if (result.status === "rejected") {
       logger.warn(
         { err: result.reason, step: ["intake_notice_sweep", "outbox_failure_scan", "readiness_check", "outbox_backlog_scan",
-          "worker_heartbeat_check", "website_preparation_scan", "outbox_unknown_scan", "access_application_reminder"][index] },
+          "worker_heartbeat_check", "website_preparation_scan", "outbox_unknown_scan", "access_application_reminder",
+          "company_check_sweep", "job_thumbnail_sweep", "company_recheck", "site_reply_reminder",
+          "withdrawal_notice_scan", "account_deletion_age_scan"][index] },
         "Beta ops monitor step failed",
       );
     }

@@ -43,8 +43,8 @@ const ALLOWED: readonly Allowance[] = [
     rule: "an amount of money", sentence: /^(?:Under |Over |[<>])?\$\d+[KM]?(?:\s?[-–]\s?\$\d+[KM])?$/,
     reason: "a budget band the site or the company is asked for: its own budget, not a Blueprint price" },
   { file: /^client\/src\/components\/site\/TaskFacts\.tsx$/, rule: "a fee or a price",
-    sentence: /^(?:Site's proposed pilot price|Ongoing price target)$/,
-    reason: "labels for the pilot figure the site itself typed, shown to companies; not a Blueprint price (an owner decision is listed)" },
+    sentence: /^Ongoing price target$/,
+    reason: "the label for the ongoing figure the site itself typed on an older job, shown to companies; not a Blueprint price (its first-stage price row was dropped, owner-approved K-2)" },
   { file: /^client\/src\/pages\/Terms\w*\.tsx$/, rule: "a fee or a price",
     sentence: /the site and the deployment company agree the physical pilot.{0,30}\bprice\b/i,
     reason: "a pilot's price is agreed between the site and the company; Blueprint states none" },
@@ -52,6 +52,13 @@ const ALLOWED: readonly Allowance[] = [
     sentence: /^Blueprint's total liability for all claims .* and \$100\.$/, reason: "the Terms' liability cap, not a price" },
   { file: /^client\/src\/pages\/Privacy\w*\.tsx$/, rule: "a payment element", sentence: /^Stripe$/,
     reason: "the processor the privacy policy names for payment records made before the free beta" },
+  // Owner, 2026-11-23 ("yes build it this way"): an application says how the company charges for its own work, with an
+  // optional estimate before a site visit. Its options name the company's way of charging, never a Blueprint price; an
+  // estimate's amounts are the company's own numbers, shown only on the site's job page and labelled "not a quote".
+  { file: /^client\/src\/lib\/companyResponses\.ts$/, rule: "a rate", sentence: /^Monthly subscription$/,
+    reason: "how a deployment company charges for its own work, chosen by the company; not a Blueprint price" },
+  { file: /^client\/src\/lib\/companyResponses\.ts$/, rule: "a payment element", sentence: /^Monthly subscription$/,
+    reason: "how a deployment company charges for its own work, chosen by the company; not a Blueprint price (payment word)" },
 ];
 
 function filesUnder(dir: string): string[] {

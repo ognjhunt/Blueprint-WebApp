@@ -43,6 +43,7 @@ function lazyRoute<P = any>(
 const Partners = lazyRoute(() => import("../pages/Partners"));
 const JobOutcomeThanks = lazyRoute(() => import("../pages/JobOutcomeThanks"));
 const CompanyJob = lazyRoute(() => import("../pages/CompanyJob"));
+const YourJobs = lazyRoute(() => import("../pages/YourJobs"));
 const Beta = lazyRoute(() => import("../pages/Beta"));
 const Home = lazyRoute(() => import("../pages/Home"));
 const SelfCaptureUpload = lazyRoute(() => import("../pages/SelfCaptureUpload"));
@@ -58,7 +59,12 @@ const Terms = lazyRoute(() => import("../pages/Terms"));
 const PrivacyPrevious = lazyRoute(() => import("../pages/PrivacyPrevious"));
 const TermsPrevious = lazyRoute(() => import("../pages/TermsPrevious"));
 const Settings = lazyRoute(() => import("../pages/workspace/Settings"));
+const PilotOfferSettings = lazyRoute(() => import("../pages/PilotOfferSettings"));
+// Spec 10: the deployment companies anyone may see, and each one's page.
+const Companies = lazyRoute(() => import("../pages/Companies"));
+const CompanyPublicPage = lazyRoute(() => import("../pages/CompanyPublicPage"));
 const AdminRobotTeamAccess = lazyRoute(() => import("../pages/AdminRobotTeamAccess"));
+const AdminOutreach = lazyRoute(() => import("../pages/AdminOutreach"));
 const AdminJobConsole = lazyRoute(() => import("../pages/AdminJobConsole"));
 
 // Redesign — public pages (distinct surfaces per SCREENS.md)
@@ -204,6 +210,8 @@ export const appRoutes: AppRoute[] = [
   { path: "/jobs", layout: "public", component: Partners },
   { path: "/partners", layout: "public", component: Partners },
   { path: "/beta", layout: "public", component: Beta },
+  { path: "/companies", layout: "public", component: Companies },
+  { path: "/companies/:slug", layout: "public", component: CompanyPublicPage },
   // The capturer network, its app and Blueprint filming visits are retired
   // (2026-11-11): sites film their own tasks. Old entry points go to the site
   // start page.
@@ -214,6 +222,8 @@ export const appRoutes: AppRoute[] = [
   // The link in a dispatch email. Bare shell and no nav: whoever opens this was
   // sent here to do one thing, and has no account to navigate with.
   { path: "/capture-upload/:token", layout: "public", shell: "bare", component: SelfCaptureUpload },
+  // A site's list of all its jobs, behind the link we email to its own address (owner, 2026-11-28).
+  { path: "/your-jobs/:token", layout: "public", shell: "bare", component: YourJobs },
   { path: "/job-outcome/thanks", layout: "public", shell: "bare", component: JobOutcomeThanks },
   { path: "/claim/:token", layout: "public", shell: "bare", component: ClaimSite },
   { path: "/capture-app", layout: "public", shell: "bare", component: SiteOperatorCaptureRedirect },
@@ -305,9 +315,12 @@ export const appRoutes: AppRoute[] = [
   { path: "/privacy/previous", layout: "public", component: PrivacyPrevious },
   { path: "/terms/previous", layout: "public", component: TermsPrevious },
   { path: "/settings", layout: "protected", shell: "bare", component: Settings },
+  // A deployment company's one standing offer (owner, 2026-11-28: the pages say "deployment offer"), linked from its Settings.
+  { path: "/settings/deployment-offer", layout: "protected", shell: "bare", component: PilotOfferSettings },
 
   // Admin
   { path: "/admin/robot-team-access", layout: "protected", requireRoles: ADMIN_ROLES, component: AdminRobotTeamAccess },
+  { path: "/admin/outreach", layout: "protected", requireRoles: ADMIN_ROLES, component: AdminOutreach },
   { path: "/admin/jobs", layout: "protected", shell: "bare", requireRoles: ADMIN_ROLES, component: AdminJobConsole },
   { path: "/admin/leads", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },
   { path: "/admin/leads/:requestId", layout: "protected", requireRoles: ADMIN_ROLES, component: LeadToJobConsole },

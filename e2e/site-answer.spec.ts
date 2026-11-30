@@ -20,7 +20,7 @@ const FIND = "Share my job";
 /** An older job's page (PACKAGE_D D1.3): what changed, recording statement v4, and the one button that agrees to it. */
 const OLDER = "Not shared yet.";
 const AGREE = "Agree and send my job";
-const V4 = "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video and the simulation we build from it, with robot deployment companies we've approved.";
+const V8 = "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.";
 const SHARED = "Posted for approved deployment companies";
 /** A shared job the read shows has gone to no company yet. */
 /** The recorded statement, word for word: only the words around it changed. */
@@ -93,14 +93,18 @@ test("the job page leads with deployment companies and the first look, and shows
   const { unexpected } = await mockJob(page);
   await page.goto(`/capture-upload/${token}?video=existing`);
   const job = page.getByRole("region", { name: "Your job" });
-  const companies = page.getByRole("region", { name: "Deployment companies" });
+  const companies = page.getByRole("region", { name: "Applicants" });
   await expect(companies.getByText(OLDER, { exact: true })).toBeVisible();
-  await expect(job.locator("h2, summary")).toHaveText(["Deployment companies", "First look", "Simulation of your site"]);
+  // The first look's one sentence leads; what it rests on is under "Why", closed (owner, 2026-11-28).
+  await expect(job.locator("h2, summary")).toHaveText(["Applicants", "First look", "Why", "Simulation of your site"]);
   const titleBox = await page.getByRole("heading", { level: 1, name: "Your job" }).boundingBox();
   expect(titleBox!.y).toBeLessThan((await job.boundingBox())!.y);
   const firstLook = page.getByRole("region", { name: "First look" });
   await expect(firstLook.getByText(FIRST_LOOK, { exact: true })).toBeVisible();
+  await expect(firstLook.getByText("From published specifications and where it has been used.", { exact: true })).toBeHidden();
+  await firstLook.locator("summary", { hasText: "Why" }).click();
   await expect(firstLook.getByText("From published specifications and where it has been used.", { exact: true })).toBeVisible();
+  await firstLook.locator("summary", { hasText: "Why" }).click();
   await expect(page.getByRole("region", { name: "Simulation of your site" }).getByText("The simulation of your site is ready.", { exact: true })).toBeVisible();
   // Nothing is asked of the site: no status card repeating a wait.
   await expect(page.getByText("We have your recording.", { exact: true })).toHaveCount(0);
@@ -108,10 +112,10 @@ test("the job page leads with deployment companies and the first look, and shows
   await expect(page.getByText("Blueprint will update this job as the work progresses.", { exact: true })).toHaveCount(0);
   await expect(page.locator(".bare-button, .ms-button").filter({ visible: true })).toHaveText([AGREE]);
   await expect(page.getByRole("button", { name: FIND })).toHaveCount(0);
-  // The recorded statement (30 words), the share question, the first look's source and the limits line may not be
-  // dropped, and a drafted job sentence adds its own. This pins it from growing. (140 before 2026-11-12, when the
-  // test result led and the first look sat behind Details.)
-  expect(await visibleWords(page)).toBeLessThanOrEqual(160);
+  // The recorded statement (47 words since v6 named the city and state, 2026-11-23, 7 more than v4), the share question, the first
+  // look's source and the limits line may not be dropped, and a drafted job sentence adds its own. This pins it from
+  // growing. (140 before 2026-11-12, when the test result led and the first look sat behind Details; 160 under v4.)
+  expect(await visibleWords(page)).toBeLessThanOrEqual(167);
   const jobText = await job.textContent();
   expect(jobText).not.toMatch(/episode|candidate|screening|DROID|jointpos|[a-z]_[a-z]|sha256|payload|anonymi[sz]ed|AI robot|paper check|which did best/i);
 
@@ -148,8 +152,8 @@ test("while the simulation of the site is being built, the page says so, with th
     sharing: { state: "preparing", sharedAtIso: "2026-11-11T15:00:00.000Z" }, companies: { interested: false, sent: null, entries: [] } });
   await page.goto(`/capture-upload/${token}?video=existing`);
   const job = page.getByRole("region", { name: "Your job" });
-  await expect(page.getByRole("region", { name: "Deployment companies" }).getByText("Companies will see your job once the video and job details are ready.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Deployment companies" }).getByText(SHARED, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Applicants" }).getByText("Companies will see your job once the video and job details are ready.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Applicants" }).getByText(SHARED, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Simulation of your site" }).getByText("We're building the simulation of your site.", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "First look" }).getByText(FIRST_LOOK, { exact: true })).toBeVisible();
   await expect(job.getByRole("navigation", { name: "More" })).toHaveText("See details ›Job settings ›");
@@ -161,18 +165,18 @@ test("while the simulation of the site is being built, the page says so, with th
 
 // Sharing is the service (2026-11-12): an older job's page offers recording statement v4 once; agreeing records v4 on
 // the existing recording-consent route and the job is then shared.
-test("an older job agrees to v4 once, under the sentence itself, and is then shared", async ({ page }) => {
+test("an older job agrees to v8 once, under the sentence itself, and is then shared", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { consents, unexpected } = await mockJob(page);
   await page.goto(`/capture-upload/${token}?video=existing`);
   const button = page.getByRole("button", { name: AGREE, exact: true });
   await expect(button).toBeVisible();
-  await expect(page.getByText(V4, { exact: true })).toBeVisible();
-  await expect(button).toHaveAttribute("aria-describedby", await page.getByText(V4, { exact: true }).getAttribute("id") ?? "");
+  await expect(page.getByText(V8, { exact: true })).toBeVisible();
+  await expect(button).toHaveAttribute("aria-describedby", await page.getByText(V8, { exact: true }).getAttribute("id") ?? "");
   await button.dblclick();
   await expect(page.getByText(SHARED, { exact: true })).toBeVisible();
   await expect(button).toHaveCount(0);
-  expect(consents).toEqual([{ csrf: "fixture", body: { granted: true, statementVersion: "2026-11-12.v4" } }]);
+  expect(consents).toEqual([{ csrf: "fixture", body: { granted: true, statementVersion: "2026-11-30.v8" } }]);
   await page.reload();
   await expect(page.getByText(SHARED, { exact: true })).toBeVisible();
   await expect(button).toHaveCount(0);
@@ -184,12 +188,12 @@ test("a shared job that is held says it is not visible right now", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockJob(page, { sharing: { state: "not_visible", sharedAtIso: "2026-11-11T15:00:00.000Z" } });
   await page.goto(`/capture-upload/${token}?video=existing`);
-  await expect(page.getByRole("region", { name: "Deployment companies" }).getByRole("status")).toHaveText("Your job is not visible to companies right now.");
+  await expect(page.getByRole("region", { name: "Applicants" }).getByRole("status")).toHaveText("Your job is not visible to companies right now.");
   await expect(page.getByText(/summary/)).toHaveCount(0);
 });
 
 // PACKAGE_E E4 and E6: one send line, each answer by alias, and "Introduce us" with its sentence where it can be pressed.
-test("the deployment companies section says the send line, each answer by alias, and offers Introduce us", async ({ page }) => {
+test("the applicants section says the send line, each answer by alias, and offers Accept", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { introductions, unexpected } = await mockJob(page, { sharing: { state: "visible", sharedAtIso: "2026-11-11T15:00:00.000Z" },
     companies: { interested: true, views: 3, sent: { count: 3, firstAtIso: "2026-11-12T10:00:00.000Z" }, introductions: { used: 0 }, entries: [
@@ -198,7 +202,7 @@ test("the deployment companies section says the send line, each answer by alias,
       { kind: "answered", alias: "Company A", atIso: "2026-11-13T09:00:00.000Z", state: "interested", canIntroduce: true },
     ] } });
   await page.goto(`/capture-upload/${token}?video=existing`);
-  const companies = page.getByRole("region", { name: "Deployment companies" });
+  const companies = page.getByRole("region", { name: "Applicants" });
   await expect(companies.getByText(SHARED, { exact: true })).toBeVisible();
   await expect(companies.getByText("Viewed by 3 companies", { exact: true })).toBeVisible();
   await expect(companies.getByText("2 responses", { exact: true })).toBeVisible();
@@ -206,16 +210,17 @@ test("the deployment companies section says the send line, each answer by alias,
   await expect(companyB.getByText("Need more details", { exact: true })).toBeVisible();
   await expect(companyB.getByText("November 12, 2026", { exact: true })).toBeVisible();
   const companyA = companies.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Company A", exact: true }) });
-  await expect(companyA.getByText("Interested", { exact: true })).toBeVisible();
+  await expect(companyA.getByText("Applied", { exact: true })).toBeVisible();
   // Why (2026-11-20): the company's words as the server gives them, and what would make an introduction possible.
   await expect(companies.getByText("In their words: “We would need a video of the far end of the line.”", { exact: true })).toBeVisible();
-  await expect(companies.getByText("You can ask for an introduction if Company B changes its answer to Interested or Tested it: can do.", { exact: true })).toBeVisible();
-  await expect(companies.getByRole("button", { name: "Introduce us" })).toHaveCount(1);
-  await expect(companies.getByText("We give Company A your name, address and contact details, and give you theirs.", { exact: true })).toBeVisible();
+  await expect(companies.getByText("You can accept Company B if it applies.", { exact: true })).toBeVisible();
+  await expect(companies.getByRole("button", { name: "Accept" })).toHaveCount(1);
+  await expect(companies.getByText("We give Company A your email address and the place you gave us, and give you theirs.", { exact: true })).toBeVisible();
   await expect(companies.getByText("We will write to you about next steps.")).toHaveCount(0);
-  await companies.getByRole("button", { name: "Introduce us" }).click();
-  await expect(companies.getByRole("alert")).toHaveText("You have already been introduced to this company.");
-  expect(introductions).toEqual([{ csrf: "fixture", body: { alias: "A", statementVersion: "introduction-request-2026-11-12" } }]);
+  await companies.getByRole("button", { name: "Accept" }).click();
+  await expect(companies.getByRole("alert")).toHaveText("You have already accepted this company.");
+  expect(introductions).toEqual([{ csrf: "fixture", body: { alias: "A", statementVersion: "introduction-request-2026-11-24",
+    answerAtIso: "2026-11-13T09:00:00.000Z" } }]);
   expect(unexpected).toEqual([]);
 });
 

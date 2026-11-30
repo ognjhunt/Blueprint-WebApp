@@ -15,6 +15,7 @@ import { SiteMeasurementsConsole } from "@/components/admin/SiteMeasurementsCons
 import { JobWorkflowPanel } from "@/components/admin/JobWorkflowPanel";
 import { RobotFitConsole } from "@/components/admin/RobotFitConsole";
 import { AccountDeletionQueue } from "@/components/admin/AccountDeletionQueue";
+import { MarketplaceNumbers } from "@/components/admin/MarketplaceNumbers";
 import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -85,8 +86,11 @@ function useAdminFetch() {
  */
 export const PACKAGE_URL_REVOKE_DELAY_MS = 40_000;
 
-/** Fetches the package with the admin's sign-in (an address alone cannot carry it) and saves it. */
-function SimulationPackageDownload({ requestId, url, helper }: { requestId: string; url: string; helper: ReactNode }) {
+/**
+ * Fetches the package with the admin's sign-in (an address alone cannot carry it) and saves it under the job's id and the
+ * package's version (`companySimulationFileName`), so staff can tell jobs and versions apart in a Downloads folder.
+ */
+function SimulationPackageDownload({ fileName, url, helper }: { fileName: string; url: string; helper: ReactNode }) {
   const { currentUser } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +110,7 @@ function SimulationPackageDownload({ requestId, url, helper }: { requestId: stri
       const objectUrl = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a");
       anchor.href = objectUrl;
-      anchor.download = `simulation-${requestId}.zip`;
+      anchor.download = fileName;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -249,7 +253,8 @@ function JobPage({ requestId, onBack }: { requestId: string; onBack: () => void 
     {data.simulationPackageUrl || data.scenePreviewViewUrl ? <BareRows title="What was built">
       <div className="admin-job-lines">
         {data.simulationPackageUrl
-          ? <SimulationPackageDownload requestId={data.requestId} url={data.simulationPackageUrl} helper={packageHelper} /> : null}
+          ? <SimulationPackageDownload fileName={pack?.fileName ?? `simulation-${data.requestId}.zip`} url={data.simulationPackageUrl}
+            helper={packageHelper} /> : null}
         {data.scenePreviewViewUrl ? <ScenePreviewView url={data.scenePreviewViewUrl} /> : null}
       </div>
     </BareRows> : null}
@@ -314,6 +319,8 @@ export function totalsLine(totals: AdminJobTotals): string {
     `${n(totals.introductionsMade)} made`,
     `${n(totals.outcomeAnswers)} outcome answers`,
     `${n(totals.billableEvents)} billable events`,
+    // Owner, 2026-11-23: only a made introduction counts; one recorded but not made is shown apart, never counted.
+    `${n(totals.billableEventsNotMade)} recorded but not made (not counted)`,
   ].join(" · ");
 }
 
@@ -370,6 +377,7 @@ function JobList({ onOpen }: { onOpen: (requestId: string) => void }) {
   return <>
     <h1>Jobs</h1>
     <JobTotals />
+    <MarketplaceNumbers />
     {jobs.isLoading ? <p className="bare-helper" role="status">Loading jobs…</p> : null}
     {jobs.error ? <BareNotice role="alert">{(jobs.error as Error).message}</BareNotice> : null}
     {!jobs.isLoading && !jobs.error && !rows.length ? <p className="bare-helper">No jobs yet.</p> : null}

@@ -4,10 +4,12 @@
  * (`server/routes/site-content.ts`) and the structured data all read or repeat these, so one edit here keeps them in
  * step.
  *
- * The frame is the owner's (2026-11-12): a site films a job once; Blueprint turns it into a job packet (the site's
- * sentence for the job, a first look on paper at which robots could fit, and a simulation of the site). Sharing is
- * the service (owner, 2026-11-12): a job sent under the current statement is shared, with its video
- * without sound and its simulation, with the deployment companies Blueprint approves; a site's name, address and
+ * The frame is the owner's (2026-11-12; 2026-11-29): a site posts a job by describing it, and a video is optional;
+ * Blueprint turns it into a job packet (the site's sentence for the job and its answers, a first look on paper at which
+ * robots could fit, any video the site adds, and a simulation of the site, built when a deployment company asks for one
+ * on a job with a video: owner, 2026-11-28). Sharing is
+ * the service (owner, 2026-11-12): a job posted under the current statement is shared, with any video without sound and
+ * any simulation, with the deployment companies Blueprint approves; a site's name, address and
  * contact details go to a company only through an introduction the site asks for. No price is stated anywhere: "Free
  * for sites" and "Nothing is charged today" are the only money sentences.
  */
@@ -15,19 +17,20 @@
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 export const HOME_TITLE = "Post a job for robots.";
-export const HOME_SUB_LINE = "Film one repetitive job and find out who wants to deploy robots for it.";
+export const HOME_SUB_LINE = "Describe one repetitive job and see who wants to deploy robots for it.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
- * own labels so they cannot drift: the three everyday answers in one sentence, and the two tested ones in a short second
- * sentence of the page's own ("Once the simulation can be downloaded, … can also answer …"), because a company can give
- * them only once the job's simulation can be downloaded (launch copy, 2026-11-20). No page says Blueprint tests anything:
- * Blueprint runs no company's robot software.
+ * own labels so they cannot drift (launch copy, 2026-11-20). The form offers no tested answer (owner, 2026-11-25), so no
+ * page names one. No page says Blueprint tests anything: Blueprint runs no company's robot software.
  */
 export const EVERYDAY_ANSWERS = `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}`;
-export const TESTED_ANSWERS = `${ANSWER.tested_can_do} or ${ANSWER.tested_cannot_yet}`;
-/** The answers beside which a site may ask for an introduction (`INTRODUCIBLE_RESPONSE_STATES`). */
-export const INTRODUCIBLE_ANSWERS = `${ANSWER.interested} or ${ANSWER.tested_can_do}`;
+/**
+ * The answer a site accepts, said as the site reads it: "applied" is the company's "Apply" (owner, 2026-11-23: a
+ * company applies, the site sees its applicants and accepts). A stored "Tested it: can do", which no company can give
+ * now, is accepted the same way, and its own page says so beside it.
+ */
+export const INTRODUCIBLE_ANSWERS = "applied";
 
 export const START_JOB = "Start a job";
 export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could fit when we have enough detail.";
@@ -51,21 +54,27 @@ export const SAMPLE_JOB = {
   sentence: "Pick up each parcel and stack it on the hand truck.",
   done: "Every parcel is on the hand truck, stacked so none falls.",
   facts: ["Cardboard parcels in two sizes", "Stacked on a two-wheel hand truck, the larger parcel at the bottom", "Outdoors, on a paved path"],
-  credit: "Video: Mixkit, free license. Sound removed, as on every job.",
+  credit: "Video: Mixkit, free license. Sound removed, as on every job's video.",
   liveAlso: [
     "The site's answers to a few questions about the job, such as the heaviest item and the peak rate.",
-    "A first look on paper at which kinds of robot most likely fit, from published specifications.",
-    "A simulation of the site with the job's object in it, when it is ready, to download and open in your own tools.",
+    // "where it can be built" (round 2, 2026-11-24): the Pipeline ships the site's room without the object when the
+    // object cannot be built, and says so on the company's page. Built when a company asks (owner, 2026-11-28).
+    "A simulation of the site, built when a company asks for one on a job with a video, with the job's object in it where it can be built, to download and open in your own tools.",
   ],
-  introduction: "You see no site name, address or contact details until the site asks to meet you. Then we email you both each other's details.",
+  introduction: "The site sees your company's name and website when you answer. You see no site name, address or contact details until the site accepts you. Then we email you both each other's details.",
   cta: "Apply to see jobs",
 } as const;
 
+// Describe and post (owner, 2026-11-29: "remove all outdated rules"): a sentence and a few taps post a job, and approved
+// companies see it once the site opens the link we email (or is signed in with a verified email); a video is optional,
+// added any time ("Add a video any time", the small aside). "Any offers" because none may fit. No time is claimed.
 export const HOW_STEPS = [
-  { key: "video", title: "Film the job", line: "Use your phone to show one full round of a job that repeats." },
-  { key: "packet", title: "Companies review it", line: "We share your video and job description with approved companies, with a first look and a simulation when ready." },
-  { key: "companies", title: "Choose who to meet", line: "Responses appear on your job page. If a company is interested, you can ask for an introduction." },
+  { key: "describe", title: "Describe the job", line: "A sentence, the place and a few taps." },
+  { key: "companies", title: "Companies look", line: "Open the link we email you, and approved companies see your job. Any offers that fit show on your page." },
+  { key: "meet", title: "Choose who to meet", line: "Ask for an offer, or wait for responses. We introduce you by email." },
 ] as const;
+/** The small aside under the steps: a video is optional (owner, 2026-11-29). */
+export const HOW_VIDEO_ASIDE = "Add a video any time.";
 
 /** The Questions page's "Jobs" row: Blueprint takes every job (owner, 2026-11-17), so the line says what kind of job to post. */
 export const JOBS_THAT_FIT = "Any job someone does over and over, like moving boxes, loading a cart or sorting items.";
@@ -78,8 +87,8 @@ export const HOME_SEO_DESCRIPTION = `${HOME_SUB_LINE} See responses and choose w
  * invented and marked "Example"; the answer labels and aliases come from `companyResponses.ts`, as the site sees them.
  */
 export const EXAMPLE_TAG = "Example job";
-export const HOW_SEO_DESCRIPTION = `Film one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_SITES}`;
+export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_SITES}`;
 export const QUESTIONS_SEO_DESCRIPTION = "What Blueprint costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
-export const START_SEO_DESCRIPTION = "Upload a video of a repetitive job, or start now and film it on your phone. Free for sites.";
-export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: apply to see real jobs that sites want robots to do, each with a video. When a site asks to meet, Blueprint introduces you.";
-export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, watch videos and respond.";
+export const START_SEO_DESCRIPTION = "Say what repeats in a sentence, answer a few taps, and post it. A video is optional. Free for sites.";
+export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: apply to see real jobs that sites want robots to do, described by the site, some with a video. When a site asks to meet, Blueprint introduces you.";
+export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";

@@ -73,7 +73,7 @@ describe("a job that cannot continue without the site", () => {
     expect(row).toMatchObject({ kind: "site_action_needed", to: "", subject: "", body: "", status: "sent" });
     const email = seams.send.mock.calls[0][0] as { to: string; subject: string; text: string };
     expect(email).toMatchObject({ to: "owner@site.example", subject: RECAPTURE_TITLE });
-    expect(email.text.startsWith(`${LARGE_VIDEO_RECAPTURE_SENTENCES.reason} ${LARGE_VIDEO_RECAPTURE_SENTENCES.nextStep}\n\nOpen your job:\nhttps://`)).toBe(true);
+    expect(email.text.startsWith(`${LARGE_VIDEO_RECAPTURE_SENTENCES.reason} ${LARGE_VIDEO_RECAPTURE_SENTENCES.nextStep}\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\nhttps://`)).toBe(true);
     expect(email.text).toMatch(/\/capture-upload\//);
   });
 
@@ -147,7 +147,7 @@ describe("a job that cannot continue without the site", () => {
     expect(await notifySiteActionNeeded(ID)).toEqual({ enqueued: false });
     expect(rows()).toHaveLength(1);
     expect(rows()[0][1].subject).toBe(TASK_NOT_NAMED_SENTENCES.title);
-    expect(rows()[0][1].body.startsWith(`${TASK_NOT_NAMED_SENTENCES.reason} ${TASK_NOT_NAMED_SENTENCES.nextStep}\n\nOpen your job:\n`)).toBe(true);
+    expect(rows()[0][1].body.startsWith(`${TASK_NOT_NAMED_SENTENCES.reason} ${TASK_NOT_NAMED_SENTENCES.nextStep}\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n`)).toBe(true);
     // Once the site names its job, the ask is gone: nothing more, and the queued one would be cancelled.
     state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Move the boxes onto the shelf.", confirmedAtIso: null });
     await deliverOutbox();

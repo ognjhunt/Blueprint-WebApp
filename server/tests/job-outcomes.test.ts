@@ -5,6 +5,7 @@
  * outbox enqueue against the fake Firestore; listing (`teamJobAccess`) is stubbed per job, withdrawal
  * is the real rule.
  */
+import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,21 +87,27 @@ afterEach(() => vi.unstubAllEnvs());
 describe("when a question is owed", () => {
   const base = { requestedAtIso: new Date(START).toISOString(), outcomes: [] };
   it("is owed at 14, 45 and 90 days, the latest that has passed", () => {
-    expect(dueOutcomeQuestionDay(base, at(13).getTime())).toBeNull();
-    expect(dueOutcomeQuestionDay(base, at(14).getTime() - 1)).toBeNull();
-    expect(dueOutcomeQuestionDay(base, at(14).getTime())).toBe(14);
-    expect(dueOutcomeQuestionDay(base, at(15).getTime())).toBe(14);
-    expect(dueOutcomeQuestionDay(base, at(44).getTime())).toBe(14);
-    expect(dueOutcomeQuestionDay(base, at(45).getTime())).toBe(45);
-    expect(dueOutcomeQuestionDay(base, at(90).getTime())).toBe(90);
-    expect(dueOutcomeQuestionDay(base, at(400).getTime())).toBe(90);
+    expect(dueOutcomeQuestionDay(base, at(13).getTime(), "site")).toBeNull();
+    expect(dueOutcomeQuestionDay(base, at(14).getTime() - 1, "site")).toBeNull();
+    expect(dueOutcomeQuestionDay(base, at(14).getTime(), "site")).toBe(14);
+    expect(dueOutcomeQuestionDay(base, at(15).getTime(), "site")).toBe(14);
+    expect(dueOutcomeQuestionDay(base, at(44).getTime(), "site")).toBe(14);
+    expect(dueOutcomeQuestionDay(base, at(45).getTime(), "site")).toBe(45);
+    expect(dueOutcomeQuestionDay(base, at(90).getTime(), "site")).toBe(90);
+    expect(dueOutcomeQuestionDay(base, at(400).getTime(), "site")).toBe(90);
   });
-  it("is never owed after a final answer from either side, or without a start time", () => {
-    for (const state of ["installed", "not_going_ahead"]) for (const by of ["site", "company"])
-      expect(dueOutcomeQuestionDay({ ...base, outcomes: [{ by, state, atIso: at(20).toISOString() }] }, at(45).getTime())).toBeNull();
-    expect(dueOutcomeQuestionDay({ ...base, outcomes: [{ by: "site", state: "quote_given", atIso: at(20).toISOString() }] }, at(45).getTime())).toBe(45);
-    expect(dueOutcomeQuestionDay({ outcomes: [] }, at(45).getTime())).toBeNull();
-    expect(dueOutcomeQuestionDay({ requestedAtIso: "not a date" }, at(45).getTime())).toBeNull();
+  it("is never owed to a side after its own final answer, or without a start time", () => {
+    for (const state of ["installed", "not_going_ahead"]) for (const by of ["site", "company"] as const) {
+      const other = by === "site" ? "company" : "site";
+      const answered = { ...base, outcomes: [{ by, state, atIso: at(20).toISOString() }] };
+      expect(dueOutcomeQuestionDay(answered, at(45).getTime(), by)).toBeNull();
+      // Stress test round 2 (2026-11-24): the other side's final answer never ends this side's questions.
+      expect(dueOutcomeQuestionDay(answered, at(45).getTime(), other)).toBe(45);
+    }
+    expect(dueOutcomeQuestionDay({ ...base, outcomes: [{ by: "site", state: "quote_given", atIso: at(20).toISOString() }] }, at(45).getTime(), "site")).toBe(45);
+    expect(dueOutcomeQuestionDay({ outcomes: [] }, at(45).getTime(), "site")).toBeNull();
+    expect(dueOutcomeQuestionDay({ requestedAtIso: "not a date" }, at(45).getTime(), "site")).toBeNull();
+    expect(dueOutcomeQuestionDay({ ...base, cancelledAtIso: at(1).toISOString() }, at(45).getTime(), "company")).toBeNull();
   });
 });
 
@@ -128,10 +135,16 @@ describe("sweepOutcomeQuestions", () => {
     expect(JSON.stringify(outbox())).toBe(first);
   });
 
-  it("sends nothing after either side gave a final answer", async () => {
+  it("sends nothing more to a side after its own final answer, and still asks the other side", async () => {
     seedJob(); seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "installed", atIso: at(20).toISOString() }] });
     seedJob("req-2"); seedIntro("req-2", "co-1", { outcomes: [{ by: "site", state: "not_going_ahead", atIso: at(20).toISOString() }] });
-    expect((await sweepOutcomeQuestions({ now: at(45) })).queued).toBe(0);
+    expect((await sweepOutcomeQuestions({ now: at(45) })).queued).toBe(2);
+    expect(outbox().map(row => row.id).sort()).toEqual([
+      "job-outcome-question:req-1:co-1:site:d45", "job-outcome-question:req-2:co-1:company:d45"]);
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "installed", atIso: at(20).toISOString() },
+      { by: "site", state: "not_going_ahead", atIso: at(50).toISOString() }] });
+    expect((await sweepOutcomeQuestions({ now: at(90) })).queued).toBe(1);
+    expect(outbox().map(row => row.id)).not.toContain("job-outcome-question:req-1:co-1:site:d90");
   });
 
   it("sends nothing after a withdrawal", async () => {
@@ -179,7 +192,9 @@ describe("the two emails", () => {
     const answers = (body: string) => body.split("\n\n").slice(1);
     for (const row of [site, company]) {
       expect(lines(row.body)[1]).toBe("");
-      expect(answers(row.body).map(paragraph => paragraph.split(":\n")[0])).toEqual(["Still talking", "Quote given", "Going ahead", "Installed", "Not going ahead"]);
+      // Owner, 2026-11-25: each answer is a step either side can see for itself (`OUTCOME_STATES`).
+      expect(answers(row.body).map(paragraph => paragraph.split(":\n")[0])).toEqual(["No contact yet", "We met",
+        "Site visit booked or done", "Deployment agreed", "Not going ahead"]);
       for (const paragraph of answers(row.body)) expect(paragraph).toMatch(/^[A-Za-z ]+:\nhttps:\/\/app\.example\/api\/job-outcomes\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
     }
     const forbiddenInSite = [PLANT.contactName, PLANT.companyEmail, PLANT.website, PLANT.siteEmail, PLANT.sitePhone, PLANT.address,
@@ -223,7 +238,9 @@ describe("signed links", () => {
     expect(verifyJobOutcomeToken(`${swapped}.${signature}`)).toBeNull();
     const state = Buffer.from(Buffer.from(payload, "base64url").toString().replace("quote_given", "installed")).toString("base64url");
     expect(verifyJobOutcomeToken(`${state}.${signature}`)).toBeNull();
-    expect(verifyJobOutcomeToken(`${payload}.${signature.slice(0, -2)}AA`)).toBeNull();
+    // Always a different signature: replacing the end with "AA" was no change at all when it already ended so (about one
+    // run in 4,096 failed, stress test 2026-11-27).
+    expect(verifyJobOutcomeToken(`${payload}.${signature.slice(0, -1)}${signature.endsWith("A") ? "B" : "A"}`)).toBeNull();
     expect(verifyJobOutcomeToken(`${payload}.`)).toBeNull();
     expect(verifyJobOutcomeToken("")).toBeNull();
   });
@@ -258,16 +275,27 @@ describe("recording an answer", () => {
   });
 
   // Review S3 (planner: a final answer is final) and the review's probe P5, as asserting tests.
-  it("records nothing after a final answer from either side, and says what is on record", async () => {
+  it("records nothing more from a side after its own final answer, and says only that side's answer", async () => {
     seedJob(); seedIntro();
     const token = (by: "site" | "company", state: any) => createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by, state, nowMs: at(14).getTime() });
     expect(await recordOutcomeAnswer(token("company", "installed"), at(15))).toMatchObject({ ok: true, recorded: true });
-    // An older "Still talking" link from the same email, still within its 30 days, from either side.
-    expect(await recordOutcomeAnswer(token("site", "still_talking"), at(20)))
-      .toEqual({ ok: true, state: "still_talking", recorded: false, finalAlready: "installed" });
+    // An older link of the same side, still within its 30 days: nothing recorded, and its own answer said.
     expect(await recordOutcomeAnswer(token("company", "going_ahead"), at(21))).toMatchObject({ recorded: false, finalAlready: "installed" });
     expect(intro().outcomes).toHaveLength(1);
     expect(latestOutcome(intro()).latest).toMatchObject({ state: "installed" });
+  });
+
+  // Stress test round 2 (2026-11-24): the company's "Not going ahead" on day 14 refused the site's "Installed".
+  it("records each side's answer whatever the other side said, and never tells one side the other's", async () => {
+    seedJob(); seedIntro();
+    const token = (by: "site" | "company", state: any) => createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by, state, nowMs: at(14).getTime() });
+    expect(await recordOutcomeAnswer(token("company", "not_going_ahead"), at(15))).toEqual({ ok: true, state: "not_going_ahead", recorded: true });
+    expect(await recordOutcomeAnswer(token("site", "installed"), at(16))).toEqual({ ok: true, state: "installed", recorded: true });
+    expect(await recordOutcomeAnswer(token("site", "still_talking"), at(20)))
+      .toEqual({ ok: true, state: "still_talking", recorded: false, finalAlready: "installed" });
+    expect(intro().outcomes.map((row: { by: string; state: string }) => `${row.by}:${row.state}`))
+      .toEqual(["company:not_going_ahead", "site:installed"]);
+    expect(latestOutcome(intro())).toMatchObject({ site: { state: "installed" }, company: { state: "not_going_ahead" } });
   });
 
   it("records the same link once, however long apart it is used again", async () => {
@@ -289,6 +317,119 @@ describe("recording an answer", () => {
   });
 });
 
+describe("the answers offered since 2026-11-25, and their recording", () => {
+  const token = (by: "site" | "company", state: any, issuedDay = 14) =>
+    createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by, state, nowMs: at(issuedDay).getTime() });
+
+  it("records a reason with Not going ahead only, from the closed list, and the latest answer of each side", async () => {
+    seedJob(); seedIntro();
+    expect(await recordOutcomeAnswer(token("company", "met"), at(14), { reason: "cost" }))
+      .toEqual({ ok: true, state: "met", recorded: true });
+    expect(await recordOutcomeAnswer(token("site", "not_going_ahead"), at(15), { reason: "timing" }))
+      .toEqual({ ok: true, state: "not_going_ahead", recorded: true, notGoingAheadReason: "timing" });
+    expect(intro().outcomes.map(({ link: _link, ...row }: Record<string, unknown>) => row)).toEqual([
+      { by: "company", state: "met", atIso: at(14).toISOString() },
+      { by: "site", state: "not_going_ahead", atIso: at(15).toISOString(), reason: "timing" }]);
+    expect(intro().latestOutcomeBySide).toEqual({ company: { state: "met", atIso: at(14).toISOString(), reason: null },
+      site: { state: "not_going_ahead", atIso: at(15).toISOString(), reason: "timing" } });
+    // "Not going ahead" is final for the side that said it; the other side's later answers still go in.
+    expect(await recordOutcomeAnswer(token("site", "met", 45), at(45))).toMatchObject({ recorded: false, finalAlready: "not_going_ahead" });
+    expect(await recordOutcomeAnswer(token("company", "site_visit", 45), at(45))).toMatchObject({ recorded: true });
+    expect(await recordOutcomeAnswer(token("company", "pilot_agreed", 90), at(90))).toMatchObject({ recorded: true });
+    expect(intro().latestOutcomeBySide.company).toEqual({ state: "pilot_agreed", atIso: at(90).toISOString(), reason: null });
+    expect(latestOutcome(intro())).toMatchObject({ site: { state: "not_going_ahead", reason: "timing" }, company: { state: "pilot_agreed" } });
+  });
+
+  it("records no reason it does not offer, and still records an answer from a link sent before the list changed", async () => {
+    seedJob(); seedIntro();
+    expect(await recordOutcomeAnswer(token("company", "not_going_ahead"), at(14), { reason: "<script>" }))
+      .toEqual({ ok: true, state: "not_going_ahead", recorded: true });
+    expect(intro().outcomes[0].reason).toBeUndefined();
+    expect(await recordOutcomeAnswer(token("site", "quote_given"), at(15))).toMatchObject({ recorded: true });
+    expect(intro().latestOutcomeBySide.site).toEqual({ state: "quote_given", atIso: at(15).toISOString(), reason: null });
+    // Questions end on a side's own "Not going ahead" (or the earlier "Installed"), never on "Deployment agreed".
+    expect(dueOutcomeQuestionDay({ requestedAtIso: new Date(START).toISOString(),
+      outcomes: [{ by: "site", state: "pilot_agreed", atIso: at(20).toISOString() }] }, at(45).getTime(), "site")).toBe(45);
+  });
+
+  it("touches no billable event: an answer is never one", async () => {
+    seedJob(); seedIntro();
+    const event = { kind: "introduction", requestId: "req-1", companyId: "co-1", atIso: new Date(START).toISOString(), priceUsd: null,
+      status: "recorded_no_price", madeAtIso: new Date(START).toISOString() };
+    sharedFakeFirestoreState.docs.set("billableEvents/introduction-req-1-co-1", event);
+    const before = [...sharedFakeFirestoreState.docs.keys()].filter(key => key.startsWith("billableEvents/"));
+    for (const state of ["no_contact_yet", "met", "site_visit", "pilot_agreed"] as const)
+      await recordOutcomeAnswer(token("company", state, 14), at(14 + ["no_contact_yet", "met", "site_visit", "pilot_agreed"].indexOf(state)));
+    await recordOutcomeAnswer(token("site", "not_going_ahead"), at(20), { reason: "cost" });
+    await sweepOutcomeQuestions({ now: at(45) });
+    expect([...sharedFakeFirestoreState.docs.keys()].filter(key => key.startsWith("billableEvents/"))).toEqual(before);
+    expect(sharedFakeFirestoreState.docs.get("billableEvents/introduction-req-1-co-1")).toEqual(event);
+    expect(JSON.stringify(intro())).not.toMatch(/price|billable|charge/i);
+  });
+});
+
+describe("the internal test company's introduction on an internal test job (owner, 2026-11-25)", () => {
+  const INBOX = "internal-test-inbox@example.com";
+  const TEST_COMPANY = createHash("sha256").update(INBOX).digest("hex");
+  const testCompanyRecord = { email: INBOX, status: "approved", partnerRole: "deployment", company: "Blueprint internal test company",
+    internal_test_company: { created_at_iso: "2026-11-25T00:00:00.000Z", created_by: "pipeline_sync_signature" } };
+  const testJob = { internal_test: { label: "rigid pick", footage_id: "f1", created_by: "pipeline_sync_signature",
+    created_at_iso: "2026-11-25T00:00:00.000Z" } };
+  const testSides = { siteShared: { name: "Blueprint internal test site", email: INBOX },
+    companyShared: { company: "Blueprint internal test company", contactName: "Blueprint internal test company", email: INBOX } };
+  beforeEach(() => {
+    vi.stubEnv("BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL", INBOX);
+    sharedFakeFirestoreState.docs.set(`robotTeamAccess/${TEST_COMPANY}`, testCompanyRecord);
+  });
+
+  it("asks both sides at the internal test inbox, and nothing about any other company on a test job", async () => {
+    seedJob("req-t", testJob); seedIntro("req-t", TEST_COMPANY, testSides);
+    // A real company forged onto the test job is never asked about; a side whose address is not the inbox is not asked.
+    seedIntro("req-t", "co-real");
+    seedJob("req-u", testJob); seedIntro("req-u", TEST_COMPANY, { ...testSides, siteShared: { name: "Blueprint internal test site",
+      email: PLANT.siteEmail } });
+    expect((await sweepOutcomeQuestions({ now: at(14) })).queued).toBe(3);
+    expect(outbox().map(row => [row.id, row.to]).sort()).toEqual([
+      [`job-outcome-question:req-t:${TEST_COMPANY}:company:d14`, INBOX], [`job-outcome-question:req-t:${TEST_COMPANY}:site:d14`, INBOX],
+      [`job-outcome-question:req-u:${TEST_COMPANY}:company:d14`, INBOX]].sort());
+    const entry = (companyId: string, side: "site" | "company") => ({ kind: "job_outcome_question", requestId: "req-t",
+      idempotencyKey: outcomeQuestionKey("req-t", companyId, side, 14) });
+    expect(await outcomeQuestionIsCurrent(entry(TEST_COMPANY, "site"))).toBe(true);
+    expect(await outcomeQuestionIsCurrent(entry(TEST_COMPANY, "company"))).toBe(true);
+    expect(await outcomeQuestionIsCurrent(entry("co-real", "site"))).toBe(false);
+    // Without the setting nothing is the test company, and nothing is asked.
+    vi.stubEnv("BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL", "");
+    expect(await outcomeQuestionIsCurrent(entry(TEST_COMPANY, "site"))).toBe(false);
+  });
+
+  it("asks a date's question at once through the signed door's helper, once, and only for the pair", async () => {
+    const { queueInternalTestOutcomeQuestions } = await import("../utils/jobOutcomes");
+    seedJob("req-t", testJob);
+    expect(await queueInternalTestOutcomeQuestions("req-t", 14, at(1))).toEqual({ ok: false, reason: "not_introduced" });
+    seedIntro("req-t", TEST_COMPANY, testSides);
+    const asked = await queueInternalTestOutcomeQuestions("req-t", 14, at(1));
+    expect(asked).toMatchObject({ ok: true, queued: [`job-outcome-question:req-t:${TEST_COMPANY}:site:d14`,
+      `job-outcome-question:req-t:${TEST_COMPANY}:company:d14`] });
+    if (!asked.ok) throw new Error("not asked");
+    expect(asked.answers.company!.map(link => link.label)).toEqual(["No contact yet", "We met", "Site visit booked or done",
+      "Deployment agreed", "Not going ahead"]);
+    // The links are the email's own: one press records that side's answer.
+    const companyRow = outbox().find(row => row.id.endsWith(":company:d14"))!;
+    for (const link of asked.answers.company!) expect(companyRow.body).toContain(link.url);
+    const notGoingAhead = asked.answers.company!.find(link => link.state === "not_going_ahead")!.url.split("/api/job-outcomes/")[1];
+    expect(await recordOutcomeAnswer(notGoingAhead, at(2), { reason: "not_a_fit" })).toMatchObject({ recorded: true });
+    expect(intro("req-t", TEST_COMPANY).latestOutcomeBySide).toEqual({ company: { state: "not_going_ahead", atIso: at(2).toISOString(),
+      reason: "not_a_fit" } });
+    // Asked once per side and date; the side that said "Not going ahead" is asked nothing more.
+    expect(await queueInternalTestOutcomeQuestions("req-t", 14, at(3))).toMatchObject({ ok: true, queued: [] });
+    expect(await queueInternalTestOutcomeQuestions("req-t", 45, at(3))).toMatchObject({ ok: true,
+      queued: [`job-outcome-question:req-t:${TEST_COMPANY}:site:d45`] });
+    // Never a real job.
+    seedJob("req-1"); seedIntro("req-1", TEST_COMPANY, testSides);
+    expect(await queueInternalTestOutcomeQuestions("req-1", 14)).toEqual({ ok: false, reason: "not_a_test_job" });
+  });
+});
+
 describe("the outbox's check before it sends", () => {
   it("passes other kinds, and an outcome question only while it is still owed", async () => {
     expect(await outcomeQuestionIsCurrent({ kind: "job_sent", requestId: "req-1" })).toBe(true);
@@ -298,7 +439,11 @@ describe("the outbox's check before it sends", () => {
     const entry = { kind: "job_outcome_question", requestId: "req-1", idempotencyKey: key };
     expect(await outcomeQuestionIsCurrent(entry)).toBe(true);
     expect(await outcomeQuestionIsCurrent({ ...entry, idempotencyKey: "job-outcome-question:req-2:co-1:site:d14" })).toBe(false);
+    // The company's final answer leaves the site's question owed; the site's own ends it.
     seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "not_going_ahead", atIso: at(16).toISOString() }] });
+    expect(await outcomeQuestionIsCurrent(entry)).toBe(true);
+    expect(await outcomeQuestionIsCurrent({ ...entry, idempotencyKey: outcomeQuestionKey("req-1", "co-1", "company", 14) })).toBe(false);
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "site", state: "installed", atIso: at(16).toISOString() }] });
     expect(await outcomeQuestionIsCurrent(entry)).toBe(false);
     seedIntro();
     seedJob("req-1", { testListed: false });
@@ -307,6 +452,45 @@ describe("the outbox's check before it sends", () => {
     expect(await outcomeQuestionIsCurrent(entry)).toBe(false);
     seedJob("req-1", { request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: at(5).toISOString() } } });
     expect(await outcomeQuestionIsCurrent(entry)).toBe(false);
+  });
+});
+
+// G-11 (owner, 2026-11-30): a site that withdraws its job after an introduction ends its own questions, as before; the
+// company's questions already queued still go (it holds the site's details already), and its answer is recorded.
+describe("outcome questions after the site withdraws its job (G-11)", () => {
+  const withdrawals = [{ capture_withdrawal: { requested_at_iso: at(20).toISOString() } },
+    { request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: at(20).toISOString() } } }];
+  const entry = (side: "site" | "company") => ({ kind: "job_outcome_question", requestId: "req-1",
+    idempotencyKey: outcomeQuestionKey("req-1", "co-1", side, 14) });
+
+  it("still sends the company's question already queued, and not the site's", async () => {
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "approved", partnerRole: "deployment" });
+    seedIntro();
+    for (const withdrawal of withdrawals) {
+      seedJob("req-1", withdrawal);
+      expect(await outcomeQuestionIsCurrent(entry("site"))).toBe(false);
+      expect(await outcomeQuestionIsCurrent(entry("company"))).toBe(true);
+    }
+    // Still not to a company that is no longer approved, nor once it gave its own final answer.
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "declined", partnerRole: "deployment" });
+    expect(await outcomeQuestionIsCurrent(entry("company"))).toBe(false);
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "approved", partnerRole: "deployment" });
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "not_going_ahead", atIso: at(21).toISOString() }] });
+    expect(await outcomeQuestionIsCurrent(entry("company"))).toBe(false);
+  });
+
+  it("records the company's answer, still refuses the site's once it withdrew its permission, and queues no new question", async () => {
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "approved", partnerRole: "deployment" });
+    for (const withdrawal of withdrawals) {
+      seedJob("req-1", withdrawal); seedIntro();
+      expect(await recordOutcomeAnswer(createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "company", state: "met",
+        nowMs: at(14).getTime() }), at(21))).toEqual({ ok: true, state: "met", recorded: true });
+      expect(intro().outcomes.map((row: Record<string, unknown>) => row.by)).toEqual(["company"]);
+      expect((await sweepOutcomeQuestions({ now: at(45) })).queued).toBe(0);
+    }
+    // The site's own answer, as before: refused once it withdrew its permission.
+    expect(await recordOutcomeAnswer(createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "site", state: "met",
+      nowMs: at(14).getTime() }), at(21))).toEqual({ ok: false, reason: "closed" });
   });
 });
 
@@ -359,6 +543,29 @@ describe("GET and POST /api/job-outcomes/:token", () => {
       expect(post.status).toBe(404);
     }
     expect(intro().outcomes).toEqual([]);
+  });
+
+  it("asks for one reason on a Not going ahead link, each one press, and records the reason pressed", async () => {
+    seedJob(); seedIntro();
+    const token = createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "site", state: "not_going_ahead" });
+    const html = await (await fetch(`${baseUrl}/api/job-outcomes/${token}`)).text();
+    expect(html).toContain("What is the main reason? Press one.");
+    for (const [reason, label] of [["cost", "Cost"], ["not_a_fit", "Not a fit for the job"], ["timing", "Timing"],
+      ["chose_another", "Chose another option"], ["other", "Another reason"]])
+      expect(html).toContain(`<form method="post" action="/api/job-outcomes/${token}?reason=${reason}" style="margin:0 0 8px"><button type="submit">${label}</button></form>`);
+    expect(html).toContain(`<form method="post" action="/api/job-outcomes/${token}" style="margin:0 0 8px"><button type="submit">Rather not say</button></form>`);
+    expect(html).not.toContain("Record this answer");
+    expect(intro().outcomes).toEqual([]);
+    const post = await fetch(`${baseUrl}/api/job-outcomes/${token}?reason=chose_another`, { method: "POST", redirect: "manual" });
+    expect(post.status).toBe(303);
+    expect(post.headers.get("location")).toBe("/job-outcome/thanks?answer=not_going_ahead&reason=chose_another");
+    expect(intro().outcomes).toMatchObject([{ by: "site", state: "not_going_ahead", reason: "chose_another" }]);
+    // "Rather not say", or a value it does not offer, records the answer without a reason.
+    const company = createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "company", state: "not_going_ahead" });
+    const bogus = await fetch(`${baseUrl}/api/job-outcomes/${company}?reason=price_too_high`, { method: "POST", redirect: "manual" });
+    expect(bogus.headers.get("location")).toBe("/job-outcome/thanks?answer=not_going_ahead");
+    expect(intro().outcomes[1]).toMatchObject({ by: "company", state: "not_going_ahead" });
+    expect(intro().outcomes[1].reason).toBeUndefined();
   });
 
   it("builds the same email text the sweep queues", () => {

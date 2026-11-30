@@ -22,7 +22,8 @@ vi.mock("../../client/src/lib/firebaseAdmin", () => {
   const docRef = (collection: string, id: string): any => ({
     id,
     get: async () => ({ id, exists: table(collection).has(id), data: () => table(collection).get(id) }),
-    collection: (sub: string) => ({ doc: (subId: string) => docRef(`${collection}/${id}/${sub}`, subId) }),
+    collection: (sub: string) => ({ doc: (subId: string) => docRef(`${collection}/${id}/${sub}`, subId),
+      ...query(`${collection}/${id}/${sub}`, [], null, null, 10_000) }),
   });
   const query = (collection: string, filters: Array<(row: Row) => boolean>, order: string | null, after: string | null, limit: number): any => ({
     where: (field: string, op: string, value: unknown) => query(collection, [...filters,
@@ -59,7 +60,7 @@ const companies = vi.hoisted(() => ({ panel: null as null | Record<string, unkno
 vi.mock("../utils/jobCompanies", () => ({ loadAdminJobCompanies: async () => companies.panel }));
 vi.mock("../utils/ownerTotals", () => ({
   loadJobTotals: async () => ({ siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1, answered: 0,
-    introductionsAsked: 0, introductionsMade: 0, outcomeAnswers: 0, billableEvents: 0 }),
+    introductionsAsked: 0, introductionsMade: 0, outcomeAnswers: 0, billableEvents: 0, billableEventsNotMade: 0 }),
   billableEventsCsv: async () => '"event_id"\r\n',
 }));
 vi.mock("../utils/siteAnswer", () => ({ loadSiteAnswer: async () => null }));
@@ -131,6 +132,28 @@ describe("the owner's totals and billable events CSV", () => {
     expect(csv.status).toBe(200);
     expect(csv.headers.get("content-type")).toMatch(/^text\/csv/);
     expect(csv.headers.get("content-disposition")).toMatch(/attachment/);
+  });
+});
+
+describe("the job brief's lessons", () => {
+  it("are admin only, answer before the job detail route, and list each kind's checked lessons with their counts", async () => {
+    const at = "2026-11-25T12:00:00.000Z";
+    table("jobBriefLessons").set("pick_and_place", { schemaVersion: "job_brief_lessons.v1", kind: "pick_and_place", updatedAtIso: at,
+      questions: [{ topic: "how_often_moved", question: "How often is the item moved?", count: 2, firstSeenAtIso: at, lastSeenAtIso: at },
+        // Refused again on the way out, as any stored value is untrusted.
+        { topic: "budget", question: "What is the budget for the job?", count: 7, firstSeenAtIso: at, lastSeenAtIso: at }],
+      reasons: [{ reason: "people_nearby", count: 1, firstSeenAtIso: at, lastSeenAtIso: at }] });
+    expect((await fetch(`${baseUrl}/brief-lessons`)).status).toBe(401);
+    expect((await fetch(`${baseUrl}/brief-lessons`, { headers: { Authorization: "Bearer user" } })).status).toBe(403);
+    const response = await fetch(`${baseUrl}/brief-lessons`, admin);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = await response.json();
+    expect(body.kinds.map((entry: Row) => entry.kind)).toEqual(["pick_and_place", "palletizing", "machine_tending", "transport", "other"]);
+    expect(body.kinds[0]).toEqual({ kind: "pick_and_place", updatedAtIso: at,
+      questions: [{ topic: "how_often_moved", question: "How often is the item moved?", count: 2, firstSeenAtIso: at, lastSeenAtIso: at }],
+      reasons: [{ reason: "people_nearby", words: "People work too close to the job", count: 1, firstSeenAtIso: at, lastSeenAtIso: at }] });
+    expect(body.kinds[1]).toEqual({ kind: "palletizing", updatedAtIso: null, questions: [], reasons: [] });
   });
 });
 
@@ -222,7 +245,7 @@ describe("GET /api/admin/jobs/:requestId", () => {
     expect(body.stops).toEqual([{ key: "blueprint-hold", whose: "blueprint", atIso: "2026-10-05T00:00:00.000Z",
       text: "Blueprint stopped showing this job to companies: Checking" }]);
     expect(body.events.map((event: Row) => event.text)).toEqual(["Job received", "Video received",
-      "Shared with 3 approved deployment companies", "North Robotics answered: Interested"]);
+      "Shared with 3 approved deployment companies", "North Robotics applied"]);
     expect(body.simulationPackageUrl).toBeNull();
     expect(body.cost).toBeNull();
     // Nothing of the old console: no stage, gates, coverage, public card, ops notice, claim, links or runs.
@@ -257,6 +280,16 @@ describe("GET /api/admin/jobs/:requestId", () => {
     expect(body.events.map((event: Row) => event.text)).toContain("Permission withdrawn by the site");
     expect(body.standing.companies).toBeNull();
     expect(body.standing.phrase).toBe("Building the simulation; waiting on Blueprint: withdrawal cleanup, budget");
+  });
+
+  // A review of PR #1437: words held at a limit on checking them are said on the admin page, naming which limit.
+  it("names a limit on checking words for names and contact details as a money stop", async () => {
+    siteJob("job-l", "2026-10-02T00:00:00.000Z", { request: { buyerType: "site_operator" } });
+    table("inboundRequests/job-l/freeTextScreenings").set("a".repeat(64), { status: "limit", limit: "writer_passes",
+      limitAtIso: "2026-11-24T10:00:00.000Z", budget: "company:co-a" });
+    const body = await (await fetch(`${baseUrl}/job-l`, admin)).json();
+    expect(body.stops).toContainEqual({ key: "money-words_limit", whose: "blueprint", atIso: "2026-11-24T10:00:00.000Z",
+      text: "Some words were not shown to the other side: one writer reached its limit on checking words for names and contact details." });
   });
 
   it("never rounds a withdrawal up: deletion confirmed still names the cleanup nobody has verified", async () => {
@@ -315,20 +348,25 @@ describe("GET /api/admin/jobs/:requestId", () => {
     expect(rows).toEqual([["job-h", "On hold"], ["job-n", "Waiting for the video"], ["job-r", "Reading the video"]]);
   });
 
-  it("shows a cancelled introduction as cancelled, and each billable event as recorded or voided with no price", async () => {
+  it("shows a cancelled introduction as cancelled, and each billable event as made, not made yet or voided with no price", async () => {
     siteJob("job-i", "2026-10-02T00:00:00.000Z");
     companies.panel = { sharing: { words: "Shared and visible to approved companies." }, autoSend: null, sends: [], responses: [],
       introductions: [{ companyId: "c1", company: "North Robotics", alias: "A", requestedAtIso: "2026-10-03T00:00:00.000Z",
         cancelledAtIso: "2026-10-03T00:05:00.000Z", cancelReason: "company_withdrew", latestOutcome: null }],
       billableEvents: [
-        { id: "b1", kind: "introduction", companyId: "c1", company: "North Robotics", atIso: "2026-10-03T00:00:00.000Z", priceUsd: null, status: "recorded_no_price" },
+        { id: "b1", kind: "introduction", companyId: "c1", company: "North Robotics", atIso: "2026-10-03T00:00:00.000Z",
+          madeAtIso: "2026-10-03T00:01:00.000Z", priceUsd: null, status: "recorded_no_price" },
         { id: "b2", kind: "introduction", companyId: "c2", company: "South Robotics", atIso: "2026-10-04T00:00:00.000Z", priceUsd: null, status: "void" },
+        { id: "b3", kind: "introduction", companyId: "c3", company: "East Robotics", atIso: "2026-10-05T00:00:00.000Z",
+          madeAtIso: null, priceUsd: null, status: "recorded_no_price" },
       ] };
     const body = await (await fetch(`${baseUrl}/job-i`, admin)).json();
     expect(body.events.map((event: Row) => event.text)).toEqual(["Job received", "The site asked to meet North Robotics",
       "Billable event recorded for the introduction to North Robotics",
+      "The introduction to North Robotics was made; its billable event counts",
       "The introduction to North Robotics was cancelled (company withdrew); emails not yet sent for it were cancelled",
-      "Billable event for the introduction to South Robotics: voided"]);
+      "Billable event for the introduction to South Robotics: voided",
+      "Billable event recorded for the introduction to East Robotics; not made yet, so not counted"]);
     expect(JSON.stringify(body.events)).not.toMatch(/\$|USD|price/i);
   });
 

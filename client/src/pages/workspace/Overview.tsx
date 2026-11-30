@@ -122,7 +122,8 @@ export default function Overview() {
         <VerifyToSeeJobs />
       ) : site ? (
         <Empty title="No jobs yet" href="/contact/site-operator" action="Start a job">
-          Send us a video of the job you want a robot to do. Jobs saved to your account open from here.
+          {/* A job is posted from its description (owner, 2026-11-29); a video is optional (stress test C-9). */}
+          A job starts with one sentence, the place and your email. Jobs saved to your account open from here.
         </Empty>
       ) : (
         <Empty title="Jobs from sites" href={BROWSE_JOBS_PATH} action={BROWSE_JOBS_LABEL}>

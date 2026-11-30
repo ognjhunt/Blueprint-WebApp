@@ -20,7 +20,7 @@
  * so the refusal is tested on the server, not on the page.
  */
 import express from "express";
-import { LAUNCH_COPY_VERSION } from "../../client/src/lib/legalAcceptance";
+import { DESCRIBE_FIRST_VERSION } from "../../client/src/lib/legalAcceptance";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -391,8 +391,47 @@ describe("description-only owner can explicitly authorize future footage", () =>
       expect(record.public_task_listing).toMatchObject(LISTING);
       expect(record.public_task_listing.approvedAtIso).toBe(record.request.consent_attestation.recorded_at_iso);
       expect(record.summary_shared_notice).toEqual({ owed: true });
-      expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: LAUNCH_COPY_VERSION, privacy_version: LAUNCH_COPY_VERSION });
+      expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: DESCRIBE_FIRST_VERSION, privacy_version: DESCRIBE_FIRST_VERSION });
     });
+  });
+  // Finding D-7 (owner, 2026-11-30): "Add a video" on a described job, agreed under v8 ("By continuing, you agree to our
+  // Terms and Privacy Policy"), records the current Terms and Privacy acceptance and keeps the one from posting; the
+  // listing record and the description agreement are not touched. Under v6 the same press records what it always has.
+  async function describedJobAgrees(requestId: string, statementVersion: string) {
+    const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+    const record = seedDescription(requestId);
+    record.request.description_authority = { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: "2026-11-29T09:00:00.000Z" };
+    record.public_task_listing = buildJobSharedListing({ taskStatement: "Move totes", atIso: "2026-11-29T09:00:00.000Z",
+      descriptionStatementVersion: "2026-11-29.v7" });
+    const posted = { accepted_terms: true, terms_version: "2026-11-23.4", privacy_version: "2026-11-23.2", terms_url: "/terms",
+      privacy_url: "/privacy", accepted_at: "2026-11-29T09:00:00.000Z", accepted_from_ip_hash: "posted-ip-hash" };
+    record.terms_acceptance = posted;
+    const before = structuredClone(record);
+    let after: Record<string, any> = {};
+    await withRoutes(async baseUrl => {
+      const response = await consent(baseUrl, requestId, { granted: true, statementVersion });
+      expect(await response.json()).toEqual({ ok: true, outcome: "granted" });
+      after = doc(requestId);
+    });
+    expect(after.request.consent_attestation).toMatchObject({ granted: true, statement_version: statementVersion, recorded_by: "signed_owner_link" });
+    expect(after.request.description_authority).toEqual(before.request.description_authority);
+    expect(after.public_task_listing).toEqual(before.public_task_listing);
+    expect(after.summary_shared_notice).toBeUndefined();
+    return { before, after, posted };
+  }
+  it("a described job agreeing to v8 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
+    const { after, posted } = await describedJobAgrees("req-v8-described", "2026-11-30.v8");
+    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: DESCRIBE_FIRST_VERSION, privacy_version: DESCRIBE_FIRST_VERSION,
+      terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
+    expect(after.terms_acceptance_earlier).toEqual([posted]);
+  });
+  // Finding D-07 (owner, 2026-11-29): v6, the sentence "Add a video" shows while v8 is off, says "By sending, you agree to
+  // our Terms and Privacy Policy" too, so it records the acceptance as v8 does.
+  it("a described job agreeing to v6 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
+    const { after, posted } = await describedJobAgrees("req-v6-described", "2026-11-23.v6");
+    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: DESCRIBE_FIRST_VERSION, privacy_version: DESCRIBE_FIRST_VERSION,
+      terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
+    expect(after.terms_acceptance_earlier).toEqual([posted]);
   });
   it.each(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3"])("an older job (%s) taking v4 records v4, keeps the older grant and is shared", async older => {
     const requestId = `req-v4-older-${older.replace(/\W/g, "-")}`;
@@ -704,6 +743,9 @@ describe("saved footage and processing are separate receipts", () => {
     await withRoutes(async baseUrl => {
       const result = await uploadFor(baseUrl, "req-sdk-manifest", "original video");
       expect(result).toMatchObject({ status: 201, body: { captureReceived: true, uploadState: "processing_ready" } });
+      // Finding D-10 (owner, 2026-11-29): a simulation is built only if a company asks for one, so the answer the recorder
+      // shows promises no scene: it says the video is saved.
+      expect(result.body.message).toBe("Got it. Your video is saved.");
       const session = sharedFakeFirestoreState.docs.get("captureUploadSessions/walkthrough-req-sdk-manifest") as Record<string, any>;
       const pending = session.browser_pending_delivery;
       const manifestBytes = Buffer.from(written.get(pending.manifest.object_name)!);
@@ -2299,6 +2341,58 @@ describe("uploaded bytes must open a video container", () => {
       // existing cleanup (this fake refuses generation-less deletes).
       expect([...written.keys()].filter(name => name.startsWith(raw) && !name.includes("/parts/"))).toEqual([]);
       expect(screenCaptureForPrivacy).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("a withdrawn job's link (job-workflow stress test, 2026-11-29)", () => {
+  const WITHDRAWN = "Recording permission was withdrawn. This link no longer accepts footage.";
+  // What `recordWebsiteCaptureWithdrawal` writes on the job.
+  function withdraw(requestId: string) {
+    const record = sharedFakeFirestoreState.docs.get(`inboundRequests/${requestId}`) as Record<string, any>;
+    Object.assign(record, { consent_revoked: true, future_processing_allowed: false,
+      capture_withdrawal: { state: "uploads_stopped_cleanup_pending", requestedAtIso: "2026-11-29T12:00:00.000Z", requestedBy: "signed_owner_link" } });
+    record.request.consent_attestation = { ...(record.request.consent_attestation ?? {}), granted: false, revoked_at_iso: "2026-11-29T12:00:00.000Z" };
+  }
+
+  it.each([["with a recording grant", false], ["posted from its description, with no video", true]])(
+    "%s: the link says it was withdrawn, offers no permission and takes no footage", async (_name, described) => {
+      const requestId = described ? "req-withdrawn-described" : "req-withdrawn-video";
+      seedRequest(requestId, { disposition: "qualified" });
+      if (described) {
+        const record = sharedFakeFirestoreState.docs.get(`inboundRequests/${requestId}`) as Record<string, any>;
+        record.request.consent_attestation = null;
+        record.request.description_authority = { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: "2026-11-29T10:00:00.000Z" };
+      }
+      withdraw(requestId);
+      await withRoutes(async baseUrl => {
+        // Not "The site owner must confirm the current recording permission": nobody can give it on a withdrawn job.
+        expect((await uploadStatus(baseUrl, requestId)).body).toMatchObject({ state: "held", holdReason: "recording_consent_withdrawn",
+          detail: WITHDRAWN, recordingConsentAvailable: false });
+        const refused = await uploadFor(baseUrl, requestId);
+        expect(refused.status).toBe(409);
+        expect(refused.body.code).toBe("recording_consent_withdrawn");
+        expect(written.size).toBe(0);
+        expect(storedVersions.size).toBe(0);
+      });
+    });
+
+  it("a withdrawal during the video's write still removes the exact new generation", async () => {
+    seedRequest("req-withdrawn-during-write", { disposition: "qualified" });
+    let entered!: () => void, resume!: () => void;
+    const writing = new Promise<void>(resolve => { entered = resolve; });
+    const wait = new Promise<void>(resolve => { resume = resolve; });
+    writeGate.current = { entered, wait };
+    await withRoutes(async base => {
+      const upload = uploadFor(base, "req-withdrawn-during-write");
+      await writing;
+      withdraw("req-withdrawn-during-write");
+      resume();
+      const result = await upload;
+      expect(result.status).toBe(409);
+      expect(storedVersions.size).toBe(0);
+      expect(screenCaptureForPrivacy).not.toHaveBeenCalled();
+      expect([...written.keys()].some(key => key.endsWith("capture_upload_complete.json"))).toBe(false);
     });
   });
 });

@@ -105,9 +105,9 @@ for (const width of [390, 1440]) {
     await page.locator("#start-location").fill("Austin, TX");
     // Typed text is never read for a country (the privacy gate): the site chooses it.
     await page.locator("#start-region").selectOption("us");
-    await page.getByRole("button", { name: /^(Send video|Next: film the job|Save my job)$/ }).click();
-    await expect(page.getByRole("heading", { name: "Now film the job.", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Open my job page ›", exact: true }).click();
+    // Posted (owner, 2026-11-29): the form opens the job page itself, on its quick taps when the job is a described one.
+    await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+    await expect(page).toHaveURL(/\/capture-upload\/synthetic-owner\?step=taps$/);
     await expect(page.getByRole("region", { name: "Confirm recording permission", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Agree and continue", exact: true })).toBeEnabled();
     await expect(page.getByRole("heading", { name: "Your job summary", exact: true })).toHaveCount(0);
@@ -124,19 +124,19 @@ for (const width of [390, 1440]) {
     await page.getByRole("button", { name: "Change my job description", exact: true }).click();
     await expect(page.getByRole("button", { name: "This is right — confirm it", exact: true })).toBeVisible();
     await expect(page.locator("#confirm-name")).toHaveValue("");
-    await page.getByText("Your recorded pilot preferences", { exact: true }).click();
-    await expect(page.getByRole("combobox", { name: /would you consider a pilot/ })).toHaveValue("subject_to_review");
+    await page.getByText("Your recorded deployment preferences", { exact: true }).click();
+    await expect(page.getByRole("combobox", { name: /would you consider a deployment/ })).toHaveValue("subject_to_review");
     await page.locator("#confirm-name").fill("Synthetic site owner");
     await page.locator("#pilot-consideration").selectOption("evaluation_only");
     await page.getByRole("button", { name: "This is right — confirm it", exact: true }).click();
     await expect(page.getByText(/Your job description is confirmed\./)).toBeVisible();
     await page.reload();
     await page.getByRole("button", { name: "Change my job description", exact: true }).click();
-    await page.getByText("Your recorded pilot preferences", { exact: true }).click();
+    await page.getByText("Your recorded deployment preferences", { exact: true }).click();
     await expect(page.locator("#pilot-consideration")).toHaveValue("evaluation_only");
     await page.reload();
     await page.getByRole("button", { name: "Change my job description", exact: true }).click();
-    await page.getByText("Your recorded pilot preferences", { exact: true }).click();
+    await page.getByText("Your recorded deployment preferences", { exact: true }).click();
     await expect(page.locator("#pilot-consideration")).toHaveValue("evaluation_only");
     await expect(page.locator("#deployment-path")).toHaveValue("multiple_sites");
     expect(posts.filter(entry => /recording-consent|uploads\/synthetic-owner$/.test(entry.path))).toHaveLength(0);

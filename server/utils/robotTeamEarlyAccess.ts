@@ -1,11 +1,12 @@
 /**
  * Early access for robot teams.
  *
- * Blueprint opens to robot teams a few at a time. Until a team is approved
- * (by a person for the invited beta) it sees no site tasks: not
- * the library, not a plan, not the site catalog. A person approves an
- * application, recorded server-side in a collection clients cannot read or
- * write, because a flag on `users/{uid}` would be client-writable.
+ * Until a company is approved it sees no site tasks: not the library, not a
+ * plan, not the site catalog. A new deployment company's application is
+ * approved at once by the published rule when the rule settles it
+ * (`companyCheck.ts`, owner direction 2026-11-23); otherwise a person approves
+ * it. Either way the approval is recorded server-side in a collection clients
+ * cannot read or write, because a flag on `users/{uid}` would be client-writable.
  *
  * The approval then belongs to the team, not to an email address. When the
  * approved, verified account first signs in (or registers with its invitation)
@@ -28,6 +29,9 @@ import { getRobotTeam, registerSelfServeTeam } from "./robotTeamRegistry";
 import { bindTeamToAccount, teamsForAccount, type AccountHolder } from "./robotTeamAccounts";
 import { ROBOT_TEAMS_COLLECTION, type RobotTeamRecord } from "../types/robot-team-registry";
 import type { AccessEmailNotification } from "./robotTeamAccessEmails";
+import type { CompanyCheck } from "../../client/src/lib/companyCheck";
+import { hasInternalTestCompanyMarker } from "./internalTestCompany";
+import { appOrigin } from "./appOrigin";
 
 export const ROBOT_TEAM_ACCESS_COLLECTION = "robotTeamAccess";
 
@@ -73,6 +77,8 @@ export interface RobotTeamAccessRecord extends RobotTeamAccessApplication {
   termsAcceptedByUid?: string;
   /** On applications before 2026-11-23 only: what the unsigned form showed. Never lets a company see a job. */
   applicationTermsAcceptance?: unknown;
+  /** The automatic check on a new application (`companyCheck.ts`): approved by the published rule, or why it needs the owner. */
+  companyCheck?: CompanyCheck;
 }
 
 /** What a viewer of the task library is allowed to see, and why. */
@@ -87,16 +93,20 @@ export interface LibraryAccess {
   staff: boolean;
   /** An approved deployment company that must accept the current Terms and Privacy Policy before it sees any job. */
   termsRequired?: boolean;
+  /**
+   * An approved account that is not a deployment company: a technology partner, or Blueprint's internal test company.
+   * It sees no site's job; its pages say jobs are shown to approved deployment companies, not "Apply" (C-7).
+   */
+  notDeploymentCompany?: true;
 }
 
-const APP_URL = () => (process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "");
 
 export const EARLY_ACCESS_REQUIRED = {
   error:
     "Blueprint is in early access for robot teams. Site tasks are shown to approved teams only; register interest for manual review when a real task fits.",
   code: "early_access_required",
   get apply() {
-    return `${APP_URL()}/contact/robot-team`;
+    return `${appOrigin()}/contact/robot-team`;
   },
 } as const;
 
@@ -137,9 +147,12 @@ export async function recordAccessApplication(
       return { record: prior, created: false, unchanged: true as const, notification: NO_ACCESS_EMAIL };
     }
     const returnToJob = application.returnToJob ?? prior?.returnToJob;
+    // The automatic check stays with the application it checked: the same email and website.
+    const keptCheck = prior?.companyCheck && (prior.website ?? null) === (application.website ?? null) ? prior.companyCheck : null;
     const record: RobotTeamAccessRecord = {
       ...application,
       ...(returnToJob ? { returnToJob } : {}),
+      ...(keptCheck ? { companyCheck: keptCheck } : {}),
       partnerRole: application.partnerRole ?? prior?.partnerRole ?? null,
       // Job emails start on once approved (owner, 2026-11-20).
       newJobAlertsOptIn: prior?.newJobAlertsOptIn ?? true,
@@ -165,6 +178,10 @@ export async function decideAccessApplication(params: {
   status: Exclude<RobotTeamAccessStatus, "applied">;
   note: string | null;
   decidedBy: string;
+  /** Decide only while this holds for the stored record (the automatic check: still the application it checked). */
+  guard?: (prior: RobotTeamAccessRecord) => boolean;
+  /** Fields written with the decision (the automatic check's record). */
+  extra?: Partial<Pick<RobotTeamAccessRecord, "companyCheck">>;
 }): Promise<{ record: RobotTeamAccessRecord; notification: AccessEmailNotification } | null> {
   if (!db) throw new Error("firestore_unavailable");
   const { prepareAccessEmail, NO_ACCESS_EMAIL } = await import("./robotTeamAccessEmails");
@@ -173,6 +190,7 @@ export async function decideAccessApplication(params: {
     const snap = await tx.get(ref);
     if (!snap.exists) return null;
     const prior = snap.data() as RobotTeamAccessRecord;
+    if (params.guard && !params.guard(prior)) return null;
     // Replaying the same decision keeps its invitation revision and notice key.
     // A new decision must be newer even if two decisions share a clock tick.
     const unchanged = prior.status === params.status && prior.decidedAtIso && prior.decidedBy;
@@ -183,6 +201,7 @@ export async function decideAccessApplication(params: {
       decidedBy: unchanged ? prior.decidedBy : params.decidedBy,
       decisionNote: params.note,
       updatedAtIso: now,
+      ...(params.extra ?? {}),
     };
     const record = { ...prior, ...update };
     // An approval is emailed, and a declined applicant gets one fixed email (owner, 2026-11-23). Withdrawing an earlier
@@ -441,6 +460,11 @@ export async function resolveViewerAccess(viewer: ViewerIdentity): Promise<Libra
     logger.warn({ error }, "Could not read robot-team access; treating as not approved");
   }
   const status = record?.status ?? "none";
+  // Blueprint's internal test company (`internalTestCompany.ts`), or any record carrying its marker: no library of real
+  // jobs, no team bound, no Terms prompt. The test company opens an internal test job's own page only, where the job page
+  // route checks the company itself (`loadCompanyJobPage`).
+  if (hasInternalTestCompanyMarker(record)) return { status, signedIn, emailVerified, allowed: false, staff,
+    ...(status === "approved" ? { notDeploymentCompany: true as const } : {}) };
   let allowed = false;
   // Jobs are shared with approved DEPLOYMENT companies (the v4 statement): a technology partner sees no site job.
   let termsRequired = false;
@@ -462,7 +486,8 @@ export async function resolveViewerAccess(viewer: ViewerIdentity): Promise<Libra
       }
     }
   }
-  return { status, signedIn, emailVerified, allowed, staff, ...(termsRequired ? { termsRequired } : {}) };
+  return { status, signedIn, emailVerified, allowed, staff, ...(termsRequired ? { termsRequired } : {}),
+    ...(status === "approved" && record?.partnerRole === "technology" ? { notDeploymentCompany: true as const } : {}) };
 }
 
 /**

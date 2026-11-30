@@ -33,7 +33,8 @@ function questionContext(value: Record<string, any>, brief: unknown, assessment:
     ...(mode === "assessment" ? [] : decision?.question ? [`${decision.question.text} — ${decision.question.reason}`] : value.site_task_triage?.disposition === "needs_conversation" ? [...(value.site_task_triage?.open_questions || []),
       ...(value.site_task_triage?.unanswered_field_ids || []).flatMap((id: string) => {
         const field = gateFields.find(field => field.id === id);
-        return field ? [`${field.question} — Needed before ${field.blocks === "capture" ? "scene preparation" : "robot evaluation"}; it does not establish pilot willingness or authority.`] : [];
+        // The question alone: Blueprint runs no robot software (2026-11-14) and pages never say "pilot" (2026-11-28).
+        return field ? [field.question] : [];
       })] : []), ...sourceQuestions,
   ])];
   return { revision: clarificationRevision(brief, value, advisoryBasis, mode), questions,

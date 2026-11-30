@@ -142,7 +142,7 @@ export async function finishStoredCapture(params: {
     // A retry reuses an earlier retained source; withdrawn authority cannot
     // turn that replay into deletion of the original upload.
     if (params.storedUpload) return retainedProcessingFailure(params.video, false, payload);
-    if (currentAuthority.holdReason === "recording_consent_required") {
+    if (currentAuthority.holdReason === "recording_consent_required" || currentAuthority.holdReason === "recording_consent_withdrawn") {
       // Delete only the exact generation this request just wrote; never a replacement.
       await bucket.file(objectPath, { generation: params.video.generation,
         preconditionOpts: { ifGenerationMatch: params.video.generation } }).delete({ ignoreNotFound: true });
@@ -307,7 +307,9 @@ export async function finishStoredCapture(params: {
       captureReceived: true,
       processingRetryAvailable: false,
       eligibility: privacy.eligibility,
-      message: "Got it. We'll build the scene and come back to you.",
+      // A simulation is built only if a company asks for one (owner, 2026-11-28), so the answer the recorder shows promises
+      // no scene (finding D-10, owner 2026-11-29).
+      message: "Got it. Your video is saved.",
     },
   };
 }
