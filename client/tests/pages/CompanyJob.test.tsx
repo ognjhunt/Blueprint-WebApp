@@ -419,7 +419,8 @@ describe("the company's page for one job", () => {
     auth.currentUser = null;
     render(<CompanyJob />);
     // A tap on a public live job (owner, 2026-11-23): what the job holds, the one step to see it, and the way back here.
-    expect(await screen.findByRole("heading", { name: "Apply to see this job" })).toBeInTheDocument();
+    // An approved company whose session ended reads the emailed link first; the application follows (C-3, 2026-11-30).
+    expect(await screen.findByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeInTheDocument();
     const main = within(screen.getByRole("main"));
     const signInHref = "/sign-in?next=%2Fjobs%2Fjob-1";
     // The four-field application is right here, pointed back at this job (no extra page to find).
@@ -685,6 +686,38 @@ describe("the job summary download (owner, 2026-11-25)", () => {
   });
 });
 
+/** An emailed sign-in link as the server shapes it (`createAccountSignInToken`): its payload, readable, and a signature. */
+function emailedLink(expMs: number) {
+  const payload = { email: "team@example.test", sourceId: "a".repeat(64), revision: "2026-11-02T00:00:00.000Z", job: "job-1",
+    kind: "account_sign_in", jti: "b".repeat(32), exp: Math.floor(expMs / 1000) };
+  return `${btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.signature-fixture`;
+}
+
+describe("a signed-out visitor on a job's page (C-3, owner-approved 2026-11-30)", () => {
+  beforeEach(() => { window.history.replaceState(null, "", "/jobs/job-1"); });
+
+  it("leads with the emailed sign-in link to this job; the application for a new company follows it", async () => {
+    auth.currentUser = null;
+    render(<CompanyJob />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeInTheDocument();
+    const ask = screen.getByRole("form", { name: "Email me a sign-in link" });
+    const apply = screen.getByRole("heading", { name: "New deployment company? Apply to see jobs" });
+    expect(ask.compareDocumentPosition(apply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    const message = "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes.";
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ ok: true, message }) });
+    fireEvent.click(within(ask).getByRole("button", { name: "Email me a sign-in link" }));
+    expect(within(ask).getByText("Enter your email.")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(within(ask).getByLabelText("Email"), { target: { value: "team@example.test" } });
+    fireEvent.click(within(ask).getByRole("button", { name: "Email me a sign-in link" }));
+    expect(await within(ask).findByRole("status")).toHaveTextContent(message);
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(path).toBe("/api/robot-team-access/sign-in-link");
+    expect(JSON.parse(String(init.body))).toEqual({ email: "team@example.test", next: "/jobs/job-1" });
+  });
+});
+
 describe("opening a job from its email", () => {
   beforeEach(() => { linkSignIn.mockReset(); window.history.replaceState(null, "", "/jobs/job-1?link=emailed-token&from=q%3Dx"); });
 
@@ -719,15 +752,57 @@ describe("opening a job from its email", () => {
     expect(window.location.search).toBe("?from=q%3Dx");
   });
 
-  it("says the link no longer works and offers sign-in when it was used or expired", async () => {
+  // C-3, X-21 (owner-approved, 2026-11-30): an approved company that opened a used or expired emailed link was met with
+  // "Apply to see this job" and the new-company form. One press now emails a new link to the address the old one was made
+  // for, which the page never shows, and the new link opens this job.
+  it("says the link has been used and emails a new one to its own address in one press, back to this job", async () => {
     auth.currentUser = null;
+    const token = emailedLink(Date.now() + 3 * 24 * 3600_000);
+    window.history.replaceState(null, "", `/jobs/job-1?link=${encodeURIComponent(token)}`);
     // The server said the link itself has ended (sign_in_link_invalid).
     linkSignIn.mockRejectedValue(new CompanySignInLinkFailure("This sign-in link no longer works.", true));
+    const answer = "If the address this link was sent to still belongs to an approved deployment company, we have emailed it a new sign-in link. It works once, for 15 minutes.";
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ ok: true, message: answer }) });
     render(<CompanyJob />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-    expect(await screen.findByText("Apply to see this job", { selector: "h1" })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("This sign-in link no longer works. Ask for a new one on the sign-in page.");
-    expect(screen.getAllByRole("link", { name: "Sign in" }).some(link => link.getAttribute("href")?.startsWith("/sign-in"))).toBe(true);
+    expect(await screen.findByRole("heading", { level: 1, name: "This link has been used." })).toBeInTheDocument();
+    const main = within(screen.getByRole("main"));
+    // Never the application form for a company that is approved; a new company's way in stays, as a link.
+    expect(main.queryByRole("form", { name: "Deployment company application" })).toBeNull();
+    expect(main.queryByText("Apply to see this job")).toBeNull();
+    expect(main.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs?next=%2Fjobs%2Fjob-1#partner-application");
+    expect(main.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fjobs%2Fjob-1");
+    // One press, no field: the address is the link's own, and the page never shows it.
+    expect(main.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("main")).not.toHaveTextContent("team@example.test");
+    fireEvent.click(main.getByRole("button", { name: "Email me a new sign-in link" }));
+    expect(await main.findByText(answer)).toBeInTheDocument();
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(path).toBe("/api/robot-team-access/sign-in-link");
+    expect(JSON.parse(String(init.body))).toEqual({ link: token, next: "/jobs/job-1" });
+    expect(linkSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("says an expired link has expired, and asks for the email when the link cannot be read", async () => {
+    auth.currentUser = null;
+    linkSignIn.mockRejectedValue(new CompanySignInLinkFailure("This sign-in link no longer works.", true));
+    window.history.replaceState(null, "", `/jobs/job-1?link=${encodeURIComponent(emailedLink(Date.now() - 3600_000))}`);
+    const expired = render(<CompanyJob />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This link has expired." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Email me a new sign-in link" })).toBeInTheDocument();
+    expired.unmount();
+    // "emailed-token" is no link of ours: one email field, the same answer for any address.
+    window.history.replaceState(null, "", "/jobs/job-1?link=emailed-token");
+    render(<CompanyJob />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This link no longer works." })).toBeInTheDocument();
+    const ask = within(screen.getByRole("form", { name: "Email me a new sign-in link" }));
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ ok: true, message: "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes." }) });
+    fireEvent.change(ask.getByLabelText("Email"), { target: { value: "team@example.test" } });
+    fireEvent.click(ask.getByRole("button", { name: "Email me a new sign-in link" }));
+    expect(await ask.findByRole("status")).toHaveTextContent("If that address belongs to an approved deployment company");
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ email: "team@example.test", next: "/jobs/job-1" });
   });
 
   // Review, 2026-11-27: a failure for the moment keeps the link; only the server's sign_in_link_invalid ends it.
@@ -747,6 +822,6 @@ describe("opening a job from its email", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(linkSignIn).toHaveBeenCalledTimes(3));
     expect(linkSignIn.mock.calls.every(([link]) => link === "emailed-token")).toBe(true);
-    expect(screen.queryByText("Apply to see this job", { selector: "h1" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "This link has been used." })).toBeNull();
   });
 });

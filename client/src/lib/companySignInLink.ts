@@ -30,6 +30,48 @@ export class CompanySignInLinkFailure extends Error {
   constructor(message: string, public ended: boolean) { super(message); }
 }
 
+/**
+ * A used or expired emailed link (owner-approved, C-3 and X-21, 2026-11-30): one press emails a new one to the address the
+ * old one was made for, and it opens the job the page is for. Never the application form for an approved company.
+ */
+export const LINK_USED_HEADING = "This link has been used.";
+export const LINK_EXPIRED_HEADING = "This link has expired.";
+/** A link the page cannot read (not one of ours, or cut short): the email is asked for instead. */
+export const LINK_UNREADABLE_HEADING = "This link no longer works.";
+export const NEW_LINK_LABEL = "Email me a new sign-in link";
+export const NEW_LINK_TO_ITS_ADDRESS = "We email a new one to the address this link was sent to. It opens this job.";
+export const NEW_LINK_BY_EMAIL = "Enter your company's email and we email you a new one. It opens this job.";
+export const LINK_ASK_FAILED = "The link could not be sent. Try again.";
+
+/**
+ * What the page can read of an emailed sign-in link without trusting it: whether it is shaped as ours and has expired.
+ * The server checks its signature before anything is sent; the page never shows the address inside it.
+ */
+export function emailedLinkShape(link: string, nowMs = Date.now()): { expired: boolean } | null {
+  try {
+    const [body, signature] = link.split(".");
+    if (!body || !signature || link.split(".").length !== 2) return null;
+    const json = new TextDecoder().decode(Uint8Array.from(atob(body.replace(/-/g, "+").replace(/_/g, "/")), char => char.charCodeAt(0)));
+    const payload = JSON.parse(json) as { kind?: unknown; email?: unknown; exp?: unknown };
+    if (payload.kind !== "account_sign_in" || typeof payload.email !== "string" || !payload.email.includes("@")
+      || typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) return null;
+    return { expired: payload.exp * 1000 <= nowMs };
+  } catch { return null; }
+}
+
+/**
+ * Ask for a deployment company's sign-in link (`/api/robot-team-access/sign-in-link`): by address, or with a used or
+ * expired emailed link, whose own address it goes to. `next`, a job's page, is the job the new link opens. Returns the
+ * server's answer, the same whether or not anything was sent; throws with its words when the ask was refused (a limit).
+ */
+export async function askForCompanySignInLink(ask: { email: string } | { link: string }, next?: string | null): Promise<string> {
+  const response = await fetch("/api/robot-team-access/sign-in-link", { method: "POST", credentials: "include",
+    headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: JSON.stringify({ ...ask, ...(next ? { next } : {}) }) });
+  const data = await response.json().catch(() => ({})) as { message?: string; error?: string };
+  if (!response.ok) throw new Error(data.error || LINK_ASK_FAILED);
+  return data.message || "";
+}
+
 /** The server's answer that the link itself is spent or never was one: a 403, or a 400 for a link of the wrong shape. */
 export const signInLinkEnded = (status: number, code: unknown) => (status === 403 || status === 400) && code === "sign_in_link_invalid";
 

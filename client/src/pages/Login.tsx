@@ -7,9 +7,8 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { authReturnPath } from "@/lib/authReturnPath";
 import { friendlyAuthError } from "@/lib/siteClaim";
-import { withCsrfHeader } from "@/lib/csrf";
-import { CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, EMAIL_LINK_LABEL, OTHER_SIGN_IN_HEADING, PASSWORD_REFUSED_LINK_LABEL,
-  PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
+import { askForCompanySignInLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, EMAIL_LINK_LABEL, LINK_ASK_FAILED, OTHER_SIGN_IN_HEADING,
+  PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
   stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { Helmet } from "@/lib/helmet";
 import { LostJobLinkForm } from "@/components/auth/LostJobLinkForm";
@@ -118,13 +117,10 @@ export default function Login() {
     if (from === "top") setAuthError(null);
     setLinkStatus(null);
     try {
-      const response = await fetch("/api/robot-team-access/sign-in-link", { method: "POST", credentials: "include",
-        headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: JSON.stringify({ email: formData.email.trim() }) });
-      const data = await response.json().catch(() => ({})) as { message?: string; error?: string };
-      if (!response.ok) throw new Error(data.error || "The link could not be sent. Try again.");
-      setLinkStatus(data.message || null);
+      // The page this sign-in returns to goes with the ask: a job's page is the job the link opens, on any device (C-3).
+      setLinkStatus(await askForCompanySignInLink({ email: formData.email.trim() }, returnPath) || null);
     } catch (error) {
-      setLinkError(error instanceof Error ? error.message : "The link could not be sent. Try again.");
+      setLinkError(error instanceof Error ? error.message : LINK_ASK_FAILED);
     } finally {
       setIsLoading(false);
     }

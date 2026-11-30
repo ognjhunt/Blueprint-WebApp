@@ -297,6 +297,18 @@ describe("Minimal sign in", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("A deployment company signs in with an emailed link, not a password.");
     fetchMock.mockRestore();
   });
+  // C-3 (owner-approved, 2026-11-30): a link asked for on the way to a job opens that job, on any device.
+  it("asks for a link that opens the job the page was opened for", async () => {
+    window.history.replaceState({}, "", "/sign-in?next=%2Fjobs%2Fjob-1");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message: "Sent." }), { status: 202 }));
+    render(<Login />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "team@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    expect(await screen.findByText("Sent.")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/sign-in-link", expect.objectContaining({
+      body: JSON.stringify({ email: "team@example.com", next: "/jobs/job-1" }) }));
+    fetchMock.mockRestore();
+  });
   // Outreach gap 1 (2026-11-27): the approval email's "Find jobs" link goes through sign-in.
   it("sends a company already signed in straight to Find jobs from the emailed link, and shows the form otherwise", async () => {
     const replace = vi.spyOn(window.location, "replace").mockImplementation(() => undefined);

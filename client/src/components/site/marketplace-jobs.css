@@ -577,6 +577,16 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 }
 .company-job-gate-facts { margin: 0 0 12px; color: var(--ms-muted); font-size: 15px; }
 .company-job-gate-form { margin: 8px 0 14px; }
+/* The emailed sign-in link first (C-3, 2026-11-30): one field and one button, or one button for a used or expired link. */
+.company-job-link-ask { display: grid; gap: 10px; margin: 12px 0 8px; max-width: 420px; }
+.company-job-link-ask label { display: grid; gap: 6px; font-weight: 600; }
+.company-job-link-ask input { min-height: 44px; }
+.company-job-link-ask .ms-button { justify-self: start; }
+.company-job-link-ask p { margin: 0; }
+.company-job-gate-other { margin: 6px 0; color: var(--ms-muted); }
+.company-job-gate-other a { color: var(--ms-green); text-decoration: underline; text-underline-offset: 3px; }
+.company-job-gate-apply { margin-top: 28px; padding-top: 20px; border-top: 1px solid #d7dbd0; }
+.company-job-gate-apply h2 { margin: 0 0 8px; font-size: 19px; }
 
 /* Pilot offers (owner, 2026-11-28): an offer's terms as tiles to take in at a glance (`PilotTerms`), on the site's card,
    the company's request banner and the pilot sheet. Fewer words, more to see. */

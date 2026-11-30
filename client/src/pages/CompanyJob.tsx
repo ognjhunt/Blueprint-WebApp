@@ -25,7 +25,9 @@ import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
-import { CompanySignInLinkFailure, readSignInLinkFromAddress, SIGN_IN_LINK_ENDED, SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
+import { askForCompanySignInLink, CompanySignInLinkFailure, EMAIL_LINK_LABEL, emailedLinkShape, LINK_ASK_FAILED, LINK_EXPIRED_HEADING,
+  LINK_UNREADABLE_HEADING, LINK_USED_HEADING, NEW_LINK_BY_EMAIL, NEW_LINK_LABEL, NEW_LINK_TO_ITS_ADDRESS, readSignInLinkFromAddress,
+  SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { COMPANY } from "@/data/company";
 import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_DECLINED_SENT, PILOT_COMPANY_QUESTION,
@@ -50,7 +52,13 @@ const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
  * look: it is the site's own, and the company's page does not show it (owner, 2026-11-25).
  */
-export const GATE_HEADING = "Apply to see this job";
+/**
+ * Signed out with no link (owner-approved, C-3, 2026-11-30): an approved company whose session ended reads the emailed
+ * sign-in link to this job first; a new company's application follows, under its own heading.
+ */
+export const GATE_SIGN_IN_LINE = "Approved deployment company? We email you a sign-in link to this job. No password needed.";
+export const GATE_PASSWORD_LINE = "Have a password?";
+export const GATE_APPLY_HEADING = "New deployment company? Apply to see jobs";
 export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deployment companies Blueprint approves. Approved companies see:";
 export const GATE_UNLOCKS = [
   // A video is optional (owner, 2026-11-29): a job posted from its description has none until its site adds one.
@@ -92,6 +100,36 @@ function PublicJobFacts({ jobId }: { jobId: string }) {
     return () => { active = false; };
   }, [jobId]);
   return facts ? <p className="company-job-gate-facts">{facts}</p> : null;
+}
+
+/**
+ * "Email me a sign-in link" on a job's page (owner-approved, C-3 and X-21, 2026-11-30): with a used or expired emailed
+ * link, one press, the new link going to that link's own address, which the page never shows; otherwise one Email field.
+ * Either way the new link opens this job, and the answer is the server's, the same for any address or link.
+ */
+function SignInLinkAsk({ jobId, link, label }: { jobId: string; link: string | null; label: string }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const next = companyJobReturnPath(`/jobs/${jobId}`);
+  async function ask(event?: React.FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    if (!link && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setProblem(email.trim() ? "Enter a valid email address." : "Enter your email."); return; }
+    setBusy(true); setProblem(null); setAnswer(null);
+    try { setAnswer(await askForCompanySignInLink(link ? { link } : { email: email.trim() }, next) || null); }
+    catch (error) { setProblem(error instanceof Error && error.message ? error.message : LINK_ASK_FAILED); }
+    finally { setBusy(false); }
+  }
+  const said = <>{answer && <p role="status">{answer}</p>}{problem && <p role="alert" id={`company-job-link-ask-${link ? "link" : "email"}`}>{problem}</p>}</>;
+  if (link) return <div className="company-job-link-ask">
+    <button type="button" className="ms-button" onClick={() => void ask()} disabled={busy}>{busy ? "Sending…" : label}</button>{said}</div>;
+  return <form className="ms-form company-job-link-ask" aria-label={label} onSubmit={event => void ask(event)} noValidate method="post">
+    <label>Email<input type="email" name="email" autoComplete="email" autoCapitalize="none" inputMode="email" maxLength={320} value={email}
+      onChange={event => { setEmail(event.target.value); setProblem(null); }} aria-invalid={problem ? true : undefined}
+      aria-describedby={problem ? "company-job-link-ask-email" : undefined} /></label>
+    <button type="submit" className="ms-button" disabled={busy}>{busy ? "Sending…" : label}</button>{said}</form>;
 }
 
 /** The job library: the signed-in list on the companies' page, at its own section. */
@@ -278,17 +316,33 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <button type="button" className="ms-button" onClick={spendLink}>Sign in</button></div>;
   if (state === "terms" && user) return <div className="bare-screen company-job"><h1>{TERMS_HEADING}</h1>
     <CompanyTermsPrompt user={user} onAccepted={() => setRetry(retry + 1)} /></div>;
+  // An emailed link that was used or has expired (owner-approved, C-3 and X-21, 2026-11-30): one press emails a new one
+  // to the address it was made for, back to this job. Never the application form: the link went to an approved company.
+  if (state === "signed_out" && link && linkState === "ended") {
+    const shape = emailedLinkShape(link);
+    return <div className="bare-screen company-job company-job-gate">
+      <h1>{!shape ? LINK_UNREADABLE_HEADING : shape.expired ? LINK_EXPIRED_HEADING : LINK_USED_HEADING}</h1>
+      <p>{shape ? NEW_LINK_TO_ITS_ADDRESS : NEW_LINK_BY_EMAIL}</p>
+      <SignInLinkAsk jobId={jobId} link={shape ? link : null} label={NEW_LINK_LABEL} />
+      <p className="company-job-gate-other">{GATE_PASSWORD_LINE} <a href={signInHref}>Sign in</a></p>
+      <p className="company-job-gate-other">New deployment company? <a href={companyApplicationHref(jobId)}>Apply to see jobs</a></p></div>;
+  }
   // Signed out (owner, 2026-11-23: a tap on a public live job): what the job holds, the one step to see it, and the way
-  // back here. Nothing of the job itself is shown: the site agreed to share it with approved companies only.
-  // The form is right here, pointed back at this job (research, 2026-11-23: ask at the point of acting, keep the place).
-  if (state === "signed_out") return <div className="bare-screen company-job company-job-gate"><h1>{GATE_HEADING}</h1>
-    {linkState === "ended" && <p role="status">{SIGN_IN_LINK_ENDED.replace(" on this page.", " on the sign-in page.")}</p>}
+  // back here. Nothing of the job itself is shown: the site agreed to share it with approved companies only. An approved
+  // company whose session ended asks for its emailed link first (C-3); a new company's application follows, right here,
+  // pointed back at this job (research, 2026-11-23: ask at the point of acting, keep the place).
+  if (state === "signed_out") return <div className="bare-screen company-job company-job-gate"><h1>{LINK_SIGN_IN_HEADING}</h1>
     <PublicJobFacts jobId={jobId} />
-    <p>{GATE_WHAT_YOU_SEE}</p>
-    <ul aria-label="What an approved company sees">{GATE_UNLOCKS.map(line => <li key={line}>{line}</li>)}</ul>
-    <p className="ms-field-hint">{GATE_RETURN}</p>
-    <div className="company-job-gate-form"><PartnerApplication returnToJob={`/jobs/${jobId}`} heading="Your company" /></div>
-    <p>Already approved? <a href={signInHref}>Sign in</a></p></div>;
+    <p>{GATE_SIGN_IN_LINE}</p>
+    <SignInLinkAsk jobId={jobId} link={null} label={EMAIL_LINK_LABEL} />
+    <p className="company-job-gate-other">{GATE_PASSWORD_LINE} <a href={signInHref}>Sign in</a></p>
+    <section className="company-job-gate-apply" aria-labelledby="company-job-gate-apply">
+      <h2 id="company-job-gate-apply">{GATE_APPLY_HEADING}</h2>
+      <p>{GATE_WHAT_YOU_SEE}</p>
+      <ul aria-label="What an approved company sees">{GATE_UNLOCKS.map(line => <li key={line}>{line}</li>)}</ul>
+      <p className="ms-field-hint">{GATE_RETURN}</p>
+      <div className="company-job-gate-form"><PartnerApplication returnToJob={`/jobs/${jobId}`} heading="Your company" /></div>
+    </section></div>;
   if (state === "missing" && access && (access.status === "applied" || (access.status === "approved" && !access.emailVerified)))
     return <div className="bare-screen company-job"><RobotTeamEarlyAccess access={access} email={user?.email ?? null}
       returnTo={companyJobReturnPath(`/jobs/${jobId}`) ?? JOB_LIBRARY_URL} onVerified={() => setRetry(value => value + 1)} /></div>;

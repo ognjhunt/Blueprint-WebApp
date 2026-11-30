@@ -17,7 +17,8 @@ import {
   requestAccessInvitation,
 } from "../utils/robotTeamEarlyAccess";
 import { recordCompanyTermsAcceptance } from "../utils/companyTerms";
-import { CompanySignInLinkError, redeemCompanySignInLink, requestCompanySignInLink } from "../utils/companySignInLink";
+import { CompanySignInLinkError, redeemCompanySignInLink, requestCompanySignInLink, requestCompanySignInLinkAgain, signInLinkJobOf }
+  from "../utils/companySignInLink";
 import { shownVersionsCount } from "../../client/src/lib/legalAcceptance";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { libraryAccessForRequest } from "../utils/robotTeamLibraryAccess";
@@ -165,16 +166,30 @@ router.post("/invitation", applyLimiter, async (req: Request, res: Response) => 
 
 /**
  * "Email me a sign-in link" (owner, 2026-11-23): the same answer whether or not the address is an approved company's,
- * and the same rate limit as the application. The link itself is single use and lasts 15 minutes.
+ * and the same rate limit as the application. The link itself is single use and lasts 15 minutes. `next`, a job's page,
+ * is the job the link opens (C-3, X-21). "Email me a new sign-in link" on a used or expired emailed link sends `link`
+ * instead of an address: the new one goes to the address that link was made for, with the same answer for any link.
  */
 export const SIGN_IN_LINK_ANSWER = { ok: true,
   message: "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes." };
+export const SIGN_IN_LINK_AGAIN_ANSWER = { ok: true,
+  message: "If the address this link was sent to still belongs to an approved deployment company, we have emailed it a new sign-in link. It works once, for 15 minutes." };
+export const signInLinkRequestSchema = z.object({
+  email: z.string().trim().email().max(320).optional(),
+  link: z.string().min(1).max(2000).optional(),
+  next: z.string().max(130).optional(),
+}).strict().refine(value => (value.email === undefined) !== (value.link === undefined));
 router.post("/sign-in-link", applyLimiter, async (req: Request, res: Response) => {
   res.set("Cache-Control", "no-store");
-  const parsed = invitationRequestSchema.safeParse(req.body);
+  const parsed = signInLinkRequestSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address.", code: "sign_in_link_request_invalid" });
+  const job = signInLinkJobOf(parsed.data.next);
   try {
-    await requestCompanySignInLink(parsed.data.email);
+    if (parsed.data.link !== undefined) {
+      await requestCompanySignInLinkAgain(parsed.data.link, Date.now(), { job });
+      return res.status(202).json(SIGN_IN_LINK_AGAIN_ANSWER);
+    }
+    await requestCompanySignInLink(parsed.data.email!, Date.now(), { job });
   } catch (error) {
     logger.warn({ error }, "Could not queue a company sign-in link");
     return res.status(503).json({ error: "The link could not be sent. Try again shortly.", code: "sign_in_link_unavailable" });

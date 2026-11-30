@@ -117,7 +117,7 @@ test("a company signs in from the gated job page and Back does not show a sign-i
   await anon.addInitScript(firestore => { Object.assign(globalThis, { __FIREBASE_DEFAULTS__: { emulatorHosts: { firestore } } }); }, FIRESTORE_EMULATOR);
   const gate = await anon.newPage();
   await gate.goto(`/jobs/${requestId}`);
-  await expect(gate.getByRole("heading", { name: "Apply to see this job" })).toBeVisible({ timeout: 30_000 });
+  await expect(gate.getByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeVisible({ timeout: 30_000 });
   await gate.getByRole("main").getByRole("link", { name: "Sign in", exact: true }).click();
   await gate.locator("#email").fill(company.email);
   await gate.locator("#password").fill(company.password);

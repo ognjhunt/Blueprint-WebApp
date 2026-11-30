@@ -100,7 +100,7 @@ test("nothing a company sees before Accept names the site, a person, an address,
   await localOnly(anon, missing);
   const anonPage = await anon.newPage();
   await anonPage.goto(`/jobs/${requestId}`);
-  await expect(anonPage.getByRole("heading", { name: "Apply to see this job" })).toBeVisible();
+  await expect(anonPage.getByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeVisible();
   const gateText = await anonPage.locator("body").innerText();
   const publicJobs = await (await anonPage.request.get(`${ORIGIN}/api/public/live-jobs`)).text();
   await anonPage.goto("/jobs");
