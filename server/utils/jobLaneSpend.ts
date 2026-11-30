@@ -13,7 +13,8 @@
  * The lanes held here, each with its job's id: the model pass over free text (`free_text_redaction`,
  * `freeTextScreening.ts`), the follow-up picker (`site_task_follow_up`, `siteTaskFollowUp.ts`), the job brief
  * (`job_brief`, `jobBrief.ts`), the job brief's lessons, held against the job the company answered
- * (`job_brief_lesson`, `jobBriefLessons.ts`), and the job's summary line (`job_summary_line`, `jobSummaryLine.ts`).
+ * (`job_brief_lesson`, `jobBriefLessons.ts`), the job's summary line (`job_summary_line`, `jobSummaryLine.ts`), and the
+ * brief reading of the site's description (`site_task_brief_reading`, `siteTaskBriefReading.ts`; finding K-08).
  *
  * Why a ledger of its own (`inboundRequests/{job}/modelLaneReservations`), with the preparation rows' shape
  * (`admission.maximum_cost_usd`, `settlement.actual_cost_usd`), rather than rows in `website_preparation_reservations`:
