@@ -200,7 +200,7 @@ export function withoutControlCharacters(text: string): string {
 function withPlainSiteText<T extends InboundRequestPayload>(payload: T): T {
   const fields = ["taskStatement", "taskDescription", "whatGoesWrong", "siteName", "siteLocation", "company", "firstName", "lastName",
     "roleTitle"] as const;
-  const out: Record<string, unknown> = { ...payload };
+  const out = { ...payload } as unknown as Record<string, unknown>;
   for (const field of fields) if (typeof payload[field] === "string") out[field] = withoutControlCharacters(payload[field] as string);
   const success = payload.successCriteria;
   if (success && typeof success === "object" && typeof success.successDefinition === "string")
