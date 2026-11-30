@@ -14,7 +14,8 @@ import { ORIGIN, csrf, firestoreDoc, jobRecord, outbox } from "../helpers/journe
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmationStatement";
 
-export const EVIDENCE = "/home/user/Blueprint-WebApp/qa-2026-11-29/i";
+/** Lane I's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
+export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/i";
 fs.mkdirSync(path.join(EVIDENCE, "outbox"), { recursive: true });
 fs.mkdirSync(path.join(EVIDENCE, "probes"), { recursive: true });
 

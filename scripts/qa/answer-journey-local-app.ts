@@ -120,6 +120,10 @@ const harness = {
   activeDeliveries: 0,
   mailSeq: 0,
   savedMailEnv: { key: undefined as string | undefined, from: undefined as string | undefined },
+  /** Off (null) unless a run turns it on (`/api/reliability/direct-mail`): what a route sent straight to the mail provider
+   * (not through the outbox, e.g. the filming link), answered here as the provider would; nothing leaves. */
+  directMail: null as null | Array<{ to: string[]; subject: string; seq: number }>,
+  savedDirectMailEnv: { key: undefined as string | undefined, from: undefined as string | undefined },
 };
 
 function json(body: unknown, init: ResponseInit = {}) {
@@ -174,13 +178,17 @@ function installEdgeFakes(bucketName: string) {
   globalThis.fetch = ((input: any, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname === MODEL_HOST) return scriptedVideoModel(url, input instanceof Request ? { method: input.method, headers: input.headers, body: input.body, ...init } : init);
-    if (url.hostname === MAIL_PROVIDER_HOST && harness.mailPayloads && url.pathname === '/emails' && typeof init?.body === 'string') {
+    if (url.hostname === MAIL_PROVIDER_HOST && (harness.mailPayloads || harness.directMail) && url.pathname === '/emails'
+      && typeof init?.body === 'string') {
       const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string };
       const replyTo = Array.isArray(sent.reply_to) ? sent.reply_to[0] ?? null : sent.reply_to ?? null;
       const idempotencyKey = new Headers(init.headers).get('idempotency-key');
-      harness.mailPayloads.push({ to: [sent.to].flat().map(to => String(to).toLowerCase()), replyTo, subject: sent.subject,
-        seq: ++harness.mailSeq, idempotencyKey });
-      return Promise.resolve(json({ id: `harness-mail-${harness.mailPayloads.length}` }));
+      const to = [sent.to].flat().map(address => String(address).toLowerCase());
+      const seq = ++harness.mailSeq;
+      // A row the outbox hands over carries its provider idempotency key; a route's own send (the filming link) does not.
+      if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey });
+      else harness.directMail?.push({ to, subject: sent.subject, seq });
+      return Promise.resolve(json({ id: `harness-mail-${seq}` }));
     }
     return guardedFetch(input, init);
   }) as typeof fetch;
@@ -388,6 +396,26 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
       }
     }
   });
+  // Opt-in, off by default (2026-11-30, the email caps): `POST ?on=1` configures the mail transport for a route's own
+  // sends (the filming link calls the provider directly, not through the outbox) and answers them here; `?on=0` puts it
+  // back. `GET` lists what was handed over while it was on. Nothing reaches the provider.
+  app.post('/api/reliability/direct-mail', loopbackOnly, (req, res) => {
+    const on = req.query.on === '1';
+    if (on && !harness.directMail) {
+      harness.savedDirectMailEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+      process.env.RESEND_API_KEY = 're_harness_not_a_key';
+      process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+      harness.directMail = [];
+    } else if (!on && harness.directMail) {
+      harness.directMail = null;
+      const saved = harness.savedDirectMailEnv;
+      for (const [name, value] of [['RESEND_API_KEY', saved.key], ['RESEND_FROM_EMAIL', saved.from]] as const) {
+        if (value === undefined) delete process.env[name]; else process.env[name] = value;
+      }
+    }
+    res.json({ on: Boolean(harness.directMail) });
+  });
+  app.get('/api/reliability/direct-mail', loopbackOnly, (_req, res) => res.json({ on: Boolean(harness.directMail), sent: harness.directMail ?? [] }));
   // What is recorded for one job: its billable events, its company sends and introductions (ids and times only),
   // and whether approved companies may see it (the product's own predicate).
   app.get('/api/reliability/job', loopbackOnly, async (req, res) => {
