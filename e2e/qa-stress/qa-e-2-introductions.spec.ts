@@ -405,9 +405,12 @@ test("a company that applied through its form first, then the site asks for its 
   const asked = (await outbox(request, site.requestId)).filter(row => row.kind === "pilot_requested_company");
   await log("introductions", { case: "applied by form, then the site asked", pressed: pressed.body, events: live(record.billable).length,
     askedEmails: asked.length, card: (await offerFor(site, rowan))?.request });
-  // Observed, not asserted: both agreements exist (the Apply under the response line, the site's press), and the press
-  // waits for the company's Confirm. Reported for the owner (findings.json).
+  // Both agreements exist (the Apply under the response line, the site's press): the press is the introduction, made as
+  // Accept makes it, recorded as asked (finding E-9, fixed: it waited for the company's Confirm).
   await gap("request-after-form-apply-waits", pressed.body?.introduced === true, { pressed: pressed.body, events: live(record.billable).length });
+  expect(pressed.body).toMatchObject({ ok: true, introduced: true });
+  expect(live(record.billable)).toHaveLength(1);
+  expect(asked).toEqual([]);
   await deliver(request);
 });
 
@@ -571,10 +574,11 @@ test("'On Blueprint' counts read from billable events: numbers only", async ({ b
 });
 
 /* The findings this driver records (findings.json, lane E), each asserting the right behaviour: marked to fail until fixed. */
-const KNOWN: Array<[string, string]> = [
-  ["request-after-form-apply-waits", "E-9: a company that applied first, then the site asks for its offer: the press waits for Confirm"],
-];
-/* Fixed, and asserted where they are recorded: E-6 (a stale press is refused as offer_changed; owner, 2026-11-30). */
+const KNOWN: Array<[string, string]> = [];
+/*
+ * Fixed, and asserted where they are recorded (owner, 2026-11-30): E-6 (a stale press is refused as offer_changed) and E-9
+ * (the site's request on a company that already applied is the introduction).
+ */
 const OTHER_FILES = ["past-work-lowercase-name", "transport-never-fits-described"];
 for (const [id, title] of KNOWN) test(title, async () => {
   test.fail(true, `finding ${title.split(":")[0]} (qa-2026-11-29/e/findings.json)`);

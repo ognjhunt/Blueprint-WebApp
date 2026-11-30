@@ -562,6 +562,49 @@ describe("Introduce me as soon as a site asks", () => {
 });
 
 // Owner, 2026-11-28 (Part E): the company's own booking link, a contact detail, given to the site only by an introduction.
+// Owner, 2026-11-30 (finding E-9): "whoever presses second, the introduction is made". A company that already applied
+// (an introducible answer under its response line) has given its agreement; the site's "Request this deployment" is then
+// the introduction, made by requestIntroduction exactly as Accept makes it, recorded as asked.
+describe("Request this deployment on a company that already applied", () => {
+  const applies = (state: string) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state, inputs: "We do this every day.",
+    statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
+
+  it("is the introduction: one introduction (path asked), one billable event, the introduction's two emails, no request email", async () => {
+    await putOffer(NORTH);
+    expect((await applies("interested")).status).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    const pressed = await requestPilot(offer.offerRef);
+    expect(pressed.body, pressed.raw).toMatchObject({ ok: true, introduced: true, requestedAtIso: expect.any(String) });
+    expect(Date.parse(pressed.body.introducedAtIso)).not.toBeNaN();
+    const introductions = docsUnder(`inboundRequests/${ID}/introductions/`);
+    expect(introductions).toHaveLength(1);
+    expect(introductions[0]).toMatchObject({ by: "site", path: "asked", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    expect(docsUnder("billableEvents/")).toEqual([expect.objectContaining({ kind: "introduction", requestId: ID, companyId: sha(NORTH.email),
+      priceUsd: null, status: "recorded_no_price" })]);
+    const kinds = docsUnder("captureOutbox/").map(row => row.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["introduction_made_company", "introduction_made_site"]));
+    expect(kinds).not.toContain("pilot_requested_company");
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)).toMatchObject({ state: "confirmed",
+      introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerSnapshot: { terms: OFFER.terms } });
+    // A second press, and Accept under Applicants, make nothing more.
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true });
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toHaveLength(1);
+  });
+
+  it.each(["needs_something", "declined"])("waits for the company's Confirm, as before, when its answer is %s", async answerState => {
+    await putOffer(NORTH);
+    expect((await applies(answerState)).status).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    const pressed = await requestPilot(offer.offerRef);
+    expect(pressed.status, pressed.raw).toBe(200);
+    expect(pressed.body).not.toHaveProperty("introduced");
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
+    expect(docsUnder("billableEvents/")).toEqual([]);
+    expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toHaveLength(1);
+  });
+});
+
 // Owner, 2026-11-30 (finding E-6): the site's press carries the revision of the offer its page showed, as Accept carries
 // the time of the answer it was beside. A press from a page read before the company changed its terms is refused, writing
 // nothing, and the card reloads the job; the press from the page as it is now goes ahead as before.
@@ -1035,7 +1078,7 @@ function markAttemptSent(record: { email: string }, attempt: number) {
 }
 
 describe("a site's request that lands while the company sends its offer (fault A)", () => {
-  it("is the company's Confirm: one introduction, one billable event, the request confirmed, and the Apply not changed again", async () => {
+  it("is the introduction (the company's Apply is on record): one introduction, one billable event, the request confirmed, and the Apply not changed again", async () => {
     await putOffer(NORTH);
     const [offer] = (await sitePilot())!.offers;
     const interestKey = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
@@ -1047,8 +1090,10 @@ describe("a site's request that lands while the company sends its offer (fault A
       press = await requestPilot(offer.offerRef);
     };
     const sent = await sendOffer(NORTH);
-    expect(press!.body, press!.raw).toEqual({ ok: true, requestedAtIso: expect.any(String) });
-    expect(sent.body, sent.raw).toEqual({ ok: true, introduced: true });
+    // The company's Apply is on record when the press lands, so the press is the introduction (finding E-9); the Send
+    // then finds it made, and says so.
+    expect(press!.body, press!.raw).toEqual({ ok: true, requestedAtIso: expect.any(String), introduced: true, introducedAtIso: expect.any(String) });
+    expect(sent.body, sent.raw).toEqual({ reason: "already_introduced", error: "You and the site are already introduced." });
     expect(introductionDocs()).toHaveLength(1);
     expect(introductionDocs()[0]).toMatchObject({ key: `inboundRequests/${ID}/introductions/${sha(NORTH.email)}`, by: "site",
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
@@ -1059,9 +1104,8 @@ describe("a site's request that lands while the company sends its offer (fault A
     // the site heard about the application once.
     expect(state.docs.get(interestKey)).toEqual(applied);
     expect(siteAnsweredEmails()).toHaveLength(1);
-    // No extra request email: the one the site's press queued (it found no offer sent yet) is never sent now.
-    expect(pilotRequestEmails()).toHaveLength(1);
-    expect(await sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(pilotRequestEmails()[0] as never, tx as never))).toBe(false);
+    // No request email: the press made the introduction, whose own two emails go.
+    expect(pilotRequestEmails()).toEqual([]);
     expect(await listTag(NORTH)).toBe("introduced");
   });
 });

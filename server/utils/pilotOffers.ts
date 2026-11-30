@@ -603,10 +603,11 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (outcome.kind === "cancelled") return outcome.retryable ? acceptSentOffer({ ...input, companyId, sent, retry: true }, now)
       : { ok: true, requestedAtIso: String(sent.requestedAtIso ?? ""), introduced: false, refusal: outcome.reason };
   }
-  const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights }] = await Promise.all([
-    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights")]);
+  const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights },
+    { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
+    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies")]);
   type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } }
-    | { sentMeanwhile: Data };
+    | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string } } | { sentMeanwhile: Data };
   const pressed = await store.runTransaction(async (tx): Promise<Pressed> => {
     const stored = (await tx.get(jobRef)).data() ?? null;
     if (stored && (projectWebsiteCaptureRights(stored).consent_revoked || stored.capture_withdrawal)) return { ok: false, reason: "withdrawn" };
@@ -614,10 +615,11 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (!record || !access.listed || isInternalTestJob(record)) return { ok: false, reason: "not_listed" };
     const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId);
     const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEmailKey(input.requestId, companyId));
-    const [prior, offerStored, company, intro, queued] = [(await tx.get(requestRef)).data(),
+    const [prior, offerStored, company, intro, queued, answer] = [(await tx.get(requestRef)).data(),
       (await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(companyId))).data(),
       (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data(),
-      (await tx.get(jobRef.collection("introductions").doc(companyId))).data(), (await tx.get(outboxRef)).exists];
+      (await tx.get(jobRef.collection("introductions").doc(companyId))).data(), (await tx.get(outboxRef)).exists,
+      (await tx.get(jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId))).data()];
     // The company's Send committed after the read above (this transaction may be a retry after it): its offer stands and
     // this press is the second agreement, the site's Accept, never a request written over it (stress test 2026-11-29).
     if (prior?.origin === "company" && prior.state === "offered") return { sentMeanwhile: prior };
@@ -635,21 +637,27 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     // The sentence beside the button must be the one true for this job (`introductionStatementVersionFor`).
     const statementVersion = await introductionStatementVersionOf(record);
     if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
+    // A company that already applied (owner, 2026-11-30; finding E-9): its Apply under its response line is its
+    // agreement, so this press, the second, is the introduction, made as Accept makes it (`introduceApplied`).
+    const applied = answerConsentsToIntroduction(answer);
     // A company that introduces as soon as a site asks: its Apply and the introduction follow this press, and the
     // email about the request is queued only if they do not go ahead (`introduceAtOnce`).
-    const agreement = autoIntroduceAgreement(offerStored, offer);
+    const agreement = applied ? null : autoIntroduceAgreement(offerStored, offer);
     // Every read before any write, as a transaction requires.
-    const recipient = queued || agreement ? null : await requestEmailRecipient(tx, companyId, company);
+    const recipient = queued || agreement || applied ? null : await requestEmailRecipient(tx, companyId, company);
     // The email's text twin, to a company whose texts are on (owner, 2026-11-28; `textOutbox.ts`): read before any write.
     const text = recipient ? await planRequestText(tx, input.requestId, companyId, company, outboxRef) : null;
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
       introductionStatementVersion: statementVersion, state: "requested" });
+    if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? "") } };
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
     if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
     return { ok: true, requestedAtIso };
   });
   if ("sentMeanwhile" in pressed) return acceptSentOffer({ ...input, companyId, sent: pressed.sentMeanwhile }, now);
+  if ("applied" in pressed) return introduceApplied({ requestId: input.requestId, companyId, requestedAtIso: pressed.requestedAtIso,
+    ...pressed.applied }, now);
   if (!("auto" in pressed)) return pressed;
   return introduceAtOnce({ requestId: input.requestId, companyId, requestedAtIso: pressed.requestedAtIso, ...pressed.auto }, now);
 }
@@ -691,8 +699,8 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
   const store = requireDb();
   const jobRef = store.collection(JOBS).doc(input.requestId);
   const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
-  const [{ COMPANY_RESPONSES_COLLECTION, storedAliases }, { requestIntroduction }, { CAPTURE_OUTBOX_COLLECTION }] = await Promise.all([
-    import("./jobCompanies"), import("./jobIntroductions"), import("./captureOutbox")]);
+  const [{ COMPANY_RESPONSES_COLLECTION, storedAliases }, { requestIntroduction }] = await Promise.all([
+    import("./jobCompanies"), import("./jobIntroductions")]);
   let refusal: string;
   try {
     const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId).get()).data();
@@ -721,8 +729,51 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       refusal = result.reason;
     }
   } catch { refusal = "auto_introduction_failed"; }
-  // Nothing is lost: the request waits for the company, and its email goes as for any request.
   logger.info({ requestId: input.requestId, reason: refusal }, "The automatic introduction was not made; the request waits for the company");
+  return waitForCompany(input, { autoRefusal: refusal });
+}
+
+/**
+ * The site's press on the offer of a company that already applied (owner, 2026-11-30; finding E-9): both agreements
+ * exist, the company's Apply under its response line and the site's press under the introduction sentence just recorded
+ * on the request, so the introduction is made now by `requestIntroduction`, exactly as Accept makes it (its one billable
+ * event, its two emails), recorded as asked. If it does not go ahead, the request waits for the company, emailed as for
+ * any request.
+ */
+async function introduceApplied(input: { requestId: string; companyId: string; requestedAtIso: string; statementVersion: string;
+  answerAtIso: string }, now: () => Date): Promise<PilotRequestResult> {
+  const store = requireDb();
+  const jobRef = store.collection(JOBS).doc(input.requestId);
+  const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
+  const [{ storedAliases }, { requestIntroduction }] = await Promise.all([import("./jobCompanies"), import("./jobIntroductions")]);
+  let refusal: string;
+  try {
+    const letter = storedAliases((await jobRef.get()).data())[input.companyId];
+    const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
+      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso, path: "asked" })
+      : { ok: false as const, reason: "not_interested" as const };
+    if (result.ok) {
+      const decidedAtIso = now().toISOString();
+      await store.runTransaction(async tx => {
+        const current = (await tx.get(requestRef)).data();
+        if (!current || current.requestedAtIso !== input.requestedAtIso || current.state === "confirmed") return;
+        tx.set(requestRef, { state: "confirmed", decidedAtIso, introducedAtIso: result.introducedAtIso }, { merge: true });
+      });
+      return { ok: true, requestedAtIso: input.requestedAtIso, introduced: true, introducedAtIso: result.introducedAtIso };
+    }
+    refusal = result.reason;
+  } catch { refusal = "applied_introduction_failed"; }
+  logger.info({ requestId: input.requestId, reason: refusal }, "The introduction for a company that applied was not made; the request waits for it");
+  return waitForCompany(input, { appliedRefusal: refusal });
+}
+
+/** Nothing is lost: the request waits for the company, and its email goes as for any request. */
+async function waitForCompany(input: { requestId: string; companyId: string; requestedAtIso: string },
+  why: { autoRefusal: string } | { appliedRefusal: string }):
+  Promise<PilotRequestResult> {
+  const store = requireDb();
+  const requestRef = store.collection(JOBS).doc(input.requestId).collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
+  const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
     const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEmailKey(input.requestId, input.companyId));
@@ -731,7 +782,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
     if (!current || current.requestedAtIso !== input.requestedAtIso || current.state !== "requested") return;
     const recipient = queued ? null : await requestEmailRecipient(tx, input.companyId, company);
     const text = recipient ? await planRequestText(tx, input.requestId, input.companyId, company, outboxRef) : null;
-    tx.set(requestRef, { autoRefusal: refusal }, { merge: true });
+    tx.set(requestRef, why, { merge: true });
     if (recipient) { await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef); text?.(); }
   });
   // The site's card reads as any request that waits for the company.
