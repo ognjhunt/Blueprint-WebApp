@@ -16,10 +16,10 @@ import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { EMAIL_SIGN_OFF, emailGreeting } from "./emailLayout";
 import { createAccountSignInToken, verifyAccountSignInToken } from "./request-review-auth";
 import { accessRecordId, normalizeAccessEmail, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { appOrigin } from "./appOrigin";
 
 const SIGN_IN_LINK_USES = "companySignInLinkUses";
 const RESEND_WINDOW_MS = 5 * 60 * 1000;
-const APP_URL = () => (process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "");
 
 export class CompanySignInLinkError extends Error {
   constructor(public status: number, message: string, public code = "sign_in_link_invalid") { super(message); }
@@ -42,7 +42,7 @@ export function signInLinkEmail(record: RobotTeamAccessRecord, token: string) {
       emailGreeting(record.name?.trim().split(/\s+/)[0] || null),
       "",
       "Use this link to sign in to Blueprint:",
-      `${APP_URL()}/sign-in?link=${encodeURIComponent(token)}`,
+      `${appOrigin()}/sign-in?link=${encodeURIComponent(token)}`,
       "",
       "It works once and expires in 15 minutes. If you did not ask for it, you can ignore this email.",
       "",

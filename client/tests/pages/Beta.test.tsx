@@ -23,7 +23,9 @@ describe("the questions page", () => {
     render(<Beta />);
     const packet = screen.getByRole("region", { name: "Your job packet" });
     // A video is optional (owner, 2026-11-29).
-    expect(packet).toHaveTextContent(/Your job description and answers, a first look, any video you add, and a simulation of your site if a company asks for one\./);
+    // The simulation is built when a company asks and the job has a video (owner, 2026-11-28); a company cannot ask on a
+    // job without one (stress test 2026-11-29, lane J).
+    expect(packet).toHaveTextContent(/Your job description and answers, a first look, any video you add, and a simulation of your site if you add a video and a company asks for one\./);
     expect(packet).not.toHaveTextContent(/early trial|openly available/i);
     expect(packet).toHaveTextContent(/It does not certify performance or safety\./);
     expect(packet).not.toHaveTextContent(/proof|guarantee|which did best|AI robot/i);
@@ -37,6 +39,14 @@ describe("the questions page", () => {
       .toHaveTextContent("You see each company's name and website with its answer. To meet a company that applied, press Accept beside it. We email the company your email address and the place you gave us, and email you theirs.");
     // The form offers no tested answer (owner, 2026-11-25), so the page names none.
     expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/Tested it|once the simulation can be downloaded/i);
+  });
+
+  // Stress test 2026-11-29 (J-22; owner-approved words): the page named only Accept, not the deployment offer presses.
+  it("says how a site meets a company through its deployment offer", () => {
+    render(<Beta />);
+    expect(screen.getByRole("region", { name: "Deployment companies" })).toHaveTextContent(
+      /Offers\s*A company's offer that fits your job shows on your job page\. Press Request this deployment, or Accept this offer if the company sent it\./);
+    expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/pilot/i);
   });
 
   it("says who sees the job and any video, what stays with us, how to stop, and who we are", () => {

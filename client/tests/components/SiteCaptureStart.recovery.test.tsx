@@ -128,8 +128,12 @@ it("RETURN-002c: knows which statements a saved submission must carry, in both s
   expect(pendingStatementsCurrent(body("2026-10-06.v1", null), false)).toBe(true);
   expect(pendingStatementsCurrent(body("2026-11-11.v3", null), false)).toBe(false);
   expect(pendingStatementsCurrent(body("2026-10-06.v1", "2026-11-02.v2"), false)).toBe(true);
-  // Switch on: the one-line consent's versions, by whether a video is sent (2026-11-23: v6 with a video, v3 without).
-  expect(pendingStatementsCurrent(body("2026-11-11.v3", null), true)).toBe(true);
+  // Switch on: the one-line consent's versions, by whether a video is sent (2026-11-23: v6 with a video; without one,
+  // outside the United States, v9 from 2026-11-30, finding A-15). An unsent submission saved under v3 ("By continuing")
+  // is pressed again under v9 ("By saving"); a job the server already saved under v3 keeps it.
+  expect(pendingStatementsCurrent(body("2026-11-30.v9", null), true)).toBe(true);
+  expect(pendingStatementsCurrent(body("2026-11-11.v3", null), true)).toBe(false);
+  expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-11-29.v7", null)), captureRegion: "us" }), true)).toBe(true);
   expect(pendingStatementsCurrent(body("2026-11-23.v6", "2026-11-23.v6"), true)).toBe(true);
   // A video sent under v4, saved before v6 named the city and state, must be pressed again under the new wording.
   expect(pendingStatementsCurrent(body("2026-11-12.v4", "2026-11-12.v4"), true)).toBe(false);

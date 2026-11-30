@@ -7,6 +7,7 @@
  * When the page is fixed they turn red; then change `it.fails` to `it` and keep them.
  */
 import { cleanup, render, screen } from "@testing-library/react";
+import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NO_COMPANY_CAN_SEE_LINE, NOT_SHARED_YET, NOT_VISIBLE_LINE, NOTHING_IS_SHARED, OLDER_JOB_AGREE, OLDER_JOB_LINES,
   PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer, JobCompanyResponses } from "@/components/site/SiteAnswer";
@@ -121,6 +122,12 @@ describe("step 6: the Applicants section's first line, by the server's sharing s
     ["never shared", { state: "not_shared" as const, sharedAtIso: null }, NOT_SHARED_YET],
   ])("%s", (_name, sharing, line) => {
     expect(lead(sharing as never)).toContain(line);
+  });
+  // Stress test 2026-11-29 (J-10): a job outside the United States is saved and never listed; no video posts it.
+  it("outside the United States, says companies can't see the job and why, never to send a video", () => {
+    const text = lead({ state: "not_shared", sharedAtIso: null, outsideRegion: true });
+    expect(text).toContain(captureRegionHeldNotice);
+    expect(text).not.toMatch(/video|not shared with any company yet/i);
   });
   it("the older statement offers the button under the v6 sentence", () => {
     expect(lead({ state: "not_shared", sharedAtIso: null, olderStatement: true })).toContain(OLDER_JOB_AGREE);

@@ -47,7 +47,11 @@ export type VideoUploadResult =
    */
   | { status: "held"; message: string }
   | { status: "processing_pending"; message: string; processingRetryAvailable: boolean }
-  | { status: "failed"; message: string };
+  /**
+   * `final`: the file itself was refused (over the limit, or not a .mov or .mp4 video), so nothing arrived and the same
+   * file cannot succeed: the page offers another file, never the same one again.
+   */
+  | { status: "failed"; message: string; final?: true };
 
 /** Only storage-verified receipt may replace an upload with a saved layout. */
 export function receivedVideoResult(data: Record<string, unknown> | null): VideoUploadResult | null {
@@ -90,9 +94,8 @@ async function reconcileUpload(token: string, serverSentence?: string, refused =
     const received = receivedVideoResult(data);
     if (received) return received;
   } catch { /* Keep uncertainty explicit when receipt cannot be checked. */ }
-  // The server refused the video outright (it is too large, or not a video it takes): nothing arrived, and its sentence
-  // is the whole answer.
-  if (refused && serverSentence) return { status: "failed", message: serverSentence };
+  // The server refused the file outright (too large, or not a video): nothing arrived, and its sentence is the whole answer.
+  if (refused && serverSentence) return { status: "failed", message: serverSentence, final: true };
   return { status: "failed", message: `${serverSentence ? `${serverSentence} ` : ""}We couldn't confirm your video arrived. Keep the original file and check this page before you send it again.` };
 }
 
@@ -126,7 +129,7 @@ export async function uploadSelfCaptureVideo(
   onProgress?: (percent: number) => void,
 ): Promise<VideoUploadResult> {
   // Over the route's limit: said now, before any byte is sent.
-  if (isCaptureVideoTooLarge(file)) return { status: "failed", message: VIDEO_TOO_LARGE };
+  if (isCaptureVideoTooLarge(file)) return { status: "failed", message: VIDEO_TOO_LARGE, final: true };
   // Send the original file immediately. The server measures its real streams;
   // browser codec support and frame callbacks are not upload prerequisites.
   const body = new FormData();
@@ -158,9 +161,9 @@ export async function uploadSelfCaptureVideo(
           return;
         }
         const serverSentence = typeof parsed?.error === "string" && parsed.error.trim() ? parsed.error.trim() : undefined;
-        // 415: the route refused the file's type or content before storing anything (stress test, 2026-11-29).
-        void reconcileUpload(token, serverSentence, (request.status === 413 && parsed?.code === "video_too_large")
-          || request.status === 415).then(resolve);
+        // Over the limit (413) or not a .mov or .mp4 video (415): the route refused the file itself.
+        void reconcileUpload(token, serverSentence, (request.status === 413 && parsed?.code === "video_too_large") || request.status === 415)
+          .then(resolve);
       });
 
       request.addEventListener("error", () => {

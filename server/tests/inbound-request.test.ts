@@ -63,6 +63,25 @@ describe("description authority independent from recording", () => {
     } finally { await stopServer(server); }
   });
 
+  // A-13 (stress test 2026-11-29, owner-approved): a sentence with no letter in it ("...!!!???", emoji only) was saved as the
+  // job's sentence and listed. The route treats it like an empty one: the job is saved with no sentence, and its page asks
+  // for one, as for a job sent with none.
+  it.each(["...!!!???", "🧹🧽✨", "   "])("saves a sentence with no letter in it as no sentence (%j)", async (words) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `no-words-${Buffer.from(words).toString("hex").slice(0, 12)}-${Date.now()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...descriptionPayload(requestId), taskStatement: words, taskDescription: words }) });
+      expect(response.status).toBe(201);
+      const row = fs.readFileSync(devLogPath, "utf8").trim().split("\n").map(line => JSON.parse(line)).find(row => row.requestId === requestId);
+      expect(row.request.taskStatement).toBe("");
+      expect(row.request.taskDescription ?? null).toBeNull();
+      expect(JSON.stringify(row)).not.toContain(words.trim() || "\u0000");
+    } finally { await stopServer(server); }
+  });
+
   it("accepts a site submission without a name", async () => {
     process.env.NODE_ENV = "development";
     vi.resetModules();
@@ -1447,6 +1466,101 @@ describe("an email it cannot send to", () => {
     });
 });
 
+// Stress test I-9 (owner-approved, 2026-11-30): an email sent as a number or a list, or the sentence as a number or an
+// object, answered 500. A field of the wrong type is a malformed form: a 400 naming the field, and nothing saved.
+describe("a field of the wrong type", () => {
+  const sitePayload = (requestId: string, override: Record<string, unknown>) => ({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...override });
+
+  it.each([
+    ["email", 12345], ["email", ["a@example.com", "b@example.com"]], ["taskStatement", { $gt: "" }], ["taskStatement", 42],
+    ["siteLocation", ["Austin, TX"]], ["siteName", 7], ["company", { name: "x" }], ["firstName", true], ["captureRegion", ["us"]],
+    ["taskDescription", 3], ["filmerContact", 5], ["retryToken", 9],
+  ])("answers %s sent as %j with 400 naming the field, and saves nothing", async (field, value) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `wrong-type-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, { [field]: value })) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, field, code: "field_invalid",
+        message: "Some details could not be read. Check the form and try again." });
+      expect(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)).toBeFalsy();
+    } finally { await stopServer(server); }
+  });
+});
+
+// Stress test I-10 (owner-approved, 2026-11-30): the place, the site's name and the company had no length limit at the
+// public start route (a 300 KB company name was saved, a 220 KB place answered 500). Each is now refused past its limit
+// with the field named and a plain sentence, as the description's limit is.
+describe("the place, the site's name and the company have a length limit", () => {
+  const sitePayload = (requestId: string, override: Record<string, unknown>) => ({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...override });
+  const post = async (override: Record<string, unknown>) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `length-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, override)) });
+      return { status: response.status, body: await response.json(),
+        saved: Boolean(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)) };
+    } finally { await stopServer(server); }
+  };
+
+  it.each([
+    ["siteLocation", "A".repeat(301), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["siteLocation", "Austin, TX ".repeat(5_000), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["siteName", "B".repeat(301), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["company", "C".repeat(201), "company_name_too_long", "Shorten the company name to 200 characters or fewer."],
+    ["company", "C".repeat(60_000), "company_name_too_long", "Shorten the company name to 200 characters or fewer."],
+  ])("refuses a %s past its limit with the field named, and saves nothing", async (field, value, code, message) => {
+    const result = await post({ [field]: value });
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({ ok: false, field, code, message });
+    expect(result.saved).toBe(false);
+  });
+
+  it("takes each at its limit", async () => {
+    const result = await post({ siteLocation: "A".repeat(300), siteName: "B".repeat(300), company: "C".repeat(200) });
+    expect(result.status).toBe(201);
+    expect(result.saved).toBe(true);
+  });
+});
+
+// Stress test I-14 (owner-approved, 2026-11-30): NUL and BEL in a site's sentence were stored and reached the company's
+// job page. Control characters other than a newline and a tab are taken out of the sentence and the answers at intake,
+// before anything is stored.
+describe("control characters in a site's words", () => {
+  it("are taken out of the sentence and the answers before storage, keeping newlines and tabs", async () => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `control-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`), accountSignup: false,
+          descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" }, consentAttestation: null,
+          captureRegion: "us", captureMode: "self_capture",
+          taskStatement: "Pick up each carton\u0000 and place it\u0007 on the cart.\nThen\tstack\u001b it\u007f\u0085.",
+          taskDescription: "Cartons\u0000 to the cart", siteTaskGates: { frequency: "Every\u0008 day" },
+          successCriteria: { successDefinition: "Each\u0000 carton on the cart" } }) });
+      expect(response.status).toBe(201);
+      const line = fs.readFileSync(devLogPath, "utf8").trim().split("\n").find(row => row.includes(requestId)) ?? "";
+      expect(line).not.toBe("");
+      expect(line).not.toMatch(/\\u00(?:0[0-8bcef]|1[0-9a-f]|7f|8[0-9a-f]|9[0-9a-f])/i);
+      const row = JSON.parse(line);
+      expect(JSON.stringify(row)).toContain("Pick up each carton and place it on the cart.\\nThen\\tstack it.");
+      expect(JSON.stringify(row)).toContain("Every day");
+    } finally { await stopServer(server); }
+  });
+});
+
 describe("the bot trap", () => {
   it("answers a filled trap with a fake success and saves nothing", async () => {
     process.env.NODE_ENV = "development";
@@ -1456,10 +1570,77 @@ describe("the bot trap", () => {
       const requestId = `bot-trap-${crypto.randomUUID()}`;
       const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...buildPayload(requestId, "owner@example.com"), honeypot: "https://spam.example" }) });
-      expect(response.status).toBe(202);
-      expect(await response.json()).toMatchObject({ ok: true });
+      // Stress test I-7 (owner-approved, 2026-11-30): a 202 without the job links told a bot it was caught. The trap now
+      // answers with a real post's status and shape, its links pointing nowhere usable.
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(Object.keys(body).sort()).toEqual(["captureUrl", "claimUrl", "ok", "requestId", "siteSubmissionId", "status"]);
+      expect(body).toMatchObject({ ok: true, requestId, siteSubmissionId: requestId, status: "submitted" });
+      expect(body.captureUrl).toMatch(/\/capture-upload\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      expect(body.claimUrl).toMatch(/^\/claim\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      const { verifyCaptureUploadToken, requestIdFromExpiredCaptureUploadToken } = await import("../utils/captureUploadToken");
+      const { verifySiteClaimToken } = await import("../utils/request-review-auth");
+      const captureToken = String(body.captureUrl).split("/capture-upload/")[1];
+      expect(verifyCaptureUploadToken(captureToken)).toBeNull();
+      expect(requestIdFromExpiredCaptureUploadToken(captureToken)).toBeNull();
+      expect(verifySiteClaimToken(String(body.claimUrl).slice("/claim/".length))).toBeNull();
       expect(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)).toBeFalsy();
+      expect(sendEmail).not.toHaveBeenCalled();
+      // Whatever the trap holds, the answer is the same shape.
+      for (const honeypot of [1, true, [], {}]) {
+        const other = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...buildPayload(`bot-trap-${crypto.randomUUID()}`, "owner@example.com"), honeypot }) });
+        expect(other.status).toBe(201);
+        expect(Object.keys(await other.json()).sort()).toEqual(["captureUrl", "claimUrl", "ok", "requestId", "siteSubmissionId", "status"]);
+      }
+    } finally { await stopServer(server); }
+  });
+});
+
+// Stress test, 2026-11-29 (lane I, finding I-1): the request id came from the body unchecked, and the store reads a
+// slash as a path, so `<another job's id>/introductions/<company id>` wrote a whole intake record inside another job's
+// introductions (that job's Accept then answered "You have already accepted this company"), and a 409 against a 201
+// told a stranger whether another job had a given record. A request id is one plain segment, as the company routes'
+// job id rule (`videoAsks.ts`) says; anything else is refused before any record, counter or email.
+describe("a request id that is not one plain segment", () => {
+  const sitePayload = (requestId: unknown) => ({ ...buildPayload("placeholder", `site+${crypto.randomUUID()}@example.com`),
+    requestId, accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture" });
+
+  it.each([
+    ["another job's record", "capture-victim/introductions/" + "a".repeat(64)],
+    ["another job's sends", "capture-victim/companySends/system-" + "b".repeat(64)],
+    ["a dot segment", ".."],
+    ["a leading dot", ".capture-victim"],
+    ["a space", "capture victim"],
+    ["too long", "x".repeat(121)],
+    ["a number", 42],
+    ["an object", { id: "capture-victim" }],
+  ])("refuses %s and saves nothing", async (_label, requestId) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId)) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, code: "request_id_invalid",
+        message: "Something went wrong starting this job. Reload the page and try again." });
+      const saved = fs.existsSync(devLogPath) ? fs.readFileSync(devLogPath, "utf8") : "";
+      expect(typeof requestId === "string" && requestId.length > 2 && saved.includes(JSON.stringify(requestId))).toBe(false);
       expect(sendEmail).not.toHaveBeenCalled();
     } finally { await stopServer(server); }
   });
+
+  it.each([`capture-${crypto.randomUUID()}`, `consent-${Date.now()}-2026-11-25.2`, `itest_like_${Date.now()}`])(
+    "still accepts an id of one plain segment (%s)", async (requestId) => {
+      process.env.NODE_ENV = "development";
+      vi.resetModules();
+      const { server, baseUrl } = await startRouterServer();
+      try {
+        const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sitePayload(requestId)) });
+        expect(response.status).toBe(201);
+      } finally { await stopServer(server); }
+    });
 });

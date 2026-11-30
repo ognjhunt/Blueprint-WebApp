@@ -205,11 +205,10 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
 export const PILOT_OFFERS_HEADING = "Deployment offers that fit your job";
 export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us. A company confirms after you ask.";
 export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.";
-export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check it.";
+/** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
+export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
+export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
 export const REQUEST_PILOT_LABEL = "Request this deployment";
-/** On a draft saved without its video: the one button, which opens the page's film or upload step, and its line. */
-export const PILOT_OFFERS_ADD_VIDEO_LABEL = "Add your video to ask";
-export const PILOT_OFFERS_ADD_VIDEO_LINE = "Companies need to see the job before you ask.";
 /** Under a company's own dollar figure, wherever a site reads one. */
 export const COMPANY_OWN_FIGURE = "Company's figure, not a quote";
 
@@ -327,6 +326,11 @@ export interface SitePilotOffer {
   offerRef: string;
   company: { name: string; website: string | null };
   offer: PilotOfferBody;
+  /**
+   * A digest of the terms shown (`pilotOfferRevision`): the press sends it back, and an offer changed since is refused
+   * (finding E-6). For a request on record, the terms it holds.
+   */
+  revision?: string;
   /** Facts the fit could not check; shown, never a reason to leave the offer out. */
   unknown: PilotFitFact[];
   /** The site's weight answer is a range only partly under the company's limit. */
@@ -353,11 +357,6 @@ export interface SitePilotOffers {
   offers: SitePilotOffer[];
   /** The sentence beside the button, as the introduction sentence true for this job (`siteIntroductions.ts`). */
   introductionStatementVersion: string;
-  /**
-   * A draft saved without its video (owner, 2026-11-28): the offers that fit, from the site's own words and answers,
-   * with no request until the video is in and companies can see the job.
-   */
-  needsVideo?: true;
   /** A described job not listed yet (owner, 2026-11-29): the offers that fit, with no button until it is listed. */
   waitingForListing?: true;
 }
@@ -382,7 +381,7 @@ export const PILOT_REFUSED_LINE = "Confirmed, but the introduction could not be 
 
 /** The site's request refusals, each in one plain sentence. */
 export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavailable", "already_introduced",
-  "statement_not_current"] as const;
+  "statement_not_current", "offer_changed"] as const;
 export type PilotRequestRefusal = (typeof PILOT_REQUEST_REFUSALS)[number];
 export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusal, string>> = {
   not_listed: "Your job is not in front of deployment companies right now, so you cannot request a deployment offer.",
@@ -390,6 +389,8 @@ export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusa
   offer_unavailable: "This deployment offer is not open to your job any more. Reload the page to see the offers that fit.",
   already_introduced: "You have already accepted this company.",
   statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Request this deployment again.",
+  /** The company changed its offer after the page was read (owner, 2026-11-30; finding E-6): nothing was recorded. */
+  offer_changed: "This offer changed. Reload the page to see its terms.",
 };
 export const PILOT_REQUEST_FAILED = "We could not send your request just now. Try again shortly.";
 export const isPilotRequestRefusal = (value: unknown): value is PilotRequestRefusal => isOneOf(PILOT_REQUEST_REFUSALS, value);
@@ -418,13 +419,14 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
         ...(typeof row.request.introducedAtIso === "string" ? { introducedAtIso: row.request.introducedAtIso } : {}),
         ...(sanitizePilotSheet(row.request.sheet) ? { sheet: sanitizePilotSheet(row.request.sheet)! } : {}) } : undefined;
     offers.push({ offerRef: row.offerRef, company: { name: row.company.name.trim(),
-      website: typeof row.company.website === "string" ? row.company.website : null }, offer, unknown,
+      website: typeof row.company.website === "string" ? row.company.website : null }, offer,
+      ...(typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision) ? { revision: row.revision } : {}), unknown,
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
       ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}), ...(request ? { request } : {}),
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
-    ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}),
+    ? raw.introductionStatementVersion : "",
     ...((value as Record<string, unknown>).waitingForListing === true ? { waitingForListing: true as const } : {}) };
 }
 
@@ -514,7 +516,7 @@ export const PILOT_COMPANY_DECLINED = "You said not a fit. You can still confirm
 export const PILOT_COMPANY_REFUSAL_SENTENCES: Readonly<Record<string, string>> = {
   statement_not_current: "The site's details changed after it asked, so it has to accept you again.",
   not_listed: "The job is not in front of deployment companies right now.",
-  already_introduced: "The site already accepted you.",
+  already_introduced: "You and the site are already introduced.",
   company_not_approved: "Your company cannot be introduced right now.",
   answer_changed: "Your application changed while it was being saved.",
   not_interested: "Your application was not on record.",
@@ -544,7 +546,7 @@ export const PILOT_SEND_REFUSAL_SENTENCES: Readonly<Record<PilotSendRefusal, str
   not_listed: "The job is not in front of deployment companies right now.",
   withdrawn: "The site withdrew this job.",
   offer_does_not_fit: "This job does not fit your deployment offer.",
-  already_introduced: "The site already accepted you.",
+  already_introduced: "You and the site are already introduced.",
 };
 
 /** The company's job list: a small tag on a card, from its own offer and what happened on that job. */

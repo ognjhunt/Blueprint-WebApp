@@ -6,7 +6,11 @@ import { launchReliabilityHarness, reliabilityHarnessEnv } from './reliability-l
 const port = Number(process.env.ANSWER_JOURNEY_APP_PORT ?? '4183');
 const firestore = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
 if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(firestore)) throw new Error('Core journey requires a loopback Firestore emulator');
-const env = reliabilityHarnessEnv({ project: 'demo-blueprint-reliability', port });
+// A second emulator slot (its own firebase config, scripts/qa/reliability-README.md) passes its own loopback ports.
+const storage = process.env.FIREBASE_STORAGE_EMULATOR_HOST ?? '127.0.0.1:9199';
+const auth = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099';
+if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(auth)) throw new Error('Core journey requires a loopback Auth emulator');
+const env = reliabilityHarnessEnv({ project: 'demo-blueprint-reliability', port, storage });
 Object.assign(env, {
   FIRESTORE_EMULATOR_HOST: firestore,
   // The coverage review reads the video. Its model sits behind the harness's
@@ -16,7 +20,20 @@ Object.assign(env, {
   // and every request carrying it is answered inside the harness.
   GEMINI_API_KEY: 'harness-synthetic-not-a-key',
   // Company and staff accounts are real ID tokens from the local Auth emulator, verified by the product's middleware.
-  FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099',
+  FIREBASE_AUTH_EMULATOR_HOST: auth,
   TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET: 'harness-only-company-media-tickets',
 });
+// A smaller upload limit for a run that tests a video over it (`outreach-site-walk.spec.ts`, the 2026-11-29 stress test):
+// passed through only when set to a whole number of bytes; unset, the route keeps its own 2 GiB default.
+if (/^[1-9][0-9]{0,11}$/.test(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES ?? '')) env.SELF_CAPTURE_MAX_UPLOAD_BYTES = process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES;
+// Opt-in, off by default (stress test, 2026-11-29): a run that tests Blueprint's internal test company names its one
+// inbox, a synthetic address only (`internalTestCompany.ts`). Without it nothing is the internal test company.
+const internalTestInbox = String(process.env.QA_INTERNAL_TEST_COMPANY_EMAIL ?? '').trim().toLowerCase();
+if (/^[^\s@]+@[^\s@]+\.example\.test$/.test(internalTestInbox)) env.BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL = internalTestInbox;
+// The stress test of 2026-11-29 (lane B): a run may lower the real intake caps to see what a site meets at them. Unset (the
+// default), every cap keeps the value above or its production default; only a whole number is taken.
+for (const [name, from] of [['BLUEPRINT_INTAKE_DAILY_LIMIT', 'QA_INTAKE_DAILY_LIMIT'], ['BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT',
+  'QA_INTAKE_PER_IP_DAILY_LIMIT'], ['BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT', 'QA_INTAKE_PER_EMAIL_DAILY_LIMIT']]) {
+  if (/^\d{1,4}$/.test(process.env[from] ?? '')) env[name] = process.env[from];
+}
 launchReliabilityHarness('scripts/qa/answer-journey-local-app.ts', env);

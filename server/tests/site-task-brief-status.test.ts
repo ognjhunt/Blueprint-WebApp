@@ -892,6 +892,22 @@ describe("GET /api/site-task-brief/:token/status", () => {
     expect(deliverOutbox).not.toHaveBeenCalled();
   });
 
+  // Stress test 2026-11-29 (H-18, G-10; owner-approved): a job posted from its description and withdrawn before it had a
+  // video (its withdrawal is recorded as description-only) says only that the job was withdrawn.
+  it("says a job withdrawn before it had a video was withdrawn, never that a video's permission was", async () => {
+    const request = sharedFakeFirestoreState.docs.get("inboundRequests/req-1")!;
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...request, consent_revoked: true,
+      capture_withdrawal: { descriptionOnly: true, requestedAtIso: "2026-11-29T22:27:15.000Z", requestId: "req-1" } });
+    const { code, body } = await status();
+    expect(code).toBe(200);
+    expect(body.captureReceived).toBe(false);
+    expect(body.status).toMatchObject({ headline: "Your job was withdrawn. Companies can no longer see your job.",
+      operatorAction: null, withdrawnWithoutVideo: true });
+    // The same job withdrawn with no description-only record keeps the video's words.
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...request, consent_revoked: true });
+    expect((await status()).body.status.headline).toBe("Permission to use your video was withdrawn. Companies can no longer see your job.");
+  });
+
   it("projects a persisted safe scene viewer only to the owner link", async () => {
     sharedFakeFirestoreState.docs.set("captureUploadSessions/cap-1", {
       world_reconstruction: {

@@ -308,3 +308,177 @@ describe("the three questions a company's first call asks", () => {
     for (const key of DECISION_JOB_FACT_KEYS) expect(isPriceKey(key)).toBe(false);
   });
 });
+
+// Stress test 2026-11-29 (lane A, the posting matrix): a described job's kind is the rule-based reading of its sentence
+// alone (no video reading), so a sentence read wrongly is asked the wrong questions and filed under the wrong kind.
+describe("the kind a described job's sentence is read as (stress test 2026-11-29)", () => {
+  const family = (sentence: string) => anonymizedOpportunityDraft(sentence).taskFamily;
+
+  // A-3: the start form's box takes a newline, and the reading's patterns stopped at it.
+  it("reads a sentence typed over two lines as it reads it on one", () => {
+    for (const [sentence, kind] of [["Stack each sealed carton from the conveyor\nonto the pallet", "Palletizing"],
+      ["Take each carton off the incoming\npallet and put it on the conveyor", "Depalletizing"],
+      ["Load blanks into the\nCNC lathe", "Machine tending"],
+      ["Pack 12 jars\ninto each shipping case", "Case packing"],
+      ["Unload the cartons from the back\nof the truck", "Unloading"]] as const) {
+      expect(family(sentence), JSON.stringify(sentence)).toBe(kind);
+      expect(family(sentence.replace(/\n/g, " ")), sentence).toBe(kind);
+    }
+  });
+
+  // A-1: the lead's seed "Mop the hard floors in the packing hall…" was filed as packaging ("Pack items") and asked whether
+  // items arrive in the same position for packing and how heavy they are; a pallet in the room made it pallet handling.
+  it("reads a sentence led by a cleaning word as cleaning, whatever room or thing it names", () => {
+    for (const sentence of ["Mop the hard floors in the packing hall every night after the last shift",
+      "MOP THE HARD FLOORS IN THE PACKING HALL EVERY NIGHT", "Sweep the packing area", "Wash the windows in the packing hall",
+      "Mop the floor around the pallets", "Vacuum the pallet storage room", "Pick up the pallets and sweep the dock",
+      "Wipe each carton before it is packed"])
+      expect(family(sentence), sentence).toBe("Cleaning");
+    expect(jobFactKeysFor(family("Mop the hard floors in the packing hall every night after the last shift"), null))
+      .toEqual(["variation", "areaChange", "perHour", "hours", "timing"]);
+    // A packing or pallet job that only names clean things, or no cleaning at all, keeps its kind.
+    for (const [sentence, kind] of [["Pack each order into a padded mailer", "Packaging"], ["Pack orders", "Packaging"],
+      ["Wrap each pallet in film.", "Pallet handling"], ["Move empty pallets between stations.", "Pallet handling"],
+      ["Pack the clean towels into bags", "Packaging"], ["Unload the dishwasher and put the plates away.", "Dish handling"],
+      ["Inspect every bottle cap for cracks", "Quality inspection"], ["Move clean towels from the laundry to the shelves.", "Material handling"],
+      ["Stack the cartons onto the pallet, then sweep the floor", "Palletizing"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  // A-2: the lead's seed "Load blanks into the press and take finished parts out" had no kind ("Other", asked the general
+  // weight and size questions) because only a CNC, a lathe or an injection molding machine named a machine, and only after
+  // "load"; putting or feeding parts into one, and loading one "with" parts, were missed too.
+  it("reads loading or unloading a press or another named machine as machine tending", () => {
+    for (const sentence of ["Load blanks into the press and take finished parts out", "Take the stamped parts out of the press",
+      "Feed sheets into the press brake", "Put blanks into the injection molding machine", "Load the CNC machine with blanks",
+      "Place each blank in the milling machine and remove the finished part", "Tend the press", "Press tending on line 2",
+      "Unload parts from the CNC lathe.", "Load blanks into the\nCNC lathe"])
+      expect(family(sentence), sentence).toBe("Machine tending");
+    expect(jobFactKeysFor(family("Load blanks into the press and take finished parts out"), null)[0]).toBe("machineAccess");
+    // "Press" the verb, a pressure word or a machine moved as a load is not tending it.
+    for (const [sentence, kind] of [["Press each carton flat before it is packed", "Packaging"],
+      ["Move the press to bay 2", "Material handling"], ["Load the dishwasher with dirty plates", "Dish handling"],
+      ["Put the hoses into the pressure washer bay", "Other"], ["Load parcels onto the truck", "Other"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  // A-4: only "stack … on the pallet" read as palletizing, so "Lift 50 lb sacks from the conveyor onto a pallet" and "Put
+  // each 25 kg bag of flour onto the pallet" were pallet handling, asked where the robot picks up the load and never the
+  // stack pattern.
+  it("reads putting, placing, lifting or loading things onto a pallet as palletizing", () => {
+    for (const sentence of ["Lift 50 lb sacks from the conveyor onto a pallet, 300 a day", "Put each 25 kg bag of flour onto the pallet",
+      "Place the cases onto the outgoing pallet", "Load the boxes onto pallets", "Move each carton from the line onto the pallet",
+      "Stack each sealed carton from the conveyor onto the pallet"])
+      expect(family(sentence), sentence).toBe("Palletizing");
+    expect(jobFactKeysFor(family("Put each 25 kg bag of flour onto the pallet"), null)).toContain("palletPattern");
+    // Pallets that are themselves the load, or things taken off one, keep their kind.
+    for (const [sentence, kind] of [["Move empty pallets from the dock to the wrapping station", "Pallet handling"],
+      ["Load pallets onto the truck", "Pallet handling"], ["Move the pallet onto the wrapper", "Pallet handling"],
+      ["Take each carton off the incoming pallet and put it on the conveyor", "Depalletizing"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  // J-26 (owner-approved): "Move each packed carton from the end of the table onto the cart." was titled "Pack items" and
+  // asked whether items arrive in the same position for packing. "Packed" there says what the carton is, not the work.
+  it("reads a packing word that only describes the item as the item, not as packing", () => {
+    for (const sentence of ["Move each packed carton from the end of the table onto the cart.",
+      "Pick up each packed carton and place it at the end of the table", "Move the packed boxes from the bench to the cart",
+      "Pick 12 packed cases from the line and place them on the shelf", "Move the pre-packed trays to the rack",
+      "Place each packaged kit on the conveyor"])
+      expect(family(sentence), sentence).toBe("Material handling");
+    expect(jobTitleForDisplay(anonymizedOpportunityDraft("Move each packed carton from the end of the table onto the cart.").title))
+      .toBe("Move materials");
+    // Packing as the work keeps its kind, the passive included.
+    for (const [sentence, kind] of [["Pack orders", "Packaging"], ["Press each carton flat before it is packed", "Packaging"],
+      ["The boxes are packed by hand at the end of the line", "Packaging"], ["Packing orders at the station", "Packaging"],
+      ["Pack each order into a padded mailer", "Packaging"], ["Pack 12 jars into each shipping case", "Case packing"],
+      ["Stack the packed cartons onto the pallet", "Palletizing"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  // A-12 (owner-approved): "Put 12 bottles into each case" and "Check each label is straight before the box is sealed" had no
+  // kind (the general weight and size questions): case packing needed "pack" or "load", inspection "inspect".
+  it("reads putting things into each case as case packing, and checking or looking over things as inspection", () => {
+    for (const sentence of ["Put 12 bottles into each case", "Place six cans into each box", "Insert the leaflets into the cartons",
+      "Pack the jars in boxes of twelve", "Pack the bottles in cases"])
+      expect(family(sentence), sentence).toBe("Case packing");
+    expect(jobFactKeysFor(family("Put 12 bottles into each case"), null)[0]).toBe("itemsPerCase");
+    for (const sentence of ["Check each label is straight before the box is sealed", "Check every bottle for cracks",
+      "Check that each carton is sealed", "Look over each weld for gaps", "Spot-check the fill level of each jar"])
+      expect(family(sentence), sentence).toBe("Quality inspection");
+    expect(jobFactKeysFor(family("Check each label is straight before the box is sealed"), null)[0]).toBe("inspectionTarget");
+    // Moving words stay the owner's earlier choice; checking a room, checking in or out, and a cleaning job are not inspection.
+    for (const [sentence, kind] of [["Take bottles out of the crate and put them on the conveyor", "Other"],
+      ["Check every room before the move-in.", "Other"], ["Check in guests at the front desk", "Other"],
+      ["Place each box on the check weigher", "Material handling"],
+      ["Move the totes to the checkout", "Material handling"], ["Mop the floors and check for spills", "Cleaning"],
+      ["Pack each order into a padded mailer", "Packaging"], ["Pack the clean towels into bags", "Packaging"],
+      ["Put the hoses into the pressure washer bay", "Other"], ["Put blanks into the injection molding machine", "Machine tending"],
+      ["Place the cases onto the outgoing pallet", "Palletizing"], ["Unload the dishwasher and put the plates away.", "Dish handling"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  // C-5, A-11, E-4 (owner-approved): no keyword category carried the transport kind, so a described job that moves things
+  // between places ("Carry linen carts from the laundry to each floor using the lift") was Other or Material handling,
+  // asked a weight and a size or where the robot picks up the load, and never fitted an offer that takes moving things
+  // between places. Carrying words, and moving words with another room, floor, building or area or a route, are transport.
+  it("reads carrying things between places as transport, asked where it goes and what is on the way", () => {
+    for (const sentence of ["Carry linen carts from the laundry to each floor using the lift", "Deliver trays from the kitchen to the wards",
+      "Carry linen carts between the laundry room and each floor.", "Move totes from receiving to the stockroom on the second floor.",
+      "Move totes between the receiving area and the shipping dock.", "Bring the parts bins to the assembly area",
+      "Tow the parts carts from the warehouse to the production building", "Take the dirty linen to the laundry room every morning",
+      "Deliver medication to each ward", "Move boxes upstairs", "Return the empty totes to the receiving area.",
+      "Carry clean towels to every floor", "Move the boxes from room to room", "Take the trays\nto the kitchen"])
+      expect(family(sentence), JSON.stringify(sentence)).toBe("Transport");
+    const transport = anonymizedOpportunityDraft("Deliver trays from the kitchen to the wards");
+    expect(jobTitleForDisplay(transport.title)).toBe("Move things between places");
+    expect(storedAnonymizedOpportunityDraft(transport.title).taskFamily).toBe("Transport");
+    expect(jobFactKeysFor("Transport", null)).toEqual(["route", "routeObstacles", "weight", "perHour", "hours", "timing"]);
+    expect(siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor("Transport", null)), key => key).slice(0, 2)).toEqual(["route", "weight"]);
+    // A reading of the same kind keeps these questions; a reading of another kind wins.
+    expect(jobFactKeysFor("Transport", { kind: "transport", object: "linen cart" })).toEqual(jobFactKeysForType("Transport"));
+    expect(jobFactKeysFor("Transport", { kind: "pick_and_place", object: "tray" })).toEqual(["weight", "size", "perHour", "hours", "timing"]);
+    expect(jobFactsInWords({ route: "floors", routeObstacles: "lifts", updatedAtIso: "" }, "Transport"))
+      .toEqual(["Where it goes: Between floors", "On the way: Lifts or elevators"]);
+    // Moving one thing a short distance at a station keeps its kind, as do the more specific kinds.
+    for (const [sentence, kind] of [["Move the boxes to the shelf.", "Material handling"],
+      ["Move clean towels from the laundry to the shelves.", "Material handling"], ["Move the wafers into the cleanroom.", "Material handling"],
+      ["Move the wafers into the clean room.", "Material handling"], ["Move 2.5 m steel bars from the rack to the saw", "Material handling"],
+      ["Move the bins to the storage rack", "Material handling"], ["Move the boxes to the shelf in the storeroom", "Material handling"],
+      ["Move each box from the shelf to the floor", "Material handling"], ["Move the press to bay 2", "Material handling"],
+      ["Move parts between conveyor A and conveyor B", "Material handling"], ["Move cartons from the conveyor onto the cart.", "Material handling"],
+      ["Pick up full totes from the returns cart and put them into rack bay 4, about 300 a day", "Material handling"],
+      ["Move empty pallets from the dock to the wrapping station", "Pallet handling"], ["Move pallets off the truck to the dock.", "Pallet handling"],
+      ["Unload the cartons from the back of the truck at the loading bay", "Unloading"], ["Check every room before the move-in.", "Other"],
+      ["Mop the hard floors in the packing hall every night after the last shift", "Cleaning"],
+      ["Mop the floors, then carry the bucket to the next floor", "Cleaning"], ["Load parcels onto the truck", "Other"],
+      ["Carry out a visual check of each weld", "Quality inspection"], ["Fold towels", "Other"],
+      ["Water the plants along the front windows every morning", "Other"], ["Stack each sealed carton from the conveyor onto the pallet", "Palletizing"],
+      ["Load blanks into the press and take finished parts out", "Machine tending"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  // A-10 (owner-approved): a sentence the reading cannot place ("Water the plants along the front windows every morning",
+  // "Fold towels", a German mopping sentence) was asked the heaviest item's weight and size, and companies read "Weight:
+  // Under 5 kg" for watering plants. It is asked what the "other" kind is asked: how the work varies, whether its area can
+  // change, how often, the hours and when.
+  it("asks a job the reading cannot place how the work varies and whether its area can change, never a weight or a size", () => {
+    const other = ["variation", "areaChange", "perHour", "hours", "timing"];
+    for (const sentence of ["Water the plants along the front windows every morning", "Fold towels",
+      "Die Böden in der Packhalle jede Nacht nach der letzten Schicht wischen", "Scrape cake batter from the mixing bowl into the baking pans."]) {
+      expect(family(sentence), sentence).toBe("Other");
+      expect(jobFactKeysFor(family(sentence), null), sentence).toEqual(other);
+    }
+    expect(jobFactKeysForType("Other")).toEqual(other);
+    // No keyword type at all, or an unknown one, keeps the general five; a reading's kind still wins over "Other".
+    expect(jobFactKeysForType(undefined)).toEqual(["weight", "size", "perHour", "hours", "timing"]);
+    expect(jobFactKeysForType("constructor")).toEqual(jobFactKeysForType(undefined));
+    expect(jobFactKeysFor("Other", { kind: "pick_and_place", object: "tote" })).toEqual(["weight", "size", "perHour", "hours", "timing"]);
+    expect(jobFactKeysFor("Other", { kind: "transport", object: null })).toEqual(["route", "routeObstacles", "perHour", "hours", "timing"]);
+    // A weight the site already gave is still said to a company.
+    expect(jobFactsInWords({ weight: "under_5kg", variation: "same", updatedAtIso: "" }, "Other"))
+      .toEqual(["How much it varies: Same every time", "Weight: Under 5 kg (11 lb)"]);
+    expect(siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor("Other", null)), key => key))
+      .toEqual(["variation", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "areaChange", "hours"]);
+  });
+});

@@ -15,6 +15,7 @@
  */
 import crypto from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { appOrigin } from "./appOrigin";
 
 export const POSTER_JOBS_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
 export const POSTER_LISTS_COLLECTION = "sitePosterLists";
@@ -69,6 +70,5 @@ export async function verifyPosterJobsToken(token: string): Promise<{ posterKey:
 
 /** The list page's address for a poster key. */
 export function posterJobsUrlFor(posterKey: string): string {
-  const origin = (process.env.VITE_PUBLIC_APP_URL?.trim() || process.env.APP_URL?.trim() || "https://tryblueprint.io").replace(/\/+$/, "");
-  return `${origin}/your-jobs/${createPosterJobsToken(posterKey)}`;
+  return `${appOrigin()}/your-jobs/${createPosterJobsToken(posterKey)}`;
 }

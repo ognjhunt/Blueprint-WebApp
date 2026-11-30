@@ -13,6 +13,8 @@
  *   description authority `2026-11-29.v7`; the site is in the United States; its poster is proven (signed in with a verified email, or it
  *   opened the job from the link we emailed); and the sentence passes the deterministic screening (a contact detail or a
  *   street address holds the job). No video is needed;
+ *   A job posted under v7 that adds a video is listed by the video rule only once its poster is proven and its sentence
+ *   passes the hold, as the described rule requires (owner, 2026-11-30; findings D-5, D-12);
  * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); older cards drop out with no data change;
  * - the job sentence exists (the site's brief holds a real sentence);
  * and none of: the site's withdrawal, Blueprint's operator hold, a rights hold, an authority end (the Pipeline's
@@ -45,7 +47,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { describedJobSentenceHold, describedJobShares, posterProven } from "./describedJob";
+import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob, posterProven } from "./describedJob";
 
 /** Why a job is closed to robot teams, in the order the checks run. */
 export type TeamJobClosedReason =
@@ -142,8 +144,9 @@ export const RECORDING_VERSIONS_THAT_SHARE: readonly string[] = SHARING_RECORDIN
  * How much of the place a company may see, by the recording statement version the site accepted: "state" shows the
  * state and country, "city" the city, state and country. A version not listed shows the country alone (`companyPlaceOf`).
  * Recording statement 2026-11-23.v6 names "the city and state it is in" (owner, 2026-11-23); v4 and older do not.
+ * 2026-11-30.v8, the sentence at "Add a video" (owner, 2026-11-30), names them as v6 does.
  */
-export const RECORDING_VERSION_PLACE_LEVEL: Readonly<Record<string, "state" | "city">> = { "2026-11-23.v6": "city" };
+export const RECORDING_VERSION_PLACE_LEVEL: Readonly<Record<string, "state" | "city">> = { "2026-11-23.v6": "city", "2026-11-30.v8": "city" };
 
 /** The facts `teamJobAccess` needs that live outside the job record. Absent fields are not checked (see the header). */
 export interface TeamJobAccessContext {
@@ -242,6 +245,15 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
     return { listed: true, evaluationAvailable: false, reason: "no_video_yet", described: true,
       details: listingDetailsForSentence(listing.details, context.brief?.summary) };
   }
+  // A job posted from its description (owner, 2026-11-29) keeps the described rule's proof once its video would list it
+  // (owner, 2026-11-30; finding D-5): a typed address and a video list nothing. Until the poster opens the emailed link
+  // or signs in with a verified email it is closed for the reason an unproven described job is, so its page says the same.
+  // A video job posted before then (not `postedAsDescribedJob`) is read exactly as before.
+  if (postedAsDescribedJob(raw) && !posterProven(raw)) return closed("poster_not_proven");
+  // And its sentence's hold (finding D-12): a sentence holding a contact detail or a street address keeps the job held,
+  // and its page asking for a reword, after a video is added, as it does without one.
+  if (postedAsDescribedJob(raw) && context.brief !== undefined && describedJobSentenceHold(context.brief?.summary))
+    return closed("described_words_held");
   const details = listingDetailsForSentence(listing.details, context.brief?.summary);
   if (!rights.derived_scene_generation_allowed)
     return { listed: true, evaluationAvailable: false, reason: "recording_consent_missing", details };
@@ -262,7 +274,9 @@ export async function loadCompanyJobAccess(requestId: string, given?: Record<str
    * internal test job may be listed, and its internal clip counts as the company video (`teamJobAccess`).
    */
   options: { internalTestCompany?: boolean } = {}): Promise<{ record: Record<string, any> | null; access: TeamJobAccess;
-    brief: FirebaseFirestore.DocumentData | undefined; session: FirebaseFirestore.DocumentData | undefined }> {
+    brief: FirebaseFirestore.DocumentData | undefined; session: FirebaseFirestore.DocumentData | undefined;
+    /** The clip companies see and the capture it is of (`companyClipShown`), or null. */
+    clipShown?: CompanyClipShown | null }> {
   if (!db) throw new Error("company_job_store_unavailable");
   let record = given ?? null;
   if (given === undefined) {
@@ -281,15 +295,44 @@ export async function loadCompanyJobAccess(requestId: string, given?: Record<str
     ? preparation.status.state : null;
   const briefForAccess = brief ? { summary: typeof brief.summary === "string" ? brief.summary : null,
     confirmedAtIso: typeof brief.confirmedAtIso === "string" ? brief.confirmedAtIso : null } : null;
-  const { storedCompanyClip } = await import("./websiteCompanyClip");
-  const clip = storedCompanyClip(session, captureId);
+  const clipShown = await companyClipShown(requestId, captureId, session, read);
+  const clip = clipShown?.clip ?? null;
   const privateClip = clip?.permission_basis === "internal_test";
   // A test job's internal clip is the company video for the internal test company only.
   const companyVideoReady = Boolean(clip) && (!privateClip || internalTestCompany);
   const { storedCompanySimulation } = await import("./websiteCompanySimulation");
   const companySimulationReady = Boolean(storedCompanySimulation(session, captureId));
   return { record, access: teamJobAccess(record, { brief: briefForAccess, preparationState, companyVideoReady,
-    companySimulationReady, ...(internalTestCompany ? { internalTestCompany } : {}) }), brief, session };
+    companySimulationReady, ...(internalTestCompany ? { internalTestCompany } : {}) }), brief, session, clipShown };
+}
+
+export type CompanyClipShown = { captureId: string; clip: import("./websiteCompanyClip").WebsiteCompanyClip };
+/** How many earlier videos a replacement's lineage is walked back to find the clip companies keep. */
+const EARLIER_CLIP_STEPS = 3;
+
+/**
+ * The sound-free clip companies see (owner, 2026-11-30; finding D-8): the current capture's; while a new video replaces it
+ * ("Send a new video": the current capture is a supplement with no clip yet), the clip of the video it replaces, found
+ * through the supplement's own recorded lineage (`captureSupplements/{id}.supplement.parent_capture_id`, the same job).
+ * Never another job's, never a clip that does not verify. Null when there is none.
+ */
+export async function companyClipShown(requestId: string, captureId: string, session: FirebaseFirestore.DocumentData | undefined,
+  read: (ref: FirebaseFirestore.DocumentReference) => Promise<FirebaseFirestore.DocumentData | undefined>): Promise<CompanyClipShown | null> {
+  const { storedCompanyClip } = await import("./websiteCompanyClip");
+  const { isWebsiteCaptureId } = await import("./websiteCaptureIdentity");
+  const own = storedCompanyClip(session, captureId);
+  if (own) return { captureId, clip: own };
+  let current = captureId;
+  for (let step = 0; step < EARLIER_CLIP_STEPS && db && current.startsWith("supplement-"); step++) {
+    const link = await read(db.collection("captureSupplements").doc(current));
+    const parent = link?.supplement?.parent_capture_id;
+    if (link?.requestId !== requestId || link?.captureId !== current || typeof parent !== "string" || parent === current
+      || !isWebsiteCaptureId(requestId, `site-${requestId}`, parent)) return null;
+    const clip = storedCompanyClip(await read(db.collection("captureUploadSessions").doc(parent)), parent);
+    if (clip) return { captureId: parent, clip };
+    current = parent;
+  }
+  return null;
 }
 
 /** The card image route, when the site approved a thumbnail with its card. */

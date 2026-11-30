@@ -20,9 +20,19 @@ import { captureUploadUrlFor } from "./captureUploadToken";
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast } from "./emailLayout";
 import { companyJobUrl } from "./jobCompanies";
-import { VIDEO_ASK_EMAIL, VIDEO_ADDED_EMAIL, VIDEO_ASK_NOT_SHARED } from "../../client/src/lib/videoAsk";
+import { VIDEO_ASK_EMAIL, VIDEO_ADDED_EMAIL, VIDEO_ASK_NOT_SHARED, VIDEO_ASK_VIDEO_IN, type VIDEO_ASK_VIDEO_CODES } from "../../client/src/lib/videoAsk";
+import { VIDEO_PREPARING } from "../../client/src/lib/companyJobPage";
 
 export const VIDEO_ASKS_COLLECTION = "videoAsks";
+
+/**
+ * Whether a described job's video is saved (`savedWalkthrough`): until its sound-free clip is ready, companies read that
+ * the video is being prepared, never that there is none (stress test lane D, finding D-9). False when it cannot be read.
+ */
+export async function describedVideoSaved(requestId: string, record: Record<string, any> | null | undefined): Promise<boolean> {
+  const { savedWalkthrough, siteWalkthroughIdentity } = await import("./siteWalkthrough");
+  return (await savedWalkthrough(siteWalkthroughIdentity(requestId, record ?? undefined)).catch(() => null))?.received === true;
+}
 /** On the job: the first ask, the count of companies that asked, and whether the "video added" emails are still owed. */
 export const VIDEO_ASK_FIELD = "video_ask";
 export const SITE_VIDEO_ASKED_KIND = "site_video_asked" as const;
@@ -53,16 +63,20 @@ export function siteVideoAskedEmail(jobId: string, to: string) {
     body: finePrintLast(`${VIDEO_ASK_EMAIL.line}\n\n${VIDEO_ASK_EMAIL.button}:\n${addVideoUrlFor(jobId)}`) };
 }
 
-/** One asking company's email once the video is in. */
-export function companyVideoAddedEmail(jobId: string, companyId: string, to: string) {
+/**
+ * One asking company's email once the video is in. `jobUrl` is the job's page with that company's one-use sign-in link
+ * for it (`jobEmailUrl`, as the new-job email; G-6, owner, 2026-11-30), so a company opening it signed out is signed in
+ * on the way.
+ */
+export function companyVideoAddedEmail(jobId: string, companyId: string, to: string, jobUrl: string) {
   return { idempotencyKey: companyVideoAddedKey(jobId, companyId), requestId: jobId, kind: COMPANY_VIDEO_ADDED_KIND, to,
     subject: VIDEO_ADDED_EMAIL.subject, replyTo: "hello@tryblueprint.io",
-    body: finePrintLast(`${VIDEO_ADDED_EMAIL.line}\n\n${VIDEO_ADDED_EMAIL.button}:\n${companyJobUrl(jobId)}`) };
+    body: finePrintLast(`${VIDEO_ADDED_EMAIL.line}\n\n${VIDEO_ADDED_EMAIL.button}:\n${jobUrl}`) };
 }
 
 export type AskForVideoResult =
   | { ok: true; already: boolean; askedAtIso: string; askers: number }
-  | { ok: false; status: 409; error: string };
+  | { ok: false; status: 409; error: string; code?: (typeof VIDEO_ASK_VIDEO_CODES)[number] };
 
 /**
  * A company's press. The caller checked the company as the answer route does (approved, a deployment company, the
@@ -77,12 +91,14 @@ export async function askForVideo(input: { taskId: string; companyId: string; no
   const [{ loadCompanyJobAccess }, { companyMaySeeJobs }] = await Promise.all([import("./teamJobAccess"), import("./companyTerms")]);
   const atIso = new Date(input.nowMs ?? Date.now()).toISOString();
   const jobRef = store.collection("inboundRequests").doc(taskId);
+  const rowRef = jobRef.collection(VIDEO_ASKS_COLLECTION).doc(companyId);
   return store.runTransaction(async (tx): Promise<AskForVideoResult> => {
     const { record, access } = await loadCompanyJobAccess(taskId, undefined, tx);
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();
-    if (!record || !access.listed || !("described" in access && access.described) || !companyMaySeeJobs(company as never))
-      return { ok: false, status: 409, error: VIDEO_ASK_NOT_SHARED };
-    const rowRef = jobRef.collection(VIDEO_ASKS_COLLECTION).doc(companyId);
+    if (!record || !access.listed || !companyMaySeeJobs(company as never)) return { ok: false, status: 409, error: VIDEO_ASK_NOT_SHARED };
+    // A page opened before the site's video arrived (finding D-10): the video is in, or being prepared; nothing is written.
+    if (!("described" in access && access.described)) return { ok: false, status: 409, error: VIDEO_ASK_VIDEO_IN, code: "video_in" };
+    if (await describedVideoSaved(taskId, record)) return { ok: false, status: 409, error: VIDEO_PREPARING, code: "video_preparing" };
     const prior = (await tx.get(rowRef)).data();
     const summary = videoAskSummaryOf(record);
     if (prior && typeof prior.askedAtIso === "string") return { ok: true, already: true, askedAtIso: prior.askedAtIso, askers: summary.askers };
@@ -97,6 +113,14 @@ export async function askForVideo(input: { taskId: string; companyId: string; no
     if (first && siteRow && !siteRow.exists && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))
       tx.create(siteRef, buildOutboxEntry(siteVideoAskedEmail(taskId, to)));
     return { ok: true, already: false, askedAtIso: atIso, askers: summary.askers + 1 };
+  }).catch(async (error): Promise<AskForVideoResult> => {
+    // Two presses at once by one company (two tabs, a double click) while other companies ask too: this press's
+    // transaction may lose to the other's (contention, or a create of the row the other wrote). The ask the other
+    // recorded stands, so this press answers as already asked, never "could not be saved" (stress test lane G, G-12).
+    const prior = (await rowRef.get().catch(() => null))?.data();
+    if (typeof prior?.askedAtIso !== "string") throw error;
+    const askers = videoAskSummaryOf((await jobRef.get().catch(() => null))?.data()).askers;
+    return { ok: true, already: true, askedAtIso: prior.askedAtIso, askers };
   });
 }
 
@@ -112,7 +136,7 @@ export async function notifyVideoAskersIfVideoIn(requestId: string): Promise<{ q
     const { record, access } = await loadCompanyJobAccess(requestId);
     if (!record || !videoAskSummaryOf(record).videoAddedNoticeOwed) return { queued: 0 };
     if (!access.listed || ("described" in access && access.described)) return { queued: 0 };
-    const { companyMaySeeJobs } = await import("./companyTerms");
+    const [{ companyMaySeeJobs }, { jobEmailUrl }] = await Promise.all([import("./companyTerms"), import("./jobAutoSend")]);
     const asks = await store.collection("inboundRequests").doc(requestId).collection(VIDEO_ASKS_COLLECTION).limit(500).get();
     let queued = 0;
     for (const ask of asks.docs) {
@@ -121,7 +145,9 @@ export async function notifyVideoAskersIfVideoIn(requestId: string): Promise<{ q
       const email = String(company?.email ?? "").trim().toLowerCase();
       if (!companyMaySeeJobs(company as never) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
       const ref = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(companyVideoAddedKey(requestId, ask.id));
-      try { await ref.create(buildOutboxEntry(companyVideoAddedEmail(requestId, ask.id, email))); queued += 1; }
+      const jobUrl = jobEmailUrl(companyJobUrl(requestId), requestId, { id: ask.id, email,
+        revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null });
+      try { await ref.create(buildOutboxEntry(companyVideoAddedEmail(requestId, ask.id, email, jobUrl))); queued += 1; }
       catch (error) { if ((error as { code?: unknown })?.code !== 6) throw error; }
     }
     await store.collection("inboundRequests").doc(requestId).set({ [VIDEO_ASK_FIELD]: { video_added_notice_owed: false } }, { merge: true });
@@ -157,7 +183,26 @@ export async function sweepVideoAddedNotices(limit = 20): Promise<number> {
   return queued;
 }
 
-/** At dispatch: a site's email only while its job is a listed described job; a company's only once the video is in. */
+/**
+ * Whether the job's video is saved, as every job page reads it (`savedWalkthrough`). The site's "A company asked to see
+ * your job" asks for a video, so once one is saved its reason is gone, even while the company clip is still being made
+ * and companies still read a described job. False when it cannot be read: the email then goes, as it would have.
+ */
+export async function siteVideoSaved(requestId: string): Promise<boolean> {
+  if (!db || !ID.test(requestId)) return false;
+  try {
+    const { savedWalkthrough, siteWalkthroughIdentity } = await import("./siteWalkthrough");
+    const record = (await db.collection("inboundRequests").doc(requestId).get()).data();
+    return (await savedWalkthrough(siteWalkthroughIdentity(requestId, record)))?.received === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * At dispatch: a site's email only while its job is a listed described job (and its video is not saved yet: the outbox
+ * reads `siteVideoSaved` before this, outside its transaction); a company's only once the video is in.
+ */
 export async function videoAskNoticeIsCurrent(entry: { kind: string; requestId: string; idempotencyKey?: string },
   tx?: FirebaseFirestore.Transaction): Promise<boolean> {
   if (entry.kind !== SITE_VIDEO_ASKED_KIND && entry.kind !== COMPANY_VIDEO_ADDED_KIND) return true;

@@ -287,17 +287,17 @@ export const HEADLINES = {
 /** Waiting or still in progress: said about the simulation. */
 export const WAITING: Partial<Record<JobScreeningOutcome, string>> = {
   awaiting_spend_approval: "The simulation is paused on our side. Nothing is needed from you.",
-  setup_repair: "A Blueprint update stopped the simulation before it finished. If a later run finishes, it will show here.",
-  superseded: "The simulation continues in a newer run.",
+  setup_repair: "A Blueprint update stopped the simulation before it finished.",
+  superseded: "This run was replaced before it finished.",
 };
 
 /** One plain sentence about why the simulation could not run, from the outcome sentences, never about "your job". */
 export const COULD_NOT_RUN: Partial<Record<JobScreeningOutcome, string>> = {
-  reference_only: "The simulation scored only scripted reference checks; no AI policy could be tested in it yet.",
-  held_capability: "The simulation can't model this kind of task yet.",
-  held_unprepared: "The robots that could do this task aren't set up in the simulation yet.",
-  infeasible: "From the robot position planned in the scene built from your video, none of the robots the simulation can run could reach the task.",
-  no_match: "None of the robots the simulation can run matched this task; at least one was measured out of reach from the robot position planned in the scene built from your video.",
+  reference_only: "The simulation scored only scripted reference checks; no AI policy was tested in it.",
+  held_capability: "The simulation could not model this kind of task.",
+  held_unprepared: "The robots that could do this task were not set up in the simulation.",
+  infeasible: "From the robot position planned in the scene built from your video, none of the robots in the simulation could reach the task.",
+  no_match: "None of the robots in the simulation matched this task; at least one was measured out of reach from the robot position planned in the scene built from your video.",
   held_setup: "A problem on our side stopped the simulation before it finished.",
   held_budget: "The simulation stopped at a limit on our side before it finished.",
   held_scene_check: "We couldn't finish the simulation of your site: it didn't pass one of our checks.",
@@ -739,20 +739,21 @@ export function testResultOf(proof: SimulationProof | null | undefined): TestRes
  * details, word for word, and in the email.
  */
 export const PLAIN_COULD_NOT_RUN: Readonly<Partial<Record<JobScreeningOutcome, string>>> = {
-  reference_only: "Only our own test moves ran. No robot program could be tried yet.",
-  held_capability: "Our trial can't do this kind of job yet.",
-  held_unprepared: "The robots that could do this job aren't set up in our simulation yet.",
-  infeasible: "In the simulation of your site, none of the robots we can try could reach the job.",
-  no_match: "None of the robots we can try matched this job. At least one couldn't reach it in the simulation of your site.",
+  reference_only: "Only our own test moves ran. No robot program was tried.",
+  held_capability: "It could not model this kind of job.",
+  held_unprepared: "The robots that could do this job were not set up in it.",
+  infeasible: "In the simulation of your site, none of the robots could reach the job.",
+  no_match: "None of the robots matched this job. At least one couldn't reach it in the simulation of your site.",
   held_setup: "A problem on our side stopped it.",
   held_budget: "It stopped at a limit on our side.",
   held_scene_check: "The simulation of your site didn't pass one of our checks.",
 };
-export const PLAIN_WAITING: Readonly<Partial<Record<JobScreeningOutcome, string>>> = {
-  awaiting_spend_approval: "The trial is paused on our side.",
-  setup_repair: "An update on our side stopped the trial before it finished. If a later trial finishes, it shows here.",
-  superseded: "The trial goes on in a newer run.",
-};
+/**
+ * A run of the early trial that was still waiting (paused, stopped by an update, or replaced by a newer run) never goes
+ * on: Blueprint dropped the trial on 2026-11-14 and runs no robot software. Each says only that (stress test 2026-11-29,
+ * J-16), never a later trial.
+ */
+export const EARLY_TRIAL_ENDED = "Our early trial stopped before it finished. We no longer run it.";
 /** The set-up caveat in plain words: it changes what a result means, so it is said beside the line. */
 export const PLAIN_SETUP_CAVEAT = "This result may come from how we set up the simulation of your site, not from the robots.";
 
@@ -770,8 +771,7 @@ export function testNotRunLine(proof: SimulationProof | null | undefined): strin
     return `Our early trial did not ${stopped ? "finish" : "run"}. ${(outcome && PLAIN_COULD_NOT_RUN[outcome]) ?? ""}`.trim();
   }
   if (proof.state !== "done") {
-    const waiting = outcomeOf(WAITING, proof.headline);
-    return waiting && PLAIN_WAITING[waiting] ? `Early trial: ${PLAIN_WAITING[waiting]}` : null;
+    return outcomeOf(WAITING, proof.headline) ? EARLY_TRIAL_ENDED : null;
   }
   if (proof.options.options.length) return null;
   return proof.options.unidentified

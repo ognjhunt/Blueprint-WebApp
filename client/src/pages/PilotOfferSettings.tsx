@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ExternalLink, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 import { AppShell } from "@/components/blueprint/app/AppShell";
+import { SEO } from "@/components/SEO";
 import { useAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -77,6 +78,9 @@ const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(en
  * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default:
  * "Introduce me as soon as a site asks", with the company's response line under it while it is on, word for word.
  */
+export const PILOT_OFFER_SEO_TITLE = "Your deployment offer | Blueprint";
+export const PILOT_OFFER_SEO_DESCRIPTION = "Your company's one deployment offer: the kinds of job it takes, where it works and its own terms. A site whose job fits sees it on its job page.";
+
 export default function PilotOfferSettings() {
   const { currentUser } = useAuth();
   const [state, setState] = useState<"loading" | "ready" | "error" | "refused">("loading");
@@ -156,7 +160,8 @@ export default function PilotOfferSettings() {
           ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) }) });
       const body = await response.json().catch(() => null);
       if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
-      setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(PILOT_FORM_SAVED);
+      // Saved; a past-work line that could not be checked for names yet is said so (E-3), never "Saved." alone.
+      setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(typeof body.fieldError === "string" ? body.fieldError : PILOT_FORM_SAVED);
     } catch { setMessage(PILOT_FORM_FAILED); }
     finally { setSaving(false); }
   }
@@ -168,6 +173,8 @@ export default function PilotOfferSettings() {
   const thisYear = new Date().getFullYear();
 
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
+    {/* The page's own tab title and description (owner-approved, stress test J-23): never the home page's. */}
+    <SEO title={PILOT_OFFER_SEO_TITLE} description={PILOT_OFFER_SEO_DESCRIPTION} />
     <h1>{PILOT_OFFER_FORM_HEADING}</h1>
     <p className="ws-note"><Link className="ws-link" href="/settings">← Settings</Link></p>
     {state === "loading" && <p role="status">Loading…</p>}

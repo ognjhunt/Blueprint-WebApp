@@ -1,4 +1,4 @@
-import { INTRODUCTION_CANCELLED } from "@/lib/siteIntroductions";
+import { INTRODUCTION_CANCELLED, SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CompaniesReadYourWords, NOTHING_IS_SHARED, NOT_SHARED_YET, NO_COMPANY_CAN_SEE_LINE, NOT_VISIBLE_LINE, OLDER_JOB_AGREE, OLDER_JOB_LINES, PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer as SiteAnswerScreen, SiteAnswerDetail, SiteAnswerDetails, detailScreens, evidenceTick, sureReason, ticksOf, type DetailScreen } from "@/components/site/SiteAnswer";
@@ -6,6 +6,7 @@ import { projectSimulationProof, type SimulationProof } from "@/lib/simulationPr
 import { REASON_DESCRIBED_CLEANING, REASON_UNSIZED, UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP, type AnswerRobot } from "@/lib/siteAnswer";
 import { allZeroEvaluation, cannotAssessAnswer, noPickAnswer, preparingEvaluation, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import type { ComponentProps } from "react";
+import { RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
 
 /**
  * The answer screen as the job page renders it: with the outlook the server sends for that answer and proof. The
@@ -17,8 +18,14 @@ function SiteAnswer({ proof = null, ...props }: ComponentProps<typeof SiteAnswer
 }
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "X-CSRF-Token": "local-test" }) }));
+// The recording statement's switch (`ADD_VIDEO_STATEMENT_V8`): the shipped position unless a test turns it on.
+const statementSwitch = vi.hoisted(() => ({ on: undefined as boolean | undefined }));
+vi.mock("@/lib/recordingRightsStatement", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/recordingRightsStatement")>();
+  return { ...actual, addVideoRecordingStatement: (on?: boolean) => actual.addVideoRecordingStatement(on ?? statementSwitch.on ?? actual.ADD_VIDEO_STATEMENT_V8) };
+});
 const fetchMock = vi.fn();
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); window.localStorage.clear(); });
+beforeEach(() => { statementSwitch.on = undefined; fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); window.localStorage.clear(); });
 const response = (value: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 
 /**
@@ -506,12 +513,35 @@ describe("an older job takes the current statement on its page", () => {
     expect(screen.queryByRole("button", { name: OLDER_JOB_AGREE })).toBeNull();
   });
 
+  // The same switch as "Add a video" (owner, 2026-11-30): v8 once it is on, beside the same button, and its version sent.
+  it("records recording statement v8 instead once it is turned on, with v8 word for word beside the button", async () => {
+    statementSwitch.on = true;
+    fetchMock.mockResolvedValue(response({ ok: true }));
+    render(<SiteAnswer token="owner token" answer={older} />);
+    const button = within(companies()).getByRole("button", { name: OLDER_JOB_AGREE });
+    expect(within(companies()).getByText(RECORDING_RIGHTS_STATEMENT_V8)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
+    expect(companies()).not.toHaveTextContent(V6);
+    fireEvent.click(button);
+    expect(await within(companies()).findByText(PREPARING_TO_SHARE_LINE)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent", expect.objectContaining({ method: "POST",
+      body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8" }) }));
+  });
+
   it("keeps the button with the server's sentence when the agreement cannot be saved", async () => {
     fetchMock.mockResolvedValue(response({ error: "Recording permission needs review. Contact hello@tryblueprint.io with your job link." }, 409));
     render(<SiteAnswer token="owner-token" answer={older} />);
     fireEvent.click(screen.getByRole("button", { name: OLDER_JOB_AGREE }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Recording permission needs review.");
     expect(screen.getByRole("button", { name: OLDER_JOB_AGREE })).toBeEnabled();
+  });
+
+  // Stress test 2026-11-29 (J-24): a job not shared, with no older statement and no video, read "Send a video to post
+  // your job." The server still sends that state (a site's job with no country recorded, which is offered no
+  // agreement), but a job is posted from its description (owner, 2026-11-29): it says the job is not shared yet.
+  it("never tells a job with no video that a video would post it", () => {
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, sharing: { state: "not_shared", sharedAtIso: null, videoReceived: false } }} />);
+    expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
+    expect(companies()).not.toHaveTextContent(/video/i);
   });
 
   it("offers nothing to a job with no sharing statement and no older one (no video yet)", () => {
@@ -687,6 +717,26 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(within(companies()).getByText(line)).toBeVisible();
   });
 
+  // Owner, 2026-11-30 (finding I-2): a browser that never opened a link we emailed for the job is refused before anything
+  // is recorded. The page says so beside that company's button, keeps the button, and does not read the job again.
+  it("says to open the emailed link, beside that company's button, when the browser has not opened it", async () => {
+    fetchMock.mockResolvedValue(response({ ok: false, code: "site_proof_required",
+      error: "Open the link we emailed to you to meet this company." }, 403));
+    const reload = vi.fn();
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: activity }} onIntroductionRequested={reload} />);
+    fireEvent.click(within(companies()).getByRole("button", { name: "Accept" }));
+    const alert = await within(companies()).findByRole("alert");
+    expect(alert).toHaveTextContent(SITE_PROOF_REQUIRED);
+    expect(SITE_PROOF_REQUIRED).toBe("Open the link we emailed to you to meet this company.");
+    // Beside Company A's button, in its own row; nothing marked as pressed, nothing read again.
+    const row = alert.closest("li")!;
+    expect(within(row).getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(within(row).getByText("Company A")).toBeVisible();
+    expect(within(companies()).queryByText("We are emailing you and Company A each other's contact details.")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   // A review of PR #1437: a page that could not tell which sentence is true for the job shows the one the server names
   // with its refusal, and the next press records that one, rather than loop on "reload".
   it("switches to the sentence the server says is true when it refuses another", async () => {
@@ -752,6 +802,22 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(within(companies()).queryByRole("button", { name: "Accept" })).toBeNull();
   });
 
+  // Stress test 2026-11-29 (J-17, E-8): an introduction made from a deployment offer read "You accepted ..." too.
+  it.each([
+    ["asked", "You asked Northwind Robotics for their deployment offer, and they confirmed on November 14, 2026."],
+    ["sent", "Northwind Robotics sent you their deployment offer, and you accepted it on November 14, 2026."],
+    ["auto", "You asked Northwind Robotics for their deployment offer on November 14, 2026, and they had already agreed to be introduced when a site asks."],
+    [undefined, "You accepted Northwind Robotics on November 14, 2026."],
+  ])("says how an introduction was made (%s) in one sentence", (introductionPath, line) => {
+    const introduced = { ...activity, introductions: { used: 1 }, entries: [
+      { ...activity.entries[1], canIntroduce: false, introducedAtIso: "2026-11-14T09:00:00.000Z", ...(introductionPath ? { introductionPath } : {}),
+        company: { name: "Northwind Robotics", contactName: "Ada Contact", email: "ada@northwind.example", website: "https://northwind.example" } },
+    ] };
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: introduced as never }} />);
+    expect(within(companies()).getByText(line)).toBeVisible();
+    if (introductionPath) expect(within(companies()).queryByText(/You accepted Northwind/)).toBeNull();
+  });
+
   it("after an introduction shows that company's name and contact details, and only that company's", () => {
     const introduced = { ...activity, introductions: { used: 1 }, entries: [
       { ...activity.entries[0], canIntroduce: false },
@@ -812,9 +878,12 @@ describe("the deployment companies section, with sends, answers and introduction
       "ApplicantChargesEstimateSimilar jobs doneEarliest start",
       "Northwind RoboticsMonthly subscription$12,000 to $18,000 a month6 to 20Within a month",
       "Company BNot givenNot givenNot givenNot given"]);
-    expect(within(companies()).getByText(/Estimates are each company's own, before a site visit\. They are not quotes/)).toBeVisible();
+    // AGENTS.md and the Terms: a company's estimate is its own, not a quote, and Blueprint does not check or guarantee it.
+    expect(within(companies()).getByText("Estimates are each company's own, before a site visit. They are not quotes, and Blueprint "
+      + "does not check or guarantee them. You can accept as many as you like and choose after meeting them.")).toBeVisible();
     // The card says the same, the estimate with its label.
-    expect(lines()[0]).toContain("Estimate$12,000 to $18,000 a month Estimate before a site visit. Not a quote.");
+    expect(lines()[0]).toContain("Estimate$12,000 to $18,000 a month The company's own estimate, before a site visit. Not a quote, "
+      + "and Blueprint does not check or guarantee it.");
     expect(lines()[0]).toContain("A visit must confirmConveyor height.");
   });
 
@@ -1056,5 +1125,18 @@ describe("the first look from the published table", () => {
   it("keeps today's first look when there is no table", () => {
     render(<SiteAnswer token="owner-token" answer={readyAnswer} firstLookTable={null} />);
     expect(within(firstLook()).getByText(FIRST_LOOK)).toBeVisible();
+  });
+});
+
+// Stress test 2026-11-29 (lane J, words against behaviour): "Nothing promises a response, a result, a date or a
+// deployment"; "A plain 'not yet' is better" (client/src/AGENTS.md). The tracker's spoken words read each step ahead as
+// "(to come)", Site visit and Deployment agreed included.
+describe("where the job stands promises nothing", () => {
+  it("reads a step still ahead as not yet, never as to come", () => {
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { interested: false, views: 1, entries: [] } }} />);
+    const tracker = within(companies()).getByRole("list", { name: "Where your job stands" });
+    expect(tracker.textContent).not.toMatch(/to come/);
+    expect(within(tracker).getByText("Deployment agreed").textContent).toBe("Deployment agreed (not yet)");
+    expect(within(tracker).getByText("Site visit").textContent).toBe("Site visit (not yet)");
   });
 });

@@ -11,9 +11,10 @@
  * deletion: the raw capture is retained under the Pipeline's retention policy,
  * as the Privacy Policy describes, so the panel never says it was deleted.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 import { withCsrfHeader } from "@/lib/csrf";
+import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import { STOP_USING_VIDEO_LABEL } from "@/lib/jobOutlook";
 
 export const OWNER_WITHDRAWAL_CONFIRMATION = "withdraw_recording_permission";
@@ -48,14 +49,16 @@ const RETAINED = (
   <>We keep a copy of the video and any results already made, as our <a href="/privacy">Privacy Policy</a> describes.</>
 );
 
-export function WithdrawalStatusMessage({ status }: { status: OwnerWithdrawalStatus }) {
+export function WithdrawalStatusMessage({ status, focusRef }: { status: OwnerWithdrawalStatus;
+  /** Takes focus after the press that withdrew (`useFocusAfterPress`). */
+  focusRef?: RefObject<HTMLDivElement> }) {
   const requested = formatDate(status.requestedAtIso);
-  if (status.descriptionOnly) return <div role="status">
+  if (status.descriptionOnly) return <div role="status" tabIndex={-1} ref={focusRef}>
     <p><strong>Job withdrawn.</strong></p>
     <p className="ms-field-hint">{requested ? `Withdrawn on ${requested}. ` : ""}Approved deployment companies can no longer see your job.</p>
   </div>;
   return (
-    <div role="status">
+    <div role="status" tabIndex={-1} ref={focusRef}>
       <p><strong>Video withdrawn.</strong></p>
       <p className="ms-field-hint">
         {requested ? `Withdrawn on ${requested}. ` : ""}Your job has left every company's view, and no new uploads are accepted.
@@ -69,18 +72,28 @@ export function WithdrawalStatusMessage({ status }: { status: OwnerWithdrawalSta
   );
 }
 
-export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descriptionOnly = false, summaryLabel = STOP_USING_VIDEO_LABEL }: { token: string; onWithdrawn?: () => void;
+export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descriptionOnly = false, summaryLabel = STOP_USING_VIDEO_LABEL,
+  open: heldOpen, onOpenChange }: { token: string; onWithdrawn?: () => void;
+  /**
+   * Whether the confirmation is open, held by the page (stress test lane D, finding D-13): the job page moves this control
+   * when the job's status arrives, which remounts it; held there, an open confirmation stays open. Unheld, it is its own.
+   */
+  open?: boolean; onOpenChange?: (open: boolean) => void;
   /** The row's words where it sits in a settings list ("Stop using my video"). */
   summaryLabel?: string;
   descriptionOnly?: boolean;
   /** Told when a recorded withdrawal is read back, so the page stops offering footage, edits and sharing. */
   onStatus?: () => void }) {
   const [status, setStatus] = useState<OwnerWithdrawalStatus | null>(null);
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = heldOpen ?? ownOpen;
+  const setOpen = (next: boolean) => { setOwnOpen(next); onOpenChange?.(next); };
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
   const disclosure = useRef<HTMLDetailsElement>(null);
+  // "Yes, …" is replaced by what the withdrawal did: that takes the keyboard (stress test H-22).
+  const withdrawnLine = useFocusAfterPress<HTMLDivElement>(status);
   // Held in a ref so a new callback each render never re-reads the status.
   const statusSeen = useRef(onStatus);
   statusSeen.current = onStatus;
@@ -116,6 +129,7 @@ export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descrip
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.withdrawal) throw new Error(data?.error || "We could not record your withdrawal. Nothing changed. Try again shortly.");
+      withdrawnLine.arm();
       setStatus(data.withdrawal as OwnerWithdrawalStatus);
       onWithdrawn?.();
     } catch (cause) {
@@ -127,10 +141,10 @@ export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descrip
 
   return (
     <section aria-label={descriptionOnly || status?.descriptionOnly ? "Job withdrawal" : "Recording permission"} className="owner-withdrawal">
-      {status ? <WithdrawalStatusMessage status={status} /> : (
+      {status ? <WithdrawalStatusMessage status={status} focusRef={withdrawnLine.target} /> : (
         // Two taps: opening the row asks the one confirming question at once (ledger AL43).
-        <details className="ms-task-interest" ref={disclosure}
-          onToggle={event => { const opened = (event.currentTarget as HTMLDetailsElement).open; setOpen(opened); if (opened) setError(null); }}>
+        <details className="ms-task-interest" ref={disclosure} open={open || undefined}
+          onToggle={event => { const opened = (event.currentTarget as HTMLDetailsElement).open; if (opened !== open) setOpen(opened); if (opened) setError(null); }}>
           <summary>{summaryLabel}</summary>
           {descriptionOnly ? <p>Withdrawing removes your job from the deployment companies' view.</p> : <p>
             We stop using your video and take your job out of every company's view at once. No new uploads are accepted.
@@ -138,12 +152,13 @@ export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descrip
           </p>}
           {open && (
             <div role="alertdialog" aria-modal="false" aria-labelledby="withdraw-confirm-title" aria-describedby="withdraw-confirm-body">
-              <h3 id="withdraw-confirm-title">{descriptionOnly ? "Withdraw your job?" : "Stop using your video?"}</h3>
+              {/* An h2: wherever the panel sits it is under the page's h1 (stress test H-21, heading order). */}
+              <h2 id="withdraw-confirm-title">{descriptionOnly ? "Withdraw your job?" : "Stop using your video?"}</h2>
               <p id="withdraw-confirm-body">
                 {descriptionOnly ? "Companies stop seeing your job at once. To post it again later, start a new job."
                   : "This cannot be undone from this page. Uploads stop now, and we stop using your video. To send a video later, you would need to start a new job."}
               </p>
-              <button ref={confirmButton} type="button" className="ms-button" disabled={submitting} onClick={() => void withdraw()}>
+              <button ref={confirmButton} type="button" className="ms-button" {...busyButton(submitting)} onClick={() => void withdraw()}>
                 {submitting ? "Withdrawing…" : descriptionOnly ? "Yes, withdraw job" : "Yes, stop using my video"}
               </button>{" "}
               <button type="button" disabled={submitting} onClick={() => { if (disclosure.current) disclosure.current.open = false; setOpen(false); }}

@@ -31,6 +31,7 @@ import { ROBOT_TEAMS_COLLECTION, type RobotTeamRecord } from "../types/robot-tea
 import type { AccessEmailNotification } from "./robotTeamAccessEmails";
 import type { CompanyCheck } from "../../client/src/lib/companyCheck";
 import { hasInternalTestCompanyMarker } from "./internalTestCompany";
+import { appOrigin } from "./appOrigin";
 
 export const ROBOT_TEAM_ACCESS_COLLECTION = "robotTeamAccess";
 
@@ -92,16 +93,20 @@ export interface LibraryAccess {
   staff: boolean;
   /** An approved deployment company that must accept the current Terms and Privacy Policy before it sees any job. */
   termsRequired?: boolean;
+  /**
+   * An approved account that is not a deployment company: a technology partner, or Blueprint's internal test company.
+   * It sees no site's job; its pages say jobs are shown to approved deployment companies, not "Apply" (C-7).
+   */
+  notDeploymentCompany?: true;
 }
 
-const APP_URL = () => (process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "");
 
 export const EARLY_ACCESS_REQUIRED = {
   error:
     "Blueprint is in early access for robot teams. Site tasks are shown to approved teams only; register interest for manual review when a real task fits.",
   code: "early_access_required",
   get apply() {
-    return `${APP_URL()}/contact/robot-team`;
+    return `${appOrigin()}/contact/robot-team`;
   },
 } as const;
 
@@ -458,7 +463,8 @@ export async function resolveViewerAccess(viewer: ViewerIdentity): Promise<Libra
   // Blueprint's internal test company (`internalTestCompany.ts`), or any record carrying its marker: no library of real
   // jobs, no team bound, no Terms prompt. The test company opens an internal test job's own page only, where the job page
   // route checks the company itself (`loadCompanyJobPage`).
-  if (hasInternalTestCompanyMarker(record)) return { status, signedIn, emailVerified, allowed: false, staff };
+  if (hasInternalTestCompanyMarker(record)) return { status, signedIn, emailVerified, allowed: false, staff,
+    ...(status === "approved" ? { notDeploymentCompany: true as const } : {}) };
   let allowed = false;
   // Jobs are shared with approved DEPLOYMENT companies (the v4 statement): a technology partner sees no site job.
   let termsRequired = false;
@@ -480,7 +486,8 @@ export async function resolveViewerAccess(viewer: ViewerIdentity): Promise<Libra
       }
     }
   }
-  return { status, signedIn, emailVerified, allowed, staff, ...(termsRequired ? { termsRequired } : {}) };
+  return { status, signedIn, emailVerified, allowed, staff, ...(termsRequired ? { termsRequired } : {}),
+    ...(status === "approved" && record?.partnerRole === "technology" ? { notDeploymentCompany: true as const } : {}) };
 }
 
 /**

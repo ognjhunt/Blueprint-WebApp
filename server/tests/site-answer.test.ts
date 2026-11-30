@@ -234,6 +234,17 @@ describe("composeSiteAnswer", () => {
     expect(one("CRX")).toContain("We found documented production use of robots in the CRX family for pick and place.");
   });
 
+  // Owner, 2026-11-28: pages say "deployment", never "pilot" (stress test 2026-11-29, J-15). A source of the "pilot"
+  // level (its stored name) is said as the card says it: tried at a named customer.
+  it("says a robot tried at a named customer in those words, never \"pilot\"", () => {
+    const reasons = composeSiteAnswer({ ...inputs(), catalog: { ...robotSpecCatalog(),
+      models: robotSpecCatalog().models.filter((model) => model.model_id === "fanuc_crx_10ia") },
+    evidenceFor: lookupOf([evidenceRow({ id: "p", manufacturer: "FANUC", applies_to: ["fanuc_crx_10ia"], level: "pilot" })]) })!
+      .confidence.reasons;
+    expect(reasons).toContain("We found this robot tried at a named customer for pick and place.");
+    expect(reasons.join(" ")).not.toMatch(/pilot/i);
+  });
+
   it("rules out arms that stay in one place when the spots are too far apart, and says the job needs a robot that moves", () => {
     const answer = compose({ measurements: measurements({ pick_to_place_distance: reading(3, "m", 3) }),
       brief: { requestId: "job-1", summary: "Carry parts across the cell", operatorTaskDetails: { item_weight: "1 kg" } } });

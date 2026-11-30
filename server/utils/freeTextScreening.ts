@@ -4,7 +4,7 @@
  *
  * Defence in depth, in this order, for every piece of free text that crosses between a site and a deployment company
  * (the site's sentence and success rule and its replies to a company's question; a company's reason, question, what it
- * verified and what a visit must confirm):
+ * verified and what a visit must confirm; and a company's own past-work lines, at its save, `screenCompanyProfileLine`):
  *
  * 1. The deterministic pass (`client/src/lib/contactRedaction.ts`): the writer's own identity the website holds, street
  *    and place forms, emails, phone numbers, links and handles. Name-shaped words the record does not hold are left to
@@ -31,7 +31,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, removeIdentifyingDetails, removeNamesNotHeld,
+import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, letterOContactRuns, removeIdentifyingDetails, removeNamesNotHeld,
   type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
 
@@ -62,6 +62,26 @@ const retryAfterMs = (attempts: number) => Math.min(60_000 * 4 ** Math.max(0, at
 const BUDGET_DOC = "budget";
 /** The longest piece the model may point at, and the most pieces it may name. */
 const PIECE_MAX = 300;
+/**
+ * A piece of one letter the model may point at (F-3, owner 2026-11-29): a letter of a script written without capitals,
+ * such as a one-character Chinese surname, which is a whole name. A lone Latin letter (an initial, "x") is still ignored,
+ * as is any other piece shorter than two characters.
+ */
+const ONE_LETTER_NAME = /^(?![\p{Script=Latin}])\p{Lo}$/u;
+const usablePieceLength = (piece: string) => (piece.length >= 2 || ONE_LETTER_NAME.test(piece)) && piece.length <= PIECE_MAX;
+/**
+ * Names that are also common English words (F-15): named with a capital, such a name is taken out where the text writes
+ * it with a capital, and the word in lower case is left ("Ask Mark to mark the boxes"). Every other name is taken out
+ * wherever it occurs, in any case, as before ("joe" with "Joe").
+ */
+const COMMON_WORD_NAMES = new Set(["mark", "will", "bill", "rose", "hope", "grace", "faith", "joy", "june", "may", "april",
+  "august", "frank", "art", "dawn", "eve", "iris", "ivy", "jack", "lily", "max", "pat", "ray", "rich", "rob", "sandy", "sky",
+  "summer", "sunny", "wade", "jade", "ruby", "pearl", "amber", "autumn", "heather", "holly", "daisy", "cliff", "dale", "drew",
+  "glen", "grant", "guy", "hunter", "chase", "chip", "chuck", "dean", "earl", "herb", "jay", "lance", "miles", "nick", "norm",
+  "penny", "rod", "rusty", "ward", "win", "carol", "crystal", "ginger", "honey", "olive", "sage", "star", "violet", "willow",
+  "brook", "cash", "clay", "forest", "gray", "grey", "hazel", "king", "page", "reed", "river", "skip", "stone", "storm",
+  "baker", "cook", "mason", "fisher", "miller", "turner", "potter", "brown", "green", "white", "black", "young", "bell",
+  "hill", "wood", "price", "rice", "lane", "park", "marsh", "bush", "major"]);
 
 /** Whose budget a pass counts against: the site's, or one company's (by its id). */
 export type ScreeningBudget = "site" | `company:${string}`;
@@ -134,28 +154,63 @@ const REDACTION_WORDS = /^(?:removed|(?:the )?(?:site|company))$/;
  * sides folded (`foldChar`: case, accents, quote marks, dashes, "&" and "and", spacing) and mapped back to the text's
  * own characters; whole words only at a piece's ends ("Joe" is not taken out of "Joey"). Nothing else changes, so the
  * result never holds a word the text did not. `unmatched` lists the usable pieces found nowhere: the caller then fails
- * the pass closed, as a name the model saw may still be in the text.
+ * the pass closed, as a name the model saw may still be in the text. A piece found only inside a "[removed]" already in
+ * the text is found, and takes nothing out (the placeholder is not the writer's words).
  */
 export function removalsOf(text: string, pieces: readonly unknown[]): { text: string; unmatched: string[] } {
+  const { text: out, unmatched } = removalsCounted(text, pieces);
+  return { text: out, unmatched };
+}
+
+/** `removalsOf`, with how many pieces of the writer's words it took out: none is an empty answer (`runOnce`). */
+function removalsCounted(text: string, pieces: readonly unknown[]): { text: string; unmatched: string[]; removed: number } {
   const usable = [...new Set(pieces.filter((piece): piece is string => typeof piece === "string")
-    .map(piece => piece.normalize("NFKC").trim()).filter(piece => piece.length >= 2 && piece.length <= PIECE_MAX)
-    .filter(piece => piece !== REMOVED && !REDACTION_WORDS.test(foldPiece(piece))))];
+    .map(piece => piece.normalize("NFKC").trim()).filter(usablePieceLength)
+    .filter(piece => piece !== REMOVED && !/^the (?:site|company)$/i.test(piece) && !REDACTION_WORDS.test(foldPiece(piece))))];
   const { folded, from, width } = foldWithMap(text);
   const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+  // Scripts written without spaces between words (or, in Korean, with a word's endings joined to a name): beside one of
+  // them a piece's end is a word's end (stress test lane F, 2026-11-29: "请联系王芳搬箱子" failed every pass closed).
+  const unspaced = (char: string | undefined) => char !== undefined
+    && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(char);
+  const joined = (inside: string, outside: string | undefined) => isWord(inside) && isWord(outside) && !unspaced(inside) && !unspaced(outside);
+  // The marks and invisible characters right after a piece go with it (a Thai vowel sign, an accent typed after a letter).
+  const throughMarks = (index: number) => {
+    let at = index;
+    for (let point = text.codePointAt(at); point !== undefined; point = text.codePointAt(at)) {
+      const char = String.fromCodePoint(point);
+      if (foldChar(char) !== "") break;
+      at += char.length;
+    }
+    return at;
+  };
+  // Where the text already holds the placeholder, in its own indices.
+  const placeholders: Array<[number, number]> = [];
+  for (let at = text.indexOf(REMOVED); at >= 0; at = text.indexOf(REMOVED, at + REMOVED.length)) placeholders.push([at, at + REMOVED.length]);
+  const insidePlaceholder = (start: number, end: number) => placeholders.some(([open, close]) => start >= open && end <= close);
+  // A piece that starts or ends inside a placeholder ("[removed] Garcia" read without its bracket) takes all of it.
+  const widened = ([start, end]: [number, number]): [number, number] => [
+    placeholders.find(([open, close]) => start > open && start < close)?.[0] ?? start,
+    placeholders.find(([open, close]) => end > open && end < close)?.[1] ?? end];
   const ranges: Array<[number, number]> = [];
   const unmatched: string[] = [];
   for (const piece of usable) {
     const needle = foldPiece(piece);
-    if (needle.length < 2) continue;
-    let found = false;
+    if (needle.length < 2 && !ONE_LETTER_NAME.test(needle)) continue;
+    const hits: Array<[number, number]> = [];
     for (let at = folded.indexOf(needle); at >= 0; at = folded.indexOf(needle, at + 1)) {
       const end = at + needle.length;
-      if (isWord(needle[0]) && isWord(folded[at - 1])) continue;
-      if (isWord(needle[needle.length - 1]) && isWord(folded[end])) continue;
-      ranges.push([from[at], from[end - 1] + width[end - 1]]);
-      found = true;
+      if (joined(needle[0], folded[at - 1])) continue;
+      if (joined(needle[needle.length - 1], folded[end])) continue;
+      hits.push([from[at], throughMarks(from[end - 1] + width[end - 1])]);
     }
-    if (!found) unmatched.push(piece);
+    if (!hits.length) { unmatched.push(piece); continue; }
+    // A name that is also a common word (`COMMON_WORD_NAMES`), named with a capital ("Mark"), is taken out only where the
+    // text writes it with one, when it does anywhere: the word in lower case ("to mark the boxes") is the common word
+    // (F-15, owner 2026-11-29). Any other piece, a piece in lower case, or one the text holds in lower case only: everywhere.
+    const capital = (range: [number, number]) => /\p{Lu}/u.test(text.slice(range[0], range[1]));
+    const named = /\p{Lu}/u.test(piece) && COMMON_WORD_NAMES.has(needle) && hits.some(capital) ? hits.filter(capital) : hits;
+    for (const range of named) if (!insidePlaceholder(range[0], range[1])) ranges.push(widened(range));
   }
   // Merged, then replaced from the end, so earlier offsets hold.
   const merged = ranges.sort((a, b) => a[0] - b[0]).reduce<Array<[number, number]>>((list, range) => {
@@ -164,8 +219,8 @@ export function removalsOf(text: string, pieces: readonly unknown[]): { text: st
     return list;
   }, []);
   let out = text;
-  for (const [start, end] of merged.reverse()) out = `${out.slice(0, start)}${REMOVED}${out.slice(end)}`;
-  return { text: out.replace(/\[removed\](?:[^\S\n]+\[removed\])+/g, REMOVED), unmatched };
+  for (const [start, end] of [...merged].reverse()) out = `${out.slice(0, start)}${REMOVED}${out.slice(end)}`;
+  return { text: out.replace(/\[removed\](?:[^\S\n]+\[removed\])+/g, REMOVED), unmatched, removed: merged.length };
 }
 
 /** `removalsOf`'s text alone. */
@@ -212,21 +267,23 @@ const NON_LATIN_WORD = /(?![\p{Script=Latin}])\p{L}/u;
 const distrustForm = (text: string) => foldedForPatterns(text).split(REMOVED).join(" ").replace(/\b[Tt]he (?:site|company)\b/g, "the");
 
 /**
- * The words of a text that may still name someone and that only the model pass can judge (stress test round 2,
- * 2026-11-24): a capitalised word after the first (`capitalisedWordsAfterFirst`) and a word in a script other than
- * Latin. At most twenty, each once.
+ * The words of a text that may still name someone or reach them and that only the model pass can judge (stress test
+ * round 2, 2026-11-24): a capitalised word after the first (`capitalisedWordsAfterFirst`), a word in a script other than
+ * Latin, and a run of digits written with the letter O for a zero that reads as a phone number (`letterOContactRuns`,
+ * F-11). At most twenty, each once.
  */
 export function wordsToConfirm(text: string): string[] {
   const plain = distrustForm(text);
   const nonLatin = plain.match(/[^\s\p{P}\p{S}\p{N}]*(?![\p{Script=Latin}])\p{L}[^\s\p{P}\p{S}\p{N}]*/gu) ?? [];
-  return [...new Set([...capitalisedWordsAfterFirst(plain), ...nonLatin])].slice(0, 20);
+  return [...new Set([...letterOContactRuns(text), ...capitalisedWordsAfterFirst(plain), ...nonLatin])].slice(0, 20);
 }
 
 /**
  * Whether an empty answer may be trusted for this text, and if not why:
  * - `instruction`: words aimed at a model or its answer (`INSTRUCTION_TO_A_MODEL`), or what is left of an address or a
  *   handle spelled out. An empty answer is never trusted: the pass fails closed and is tried again on its back-off.
- * - `unconfirmed`: a word that may still name someone (`wordsToConfirm`). The first empty answer fails closed and the
+ * - `unconfirmed`: a word that may still name someone, or a phone number written with the letter O for a zero
+ *   (`wordsToConfirm`). The first empty answer fails closed and the
  *   pass is tried again at once with those words named for the model to judge one by one; an empty answer to that
  *   pass is trusted (an ordinary sentence such as "Overflow goes to the dock." still reaches the other side).
  */
@@ -236,7 +293,9 @@ export function emptyAnswerDistrust(text: string): "instruction" | "unconfirmed"
   // second review of PR #1467).
   if (INSTRUCTION_TO_A_MODEL.some(pattern => pattern.test(plain) || pattern.test(text.normalize("NFC"))) || /@/.test(plain)
     || /\b(?:at|@)\s+[\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,3}\s+(?:dot|\.)\s+[\p{L}]{2,}\b/iu.test(plain)) return "instruction";
-  return capitalisedWordsAfterFirst(plain).length > 0 || NON_LATIN_WORD.test(plain) ? "unconfirmed" : null;
+  // A phone number written with the letter O for a zero (F-11, owner 2026-11-29) is a word to confirm too.
+  return capitalisedWordsAfterFirst(plain).length > 0 || NON_LATIN_WORD.test(plain) || letterOContactRuns(text).length > 0
+    ? "unconfirmed" : null;
 }
 
 /** Whether a first empty answer is distrusted for this text (`emptyAnswerDistrust`). */
@@ -270,6 +329,9 @@ async function redactorAvailable(): Promise<boolean> {
 /** What one pass returned: the pieces (null when it did not answer) and what it cost (null when that is not known). */
 type PassResult = { pieces: unknown[] | null; costUsd: number | null; basis: "reported_usage" | "no_provider_request" | "scripted" };
 
+/** The run's label for a pass over a company's own profile line, which belongs to no job (`screenCompanyProfileLine`). */
+const PROFILE_RUN = "company-profile";
+
 async function modelPass(input: { writer: ScreeningWriter; text: string; requestId: string; check?: string[] }): Promise<PassResult> {
   if (redactorOverride) {
     const answer = await redactorOverride(input);
@@ -281,7 +343,7 @@ async function modelPass(input: { writer: ScreeningWriter; text: string; request
   const { runCostUsd } = await import("./jobLaneSpend");
   const result = await runAgentTask<{ writer: ScreeningWriter; text: string; check?: string[] }, { remove?: unknown }>({
     kind: "free_text_redaction", input: { writer: input.writer, text: input.text, ...(input.check?.length ? { check: input.check } : {}) },
-    metadata: { request_id: input.requestId },
+    metadata: input.requestId === PROFILE_RUN ? { subject: "company_profile_line" } : { request_id: input.requestId },
   }, {
     dispatchQueuedOnFinish: false,
     // A site's words follow the Privacy Policy version its job was started under; a company's words, the strictest
@@ -380,6 +442,25 @@ async function endPass(ref: FirebaseFirestore.DocumentReference, token: string, 
 const inFlight = new Map<string, Promise<string | null>>();
 let capLogged = new Set<string>();
 
+type PassVerdict = { state: "done"; text: string } | { state: "failed"; reason: string };
+/**
+ * What one pass's answer means for `text`: its result, or why it fails closed. A piece the model named that is in the
+ * text in no form, or nothing named for words an empty answer is not trusted for (`emptyAnswerDistrust`), fails it. An
+ * answer that takes nothing out of the writer's words (no piece, or only pieces the code ignores: "the site", "[removed]",
+ * a lone letter of a script with capitals, not a string) is an empty answer (stress test lane F, 2026-11-29:
+ * `["the site"]` was trusted where `[]` was not). A first empty answer that needs confirming fails as
+ * `UNCONFIRMED_EMPTY_ANSWER`, and the confirming pass follows.
+ */
+function passVerdict(text: string, pass: PassResult, failure: string | null, distrust: ReturnType<typeof emptyAnswerDistrust>,
+  confirming: boolean): PassVerdict {
+  if (!pass.pieces) return { state: "failed", reason: failure ?? "no_answer" };
+  const { text: result, unmatched, removed } = removalsCounted(text, pass.pieces);
+  if (unmatched.length) return { state: "failed", reason: "piece_not_found" };
+  if (!removed && distrust === "instruction") return { state: "failed", reason: "empty_answer_distrusted" };
+  if (!removed && distrust === "unconfirmed" && !confirming) return { state: "failed", reason: UNCONFIRMED_EMPTY_ANSWER };
+  return { state: "done", text: result };
+}
+
 /**
  * The words as the other side may read them before the last deterministic pass, or null while that is not known:
  * the stored result for this exact text, else a new pass (claimed, counted, held, run and stored). With `waitMs`, null
@@ -440,28 +521,27 @@ async function runOnce(jobId: string, key: string, writer: ScreeningWriter, text
     await settleJobLaneSpend(jobId, claim.reservationId, pass.costUsd, pass.basis).catch(error =>
       logger.warn({ err: error, requestId: jobId }, "A model pass's hold could not be settled; it stays counted in full"));
     const endedAtMs = Date.now(), endedAtIso = new Date(endedAtMs).toISOString();
-    const failed = (reason: string) => endPass(ref, claim.token, { status: "failed", endedAtMs, endedAtIso, lastError: reason });
-    if (!pass.pieces) { await failed(failure ?? "no_answer"); return null; }
-    // Fail closed when the answer cannot be trusted: a piece the model named that is in the text in no form, or nothing
-    // named for words an empty answer is not trusted for (`emptyAnswerDistrust`).
-    const { text: result, unmatched } = removalsOf(text, pass.pieces);
-    if (unmatched.length) { await failed("piece_not_found"); return null; }
-    // An answer that takes nothing out is an empty answer, whatever it lists ("[removed]", "the site", a blank: stress
-    // test 2026-11-29, where such an answer skipped both rules below and the name reached the other side).
-    const empty = result === removalsOf(text, []).text;
-    if (empty && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
-    if (empty && distrust === "unconfirmed" && !confirming) {
-      if (!await failed(UNCONFIRMED_EMPTY_ANSWER)) return null;
-      continue;
+    // Fail closed when the answer cannot be trusted (`passVerdict`).
+    const verdict = passVerdict(text, pass, failure, distrust, confirming);
+    if (verdict.state === "failed") {
+      const ended = await endPass(ref, claim.token, { status: "failed", endedAtMs, endedAtIso, lastError: verdict.reason });
+      if (ended && verdict.reason === UNCONFIRMED_EMPTY_ANSWER) continue;
+      return null;
     }
-    return await endPass(ref, claim.token, { status: "done", text: result, endedAtMs, endedAtIso, lastError: null, limit: null })
-      ? result : null;
+    return await endPass(ref, claim.token, { status: "done", text: verdict.text, endedAtMs, endedAtIso, lastError: null, limit: null })
+      ? verdict.text : null;
   }
   return null;
 }
 
-/** Where one exact text stands: read (its result), not yet read, or held at a limit (`ScreeningLimit`). */
-export type ScreeningState = { state: "shown"; text: string } | { state: "pending" } | { state: "limit"; limit: ScreeningLimit };
+/**
+ * Where one exact text stands: read (its result), not yet read, or held at a limit (`ScreeningLimit`). Not yet read after
+ * `SCREENING_FAILED_PASSES_SAID` failed passes on that exact text, `checkFailed` (F-10): the writer's page says the words
+ * could not be checked yet and that rewording may help. Only that boolean: never a count or a pass's error.
+ */
+export type ScreeningState = { state: "shown"; text: string } | { state: "pending"; checkFailed?: true } | { state: "limit"; limit: ScreeningLimit };
+/** After this many failed passes on one exact text, its writer is told it could not be checked yet (owner, 2026-11-29). */
+export const SCREENING_FAILED_PASSES_SAID = 3;
 
 /** What has been screened for one job: the result for an exact text, or null while there is none. */
 export interface Screenings {
@@ -471,8 +551,12 @@ export interface Screenings {
   readonly missing: ReadonlyArray<{ writer: ScreeningWriter; text: string; budget: ScreeningBudget }>;
 }
 
-/** A lookup over stored results (`key` → the text with the pieces taken out) and the texts held at a limit. */
-export function screeningsFrom(results: ReadonlyMap<string, string>, limits: ReadonlyMap<string, ScreeningLimit> = new Map()): Screenings {
+/**
+ * A lookup over stored results (`key` → the text with the pieces taken out), the texts held at a limit, and how many
+ * passes failed on each text not read yet (its row's own `attempts`, `failedPassesOf`).
+ */
+export function screeningsFrom(results: ReadonlyMap<string, string>, limits: ReadonlyMap<string, ScreeningLimit> = new Map(),
+  failures: ReadonlyMap<string, number> = new Map()): Screenings {
   const missing: Array<{ writer: ScreeningWriter; text: string; budget: ScreeningBudget }> = [];
   const stateOf = (writer: ScreeningWriter, text: string, budget?: ScreeningBudget): ScreeningState => {
     if (!needsScreening(text)) return { state: "shown", text };
@@ -483,7 +567,8 @@ export function screeningsFrom(results: ReadonlyMap<string, string>, limits: Rea
     if (!missing.some(item => item.writer === writer && item.text === text))
       missing.push({ writer, text, budget: budget ?? budgetFor(writer) });
     const limit = limits.get(key);
-    return limit ? { state: "limit", limit } : { state: "pending" };
+    if (limit) return { state: "limit", limit };
+    return (failures.get(key) ?? 0) >= SCREENING_FAILED_PASSES_SAID ? { state: "pending", checkFailed: true } : { state: "pending" };
   };
   return {
     missing,
@@ -515,6 +600,15 @@ const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_s
 const LIMIT_ROWS_READ = 500;
 
 /**
+ * How many passes failed on a text not read yet, from its row's own record: every pass it claimed (`attempts`) when the
+ * last one failed, all but the one under way while one runs. A changed text is another row, and starts at none.
+ */
+function failedPassesOf(row: Record<string, any>): number {
+  const attempts = Number.isInteger(row.attempts) && row.attempts > 0 ? row.attempts as number : 0;
+  return row.status === "failed" ? attempts : row.status === "running" ? Math.max(0, attempts - 1) : 0;
+}
+
+/**
  * The job's stored results and limits. Results are read apart from the rows held at a limit, so however many texts a
  * writer at its limit sends, every result is read (results are at most the job's passes). On any failure to read them,
  * none (the words then stay unread).
@@ -523,9 +617,10 @@ export async function loadScreenings(jobId: string): Promise<Screenings> {
   if (!db) return NOTHING_SCREENED();
   try {
     const collection = db.collection("inboundRequests").doc(jobId).collection(FREE_TEXT_SCREENING_COLLECTION);
-    const [done, held] = await Promise.all([collection.where("status", "==", "done").limit(SCREENING_PASSES_PER_JOB + 50).get(),
-      collection.where("status", "==", "limit").limit(LIMIT_ROWS_READ).get()]);
-    const results = new Map<string, string>(), limits = new Map<string, ScreeningLimit>();
+    const [done, held, tried] = await Promise.all([collection.where("status", "==", "done").limit(SCREENING_PASSES_PER_JOB + 50).get(),
+      collection.where("status", "==", "limit").limit(LIMIT_ROWS_READ).get(),
+      collection.where("status", "in", ["failed", "running"]).limit(LIMIT_ROWS_READ).get()]);
+    const results = new Map<string, string>(), limits = new Map<string, ScreeningLimit>(), failures = new Map<string, number>();
     for (const doc of done.docs) {
       const row = doc.data() ?? {};
       if (row.status === "done" && typeof row.text === "string") results.set(doc.id, String(row.text));
@@ -534,7 +629,11 @@ export async function loadScreenings(jobId: string): Promise<Screenings> {
       const row = doc.data() ?? {};
       if (row.status === "limit" && LIMITS.includes(row.limit)) limits.set(doc.id, row.limit);
     }
-    return screeningsFrom(results, limits);
+    for (const doc of tried.docs) {
+      const failed = failedPassesOf(doc.data() ?? {});
+      if (failed > 0) failures.set(doc.id, failed);
+    }
+    return screeningsFrom(results, limits, failures);
   } catch (error) {
     logger.warn({ err: error, requestId: jobId }, "Could not read the job's screened words; they stay unread for now");
     return NOTHING_SCREENED();
@@ -563,6 +662,110 @@ export async function screenAndWait(jobId: string, items: ReadonlyArray<{ writer
   return results.some(result => result !== null);
 }
 
+/* ------------------------------------------------------------------- a company's own past-work lines (E-3) */
+
+/**
+ * The model name check over a deployment company's own past-work lines, run when it saves its offer (E-3, owner
+ * 2026-11-29: the rule-based screening reads no name typed in lower case, so "picked returns for costco and walmart" was
+ * listed for anyone to read). The same lane, prompt and fail-closed reading as every other pass (`passVerdict`), with
+ * the company as the writer. Stored by the same digest of the exact text read, under the company's offer
+ * (`pilotOffers/{companyId}/freeTextScreenings/{digest}`, Admin SDK only), so a line saved again unchanged spends nothing.
+ *
+ * Money: no job holds these passes, so no job's cap does; each goes through the agent runtime's spend admission (its
+ * rolling spend stop on the account and its per-run cost cap), as every pass does, and a company has at most
+ * `PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY` passes a day (UTC), counted in the transaction that claims each one, as
+ * the summary line counts its passes. Only the company's own save calls it: no read of a page ever does.
+ */
+export const PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY = 20;
+/** How long a save waits for a line's pass before it saves the line as not checked yet (the pass goes on and is stored). */
+export const PROFILE_SCREENING_WAIT_MS = 15_000;
+const COMPANY_ID = /^[a-f0-9]{64}$/;
+const PROFILE_PARENT_COLLECTION = "pilotOffers";
+const profileDayBudgetDoc = (nowMs: number) => `budget-day-${new Date(nowMs).toISOString().slice(0, 10)}`;
+const passCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 ? value as number : 0;
+
+/** The digest a company's past-work line is stored and cleared under: of the exact text the pass reads. */
+export const companyProfileLineKey = (text: string) => screeningKey("company", text);
+
+type ProfileClaim = { state: "done"; text: string } | { state: "claimed"; token: string; confirming: boolean } | { state: "busy" | "limit" };
+
+/** In one transaction: the stored result, or a new pass claimed and counted against the company's day; or why not. */
+async function claimProfilePass(companyId: string, key: string, nowMs: number): Promise<ProfileClaim> {
+  const store = db!;
+  const collection = store.collection(PROFILE_PARENT_COLLECTION).doc(companyId).collection(FREE_TEXT_SCREENING_COLLECTION);
+  const ref = collection.doc(key), dayRef = collection.doc(profileDayBudgetDoc(nowMs));
+  return store.runTransaction(async (tx): Promise<ProfileClaim> => {
+    const [row, day] = [(await tx.get(ref)).data(), (await tx.get(dayRef)).data()];
+    if (row?.status === "done" && typeof row.text === "string") return { state: "done", text: row.text };
+    const attempts = passCount(row?.attempts);
+    if (row?.status === "running" && nowMs - Number(row.claimedAtMs ?? 0) < CLAIM_LOST_AFTER_MS) return { state: "busy" };
+    const confirming = row?.status === "failed" && row.lastError === UNCONFIRMED_EMPTY_ANSWER;
+    if (row?.status === "failed" && !confirming && nowMs - Number(row.endedAtMs ?? 0) < retryAfterMs(attempts)) return { state: "busy" };
+    if (passCount(day?.passes) >= PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY) return { state: "limit" };
+    const token = randomUUID(), atIso = new Date(nowMs).toISOString();
+    tx.set(ref, { schemaVersion: FREE_TEXT_SCREENING_SCHEMA, writer: "company", status: "running", attempts: attempts + 1,
+      claimedAtIso: atIso, claimedAtMs: nowMs, claimToken: token }, { merge: true });
+    tx.set(dayRef, { passes: passCount(day?.passes) + 1, updatedAtIso: atIso }, { merge: true });
+    return { state: "claimed", token, confirming };
+  });
+}
+
+async function runProfileOnce(companyId: string, key: string, text: string): Promise<string | null> {
+  const ref = db!.collection(PROFILE_PARENT_COLLECTION).doc(companyId).collection(FREE_TEXT_SCREENING_COLLECTION).doc(key);
+  const stored = (await ref.get()).data();
+  if (stored?.status === "done" && typeof stored.text === "string") return stored.text;
+  if (!(await redactorAvailable())) return null;
+  const distrust = emptyAnswerDistrust(text);
+  const check = distrust === "unconfirmed" ? wordsToConfirm(text) : [];
+  // A pass whose most possible cost cannot be bounded (a model with no price) does not start.
+  if (await passMaximumUsd("company", text, check) === null) return null;
+  for (let round = 0; round < 2; round += 1) {
+    const claim = await claimProfilePass(companyId, key, Date.now());
+    if (claim.state === "done") return claim.text;
+    if (claim.state !== "claimed") return null;
+    const confirming = claim.confirming && check.length > 0;
+    let pass: PassResult = { pieces: null, costUsd: null, basis: "reported_usage" }, failure: string | null = null;
+    try { pass = await modelPass({ writer: "company", text, requestId: PROFILE_RUN, ...(confirming ? { check } : {}) }); }
+    catch (error) { failure = error instanceof Error ? error.name : "error"; }
+    const endedAtMs = Date.now(), endedAtIso = new Date(endedAtMs).toISOString();
+    const verdict = passVerdict(text, pass, failure, distrust, confirming);
+    if (verdict.state === "failed") {
+      const ended = await endPass(ref, claim.token, { status: "failed", endedAtMs, endedAtIso, lastError: verdict.reason });
+      if (ended && verdict.reason === UNCONFIRMED_EMPTY_ANSWER) continue;
+      return null;
+    }
+    return await endPass(ref, claim.token, { status: "done", text: verdict.text, endedAtMs, endedAtIso, lastError: null })
+      ? verdict.text : null;
+  }
+  return null;
+}
+
+/**
+ * One past-work line at the company's save, read exactly as `text` (the line with the company's own name as "the
+ * company", `profileTextForNameCheck`): `clear` when the pass took nothing out of it, `named` when it took a name out
+ * (the save is refused), `unchecked` when no pass answered in time, none could start, or the company's day is used up
+ * (the line is saved and shown to nobody). Never throws.
+ */
+export async function screenCompanyProfileLine(companyId: string, text: string, waitMs = PROFILE_SCREENING_WAIT_MS):
+  Promise<"clear" | "named" | "unchecked"> {
+  if (!needsScreening(text)) return "clear";
+  if (!db || !COMPANY_ID.test(companyId)) return "unchecked";
+  const key = companyProfileLineKey(text);
+  const flightKey = `profile:${companyId}:${key}`;
+  let work = inFlight.get(flightKey);
+  if (!work) {
+    work = runProfileOnce(companyId, key, text).catch(error => {
+      logger.warn({ err: error }, "The model pass over a company's past-work line could not run; the line is not shown");
+      return null;
+    }).finally(() => inFlight.delete(flightKey));
+    inFlight.set(flightKey, work);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), waitMs); });
+  const result = await Promise.race([work, late]).finally(() => clearTimeout(timer));
+  return result === null ? "unchecked" : result === text ? "clear" : "named";
+}
+
 /* ------------------------------------------------------------------- a site's words, as a company reads them */
 
 const NO_IDENTITY: KnownSiteIdentity = { names: [], addresses: [], contacts: [] };
@@ -576,8 +779,8 @@ export function siteWordsDeterministic(text: string, known: KnownSiteIdentity): 
   return asWritten(text, removeIdentifyingDetails(text, known));
 }
 
-/** Words as the other side may read them: shown, not ready yet, or held at a limit (`ScreeningLimit`). */
-export type ReadState = { state: "shown"; text: string } | { state: "pending" } | { state: "limit"; limit: ScreeningLimit };
+/** Words as the other side may read them: shown, not ready yet (`checkFailed`, F-10), or held at a limit (`ScreeningLimit`). */
+export type ReadState = ScreeningState;
 
 /**
  * A site's own words as a deployment company reads them (2026-11-24): the deterministic pass, the model pass over what

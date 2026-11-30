@@ -245,6 +245,19 @@ describe("field encryption", () => {
     });
   });
 
+  // Stress test 2026-11-29 (A-19; owner-approved): a job posted with no place was stored as "Location pending", a place
+  // the site never gave. What is stored is what the site gave: no place.
+  it("stores a job posted with no place as no place, never a placeholder", async () => {
+    const stored = await encryptInboundRequestForStorage({
+      contact: { firstName: "", lastName: "", email: "site-ui-1@example.test", roleTitle: "", company: "" },
+      request: { budgetBucket: "Undecided", requestedLanes: [], helpWith: [], buyerType: "site_operator", siteName: "",
+        siteLocation: "", taskStatement: "Move the totes to the dock.", capture_region: "us" },
+    } as unknown as Parameters<typeof encryptInboundRequestForStorage>[0]);
+    const decrypted = await decryptInboundRequestForAdmin(stored as never);
+    expect(decrypted.request.siteLocation).toBe("");
+    expect(JSON.stringify(decrypted)).not.toContain("Location pending");
+  });
+
   it("carries capture mode, region, footage and gate provenance through a storage round trip", async () => {
     // The bug this guards was silent and has now happened three times in this
     // shape. `contact` and `request` are rebuilt field by field while everything

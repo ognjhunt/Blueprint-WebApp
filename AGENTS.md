@@ -39,8 +39,11 @@ sound-free. A listed described job's words get the name check a video job's word
 one cap, and nobody reads them until that pass succeeds. It is the only thing a
 described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
 `off` turns it off (`describedJobModelScreening`); a described job's words then
-pass the rule-based screening alone, which does not catch a name typed in
-lower case.
+pass the rule-based screening alone. It misses a name typed in lower case, a
+name in a script written without capitals (Chinese, Arabic) and a lone name
+first in a sentence, and it takes out German nouns and words in capitals as if
+they were names; that stays the fallback, since a missed name is the worse
+error.
 
 The job's summary line (owner, 2026-11-29): each listed job is also shown in
 one standard shape, as four chips (action, item, from, to) labelled "Summary
@@ -76,8 +79,8 @@ withdrawal removes the job from every company's view at once. A copy a company
 already saved cannot be taken back; the company is asked to delete it.
 
 No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off. People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. The website works this way: a job goes to the
-approved companies on its own, the site presses Introduce us, and the follow-up
-questions are sent.
+approved companies on its own, the site presses Accept (or "Request this
+deployment", or "Accept this offer"), and the follow-up questions are sent.
 
 Owner direction, 2026-11-23: approval in minutes, not days. Blueprint still
 approves a company once, now by a published rule checked automatically

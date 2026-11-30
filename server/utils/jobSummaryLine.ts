@@ -12,7 +12,10 @@
  *
  * Stored by a digest of the exact text read (`inboundRequests/{job}/jobSummaryLines/{digest}`, Admin SDK only): the
  * phrases (`done`), or that the check refused them (`refused`), or that the site removed the summary
- * (`removed_by_site`). Each of the three is final for that text: no new pass. A changed sentence is a new digest.
+ * (`removed_by_site`). Each of the three is final for that text: no new pass. A changed sentence is a new digest. The
+ * site's removal is stored against the digest of its own sentence as well (`summaryLineSiteSentenceKey`, F-6, owner
+ * 2026-11-29), so it holds for that sentence however the text a company reads is screened (the name check switched
+ * on or off, the site's held identity or the rules changed): no summary is shown for it and no pass reads it.
  *
  * Money (a hard stop). Before each pass, its most possible cost is held against the job's one $40 cap with every ledger
  * of the job counted, in the transaction that claims it (`jobLaneSpend.ts`), and settled at the cost the run reports;
@@ -55,6 +58,19 @@ export function jobSummaryLineOn(): boolean {
 
 export function summaryLineKey(text: string): string {
   return createHash("sha256").update(`${SUMMARY_LINE_SCHEMA}\n${text}`).digest("hex");
+}
+
+/** The digest the site's removal is also stored under: of the site's own sentence as typed (`siteSentenceSource`). */
+export function summaryLineSiteSentenceKey(siteSentence: string): string {
+  return createHash("sha256").update(`${SUMMARY_LINE_SCHEMA}\nsite-sentence\n${siteSentence}`).digest("hex");
+}
+
+/** Whether the site removed the summary for its own sentence (`summaryLineSiteSentenceKey`). Reads one row. */
+async function removedForSiteSentence(jobId: string, siteSentence: string): Promise<boolean> {
+  if (!siteSentence.trim()) return false;
+  const row = (await db!.collection("inboundRequests").doc(jobId).collection(SUMMARY_LINE_COLLECTION)
+    .doc(summaryLineSiteSentenceKey(siteSentence)).get()).data();
+  return row?.status === "removed_by_site";
 }
 
 /** A summary as a page shows it, with the digest of the text it was picked from (the site's remove press names it). */
@@ -107,7 +123,7 @@ async function passMaximumUsd(text: string): Promise<number | null> {
  * What a deployment company reads of the job's sentence now, read afresh, or null when no company reads it: the job is
  * not listed, its site's identity cannot be read, or the name check has not succeeded for it. The text a pass may read.
  */
-async function companyReadSentenceNow(jobId: string): Promise<{ text: string; known: KnownSiteIdentity } | null> {
+async function companyReadSentenceNow(jobId: string): Promise<{ text: string; known: KnownSiteIdentity; siteSentence: string } | null> {
   const [{ loadCompanyJobAccess }, { knownSiteIdentity, siteSentenceForCompany, siteSentenceSource },
     { describedJobModelScreening, describedJobWordsForCompany }, { loadScreenings }] = await Promise.all([
     import("./teamJobAccess"), import("./companyJobPage"), import("./describedJob"), import("./freeTextScreening")]);
@@ -118,7 +134,7 @@ async function companyReadSentenceNow(jobId: string): Promise<{ text: string; kn
   const described = "described" in access && access.described === true;
   const text = described && !describedJobModelScreening() ? describedJobWordsForCompany(siteSentenceSource(brief), known)
     : siteSentenceForCompany(brief, known, await loadScreenings(jobId));
-  return text.trim() ? { text, known } : null;
+  return text.trim() ? { text, known, siteSentence: siteSentenceSource(brief) } : null;
 }
 
 type Claim = { state: "claimed"; token: string; reservationId: string } | { state: "done"; fields: JobSummaryFields }
@@ -210,9 +226,10 @@ async function runOnce(jobId: string, text: string): Promise<JobSummaryFields | 
   const key = summaryLineKey(text);
   const ref = db.collection("inboundRequests").doc(jobId).collection(SUMMARY_LINE_COLLECTION).doc(key);
   if (passWaits((await ref.get()).data(), Date.now())) return null;
-  // Only the sentence a company reads now, of a job a company can see: else no pass.
+  // Only the sentence a company reads now, of a job a company can see, and never one whose summary the site removed
+  // (however it was screened then, F-6): else no pass.
   const now = await companyReadSentenceNow(jobId);
-  if (!now || now.text !== text) return null;
+  if (!now || now.text !== text || await removedForSiteSentence(jobId, now.siteSentence)) return null;
   const maximumUsd = await passMaximumUsd(text);
   if (maximumUsd === null) return null;
   const claim = await claimPass(jobId, key, maximumUsd, Date.now());
@@ -239,15 +256,17 @@ async function runOnce(jobId: string, text: string): Promise<JobSummaryFields | 
 
 /**
  * The summary line for `text`, which must be exactly what a deployment company reads of the job's sentence (the caller's
- * `sentence`), or null: none stored, refused, removed by the site, the feature off, or a stored one the code check no
- * longer keeps. With none stored (and nothing final for the text), a pass is started in the background (`start`, the
- * default); the next read shows its result. Never throws.
+ * `sentence`), or null: none stored, refused, removed by the site (for this text, or for `siteSentence`, the site's own
+ * sentence it was read from, F-6), the feature off, or a stored one the code check no longer keeps. With none stored
+ * (and nothing final for the text), a pass is started in the background (`start`, the default); the next read shows its
+ * result. Never throws.
  */
 export async function readSummaryLine(jobId: string, text: string,
-  options: { start?: boolean; known?: KnownSiteIdentity | null } = {}): Promise<SummaryLineRead | null> {
+  options: { start?: boolean; known?: KnownSiteIdentity | null; siteSentence: string }): Promise<SummaryLineRead | null> {
   if (!db || !jobSummaryLineOn() || !JOB_ID.test(jobId) || !text.trim()) return null;
   const key = summaryLineKey(text);
   try {
+    if (await removedForSiteSentence(jobId, options.siteSentence)) return null;
     const row = (await db.collection("inboundRequests").doc(jobId).collection(SUMMARY_LINE_COLLECTION).doc(key).get()).data();
     if (row?.status === "done") {
       const fields = checkJobSummaryFields(row.fields, text, options.known ?? null);
@@ -263,15 +282,24 @@ export async function readSummaryLine(jobId: string, text: string,
 
 /**
  * The site's one press (owner link only; `POST /api/site-task-brief/:token/summary-line/remove`): the summary picked from
- * this exact text is removed for every reader at once and the removal is stored, so no new pass reads that text. A
- * pass under way for it ends without writing. False when there is no store or the key is not a digest.
+ * this exact text is removed for every reader at once and the removal is stored, so no new pass reads that text, and it
+ * is stored against the site's own sentence too (F-6), so it holds however that sentence is screened later. A pass under
+ * way for it ends without writing. Only for the job's own current summary: the key of the text a company reads of the job
+ * now (stress test I-11, owner-approved 2026-11-30: any 64-hex key wrote a record); any other key is `not_current` and
+ * nothing is written. `unavailable` when there is no store or the key is not a digest.
  */
-export async function removeSummaryLineBySite(jobId: string, key: string): Promise<boolean> {
-  if (!db || !JOB_ID.test(jobId) || !SUMMARY_LINE_KEY.test(key)) return false;
+export async function removeSummaryLineBySite(jobId: string, key: string): Promise<"removed" | "not_current" | "unavailable"> {
+  if (!db || !JOB_ID.test(jobId) || !SUMMARY_LINE_KEY.test(key)) return "unavailable";
+  const now = await companyReadSentenceNow(jobId);
+  if (!now || summaryLineKey(now.text) !== key) return "not_current";
   const atIso = new Date().toISOString();
-  await db.collection("inboundRequests").doc(jobId).collection(SUMMARY_LINE_COLLECTION).doc(key)
-    .set({ schemaVersion: SUMMARY_LINE_SCHEMA, status: "removed_by_site", fields: null, removedAtIso: atIso, claimToken: null }, { merge: true });
-  return true;
+  const removed = { schemaVersion: SUMMARY_LINE_SCHEMA, status: "removed_by_site", fields: null, removedAtIso: atIso, claimToken: null };
+  const collection = db.collection("inboundRequests").doc(jobId).collection(SUMMARY_LINE_COLLECTION);
+  await collection.doc(key).set(removed, { merge: true });
+  // The site's own sentence too: the key was just checked to be the summary of what a company reads of it now.
+  if (now.siteSentence?.trim())
+    await collection.doc(summaryLineSiteSentenceKey(now.siteSentence)).set({ ...removed, kind: "site_sentence" }, { merge: true });
+  return "removed";
 }
 
 /** Tests only: every pass under way in this process, ended. */

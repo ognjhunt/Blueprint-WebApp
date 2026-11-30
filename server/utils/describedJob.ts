@@ -16,7 +16,7 @@
  *   reading of its sentence (`anonymizedOpportunityDraft`), and its questions are the catalog's for that kind.
  */
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
-import { REMOVED, asWritten, containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld,
+import { REMOVED, asWritten, containsContactDetails, identifyingDetailsRemoved, lookAlikesAsLatin, removeIdentifyingDetails, removeNamesNotHeld,
   type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
 
@@ -48,6 +48,17 @@ export function describedJobShares(record: unknown): boolean {
 export const POSTER_ACCOUNT_VERIFIED_FIELD = "poster_account_verified";
 
 /**
+ * The account half of `posterProven`: the job is saved to an account whose email was verified at posting
+ * (`POSTER_ACCOUNT_VERIFIED_FIELD`) or at the claim. A job proven this way needs no proof in the browser that presses
+ * (`siteProof.ts`); one proven only by its emailed link does.
+ */
+export function posterProvenByAccount(record: unknown): boolean {
+  if (!isRecord(record)) return false;
+  const account = typeof record.account_owner_uid === "string" && Boolean(record.account_owner_uid.trim());
+  return account && (record[POSTER_ACCOUNT_VERIFIED_FIELD] === true || typeof record.claimed_at_iso === "string");
+}
+
+/**
  * The poster is proven: a real address stands behind the job. Either the job is saved to an account whose email was
  * verified (at posting, `POSTER_ACCOUNT_VERIFIED_FIELD`, or at the claim, which refuses an unverified one), or the
  * poster opened the job from a link that went only to its email and the job still carries that address
@@ -56,8 +67,7 @@ export const POSTER_ACCOUNT_VERIFIED_FIELD = "poster_account_verified";
  */
 export function posterProven(record: unknown): boolean {
   if (!isRecord(record)) return false;
-  const account = typeof record.account_owner_uid === "string" && Boolean(record.account_owner_uid.trim());
-  if (account && (record[POSTER_ACCOUNT_VERIFIED_FIELD] === true || typeof record.claimed_at_iso === "string")) return true;
+  if (posterProvenByAccount(record)) return true;
   const proof = isRecord(record.poster_email_proof) ? record.poster_email_proof.key : null;
   const current = record.poster_email_key;
   return typeof proof === "string" && EMAIL_KEY.test(proof) && (current === undefined || current === proof);
@@ -75,7 +85,10 @@ export function describedJobSentenceHold(sentence: string | null | undefined): D
   const text = String(sentence ?? "").trim();
   if (!text) return null;
   if (containsContactDetails(text)) return "contact_detail";
-  return identifyingDetailsRemoved(text, { names: [], addresses: [], contacts: [] }) ? "contact_detail" : null;
+  // A street or place written with look-alike letters ("12 Testfield Rоad", a Cyrillic "о") holds it too (stress test lane F).
+  const none = { names: [], addresses: [], contacts: [] };
+  const plain = lookAlikesAsLatin(text);
+  return identifyingDetailsRemoved(text, none) || (plain !== text && identifyingDetailsRemoved(plain, none)) ? "contact_detail" : null;
 }
 
 /**

@@ -48,7 +48,7 @@ vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOr
   savedWalkthrough: vi.fn(async () => ({ received: false, uploadState: "none", upload: { captureReceived: false, uploadState: "none" } })) }));
 
 const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
-const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker, requestSummaryLine, summaryLineKey, SUMMARY_LINE_PASSES_PER_JOB, jobSummaryLineOn } =
+const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker, requestSummaryLine, summaryLineKey, summaryLineSiteSentenceKey, SUMMARY_LINE_PASSES_PER_JOB, jobSummaryLineOn } =
   await import("../utils/jobSummaryLine");
 const { checkJobSummaryFields, jobSummaryPlainText, SUMMARY_LINE_LABEL } = await import("../../client/src/lib/jobSummaryLine");
 const { companyJobSummaryBlocks } = await import("../utils/companyJobSummary");
@@ -295,6 +295,19 @@ describe("privacy: the pass reads only what a company already reads", () => {
     expect(picker.texts).toEqual([]);
   });
 
+  // C-2 (owner, 2026-11-29): a described job's success rule now reaches companies, after the name check; the four chips
+  // stay picked from the sentence alone.
+  it("reads the sentence only, never the success rule companies also read", async () => {
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: SENTENCE, confirmedAtIso: AT,
+      successCriteria: { successDefinition: "Lift every carton up from harbor fresh into the bin.", successRate: null, cycleTimeSeconds: null, unknown: false } });
+    await page(); await settled();
+    const opened = await page();
+    expect(opened.item.successRule).toBe("Lift every carton up from [removed] into the bin.");
+    expect(opened.item.summaryLine).toEqual(GOOD);
+    expect(picker.texts).toEqual([SCREENED]);
+    expect((await siteRead())?.summary).toEqual({ ...GOOD, key: summaryLineKey(SCREENED) });
+  });
+
   it("with the name check off, the pass reads the deterministic reading companies read", async () => {
     vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
     setSentence("Stack sealed cartons off the conveyor onto the pallet.");
@@ -371,6 +384,26 @@ describe("money: held against the job's one cap, and limited", () => {
 });
 
 describe("the site's remove press", () => {
+  // Stress test I-11 (owner-approved, 2026-11-30): the press wrote a removal record for any 64-hex key it was sent (60
+  // presses, 60 records). It now removes only the job's own current summary: any other key is refused, and nothing is written.
+  it("writes a removal only for the job's own current summary key", async () => {
+    await page(); await settled();
+    const rows = () => [...state.docs.keys()].filter(key => key.startsWith(`inboundRequests/${ID}/jobSummaryLines/`)).sort();
+    const before = rows();
+    for (const other of ["a".repeat(64), "0".repeat(64), summaryLineKey("Some other sentence entirely.")]) {
+      const response = await realFetch(`${base}/api/site-task-brief/${token()}/summary-line/remove`, { method: "POST", headers: csrf,
+        body: JSON.stringify({ key: other }) });
+      expect(response.status, other).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "summary_line_unknown" });
+    }
+    expect(rows()).toEqual(before);
+    expect((await page()).item.summaryLine).toEqual(GOOD);
+    expect(await removePress(summaryLineKey(SCREENED))).toBe(200);
+    // The job's own summary: its row is updated, and the removal is also stored against the site's own sentence (F-6).
+    expect(rows()).toEqual([...before, `inboundRequests/${ID}/jobSummaryLines/${summaryLineSiteSentenceKey(SENTENCE)}`].sort());
+    expect((await page()).item.summaryLine).toBeUndefined();
+  });
+
   it("is the owner link's only; it removes the summary everywhere at once, for good; a changed sentence gets a new one", async () => {
     await page(); await settled();
     const key = summaryLineKey(SCREENED);
@@ -396,5 +429,40 @@ describe("the site's remove press", () => {
     await page(); await settled();
     expect(picker.texts).toHaveLength(2);
     expect((await page()).item.summaryLine).toEqual({ action: "Stack", item: "sealed cartons", from: "conveyor", to: "cart" });
+  });
+});
+
+// C-6 (stress test 2026-11-29, owner-approved): every described job the keyword reading cannot place was titled "Automation
+// job" on its card, its page and the PDF. It is titled by its own summary line's action and item, the words a company
+// already reads beside the sentence; the category title before a summary exists, when it is removed, and for every other kind.
+describe("the title of a described job the reading cannot place", () => {
+  const WATER = "Water the plants along the front windows every morning.";
+  const WATER_PICK = { action: "Water", item: "plants", from: null, to: "front windows" };
+  it("is its summary's action and item on its page, its card and the PDF, else the category title", async () => {
+    setSentence(WATER);
+    patchJob({ public_task_listing: buildJobSharedListing({ taskStatement: WATER, atIso: AT, descriptionStatementVersion: V7 }) });
+    picker.answer = WATER_PICK;
+    const first = await page();
+    expect(first.item.taskFamily).toBe("Other");
+    expect(first.item.headline).toBe("Automation job");
+    await settled();
+    const opened = await page();
+    expect(opened.item.summaryLine).toEqual(WATER_PICK);
+    expect(opened.item.headline).toBe("Water plants");
+    expect((await list())[0].headline).toBe("Water plants");
+    const blocks = companyJobSummaryBlocks(opened.item as never, "https://example.test/jobs/x");
+    expect(blocks.find(block => block.kind === "title")).toMatchObject({ text: "Water plants" });
+    // Removed by the site: the category title again, everywhere.
+    expect(await removePress(summaryLineKey(WATER))).toBe(200);
+    expect((await page()).item.headline).toBe("Automation job");
+    expect((await list())[0].headline).toBe("Automation job");
+  });
+
+  it("stays the category title for a job of any other kind, summary or not", async () => {
+    await page(); await settled();
+    const opened = await page();
+    expect(opened.item.summaryLine).toEqual(GOOD);
+    expect(opened.item.headline).toBe("Palletize cartons");
+    expect((await list())[0].headline).toBe("Palletize cartons");
   });
 });

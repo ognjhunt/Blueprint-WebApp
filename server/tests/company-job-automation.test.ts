@@ -341,6 +341,96 @@ describe("the company's page for one job (E3)", () => {
     expect(outbox().find(row => row.kind === "job_clarification")).toMatchObject({ status: "sent" });
   });
 
+  // G-6 (owner, 2026-11-30): "The site answered your question" carries that company's one-use sign-in link for the job,
+  // as the new-job email does (`jobEmailUrl`), so a company opening it signed out is signed in on the way.
+  it("links 'The site answered your question' with the company's own one-use sign-in link for that job", async () => {
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const token = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+    expect((await realFetch(`${base}/api/site-task-brief/${token}/clarifications`, { method: "POST",
+      headers: { "content-type": "application/json", cookie: "csrf_token=e2-test", "x-csrf-token": "e2-test" },
+      body: JSON.stringify({ alias: "A", questionId: reply.questionId, answer: "12 cartons per minute." }) })).status).toBe(200);
+    const notice = outbox().find(row => row.kind === "job_clarification")!;
+    expect(notice.body).toMatch(/^Read it on the job page\.\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=\S+$/);
+    const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
+    const payload = verifyAccountSignInToken(decodeURIComponent(/\?link=(\S+)$/.exec(notice.body)![1]))!;
+    expect(payload).toMatchObject({ kind: "account_sign_in", email: NORTH.email, sourceId: sha(NORTH.email), revision: NORTH.decidedAtIso, job: ID });
+    expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
+  });
+
+  // G-8 (owner, 2026-11-30): "The site answered your question. Read it on the job page." goes only once the company can
+  // read the answer: it is queued from the point the name check over the site's reply succeeds, and read again at dispatch.
+  describe("'The site answered your question' waits for the name check over the reply (G-8)", () => {
+    const replyKey = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const notices = () => outbox().filter(row => row.kind === "job_clarification");
+    const sentNotices = () => seams.sendEmail.mock.calls.filter(([message]) => message.subject === "The site answered your question").length;
+    async function questionThenFailingReply() {
+      const { modelPassFails } = await import("./helpers/freeTextScreening");
+      expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      const questionId = (state.docs.get(replyKey) as Record<string, any>).questionId as string;
+      // The provider stops answering: every pass over the site's words fails.
+      modelPassFails();
+      const token = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+      const response = await realFetch(`${base}/api/site-task-brief/${token}/clarifications`, { method: "POST",
+        headers: { "content-type": "application/json", cookie: "csrf_token=e2-test", "x-csrf-token": "e2-test" },
+        body: JSON.stringify({ alias: "A", questionId, answer: "12 cartons per minute." }) });
+      expect({ status: response.status, body: await response.json() }).toMatchObject({ status: 200, body: { answer: null, pending: true } });
+      return questionId;
+    }
+    /** The provider answers again, and the failed passes' wait has passed (the next read may start a pass). */
+    function providerAnswersAgain() {
+      for (const [key, value] of [...state.docs.entries()])
+        if (key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`) && (value as Record<string, any>).status === "failed")
+          state.docs.set(key, { ...(value as object), endedAtMs: 0 });
+      modelPassFindsNothing();
+    }
+
+    it("is not queued while the check fails, then queued once and sent once when a read of the site's page makes it pass", async () => {
+      await questionThenFailingReply();
+      expect(notices()).toEqual([]);
+      // Reads of both pages while the check still fails: the company reads no answer, and nothing is queued or sent.
+      expect((await page()).body.item.clarification).toMatchObject({ answer: null });
+      await loadSiteCompanyActivity(ID);
+      await deliverOutbox({ limit: 50 });
+      expect(notices()).toEqual([]);
+      expect(sentNotices()).toBe(0);
+      providerAnswersAgain();
+      await loadSiteCompanyActivity(ID);
+      expect(notices()).toEqual([expect.objectContaining({ to: NORTH.email, status: "pending" })]);
+      expect((await page()).body.item.clarification.answer).toContain("12 cartons per minute");
+      // More reads and more delivery passes add nothing.
+      await loadSiteCompanyActivity(ID);
+      await page();
+      await deliverOutbox({ limit: 50 });
+      await deliverOutbox({ limit: 50 });
+      expect(notices()).toEqual([expect.objectContaining({ status: "sent" })]);
+      expect(sentNotices()).toBe(1);
+    });
+
+    it("is queued once when the company's own page read is the one that makes the check pass", async () => {
+      await questionThenFailingReply();
+      expect(notices()).toEqual([]);
+      providerAnswersAgain();
+      expect((await page()).body.item.clarification.answer).toContain("12 cartons per minute");
+      expect(notices()).toEqual([expect.objectContaining({ to: NORTH.email, status: "pending" })]);
+      await loadSiteCompanyActivity(ID);
+      await page();
+      expect(notices()).toHaveLength(1);
+    });
+
+    it("never delivers a row queued before the company could read the answer", async () => {
+      const questionId = await questionThenFailingReply();
+      // As the code before the fix queued it, with the reply.
+      const { buildOutboxEntry } = await import("../utils/captureOutbox");
+      const key = `job_clarification:${ID}:${sha(NORTH.email)}:${questionId}`;
+      state.docs.set(`captureOutbox/${key}`, buildOutboxEntry({ idempotencyKey: key, requestId: ID, kind: "job_clarification", to: NORTH.email,
+        subject: "The site answered your question", body: `Read it on the job page.\n\nOpen the job:\nhttps://tryblueprint.io/jobs/${ID}` }));
+      await deliverOutbox({ limit: 50 });
+      expect(state.docs.get(`captureOutbox/${key}`)).toMatchObject({ status: "cancelled" });
+      expect(sentNotices()).toBe(0);
+    });
+  });
+
   // Owner, 2026-11-23: every job has a thumbnail, a frame of its video until the Pipeline renders its simulation.
   it("makes the job's thumbnail from its company clip, serves it to approved companies, and drops it on withdrawal", async () => {
     const thumbnail = await import("../utils/jobThumbnail");
@@ -679,6 +769,32 @@ describe("the company's page for one job (E3)", () => {
       siteClarification: { questionId: reply.questionId, text: "About 12.", answeredAtIso: new Date(replyBy).toISOString() } });
     expect(await current()).toBe(false);
     expect((await page()).body.item.pendingQuestion).toBeUndefined();
+  });
+
+  // Stress test lane G, 2026-11-29 (G-5): "A company is waiting for your reply ... Answer it on your job page" is untrue once
+  // Blueprint withdrew that company's approval: the site's page then shows no box to answer it (`canAnswer`).
+  it("does not remind the site, nor send a queued reminder, about a question from a company whose approval was withdrawn", async () => {
+    const { remindUnansweredQuestions, replyReminderIsCurrent } = await import("../utils/siteReplyReminders");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const replyBy = Date.parse(reply.questionAskedAtIso) + 3 * 24 * 60 * 60 * 1000;
+    // The site's page has read the question (its words screened), so a reminder about it may go.
+    expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A"))
+      .toMatchObject({ question: { text: "How many cartons arrive per minute?" } });
+    // Queued while approved, then the approval is withdrawn before the outbox sends it: no longer true.
+    expect(await remindUnansweredQuestions(replyBy)).toBe(1);
+    const queued = outbox().find(row => row.kind === "site_reply_reminder")!;
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "declined" });
+    const entry = { kind: "site_reply_reminder" as const, requestId: ID, idempotencyKey: queued.key };
+    expect(await sharedFakeFirestore.runTransaction((tx: FirebaseFirestore.Transaction) => replyReminderIsCurrent(entry as never, tx))).toBe(false);
+    // A question whose company lost its approval before the reply date is not reminded about at all.
+    state.docs.delete(`captureOutbox/${queued.key}`);
+    const { SITE_REPLY_WINDOWS } = await import("../utils/siteReplyReminders");
+    state.docs.set(`${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`, { ...(state.docs.get(`${SITE_REPLY_WINDOWS}/${ID}__${sha(NORTH.email)}`) as object),
+      state: "open" });
+    expect(await remindUnansweredQuestions(replyBy + 60_000)).toBe(0);
+    expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
   });
 
   // A review of PR #1437: the site's page shows a company's question only once the model pass over it has succeeded,
@@ -1322,7 +1438,8 @@ describe("introductions (E6) and money (E7)", () => {
     const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
     expect(toCompany).toMatchObject({ key: `${ID}:introduction_made_company:${companyId}`, to: NORTH.email,
       subject: "A site accepted your application", replyTo: SITE.email });
-    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/jobs/${ID}`]) expect(toCompany.body).toContain(detail);
+    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/sign-in?next=${encodeURIComponent(`/jobs/${ID}`)}`])
+      expect(toCompany.body).toContain(detail);
     // The company's email goes first (H2), so it says the site's email is on its way, not that it has gone (J2).
     // A reply reaches Blueprint (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
     expect(toCompany.body).toContain("We are sending the site your company's name and your contact details now. Write to them at the email above.");
@@ -1356,6 +1473,22 @@ describe("introductions (E6) and money (E7)", () => {
     expect(activity.entries).toEqual([expect.objectContaining({ alias: "Company A", canIntroduce: false,
       introducedAtIso: sentAtIso, company: { name: NORTH.company, contactName: NORTH.name, email: NORTH.email, website: NORTH.website } })]);
     expect(activity.entries[0]).not.toHaveProperty("introductionPending");
+  });
+
+  // G-6 (owner, 2026-11-30): the company's introduction email holds the site's contact details and may be forwarded, so
+  // its job link carries no credential: sign-in, with the job as the next step, on the app's own origin.
+  it("links the company's introduction email to sign-in with the job next, and no credential", async () => {
+    await interested(NORTH);
+    expect(await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail, now: () => new Date("2026-11-12T15:00:00.000Z") })).toMatchObject({ ok: true });
+    const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
+    const link = new URL(/\nOpen the job:\n(\S+)\n/.exec(toCompany.body)![1]);
+    const { companyJobUrl } = await import("../utils/jobCompanies");
+    expect(link.origin).toBe(new URL(companyJobUrl(ID)).origin);
+    expect(link.pathname).toBe("/sign-in");
+    expect([...link.searchParams.keys()]).toEqual(["next"]);
+    expect(link.searchParams.get("next")).toBe(`/jobs/${ID}`);
+    expect(toCompany.body).not.toMatch(/[?&](link|token|invitation)=/);
   });
 
   // Owner, 2026-11-23: an answer under the current line shows the site the company's name and website, never its
@@ -2331,7 +2464,7 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ kind: "robot_team_new_task", to: NORTH.email, subject: "Jobs on Blueprint you can open now",
       jobAlert: { jobId: ID, companyId: sha(NORTH.email) } });
-    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/contact\/robot-team\n/);
+    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/sign-in\?next=%2Fcontact%2Frobot-team\n/);
     expectNoSiteIn("the open-jobs email", JSON.stringify(open));
     const { jobAlertIsCurrent } = await import("../utils/newJobAlerts");
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");

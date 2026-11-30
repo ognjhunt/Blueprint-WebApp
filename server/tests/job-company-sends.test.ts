@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { siteCookies } from "./helpers/siteProof";
 import { modelPassFindsNothing } from "./helpers/freeTextScreening";
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { currentTermsAcceptance, sharedJobFields } from "./helpers/sharedJob";
@@ -60,6 +61,8 @@ const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
 const sendToCompanies = () => sendJobToApprovedCompanies(ID);
 
 const ID = "req-c1";
+/** The job's contact email, as the fixture stores it (encrypted). */
+const SITE_EMAIL = "owner@site.example";
 let server: Server;
 let base = "";
 
@@ -99,7 +102,7 @@ const PLANTED = [
 function job(extra: Record<string, unknown> = {}) {
   return {
     requestId: ID,
-    contact: { email: "encrypted:owner@site.example" },
+    contact: { email: `encrypted:${SITE_EMAIL}` },
     ...sharedJobFields(ID, { capture_mode: "self_capture" }),
     capture_coverage: { covers_scene: true },
     walkthrough_job_estimates: { capture_id: `walkthrough-${ID}`, job_estimates: {
@@ -305,9 +308,11 @@ describe("what the site receives", () => {
     // site's email and the place it gave (2026-11-24), and a press under the older sentence is refused.
     expect(status.introductionStatementVersion).toBe("introduction-request-2026-11-24");
     const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
+    // From the site's own browser, which opened a link we emailed for the job (`siteProof.ts`).
+    const cookie = await siteCookies("csrf_token=c1-test", ID, SITE_EMAIL);
     const press = (statementVersion: string) => fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
       body: JSON.stringify({ alias: "A", statementVersion }),
-      headers: { "content-type": "application/json", cookie: "csrf_token=c1-test", "x-csrf-token": "c1-test" } });
+      headers: { "content-type": "application/json", cookie, "x-csrf-token": "c1-test" } });
     const older = await press("introduction-request-2026-11-12");
     expect(older.status).toBe(409);
     // The refusal names the sentence true for the job, so the page shows it next rather than loop on "reload".
@@ -542,13 +547,36 @@ describe("the site's email is a durable intent of the activity", () => {
     const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
     const pressed = await fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
       body: JSON.stringify({ alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }),
-      headers: { "content-type": "application/json", cookie: "csrf_token=c1-test", "x-csrf-token": "c1-test" } });
+      headers: { "content-type": "application/json", cookie: await siteCookies("csrf_token=c1-test", ID, SITE_EMAIL),
+        "x-csrf-token": "c1-test" } });
     expect(pressed.status, await pressed.clone().text()).toBe(200);
     await deliverOutbox();
     // "To meet them, press Accept" is no longer true of the company being introduced; it stays true of the other.
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-interested`)).not.toMatchObject({ status: "cancelled" });
     expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(1);
+  });
+
+  // Stress test lane G, 2026-11-29 (G-1): "To meet them, press Accept" and "answer it on your job page" are untrue once
+  // Blueprint withdraws that company's approval: the site's page then offers neither (`notApprovedNow`, `canAnswer`).
+  it("an application's or a question's email is cancelled at dispatch once that company's approval is withdrawn; a Not a fit still goes", async () => {
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await companyAnswers(SOUTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    for (const record of [NORTH, SOUTH]) state.docs.set(`robotTeamAccess/${sha(record.email)}`, { ...record, status: "declined" });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-needs_something`)).toMatchObject({ status: "cancelled" });
+    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(0);
+    // The page agrees: the application is said to be not approved now, with no Accept.
+    const activity = (await siteStatus()).body;
+    expect(JSON.stringify(activity)).toMatch(/notApprovedNow"?:true/);
+    // A company that answers "Not a fit" and then loses its approval: "answered Not a fit" is still true, and goes.
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    await companyAnswers(NORTH, { state: "declined", inputs: WORDS.north });
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, status: "declined" });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-declined`)).toMatchObject({ status: "sent" });
   });
 });
 

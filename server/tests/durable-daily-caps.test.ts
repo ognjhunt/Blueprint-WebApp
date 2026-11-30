@@ -168,6 +168,11 @@ describe("beta abuse caps", () => {
     const refused = await admitIntake({ requestId: "r2", clientIp: "203.0.113.9", email: "A+x@site.example", failClosed: true }, options);
     expect(refused).toMatchObject({ allowed: false, cap: "intake_email" });
     expect(intakeRefusal(refused as never)).toMatchObject({ status: 429, code: "intake_email_daily_limit" });
+    // Stress test I-5 (owner-approved, 2026-11-30): the per-address refusal must not tell a stranger the address started
+    // jobs today, so it says what the general daily limit says; its code stays for the client.
+    const general = intakeRefusal({ ...refused, cap: "intake_global" } as never);
+    expect(intakeRefusal(refused as never).message).toBe(general.message);
+    expect(intakeRefusal(refused as never).message).not.toMatch(/email address|started/i);
     expect(intakeRefusal({ allowed: false, day: "x", reason: "store_unavailable", cap: null, retryAfterSeconds: 60 }))
       .toMatchObject({ status: 503, code: "intake_capacity_unavailable", retryAfterSeconds: 60 });
   });

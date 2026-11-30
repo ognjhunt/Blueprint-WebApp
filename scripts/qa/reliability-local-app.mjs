@@ -4,14 +4,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** The whole environment a disposable harness process gets; variants add to it, never inherit more. */
-export function reliabilityHarnessEnv({ project = 'demo-blueprint-reliability', port = 4181 } = {}) {
+export function reliabilityHarnessEnv({ project = 'demo-blueprint-reliability', port = 4181, storage = '127.0.0.1:9199' } = {}) {
   if (!/^demo-blueprint-reliability(?:-a|-b)?$/.test(project)) throw new Error('Only dedicated demo projects supported');
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid local app port');
+  if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(storage)) throw new Error('A loopback Storage emulator is required');
   // The launcher never inherits credentials, provider keys, dotenv, or live service addresses.
   const env = Object.fromEntries(['PATH', 'HOME', 'TMPDIR'].filter(key => process.env[key]).map(key => [key, process.env[key]]));
   return Object.assign(env, {
     NODE_ENV: 'test', BLUEPRINT_DISABLE_LOCAL_ENV_BOOTSTRAP: '1', GOOGLE_CLOUD_PROJECT: project, GCLOUD_PROJECT: project,
-    FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080', FIREBASE_STORAGE_EMULATOR_HOST: '127.0.0.1:9199',
+    FIRESTORE_EMULATOR_HOST: '127.0.0.1:8080', FIREBASE_STORAGE_EMULATOR_HOST: storage,
     FIREBASE_STORAGE_BUCKET: `${project}.appspot.com`,
     FIELD_ENCRYPTION_MASTER_KEY: Buffer.alloc(32, 1).toString('base64'), BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET: 'owned-local-reliability-fixture-secret-never-production',
     APP_URL: `http://127.0.0.1:${port}`, RELIABILITY_APP_PORT: String(port),

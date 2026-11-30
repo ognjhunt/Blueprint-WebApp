@@ -12,8 +12,8 @@ import { expect, type APIRequestContext, type Browser, type BrowserContext, type
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-export const ORIGIN = "http://127.0.0.1:4183";
-export const AUTH_EMULATOR = "http://127.0.0.1:9099";
+export const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
+export const AUTH_EMULATOR = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 export const FIRESTORE_EMULATOR = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
 export const PROJECT = "demo-blueprint-reliability";
 export const VIDEO = path.resolve("e2e/fixtures/synthetic-transport.mp4");
@@ -105,6 +105,50 @@ export async function outbox(request: APIRequestContext, requestId: string): Pro
   return (await response.json()).rows;
 }
 
+/**
+ * The owner link we emailed for a job, read from its outbox as the site would read it in its inbox: a `/capture-upload/`
+ * link in an email to the site whose signed payload names this job, the owner scope and `via: "email"` (the links a job
+ * email, the fresh-link email and "Your jobs" carry; never one handed to a browser).
+ */
+export async function emailedOwnerLink(request: APIRequestContext, requestId: string): Promise<string> {
+  const rows = await outbox(request, requestId);
+  for (const row of [...rows].reverse()) {
+    if (!row.to || row.kind.startsWith("robot_team")) continue;
+    for (const match of String(row.body ?? "").matchAll(/\/capture-upload\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g)) {
+      try {
+        const payload = JSON.parse(Buffer.from(match[1].split(".")[0], "base64url").toString("utf8")) as Record<string, unknown>;
+        if (payload.requestId === requestId && payload.scope !== "film" && payload.via === "email"
+          && Number(payload.exp) * 1000 > Date.now()) return match[1];
+      } catch { /* not a job link */ }
+    }
+  }
+  throw new Error(`No emailed owner link for ${requestId}: ${rows.map(row => row.kind).join(", ")}`);
+}
+
+/**
+ * The site opens the owner link we emailed for its job, in its own browser (owner, 2026-11-30; finding I-2): the job page
+ * the link opens reads the job's status, and that read marks this browser as the one that holds the job's address
+ * (an HttpOnly cookie, `server/utils/siteProof.ts`). Only a browser so marked may press Accept, "Request this deployment"
+ * or "Accept this offer" on a job not proven by a signed-in account; the first open also proves the job's poster
+ * (`poster_email_proof`). Call it where a site presses, not where a job is posted: some drivers test an unproven poster
+ * on purpose. Returns the emailed token.
+ */
+export async function openEmailedLink(context: BrowserContext, request: APIRequestContext, requestId: string): Promise<string> {
+  const token = await emailedOwnerLink(request, requestId);
+  const page = await context.newPage();
+  try {
+    const status = page.waitForResponse(response => response.url().includes(`/api/site-task-brief/${encodeURIComponent(token)}/status`)
+      && response.request().method() === "GET", { timeout: 30_000 });
+    await page.goto(`${ORIGIN}/capture-upload/${token}`);
+    expect((await status).status()).toBe(200);
+  } finally {
+    await page.close();
+  }
+  expect((await context.cookies(ORIGIN + "/api/site-task-brief/")).some(cookie => cookie.name.startsWith("bp_site_")),
+    "the emailed link marked this browser").toBe(true);
+  return token;
+}
+
 export type JobRecord = { billable: Array<Record<string, unknown>>; sends: Array<Record<string, unknown>>;
   introductions: Array<{ id: string; introducedAtIso: string | null }>; access: { listed: boolean; reason: string | null } };
 export async function jobRecord(request: APIRequestContext, requestId: string): Promise<JobRecord> {
@@ -128,7 +172,10 @@ export async function listedJob(page: Page, request: APIRequestContext, missing:
   const jobUrl = new URL((await started.link.getAttribute("href"))!, ORIGIN).href;
   expect((await tick(request, started.requestId)).finished).toBe(true);
   await publishCompanyClip(request, started.requestId);
-  expect((await jobRecord(request, started.requestId)).access.listed).toBe(true);
+  // A job posted from its description is listed, video or not, once its poster opens the link we emailed (owner,
+  // 2026-11-30; finding D-5); this browser then also presses as the site (finding I-2).
+  await openEmailedLink(page.context(), request, started.requestId);
+  await expect.poll(async () => (await jobRecord(request, started.requestId)).access.listed, { timeout: 30_000 }).toBe(true);
   await page.goto(jobUrl);
   return { site, jobUrl, ...started };
 }
@@ -228,5 +275,5 @@ export async function respond(page: Page, jobId: string, answer: {
   return { form, response, status: form.getByRole("status") };
 }
 
-export const applicants = (page: Page) => page.getByRole("region", { name: "Applicants" });
+export const applicants = (page: Page) => page.getByRole("region", { name: "Applicants", exact: true });
 

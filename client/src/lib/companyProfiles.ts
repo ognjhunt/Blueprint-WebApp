@@ -13,8 +13,11 @@
  *   fits: the public page and the list never carry them.
  *
  * Every word a company types here (a robot model, a past-work line) is refused at save when it holds a contact detail or
- * a name (`profileTextProblem`), and read through the same checks again before anyone sees it. No contact detail of a
- * company appears before an introduction, and no site is ever named.
+ * a name (`profileTextProblem`), and read through the same checks again before anyone sees it. A past-work line also
+ * goes through the model name check a site's words get (`server/utils/freeTextScreening.ts`) when the company saves it,
+ * since the rule-based screening reads no name typed in lower case (E-3, owner 2026-11-29): a name it finds refuses the
+ * save, and a line it has not cleared is shown to nobody. No contact detail of a company appears before an
+ * introduction, and no site is ever named.
  */
 import { containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld } from "./contactRedaction";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
@@ -79,13 +82,22 @@ export function profileTextProblem(text: string, identity: CompanyIdentity, opti
   // A street address or place written out, whoever's it is.
   if (identifyingDetailsRemoved(text, { names: [], addresses: [], contacts: [] })) return "contact";
   // The company's own name first, so a word it shares with its person's name ("Smith Robotics", "Jo Smith") is its name.
-  const own = identity.company ? removeIdentifyingDetails(text, { names: [identity.company], organisations: [identity.company],
-    addresses: [], contacts: [] }, { nameAs: "company" }) : text;
+  const own = profileTextForNameCheck(text, identity);
   const held = { names: [identity.person], people: [identity.person], contacts: [identity.email], addresses: [] };
   if (identifyingDetailsRemoved(own, held)) return "contact";
   if (!options.names) return null;
   const plain = own.replace(STATE_WORDS, "somewhere");
   return removeNamesNotHeld(plain) !== plain ? "name" : null;
+}
+
+/**
+ * A company's own words with its own name read as "the company" (`removeIdentifyingDetails`, `nameAs: "company"`): what
+ * the screening reads for a name, and what the model name check over a past-work line reads (E-3, owner 2026-11-29),
+ * so the company's own name is never taken for a customer's.
+ */
+export function profileTextForNameCheck(text: string, identity: CompanyIdentity): string {
+  return identity.company ? removeIdentifyingDetails(text, { names: [identity.company], organisations: [identity.company],
+    addresses: [], contacts: [] }, { nameAs: "company" }) : text;
 }
 
 /** Each refusal at save, in one plain sentence. */
@@ -97,6 +109,11 @@ export const PROFILE_REFUSAL_SENTENCES: Readonly<Record<ProfileRefusal, string>>
   past_work_link: "Use an https link on your own website for past work.",
 };
 export const PAST_WORK_YEAR_REFUSED = "Enter each past job's year as four digits, not in the future.";
+/**
+ * After a save whose past-work line the model name check could not read (it did not answer, or the company's daily
+ * limit was reached): the rest is saved, and the line is not shown until a later save checks it (E-3, owner 2026-11-29).
+ */
+export const PAST_WORK_NOT_CHECKED = "We could not check a past-work line for names just now, so it is not shown yet. Save again later to check it.";
 export const PAST_WORK_TOO_MANY = `Add at most ${PAST_WORK_MAX} past jobs.`;
 export const ROBOTS_REFUSED = `Choose robots from the list, with at most ${ROBOT_MODELS_MAX} model names of ${ROBOT_MODEL_MAX_CHARS} characters each.`;
 export const PAST_WORK_REFUSED = `Give each past job its kind, robot and year, and one line of at most ${PAST_WORK_LINE_MAX_CHARS} characters.`;
@@ -247,7 +264,8 @@ export const THEIR_WORK_CLAIM = "The company's own claim. Blueprint has not chec
 export const THEIR_WORK_NONE = "No past work added yet.";
 export const PAST_WORK_LINK_LABEL = "On their website";
 export const ON_BLUEPRINT_HEADING = "On Blueprint";
-export const ON_BLUEPRINT_NOTE = "Counted by Blueprint from what sites marked.";
+/** Introductions are read from Blueprint's records; visits and deployments are what sites marked (owner-approved, J-20). */
+export const ON_BLUEPRINT_NOTE = "Introductions from Blueprint's records; site visits and deployments as sites marked them.";
 export const ON_BLUEPRINT_NONE = "No introductions on Blueprint yet.";
 export const introductionsLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} to a site`;
 export const visitsLine = (count: number) => `${count} ${count === 1 ? "site visit" : "site visits"}`;

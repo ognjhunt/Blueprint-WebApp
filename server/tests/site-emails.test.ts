@@ -47,7 +47,9 @@ describe("the site's emails", () => {
     (sharedFakeFirestoreState.docs.get("inboundRequests/req-1") as Record<string, any>).request.capture_region = "non_us";
     expect((await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" })).enqueued).toBe(true);
     const row = sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as Record<string, string>;
-    expect(row.body).toMatch(/^Your job is saved\.\n\nWe can only take videos from sites in the United States for now, so please don't send a video yet\. This link opens your job without a password, so please don't forward it\.\n\nOpen your job:\nhttps:\/\/\S+\/capture-upload\//);
+    // J-10 (stress test 2026-11-29): its job is saved and never listed, so the email says that, once, and nothing of a video.
+    expect(row.body).toMatch(/^Your job is saved\.\n\nDeployment companies can't see your job: for now we list only jobs from sites in the United States\. This link opens your job without a password, so please don't forward it\.\n\nOpen your job:\nhttps:\/\/\S+\/capture-upload\//);
+    expect(row.body).not.toMatch(/video/i);
     expect(row.body).not.toMatch(/A video is required/);
     for (const captureRegion of ["us", null, "encrypted:abc"]) {
       expect(buildTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received", to: "owner@example.com", captureRegion })

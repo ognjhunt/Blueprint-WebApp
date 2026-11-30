@@ -166,6 +166,7 @@ const generatedJobTitles: ReadonlyMap<string, string> = new Map([
   ["Material handling opportunity", "Move materials"],
   ["Cleaning opportunity", "Clean surfaces"],
   ["Unloading opportunity", "Unload items"],
+  ["Transport opportunity", "Move things between places"],
   ["Job opportunity", "Automation job"],
 ]);
 
@@ -187,6 +188,7 @@ const opportunityCategories = {
   materialHandling: ["Material handling opportunity", "Material handling", ""],
   cleaning: ["Cleaning opportunity", "Cleaning", ""],
   unloading: ["Unloading opportunity", "Unloading", ""],
+  transport: ["Transport opportunity", "Transport", ""],
 } as const;
 
 type OpportunityCategory = typeof opportunityCategories[keyof typeof opportunityCategories];
@@ -231,31 +233,119 @@ const CLEANING_VERB = String.raw`(?:mop(?:ping)?|sweep(?:ing)?|vacuum(?:ing)?|ho
 const CLEANING_ACTION = new RegExp(String.raw`(?:^\s*|[.;:!?,]\s*|\b(?:and|then|or|to|please|should|must|will|would|can|could)\s+)${CLEANING_VERB}\b`);
 const NOT_CLEANING = /\bclean ?rooms?\b|\bwashing machines?\b/g;
 
+/**
+ * Loading and unloading a machine (stress test, 2026-11-29: "Load blanks into the press and take finished parts out" had no
+ * kind): a CNC machine, a lathe, a press or press brake, a molding or milling machine, named as the place parts go into or
+ * come out of, the thing loaded ("Load the CNC machine with blanks") or tended. "Press" the verb, and words that only start
+ * like a machine ("pressure"), are not one.
+ */
+const MACHINE = String.raw`(?:cnc(?: (?:machines?|lathes?|mills?|routers?))?|lathes?|(?:punch |stamping |hydraulic )?press(?:es)?(?: brakes?)?|press brakes?|(?:injection )?mou?ld(?:ing)? machines?|milling machines?)`;
+const THE = String.raw`(?:(?:a|an|the|each|every|our) )?`;
+const MACHINE_TENDING_WORDS = new RegExp([
+  String.raw`\b(?:machine|cnc|press|lathe)[ -]tend(?:ing)?\b`,
+  String.raw`\btend(?:s|ing)? ${THE}${MACHINE}\b`,
+  String.raw`\b(?:un)?load\w*\b.{0,55}\b(?:into|from|out of|in) ${THE}${MACHINE}\b`,
+  String.raw`\b(?:put|place|feed|insert)\w*\b.{0,55}\b(?:into|in) ${THE}${MACHINE}\b`,
+  String.raw`\b(?:take|remove|pull)\w*\b.{0,55}\b(?:from|out of|off) ${THE}${MACHINE}\b`,
+  String.raw`\b(?:un)?load(?:s|ed|ing)? ${THE}${MACHINE}\b`,
+].join("|"));
+
+/**
+ * Case packing by its words (A-12, stress test 2026-11-29: "Put 12 bottles into each case" had no kind): the case packing
+ * name; packing, loading, putting, placing, inserting, dropping or setting things into cases, cartons or boxes, or into
+ * each box; packing them in cases, cartons or boxes. A mailer or a bag is packaging, not a case.
+ */
+const CASE_PACKING_WORDS = new RegExp([
+  String.raw`\bcase[ -]pack\w*\b`,
+  String.raw`\b(?:pack|load|put|plac|insert|drop)\w*\b.{0,55}\binto (?:(?:\w+ ){0,2}(?:cases?|cartons?|boxes)|(?:each|every) (?:\w+ )?box)\b`,
+  String.raw`\bset(?:s|ting)?\b.{0,55}\binto (?:\w+ ){0,2}(?:cases?|cartons?|boxes)\b`,
+  String.raw`\bpack\w*\b.{0,55}\bin (?:\w+ ){0,2}(?:cases|cartons|boxes)\b`,
+].join("|"));
+
+/**
+ * Inspection words beyond "inspect" (A-12): checking or looking over things ("Check each label is straight", "Spot-check
+ * the fill level", "Look over each weld"). Checking in or out, a check weigher (a machine), and checking a room or another
+ * part of a building (a walk round, not items checked as they arrive: "Check every room before the move-in."), are not.
+ */
+const CHECKED_PLACE = String.raw`(?:rooms?|units?|floors?|areas?|buildings?|halls?|hallways?|corridors?|doors?|windows?|apartments?|flats?|offices?|lobb(?:y|ies)|aisles?|sites?|premises|toilets?|bathrooms?|kitchens?)`;
+const CHECKING_WORDS = new RegExp(String.raw`\b(?:check(?:s|ed|ing)?|look(?:s|ed|ing)? over)\b(?![ -](?:in|out|off|up|ins|outs|weigh\w*)\b)`
+  + String.raw`(?!\s+(?:(?:the|a|an|each|every|all|our|its|their|any)\s+)?(?:\w+\s+)?${CHECKED_PLACE}\b)`);
+
 /** A move-out or a move-in (a tenant leaving or arriving) is a noun, not moving things. */
 const MOVING_WORDS = /\b(?:pick|place|transfer|move)\w*\b(?!-(?:ins?|outs?)\b)/;
 
+/**
+ * Moving things between places (C-5, A-11, E-4, stress test 2026-11-29: "Carry linen carts from the laundry to each floor
+ * using the lift" was Other and "Move totes from receiving to the stockroom on the second floor." was moving materials, so
+ * neither was asked where it goes or what is on the way). The transport kind, from a closed list of words:
+ * - a carrying word: carry, deliver, bring, tow, haul, ferry, shuttle, fetch, transport ("carry on" and "carry out a task"
+ *   are not one);
+ * - a moving word (move, take, transfer, push, wheel, roll, drive, send, return, relocate) with another place: to or into
+ *   another room, floor, building or area ("to the stockroom", "to each floor", "into the kitchen"), between two places of
+ *   which one is such a place, or a route ("from room to room", "upstairs", "around the building").
+ * A place is the end of its phrase ("to the storage rack" is a rack), a floor only with a word that makes it another one
+ * ("to the floor" is the ground), and a cleanroom is a place moved into at a station. So moving one thing a short distance
+ * at a station keeps its kind ("Move the boxes to the shelf.", "Move clean towels from the laundry to the shelves.").
+ */
+const CARRY_WORDS = /\b(?:carr(?:y|ies|ied|ying)(?! (?:on|out)\b(?! of\b))|deliver(?:s|ed|ing)?|bring(?:s|ing)?|brought|tow(?:s|ed|ing)?|haul(?:s|ed|ing)?|ferr(?:y|ies|ied|ying)|shuttl(?:e|es|ed|ing)|fetch(?:es|ed|ing)?|transport(?:s|ed|ing)?)\b/;
+const MOVE_VERB = String.raw`\b(?:mov(?:e|es|ed|ing)|tak(?:e|es|en|ing)|took|transfer(?:s|red|ring)?|push(?:es|ed|ing)?|wheel(?:s|ed|ing)?|roll(?:s|ed|ing)?|driv(?:e|es|en|ing)|drove|send(?:s|ing)?|sent|return(?:s|ed|ing)?|relocat(?:e|es|ed|ing))\b(?!-(?:ins?|outs?)\b)`;
+const ANOTHER = String.raw`(?:each|every|another|other|next|upper|lower|top|ground|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)?|all|different|both|several)`;
+const PLACE = String.raw`(?:(?<!\bclean )(?:stock|store|mail|back|wash|bath|show)?rooms?|${ANOTHER} (?:\w+ )?(?:floors?|levels?|stor(?:e)?ys|storey|stories)|(?:floor|level) \d+|floors|areas?|buildings?|wards?|wings?|departments?|units?|halls?|hallways?|corridors?|kitchens?|laundr(?:y|ies)|lobb(?:y|ies)|receptions?|offices?|warehouses?|storage|docks?|yards?|sites?|campus(?:es)?|zones?|suites?|apartments?|flats?|labs?|laborator(?:y|ies)|pharmac(?:y|ies)|clinics?|theat(?:re|er)s?|cafeterias?|canteens?|restaurants?|receiving|shipping|dispatch)`;
+/** The end of a place's phrase: the sentence goes on with a joining word, a number or nothing. */
+const PLACE_END = String.raw`(?=\s*(?:$|[.,;:!?)]|(?:on|in|at|of|and|or|then|to|from|for|by|with|using|via|every|each|before|after|when|while|so|until|through|across|along|near|next|where|which|that|twice|once|daily|\d+)\b))`;
+const DETERMINER = String.raw`(?:(?:the|a|an|each|every|another|other|our|their|its|all|both|different|any) )?`;
+const PHRASE_WORDS = String.raw`(?:(?!(?:in|on|at|of|by|near|beside|behind|under|above|inside|from|with|and|or)\b)[\w'-]+ ){0,3}?`;
+const PLACE_PHRASE = String.raw`${DETERMINER}${PHRASE_WORDS}\b${PLACE}\b${PLACE_END}`;
+const ELSEWHERE = new RegExp([
+  String.raw`\b(?:to|into|towards?) ${PLACE_PHRASE}`,
+  String.raw`\bbetween ${PLACE_PHRASE}`,
+  String.raw`\bbetween\b[^.;]{0,60}?\band ${PLACE_PHRASE}`,
+  String.raw`\b(?:upstairs|downstairs)\b`,
+  String.raw`\b(?:room|floor|door|ward|bed|unit|building|desk) to (?:room|floor|door|ward|bed|unit|building|desk)\b`,
+  String.raw`\b(?:around|across|through(?:out)?) ${DETERMINER}(?:\w+ )?(?:building|site|campus|warehouse|hospital|hotel|facility|plant|factory|office|ward)s?\b`,
+].join("|"));
+const MOVES_ELSEWHERE = new RegExp(MOVE_VERB);
+
+/**
+ * "Packed" or "packaged" saying what the item is ("each packed carton", "the packed boxes", "12 packed cases",
+ * "pre-packed trays"), not the work (J-26, stress test 2026-11-29: "Move each packed carton from the end of the table onto
+ * the cart." was filed as packaging). Only after a word that names or counts the item; "it is packed" stays packing.
+ */
+const PACKED_ITEM = /\b(?:(?:the|a|an|each|every|all|any|our|its|their|these|those|this|that|some|full|fully|freshly|newly|already|\d+)\s+(?:pre-?)?|pre-?)pack(?:ed|aged)\b/g;
+
 /** Use the site's description to select a fixed category. No description text crosses into the listing. */
 export function anonymizedOpportunityDraft(description: string): TaskListingDetails {
-  const text = description.toLowerCase();
+  // One line, whatever the site typed: the start form's box takes a newline, and the patterns below read across words
+  // with "." (stress test, 2026-11-29: "…from the conveyor⏎onto the pallet" was read as pallet handling).
+  const text = description.toLowerCase().replace(/\s+/g, " ");
   const categories = opportunityCategories;
-  if (/\b(?:machine|cnc)[ -]tend(?:ing)?\b|\b(?:un)?load\w*\b.{0,55}\b(?:into|from|out of|in) (?:(?:a|an|the) )?(?:cnc|lathe|injection mold(?:ing)? machine)\b/.test(text)) {
-    return categoryDraft(categories.machineTending);
-  }
+  if (MACHINE_TENDING_WORDS.test(text)) return categoryDraft(categories.machineTending);
   // Depalletizing by its words, not only by its name (stress test, 2026-11-24: "Take each carton off the incoming
   // pallet" was read as pallet handling): taking things off or out of a pallet, or unloading or unstacking pallets.
   if (/\bde-?palleti[sz]\w*\b/.test(text) || DEPALLETIZING_WORDS.test(text)) return categoryDraft(categories.depalletizing);
-  if (/\bpalleti[sz]\w*\b|\bstack\w*\b.{0,70}\b(?:on|onto) (?:\w+ ){0,3}pallets?\b/.test(text)) {
+  // Building a pallet: stacking things on one, or putting, placing, lifting, loading or moving things onto one (stress test,
+  // 2026-11-29: "Put each 25 kg bag of flour onto the pallet" was pallet handling). Pallets moved as the load are not.
+  if (/\bpalleti[sz]\w*\b|\bstack\w*\b.{0,70}\b(?:on|onto) (?:\w+ ){0,3}pallets?\b|\b(?:put|plac|lift|load|set|mov|transfer)\w*\b(?:(?!\bpallets?\b).){0,70}\bonto (?:\w+ ){0,3}pallets?\b/.test(text)) {
     return categoryDraft(/\b(?:cartons?|box(?:es)?)\b/.test(text) ? categories.cartonPalletizing : categories.palletizing);
   }
   if (UNLOADING_WORDS.test(text) && !/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.unloading);
-  if (/\bcase[ -]pack\w*\b|\b(?:pack|load)\w*\b.{0,55}\binto (?:\w+ ){0,2}(?:cases?|cartons?|boxes)\b/.test(text)) return categoryDraft(categories.casePacking);
+  // Packing words, without those that only say what the item is (`PACKED_ITEM`).
+  const packingText = text.replace(PACKED_ITEM, " ");
+  if (CASE_PACKING_WORDS.test(packingText)) return categoryDraft(categories.casePacking);
   if (/\binspect\w*\b|\bquality (?:check|control)\b/.test(text)) return categoryDraft(categories.inspection);
   if (/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.dishes);
-  if (/\bpallets?\b/.test(text)) return categoryDraft(categories.palletHandling);
-  if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(text)) return categoryDraft(categories.packaging);
   const cleaningText = text.replace(NOT_CLEANING, " ");
   const moving = MOVING_WORDS.test(text);
-  if (CLEANING_ACTION.test(cleaningText) || (!moving && CLEANING_WORDS.test(cleaningText))) return categoryDraft(categories.cleaning);
+  // A clause led by a cleaning word is the job's action, so it wins over a pallet or a packing word that only names the
+  // room or the things (stress test, 2026-11-29: "Mop the hard floors in the packing hall…" was filed as packaging).
+  if (CLEANING_ACTION.test(cleaningText)) return categoryDraft(categories.cleaning);
+  // Checking things, after a cleaning action: "Mop the floors and check for spills" is the mopping.
+  if (CHECKING_WORDS.test(text)) return categoryDraft(categories.inspection);
+  if (/\bpallets?\b/.test(text)) return categoryDraft(categories.palletHandling);
+  // Carrying things between places, before packing: "Deliver packages to each floor" is delivering them.
+  if (CARRY_WORDS.test(text) || (MOVES_ELSEWHERE.test(text) && ELSEWHERE.test(text))) return categoryDraft(categories.transport);
+  if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(packingText)) return categoryDraft(categories.packaging);
+  if (!moving && CLEANING_WORDS.test(cleaningText)) return categoryDraft(categories.cleaning);
   if (moving) return categoryDraft(categories.materialHandling);
   return categoryDraft(categories.other);
 }

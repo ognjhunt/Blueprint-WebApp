@@ -394,6 +394,42 @@ describe("description-only owner can explicitly authorize future footage", () =>
       expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: DESCRIBE_FIRST_VERSION, privacy_version: DESCRIBE_FIRST_VERSION });
     });
   });
+  // Finding D-7 (owner, 2026-11-30): "Add a video" on a described job, agreed under v8 ("By continuing, you agree to our
+  // Terms and Privacy Policy"), records the current Terms and Privacy acceptance and keeps the one from posting; the
+  // listing record and the description agreement are not touched. Under v6 the same press records what it always has.
+  async function describedJobAgrees(requestId: string, statementVersion: string) {
+    const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+    const record = seedDescription(requestId);
+    record.request.description_authority = { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: "2026-11-29T09:00:00.000Z" };
+    record.public_task_listing = buildJobSharedListing({ taskStatement: "Move totes", atIso: "2026-11-29T09:00:00.000Z",
+      descriptionStatementVersion: "2026-11-29.v7" });
+    const posted = { accepted_terms: true, terms_version: "2026-11-23.4", privacy_version: "2026-11-23.2", terms_url: "/terms",
+      privacy_url: "/privacy", accepted_at: "2026-11-29T09:00:00.000Z", accepted_from_ip_hash: "posted-ip-hash" };
+    record.terms_acceptance = posted;
+    const before = structuredClone(record);
+    let after: Record<string, any> = {};
+    await withRoutes(async baseUrl => {
+      const response = await consent(baseUrl, requestId, { granted: true, statementVersion });
+      expect(await response.json()).toEqual({ ok: true, outcome: "granted" });
+      after = doc(requestId);
+    });
+    expect(after.request.consent_attestation).toMatchObject({ granted: true, statement_version: statementVersion, recorded_by: "signed_owner_link" });
+    expect(after.request.description_authority).toEqual(before.request.description_authority);
+    expect(after.public_task_listing).toEqual(before.public_task_listing);
+    expect(after.summary_shared_notice).toBeUndefined();
+    return { before, after, posted };
+  }
+  it("a described job agreeing to v8 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
+    const { after, posted } = await describedJobAgrees("req-v8-described", "2026-11-30.v8");
+    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: DESCRIBE_FIRST_VERSION, privacy_version: DESCRIBE_FIRST_VERSION,
+      terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
+    expect(after.terms_acceptance_earlier).toEqual([posted]);
+  });
+  it("a described job agreeing to v6 records the grant and leaves its acceptance from posting as it was", async () => {
+    const { before, after } = await describedJobAgrees("req-v6-described", "2026-11-23.v6");
+    expect(after.terms_acceptance).toEqual(before.terms_acceptance);
+    expect(after.terms_acceptance_earlier).toBeUndefined();
+  });
   it.each(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3"])("an older job (%s) taking v4 records v4, keeps the older grant and is shared", async older => {
     const requestId = `req-v4-older-${older.replace(/\W/g, "-")}`;
     const record = seedDescription(requestId);

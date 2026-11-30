@@ -45,6 +45,27 @@ describe("removeContactDetails", () => {
     expect(containsContactDetails(input)).toBe(false);
   });
 
+  // Stress test lane F (2026-11-29): Cyrillic and Greek letters drawn like Latin ones kept a contact detail from reading as
+  // one, so a described job holding it was listed (`describedJobSentenceHold`) and every refusal let it by.
+  it.each([
+    "See һаrbоrfrеsh.соm for the boxes.",
+    "See сосо.соm for the boxes.",
+    "Email ops at harborfresh dоt com today.",
+    "Find us on іnstagram as harborfreshfoods.",
+    "Mail оps@harborfresh.example today.",
+  ])("reads a contact detail written with look-alike letters as one: %s", input => {
+    expect(containsContactDetails(input)).toBe(true);
+  });
+
+  it.each([
+    "Переместите коробки с конвейера на паллету, 300 в час.",
+    "Μεταφορά 12 κιβωτίων στο ράφι Α3.",
+    "Ask Мария about the boxes at bay 4.",
+    "Склад закрыт. Ухо, оса и сор.",
+  ])("keeps a sentence in another script that holds no contact detail: %s", input => {
+    expect(containsContactDetails(input)).toBe(false);
+  });
+
   it("removes all three when planted together", () => {
     const out = removeContactDetails("Stack boxes. Ask bob@plantco.com or 312-555-0199, see plantco.com/about.");
     expect(out).not.toMatch(/bob@|312-555|plantco/);

@@ -180,16 +180,26 @@ export function outboxSendIdentity(entry: { kind: string; replyTo?: string | nul
     ? entry.replyTo : CUSTOMER_JOB_EMAIL_IDENTITY.replyTo;
   return { ...CUSTOMER_JOB_EMAIL_IDENTITY, replyTo };
 }
-
 /**
  * The HTML footer's line about replies. An introduction's reply goes to the other side (`outboxSendIdentity`), so its
- * footer must not say a reply reaches Blueprint (stress test 2026-11-29, J-02); every other email keeps the default line.
+ * footer must not say a reply reaches Blueprint (stress test 2026-11-29, lanes G and J); every other email keeps the
+ * default line.
  */
 export function outboxFooterNote(entry: { kind: string; replyTo?: string | null }): string | undefined {
   const { replyTo } = outboxSendIdentity(entry);
   return replyTo === CUSTOMER_JOB_EMAIL_IDENTITY.replyTo ? undefined
     : `A reply to this email goes to the other side of this introduction, not to Blueprint. Questions for Blueprint: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
 }
+
+/**
+ * The text and HTML parts of a row's email. A commercial footer (the new-job email's) stays in the text part; the HTML
+ * part shows its link as "Unsubscribe", and its reply line is `outboxFooterNote`'s.
+ */
+export function outboxEmailParts(entry: { kind: string; replyTo?: string | null; subject: string; body: string }) {
+  return brandedEmail({ subject: entry.subject, text: entry.body, footerNote: outboxFooterNote(entry),
+    unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
+}
+
 /** The digest a sent or cancelled row keeps in place of its recipient, so an identity check can still match it. */
 export function outboxRecipientDigest(to: string): string {
   return createHash("sha256").update(`captureOutbox.to:${to}`).digest("hex");
@@ -481,11 +491,13 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
     return;
   }
   const { uncertain } = claim;
+  // The site's ask for a video has lost its reason once its video is saved, while the clip may still be being made
+  // (`videoAsks.siteVideoSaved`). Read outside the dispatch transaction: it reads storage, as the job link's body does.
+  const siteVideoAlreadySaved = entry.kind === "site_video_asked"
+    ? await import("./videoAsks").then(({ siteVideoSaved }) => siteVideoSaved(entry.requestId)).catch(() => false) : false;
   const claimedStatus = uncertain ? "unknown" : "claimed";
   const idempotencyKey = providerIdempotencyKey(doc.id);
-  // A commercial footer (the new-job email's) stays in the text part; the HTML part shows its link as "Unsubscribe".
-  const message = brandedEmail({ subject: entry.subject, text: entry.body, footerNote: outboxFooterNote(entry),
-    unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
+  const message = outboxEmailParts(entry);
   let dispatched: boolean;
   try {
     dispatched = await store.runTransaction(async tx => {
@@ -534,7 +546,8 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentSimulationNotice = await simulationReadyNoticeIsCurrent(entry, tx);
       const currentPilotRequest = await pilotRequestEmailIsCurrent(entry, tx);
       const currentOfferNotice = await siteOfferNoticeIsCurrent(entry, tx);
-      const currentVideoAskNotice = await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
+      const currentVideoAskNotice = !siteVideoAlreadySaved
+        && await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
         || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
         || !currentOfferNotice || !currentVideoAskNotice) {

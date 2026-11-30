@@ -113,8 +113,17 @@ const harness = {
   redactor: { calls: 0, refuseNext: 0, refused: 0 },
   /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
   summaryLine: { calls: 0 },
-  /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider. */
-  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string }>,
+  /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
+   * provider idempotency key (so a caller can tell a repeat of one row from a second email). */
+  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null }>,
+  /** Delivery passes running now: passes may overlap (lane G, 2026-11-29); the provider stays answered until the last ends. */
+  activeDeliveries: 0,
+  mailSeq: 0,
+  savedMailEnv: { key: undefined as string | undefined, from: undefined as string | undefined },
+  /** Off (null) unless a run turns it on (`/api/reliability/direct-mail`): what a route sent straight to the mail provider
+   * (not through the outbox, e.g. the filming link), answered here as the provider would; nothing leaves. */
+  directMail: null as null | Array<{ to: string[]; subject: string; seq: number }>,
+  savedDirectMailEnv: { key: undefined as string | undefined, from: undefined as string | undefined },
 };
 
 function json(body: unknown, init: ResponseInit = {}) {
@@ -169,11 +178,17 @@ function installEdgeFakes(bucketName: string) {
   globalThis.fetch = ((input: any, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input));
     if (url.hostname === MODEL_HOST) return scriptedVideoModel(url, input instanceof Request ? { method: input.method, headers: input.headers, body: input.body, ...init } : init);
-    if (url.hostname === MAIL_PROVIDER_HOST && harness.mailPayloads && url.pathname === '/emails' && typeof init?.body === 'string') {
+    if (url.hostname === MAIL_PROVIDER_HOST && (harness.mailPayloads || harness.directMail) && url.pathname === '/emails'
+      && typeof init?.body === 'string') {
       const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string };
       const replyTo = Array.isArray(sent.reply_to) ? sent.reply_to[0] ?? null : sent.reply_to ?? null;
-      harness.mailPayloads.push({ to: [sent.to].flat().map(to => String(to).toLowerCase()), replyTo, subject: sent.subject });
-      return Promise.resolve(json({ id: `harness-mail-${harness.mailPayloads.length}` }));
+      const idempotencyKey = new Headers(init.headers).get('idempotency-key');
+      const to = [sent.to].flat().map(address => String(address).toLowerCase());
+      const seq = ++harness.mailSeq;
+      // A row the outbox hands over carries its provider idempotency key; a route's own send (the filming link) does not.
+      if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey });
+      else harness.directMail?.push({ to, subject: sent.subject, seq });
+      return Promise.resolve(json({ id: `harness-mail-${seq}` }));
     }
     return guardedFetch(input, init);
   }) as typeof fetch;
@@ -193,7 +208,7 @@ function installEdgeFakes(bucketName: string) {
     if (bucket !== bucketName) throw new Error('harness: storage read outside the demo bucket');
     const generation = url.searchParams.get('generation');
     harness.signedReads++;
-    return http.request({ host: '127.0.0.1', port: 9199, method: 'GET', agent: false,
+    return http.request({ host: '127.0.0.1', port: Number(String(process.env.FIREBASE_STORAGE_EMULATOR_HOST).split(':')[1]), method: 'GET', agent: false,
       path: `/v0/b/${bucket}/o/${encodeURIComponent(decodeURIComponent(object.join('/')))}?alt=media${generation ? `&generation=${generation}` : ''}`,
       headers: { Authorization: 'Bearer owner', 'Accept-Encoding': 'identity' } }, typeof options === 'function' ? options : callback);
   }) as typeof https.request;
@@ -209,7 +224,7 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
 
 (globalThis as { __reliabilityHarnessExtension?: (app: Express) => Promise<void> }).__reliabilityHarnessExtension = async (app) => {
   const bucketName = process.env.FIREBASE_STORAGE_BUCKET!;
-  if (process.env.FIREBASE_AUTH_EMULATOR_HOST !== '127.0.0.1:9099') throw new Error('The local Auth emulator is required');
+  if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '')) throw new Error('The local Auth emulator is required');
   if (!/^demo-blueprint-reliability(?:-a|-b)?\.appspot\.com$/.test(bucketName)) throw new Error('Demo bucket required');
   const [{ csrfProtection }, { default: verifyFirebaseToken }, { requireAdminRole }, { default: jobWorkflow }, { default: siteWorlds },
     { default: companyMedia }, { default: robotTeamAccess }, { default: adminRobotTeamAccess }, { default: jobOutcomes },
@@ -221,6 +236,11 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     import('../../server/routes/public-live-jobs'),
   ]);
   const { default: accountInvitations } = await import('../../server/routes/account-invitations');
+  // The routes the emails and the public pages link to (2026-11-29 stress test): a site's "Your jobs" list, the public
+  // companies list and pages, the claim link's read and the email preferences link, mounted as server/routes.ts mounts them.
+  const [{ default: yourJobs }, { default: publicCompanies }, { default: siteClaim }, { default: emailPreferences }] = await Promise.all([
+    import('../../server/routes/your-jobs'), import('../../server/routes/public-companies'), import('../../server/routes/site-claim'),
+    import('../../server/routes/email-preferences')]);
   // The app the product's firebaseAdmin module initialized against the emulators.
   const firebaseApp = admin.apps[0];
   if (!firebaseApp) throw new Error('Emulator-backed Firestore and Storage are required');
@@ -255,6 +275,12 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/site-worlds', siteWorlds);
   // The live jobs anyone may see on /jobs, read by the companies' page (owner, 2026-11-23).
   app.use('/api/public/live-jobs', publicLiveJobs);
+  app.use('/api/your-jobs', yourJobs);
+  app.use('/api/public/companies', publicCompanies);
+  app.use('/api/site-claim', siteClaim);
+  // The unsubscribe page's form posts form-encoded, which the app's own parser reads in production (`server/index.ts`).
+  const { default: express } = await import('express');
+  app.use('/api/growth/email', express.urlencoded({ extended: false }), emailPreferences);
 
   // Runs the production entry point once and waits for its single pass to finish.
   // The queue walks pending reviews ten at a time from a stored cursor, so a job can need more
@@ -319,6 +345,24 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const { sweepAutomaticSends } = await import('../../server/utils/jobAutoSend');
     res.json(await sweepAutomaticSends());
   });
+  // One pass of the company icon sweep (`sweepCompanyMarks`, run by the worker after each automatic send), on demand. Its
+  // fetches go through the product's own SSRF guard; the harness's base guard below it lets only loopback through.
+  app.post('/api/reliability/company-marks', loopbackOnly, async (_req, res) => {
+    const { sweepCompanyMarks } = await import('../../server/utils/companyMark');
+    res.json(await sweepCompanyMarks());
+  });
+  // One pass of the worker's "video added" sweep (`sweepVideoAddedNotices`, run by the automatic-send worker once a
+  // minute), on demand: the clip stand-in above records the clip directly, so nothing else queues those emails here.
+  app.post('/api/reliability/video-added-sweep', loopbackOnly, async (_req, res) => {
+    const { sweepVideoAddedNotices } = await import('../../server/utils/videoAsks');
+    res.json({ queued: await sweepVideoAddedNotices() });
+  });
+  // One pass of the offer-fits notice sweep (`sweepSiteOfferNotices`), which the worker runs beside the automatic send:
+  // a company publishing or changing an offer after a job was sent is answered only by it (2026-11-29 stress test, lane E).
+  app.post('/api/reliability/offer-notices', loopbackOnly, async (_req, res) => {
+    const { sweepSiteOfferNotices } = await import('../../server/utils/siteOfferNotice');
+    res.json(await sweepSiteOfferNotices());
+  });
   // One pass of the outcome-question sweep at a given time (the worker runs it every 15 minutes at "now").
   app.post('/api/reliability/outcomes', loopbackOnly, async (req, res) => {
     const atMs = Number(req.query.atMs);
@@ -330,20 +374,48 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   // by the harness (installEdgeFakes): the response lists what would have been handed to the provider.
   app.post('/api/reliability/deliver-outbox', loopbackOnly, async (_req, res) => {
     const { deliverOutbox } = await import('../../server/utils/captureOutbox');
-    const saved = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
-    harness.mailPayloads = [];
-    process.env.RESEND_API_KEY = 're_harness_not_a_key';
-    process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+    // Passes may overlap: the first to start configures the transport, the last to end puts it back. Each answers with
+    // every payload handed over while it ran (an overlapping pass's too: `seq` tells them apart).
+    if (harness.activeDeliveries++ === 0) {
+      harness.savedMailEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+      harness.mailPayloads = [];
+      process.env.RESEND_API_KEY = 're_harness_not_a_key';
+      process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+    }
+    const start = harness.mailPayloads!.length;
     try {
       const summary = await deliverOutbox({ limit: 25 });
-      res.json({ summary, sent: harness.mailPayloads });
+      res.json({ summary, sent: harness.mailPayloads!.slice(start) });
     } finally {
-      harness.mailPayloads = null;
+      if (--harness.activeDeliveries === 0) {
+        harness.mailPayloads = null;
+        const saved = harness.savedMailEnv;
+        for (const [name, value] of [['RESEND_API_KEY', saved.key], ['RESEND_FROM_EMAIL', saved.from]] as const) {
+          if (value === undefined) delete process.env[name]; else process.env[name] = value;
+        }
+      }
+    }
+  });
+  // Opt-in, off by default (2026-11-30, the email caps): `POST ?on=1` configures the mail transport for a route's own
+  // sends (the filming link calls the provider directly, not through the outbox) and answers them here; `?on=0` puts it
+  // back. `GET` lists what was handed over while it was on. Nothing reaches the provider.
+  app.post('/api/reliability/direct-mail', loopbackOnly, (req, res) => {
+    const on = req.query.on === '1';
+    if (on && !harness.directMail) {
+      harness.savedDirectMailEnv = { key: process.env.RESEND_API_KEY, from: process.env.RESEND_FROM_EMAIL };
+      process.env.RESEND_API_KEY = 're_harness_not_a_key';
+      process.env.RESEND_FROM_EMAIL = 'harness@example.invalid';
+      harness.directMail = [];
+    } else if (!on && harness.directMail) {
+      harness.directMail = null;
+      const saved = harness.savedDirectMailEnv;
       for (const [name, value] of [['RESEND_API_KEY', saved.key], ['RESEND_FROM_EMAIL', saved.from]] as const) {
         if (value === undefined) delete process.env[name]; else process.env[name] = value;
       }
     }
+    res.json({ on: Boolean(harness.directMail) });
   });
+  app.get('/api/reliability/direct-mail', loopbackOnly, (_req, res) => res.json({ on: Boolean(harness.directMail), sent: harness.directMail ?? [] }));
   // What is recorded for one job: its billable events, its company sends and introductions (ids and times only),
   // and whether approved companies may see it (the product's own predicate).
   app.get('/api/reliability/job', loopbackOnly, async (req, res) => {

@@ -42,13 +42,16 @@
 .dj-taps-head { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
 .dj-taps-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px;
   background: #e9efe6; color: var(--bare-green, #203d2e); }
+/* A step's heading takes focus when the step changes (so a screen reader reads it); it is not a control, so no ring. */
+.dj-taps h1:focus, .dj-posted h1:focus, .dj-page > h1:focus { outline: none; }
 .dj-taps h1 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.3px; }
 .dj-chips { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 22px; }
 @media (min-width: 600px) { .dj-chips { grid-template-columns: 1fr 1fr; } }
 .dj-chip { min-height: 56px; padding: 12px 16px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 12px; background: #fff;
   color: var(--bare-ink, #22251e); font: inherit; font-size: 17px; font-weight: 500; text-align: left; cursor: pointer;
   transition: border-color 120ms ease, background 120ms ease; }
-.dj-chip:hover, .dj-chip:focus-visible { border-color: var(--bare-green, #203d2e); background: #f2f6f0; outline: none; }
+/* The keyboard's place is the screen's own focus ring (`.bare-screen :focus-visible`); hover only shades the chip. */
+.dj-chip:hover, .dj-chip:focus-visible { border-color: var(--bare-green, #203d2e); background: #f2f6f0; }
 .dj-chip[aria-busy="true"] { border-color: var(--bare-green, #203d2e); background: #e9efe6; }
 .dj-chip-quiet { color: var(--bare-muted, #5d5f58); border-style: dashed; }
 .dj-chip-solid { background: var(--bare-green, #203d2e); color: var(--bare-paper, #f6f5ef); border-color: var(--bare-green, #203d2e); text-align: center; }

@@ -400,11 +400,21 @@ describe("the door (W4)", () => {
       for (const id of ids) {
         expect(doc(`inboundRequests/${id}`).intake_message_suppression).toBeUndefined();
       }
-      // ...and the day's one site job is still admitted; the next is refused by the cap, as today.
-      await startSiteJob();
-      const refused = await fetch(`${base}/api/inbound-request`, { method: "POST", headers: { "content-type": "application/json" },
+      // ...and the day's one site job is still admitted; the next is refused by the cap, as today. The global cap counts
+      // only a proven poster's post (stress test I-6), so the site here has opened an emailed link on an earlier job.
+      const { posterEmailKey } = await import("../utils/sitePoster");
+      const key = posterEmailKey("capped@example.test");
+      state.docs.set("inboundRequests/capped-earlier", { requestId: "capped-earlier", request: { buyerType: "site_operator" },
+        poster_email_key: key, poster_email_proof: { key, proven_at_iso: "2026-11-29T10:00:00.000Z" } });
+      // ...from the browser that opened it (the address mark, `siteProof.addressProofCookieFor`).
+      const { addressProofCookieFor } = await import("../utils/siteProof");
+      const mark = addressProofCookieFor("capped@example.test")!;
+      const post = (ip: string) => fetch(`${base}/api/inbound-request`, { method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip, cookie: `${mark.name}=${mark.value}` },
         body: JSON.stringify(siteCaptureStartSubmission({ requestId: `site-capped-${++sequence}`, retryToken: "c".repeat(64),
           sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: "capped@example.test" })) });
+      expect((await post("198.51.100.201")).status).toBe(201);
+      const refused = await post("198.51.100.202");
       expect(refused.status).toBe(429);
     } finally {
       vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "10000");

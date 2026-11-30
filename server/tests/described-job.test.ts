@@ -15,6 +15,9 @@ import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/company
 // The fixture's site holds a person's name, so its page shows the sentence of 2026-11-12, true for it.
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
+import { JOB_PAGE_HEADINGS } from "../../client/src/lib/companyJobPage";
+import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
+import { pdfText } from "./helpers/pdfText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -68,7 +71,8 @@ const { createCaptureUploadToken } = await import("../utils/captureUploadToken")
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { descriptionOnlyJobComplete, recordedWebsiteJobNoGrantEnding, sealWebsiteJobNoGrantEnding } = await import("../utils/websiteJobWindowEnding");
 const { buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
-const { describedJobSentenceHold } = await import("../utils/describedJob");
+const { describedJobSentenceHold, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
+const { companyMediaRefusal } = await import("../utils/companyJobPage");
 
 const ID = "req-described";
 const CAPTURE = `walkthrough-${ID}`;
@@ -98,6 +102,22 @@ function describedJob(extra: Record<string, unknown> = {}, request: Record<strin
   };
 }
 const proven = () => ({ poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: AT } });
+/** The video's own recording agreement, as the job page records it when the site adds a video. */
+const VIDEO_GRANT = { granted: true, statement_version: "2026-11-23.v6", recorded_at_iso: AT };
+/** A ready sound-free company clip for the job's capture. */
+function companyClip() {
+  const clip: Record<string, unknown> = { schema_version: "website_company_clip.v1", capture_id: CAPTURE, clip_revision: `sha256:${"3".repeat(64)}`,
+    state: "ready", format: "mp4_h264_faststart_video_only", content_type: "video/mp4", digest: `sha256:${"4".repeat(64)}`, size_bytes: 10,
+    width: 1280, height: 720, fps: 30, duration_seconds: 4, has_audio: false, permission_basis: "site_sharing_statement",
+    statement_version: "2026-11-23.v6", updated_at_epoch: 1_794_000_000 };
+  return { ...clip, clip_digest: crossRuntimeArtifactDigest(clip, "clip_digest") };
+}
+/** The site adds a video on its page: its own recording agreement, the video saved, then the company clip. */
+function addVideo() {
+  patchJob({ request: { ...jobDoc().request, consent_attestation: VIDEO_GRANT } });
+  seams.received = true;
+  state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: companyClip() });
+}
 
 function company(tag: string, extra: Record<string, unknown> = {}) {
   return { partnerRole: "deployment", termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: `uid-${tag}`, name: `Person ${tag}`,
@@ -189,6 +209,53 @@ describe("the listing rule for a described job", () => {
     expect(seams.redactorCalls).toBe(0);
   });
 
+  // Owner, 2026-11-30 (finding D-5): a video does not stand in for the poster's proof on a job posted from its description.
+  it("adding a video does not list it while its poster is not proven: it waits for the emailed link, as before the video", async () => {
+    addVideo();
+    expect((await loadCompanyJobAccess(ID)).access).toEqual({ listed: false, evaluationAvailable: false, reason: "poster_not_proven", details: null });
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "not_listed" });
+    expect((await askVideo(NORTH)).status).toBe(409);
+    // The site's own page says what it says for an unproven described job: one step left, the emailed link.
+    const { body } = await siteStatus({ received: true });
+    expect(body.companyStatus.described).toMatchObject({ posted: true, listed: false, waiting: "proof", videoReceived: true });
+    // Opening the emailed link lists it, now by its video.
+    patchJob(proven());
+    const access = (await loadCompanyJobAccess(ID)).access;
+    expect(access).toMatchObject({ listed: true, reason: "simulation_not_ready" });
+    expect("described" in access && access.described).toBeFalsy();
+    expect((await page()).status).toBe(200);
+  });
+
+  // Owner, 2026-11-30 (finding D-12): a sentence held for a contact detail stays held, and asks for a reword, after the job
+  // adds a video, as the proof does (D-5).
+  it("a sentence held for a contact detail stays held after a video is added, and the page still asks for a reword", async () => {
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet. Call 512-555-0199.", confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    addVideo();
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    const { body } = await siteStatus({ received: true });
+    expect(body.companyStatus.described).toMatchObject({ posted: true, listed: false, waiting: "words", videoReceived: true });
+    // Reworded: listed by its video.
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "simulation_not_ready" });
+  });
+
+  it("a video job posted before descriptions (not posted as a described job) is listed by its video as before, with no proof", async () => {
+    const { description_authority: _authority, ...request } = jobDoc().request;
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), request: { ...request, consent_attestation: VIDEO_GRANT },
+      public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, recordingStatementVersion: "2026-11-23.v6" }) });
+    seams.received = true;
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: companyClip() });
+    expect(postedAsDescribedJob(jobDoc())).toBe(false);
+    expect(posterProven(jobDoc())).toBe(false);
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "simulation_not_ready" });
+  });
+
   it("is listed when its poster is signed in with a verified email, at posting or at the claim", async () => {
     patchJob({ account_owner_uid: "uid-site-owner", poster_account_verified: true });
     expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
@@ -213,6 +280,11 @@ describe("the listing rule for a described job", () => {
     ["an email address", "Stack cartons onto the pallet, questions to ops@example.com"],
     ["a link", "Stack cartons onto the pallet, see www.example.com/jobs"],
     ["a street address", "Stack cartons onto the pallet at 1200 Main Street"],
+    // Stress test lane F (2026-11-29): written with Cyrillic letters drawn like Latin ones, each was listed.
+    ["a web address in look-alike letters", "Stack cartons onto the pallet, see һаrbоrfrеsh.соm"],
+    ["a handle in look-alike letters", "Stack cartons onto the pallet, we are on іnstagram as harborfreshfoods"],
+    ["a spelled email in look-alike letters", "Stack cartons onto the pallet, write to ops at harborfresh dоt com"],
+    ["a street in look-alike letters", "Stack cartons onto the pallet at 12 Testfield Rоad"],
   ])("holds a sentence with %s (not listed; the site rewords it)", async (_name, sentence) => {
     expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
     patchJob(proven());
@@ -224,6 +296,14 @@ describe("the listing rule for a described job", () => {
   it("is never listed for a site outside the United States", async () => {
     state.docs.set(`inboundRequests/${ID}`, describedJob(proven(), { capture_region: "non_us" }));
     expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "older_statement" });
+  });
+
+  // Stress test 2026-11-29 (J-10): its page said "Send a video to post your job." under Applicants, which no video can do.
+  it("tells a site outside the United States its job is not shown for its region, never to send a video to post it", async () => {
+    state.docs.set(`inboundRequests/${ID}`, describedJob(proven(), { capture_region: "non_us" }));
+    const { body } = await siteStatus();
+    expect(body.companyStatus.sharing).toMatchObject({ state: "not_shared", outsideRegion: true });
+    expect(body.companyStatus.sharing).not.toHaveProperty("videoReceived");
   });
 
   it("is never listed as an internal test job", async () => {
@@ -290,6 +370,26 @@ describe("the listing rule for a described job", () => {
   });
 });
 
+// Stress test B-1 (owner-approved, 2026-11-30): its page said "Open the link we emailed you" though the daily email limits
+// had held the first email back. The status read now tells the page that, as one boolean: never the reason or the limit.
+describe("a described job whose first email was held back", () => {
+  const held = { intake_message_suppression: { schema_version: "intake_message_suppression.v1", kind: "task_received",
+    reason: "recipient_daily_limit", day: "2026-11-29", recorded_at_iso: AT } };
+  const rawStatus = async () => JSON.stringify((await siteStatus()).body);
+
+  it("is said to its page as one boolean, only while the job waits for its poster's proof", async () => {
+    expect((await siteStatus()).body.companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", askers: 0,
+      videoReceived: false });
+    patchJob(held);
+    const raw = await rawStatus();
+    expect(JSON.parse(raw).companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0,
+      videoReceived: false });
+    for (const secret of ["recipient_daily_limit", "global_daily_limit", "intake_message_suppression", "suppression"]) expect(raw).not.toContain(secret);
+    patchJob(proven());
+    expect((await siteStatus()).body.companyStatus.described).not.toHaveProperty("emailHeld");
+  });
+});
+
 describe("what a company reads of a described job", () => {
   it("the sentence screened, the answers, the kind and the city and state: nothing else of the site, and nothing spent", async () => {
     patchJob(proven());
@@ -316,6 +416,118 @@ describe("what a company reads of a described job", () => {
       headers: { ...signIn(NORTH), ...csrf } });
     expect(response.status).toBe(409);
     expect(jobDoc().simulation_request).toBeUndefined();
+  });
+});
+
+// Stress test lane D (2026-11-29; finding D-8, owner 2026-11-30): while a replacement video is prepared ("Send a new video"),
+// companies keep the earlier sound-free clip, never "No video yet", and the job stays listed by its video.
+describe("a new video while the earlier one is shown", () => {
+  const NEW_CAPTURE = `supplement-${"a".repeat(40)}`;
+  const NORTH_COMPANY = sha(NORTH.email);
+  function sendNewVideo() {
+    patchJob({ active_capture_id: NEW_CAPTURE });
+    state.docs.set(`captureSupplements/${NEW_CAPTURE}`, { requestId: ID, sceneId: `site-${ID}`, captureId: NEW_CAPTURE,
+      supplement: { parent_capture_id: CAPTURE, parent_bundle_digest: `sha256:${"5".repeat(64)}`, parent_manifest_uri: "gs://fixture/manifest.json",
+        coverage_digest: "c".repeat(64) }, state: "awaiting_upload" });
+    state.docs.set(`captureUploadSessions/${NEW_CAPTURE}`, {});
+  }
+  const expectEarlierClipShown = async () => {
+    const access = (await loadCompanyJobAccess(ID)).access;
+    expect(access).toMatchObject({ listed: true });
+    expect("described" in access && access.described).toBeFalsy();
+    const item = (await page()).body.item;
+    expect(item.video).toMatchObject({ state: "ready" });
+    expect(item.video.url).toContain(`capture=${CAPTURE}`);
+    expect(item).not.toHaveProperty("videoAsk");
+    expect(await companyMediaRefusal(ID, CAPTURE, NORTH_COMPANY, undefined, "clip")).toBeNull();
+    // The earlier capture's clip only: not its other media.
+    expect(await companyMediaRefusal(ID, CAPTURE, NORTH_COMPANY)).toBe("unavailable");
+  };
+
+  it("on a job posted from its description: the earlier clip, listed by its video, until the new clip is ready", async () => {
+    patchJob(proven());
+    addVideo();
+    sendNewVideo();
+    await expectEarlierClipShown();
+    // The new clip is ready: it is the one shown, and the earlier one is no longer served.
+    const clip: Record<string, unknown> = { ...companyClip(), capture_id: NEW_CAPTURE };
+    delete clip.clip_digest;
+    state.docs.set(`captureUploadSessions/${NEW_CAPTURE}`, { company_clip: { ...clip, clip_digest: crossRuntimeArtifactDigest(clip, "clip_digest") } });
+    expect((await page()).body.item.video.url).toContain(`capture=${NEW_CAPTURE}`);
+    expect(await companyMediaRefusal(ID, CAPTURE, NORTH_COMPANY, undefined, "clip")).toBe("unavailable");
+    expect(await companyMediaRefusal(ID, NEW_CAPTURE, NORTH_COMPANY, undefined, "clip")).toBeNull();
+  });
+
+  it("on a video job posted before descriptions: it stays listed with the earlier clip, never closed for want of a video", async () => {
+    const { description_authority: _authority, ...request } = jobDoc().request;
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), request: { ...request, consent_attestation: VIDEO_GRANT },
+      public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, recordingStatementVersion: "2026-11-23.v6" }) });
+    seams.received = true;
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: companyClip() });
+    sendNewVideo();
+    await expectEarlierClipShown();
+  });
+
+  it("a supplement that names another job's capture as its parent shows no clip", async () => {
+    patchJob(proven());
+    addVideo();
+    sendNewVideo();
+    state.docs.set(`captureSupplements/${NEW_CAPTURE}`, { ...(state.docs.get(`captureSupplements/${NEW_CAPTURE}`) as object), requestId: "other-job" });
+    const item = (await page()).body.item;
+    expect(item.video.state).not.toBe("ready");
+  });
+});
+
+// Stress test lane D (2026-11-29; finding D-9, owner 2026-11-30): once the site's first video is saved and until its clip is
+// ready, a company reads that the video is being prepared, with no "Ask for a video", and the simulation press says so.
+describe("a described job whose video is saved and being prepared", () => {
+  const simulationPress = async () => {
+    const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}/simulation-request`, { method: "POST", body: "{}",
+      headers: { ...signIn(NORTH), ...csrf } });
+    return { status: response.status, body: await response.json() as Record<string, any> };
+  };
+  it("reads 'The video is being prepared.' to companies, offers no Ask for a video, and the simulation press says the same", async () => {
+    patchJob({ ...proven(), request: { ...jobDoc().request, consent_attestation: VIDEO_GRANT } });
+    seams.received = true;
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true });
+    const item = (await page()).body.item;
+    expect(item.video).toEqual({ state: "preparing" });
+    expect(item).not.toHaveProperty("videoAsk");
+    const pressed = await simulationPress();
+    expect(pressed).toEqual({ status: 409, body: { error: "The video is being prepared." } });
+    expect(jobDoc().simulation_request).toBeUndefined();
+  });
+
+  it("still reads 'No video yet' with Ask for a video, and the simulation press 'once the site adds a video', before any video", async () => {
+    patchJob(proven());
+    const item = (await page()).body.item;
+    expect(item.video).toEqual({ state: "none" });
+    expect(item.videoAsk).toEqual({ askedAtIso: null });
+    expect(await simulationPress()).toEqual({ status: 409, body: { error: "A simulation can be asked for once the site adds a video." } });
+  });
+});
+
+// Stress test lane D (2026-11-29; finding D-10, owner 2026-11-30): a press from a page opened before the site's video arrived
+// is told the video is in (or being prepared), and its page reads the job again; never that the job is not open.
+describe("Ask for a video from a page opened before the video arrived", () => {
+  it("is told the site added a video once the job's video is in, writing nothing", async () => {
+    patchJob(proven());
+    addVideo();
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true });
+    expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "The site added a video.", code: "video_in" } });
+    expect(jobDoc().video_ask).toBeUndefined();
+    expect(outbox().filter(row => row.kind === "site_video_asked")).toEqual([]);
+  });
+
+  it("is told the video is being prepared while it is, writing nothing", async () => {
+    patchJob({ ...proven(), request: { ...jobDoc().request, consent_attestation: VIDEO_GRANT } });
+    seams.received = true;
+    expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "The video is being prepared.", code: "video_preparing" } });
+    expect(jobDoc().video_ask).toBeUndefined();
+  });
+
+  it("is still told the job is not open on a job companies cannot see", async () => {
+    expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "This job is not open for that any more." } });
   });
 });
 
@@ -354,6 +566,34 @@ describe("Ask for a video", () => {
     expect(added.map(row => row.to).sort()).toEqual([NORTH.email, SOUTH.email]);
     expect(added[0]).toMatchObject({ subject: "The site added a video" });
     for (const planted of SITE_PLANTED) expect(added[0].body.toLowerCase()).not.toContain(planted.toLowerCase());
+  });
+
+  it("the site's email is not sent once its video is saved, while its clip is still being made (stress test lane D, 2026-11-29)", async () => {
+    patchJob(proven());
+    expect((await askVideo(NORTH)).status).toBe(200);
+    const toSite = outbox().filter(row => row.kind === "site_video_asked");
+    expect(toSite).toHaveLength(1);
+    expect(toSite[0].status).toBe("pending");
+    // The site agrees and its video is saved before the email goes; no clip yet, so companies still read a described job.
+    patchJob({ request: { ...jobDoc().request, consent_attestation: { granted: true, statement_version: "2026-11-23.v6", recorded_at_iso: AT } } });
+    seams.received = true;
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true });
+    const { sendEmail } = await import("../utils/email");
+    vi.mocked(sendEmail).mockClear();
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    await deliverOutbox({ limit: 50 });
+    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).not.toContain("A company asked to see your job");
+    expect(outbox().find(row => row.key === toSite[0].key)?.status).toBe("cancelled");
+  });
+
+  it("the site's email still goes while no video is saved", async () => {
+    patchJob(proven());
+    expect((await askVideo(NORTH)).status).toBe(200);
+    const { sendEmail } = await import("../utils/email");
+    vi.mocked(sendEmail).mockClear();
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    await deliverOutbox({ limit: 50 });
+    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).toContain("A company asked to see your job");
   });
 
   it("is refused before the job is listed", async () => {
@@ -421,7 +661,8 @@ describe("the job link email of a described job", () => {
     for (const proven of [true, false]) {
       const held = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
         companiesCanSee: true, described: { proven, held: true } });
-      expect(held.body).toContain("Your job is saved. Take out phone numbers, emails, links and street addresses. Then companies can see it.");
+      expect(held.body).toContain("Take out phone numbers, emails, links and street addresses. Then companies can see it.");
+      // The held job is saved, not posted (this branch's held-job email, lane B): never "posted" or "one step left".
       expect(held.body).not.toMatch(/Your job is posted|put it in front of approved deployment companies/);
     }
   });
@@ -437,10 +678,11 @@ const COMPANY_NAMED = "acme bots";
 const NORTH_ID = accessRecordId(NORTH.email);
 
 /** The site's own page, as its owner link reads it (the walkthrough as the status route reads it: no video). */
-async function siteStatus() {
+async function siteStatus(video: { received: boolean } = { received: false }) {
   const { savedWalkthrough } = await import("../utils/siteWalkthrough");
-  vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: false, uploadState: "none",
-    upload: { captureReceived: false, uploadState: "none" } }) as never);
+  const uploadState = video.received ? "processing_ready" : "none";
+  vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: video.received, uploadState,
+    upload: { captureReceived: video.received, uploadState } }) as never);
   const response = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/status`);
   const body = await response.json() as Record<string, any>;
   vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: seams.received,
@@ -471,6 +713,17 @@ const screeningRows = () => [...state.docs.entries()].filter(([key]) => key.star
 /** A failed pass may be tried again at once (its back-off is a minute; the test does not wait it out). */
 const forgetBackOff = () => { for (const row of screeningRows()) if (row.status === "failed")
   state.docs.set(`inboundRequests/${ID}/freeTextScreenings/${row.key}`, { ...row, key: undefined, endedAtMs: 0 }); };
+/** The job summary PDF as a company downloads it, as plain text with its spacing folded. */
+async function summaryPdf(record = NORTH) {
+  const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}/summary.pdf`, { headers: signIn(record) });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, text: response.ok ? pdfText(bytes).replace(/\s+/g, " ") : "" };
+}
+/** A success rule typed under "Add details" on the start form, naming a business in lower case (the harness plants it). */
+const RULE = "All cartons on the pallet by noon, checked by harbor fresh.";
+const RULE_AS_READ = "All cartons on the pallet by noon, checked by [removed].";
+const withRule = (successDefinition = RULE) => state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE,
+  confirmedAtIso: AT, successCriteria: { successDefinition, successRate: null, cycleTimeSeconds: null, unknown: false } });
 
 describe("the name check for a described job: the switch", () => {
   it("is on by default (owner, 2026-11-29), and off only for exactly \"off\", read at each call", async () => {
@@ -500,6 +753,30 @@ describe("the name check for a described job: the switch", () => {
     const site = await siteStatus();
     expect(site.status).toBe(200);
     expect(site.body.companyStatus.companiesRead.sentence.text).toContain("Stack 12 kg cartons");
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(seams.redactorCalls).toBe(0);
+    expect(screeningRows()).toEqual([]);
+  });
+
+  it("off: a success rule reads the deterministic screening the sentence gets, on the page, in the PDF and on the site's page", async () => {
+    patchJob(proven());
+    const rule = "Every carton square on the pallet, as Wilhelmina and Dana Whitfield check it.";
+    withRule(rule);
+    const { knownSiteIdentity } = await import("../utils/siteIdentity");
+    const { describedJobWordsForCompany } = await import("../utils/describedJob");
+    const expected = describedJobWordsForCompany(rule, await knownSiteIdentity(jobDoc()));
+    expect(expected).toContain("Every carton square on the pallet");
+    expect(expected).not.toMatch(/Wilhelmina|Whitfield/);
+    const opened = await page();
+    expect(opened.body.item.successRule).toBe(expected);
+    expect(opened.raw).not.toMatch(/Wilhelmina|Whitfield/);
+    expect((await summaryPdf()).text).toContain(`${JOB_PAGE_HEADINGS.done} ${expected}`);
+    expect((await siteStatus()).body.companyStatus.companiesRead.successRule).toEqual({ text: expected });
+    // A job with no rule: no section on either page.
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT });
+    expect((await page()).body.item).not.toHaveProperty("successRule");
+    expect((await summaryPdf()).text).not.toContain(JOB_PAGE_HEADINGS.done);
+    expect((await siteStatus()).body.companyStatus.companiesRead).not.toHaveProperty("successRule");
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(seams.redactorCalls).toBe(0);
     expect(screeningRows()).toEqual([]);
@@ -555,6 +832,144 @@ describe("the name check for a described job, switched on", () => {
     expect([...state.docs.keys()].some(key => key.includes("job_brief_lesson") || key.includes("jobBriefLessonRuns"))).toBe(false);
   });
 
+  // Stress test lane F (F-7, 2026-11-29): the site's page said companies read its success rule while a described job's
+  // company page showed none. The owner approved showing it (C-2, F-8): the site is still told exactly what companies
+  // read, now that they read it.
+  it("a success rule the site typed reaches an approved company only as the name check leaves it, on the page and in the PDF", async () => {
+    patchJob(proven());
+    withRule();
+    const opened = await page();
+    expect(opened.body.item.successRule).toBe(RULE_AS_READ);
+    expect(opened.body.item).not.toHaveProperty("successRulePending");
+    expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+    const pdf = await summaryPdf();
+    expect(pdf.status).toBe(200);
+    expect(pdf.text).toContain(`${JOB_PAGE_HEADINGS.done} ${RULE_AS_READ}`);
+    expect(pdf.text.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+    // The site's "What companies read" is what the company's page shows, word for word.
+    const read = (await siteStatus()).body.companyStatus.companiesRead;
+    expect(read.sentence).toEqual({ text: opened.body.item.sentence });
+    expect(read.successRule).toEqual({ text: opened.body.item.successRule });
+    // Read as the site's words, by the one lane, once for its exact text: the PDF and the site's page start no pass.
+    expect(script.texts.filter(item => item.text.includes("All cartons on the pallet by noon"))).toEqual([{ writer: "site", text: RULE }]);
+  });
+
+  it("before the name check has read the success rule, a company reads none of it, and the site is told so", async () => {
+    patchJob(proven());
+    withRule();
+    script.answering = false;
+    const before = await page();
+    expect(before.body.item).not.toHaveProperty("successRule");
+    expect(before.body.item.successRulePending).toBe(true);
+    expect(before.raw).not.toContain("All cartons on the pallet by noon");
+    const pdf = await summaryPdf();
+    expect(pdf.text).toContain(`${JOB_PAGE_HEADINGS.done} ${SUCCESS_RULE_CANT_BE_SHOWN}`);
+    expect(pdf.text).not.toContain("All cartons on the pallet by noon");
+    expect((await siteStatus()).body.companyStatus.companiesRead.successRule).toEqual({ pending: true });
+    script.answering = true;
+    forgetBackOff();
+    const after = await page();
+    expect(after.body.item.successRule).toBe(RULE_AS_READ);
+    expect(after.body.item).not.toHaveProperty("successRulePending");
+  });
+
+  // F-10 (owner, 2026-11-29): after three failed passes on the same text, the site's page says the words could not be
+  // checked yet and that rewording may help, for the success rule as for the sentence; companies still read none of it.
+  it("after three failed passes on the success rule, the site is told rewording may help; companies read none of it", async () => {
+    patchJob(proven());
+    withRule();
+    script.answering = false;
+    const told: unknown[] = [];
+    for (let round = 0; round < 3; round += 1) {
+      forgetBackOff();
+      told.push((await siteStatus()).body.companyStatus.companiesRead);
+    }
+    expect(told).toEqual([{ sentence: { pending: true }, successRule: { pending: true } },
+      { sentence: { pending: true }, successRule: { pending: true } },
+      { sentence: { pending: true, checkFailed: true }, successRule: { pending: true, checkFailed: true } }]);
+    const opened = await page();
+    expect(opened.body.item).not.toHaveProperty("successRule");
+    expect(opened.body.item.successRulePending).toBe(true);
+    expect(opened.raw).not.toContain("All cartons on the pallet by noon");
+    // A later pass that succeeds: the rule as companies read it, and the line is gone.
+    script.answering = true;
+    forgetBackOff();
+    expect((await siteStatus()).body.companyStatus.companiesRead.successRule).toEqual({ text: RULE_AS_READ });
+  });
+
+  it("a job with no success rule shows no success rule section anywhere, and spends nothing on one", async () => {
+    patchJob(proven());
+    for (const criteria of [undefined, { successDefinition: null, successRate: null, cycleTimeSeconds: null, unknown: true },
+      { successDefinition: "Every carton square on the pallet.", successRate: null, cycleTimeSeconds: null, unknown: true },
+      { successDefinition: "   ", successRate: null, cycleTimeSeconds: null, unknown: false }]) {
+      state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT,
+        ...(criteria ? { successCriteria: criteria } : {}) });
+      const opened = await page();
+      expect(opened.body.item, JSON.stringify(criteria)).not.toHaveProperty("successRule");
+      expect(opened.body.item, JSON.stringify(criteria)).not.toHaveProperty("successRulePending");
+      expect((await summaryPdf()).text, JSON.stringify(criteria)).not.toContain(JOB_PAGE_HEADINGS.done);
+      expect((await siteStatus()).body.companyStatus.companiesRead, JSON.stringify(criteria)).not.toHaveProperty("successRule");
+    }
+    expect(script.texts.map(item => item.text)).toEqual([NAMED_SENTENCE]);
+  });
+
+  it("the success rule is one more pass on the job's one cap: counted, held, and read once", async () => {
+    patchJob(proven());
+    withRule();
+    await page(); await summaryPdf(); await siteStatus(); await page();
+    const budget = (name: string) => (state.docs.get(`inboundRequests/${ID}/freeTextScreenings/${name}`) as Record<string, any>)?.passes;
+    // The sentence's pass and the rule's: two in all, each counted against the site's budget and the job's total.
+    expect(budget("budget")).toBe(2);
+    expect(budget("budget-site")).toBe(2);
+    expect(screeningRows().filter(row => row.status === "done")).toHaveLength(2);
+    const lanes = [...state.docs.entries()].filter(([key]) => key.startsWith(`inboundRequests/${ID}/modelLaneReservations/`))
+      .map(([, value]) => value as Record<string, any>);
+    expect(lanes).toHaveLength(2);
+    expect(lanes.every(row => row.lane === "free_text_redaction")).toBe(true);
+    expect(seams.redactorCalls).toBe(2);
+  });
+
+  it("at the job's spending cap the success rule is not shown either, and the limit is said", async () => {
+    patchJob({ ...proven(), website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    withRule();
+    const opened = await page();
+    expect(opened.body.item).not.toHaveProperty("successRule");
+    expect(opened.body.item.successRulePending).toBe(true);
+    expect(opened.raw).not.toContain("All cartons on the pallet by noon");
+    expect((await siteStatus()).body.companyStatus.companiesRead).toEqual({ sentence: { limit: true }, successRule: { limit: true } });
+    expect(seams.redactorCalls).toBe(0);
+  });
+
+  it("the deployment sheet after an introduction says what counts as done exactly as the company's page does", async () => {
+    patchJob(proven());
+    withRule();
+    expect((await answer(NORTH)).status).toBe(200);
+    // A request the site made and the company confirmed, as the offer presses store it (`pilotOffers.ts`).
+    state.docs.set(`inboundRequests/${ID}/pilotRequests/${NORTH_ID}`, { state: "confirmed", requestedAtIso: AT, offerSnapshot: {
+      kinds: ["palletizing", "pick_and_place"], limits: { maxKg: 25, maxSide: null, minHours: null, states: ["TX"] },
+      terms: { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: ["floor_space"], earliestStart: "within_month", afterPilot: "per_task" } } });
+    const made = await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail: () => ({ subject: "Meet the company", body: "company details" }), now: () => new Date("2026-11-29T15:00:00.000Z") });
+    expect(made.ok).toBe(true);
+    const sent = outbox().find(row => row.kind === "introduction_made_company")!;
+    const { key, ...row } = sent;
+    state.docs.set(`captureOutbox/${key}`, { ...row, status: "sent", sentAtIso: "2026-11-29T15:01:00.000Z" });
+    const opened = await page();
+    expect(opened.body.item.successRule).toBe(RULE_AS_READ);
+    expect(opened.body.item.pilotSheet).toMatchObject({ done: RULE_AS_READ });
+    expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+  });
+
+  it("a withdrawn job's success rule is read by nobody, and starts no pass", async () => {
+    patchJob({ ...proven(), capture_withdrawal: { requested_at_iso: AT } });
+    withRule();
+    expect((await page()).status).toBe(404);
+    expect((await summaryPdf()).status).toBe(404);
+    expect((await siteStatus()).body.companyStatus?.companiesRead).toBeUndefined();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(seams.redactorCalls).toBe(0);
+  });
+
   it("a reply not yet screened is said so on the company's page, never shown", async () => {
     patchJob(proven());
     await page();
@@ -568,7 +983,9 @@ describe("the name check for a described job, switched on", () => {
   });
 
   it("a job no company can see starts no pass: not proven, or its sentence held", async () => {
+    withRule();
     expect((await page()).status).toBe(404);
+    expect((await summaryPdf()).status).toBe(404);
     expect((await list()).body.items).toEqual([]);
     await siteStatus();
     // A company's answer stored while the job was listed, then the sentence held for rewording.
@@ -576,8 +993,10 @@ describe("the name check for a described job, switched on", () => {
     state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${NORTH_ID}`, { state: "needs_something", recordedBy: "company",
       inputs: `Ask ${COMPANY_NAMED} dispatch about pallets.`, statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, updatedAtIso: AT,
       email: NORTH.email, company: NORTH.company });
-    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons. Call 512-555-0199.", confirmedAtIso: AT });
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons. Call 512-555-0199.", confirmedAtIso: AT,
+      successCriteria: { successDefinition: RULE, successRate: null, cycleTimeSeconds: null, unknown: false } });
     expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
     const { loadSiteCompanyActivity } = await import("../utils/jobCompanies");
     const entry = (await loadSiteCompanyActivity(ID)).entries.find(row => row.kind === "answered") as Record<string, any>;
     expect(entry).toMatchObject({ wordsPending: true });

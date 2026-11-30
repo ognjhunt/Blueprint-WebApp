@@ -62,7 +62,10 @@ describe("the withdrawal's deletion notice to companies", () => {
     expect(north).toMatchObject({ status: "pending", subject: WITHDRAWAL_COMPANY_SUBJECT,
       // The job is named as Find jobs names it ("Handle pallets"), never by its stored "… opportunity" title.
       body: "A site has withdrawn a job you were sent on November 12, 2026: Handle pallets. It is no longer listed in Find jobs. "
-        + "If you saved its job summary, its video or its simulation, delete your copy now." });
+        + "If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now." });
+    // A described job has no video or simulation, but a company may have saved its job summary (the PDF on its page):
+    // the Terms promise to ask "any company that saved a copy to delete it" (stress test 2026-11-29, lane J).
+    expect(north.body).toContain("any copy of it, such as its job summary");
     // Plant and prove: nothing of the site reaches any notice.
     const text = JSON.stringify(notices);
     for (const planted of PLANTED) expect(text, planted).not.toContain(planted);
@@ -113,7 +116,7 @@ describe("the withdrawal's deletion notice to companies", () => {
       .map(companyId => `captureOutbox/${ID}:job_withdrawn_company:${companyId}`));
     expect(notices.find(row => row.to === "late@co.example")).toMatchObject({ subject: WITHDRAWAL_COMPANY_OPENED_SUBJECT,
       body: "A site has withdrawn a job you opened on November 14, 2026: Handle pallets. It is no longer listed in Find jobs. "
-        + "If you saved its job summary, its video or its simulation, delete your copy now." });
+        + "If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now." });
     expect(notices.find(row => row.to === "north@co.example")?.subject).toBe(WITHDRAWAL_COMPANY_SUBJECT);
     const entry = (companyId: string) => ({ kind: "job_withdrawn_company", requestId: ID, idempotencyKey: `${ID}:job_withdrawn_company:${companyId}` });
     expect(await withdrawalNoticeIsCurrent(entry("late"))).toBe(true);
@@ -147,6 +150,6 @@ describe("the withdrawal's deletion notice to companies", () => {
     await recordWebsiteCaptureWithdrawal({ requestId: ID, requestedBy: "signed_owner_link", authorize: () => undefined });
     const notices = rows().filter(row => row.kind === "job_withdrawn_company");
     expect(notices.map(row => row.to)).toEqual(expect.arrayContaining(["north@co.example", "late@co.example"]));
-    for (const row of notices) expect(row.body).toMatch(/ If you saved its job summary, its video or its simulation, delete your copy now\.$/);
+    for (const row of notices) expect(row.body).toMatch(/ If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now\.$/);
   });
 });

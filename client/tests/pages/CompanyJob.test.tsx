@@ -399,7 +399,8 @@ describe("the company's page for one job", () => {
     // The four-field application is right here, pointed back at this job (no extra page to find).
     expect(main.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
     const sees = main.getByRole("list", { name: "What an approved company sees" });
-    expect(within(sees).getAllByRole("listitem").map(line => line.textContent)).toEqual(["The site's description of the job, and its video without sound when it added one",
+    // A video is optional (owner, 2026-11-29): the gate promises one only when the job has it (stress test, finding C-4).
+    expect(within(sees).getAllByRole("listitem").map(line => line.textContent)).toEqual(["The site's description of the job, and its video without sound when it has one",
       "Its answers about weight, size, rate and hours", "A simulation of the site to open in your own tools, when one has been built"]);
     // The first look is the site's own (owner, 2026-11-25): the gate promises none.
     expect(screen.getByRole("main")).not.toHaveTextContent(/first look/i);
@@ -527,6 +528,28 @@ describe("the company's page for one job", () => {
     expect(within(form).queryByLabelText("What you have checked")).toBeNull();
   });
 
+  // Stress test 2026-11-29 (H-22): Send was disabled while it saved, so the keyboard fell to the page's body.
+  it("keeps focus on Send while it saves", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    let answer!: (value: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    fireEvent.click(within(form).getByLabelText("Apply"));
+    const send = within(form).getByRole("button", { name: "Send" });
+    send.focus();
+    fireEvent.submit(form);
+    const busy = await within(form).findByRole("button", { name: "Saving…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    fireEvent.submit(form);
+    answer({ ok: true, json: async () => ({ ok: true, nextAction: "Saved." }) });
+    await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
+    expect(within(form).getByRole("button", { name: "Send" })).toHaveFocus();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/interest"))).toHaveLength(1);
+  });
+
   it("clears the last saved message once another answer is chosen", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({
       simulationDownload: { state: "ready", url: "/api/company-media/jobs/job-1/simulation.zip?x=1" } }) }) });
@@ -558,6 +581,21 @@ describe("the company's page for one job", () => {
     const [path, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(path).toBe("/api/robot-team-access/accept-terms");
     expect(JSON.parse(String(init.body))).toEqual({ acceptedTerms: true, termsVersion: DESCRIBE_FIRST_VERSION, privacyVersion: DESCRIBE_FIRST_VERSION });
+  });
+
+  // Stress test 2026-11-29 (H-20; owner-approved words): the Terms prompt and the load error had no heading at all.
+  it("gives the Terms prompt and the load error each one h1", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ code: "terms_acceptance_required",
+      error: "Before you see jobs, read and agree to our Terms and Privacy Policy." }) });
+    const terms = render(<CompanyJob />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Agree to the Terms to see this job" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    terms.unmount();
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) });
+    render(<CompanyJob />);
+    expect(await screen.findByRole("heading", { level: 1, name: "This job could not be loaded" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 });
 

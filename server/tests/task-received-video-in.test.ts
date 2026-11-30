@@ -115,3 +115,61 @@ describe("a job link email queued before 2026-11-29", () => {
     expect(sentText()).not.toContain(OLD_ASK);
   });
 });
+
+// G-9 (owner, 2026-11-30): where the job goes is read again when the email goes, as its video sentence is, so "No approved
+// company can see your job yet" is true then (stress test lane G: a company was often approved between posting and
+// delivery). Only on a row no dispatch has carried yet.
+describe("the job link email's sharing words, read again when it goes (G-9)", () => {
+  const APPROVED = "a".repeat(64);
+  const approvedCompany = async () => {
+    const { withCurrentTerms } = await import("./helpers/sharedJob");
+    sharedFakeFirestoreState.docs.set(`robotTeamAccess/${APPROVED}`, withCurrentTerms({ status: "approved", partnerRole: "deployment",
+      email: "ops@north-plant.example", decidedAtIso: "2026-11-02T00:00:00.000Z", decidedBy: "ops" }));
+  };
+  const resetCache = async () => (await import("../utils/jobAutoSend")).resetAnyCompanyMaySeeJobsCache();
+  beforeEach(resetCache);
+
+  it("no longer says no approved company can see the job once one can by the time it goes", async () => {
+    await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" });
+    expect((sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as { body: string }).body).toContain(NONE_YET);
+    await approvedCompany();
+    await deliverOutbox();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(sentText()).toContain(`${ASK} ${PRIVATE_LINK}\n\nOnce your video is in, your job goes to approved deployment companies. ${HOW_TO_STOP}`);
+    expect(sentText()).not.toContain("No approved company can see your job yet");
+  });
+
+  it("says no approved company can see it when none can any more by the time it goes, with the video in too", async () => {
+    await approvedCompany();
+    await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" });
+    expect((sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as { body: string }).body)
+      .toContain("Once your video is in, your job goes to approved deployment companies.");
+    sharedFakeFirestoreState.docs.delete(`robotTeamAccess/${APPROVED}`);
+    await resetCache();
+    saved.value = { received: true };
+    await deliverOutbox();
+    expect(sentText()).toContain(`${VIDEO_IN} ${PRIVATE_LINK}\n\nYour job goes to the deployment companies we approve. ${NONE_YET} ${HOW_TO_STOP}`);
+    expect(sentText()).not.toContain("approved deployment companies.");
+  });
+
+  it("drops the line from a described job's email once a company can see jobs", async () => {
+    const queued = await import("../utils/taskLifecycleNotifications");
+    const { enqueueOutbox } = await import("../utils/captureOutbox");
+    await enqueueOutbox(queued.buildTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received", to: "owner@example.com",
+      described: { proven: true }, companiesCanSee: false }));
+    expect((sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as { body: string }).body).toContain(NONE_YET);
+    await approvedCompany();
+    await deliverOutbox();
+    expect(sentText()).toContain(`Your job is posted. You can add a video any time. ${PRIVATE_LINK}\n\n${HOW_TO_STOP}`);
+    expect(sentText()).not.toContain("No approved company can see your job yet");
+  });
+
+  it("does not change the words of an email a dispatch may already have carried", async () => {
+    await enqueueTaskLifecycleNotification({ requestId: "req-1", milestone: "task_received" });
+    const row = sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as Record<string, unknown>;
+    Object.assign(row, { attempts: 1, nextAttemptAtMs: null });
+    await approvedCompany();
+    await deliverOutbox();
+    expect(sentText()).toContain(NONE_YET);
+  });
+});

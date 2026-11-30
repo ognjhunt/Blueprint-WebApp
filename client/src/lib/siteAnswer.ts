@@ -68,7 +68,7 @@ export type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number];
 
 export const EVIDENCE_LEVEL_LABELS: Readonly<Record<EvidenceLevel, string>> = {
   production: "In production use",
-  pilot: "Piloted with a named customer",
+  pilot: "Tried at a named customer",
   offered: "Offered for this kind of job",
 };
 
@@ -286,6 +286,8 @@ export interface JobSharing {
   noCompanyCanSee?: boolean;
   /** Listed, and the same proven poster has another listed job: companies see them side by side (`SITE_ALSO_SEEN`). */
   otherListedJobs?: boolean;
+  /** Not shared: the site is outside the United States, where jobs are listed only from (`captureRegionHeldNotice`). */
+  outsideRegion?: boolean;
 }
 
 const isString = (value: unknown): value is string => typeof value === "string";

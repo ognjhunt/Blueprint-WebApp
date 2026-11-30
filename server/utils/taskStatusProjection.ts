@@ -117,7 +117,14 @@ export interface TaskStatus {
    * headline says what the job is waiting on. Kept so existing readers keep their shape.
    */
   nextUpdateIso: null;
+  /** The job was withdrawn before it had a video: the page says only that, with nothing about a recording or an account. */
+  withdrawnWithoutVideo?: true;
 }
+
+/** A withdrawn job that had a video: its recording permission was withdrawn. */
+export const VIDEO_PERMISSION_WITHDRAWN_HEADLINE = "Permission to use your video was withdrawn. Companies can no longer see your job.";
+/** A job withdrawn before it ever had a video (owner-approved, stress test 2026-11-29, H-18): only that it was withdrawn. */
+export const JOB_WITHDRAWN_HEADLINE = "Your job was withdrawn. Companies can no longer see your job.";
 
 /**
  * What the runs against a scene add up to, for the two rungs past `assessing`.
@@ -334,6 +341,11 @@ interface TaskStatusInput {
   listed?: boolean;
   /** Whether Blueprint has recorded a recommended pilot. Absent when not read. */
   recommended?: boolean;
+  /**
+   * The job was withdrawn before it ever had a video: its withdrawal is recorded as a job posted from its description
+   * alone (`capture_withdrawal.descriptionOnly`). Read only with `consentRevoked`; a stored video outranks it.
+   */
+  withdrawnWithoutVideo?: boolean;
 }
 
 /**
@@ -389,10 +401,13 @@ export function projectTaskStatus(input: TaskStatusInput): TaskStatus {
   const confirmationAsk = input.briefDrafted && !input.briefConfirmed && !input.hasStoredCapture
     && !input.scenePreviewReady && !input.preparationStatus ? CONFIRM_BRIEF_ACTION : null;
   if (input.consentRevoked) {
+    // A job withdrawn before it ever had a video was never a recording: it says only that the job was withdrawn.
+    if (input.withdrawnWithoutVideo && !input.hasStoredCapture) return { decision: "received", stage: null,
+      headline: JOB_WITHDRAWN_HEADLINE, operatorAction: null, missingViews: [], nextUpdateIso: null, withdrawnWithoutVideo: true };
     return {
       decision: input.hasStoredCapture ? "footage_received" : "received",
       stage: null,
-      headline: "Permission to use your video was withdrawn. Companies can no longer see your job.",
+      headline: VIDEO_PERMISSION_WITHDRAWN_HEADLINE,
       operatorAction: null,
       missingViews: [],
       nextUpdateIso: null,
@@ -786,6 +801,8 @@ export function taskStatusInputFrom(record: {
   footageBeforeAccount?: boolean;
   /** Recording withdrawal overrides retained derived evidence on every surface. */
   consentRevoked?: boolean;
+  /** The withdrawal is recorded as a job posted from its description alone (`capture_withdrawal.descriptionOnly`). */
+  withdrawnWithoutVideo?: boolean;
   /** `websiteJobWorkWindow(record)`, when the caller read it. */
   jobWorkWindow?: { untilEpoch: number | null; ended: boolean; endingRecorded?: boolean;
     noGrantWaitingOn?: "site" | "blueprint"; noGrantReason?: "video_over_ingest_limit" } | null;
@@ -825,6 +842,7 @@ export function taskStatusInputFrom(record: {
     sourceOwned: typeof record.capture_owner_uid === "string" && Boolean(record.capture_owner_uid.trim()),
     ...(record.footageBeforeAccount === true ? { footageBeforeAccount: true } : {}),
     consentRevoked: record.consentRevoked === true,
+    ...(record.consentRevoked === true && record.withdrawnWithoutVideo === true ? { withdrawnWithoutVideo: true } : {}),
     ...(record.jobWorkWindow?.ended === true ? { jobWindowEnded: true } : {}),
     ...(record.jobWorkWindow?.endingRecorded === true ? { jobWindowEndingRecorded: true,
       ...(record.jobWorkWindow.noGrantWaitingOn === "site" || record.jobWorkWindow.noGrantWaitingOn === "blueprint"

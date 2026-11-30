@@ -5,6 +5,7 @@ import {
   sanitizeSitePilotOffers, usStateCodeOf, type PilotOfferBody,
 } from "@/lib/pilotOffers";
 import { US_STATES } from "../../../server/utils/typedPlaceState";
+import { anonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { priceFindings } from "../../../scripts/qa/price-statements";
 
 const OFFER: PilotOfferBody = {
@@ -79,6 +80,17 @@ describe("whether a job fits a pilot offer on paper", () => {
     expect(pilotJobTypeOf(null, "Palletizing")).toBe("palletizing");
     expect(fit({ kind: "palletizing", taskFamily: "Unloading" })).toMatchObject({ fits: false, why: "job_type" });
   });
+
+  // E-4 (owner-approved): a described job about moving things between places is read as transport, so an offer that takes
+  // "Moving things between places" fits it, and one that takes only picking and placing does not.
+  it("fits a described job read as transport to an offer that takes moving things between places", () => {
+    const taskFamily = anonymizedOpportunityDraft("Move totes between the receiving area and the shipping dock.").taskFamily;
+    expect(pilotJobTypeOf(null, taskFamily)).toBe("transport");
+    const transportOnly: PilotOfferBody = { ...OFFER, kinds: ["unloading", "transport"],
+      limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" } };
+    expect(fit({ kind: null, taskFamily, facts: null }, transportOnly)).toEqual({ fits: true, unknown: [], why: null });
+    expect(fit({ kind: null, taskFamily, facts: null })).toMatchObject({ fits: false, why: "job_type" });
+  });
 });
 
 describe("the words of a pilot offer", () => {
@@ -151,5 +163,15 @@ describe("the word on the pages", () => {
     for (const reader of ["site", "company", "both"] as const) visit(pilotTermFacts(OFFER.terms, reader), `pilotTermFacts(${reader})`);
     for (const fact of ["job_type", "weight", "size", "hours", "region"] as const) visit(pilotUnknownLine(fact, OFFER), `pilotUnknownLine(${fact})`);
     expect(found).toEqual([]);
+  });
+});
+
+// Stress test 2026-11-29 (J-17): an introduction is also made when the site asks first, so "already" says introduced,
+// never that the site accepted the company.
+describe("the company's line when an introduction already stands", () => {
+  it("says introduced, on every path", async () => {
+    const { PILOT_COMPANY_REFUSAL_SENTENCES, PILOT_SEND_REFUSAL_SENTENCES } = await import("@/lib/pilotOffers");
+    expect(PILOT_COMPANY_REFUSAL_SENTENCES.already_introduced).toBe("You and the site are already introduced.");
+    expect(PILOT_SEND_REFUSAL_SENTENCES.already_introduced).toBe("You and the site are already introduced.");
   });
 });

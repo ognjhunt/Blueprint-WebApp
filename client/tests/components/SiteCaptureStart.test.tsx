@@ -13,7 +13,7 @@ import { resetClientEnvCacheForTests } from "@/lib/client-env";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
-import { SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 /** The share box the start form had until 2026-11-12: sharing is now the service, said in the line under the button. */
@@ -133,7 +133,9 @@ function askCountry() {
 
 // The country is not printed any more. A US location shows neither the country select nor the
 // outside-the-US notice; a non-US one shows the notice.
-const nonUsNotice = /We can only take videos from sites in the United States for now\. You can save your job/;
+// Stress test 2026-11-29 (lane J, J-10): a site outside the United States is saved and never listed, so the notice says
+// that, not only that a video cannot be taken.
+const nonUsNotice = /For now we list only jobs from sites in the United States\. You can save your job, but deployment companies won't see it\./;
 function expectInferredUnitedStates() {
   expect(region()).toBeNull();
   expect(screen.queryByText(nonUsNotice)).toBeNull();
@@ -601,6 +603,29 @@ it("asks for the sentence under its field and sends nothing until it is given", 
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock");
 });
 
+// A-13 (stress test 2026-11-29, owner-approved): "...!!!???" and "🧹🧽✨" were posted and, once proven, listed to every
+// approved company with no word saying what the robot should do. A sentence with no letter in it is asked for like an empty one.
+it("asks for the sentence when it has no letter in it, and sends nothing until it has", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
+  for (const words of ["...!!!???", "🧹🧽✨", "  12 / 34  "]) {
+    describeTask(words);
+    fireEvent.submit(screen.getByRole("form"));
+    expect(await screen.findByText("Say what the robot should do in one sentence.")).toHaveAttribute("id", "start-task-error");
+    expect(task).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  // A letter in any script is a sentence: it is sent as typed.
+  describeTask("📦 Стопку коробок на поддон");
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("📦 Стопку коробок на поддон");
+});
+
 // Stress test, 2026-11-24: one limit everywhere (`JOB_DESCRIPTION_MAX_LENGTH`), said under the box, never a silent cut.
 it("says a description over 2,000 characters is too long, keeps it whole and sends nothing until it is shorter", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
@@ -623,6 +648,68 @@ it("says a description over 2,000 characters is too long, keeps it whole and sen
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toHaveLength("Move sealed cartons to the dock. ".repeat(40).trim().length);
 });
 
+// Stress test 2026-11-29 (lane A, A-5): the form and the routes count the description trimmed, but the browser's draft
+// counted the box as typed, so 2,000 characters with a space or a line break around them could not be saved or sent, and
+// the site was told its browser could not save.
+it("posts a 2,000-character description typed with spaces and a line break around it, and never blames the browser", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  const sentence = "Stack each sealed carton onto the pallet. ".repeat(60).slice(0, 1999) + ".";
+  expect(sentence).toHaveLength(2000);
+  describeTask(`  ${sentence}\n`);
+  expect(screen.queryByText(/^Your description is/)).toBeNull();
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(screen.queryByText(/This browser can't save/)).toBeNull();
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe(sentence);
+});
+
+// Stress test lane H, 2026-11-29: a sentence one character over the limit also said "This browser can't save your
+// progress. Try another browser" (the draft over the limit fails its own check, read as a storage failure). The limit's
+// own line is the one thing said; the last draft within the limit stays saved.
+it("says only the limit's line while the description is over it, never that the browser cannot save", async () => {
+  fetchMock.mockImplementation(async () => ({ ok: true, status: 200, json: async () => ({ features: [] }) }));
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Move sealed cartons to the dock.");
+  await waitFor(() => expect(window.localStorage.length).toBeGreaterThan(0));
+  describeTask("x".repeat(2001));
+  expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toBeInTheDocument();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+});
+
+// Stress test 2026-11-29 (A-7; owner-approved): the browser's draft refused a description over the limit, so a reload
+// brought back the last draft under it, not what was typed. The draft keeps it (up to the store's own bound): a reload
+// shows it whole with only the limit's line, and nothing is posted until it is within the limit.
+it("keeps a description over the limit through a reload, with only the limit's line, and posts it only once within the limit", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  const view = await renderReady(<SiteCaptureStart />);
+  const over = "Move sealed cartons to the dock. ".repeat(70).trim();
+  expect(over.length).toBeGreaterThan(2000);
+  describeTask(over);
+  const key = siteCaptureDraftKey(null, "default");
+  await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(over));
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+  view.unmount();
+  await renderReady(<SiteCaptureStart />);
+  expect(document.querySelector("#start-task")).toHaveValue(over);
+  expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 2,000 characters or fewer.`)).toBeInTheDocument();
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  describeTask("Move sealed cartons to the dock.");
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock.");
+});
+
 it("asks no street address, and says it will reply when no job link comes back", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
@@ -635,7 +722,10 @@ it("asks no street address, and says it will reply when no job link comes back",
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
-  expect(screen.getByText("We'll email the link to film or upload your video to owner@example.test.")).toBeInTheDocument();
+  // A job is posted from its description and a video is optional (owner, 2026-11-29): the email is the job's private
+  // link ("Your Blueprint job link"), not a link to film (stress test 2026-11-29, lane J).
+  expect(screen.getByText("We'll email your private job link to owner@example.test.")).toBeInTheDocument();
+  expect(screen.queryByText(/film or upload your video/)).toBeNull();
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
   expect(sent).toMatchObject({ taskStatement: "Move sealed cartons to the dock", captureMode: "self_capture", descriptionOnly: true,
     consentAttestation: null, siteLocation: "100 Congress Ave, Austin, TX" });
@@ -813,14 +903,17 @@ describe("SiteCaptureStart and a video that already exists", () => {
     expect(upload.send).not.toHaveBeenCalled();
     expect(screen.queryByText(/Upload the video|We have your video/)).toBeNull();
   });
-  it("saves a site outside the US under v3, with the hold notice and no video field", async () => {
+  // The line under "Save my job" names that press (owner, 2026-11-30; finding A-15): v9, "By saving". v3 ("By continuing")
+  // stays the record of the jobs saved under it.
+  it("saves a site outside the US under v9, with the hold notice and no video field", async () => {
     await renderReady(<SiteCaptureStart />);
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "London" } });
     chooseCountry("non_us");
     expectInferredOutsideUnitedStates();
     expect(document.querySelector("#start-footage")).toBeNull();
     expect(screen.getByRole("button", { name: "Save my job" })).toBeVisible();
-    expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
+    expect(document.querySelector("[data-consent-line]")!.textContent).toBe(SITE_START_CONSENT_SAVED_V9);
+    expect(document.querySelector("[data-consent-line]")).not.toHaveTextContent(/By continuing/);
   });
 });
 
@@ -929,6 +1022,36 @@ it("replays uncertain original answers, ignoring later edits", async () => {
   const posts = postsTo("/api/inbound-request");
   expect(posts[1][1].body).toBe(posts[0][1].body);
 });
+
+// Stress test 2026-11-29 (lane B): a refusal by a daily intake limit (`betaAbuseCaps.ts`, a 429 whose code ends in
+// `_daily_limit`) saved nothing, as the server says. The form said "Your job may already be saved" and offered only
+// "Recover saved job", which sent the refused request again, with every field locked.
+for (const code of ["intake_email_daily_limit", "intake_ip_daily_limit", "intake_global_daily_limit"]) {
+  it(`says what a daily limit refusal said, never that the job may be saved, and keeps the form open (${code})`, async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/self-capture")) return { ok: true, json: async () => ({ captureReceived: false }) };
+      const count = postsTo("/api/inbound-request").length;
+      return count === 1 ? { ok: false, status: 429, json: async () => ({ ok: false, code, message: "Please try again tomorrow." }) }
+        : { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) };
+    });
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Original task");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
+    chooseCountry("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "first@example.invalid" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByText("Please try again tomorrow.");
+    expect(screen.queryByText(/may already be saved/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recover saved job" })).toBeNull();
+    // The site may use another address: the form sends what it now holds, under the same job identity.
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "second@example.invalid" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await vi.waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
+    const posts = postsTo("/api/inbound-request").map(call => JSON.parse(call[1].body));
+    expect(posts[1].email).toBe("second@example.invalid");
+    expect(posts[1].requestId).toBe(posts[0].requestId);
+  });
+}
 
 it("isolates account drafts after an authenticated account switch", async () => {
   signedIn({ workspaceType: "site_operator" }, []);
@@ -1068,9 +1191,27 @@ it("RETURN-PERSISTED-RELOAD-001 keeps restored fields in both stores before subm
     retryToken: previous.retryToken, taskStatement: "Restored task"});
 });
 
+// Stress test 2026-11-29 (lane J, J-10): a site outside the United States is saved and never listed. Its saved screen
+// said "We can only take videos from sites in the United States for now. Nothing has been shared." and "Please don't send
+// a video yet: we would have to delete it unwatched.", naming only the video. It now says once that deployment companies
+// can't see its job, and why, and says nothing of a video.
+it("tells a site outside the US once that companies can't see its saved job, and why, with no video line", async () => {
+  fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => init?.method === "POST"
+    ? { ok: true, status: 201, json: async () => ({ captureUrl: null, claimUrl: "/claim/job.signed" }) } : photon([]));
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Move totes from the shelf to the packing table");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
+  chooseCountry("non_us");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(screen.getAllByText("Deployment companies can't see your job: for now we list only jobs from sites in the United States.")).toHaveLength(1);
+  expect(document.body.textContent).not.toMatch(/video|Nothing has been shared/i);
+});
+
 // Sharing is the service (owner, 2026-11-12): no share box. A site in the United States posts under description
 // authority v7 (owner, 2026-11-29), which shares the described job; one outside it saves under v3; never a card grant.
-it("submits under v7 in the United States and v3 outside it, with no share box and no card grant", async () => {
+it("submits under v7 in the United States and v9 outside it, with no share box and no card grant", async () => {
   fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => init?.method === "POST"
     ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) }
     : String(url).includes("/status") ? { ok: true, json: async () => ({ captureReceived: false, uploadState: "not_received" }) } : photon([]));
@@ -1097,11 +1238,11 @@ it("submits under v7 in the United States and v3 outside it, with no share box a
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
   chooseCountry("non_us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
+  expect(document.querySelector("[data-consent-line]")!.textContent).toBe(SITE_START_CONSENT_SAVED_V9);
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
   const saved = JSON.parse(postsTo("/api/inbound-request")[1][1].body);
-  expect(saved).toMatchObject({ descriptionOnly: true, captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" },
+  expect(saved).toMatchObject({ descriptionOnly: true, captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" },
     consentAttestation: null });
   expect(saved).not.toHaveProperty("publicTaskListing");
 });
@@ -1563,5 +1704,34 @@ describe("the bot trap", () => {
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).honeypot).toBe("https://spam.example");
+  });
+
+  // Stress test 2026-11-29 (A-16): the bot trap's pretend success (the server's 202 with no job link, nothing saved) said
+  // "We'll email the link to film or upload your video". It now reads exactly as a real post with no job link (the
+  // words changed in 9705f704e; this pins the trap's own answer to them).
+  it("shows the trap's pretend success exactly as a real post with no job link, with nothing about a video", async () => {
+    const post = async (trapValue: string) => {
+      describeTask("Move sealed cartons to the dock");
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+      chooseCountry("us");
+      fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+      if (trapValue) fireEvent.change(trap(), { target: { value: trapValue } });
+      fireEvent.submit(screen.getByRole("form"));
+      await screen.findByRole("heading", { name: "Your job is saved." });
+      return document.body.textContent;
+    };
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 202, json: async () => ({ ok: true, requestId: "fake-id", status: "submitted" }) } : photon([]));
+    const trapped = await renderReady(<SiteCaptureStart />);
+    const pretend = await post("https://spam.example");
+    expect(screen.getByText("We'll email your private job link to owner@example.test.")).toBeInTheDocument();
+    expect(pretend).not.toMatch(/film|upload|video/i);
+    trapped.unmount();
+    window.localStorage.clear();
+    durability.rows.clear();
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
+    await renderReady(<SiteCaptureStart />);
+    expect(await post("")).toBe(pretend);
   });
 });

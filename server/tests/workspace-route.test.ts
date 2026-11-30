@@ -21,10 +21,10 @@ const storage = vi.hoisted(() => ({ readable: true }));
 vi.mock("../utils/accountInvitations", () => ({ accountHasAdmission: admission }));
 // Workspace route tests exercise saved records; inference is a separate boundary.
 vi.mock("../utils/siteAssessmentPublic", () => ({ loadCurrentSiteAdvisory: vi.fn(async () => null) }));
-const companyTerms = vi.hoisted(() => ({ record: vi.fn(async () => true), openJobs: vi.fn(async () => true) }));
+const companyTerms = vi.hoisted(() => ({ record: vi.fn(async () => true), openJobs: vi.fn(async () => true), send: vi.fn(async () => null) }));
 vi.mock("../utils/companyTerms", async (original) => ({ ...(await original<typeof import("../utils/companyTerms")>()),
   recordCompanyTermsAcceptance: companyTerms.record }));
-vi.mock("../utils/jobAutoSend", () => ({ emailOpenJobsToCompany: companyTerms.openJobs }));
+vi.mock("../utils/jobAutoSend", () => ({ emailOpenJobsToCompany: companyTerms.openJobs, sendJobToCompaniesIfListed: companyTerms.send }));
 
 const preparation = vi.hoisted(() => ({ read: vi.fn(async () => ({
   state: "failed_retryable", correlationId: "bp-prep-1234567890abcdef",
@@ -472,6 +472,17 @@ describe("workspace access and projections", () => {
     } finally { clock.mockRestore(); }
   });
 
+  // Stress test 2026-11-29 (A-19; owner-approved): an older job posted with no place was stored as "Location pending" and
+  // the account's job list showed it. The place is simply absent there.
+  it("lists an older job stored with the no-place placeholder with no place", async () => {
+    state.records.set("inboundRequests/task-1", { ...task(), request: { ...task().request, siteLocation: "Location pending" } });
+    const response = await api("/", "site-1");
+    expect(response.status).toBe(200);
+    const viewed = (await response.json()).tasks.find((item: any) => item.id === "task-1");
+    expect(viewed.location).toBe("");
+    expect(JSON.stringify(viewed)).not.toContain("Location pending");
+  });
+
   it("withholds persisted capture derivatives on the owner's return after withdrawal", async () => {
     state.records.set("inboundRequests/task-1", { ...task(), consent_revoked: true,
       site_task_brief_confirmed_at: "2026-09-18T00:00:00Z", capture_coverage: { covers_scene: true } });
@@ -825,6 +836,17 @@ describe("site claim and listing control", () => {
     expect(state.records.get("users/site-1").structuredIntakeRequestId).toBe("task-1");
   });
 
+  // Stress test 2026-11-29 (lane B): a claim proves a described job's poster (`describedJob.posterProven`), so the job may
+  // be listed at that moment; it goes to the approved companies then, as at the first emailed-link proof, not at the
+  // worker's next sweep.
+  it("sends the claimed job to the approved companies at once when it is listed", async () => {
+    state.records.set("inboundRequests/task-1", { ...task(), account_owner_uid: undefined, contact: { email: "site-1@example.com" },
+      terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: "2026-09-24T00:00:00Z" }) });
+    companyTerms.send.mockClear();
+    expect((await api("/claim", "site-1", { token: createSiteClaimToken("task-1") })).status).toBe(200);
+    await vi.waitFor(() => expect(companyTerms.send).toHaveBeenCalledWith("task-1"));
+  });
+
   it("lets a verified robot-team account claim its own site while keeping its role", async () => {
     const sourceTerms = buildLegalAcceptanceRecord({ acceptedAt: "2026-09-24T00:00:00Z" });
     state.records.set("users/robot-1", {
@@ -958,6 +980,15 @@ describe("capture-first workspace intake", () => {
     expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-typed" })).status).toBe(201);
     expect(state.intakes.at(-1).body.siteLocationMetadata).toBeUndefined();
   });
+  // Stress test A-17 (owner-approved, 2026-11-30): a description over the limit was refused with zod's raw "Too big:
+  // expected string to have <=2000 characters"; the public route says the one limit's sentence.
+  it("refuses an over-limit description with the public route's sentence", async () => {
+    const response = await api("/capture-start", "site-1", { ...capture, taskStatement: "x".repeat(2001) });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Shorten the description to 2,000 characters or fewer." });
+    expect(state.intakes).toHaveLength(0);
+    expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "x".repeat(2000) })).status).toBe(201);
+  });
   it("requires the address only for a Blueprint filming visit", async () => {
     expect((await api("/capture-start", "site-1", { ...capture, siteLocation: "", captureMode: "site_visit" })).status).toBe(400);
     expect(state.intakes).toHaveLength(0);
@@ -972,6 +1003,18 @@ describe("capture-first workspace intake", () => {
     expect((await api("/capture-start", "site-1", { ...capture, captureMode: "site_visit", taskStatement: "", descriptionOnly: true,
       consentAttestation: null, acceptedTerms: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" } })).status).toBe(201);
     expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "", consentAttestation: null })).status).toBe(400);
+  });
+  // A-13 (stress test 2026-11-29, owner-approved): a sentence with no letter in it is passed on like an empty one.
+  it("passes a sentence with no letter in it to the intake as no sentence", async () => {
+    for (const words of ["...!!!???", "🧹🧽✨"]) {
+      expect((await api("/capture-start", "site-1", { ...capture, taskStatement: words, descriptionOnly: true,
+        consentAttestation: null, acceptedTerms: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } })).status).toBe(201);
+      expect(state.intakes.at(-1).body).toMatchObject({ taskStatement: "", taskDescription: "" });
+    }
+    // Refused like an empty one where an empty one is refused: no recording grant and no description authority.
+    expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "...!!!???", consentAttestation: null })).status).toBe(400);
+    expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "Stack cartons 📦" })).status).toBe(201);
+    expect(state.intakes.at(-1).body).toMatchObject({ taskStatement: "Stack cartons 📦" });
   });
   it("accepts a recording grant under the v1 or v2 rights sentence and refuses any other version", async () => {
     // v1 is what a page opened before the v2 sentence still sends; v2 is the sentence shown now.

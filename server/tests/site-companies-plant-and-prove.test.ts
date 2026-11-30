@@ -21,6 +21,7 @@ import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { siteCookies } from "./helpers/siteProof";
 import { modelPassFindsNothing } from "./helpers/freeTextScreening";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -120,7 +121,9 @@ async function introduce(alias: string, scope: "owner" | "film" = "owner",
   statementVersion: string | null = "introduction-request-2026-11-12") {
   const response = await fetch(`${base}/api/site-task-brief/${token(scope)}/introductions`, { method: "POST",
     body: JSON.stringify({ alias, ...(statementVersion === null ? {} : { statementVersion }) }),
-    headers: { "content-type": "application/json", cookie: "csrf_token=site-test", "x-csrf-token": "site-test" } });
+    // From the site's own browser, which opened a link we emailed for the job (`siteProof.ts`).
+    headers: { "content-type": "application/json", cookie: await siteCookies("csrf_token=site-test", ID, "owner@site.example"),
+      "x-csrf-token": "site-test" } });
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
 

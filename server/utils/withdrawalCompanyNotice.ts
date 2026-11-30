@@ -21,18 +21,23 @@ import { listingDetailsForSentence } from "./taskListingDetails";
 export const WITHDRAWAL_COMPANY_KIND = "job_withdrawn_company";
 export const withdrawalCompanyKey = (requestId: string, companyId: string) => `${requestId}:${WITHDRAWAL_COMPANY_KIND}:${companyId}`;
 export const WITHDRAWAL_COMPANY_SUBJECT = "A job you were sent has been withdrawn";
+/**
+ * The ask the Terms promise ("we ask any company that saved a copy to delete it"), for any copy: a job posted from its
+ * description has no video or simulation, but a company may have saved its job summary (the PDF on the job's page).
+ */
+export const DELETE_YOUR_COPY = "If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now.";
 /** The job is named as Find jobs and its page name it (`jobTitleForDisplay`), never by a stored "… opportunity" title. */
 // Every copy a company could have saved, as the Terms promise ("we ask any company that saved a copy to delete it"): the
 // job summary, the PDF of the job's page offered for every job, and the video and simulation when the job has them. A job
 // posted from its description has neither of those (stress test 2026-11-29, lane G).
 export const withdrawalCompanyBody = (date: string, title: string) =>
   `A site has withdrawn a job you were sent on ${date}: ${jobTitleForDisplay(title)}. It is no longer listed in Find jobs. `
-  + "If you saved its job summary, its video or its simulation, delete your copy now.";
+  + DELETE_YOUR_COPY;
 /** For a company that opened the job without being sent it: the same notice, saying when it opened the job. */
 export const WITHDRAWAL_COMPANY_OPENED_SUBJECT = "A job you opened has been withdrawn";
 export const withdrawalCompanyOpenedBody = (date: string, title: string) =>
   `A site has withdrawn a job you opened on ${date}: ${jobTitleForDisplay(title)}. It is no longer listed in Find jobs. `
-  + "If you saved its job summary, its video or its simulation, delete your copy now.";
+  + DELETE_YOUR_COPY;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Tx = FirebaseFirestore.Transaction;

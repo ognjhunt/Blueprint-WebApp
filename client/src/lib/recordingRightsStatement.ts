@@ -55,8 +55,42 @@ export const RECORDING_RIGHTS_STATEMENT_V4 = SITE_START_CONSENT_WITH_VIDEO_V4;
 export const RECORDING_RIGHTS_STATEMENT_V6_VERSION = "2026-11-23.v6";
 export const RECORDING_RIGHTS_STATEMENT_V6 = SITE_START_CONSENT_WITH_VIDEO_V6;
 
+/**
+ * "Add a video" on a job's page (owner, 2026-11-30; stress-test finding D-6): the v6 sentence with the same meaning. A
+ * simulation is built only when a deployment company asks for one on a job with a video (owner, 2026-11-28), so it says
+ * "the simulation we build from it if a deployment company asks for one"; and it begins "By continuing", for its button,
+ * "Agree and continue", which comes before the upload. It shares exactly what v6 shares, with the city and state, and
+ * every reader treats it as v6 (`SHARING_RECORDING_STATEMENT_VERSIONS`, `RECORDING_VERSION_PLACE_LEVEL` in
+ * `server/utils/teamJobAccess.ts`). v6 stays valid, and sharing, for the records made under it.
+ */
+export const RECORDING_RIGHTS_STATEMENT_V8_VERSION = "2026-11-30.v8";
+export const RECORDING_RIGHTS_STATEMENT_V8 =
+  "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
+  + "We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.";
+
+/**
+ * The switch for v8 at "Add a video": off until the Pipeline lists 2026-11-30.v8. The Pipeline refuses a capture recorded
+ * under a version it does not list (`capture_original_owner_observer.py`, `RECORDING_RIGHTS_STATEMENT_VERSIONS`, which
+ * takes the sharing versions from `sharing_statement.py`, `SHARING_STATEMENT_VERSIONS`, today v4 and v6), and makes no
+ * company clip for one, so a video added under v8 before then would never join its job.
+ *
+ * Off: "Add a video" and the older job's agreement show and record v6, as before, and the Pipeline is sent nothing new.
+ * On: they show and record v8.
+ * The server accepts both either way, and reads a job under either the same way.
+ */
+export const ADD_VIDEO_STATEMENT_V8 = false;
+
+/**
+ * The sentence "Add a video" shows above "Agree and continue", and the version its press records: one pair, never apart.
+ * The older job's agreement on its page ("Agree and send my job", `SiteAnswer.tsx`) shows and records the same pair.
+ */
+export function addVideoRecordingStatement(on: boolean = ADD_VIDEO_STATEMENT_V8): { version: RecordingRightsStatementVersion; text: string } {
+  return on ? { version: RECORDING_RIGHTS_STATEMENT_V8_VERSION, text: RECORDING_RIGHTS_STATEMENT_V8 }
+    : { version: RECORDING_RIGHTS_STATEMENT_V6_VERSION, text: RECORDING_RIGHTS_STATEMENT_V6 };
+}
+
 export const RECORDING_RIGHTS_STATEMENT_VERSIONS = ["2026-09-18.v1", RECORDING_RIGHTS_STATEMENT_VERSION, RECORDING_RIGHTS_STATEMENT_SHORT_VERSION,
-  RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION] as const;
+  RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION] as const;
 export type RecordingRightsStatementVersion = (typeof RECORDING_RIGHTS_STATEMENT_VERSIONS)[number];
 
 export function isRecordingRightsStatementVersion(value: unknown): value is RecordingRightsStatementVersion {
@@ -65,7 +99,7 @@ export function isRecordingRightsStatementVersion(value: unknown): value is Reco
 
 /** The versions whose sentence says the job is shared with approved deployment companies: v4 and any later one. */
 export const SHARING_RECORDING_STATEMENT_VERSIONS: readonly RecordingRightsStatementVersion[] = [RECORDING_RIGHTS_STATEMENT_V4_VERSION,
-  RECORDING_RIGHTS_STATEMENT_V6_VERSION];
+  RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION];
 
 export function isSharingRecordingStatementVersion(value: unknown): boolean {
   return typeof value === "string" && (SHARING_RECORDING_STATEMENT_VERSIONS as readonly string[]).includes(value);

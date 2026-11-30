@@ -83,7 +83,9 @@ it("joins the existing job, bounded review, sharing under v4 and Blueprint's rev
     expect(job().workspace_task?.pilotIntent).toBeUndefined();
     expect(job().public_task_listing).toBeUndefined();
     const clarification = await (await request(`/api/site-task-brief/${token}/clarification`)).json();
-    expect(clarification.questions.join(" ")).toMatch(/robot evaluation/);
+    // Each open question is the question alone: no "robot evaluation" Blueprint no longer runs, no "pilot" (J-15).
+    expect(clarification.questions.join(" ")).toMatch(/When would you want a robot actually running here\?/);
+    expect(clarification.questions.join(" ")).not.toMatch(/pilot|robot evaluation/i);
     review.unmount();
     // Sharing is the service (2026-11-12): no Share settings. The site agrees to recording statement v4, which writes the
     // listing record, and the job is in front of approved companies once its video has passed the privacy check.

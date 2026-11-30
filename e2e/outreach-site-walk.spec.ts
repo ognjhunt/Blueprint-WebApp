@@ -21,9 +21,9 @@ import { getFirestore } from "firebase-admin/firestore";
 import { crossRuntimeArtifactDigest } from "../server/utils/crossRuntimeCanonical";
 import { VIDEO_TOO_LARGE } from "../client/src/lib/captureVideoLimit";
 import { FILMING_NOTICE } from "../client/src/lib/footageNotice";
-import { PROJECT, VIDEO, localOnly, publishCompanyClip, startWithVideo, tick } from "./site-answer-journey-helpers";
+import { PROJECT, VIDEO, localOnly, openEmailedLink, publishCompanyClip, startWithVideo, tick } from "./site-answer-journey-helpers";
 
-const ORIGIN = "http://127.0.0.1:4183";
+const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
 const db = () => getFirestore(getApps()[0] ?? initializeApp({ projectId: PROJECT }));
 const simulationSection = (page: Page) => page.locator("#site-job-simulation").locator("xpath=..");
 
@@ -56,6 +56,8 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["ph
 
     await tick(request, requestId);
     await publishCompanyClip(request, requestId);
+    // Its poster opens the emailed link: a job posted from its description is listed, video or not, only then (finding D-5).
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expect(page.getByText("Your job is ready for deployment companies, but no approved company can see it yet.")).toBeVisible();
     console.log(`[${label}] listed, no company approved:`, (await pageText(page)).slice(0, 1600));

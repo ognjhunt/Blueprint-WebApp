@@ -4,8 +4,9 @@
  * - `StartProgress`: the slim three-dot line on the start form and after it: Describe, A few taps, Live.
  * - `QuickTaps`: the quick questions as one focused step, straight after posting: one question per screen, large
  *   chips with an icon where one fits, a progress bar, "Not sure", and "Skip for now" to leave at any time. At most
- *   eight: the kind's own (chosen from the sentence, in `siteAskOrder`) and the three decision questions. It saves each
- *   tap through the same route as the job page's questions (`/api/job-facts`).
+ *   eight: the kind's own (chosen from the sentence, in `siteAskOrder`) and the three decision questions, each numbered by
+ *   its place in the job page's own list (`describedJobQuestions`). It saves each tap through the same route as the job
+ *   page's questions (`/api/job-facts`).
  * - `PostedState`: the one clear state at the end of the taps, with a tick.
  * - `DescribedJobStatus`: the status, one chip and one line, with the one press the site may owe (the emailed link, a
  *   reworded sentence, or the v7 agreement for a job started under an older statement).
@@ -19,6 +20,7 @@ import {
   Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
+import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import {
   JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, KG_PER_LB, NOT_SURE_LABEL, isJobFactCode, jobFactKeysFor, sanitizeJobFacts,
   siteAskOrder, withDecisionJobFactKeys, type JobFactKey, type JobFacts as JobFactsValue,
@@ -39,10 +41,21 @@ export const POSTED_LINE = "Approved companies can see it. Offers that fit show 
 export const SAVED_TITLE = "Your job is saved.";
 /** Rule 4 (spec 12): the one short line, beside a mail icon, until the poster opens the emailed link. */
 export const MAIL_LINE = "Open the link we emailed you to put your job in front of companies.";
+/**
+ * In place of the mail line when the daily email limits held the first email back (stress test B-1, owner-approved
+ * 2026-11-30): said plainly, once, with the new-link press beside it. No reason, no limit, no promise.
+ */
+export const EMAIL_HELD_LINE = "We did not email you the link that puts your job in front of companies.";
+export const FRESH_LINK_BUTTON = "Email me a new link";
+/** After the press: what happens, true whether or not an email goes this time (the route answers the same either way). */
+export const FRESH_LINK_ASKED = "We send the link only to the email address used for this job.";
+export const FRESH_LINK_FAILED = "We could not send that just now. Try again shortly.";
 export const SEE_MY_JOB = "See my job";
 export const STATUS_LIVE = "Live";
 export const STATUS_LIVE_LINE = "Approved companies can see your job.";
-export const STATUS_NO_COMPANY_LINE = "No approved company can see jobs yet. Your job shows here when one can.";
+/** While no approved company can see jobs (owner-approved, stress test H-23): the chip is not "Live", and the line says so. */
+export const STATUS_POSTED = "Posted";
+export const STATUS_NO_COMPANY_LINE = "Your job goes to companies as soon as one is approved.";
 export const STATUS_CHECK_EMAIL = "Check your email";
 export const STATUS_REWORD = "Reword your job";
 export const REWORD_LINE = "Take out phone numbers, emails, links and street addresses. Then companies can see it.";
@@ -80,13 +93,20 @@ export function StartProgress({ step }: { step: 0 | 1 | 2 }) {
 /* ------------------------------------------------------------------------------------------------ the taps */
 
 /**
- * The questions the focused step asks, in the site's order, at most `TAPS_MAX`, none already answered. Taps only: a
- * question answered with a typed number (`JOB_FACT_NUMBERS`) stays with the job page's questions, where it is asked in place.
+ * Every question the job page asks a described job, in the site's order (`siteAskOrder`): the one list the focused step
+ * and the job page's quick questions both walk and count by (J-25, stress test 2026-11-29: the taps left out the question
+ * answered with a typed number and said "1 of 7" where the page said "1 of 8").
+ */
+export function describedJobQuestions(taskFamily: string | undefined): JobFactKey[] {
+  return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(taskFamily, null)), key => key);
+}
+/**
+ * The questions the focused step asks: the first `TAPS_MAX` of that list, none already answered. A question answered with
+ * a typed number (`JOB_FACT_NUMBERS`) is asked here with its own box, as on the job page.
  */
 export function quickTapQuestions(taskFamily: string | undefined, facts: unknown): JobFactKey[] {
   const answered = sanitizeJobFacts(facts) ?? {};
-  const all = siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(taskFamily, null)), key => key).filter(key => !JOB_FACT_NUMBERS[key]);
-  return all.slice(0, TAPS_MAX).filter(key => !(answered as Record<string, unknown>)[key]);
+  return describedJobQuestions(taskFamily).slice(0, TAPS_MAX).filter(key => !(answered as Record<string, unknown>)[key]);
 }
 /** Whether the job page still has a question the site has not answered (a typed number included). */
 export function questionsLeft(taskFamily: string | undefined, facts: unknown): boolean {
@@ -101,19 +121,20 @@ export function questionsLeft(taskFamily: string | undefined, facts: unknown): b
 export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string; taskFamily: string | undefined; facts: unknown;
   onDone: (answered: JobFactsValue | null) => void }) {
   const [questions] = useState(() => quickTapQuestions(taskFamily, facts));
+  // Each question is numbered by its place in the job page's list, out of that list (`describedJobQuestions`).
+  const [all] = useState(() => describedJobQuestions(taskFamily));
   const [index, setIndex] = useState(0);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const last = useRef<JobFactsValue | null>(null);
-  // The next question replaces the answered one, with the chip pressed: focus moves to it, so the keyboard and a screen
-  // reader stay on the step (stress test, 2026-11-29: focus fell to the page's start after every tap).
   const heading = useRef<HTMLHeadingElement | null>(null);
-  const shown = useRef(index);
-  useEffect(() => { if (shown.current !== index) { shown.current = index; heading.current?.focus(); } }, [index]);
   const key = questions[index];
   const total = questions.length;
   // Nothing left to ask: the step is done as soon as it opens.
   useEffect(() => { if (!total) onDone(null); }, [total]);
+  // Each question takes focus on its heading: a tap replaces the chips under the keyboard, and the step opens after the
+  // start form has gone, so without this focus falls to the page and a screen reader hears nothing of the next question.
+  useEffect(() => { heading.current?.focus(); }, [index]);
   if (!key) return null;
   const next = () => { setError(null); if (index + 1 >= total) onDone(last.current); else setIndex(index + 1); };
   async function choose(code: string) {
@@ -141,18 +162,19 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
   const Icon = QUESTION_ICONS[key];
   const numeric = JOB_FACT_NUMBERS[key];
   const choices = JOB_FACT_CHOICES[key] as ReadonlyArray<{ code: string; label: string }>;
+  const place = all.indexOf(key) + 1;
   return <section className="dj-taps" aria-labelledby="dj-taps-question">
     <StartProgress step={1} />
-    <div className="dj-taps-bar" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={index + 1}
-      aria-label={tapsStep(index + 1, total)}>
-      <span style={{ width: `${Math.round(((index + 1) / total) * 100)}%` }} />
+    <div className="dj-taps-bar" role="progressbar" aria-valuemin={1} aria-valuemax={all.length} aria-valuenow={place}
+      aria-label={tapsStep(place, all.length)}>
+      <span style={{ width: `${Math.round((place / all.length) * 100)}%` }} />
     </div>
-    <p className="dj-taps-count">{tapsStep(index + 1, total)}</p>
+    <p className="dj-taps-count">{tapsStep(place, all.length)}</p>
     <div className="dj-taps-head" key={key}>
       {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={28} /></span>}
-      <h1 id="dj-taps-question" ref={heading} tabIndex={-1}>{JOB_FACT_QUESTIONS[key]}</h1>
+      <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{JOB_FACT_QUESTIONS[key]}</h1>
     </div>
-    {numeric && <form className="dj-taps-number" onSubmit={submitNumber}>
+    {numeric && <form className="dj-taps-number" key={`${key}-number`} onSubmit={submitNumber}>
       <label><span className="dj-visually-hidden">{key === "maxLoadedWeightKg" ? "Weight" : numeric.unit}</span>
         <input name="value" type="number" required min={numeric.min} step={numeric.whole ? 1 : "any"}
           max={key === "maxLoadedWeightKg" ? Math.floor(numeric.max / KG_PER_LB) : numeric.max} inputMode={numeric.whole ? "numeric" : "decimal"}
@@ -174,38 +196,62 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
 /* ------------------------------------------------------------------------------------------------ states */
 
 export type DescribedView = { posted: boolean; listed: boolean; waiting?: "proof" | "words"; agreementAvailable?: true; askers: number;
-  videoReceived?: boolean };
+  videoReceived?: boolean;
+  /** Waiting for the emailed link, and the daily email limits held that email back (B-1). */
+  emailHeld?: true };
 
 export function sanitizeDescribedView(value: unknown): DescribedView | null {
   const raw = value as Record<string, unknown> | null;
   if (!raw || typeof raw !== "object" || typeof raw.posted !== "boolean" || typeof raw.listed !== "boolean") return null;
   return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "proof" || raw.waiting === "words" ? { waiting: raw.waiting } : {}),
     ...(raw.agreementAvailable === true ? { agreementAvailable: true as const } : {}),
+    ...(raw.emailHeld === true ? { emailHeld: true as const } : {}),
     askers: Number.isInteger(raw.askers) && (raw.askers as number) > 0 ? raw.askers as number : 0,
     videoReceived: raw.videoReceived === true };
 }
 
-/** The mail line of rule 4: one short line beside a mail icon. */
-export function MailLine() {
-  return <p className="dj-mail"><Mail size={18} aria-hidden="true" />{MAIL_LINE}</p>;
+/** The mail line of rule 4: one short line beside a mail icon (or, when the first email was held back, the line that says so). */
+export function MailLine({ held = false }: { held?: boolean }) {
+  return <p className="dj-mail"><Mail size={18} aria-hidden="true" />{held ? EMAIL_HELD_LINE : MAIL_LINE}</p>;
+}
+
+/** "Email me a new link" (`POST /:token/fresh-link`), for a job whose first email was held back. */
+function FreshLinkPress({ token }: { token: string }) {
+  const [state, setState] = useState<"idle" | "sending" | "asked" | "failed">("idle");
+  async function ask() {
+    if (state === "sending") return;
+    setState("sending");
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/fresh-link`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: "{}",
+      });
+      setState(response.ok ? "asked" : "failed");
+    } catch { setState("failed"); }
+  }
+  if (state === "asked") return <p className="dj-status-line" role="status">{FRESH_LINK_ASKED}</p>;
+  return <>
+    <button type="button" className="bare-button" disabled={state === "sending"} onClick={() => void ask()}>
+      {state === "sending" ? "Sending…" : FRESH_LINK_BUTTON}</button>
+    {state === "failed" && <p className="dj-error" role="alert">{FRESH_LINK_FAILED}</p>}
+  </>;
 }
 
 /**
- * The end of the taps: one clear state with a tick, then the page below. Posted, it says what the status below says: no
- * approved company can see jobs yet, while none can (`noCompanyCanSee`, the automatic send's own rule).
+ * The end of the taps: one clear state with a tick, then the page below. A posted job that no approved company can see
+ * yet (none is approved) says so in the status line's own words, never that companies can see it.
  */
 export function PostedState({ view, noCompanyCanSee, onContinue }: { view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void }) {
   const posted = view.listed;
-  // It replaces the taps and the button that ended them: focus moves to its heading (stress test, 2026-11-29).
+  // The end of the taps replaces the chip the keyboard was on: focus goes to the state's heading.
   const heading = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   return <section className="dj-posted" aria-live="polite">
     <StartProgress step={posted ? 2 : 1} />
     <span className={`dj-posted-tick${posted ? "" : " dj-posted-tick-wait"}`} aria-hidden="true">
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
-    <h1 ref={heading} tabIndex={-1}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
+    <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
-      ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{MAIL_LINE}</p>}
+      ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{view.emailHeld ? EMAIL_HELD_LINE : MAIL_LINE}</p>}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
 }
@@ -213,19 +259,27 @@ export function PostedState({ view, noCompanyCanSee, onContinue }: { view: Descr
 /** The status: one chip and one line, and the one press it may owe. */
 export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged }: { token: string; view: DescribedView;
   noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void }) {
+  // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
+  const reworded = useFocusAfterPress<HTMLDivElement>(view.listed ? "listed" : view.waiting ?? "mail");
   if (view.agreementAvailable) return <DescribedAgreement token={token} onChanged={onChanged} />;
   const chip = (tone: "live" | "wait", icon: ReactNode, label: string) =>
     <span className={`dj-chip-status dj-chip-${tone}`}>{icon}{label}</span>;
-  if (view.listed) return <div className="dj-status" data-testid="described-status">
-    {chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
+  if (view.listed) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
+    {noCompanyCanSee ? chip("wait", <Clock size={15} aria-hidden="true" />, STATUS_POSTED)
+      : chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
     <p className="dj-status-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : STATUS_LIVE_LINE}</p>
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
-    <RewordForm token={token} sentence={sentence ?? ""} onSaved={onChanged} />
+    <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
-  return <div className="dj-status" data-testid="described-status">
+  if (view.emailHeld) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
+    {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
+    <MailLine held />
+    <FreshLinkPress token={token} />
+  </div>;
+  return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
     <MailLine />
   </div>;
@@ -253,7 +307,7 @@ function RewordForm({ token, sentence, onSaved }: { token: string; sentence: str
   return <form className="dj-reword" onSubmit={save} aria-label={STATUS_REWORD}>
     <label className="dj-visually-hidden" htmlFor="dj-reword">The job in one sentence</label>
     <textarea id="dj-reword" rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => setText(event.target.value)} />
-    <button type="submit" className="bare-button" disabled={busy || !text.trim()}>{busy ? "Saving…" : REWORD_SAVE}</button>
+    <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : REWORD_SAVE}</button>
     {error && <p className="dj-error" role="alert">{error}</p>}
   </form>;
 }

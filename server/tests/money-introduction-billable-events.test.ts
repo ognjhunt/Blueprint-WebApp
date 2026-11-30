@@ -24,6 +24,7 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { siteCookies } from "./helpers/siteProof";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 // The fixture's site holds a name of its own and a person's, so its page shows the sentence of 2026-11-12, true for it
 // (`introductionStatementVersionFor`); a job from the start form shows the current one.
@@ -128,7 +129,9 @@ async function press(alias: string, options: { scope?: "owner" | "film"; stateme
   const response = await fetch(`${base}/api/site-task-brief/${token(options.scope)}/introductions`, { method: "POST",
     body: JSON.stringify({ alias, statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION,
       ...(options.answerAtIso ? { answerAtIso: options.answerAtIso } : {}) }),
-    headers: { "content-type": "application/json", cookie: "csrf_token=site-test", "x-csrf-token": "site-test" } });
+    // From the site's own browser, which opened a link we emailed for the job (`siteProof.ts`).
+    headers: { "content-type": "application/json", cookie: await siteCookies("csrf_token=site-test", ID, SITE.email),
+      "x-csrf-token": "site-test" } });
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
 
@@ -226,7 +229,9 @@ describe("each introduction is one billable event, recorded only after the site'
 
   it("records nothing for a failed attempt and one event for its retry", async () => {
     // The site's details cannot be read for the company's email: the whole transaction fails, nothing is written.
-    vi.mocked(decryptFieldValue).mockRejectedValueOnce(new Error("kms unavailable"));
+    // The press's proof check reads the job's address first (`siteProof.ts`); the read after it is the one that fails.
+    const read = vi.mocked(decryptFieldValue).getMockImplementation()!;
+    vi.mocked(decryptFieldValue).mockImplementationOnce(read).mockRejectedValueOnce(new Error("kms unavailable"));
     const failed = await press("A");
     expect(failed.status).not.toBe(200);
     expect(events()).toEqual([]);

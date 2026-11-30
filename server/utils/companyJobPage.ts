@@ -13,7 +13,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
 import { jobFactsInWords } from "../../client/src/lib/jobFacts";
-import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, fitObjectRow, fitSummary,
+import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, describedJobHeadline, fitObjectRow, fitSummary,
   jobHeadline, rateInWords, visitMustConfirm, type FitSummaryRow } from "../../client/src/lib/companyJobPage";
 import { jobBriefFitSummary, jobBriefWords, type JobBriefEstimates, type StoredJobBrief } from "../../client/src/lib/jobBrief";
 import { readJobFacts } from "./jobFacts";
@@ -21,14 +21,14 @@ import { jobThumbnailViewUrl } from "./jobThumbnailTicket";
 import { jobReadingOf, readingActionsOf } from "./siteRobotFit";
 import { companySimulationFileName, companySimulationUrl, storedCompanySimulation } from "./websiteCompanySimulation";
 import { REMOVED, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
-import { clarificationOnReply, questionOnReply } from "./jobClarifications";
+import { clarificationOnReply, questionOnReply, queueClarificationNotice } from "./jobClarifications";
 import { knownSiteIdentity } from "./siteIdentity";
 import { loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { recordingStatementShares } from "./jobSharedListing";
 import { describedJobModelScreening, describedJobWordsForCompany } from "./describedJob";
 import { describedJobShares } from "./describedJob";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { companyClipUrl, storedCompanyClip } from "./websiteCompanyClip";
+import { companyClipUrl } from "./websiteCompanyClip";
 import { viewableWebsiteScenePreview, websiteScenePreviewCompanyViewerUrl } from "./websiteScenePreview";
 import { logger } from "../logger";
 import { decryptFieldValue } from "./field-encryption";
@@ -84,7 +84,9 @@ export async function companyMediaAllowed(requestId: string, captureId: string, 
  * has not accepted the current Terms (checked first, so the answer says nothing about the job); else `unavailable`.
  */
 export async function companyMediaRefusal(requestId: string, captureId: string, companyId: string,
-  record?: Record<string, any> | null): Promise<null | "terms_acceptance_required" | "unavailable"> {
+  record?: Record<string, any> | null,
+  /** `clip`: the job's sound-free video, which may be the earlier capture's while a new one is prepared (finding D-8). */
+  media: "clip" | "other" = "other"): Promise<null | "terms_acceptance_required" | "unavailable"> {
   if (!db || !/^[a-f0-9]{64}$/.test(companyId)) return "unavailable";
   const company = (await db.collection("robotTeamAccess").doc(companyId).get()).data();
   // Blueprint's own internal test company: an internal test job's media only, and no Terms asked of it.
@@ -92,9 +94,10 @@ export async function companyMediaRefusal(requestId: string, captureId: string, 
   if (!internalTestCompany && company?.status === "approved" && company.partnerRole !== "technology"
     && !hasInternalTestCompanyMarker(company) && !companyMaySeeJobs(company)) return "terms_acceptance_required";
   if (!internalTestCompany && !companyMaySeeJobs(company)) return "unavailable";
-  const { record: job, access } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null, undefined,
+  const { record: job, access, clipShown } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null, undefined,
     internalTestCompany ? { internalTestCompany } : undefined);
-  return Boolean(job) && access.listed && siteWalkthroughIdentity(requestId, job ?? undefined).captureId === captureId ? null : "unavailable";
+  const served = media === "clip" && clipShown ? clipShown.captureId : siteWalkthroughIdentity(requestId, job ?? undefined).captureId;
+  return Boolean(job) && access.listed && served === captureId ? null : "unavailable";
 }
 
 const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
@@ -357,36 +360,44 @@ export async function companiesReadSiteWords(requestId: string, record: Record<s
     for (const [field, source] of [["sentence", siteSentenceSource(brief)], ["successRule", siteSuccessRuleSource(brief)]] as const) {
       if (!siteWordsDeterministic(source, known).trim()) continue;
       const read = siteWordsStateForCompany(source, known, screenings);
-      // Shown, being prepared, or held at a limit: each said plainly on the site's page.
-      view[field] = read.state === "shown" && read.text ? { text: read.text } : read.state === "limit" ? { limit: true } : { pending: true };
+      // Shown, being prepared, could not be checked yet after three failed passes (F-10), or held at a limit: each said
+      // plainly on the site's page.
+      view[field] = read.state === "shown" && read.text ? { text: read.text } : read.state === "limit" ? { limit: true }
+        : read.state === "pending" && read.checkFailed ? { pending: true, checkFailed: true } : { pending: true };
     }
     return view;
   };
   const first = await loadScreenings(requestId);
-  // `read` records the texts still to screen in `first.missing`, so it is read first.
+  // `read` records the texts still to screen in `first.missing`, so it is read first. Read again once the passes it
+  // started have answered or failed, so the page says where they stand now.
   const firstView = read(first);
-  const view = first.missing.length && await screenAndWait(requestId, first.missing, waitMs) ? read(await loadScreenings(requestId)) : firstView;
-  return withSummaryLine(requestId, view, known);
+  if (first.missing.length) await screenAndWait(requestId, first.missing, waitMs);
+  const view = first.missing.length ? read(await loadScreenings(requestId)) : firstView;
+  return withSummaryLine(requestId, view, known, siteSentenceSource(brief));
 }
 
 /**
  * The site's view with the job's summary line beside the sentence when there is one (`jobSummaryLine.ts`), read for
- * exactly the sentence a company reads; one is started in the background when none is stored.
+ * exactly the sentence a company reads; one is started in the background when none is stored. `siteSentence`: the
+ * site's own sentence (`siteSentenceSource`), whose removal by the site holds however it is screened (F-6).
  */
-export async function withSummaryLine(requestId: string, view: CompaniesReadSiteWords, known: KnownSiteIdentity):
-  Promise<CompaniesReadSiteWords> {
+export async function withSummaryLine(requestId: string, view: CompaniesReadSiteWords, known: KnownSiteIdentity,
+  siteSentence: string): Promise<CompaniesReadSiteWords> {
   const text = view.sentence && "text" in view.sentence ? view.sentence.text : "";
   if (!text) return view;
   const { readSummaryLine } = await import("./jobSummaryLine");
-  const summary = await readSummaryLine(requestId, text, { known });
+  const summary = await readSummaryLine(requestId, text, { known, siteSentence });
   return summary ? { ...view, summary: { ...summary.fields, key: summary.key } } : view;
 }
 
-/** The job's summary line for a company's page or card, for exactly the sentence it shows (`jobSummaryLine.ts`). */
-export async function summaryLineForCompany(requestId: string, sentence: string, known: KnownSiteIdentity | null) {
+/**
+ * The job's summary line for a company's page or card, for exactly the sentence it shows (`jobSummaryLine.ts`), read
+ * from the site's own sentence `siteSentence` (`siteSentenceSource`).
+ */
+export async function summaryLineForCompany(requestId: string, sentence: string, known: KnownSiteIdentity | null, siteSentence: string) {
   if (!sentence || !known) return null;
   const { readSummaryLine } = await import("./jobSummaryLine");
-  return (await readSummaryLine(requestId, sentence, { known }))?.fields ?? null;
+  return (await readSummaryLine(requestId, sentence, { known, siteSentence }))?.fields ?? null;
 }
 
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
@@ -396,7 +407,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   // test company, which reads an internal test job only (`companyReaderOf`).
   const reader = await companyReaderOf(viewer.companyId);
   if (!reader.approved) return null;
-  const { record, access, brief, session } = await loadCompanyJobAccess(requestId, undefined, undefined,
+  const { record, access, brief, session, clipShown } = await loadCompanyJobAccess(requestId, undefined, undefined,
     reader.internalTestCompany ? { internalTestCompany: true } : undefined);
   if (!record || !access.listed) return null;
   // A described job (owner, 2026-11-29): its own page (`describedJob.ts`).
@@ -420,8 +431,9 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const jobBrief = jobBriefOfRecord(record, brief);
   if (jobBrief.wanted) requestJobBrief(requestId);
   const taskFamily = access.details.taskFamily;
-  const clip = storedCompanyClip(session, captureId);
-  const clipUrl = clip ? companyClipUrl(requestId, captureId, viewer.companyId) : null;
+  // The current video's clip, or while a new one is prepared the one it replaces (finding D-8; `companyClipShown`).
+  const clip = clipShown?.clip ?? null;
+  const clipUrl = clipShown ? companyClipUrl(requestId, clipShown.captureId, viewer.companyId) : null;
   const preview = viewableWebsiteScenePreview(record, session, captureId);
   const simulationPackage = storedCompanySimulation(session, captureId);
   const simulationUrl = simulationPackage ? companySimulationUrl(requestId, captureId, viewer.companyId) : null;
@@ -456,8 +468,10 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000))
     words = siteWords(await loadScreenings(requestId));
   const { sentence, successRule: successRead, clarification: clarificationRead, packet, headline, fit } = words;
+  // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
+  if (clarificationRead?.state === "shown") await queueClarificationNotice(requestId, viewer.companyId);
   // The job's summary line, picked from exactly this sentence, shown above it (`jobSummaryLine.ts`); none: nothing.
-  const summaryLine = await summaryLineForCompany(requestId, sentence, known);
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
   const successRule = successRead.state === "shown" ? successRead.text : "";
   // A rule the site gave that is not shown yet is said so, never as "The site has not said what counts as done yet"
   // (a review of PR #1437).
@@ -551,13 +565,15 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
 
 /**
  * The company's page for a described job (owner, 2026-11-29; spec 12): listed with no video yet. A company reads the
- * site's sentence after the deterministic screening (`describedJobWordsForCompany`: the site's known identity, contact
- * details and name-shaped words out; no model pass, so nothing is spent; with the name check on,
- * `describedJobModelScreening`, the video job's screening instead), the site's tapped answers, the kind of job and
- * the city and state. Never the site's name, street address, email or anything else of it, and no success rule, packet
- * facts, video reading, brief or simulation: none exists, and none is started from here. Where the video would be, the
- * page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details, Send my offer and Confirm work as on
- * any listed job.
+ * site's sentence and, when the site typed one under "Add details", its success rule, each after the deterministic
+ * screening (`describedJobWordsForCompany`: the site's known identity, contact details and name-shaped words out; no
+ * model pass, so nothing is spent; with the name check on, `describedJobModelScreening`, the video job's screening
+ * instead: one pass for each exact text, under the job's one cap, nothing of it shown until that pass succeeds), the
+ * site's tapped answers, the kind of job and the city and state. The success rule is shown where and as a video job's
+ * is (`successRule`, `successRulePending`; owner, 2026-11-29, C-2). Never the site's name, street address, email or
+ * anything else of it, and no packet facts, video reading, brief or simulation: none exists, and none is started from
+ * here. Where the video would be, the page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details,
+ * Send my offer and Confirm work as on any listed job.
  */
 async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyId: string }, record: Record<string, any>,
   details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined): Promise<CompanyJobPage> {
@@ -575,28 +591,37 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
   // The name check off: the deterministic screening alone, nothing spent. On (`describedJobModelScreening`, the default):
-  // the sentence and the reply as a video job's page reads them (`siteSentenceForCompany`, `siteReplyStateForCompany`),
-  // empty or not ready until the model pass has succeeded for the exact text, which is started here, waiting a little.
-  let sentence: string, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
+  // the sentence, the success rule and the reply as a video job's page reads them (`siteSentenceForCompany`,
+  // `siteWordsStateForCompany`, `siteReplyStateForCompany`), empty or not ready until the model pass has succeeded for
+  // the exact text, which is started here, waiting a little.
+  let sentence: string, successRead: ReturnType<typeof siteWordsStateForCompany>, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
   if (!describedJobModelScreening()) {
     sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    successRead = known ? { state: "shown", text: describedJobWordsForCompany(siteSuccessRuleSource(brief), known) } : { state: "pending" };
     const text = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
     replyRead = text === null ? null : { state: "shown", text };
   } else {
     const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+      successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
       reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results) });
     const screenings = await loadScreenings(requestId);
     let words = read(screenings);
     if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000)) words = read(await loadScreenings(requestId));
     sentence = words.sentence;
+    successRead = words.successRule;
     replyRead = words.reply;
   }
   const reply = replyRead?.state === "shown" ? replyRead.text : null;
-  const summaryLine = await summaryLineForCompany(requestId, sentence, known);
+  // As on a video job's page: the rule once shown; while the site gave one that is not shown yet, said so, never its words.
+  const successRule = successRead.state === "shown" ? successRead.text : "";
+  const successRulePending = successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
+  // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
+  if (reply !== null) await queueClarificationNotice(requestId, viewer.companyId);
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
   const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
     .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
   const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
-    pilotSheetOf(pilot.stored, { sentence, done: null })) : null;
+    pilotSheetOf(pilot.stored, { sentence, done: successRule || null })) : null;
   const pilotOfferFit = pilot || isInternalTestJob(record) ? null
     : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
@@ -604,22 +629,28 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
   const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
+  // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video".
+  const videoSaved = await import("./videoAsks").then(({ describedVideoSaved }) => describedVideoSaved(requestId, record));
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
     title: details.title,
-    headline: jobHeadline({ kind: null, object: null, actions: [], taskFamily, fallback: jobTitleForDisplay(details.title) }),
+    // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
+    headline: describedJobHeadline(taskFamily, jobHeadline({ kind: null, object: null, actions: [], taskFamily,
+      fallback: jobTitleForDisplay(details.title) }), summaryLine),
     headlineFacts: rateInWords(facts),
     taskFamily,
     publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),
     sentence,
     ...(summaryLine ? { summaryLine } : {}),
+    ...(successRule ? { successRule } : {}),
+    ...(successRulePending ? { successRulePending: true as const } : {}),
     jobFacts: jobFactsInWords(facts, taskFamily, null),
     fitSummary: fitSummary(facts, taskFamily, null, new Set()),
     country,
-    video: { state: "none" },
+    video: videoSaved ? { state: "preparing" } : { state: "none" },
     described: true,
-    videoAsk: { askedAtIso },
+    ...(videoSaved ? {} : { videoAsk: { askedAtIso } }),
     thumbnailUrl: null,
     thumbnailSource: null,
     simulationDownload: { state: "not_finished" },

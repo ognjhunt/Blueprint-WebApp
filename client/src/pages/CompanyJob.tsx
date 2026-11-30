@@ -24,7 +24,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE,
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
-import { BROWSE_JOBS_PATH, type LibraryAccess } from "@/lib/robotTeamAccess";
+import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { CompanySignInLinkFailure, readSignInLinkFromAddress, SIGN_IN_LINK_ENDED, SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { COMPANY } from "@/data/company";
@@ -35,7 +35,9 @@ import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_
 import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
-import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, videoAskedLine } from "@/lib/videoAsk";
+import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
+import { busyButton } from "@/lib/keepFocus";
+import { SEO } from "@/components/SEO";
 
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
@@ -44,13 +46,20 @@ import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED
 export const GATE_HEADING = "Apply to see this job";
 export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deployment companies Blueprint approves. Approved companies see:";
 export const GATE_UNLOCKS = [
-  "The site's description of the job, and its video without sound when it added one",
+  // A video is optional (owner, 2026-11-29): a job posted from its description has none until its site adds one.
+  "The site's description of the job, and its video without sound when it has one",
   "Its answers about weight, size, rate and hours",
   "A simulation of the site to open in your own tools, when one has been built",
 ] as const;
 /** A signed-out company that opened a new-job email's link: one press spends the link and opens the job. */
 export const LINK_SIGN_IN_HEADING = "Sign in to see this job";
 export const LINK_SIGN_IN_LINE = "The link in your email signs you in once.";
+/** The page's one heading while it shows only the Terms prompt, and when the job could not be loaded (owner-approved, H-20). */
+export const TERMS_HEADING = "Agree to the Terms to see this job";
+export const LOAD_FAILED_HEADING = "This job could not be loaded";
+/** The page's own tab title and description (owner-approved, stress test J-23): never the home page's, written for sites. */
+export const COMPANY_JOB_SEO_TITLE = "Job | Blueprint";
+export const COMPANY_JOB_SEO_DESCRIPTION = "One job a site posted on Blueprint. Approved deployment companies see the site's description and answers, and can apply.";
 export const GATE_RETURN = "Apply below. Once you're approved, the link we email you brings you back to this job.";
 /** A declined company opening a job: why it cannot see it, and where to write (stress test, 2026-11-24). */
 export const DECLINED_COMPANY_LINE = "Only approved deployment companies can see jobs, and we cannot offer your company access yet. "
@@ -143,6 +152,7 @@ export default function CompanyJob() {
   const { jobId = "" } = useParams();
   const signInHref = companyJobSignInHref(jobId);
   return <MinimalSiteLayout signInHref={signInHref}>
+    <SEO title={COMPANY_JOB_SEO_TITLE} description={COMPANY_JOB_SEO_DESCRIPTION} />
     <div className="bare-page"><CompanyJobBody jobId={jobId} signInHref={signInHref} /></div>
   </MinimalSiteLayout>;
 }
@@ -189,6 +199,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const browseQuery = new URLSearchParams();
   if (from && from.length <= 1200) {
     const previous = new URLSearchParams(from);
+    // Every filter Find jobs keeps in its address (`TaskBrowse`), "Has a video" (`video`) among them.
     for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM]) {
       const value = previous.get(key);
       if (value) browseQuery.set(key, value.slice(0, 100));
@@ -253,7 +264,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <h1>{LINK_SIGN_IN_HEADING}</h1><p>{LINK_SIGN_IN_LINE}</p>
     {linkRetry && <p role="status">{linkRetry}</p>}
     <button type="button" className="ms-button" onClick={spendLink}>Sign in</button></div>;
-  if (state === "terms" && user) return <div className="bare-screen company-job"><CompanyTermsPrompt user={user} onAccepted={() => setRetry(retry + 1)} /></div>;
+  if (state === "terms" && user) return <div className="bare-screen company-job"><h1>{TERMS_HEADING}</h1>
+    <CompanyTermsPrompt user={user} onAccepted={() => setRetry(retry + 1)} /></div>;
   // Signed out (owner, 2026-11-23: a tap on a public live job): what the job holds, the one step to see it, and the way
   // back here. Nothing of the job itself is shown: the site agreed to share it with approved companies only.
   // The form is right here, pointed back at this job (research, 2026-11-23: ask at the point of acting, keep the place).
@@ -268,10 +280,13 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   if (state === "missing" && access && (access.status === "applied" || (access.status === "approved" && !access.emailVerified)))
     return <div className="bare-screen company-job"><RobotTeamEarlyAccess access={access} email={user?.email ?? null}
       returnTo={companyJobReturnPath(`/jobs/${jobId}`) ?? JOB_LIBRARY_URL} onVerified={() => setRetry(value => value + 1)} /></div>;
-  // The page knows the account's access, so it says which case this is instead of guessing.
+  // The page knows the account's access, so it says which case this is instead of guessing. An approved account that is
+  // not a deployment company sees no site's job, and is told why in one line (C-7).
+  if (state === "missing" && access?.notDeploymentCompany)
+    return <div className="bare-screen company-job"><h1>{DEPLOYMENT_COMPANIES_ONLY_LINE}</h1></div>;
   if (state === "missing" && (access?.status === "approved" || access?.staff))
     return <div className="bare-screen company-job"><h1>This job is no longer available</h1>
-      <p><a href={backHref}>Back to jobs</a></p></div>;
+      <p><a className="company-job-text-link" href={backHref}>Back to jobs</a></p></div>;
   if (state === "missing" && access?.status === "none") return <div className="bare-screen company-job"><h1>This job is not available</h1>
     <p>Only approved deployment companies can see jobs. <a href={companyApplicationHref(jobId)}>Apply to see jobs</a></p></div>;
   // A company Blueprint did not approve: said as that, in the words of its application page (`RobotTeamEarlyAccess`).
@@ -279,7 +294,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <p>{DECLINED_COMPANY_LINE} <a href={`mailto:${DECLINED_COMPANY_CONTACT}`}>{DECLINED_COMPANY_CONTACT}</a>.</p></div>;
   if (state === "missing") return <div className="bare-screen company-job"><h1>This job is not available</h1>
     <p>It may no longer be shared, or your account may not be approved. <a href={backHref}>Back to jobs</a></p></div>;
-  if (state === "error" || !page) return <div className="bare-screen company-job"><div role="alert"><p>This job could not be loaded.</p>
+  if (state === "error" || !page) return <div className="bare-screen company-job"><div role="alert"><h1>{LOAD_FAILED_HEADING}</h1>
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button></div></div>;
 
   const simulationReady = page.simulationDownload?.state === "ready";
@@ -416,6 +431,10 @@ function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null;
   const [asked, setAsked] = useState<string | null>(askedAtIso);
   const [message, setMessage] = useState("");
   useEffect(() => { if (askedAtIso) setAsked(askedAtIso); }, [askedAtIso]);
+  // The line that replaces the button takes focus after the press (the button the keyboard was on is gone).
+  const pressed = useRef(false);
+  const askedLine = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => { if (asked && pressed.current) { pressed.current = false; askedLine.current?.focus(); } }, [asked]);
   async function ask() {
     if (busy || !user) return;
     setBusy(true); setMessage("");
@@ -424,7 +443,12 @@ function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null;
         credentials: "include", headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })),
         body: "{}" });
       const body = await response.json().catch(() => null);
+      // The site's video arrived after this page opened (finding D-10): said in the server's words, and the job read again.
+      if ((VIDEO_ASK_VIDEO_CODES as readonly string[]).includes(body?.code) && typeof body?.error === "string") {
+        setMessage(body.error); onChanged(); return;
+      }
       if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : VIDEO_ASK_FAILED); return; }
+      pressed.current = true;
       setAsked(typeof body.askedAtIso === "string" ? body.askedAtIso : new Date().toISOString());
       onChanged();
     } catch { setMessage(VIDEO_ASK_FAILED); }
@@ -433,7 +457,7 @@ function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null;
   return <div className="dj-novideo" data-testid="no-video-yet">
     <span className="dj-novideo-icon" aria-hidden="true"><Camera size={26} /></span>
     <strong>{NO_VIDEO_YET}</strong>
-    {asked ? <p className="dj-asked" role="status"><Check size={16} aria-hidden="true" />{videoAskedLine(asked)}</p> : <>
+    {asked ? <p className="dj-asked" role="status" tabIndex={-1} ref={askedLine}><Check size={16} aria-hidden="true" />{videoAskedLine(asked)}</p> : <>
       {user && <button type="button" onClick={() => void ask()} disabled={busy}><Camera size={17} aria-hidden="true" />
         {busy ? "Asking…" : ASK_FOR_VIDEO_LABEL}</button>}
       <p>{ASK_FOR_VIDEO_LINE}</p>
@@ -810,7 +834,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
           {COMPANY_START_WINDOWS.map(window => <option key={window} value={window}>{COMPANY_START_LABELS[window]}</option>)}
         </select></label>}
       </details>}
-      <button className="ms-button" disabled={saving} aria-describedby="company-answer-statement">{saving ? "Saving…" : "Send"}</button>
+      {/* Keeps the keyboard while it saves (`busyButton`); `submit` ignores a press while saving. */}
+      <button className="ms-button" {...busyButton(saving)} aria-describedby="company-answer-statement">{saving ? "Saving…" : "Send"}</button>
       {message && <p role="status" id="company-answer-message">{message}</p>}
       <p className="ms-field-hint" id="company-answer-statement">{page.responseStatement.text}</p>
     </form>

@@ -1,4 +1,7 @@
-/** Site-stated interest only. These answers do not authorize a visit or commit a purchase. */
+/**
+ * Site-stated interest only. These answers do not authorize a visit or commit a purchase. Recorded on older jobs; the
+ * labels say "deployment", never "pilot" (owner, 2026-11-28), and the stored values keep their first names.
+ */
 export const pilotConsiderationOptions = [
   { value: "yes", label: "Yes, if the evaluation shows a fit" },
   { value: "subject_to_review", label: "Possibly, after internal review" },
@@ -9,12 +12,12 @@ export const pilotConsiderationOptions = [
 export const deploymentPathOptions = [
   { value: "this_site", label: "Paid deployment at this site" },
   { value: "multiple_sites", label: "Potential rollout to multiple sites" },
-  { value: "pilot_only", label: "Pilot only" },
+  { value: "pilot_only", label: "The first stage only" },
   { value: "undecided", label: "We have not decided" },
 ] as const;
 
 export const siteVisitOptions = [
-  { value: "yes", label: "Yes, for a scoped visit or pilot" },
+  { value: "yes", label: "Yes, for a scoped visit or deployment" },
   { value: "subject_to_approval", label: "Possibly, subject to site approval" },
   { value: "no", label: "No on-site partner work" },
   { value: "undecided", label: "We have not decided" },

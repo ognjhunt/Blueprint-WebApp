@@ -2,13 +2,16 @@
 
 ## Read this before the shared block
 
-Owner direction, 2026-11-12: a site films a job once. Blueprint turns the
-video into a job packet that any robot deployment company can evaluate without
-visiting, sends it to deployment companies Blueprint has approved, and tells
-the site who will take the job and on what evidence. The simulation of the
-site is a means, not the product; Blueprint runs no robot software in the
-simulation (the owner dropped the early trial on 2026-11-14).
-Sharing is the service: a site agrees once, when it sends a job, that Blueprint
+Owner directions, 2026-11-12 and 2026-11-29: a site posts a job by describing
+it: a sentence, the place and an email; a video is optional. Blueprint turns
+the job into a job packet that any robot deployment company can evaluate
+without visiting, sends it to deployment companies Blueprint has approved, and
+tells the site who will take the job and on what evidence. The simulation of
+the site is a means, not the product: it is built when a deployment company
+asks for one and the job has a video (owner, 2026-11-28). Blueprint runs no
+robot software in the simulation (the owner dropped the early trial on
+2026-11-14).
+Sharing is the service: a site agrees once, when it posts a job, that Blueprint
 shares the job with the deployment companies it has approved, and there is no
 share button, no share setting and no pause. The website works this way. The
 site pays nothing. Deployment companies will pay; how is not

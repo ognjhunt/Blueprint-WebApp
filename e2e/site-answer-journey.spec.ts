@@ -23,10 +23,11 @@
  */
 import { test, expect, devices, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test";
 import { postThenAddVideo } from "./helpers/describedStart";
+import { openEmailedLink } from "./site-answer-journey-helpers";
 import path from "node:path";
 
-const ORIGIN = "http://127.0.0.1:4183";
-const AUTH_EMULATOR = "http://127.0.0.1:9099";
+const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
+const AUTH_EMULATOR = `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "127.0.0.1:9099"}`;
 const FIRESTORE_EMULATOR = process.env.FIRESTORE_EMULATOR_HOST ?? "127.0.0.1:8080";
 const PROJECT = "demo-blueprint-reliability";
 const VIDEO = path.resolve("e2e/fixtures/synthetic-transport.mp4");
@@ -150,7 +151,7 @@ async function jobRecord(request: APIRequestContext, requestId: string): Promise
 
 // Exactly "Your job": the offers section inside it is a region too, and its name ends in the same words.
 const answer = (page: Page) => page.getByRole("region", { name: "Your job", exact: true }).last();
-const companies = (page: Page) => page.getByRole("region", { name: "Applicants" });
+const companies = (page: Page) => page.getByRole("region", { name: "Applicants", exact: true });
 
 /** The site's job page: where the job stands and the first look, with no answer that was not given. */
 async function expectFirstLook(page: Page) {
@@ -190,10 +191,14 @@ test.describe("desktop", () => {
     // 2. The video is read (scripted model): the page shows where the job stands and the first look, and no answer.
     const ticked = await tick(request, requestId);
     expect(ticked).toMatchObject({ finished: true, videoModelCalls: 1 });
-    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: until its video is ready to
-    // companies, the job waits on its poster's proof, not on a video.
+    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: the job waits on its poster's
+    // proof, and its video does not stand in for it (owner, 2026-11-30; finding D-5).
     expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
     await publishCompanyClip(request, requestId);
+    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    // The site opens the link we emailed for the job, in this browser: its poster is proven, and this browser presses as
+    // the site (owner, 2026-11-30). The presses below come from the original tab, with the link the start form gave it.
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     // No company has applied yet in this run, so the job is not called posted (L1-N1).
@@ -432,7 +437,7 @@ test.describe("desktop", () => {
       .toEqual(["sent", "sent"]);
     // The site answers from its email's link: a confirm page, then the thank-you page.
     const siteQuestion = questions.find(item => item.to === site.email)!;
-    const outcomeLink = siteQuestion.body.match(/(http:\/\/127\.0\.0\.1:4183\/api\/job-outcomes\/\S+)/)![1];
+    const outcomeLink = siteQuestion.body.match(/(http:\/\/127\.0\.0\.1:\d+\/api\/job-outcomes\/\S+)/)![1];
     await page.goto(outcomeLink);
     await expect(page.getByRole("heading", { name: "Record your answer" })).toBeVisible();
     await page.getByRole("button", { name: "Record this answer" }).click();
@@ -476,6 +481,7 @@ test.describe("phone", () => {
     await link.click();
     expect((await tick(request, requestId)).finished).toBe(true);
     await publishCompanyClip(request, requestId);
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -506,6 +512,7 @@ test.describe("phone", () => {
     }
     expect(finished).toBe(true);
     await publishCompanyClip(request, requestId);
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     expect(missing).toEqual([]);

@@ -92,7 +92,7 @@ test("capture accepts country permission without an address and keeps non-US fil
   expect(submissions[0]).toMatchObject({ buyerType: "site_operator", siteLocation: "", captureRegion: "non_us", siteTaskGates: {}, consentAttestation: null,
     taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" } });
   await expect(page.getByRole("heading", { name: "Your job is saved.", exact: true })).toBeVisible();
-  await expect(page.getByText("We can only take videos from sites in the United States for now. Nothing has been shared.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Deployment companies can't see your job: for now we list only jobs from sites in the United States.", { exact: true })).toBeVisible();
   await expect(page.getByText(/We will reply/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open the camera" })).toHaveCount(0);
 });

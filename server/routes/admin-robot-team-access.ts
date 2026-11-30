@@ -22,6 +22,7 @@ import {
   listAccessApplications,
 } from "../utils/robotTeamEarlyAccess";
 import { listTaskBrowseCards } from "../utils/taskBrowse";
+import { appOrigin } from "../utils/appOrigin";
 
 const router = Router();
 router.use(requireAdminRole);
@@ -151,7 +152,7 @@ router.post("/:id/invitation", async (req, res) => {
   try {
     const record = (await db.collection("robotTeamAccess").doc(id).get()).data() as RobotTeamAccessRecord | undefined;
     if (!record || record.status !== "approved") return res.status(403).json({ error: "Approve the team before issuing an invitation." });
-    return res.json({ invitationUrl: `${(process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "")}/signup/business?invitation=${encodeURIComponent(robotTeamAccountInvitation(record))}` });
+    return res.json({ invitationUrl: `${appOrigin()}/signup/business?invitation=${encodeURIComponent(robotTeamAccountInvitation(record))}` });
   } catch { return res.status(503).json({ error: "Could not create the invitation link." }); }
 });
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { YOUR_JOBS_FAILED, YOUR_JOBS_LINK, YOUR_JOBS_SENT } from "@/lib/siteJobs";
 
 /**
@@ -8,6 +8,10 @@ import { YOUR_JOBS_FAILED, YOUR_JOBS_LINK, YOUR_JOBS_SENT } from "@/lib/siteJobs
  */
 export function YourJobsLink({ token }: { token: string }) {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  // The answer replaces the button the keyboard was on: it is said in a status region that is on the page from the
+  // start (one created with its words is not reliably read out), and it takes focus.
+  const answer = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => { if (state === "sent") answer.current?.focus(); }, [state]);
   async function press() {
     if (state === "sending") return;
     setState("sending");
@@ -18,8 +22,8 @@ export function YourJobsLink({ token }: { token: string }) {
     } catch { setState("failed"); }
   }
   return <nav className="bare-links site-your-jobs" aria-label={YOUR_JOBS_LINK}>
-    {state === "sent" ? <p role="status" className="bare-helper">{YOUR_JOBS_SENT}</p>
-      : <button type="button" className="bare-link" onClick={() => void press()} disabled={state === "sending"} data-opens="your-jobs">
+    <p role="status" className="bare-helper" ref={answer} tabIndex={-1}>{state === "sent" ? YOUR_JOBS_SENT : ""}</p>
+    {state !== "sent" && <button type="button" className="bare-link" onClick={() => void press()} disabled={state === "sending"} data-opens="your-jobs">
         {state === "sending" ? "Sending…" : `${YOUR_JOBS_LINK} ›`}</button>}
     {state === "failed" && <p role="alert" className="bare-helper">{YOUR_JOBS_FAILED}</p>}
   </nav>;

@@ -6,9 +6,10 @@
  */
 import { isJobSummaryFields, type JobSummaryFields } from "./jobSummaryLine";
 
-/** One piece of the site's words as companies read it, `pending` while names and contact details are taken out, or
- * `limit` when the job reached its limit on preparing words (`server/utils/freeTextScreening.ts`). */
-export type CompaniesReadText = { text: string } | { pending: true } | { limit: true };
+/** One piece of the site's words as companies read it, `pending` while names and contact details are taken out (with
+ * `checkFailed` once three passes failed on these exact words, F-10), or `limit` when the job reached its limit on
+ * preparing words (`server/utils/freeTextScreening.ts`). */
+export type CompaniesReadText = { text: string } | { pending: true; checkFailed?: true } | { limit: true };
 /**
  * The job's summary line as companies read it beside the sentence (`client/src/lib/jobSummaryLine.ts`), with the digest
  * of the text it was picked from, which the site's "Wrong? Remove it" names.
@@ -43,6 +44,11 @@ export const COMPANIES_READ_LINE = "We take names, addresses and contact details
   + "To change what they read, change your job description.";
 /** In place of the words while they are being prepared: companies read none of them until then. */
 export const COMPANIES_READ_PENDING = "Companies do not see these words yet. We are taking names, addresses and contact details out of them first.";
+/**
+ * In place of the line above once three passes failed on the same words (F-10, owner 2026-11-29): some words can never
+ * pass, so the site is told plainly, and that rewording may help. Changed words start again at the line above.
+ */
+export const COMPANIES_READ_NOT_CHECKED = "We could not check these words yet. Companies do not see them. Rewording may help.";
 /**
  * In place of words held at a limit (a review of PR #1437): said as it is, never "being prepared". "A limit" is true
  * of each (the writer's, the job's, or the job's spending cap); the admin job page names which.

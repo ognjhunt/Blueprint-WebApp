@@ -43,7 +43,7 @@ import {
 } from "../../client/src/lib/companyResponses";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { teamJobAccess, type TeamJobClosedReason } from "./teamJobAccess";
-import { companyMaySeeJobs } from "./companyTerms";
+import { companyMayActOnJob, companyMaySeeJobs } from "./companyTerms";
 import { internalTestCompanyEmail, internalTestJobAccessOptions, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
@@ -55,8 +55,10 @@ export type { AdminJobCompanies };
 import { operatorListingHold } from "./operatorListing";
 import { REMOVED, asWritten, removeIdentifyingDetails, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
+import { isIntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_JOB_VIEWS_COLLECTION } from "./companyJobViews";
-import { clarificationOnReply, questionOnReply } from "./jobClarifications";
+import { clarificationOnReply, questionOnReply, queueClarificationNoticesShown } from "./jobClarifications";
+import { appOrigin } from "./appOrigin";
 import { DETERMINISTIC_ONLY, NOTHING_SCREENED, budgetFor, loadScreenings, screenAndWait, screenInBackground, siteReplyStateForCompany,
   type Screenings } from "./freeTextScreening";
 
@@ -129,8 +131,15 @@ export function isApprovedDeploymentCompany(record: Partial<RobotTeamAccessRecor
 
 /** The company's page for the job (`/jobs/:jobId`): the page an approved, signed-in company opens and answers it on. */
 export function companyJobUrl(requestId: string): string {
-  const origin = (process.env.VITE_PUBLIC_APP_URL?.trim() || process.env.APP_URL?.trim() || "https://tryblueprint.io").replace(/\/+$/, "");
-  return `${origin}/jobs/${encodeURIComponent(requestId)}`;
+  return `${appOrigin()}/jobs/${encodeURIComponent(requestId)}`;
+}
+/**
+ * Sign-in with the job's page as its next step (G-6, owner, 2026-11-30), for an email that carries the site's contact
+ * details and may be forwarded (the introduction): no credential in it, unlike the one-use link (`jobEmailUrl`).
+ */
+export function companyJobSignInUrl(requestId: string): string {
+  const job = new URL(companyJobUrl(requestId));
+  return `${job.origin}/sign-in?next=${encodeURIComponent(job.pathname)}`;
 }
 /** Kept name: the address an operator gives a company is now the job's own page. */
 export const libraryJobUrl = companyJobUrl;
@@ -257,6 +266,14 @@ export async function companyNoticeStillTrue(requestId: string, kind: "job_sent"
   const ref = jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId);
   const response = (transaction ? await transaction.get(ref) : await ref.get()).data();
   if (response?.state !== match[2]) return false;
+  // "Not a fit" stays true whatever the company's state now. "Press Accept" and "answer it on your job page" are true only
+  // while the company may still act on the job: the site's page offers neither once Blueprint withdrew its approval
+  // (`notApprovedNow`, `canAnswer`; stress test lane G, 2026-11-29).
+  if (match[2] !== "declined") {
+    const companyRef = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId);
+    const company = (transaction ? await transaction.get(companyRef) : await companyRef.get()).data();
+    if (!companyMayActOnJob(record, companyId, company as never)) return false;
+  }
   // "A company applied. To meet them, press Accept": untrue once the site and that company are being introduced (a
   // site that pressed before the email went, a company's Confirm, an automatic introduction). "Meet {company}" is the
   // one email the site gets then; a cancelled introduction leaves the application's email true again.
@@ -628,6 +645,8 @@ export function projectSiteCompanyActivity(input: { aliases: Record<string, stri
         ...(replyRead?.state === "limit" ? { answerLimit: true as const } : {}),
         ...(stored === undefined && replyByIso(response.data.questionAskedAtIso) ? { replyByIso: replyByIso(response.data.questionAskedAtIso)! } : {}) } } : {}),
       ...(introducedAtIso ? { introducedAtIso } : {}), ...(company ? { company } : {}),
+      // How it was made, for the Applicants line (`introducedOn`): only when not an Accept under Applicants.
+      ...(introducedAtIso && isIntroductionPath(intro!.path) && intro!.path !== "accepted" ? { introductionPath: intro!.path } : {}),
       // The estimate as the site read it when it pressed Accept, for an answer under a line that shows estimates.
       ...(intro && acceptedEstimateOf(intro, response.data) !== undefined ? { acceptedEstimate: acceptedEstimateOf(intro, response.data) } : {}),
       // What the site said happened after the introduction (`markIntroductionProgress`): a visit, a pilot.
@@ -648,8 +667,9 @@ export function projectSiteCompanyActivity(input: { aliases: Record<string, stri
 }
 
 /**
- * Read the job's sends, answers and introductions and project them for the site. Reads only: it writes nothing, ever
- * (aliases are assigned where a send or an answer is recorded). A withdrawn job shows nothing.
+ * Read the job's sends, answers and introductions and project them for the site. Reads only (aliases are assigned where a
+ * send or an answer is recorded), but for one write: a company's email that the site's reply is readable now (G-8). A
+ * withdrawn job shows nothing.
  */
 export async function loadSiteCompanyActivity(requestId: string): Promise<SiteCompanyActivity> {
   const store = requireDb();
@@ -700,15 +720,22 @@ export async function loadSiteCompanyActivity(requestId: string): Promise<SiteCo
   // say), when no video rule shares it: no company can see it, so no pass starts for it.
   const listedDescribed = "described" in access && access.described === true;
   const unlistedDescribed = !access.listed && postedAsDescribedJob(record) && !recordingStatementShares(record);
-  if ((listedDescribed || unlistedDescribed) && !describedJobModelScreening()) return project(DETERMINISTIC_ONLY());
+  // A reply of the site's that its company can now read has the company's "The site answered your question" queued if it
+  // is not yet (G-8, `jobClarifications.queueClarificationNotice`): the one write of this read.
+  const shownTo = async (results: Screenings, projected = project(results)) => {
+    if (access.listed) await queueClarificationNoticesShown(requestId, responses,
+      stored => siteReplyStateForCompany(stored, siteIdentity, results).state === "shown");
+    return projected;
+  };
+  if ((listedDescribed || unlistedDescribed) && !describedJobModelScreening()) return shownTo(DETERMINISTIC_ONLY());
   // The name check on (`describedJobModelScreening`, the default): a listed described job's words are read as a video
   // job's below; one no company can see shows what was already screened, and nothing more is started.
   if (unlistedDescribed) return project(screenings);
   const first = project(screenings);
   // Words the model pass has not read yet are screened now (the site's own page waits a little for them), so the site
   // reads what the other side reads as soon as it can.
-  if (!screenings.missing.length || !await screenAndWait(requestId, screenings.missing, 5_000)) return first;
-  return project(await loadScreenings(requestId));
+  if (!screenings.missing.length || !await screenAndWait(requestId, screenings.missing, 5_000)) return shownTo(screenings, first);
+  return shownTo(await loadScreenings(requestId));
 }
 
 /* ------------------------------------------------------------- the operator's panel */

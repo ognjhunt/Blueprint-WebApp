@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 
 import { currentAuthUser, sendAccountVerification } from "@/lib/accountAuth";
-import { jobLibrarySignInHref, requestInvitationLink, type LibraryAccess } from "@/lib/robotTeamAccess";
+import { DEPLOYMENT_COMPANIES_ONLY_LINE, jobLibrarySignInHref, requestInvitationLink, type LibraryAccess } from "@/lib/robotTeamAccess";
 
 /**
  * An approved team creates its account only from its emailed invitation link;
@@ -120,6 +120,10 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
       </div>
     );
   }
+
+  // An approved technology partner, or Blueprint's internal test company: no site's job is shown to it, and it has
+  // nothing to apply for (C-7).
+  if (access?.notDeploymentCompany) return <div className="ms-task-empty"><p>{DEPLOYMENT_COMPANIES_ONLY_LINE}</p></div>;
 
   if (status === "declined") {
     return (

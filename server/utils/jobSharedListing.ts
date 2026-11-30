@@ -6,7 +6,8 @@
  * jobs may carry a listing under description statement v5. These records are kept for history.
  */
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
-import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
+import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION, isSharingRecordingStatementVersion }
+  from "../../client/src/lib/recordingRightsStatement";
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion, isSharingDescriptionAuthorityVersion }
   from "../../client/src/lib/siteSubmissionAuthority";
 import { describedJobShares } from "./describedJob";
@@ -124,13 +125,24 @@ export function describedConsentWrite(params: { record: Record<string, any>; atI
  * `request` is merged into the stored `request`; `listing` holds top-level fields written with `update`, so the listing
  * record replaces any older card whole and no older card detail survives inside it. The v4 sentence begins "By sending,
  * you agree to our Terms and Privacy Policy", so accepting it records the current Terms and Privacy versions on the job
- * (`terms_acceptance`), keeping the earlier acceptance in `terms_acceptance_earlier`.
+ * (`terms_acceptance`), keeping the earlier acceptance in `terms_acceptance_earlier`. Under v4 and v6 that acceptance is
+ * written with the listing record; v8 records it with every grant it records (`TERMS_WITH_EVERY_GRANT`).
  */
 export type RecordingConsentWrite =
   | { outcome: "granted" | "upgraded" | "existing"; request: Record<string, unknown> | null; listing: Record<string, unknown> | null;
       /** A site-set pause from before sharing was the service (`workspace_task.paused`) is lifted with v4 (never for a withdrawn job). */
       unpause: boolean }
   | { outcome: "held" };
+
+/**
+ * The recording statements that record the current Terms and Privacy versions with every grant they record, not only with
+ * a listing record they write: v8, the sentence at "Add a video" (owner, 2026-11-30; stress-test finding D-7). It begins
+ * "By continuing, you agree to our Terms and Privacy Policy", and on a described job, which has its listing record from
+ * posting, it would otherwise record no acceptance. Recorded as the described-job agreement records it
+ * (`describedConsentWrite`), with the start form's recorder (`buildLegalAcceptanceRecord`). v4 and v6 keep exactly what
+ * they record.
+ */
+const TERMS_WITH_EVERY_GRANT: readonly string[] = [RECORDING_RIGHTS_STATEMENT_V8_VERSION];
 
 export function recordingConsentWrite(params: {
   record: Record<string, any>;
@@ -150,18 +162,21 @@ export function recordingConsentWrite(params: {
   const attestation = { granted: true, statement_version: statementVersion, recorded_at_iso: atIso, recorded_by: "signed_owner_link" };
   const unpause = sharing && record.workspace_task?.paused === true;
   const earlierTerms = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
+  const termsAcceptance = { terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
+    ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}) };
   const listing = sharing && !isJobSharedListing(record)
     ? { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso, recordingStatementVersion: statementVersion }),
-      summary_shared_notice: { owed: true },
-      terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
-      ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}) } : null;
+      summary_shared_notice: { owed: true }, ...termsAcceptance } : null;
+  // What a recorded grant writes beside it: the listing record when missing (with the acceptance), else, under v8 only,
+  // the acceptance alone. Nothing else of the job changes.
+  const withGrant = listing ?? (TERMS_WITH_EVERY_GRANT.includes(statementVersion) ? termsAcceptance : null);
   if (params.hasCurrentGrant) {
     const stored = record.request.consent_attestation as Record<string, unknown>;
     // Not a sharing statement, or already under one: no second grant (a missing listing record is still written).
     if (!sharing || isSharingRecordingStatementVersion(stored.statement_version)) return { outcome: "existing", request: null, listing, unpause: unpause && listing !== null };
     const earlier = Array.isArray(record.request.consent_attestation_earlier) ? record.request.consent_attestation_earlier : [];
-    return { outcome: "upgraded", request: { consent_attestation: attestation, consent_attestation_earlier: [...earlier, stored] }, listing, unpause };
+    return { outcome: "upgraded", request: { consent_attestation: attestation, consent_attestation_earlier: [...earlier, stored] }, listing: withGrant, unpause };
   }
   if (!params.canGrantInitial) return { outcome: "held" };
-  return { outcome: "granted", request: { consent_attestation: attestation }, listing, unpause };
+  return { outcome: "granted", request: { consent_attestation: attestation }, listing: withGrant, unpause };
 }

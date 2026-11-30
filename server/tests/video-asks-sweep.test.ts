@@ -54,4 +54,59 @@ describe("the video-added sweep", () => {
     // A job still waiting stays owed, so its askers are emailed when its video does arrive.
     expect((state.docs.get("inboundRequests/described-01") as any).video_ask.video_added_notice_owed).toBe(true);
   });
+
+  // G-6 (owner, 2026-11-30): "The site added a video" carries that company's one-use sign-in link for the job, as the
+  // new-job email does (`jobEmailUrl`), so a company opening it signed out is signed in on the way.
+  it("links each asking company's 'The site added a video' with its own one-use sign-in link for that job", async () => {
+    const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
+    const { notifyVideoAskersIfVideoIn } = await import("../utils/videoAsks");
+    const OTHER = "d".repeat(64);
+    state.docs.set(`robotTeamAccess/${COMPANY}`, { status: "approved", email: "north@example.test", decidedAtIso: "2026-11-02T00:00:00.000Z" });
+    state.docs.set(`robotTeamAccess/${OTHER}`, { status: "approved", email: "south@example.test", decidedAtIso: "2026-11-03T00:00:00.000Z" });
+    state.docs.set("inboundRequests/video-in", { ...owed, video_ask: { ...owed.video_ask, askers: 2 } });
+    for (const id of [COMPANY, OTHER])
+      state.docs.set(`inboundRequests/video-in/${VIDEO_ASKS_COLLECTION}/${id}`, { schemaVersion: 1, companyId: id, askedAtIso: "2026-11-29T10:00:00.000Z" });
+    expect(await notifyVideoAskersIfVideoIn("video-in")).toEqual({ queued: 2 });
+    for (const [id, email, revision] of [[COMPANY, "north@example.test", "2026-11-02T00:00:00.000Z"], [OTHER, "south@example.test", "2026-11-03T00:00:00.000Z"]]) {
+      const row = state.docs.get(`captureOutbox/${companyVideoAddedKey("video-in", id)}`) as Record<string, any>;
+      expect(row.to).toBe(email);
+      const link = new URL(/\nOpen the job:\n(\S+)/.exec(row.body)?.[1] ?? /https?:\/\/\S+\/jobs\/\S+/.exec(row.body)![0]);
+      expect(link.pathname).toBe("/jobs/video-in");
+      const payload = verifyAccountSignInToken(link.searchParams.get("link")!)!;
+      // Each link is that company's alone: its address, its record and its decision, and this job.
+      expect(payload).toMatchObject({ kind: "account_sign_in", email, sourceId: id, revision, job: "video-in" });
+    }
+  });
+});
+
+// G-12 (owner, 2026-11-30): two presses of "Ask for a video" at once by one company (two tabs, a double click), while
+// other companies ask too, never answer 503: the press whose transaction loses to the other's answers as already asked.
+describe("two presses of Ask for a video at once (G-12)", () => {
+  it("answers the press that lost its transaction to the other as already asked, and records the ask once", async () => {
+    const { askForVideo } = await import("../utils/videoAsks");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    state.docs.set("inboundRequests/described-job", {});
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementationOnce(async () => {
+      // The other tab's press commits first; this one's transaction is then refused, as Firestore refuses one under
+      // contention or a create of a document that now exists.
+      expect(await askForVideo({ taskId: "described-job", companyId: COMPANY })).toMatchObject({ ok: true, already: false, askers: 1 });
+      throw Object.assign(new Error("10 ABORTED: Too much contention on these documents. Please try again."), { code: 10 });
+    });
+    try {
+      const second = await askForVideo({ taskId: "described-job", companyId: COMPANY });
+      expect(second).toMatchObject({ ok: true, already: true, askers: 1 });
+      expect(second.ok && second.askedAtIso).toBe((state.docs.get(`inboundRequests/described-job/${VIDEO_ASKS_COLLECTION}/${COMPANY}`) as any).askedAtIso);
+      expect((state.docs.get("inboundRequests/described-job") as any).video_ask.askers).toBe(1);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("still fails when the press's transaction failed and no ask was recorded", async () => {
+    const { askForVideo } = await import("../utils/videoAsks");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    state.docs.set("inboundRequests/described-job", {});
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockRejectedValueOnce(new Error("14 UNAVAILABLE"));
+    try {
+      await expect(askForVideo({ taskId: "described-job", companyId: COMPANY })).rejects.toThrow("UNAVAILABLE");
+    } finally { spy.mockRestore(); }
+  });
 });

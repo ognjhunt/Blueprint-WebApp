@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../client/src/lib/firebaseAdmin", () => ({ dbAdmin: null, default: null }));
 vi.mock("../utils/accountInvitations", () => ({ robotTeamAccountInvitation: () => "invitation-fixture" }));
 vi.stubEnv("BLUEPRINT_FOUNDER_CALL_URL", "https://cal.example/blueprint");
-const { accessApprovedEmail, introductionCompanyEmail, newJobEmail } = await import("../utils/robotTeamAccessEmails");
+const { accessApprovedEmail, introductionCompanyEmail, newJobEmail, openJobsEmail } = await import("../utils/robotTeamAccessEmails");
 
 // Review, 2026-11-12: the company approval email says where the jobs are and what a company can do there today.
 // Launch copy (2026-11-20, e-009 to e-011): the account link is its own button, the list is "Find jobs", and the
@@ -29,6 +29,17 @@ describe("the deployment company approval email", () => {
       ? "Following our conversation, your company is approved as a deployment company on Blueprint."
       : "Your company is approved as a deployment company on Blueprint.");
     expect(`${email.subject}\n${email.body}`).not.toMatch(/\bbeta\b|your team/i);
+  });
+});
+
+// Stress test lane G, 2026-11-29 (G-3): the open-jobs email's "Find jobs" went to Find jobs itself, which a signed-out
+// reader sees as "Apply to see jobs" (outreach gap 1, 2026-11-27, fixed for the approval email only): it goes through
+// sign-in, as the approval email's does.
+describe("the open-jobs email", () => {
+  it("leads an approved company through sign-in to Find jobs, as the approval email does", () => {
+    const email = openJobsEmail({ to: "ada@example.com" });
+    expect(email.body).toContain("\n\nFind jobs:\nhttps://tryblueprint.io/sign-in?next=%2Fcontact%2Frobot-team\n\n");
+    expect(email.body).not.toMatch(/Find jobs:\nhttps:\/\/tryblueprint\.io\/contact\/robot-team\n/);
   });
 });
 

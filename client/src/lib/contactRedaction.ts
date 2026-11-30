@@ -196,9 +196,58 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     });
 }
 
-/** Whether the text holds a contact detail `removeContactDetails` would remove. */
+/**
+ * Cyrillic and Greek letters drawn like Latin ones (stress test lane F, 2026-11-29: "һаrbоrfrеsh.соm", "іnstagram" and
+ * "dоt com" did not read as contact details). NFKC leaves them as they are: they are letters of their own scripts.
+ */
+const LOOK_ALIKES: Readonly<Record<string, string>> = {
+  "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d", "ԛ": "q",
+  "ԝ": "w", "м": "m", "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T",
+  "Х": "X", "У": "Y", "І": "I", "Ј": "J", "Ѕ": "S", "ο": "o", "ν": "v", "ρ": "p", "ι": "i", "κ": "k", "χ": "x", "Α": "A",
+  "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Υ": "Y", "Χ": "X",
+};
+const LOOK_ALIKE = new RegExp(`[${Object.keys(LOOK_ALIKES).join("")}]`, "gu");
+/**
+ * The text with look-alike letters read as the Latin letters they imitate, in each run of characters between spaces that
+ * also holds a Latin letter, a digit, "@" or "." (where a contact detail would be); a word written wholly in another
+ * script stays as written. For reading whether a detail is there only: what the other side reads is never this form.
+ */
+export function lookAlikesAsLatin(text: string): string {
+  return text.replace(/\S+/gu, run => /[\p{Script=Latin}\p{N}@.]/u.test(run.normalize("NFKC"))
+    ? run.replace(LOOK_ALIKE, letter => LOOK_ALIKES[letter] ?? letter) : run);
+}
+
+/**
+ * A run of digits written with the letter O for a zero ("O199", "4o5"): a word of digits and the letter O only, holding
+ * both (stress test lane F, F-11: "415 555 O199" read as six digits and a word, so no phone number).
+ */
+const LETTER_O_RUN = /(?<![\p{L}\p{N}])(?=[\dOo]*\d)(?=[\dOo]*[Oo])[\dOo]+(?![\p{L}\p{N}])/gu;
+/** The text with each such run's letter O read as a zero. For reading whether a detail is there only. */
+export function letterOAsZero(text: string): string {
+  return text.replace(LETTER_O_RUN, run => run.replace(/[Oo]/g, "0"));
+}
+
+/**
+ * Whether the text holds a contact detail `removeContactDetails` would remove, written plainly, with look-alike letters,
+ * or with the letter O for a zero in a run of digits (F-11, owner 2026-11-29).
+ */
 export function containsContactDetails(text: string): boolean {
-  return removeContactDetails(text) !== patternForm(text, CURRENT_REDACTION_RULES);
+  const holds = (form: string) => removeContactDetails(form) !== patternForm(form, CURRENT_REDACTION_RULES);
+  if (holds(text)) return true;
+  const plain = lookAlikesAsLatin(text);
+  if (plain !== text && holds(plain)) return true;
+  const zeros = letterOAsZero(plain);
+  return zeros !== plain && holds(zeros);
+}
+
+/**
+ * The runs of digits written with the letter O ("O199") in a text that holds a contact detail only once they are read
+ * as zeros: the words a name check is asked to judge one by one (F-11). None when the text needs no such reading.
+ */
+export function letterOContactRuns(text: string): string[] {
+  const plain = lookAlikesAsLatin(text), zeros = letterOAsZero(plain);
+  if (zeros === plain || !containsContactDetails(zeros)) return [];
+  return [...new Set(plain.match(LETTER_O_RUN) ?? [])];
 }
 
 /* ------------------------------------------------------------------ the site's own identity and street addresses */
@@ -817,7 +866,10 @@ const SENTENCE_STARTERS = new Set(["a", "an", "the", "we", "i", "our", "us", "yo
   "sweep", "mop", "cut", "slice", "trim", "assemble", "seal", "tape", "bag", "palletize", "palletise", "depalletize",
   "depalletise", "kit", "pour", "mix", "cook", "fry", "bake", "flip", "serve", "hang", "polish", "sand", "paint", "weld",
   "grind", "drill", "deburr", "return", "rotate", "turn", "align", "arrange", "organize", "organise", "set", "grab", "keep",
-  "use", "run", "operate", "start", "stop", "repeat", "replace", "swap", "shelve", "dispose", "discard", "refill", "hand"]);
+  "use", "run", "operate", "start", "stop", "repeat", "replace", "swap", "shelve", "dispose", "discard", "refill", "hand",
+  // Ordinary imperative first words before a name (stress test lane F, F-15: "Ask Maria about the boxes" read "[removed]
+  // about the boxes" with the name check off): the word stays, the name after it goes.
+  "ask", "tell", "call", "contact", "see", "talk", "speak", "meet", "email", "message", "text", "show", "send", "give"]);
 
 /** A capitalised word ("Acme", "Joe's", "Coca-Cola", "ACME"); a word with a digit in it is never one ("B2B", "M8"). */
 const CAPITALISED_WORD = /(?<![\p{L}\p{N}'’&-])\p{Lu}(?:\p{L}|['’&-](?=\p{L}))*(?![\p{L}\p{N}])/gu;

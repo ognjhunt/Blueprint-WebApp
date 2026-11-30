@@ -4,9 +4,10 @@
  *
  * Records (Admin SDK only; the client never reads them, so the rules' catch-all denial covers them):
  * - `pilotOffers/{companyId}`: `{ schemaVersion: 1, companyId, published, revision, kinds, limits, terms, statementVersion,
- *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch? }`. The company's name and website are read from
- *   `robotTeamAccess` when an offer is shown, never copied here; `markFetch` holds only the website host its icon is owed
- *   for (`companyMark.ts`).
+ *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch?, robots?, pastWork?, pastWorkChecked?, publicSlug? }`. The
+ *   company's name and website are read from `robotTeamAccess` when an offer is shown, never copied here; `markFetch`
+ *   holds only the website host its icon is owed for (`companyMark.ts`); `pastWorkChecked` the digests of the past-work
+ *   lines the model name check cleared (`pastWorkNameCheck`), the only lines ever shown.
  * - `inboundRequests/{id}/pilotRequests/{companyId}`: `{ schemaVersion: 1, offerRevision, offerSnapshot, requestedAtIso,
  *   introductionStatementVersion, state, refusal?, decidedAtIso?, introducedAtIso? }`. `state` is stored as
  *   `requested`, `confirmed` or `refused`; `question` and `declined` are read from the company's own answer given after
@@ -58,6 +59,8 @@ import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
 import { companyIdentityOf, resetPublicCompaniesCache } from "./companyProfileCache";
 import { jobReadingOf } from "./siteRobotFit";
+import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
+import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
 
 export const PILOT_OFFERS_COLLECTION = "pilotOffers";
@@ -161,6 +164,11 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
 export function pilotOfferRevision(body: PilotOfferBody): string {
   return createHash("sha256").update(JSON.stringify({ kinds: body.kinds, limits: body.limits, terms: body.terms })).digest("hex");
 }
+/** The revision of the terms a request holds (its `offerSnapshot`), as the site's page shows them; null for none. */
+const snapshotRevisionOf = (request: Data | undefined): string | null => {
+  const snapshot = sanitizePilotOfferBody(request?.offerSnapshot);
+  return snapshot ? pilotOfferRevision(snapshot) : null;
+};
 
 /** The stored offer as its company's form reads it, or null. */
 export function pilotOfferViewOf(stored: Data | undefined): PilotOfferView | null {
@@ -203,7 +211,8 @@ export async function readPilotOffer(companyId: string): Promise<PilotOfferView 
   return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data());
 }
 
-export type SavePilotOfferResult = { ok: true; offer: PilotOfferView }
+/** `pastWorkUnchecked`: a past-work line the model name check could not read now is saved and shown to nobody (E-3). */
+export type SavePilotOfferResult = { ok: true; offer: PilotOfferView; pastWorkUnchecked?: true }
   | { ok: false; reason: "company_not_approved" | "booking_url_refused" | ProfileRefusal };
 
 /** Save the company's offer: re-checks the company in the same transaction as the write. */
@@ -213,6 +222,10 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
   const ref = store.collection(PILOT_OFFERS_COLLECTION).doc(input.companyId);
   const [{ markSiteOfferNoticesDue }, { markFetchForSave, MARK_FETCH_FIELD }] = await Promise.all([import("./siteOfferNotice"),
     import("./companyMark")]);
+  // E-3: the model name check over each past-work line this save stores, before the transaction (a model call never
+  // runs inside one). A name it finds refuses the save as the rule-based screening's would.
+  const nameCheck = await pastWorkNameCheck(input);
+  if (nameCheck.refusal) return { ok: false, reason: nameCheck.refusal };
   return store.runTransaction(async (tx): Promise<SavePilotOfferResult> => {
     const company = (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId))).data();
     const prior = (await tx.get(ref)).data();
@@ -225,7 +238,7 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       : typedLink === null || !typedLink.trim() ? null : acceptedBookingUrl(typedLink, company?.website);
     if (typedLink && typedLink.trim() && !bookingUrl) return { ok: false, reason: "booking_url_refused" };
     // Spec 10: the robots and past work, screened against the company's record as it is now (`companyProfiles.ts`).
-    const profile = profileFieldsForSave(input.offer, prior, company);
+    const profile = profileFieldsForSave(input.offer, prior, company, nameCheck.cleared);
     if (!profile.ok) return { ok: false, reason: profile.reason };
     const atIso = now().toISOString();
     const revision = pilotOfferRevision(body);
@@ -250,8 +263,36 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     resetPublicCompaniesCache();
     // A published offer may now fit jobs that no offer fit before: the sweep walks the jobs (`siteOfferNotice.ts`).
     if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
-    return { ok: true, offer: pilotOfferViewOf(stored)! };
+    return { ok: true, offer: pilotOfferViewOf(stored)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
   });
+}
+
+/**
+ * The model name check over the past-work lines a save stores (E-3, owner 2026-11-29; `screenCompanyProfileLine`): the
+ * lines sent, or those kept from the stored offer when none are sent, so a line stored before this check is read at the
+ * company's next save. Only for a save the rule-based screening and the booking link check let through (a refused save
+ * spends nothing), under a statement that lists past work. Each distinct line is read once, as the company's own words
+ * with its own name as "the company" (`profileTextForNameCheck`). `cleared` holds the digest of each line read clean;
+ * a name found refuses the save with the rule-based screening's sentence.
+ */
+export async function pastWorkNameCheck(input: { companyId: string; offer: PilotOfferInput }):
+  Promise<{ cleared: ReadonlySet<string>; refusal?: "profile_name" }> {
+  const cleared = new Set<string>();
+  if (!pilotOfferStatementLists(input.offer.statementVersion)) return { cleared };
+  const store = requireDb();
+  const [company, prior] = await Promise.all([store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId).get(),
+    store.collection(PILOT_OFFERS_COLLECTION).doc(input.companyId).get()]).then(docs => docs.map(doc => doc.data()));
+  if (!companyMayOffer(input.companyId, company)) return { cleared };
+  const typedLink = input.offer.bookingUrl;
+  if (typedLink && typedLink.trim() && !acceptedBookingUrl(typedLink, company?.website)) return { cleared };
+  const fields = profileFieldsForSave(input.offer, prior, company);
+  if (!fields.ok) return { cleared };
+  const identity = companyIdentityOf(company);
+  const texts = [...new Set(sanitizePastWork(fields.fields.pastWork).map(entry => profileTextForNameCheck(entry.line, identity)))];
+  const reads = await Promise.all(texts.map(async text => ({ text, read: await screenCompanyProfileLine(input.companyId, text) })));
+  if (reads.some(item => item.read === "named")) return { cleared, refusal: "profile_name" };
+  for (const item of reads) if (item.read === "clear") cleared.add(companyProfileLineKey(item.text));
+  return { cleared };
 }
 
 /**
@@ -261,11 +302,11 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
  * opaque address is generated once and kept (`publicSlug`). Under `.1`: what was stored is kept, never shown, until the
  * company saves under `.2` again.
  */
-export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undefined, company: Data | undefined):
-  { ok: true; fields: Data } | { ok: false; reason: ProfileRefusal } {
-  const kept: Data = Object.fromEntries(["robots", "pastWork", "publicSlug"].filter(field => prior?.[field] !== undefined)
+export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undefined, company: Data | undefined,
+  cleared: ReadonlySet<string> = new Set()): { ok: true; fields: Data; unchecked: boolean } | { ok: false; reason: ProfileRefusal } {
+  const kept: Data = Object.fromEntries(["robots", "pastWork", "pastWorkChecked", "publicSlug"].filter(field => prior?.[field] !== undefined)
     .map(field => [field, prior![field]]));
-  if (!pilotOfferStatementLists(offer.statementVersion)) return { ok: true, fields: kept };
+  if (!pilotOfferStatementLists(offer.statementVersion)) return { ok: true, fields: kept, unchecked: false };
   const identity = companyIdentityOf(company);
   let robots = kept.robots === undefined ? { kinds: [], models: [] } : sanitizeOfferRobots(kept.robots);
   if (offer.robots) {
@@ -287,7 +328,12 @@ export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undef
   }
   const publicSlug = typeof kept.publicSlug === "string" && COMPANY_SLUG.test(kept.publicSlug) ? kept.publicSlug
     : `c-${randomBytes(10).toString("hex")}`;
-  return { ok: true, fields: { robots, pastWork, publicSlug } };
+  // E-3: the digest of each line the model name check cleared at this save (`pastWorkNameCheck`), read as the company's
+  // record holds its name now; a line it did not clear is stored for the company's form and shown to nobody.
+  const keyOf = (line: string) => companyProfileLineKey(profileTextForNameCheck(line, identity));
+  const pastWorkChecked = [...new Set(pastWork.map(entry => keyOf(entry.line)).filter(key => cleared.has(key)))];
+  const unchecked = pastWork.some(entry => !cleared.has(keyOf(entry.line)));
+  return { ok: true, fields: { robots, pastWork, pastWorkChecked, publicSlug }, unchecked };
 }
 
 /* ------------------------------------------------------------------ what the site sees */
@@ -330,9 +376,11 @@ export function pilotRequestStateOf(request: Data, answer: Data | undefined, int
   const stored = request.state === "confirmed" || request.state === "refused" ? request.state
     : request.state === "offered" ? "offered" : "requested";
   if (stored === "confirmed" && cancelReason !== null) return "refused";
-  if (stored === "confirmed" || stored === "refused") return stored;
-  // A sent offer the site met under Applicants instead: the introduction stands, so it reads as made, with its sheet.
-  if (stored === "offered" && introduced) return "confirmed";
+  if (stored === "confirmed") return stored;
+  // The site met the company under Applicants instead (a sent offer, a request the company answered through its form,
+  // or one refused before): the introduction stands, so it reads as made, with its sheet (stress test 2026-11-29).
+  if (introduced) return "confirmed";
+  if (stored === "refused") return stored;
   const since = stored === "offered" ? instant(request.offeredAtIso) : instant(request.requestedAtIso);
   const answeredAfter = instant(answer?.updatedAtIso) && since && String(answer!.updatedAtIso) >= since;
   if (answeredAfter && answer?.state === "declined") return "declined";
@@ -448,7 +496,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       const reason = state === "declined" && entry?.kind === "answered" ? entry.reason : undefined;
       const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
       const sheet = introducedAtIso ? pilotSheetOf(request, words) : null;
-      shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer,
+      shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
         unknown: pilotOfferFit(offer, fitJob).unknown, ...await markOf(companyId, company),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
@@ -462,7 +510,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const fit = pilotOfferFit(offer, fitJob);
     if (!fit.fits) continue;
     // Only a boolean of the company's switch, for the tag: nothing else of it.
-    shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, unknown: fit.unknown,
+    shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
       ...(autoIntroduceAgreement(offers.get(companyId), offer) ? { introducesAtOnce: true as const } : {}),
       ...await markOf(companyId, company) });
@@ -534,8 +582,11 @@ export function pilotRequestEmail(params: { jobUrl: string }): { subject: string
  * sharing rule, the company, its offer and the fit, and writes the request and the company's email, all or nothing. A
  * second press finds the request and changes nothing. `statementVersion` is the introduction sentence the page showed
  * beside the button: it must be the one true for this job, and it is recorded for the introduction made on confirm.
+ * `offerRevision` is the revision of the offer the page showed (`pilotOfferRevision`, owner 2026-11-30; finding E-6): an
+ * offer whose terms changed since, or a press without one, is refused as `offer_changed` with nothing written, as Accept
+ * refuses an answer changed since the page read it.
  */
-export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string },
+export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string; offerRevision?: string },
   now: () => Date = () => new Date()): Promise<PilotRequestResult> {
   const store = requireDb();
   const companyId = await companyForOfferRef(input.requestId, input.offerRef);
@@ -552,9 +603,11 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (outcome.kind === "cancelled") return outcome.retryable ? acceptSentOffer({ ...input, companyId, sent, retry: true }, now)
       : { ok: true, requestedAtIso: String(sent.requestedAtIso ?? ""), introduced: false, refusal: outcome.reason };
   }
-  const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights }] = await Promise.all([
-    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights")]);
-  type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } };
+  const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights },
+    { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
+    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies")]);
+  type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } }
+    | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string } } | { sentMeanwhile: Data };
   const pressed = await store.runTransaction(async (tx): Promise<Pressed> => {
     const stored = (await tx.get(jobRef)).data() ?? null;
     if (stored && (projectWebsiteCaptureRights(stored).consent_revoked || stored.capture_withdrawal)) return { ok: false, reason: "withdrawn" };
@@ -562,10 +615,14 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (!record || !access.listed || isInternalTestJob(record)) return { ok: false, reason: "not_listed" };
     const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId);
     const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEmailKey(input.requestId, companyId));
-    const [prior, offerStored, company, intro, queued] = [(await tx.get(requestRef)).data(),
+    const [prior, offerStored, company, intro, queued, answer] = [(await tx.get(requestRef)).data(),
       (await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(companyId))).data(),
       (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data(),
-      (await tx.get(jobRef.collection("introductions").doc(companyId))).data(), (await tx.get(outboxRef)).exists];
+      (await tx.get(jobRef.collection("introductions").doc(companyId))).data(), (await tx.get(outboxRef)).exists,
+      (await tx.get(jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId))).data()];
+    // The company's Send committed after the read above (this transaction may be a retry after it): its offer stands and
+    // this press is the second agreement, the site's Accept, never a request written over it (stress test 2026-11-29).
+    if (prior?.origin === "company" && prior.state === "offered") return { sentMeanwhile: prior };
     // A second press: the request stands as it is (a refused one may be asked again).
     if (prior && prior.state !== "refused" && instant(prior.requestedAtIso))
       return { ok: true, requestedAtIso: String(prior.requestedAtIso), already: true };
@@ -575,23 +632,32 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
       return { ok: false, reason: "offer_unavailable" };
     const fitJob = await pilotFitJobOf(record, access.details.taskFamily);
     if (!pilotOfferFit(offer, fitJob).fits) return { ok: false, reason: "offer_unavailable" };
+    // The terms beside the button must be the offer's terms now: a page read before the company changed them is refused.
+    if (input.offerRevision !== pilotOfferRevision(offer)) return { ok: false, reason: "offer_changed" };
     // The sentence beside the button must be the one true for this job (`introductionStatementVersionFor`).
     const statementVersion = await introductionStatementVersionOf(record);
     if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
+    // A company that already applied (owner, 2026-11-30; finding E-9): its Apply under its response line is its
+    // agreement, so this press, the second, is the introduction, made as Accept makes it (`introduceApplied`).
+    const applied = answerConsentsToIntroduction(answer);
     // A company that introduces as soon as a site asks: its Apply and the introduction follow this press, and the
     // email about the request is queued only if they do not go ahead (`introduceAtOnce`).
-    const agreement = autoIntroduceAgreement(offerStored, offer);
+    const agreement = applied ? null : autoIntroduceAgreement(offerStored, offer);
     // Every read before any write, as a transaction requires.
-    const recipient = queued || agreement ? null : await requestEmailRecipient(tx, companyId, company);
+    const recipient = queued || agreement || applied ? null : await requestEmailRecipient(tx, companyId, company);
     // The email's text twin, to a company whose texts are on (owner, 2026-11-28; `textOutbox.ts`): read before any write.
     const text = recipient ? await planRequestText(tx, input.requestId, companyId, company, outboxRef) : null;
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
       introductionStatementVersion: statementVersion, state: "requested" });
+    if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? "") } };
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
     if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
     return { ok: true, requestedAtIso };
   });
+  if ("sentMeanwhile" in pressed) return acceptSentOffer({ ...input, companyId, sent: pressed.sentMeanwhile }, now);
+  if ("applied" in pressed) return introduceApplied({ requestId: input.requestId, companyId, requestedAtIso: pressed.requestedAtIso,
+    ...pressed.applied }, now);
   if (!("auto" in pressed)) return pressed;
   return introduceAtOnce({ requestId: input.requestId, companyId, requestedAtIso: pressed.requestedAtIso, ...pressed.auto }, now);
 }
@@ -633,8 +699,8 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
   const store = requireDb();
   const jobRef = store.collection(JOBS).doc(input.requestId);
   const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
-  const [{ COMPANY_RESPONSES_COLLECTION, storedAliases }, { requestIntroduction }, { CAPTURE_OUTBOX_COLLECTION }] = await Promise.all([
-    import("./jobCompanies"), import("./jobIntroductions"), import("./captureOutbox")]);
+  const [{ COMPANY_RESPONSES_COLLECTION, storedAliases }, { requestIntroduction }] = await Promise.all([
+    import("./jobCompanies"), import("./jobIntroductions")]);
   let refusal: string;
   try {
     const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId).get()).data();
@@ -649,8 +715,8 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       const [answer, job] = [(await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data(), (await jobRef.get()).data()];
       const letter = storedAliases(job)[input.companyId];
       const result = letter && answer ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
-        statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? "") })
-        : { ok: false as const, reason: "not_interested" as const };
+        statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
+        path: "auto" }) : { ok: false as const, reason: "not_interested" as const };
       if (result.ok) {
         const decidedAtIso = now().toISOString();
         await store.runTransaction(async tx => {
@@ -663,8 +729,53 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       refusal = result.reason;
     }
   } catch { refusal = "auto_introduction_failed"; }
-  // Nothing is lost: the request waits for the company, and its email goes as for any request.
   logger.info({ requestId: input.requestId, reason: refusal }, "The automatic introduction was not made; the request waits for the company");
+  return waitForCompany(input, { autoRefusal: refusal });
+}
+
+/**
+ * The site's press on the offer of a company that already applied (owner, 2026-11-30; finding E-9): both agreements
+ * exist, the company's Apply under its response line and the site's press under the introduction sentence just recorded
+ * on the request, so the introduction is made now by `requestIntroduction`, exactly as Accept makes it (its one billable
+ * event, its two emails), recorded as Accept records it. If it does not go ahead, the request waits for the company, emailed as for
+ * any request.
+ */
+async function introduceApplied(input: { requestId: string; companyId: string; requestedAtIso: string; statementVersion: string;
+  answerAtIso: string }, now: () => Date): Promise<PilotRequestResult> {
+  const store = requireDb();
+  const jobRef = store.collection(JOBS).doc(input.requestId);
+  const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
+  const [{ storedAliases }, { requestIntroduction }] = await Promise.all([import("./jobCompanies"), import("./jobIntroductions")]);
+  let refusal: string;
+  try {
+    const letter = storedAliases((await jobRef.get()).data())[input.companyId];
+    // The company applied and the site's press accepts it: recorded as Accept records it, so both emails say what happened
+    // ("applied … accepted"), never that the company confirmed a request it never saw.
+    const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
+      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso })
+      : { ok: false as const, reason: "not_interested" as const };
+    if (result.ok) {
+      const decidedAtIso = now().toISOString();
+      await store.runTransaction(async tx => {
+        const current = (await tx.get(requestRef)).data();
+        if (!current || current.requestedAtIso !== input.requestedAtIso || current.state === "confirmed") return;
+        tx.set(requestRef, { state: "confirmed", decidedAtIso, introducedAtIso: result.introducedAtIso }, { merge: true });
+      });
+      return { ok: true, requestedAtIso: input.requestedAtIso, introduced: true, introducedAtIso: result.introducedAtIso };
+    }
+    refusal = result.reason;
+  } catch { refusal = "applied_introduction_failed"; }
+  logger.info({ requestId: input.requestId, reason: refusal }, "The introduction for a company that applied was not made; the request waits for it");
+  return waitForCompany(input, { appliedRefusal: refusal });
+}
+
+/** Nothing is lost: the request waits for the company, and its email goes as for any request. */
+async function waitForCompany(input: { requestId: string; companyId: string; requestedAtIso: string },
+  why: { autoRefusal: string } | { appliedRefusal: string }):
+  Promise<PilotRequestResult> {
+  const store = requireDb();
+  const requestRef = store.collection(JOBS).doc(input.requestId).collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
+  const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
     const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEmailKey(input.requestId, input.companyId));
@@ -673,7 +784,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
     if (!current || current.requestedAtIso !== input.requestedAtIso || current.state !== "requested") return;
     const recipient = queued ? null : await requestEmailRecipient(tx, input.companyId, company);
     const text = recipient ? await planRequestText(tx, input.requestId, input.companyId, company, outboxRef) : null;
-    tx.set(requestRef, { autoRefusal: refusal }, { merge: true });
+    tx.set(requestRef, why, { merge: true });
     if (recipient) { await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef); text?.(); }
   });
   // The site's card reads as any request that waits for the company.
@@ -687,7 +798,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
  * the company's Confirm makes it, with the same billable event; a refusal leaves the application standing under
  * Applicants. No company email is queued for it: the introduction's own emails go.
  */
-async function acceptSentOffer(input: { requestId: string; companyId: string; sent: Data; statementVersion: string;
+async function acceptSentOffer(input: { requestId: string; companyId: string; sent: Data; statementVersion: string; offerRevision?: string;
   /** A confirmed request whose introduction was cancelled for a reason `requestIntroduction` retries: the site's new press. */
   retry?: true }, now: () => Date): Promise<PilotRequestResult> {
   const store = requireDb();
@@ -708,10 +819,15 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
     return { ok: false, reason: "offer_unavailable" };
   const statementVersion = await introductionStatementVersionOf(record);
   if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
+  // The terms the page showed beside the button are the ones this request holds (finding E-6): else nothing is written.
+  if (input.offerRevision !== snapshotRevisionOf(input.sent)) return { ok: false, reason: "offer_changed" };
   const letter = storedAliases(record)[input.companyId];
   const requestedAtIso = now().toISOString();
+  // What the emails say happened: the company sent its offer and the site accepted it; on a retry, the way the confirmed
+  // request was first made (the site asked, and the company confirmed or its switch did).
+  const path = input.sent.origin === "company" ? "sent" as const : input.sent.auto === true ? "auto" as const : "asked" as const;
   const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site", statementVersion,
-    answerAtIso: String(answer?.updatedAtIso ?? "") }) : { ok: false as const, reason: "not_interested" as const };
+    answerAtIso: String(answer?.updatedAtIso ?? ""), path }) : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
@@ -752,10 +868,12 @@ export async function pilotRequestEmailIsCurrent(entry: { kind: string; requestI
   const company = (await tx.get(db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
   const { COMPANY_RESPONSES_COLLECTION } = await import("./jobCompanies");
   const answer = (await tx.get(jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId))).data();
+  // Met under Applicants meanwhile: the introduction stands and the request no longer waits on the company.
+  const stands = introductionOutcomeOf((await tx.get(jobRef.collection("introductions").doc(companyId))).data()).kind === "stands";
   const recipient = await requestEmailRecipient(tx, companyId, company);
   const { access } = await loadCompanyJobAccess(entry.requestId, job, tx);
   const { projectWebsiteCaptureRights } = await import("./websiteCaptureRights");
-  return Boolean(request) && pilotRequestStateOf(request!, answer) === "requested" && access.listed && !isInternalTestJob(job)
+  return Boolean(request) && pilotRequestStateOf(request!, answer, stands) === "requested" && access.listed && !isInternalTestJob(job)
     && !projectWebsiteCaptureRights(job).consent_revoked && !job.capture_withdrawal
     && companyMayOffer(companyId, company) && recipient !== null && recipient === String(entry.to ?? "").trim().toLowerCase();
 }
@@ -772,7 +890,7 @@ export async function companyPilotRequestOf(jobId: string, companyId: string, an
   const offeredAtIso = stored?.origin === "company" ? instant(stored.offeredAtIso) : null;
   if (!stored || !snapshot || (!requestedAtIso && !offeredAtIso)) return null;
   const outcome = await introductionOutcome(jobId, companyId);
-  const state = pilotRequestStateOf(stored, answer, stored.state === "offered" && outcome.kind === "stands", cancelReasonOf(outcome));
+  const state = pilotRequestStateOf(stored, answer, outcome.kind === "stands", cancelReasonOf(outcome));
   const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
   // A confirmed request whose introduction was cancelled is refused for the introduction's own reason.
   const refusal = state !== "refused" ? null : stored.state === "confirmed" ? cancelReasonOf(outcome)
@@ -840,8 +958,8 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const letter = storedAliases(job)[input.companyId];
   const { requestIntroduction } = await import("./jobIntroductions");
   const result = letter && answer ? await requestIntroduction({ requestId: input.taskId, alias: letter, actor: "site",
-    statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? "") })
-    : { ok: false as const, reason: "not_interested" as const };
+    statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
+    path: "asked" }) : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();

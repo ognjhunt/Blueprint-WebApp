@@ -36,6 +36,7 @@ import { isInternalTestJob } from "./internalTestJob";
 import { createJobOutcomeToken, verifyJobOutcomeToken, type OutcomeSide } from "./jobOutcomeToken";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
+import { appOrigin } from "./appOrigin";
 
 export { outcomeQuestionIsCurrent, OUTCOME_QUESTION_DAYS, type OutcomeRecord } from "./jobOutcomeGate";
 export { OUTCOME_STATE_LABELS, OUTCOME_STATES, outcomeLabel, type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
@@ -62,9 +63,6 @@ export function latestOutcome(introduction: IntroductionLike | null | undefined)
 
 /* ------------------------------------------------------------------ emails */
 
-function appOrigin(): string {
-  return (process.env.VITE_PUBLIC_APP_URL?.trim() || process.env.APP_URL?.trim() || "https://tryblueprint.io").replace(/\/+$/, "");
-}
 
 export const outcomeQuestionSubject = (otherSide: string) => `How did it go with ${otherSide}?`;
 /** Two presses, not one: the link opens a page whose button records it (review S2). */
@@ -244,7 +242,7 @@ function latestBySide(outcomes: unknown[]): LatestOutcomeBySide {
 /**
  * Record the answer a link carries, with `reason` (one of `NOT_GOING_AHEAD_REASONS`, pressed on the confirm page) only
  * for "Not going ahead"; any other value, or a reason on another answer, is not recorded. Refused for a bad, expired or
- * other-purpose link, a missing introduction, and a job whose site withdrew. The same answer from the same side again
+ * other-purpose link, a missing introduction, and the site's own answer on a job it withdrew. The same answer from the same side again
  * within the hour (a double click, a second tap on the confirm page) is recorded once. Never a billable event.
  */
 const REPEAT_CLICK_MS = 60 * 60 * 1000;
@@ -259,7 +257,9 @@ export async function recordOutcomeAnswer(token: string, now = new Date(), optio
   return store.runTransaction(async (tx): Promise<OutcomeAnswerResult> => {
     const [job, intro] = [await tx.get(jobRef), await tx.get(introRef)];
     if (!job.exists || !intro.exists) return { ok: false, reason: "not_found" };
-    if (projectWebsiteCaptureRights(job.data()).consent_revoked) return { ok: false, reason: "closed" };
+    // After the site withdraws its job, its own answer is refused; the company's, to a question already sent about the
+    // introduction made, is recorded (G-11, owner, 2026-11-30).
+    if (payload.by === "site" && projectWebsiteCaptureRights(job.data()).consent_revoked) return { ok: false, reason: "closed" };
     const data = intro.data() as IntroductionLike;
     const existing = Array.isArray(data.outcomes) ? data.outcomes : [];
     // A final answer is final for the side that gave it (planner, 2026-11-12, S3): after its own "Installed" or "Not going

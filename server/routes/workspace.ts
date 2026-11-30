@@ -23,6 +23,7 @@ import {
 } from "../../client/src/lib/legalAcceptance";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { decryptInboundRequestForAdmin } from "../utils/field-encryption";
+import { givenSitePlace } from "../utils/sitePlace";
 import { submitInboundRequest } from "./inbound-request";
 import { verifySiteClaimToken } from "../utils/request-review-auth";
 import { object, text, iso } from "../utils/workspace-projection";
@@ -37,6 +38,7 @@ import { emailOpenJobsToCompany } from "../utils/jobAutoSend";
 import { accountHasAdmission } from "../utils/accountInvitations";
 import { resolveAccessContext } from "../utils/access-control";
 import { projectWebsiteCaptureWithdrawal, recordWebsiteCaptureWithdrawal } from "../utils/websiteCaptureWithdrawal";
+import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 
 const router = Router();
 const id = z
@@ -428,7 +430,8 @@ function listedJob(requestId: string, record: Record<string, any>) {
     id: requestId,
     title: text(request.taskStatement) || "Untitled job",
     siteName: text(request.siteName) || "Your site",
-    location: text(request.siteLocation),
+    // An older job posted with no place was stored with a placeholder: no place is shown for it (A-19).
+    location: givenSitePlace(text(request.siteLocation)),
     archived: object(record.workspace_task).archived === true,
     recordingPermissionWithdrawn: projectWebsiteCaptureRights(record).consent_revoked,
     createdAt: iso(record.createdAt),
@@ -552,6 +555,10 @@ router.post(
       };
       if (Object.keys(profilePatch).length > 0) transaction.update(profileRef, profilePatch);
     });
+    // A claim proves a described job's poster (`describedJob.posterProven`): a job listed by it goes to the approved
+    // companies now, as at the first emailed-link proof, not at the sweep's next turn. Fire and forget; never throws.
+    void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+      .catch(() => undefined);
     return res.json({ ok: true, requestId: payload.requestId });
   }),
 );
@@ -588,7 +595,9 @@ router.post(
         state: z.string().trim().max(100).optional(),
         country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),
       }).optional(),
-      taskStatement: z.string().trim().max(2000).default(""),
+      // The one limit's sentence, as the public route says it (stress test A-17), not zod's own words; a sentence with no
+      // letter in it is no sentence, as the start form and the intake treat it (A-13).
+      taskStatement: z.string().trim().max(JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG).default("").transform(jobDescriptionWords),
       siteTaskSpec: z.object({
         jobFrequency: z.string().trim().max(120).optional(),
         purchaseReadiness: z.enum(["exploring", "planning", "ready_for_proposals", "unsure"]).optional(),

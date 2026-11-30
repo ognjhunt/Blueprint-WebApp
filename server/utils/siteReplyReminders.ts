@@ -80,7 +80,11 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         const reply = (await tx.get(replyRef)).data();
         const already = (await tx.get(outboxRef)).exists;
         const question = questionOnReply(reply);
-        const open = Boolean(record) && access.listed && question?.id === window.questionId && !clarificationOnReply(reply, window.questionId);
+        // "Answer it on your job page" is true only while the asking company may still act on the job (the page shows no
+        // box to answer once Blueprint withdrew its approval; stress test lane G, 2026-11-29).
+        const asking = await companyMayStillAsk(tx, record, window.companyId);
+        const open = Boolean(record) && access.listed && question?.id === window.questionId && !clarificationOnReply(reply, window.questionId)
+          && asking;
         if (!open || already) {
           tx.set(windowRef, { state: "closed", closedAtIso: new Date(nowMs).toISOString() }, { merge: true });
           return false;
@@ -146,5 +150,14 @@ export async function replyReminderIsCurrent(entry: Pick<OutboxEntry, "kind" | "
     .where("questionId", "==", questionId).limit(1));
   const reply = replies.docs[0]?.data();
   const question = questionOnReply(reply);
-  return question?.id === questionId && !clarificationOnReply(reply, questionId);
+  return question?.id === questionId && !clarificationOnReply(reply, questionId)
+    && Boolean(replies.docs[0]) && await companyMayStillAsk(tx, record, replies.docs[0].id);
+}
+
+/** The company that asked may still act on the job (`companyMayActOnJob`): approved, a deployment company, current Terms. */
+async function companyMayStillAsk(tx: FirebaseFirestore.Transaction, record: Record<string, any> | null | undefined,
+  companyId: string): Promise<boolean> {
+  const [{ companyMayActOnJob }, { ROBOT_TEAM_ACCESS_COLLECTION }] = await Promise.all([import("./companyTerms"), import("./robotTeamEarlyAccess")]);
+  const company = (await tx.get(db!.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
+  return companyMayActOnJob(record, companyId, company as never);
 }

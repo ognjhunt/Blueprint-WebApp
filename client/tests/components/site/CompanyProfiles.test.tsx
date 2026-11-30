@@ -9,7 +9,7 @@ import CompanyPublicPage from "@/pages/CompanyPublicPage";
 import Companies from "@/pages/Companies";
 import Home from "@/pages/Home";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import type { SitePilotOffer, SitePilotOffers } from "@/lib/pilotOffers";
+import { PILOT_OFFERS_NOT_CHECKED, type SitePilotOffer, type SitePilotOffers } from "@/lib/pilotOffers";
 import { footerLinks, primaryNavLinks } from "@/components/site/navigation";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
@@ -52,8 +52,14 @@ describe("the company's page for a site whose job fits", () => {
     // On Blueprint: each line only at one or more.
     expect(dialog).toHaveTextContent("3 introductions to a site");
     expect(dialog).toHaveTextContent("1 deployment agreed");
-    expect(dialog).not.toHaveTextContent(/site visit/);
-    expect(dialog).toHaveTextContent("Counted by Blueprint from what sites marked.");
+    expect(dialog).not.toHaveTextContent(/\d+ site visits?/);
+    // Stress test 2026-11-29 (H-27): the next step inside the dialog is a group, not a complementary landmark (axe
+    // landmark-complementary-is-top-level); the public page keeps its aside.
+    expect(within(dialog).queryByRole("complementary")).toBeNull();
+    expect(within(dialog).getByRole("group", { name: "Next step" })).toBeInTheDocument();
+    // Stress test 2026-11-29 (J-20; owner-approved words): the introductions are Blueprint's own records, not sites' marks.
+    expect(dialog).toHaveTextContent("Introductions from Blueprint's records; site visits and deployments as sites marked them.");
+    expect(dialog).not.toHaveTextContent("Counted by Blueprint from what sites marked.");
     expect(dialog.textContent).not.toMatch(/pilot|verified|certified/i);
     for (const icon of dialog.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     const press = within(dialog).getByRole("button", { name: "Request this deployment" });
@@ -82,6 +88,20 @@ describe("the company's page for a site whose job fits", () => {
     expect(within(dialog).getByRole("button", { name: "Request this deployment" })).toBeVisible();
   });
 
+  // Stress test 2026-11-29, lane E: the page covers the section's own line, so a company's figure read there must say
+  // itself that Blueprint does not check it (AGENTS.md: "not a quote, and Blueprint does not check or guarantee it").
+  it("says under the company's terms that the offer is its own and Blueprint does not check it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    act(() => { openCompanyProfile(REF); });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", { name: "Their own work" });
+    expect(dialog).toHaveTextContent("Company's figure, not a quote");
+    // The one sentence the site's offer cards carry (AGENTS.md: not a quote; Blueprint does not check or guarantee it).
+    expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
+    expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
+  });
+
   it("opens from elsewhere on the page only for an offer it shows, and closes with Escape", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
@@ -104,6 +124,8 @@ describe("the public company page", () => {
     expect(container.textContent).not.toMatch(/\$|First stage|Cost to you|Earliest start|pilot/i);
     expect(screen.getByRole("link", { name: "On their website" })).toHaveAttribute("href", "https://north.example/w");
     expect(screen.getByRole("link", { name: "All deployment companies" })).toHaveAttribute("href", "/companies");
+    // On its own page the next step is an aside, at the top level (H-27 changes only the dialog).
+    expect(screen.getByRole("complementary", { name: "Next step" })).toBeInTheDocument();
   });
 
   it("says not found for any address the server does not list", async () => {

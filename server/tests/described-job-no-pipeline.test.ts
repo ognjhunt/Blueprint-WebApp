@@ -259,8 +259,11 @@ describe("a described job's whole life", () => {
     const offers = status.body.companyStatus?.pilotOffers?.offers as Array<Record<string, any>>;
     expect(offers?.length).toBeGreaterThan(0);
     const north = offers.find(offer => offer.company?.name === NORTH.company) ?? offers[0];
+    // From the browser that opened the emailed link (step 2): the press that shares the site's details needs it (I-2).
+    const { siteCookies } = await import("./helpers/siteProof");
     expect((await call("POST", `/api/site-task-brief/${owner}/pilot-requests`, { offerRef: north.offerRef,
-      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION })).status).toBe(200);
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerRevision: north.revision },
+      { cookie: await siteCookies("csrf_token=np-test", ID, SITE.email) })).status).toBe(200);
     const confirmed = await call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`, { decision: "confirm",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
     expect(confirmed.body, confirmed.raw).toMatchObject({ ok: true, introduced: true });

@@ -440,6 +440,11 @@ it.each([
     hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true }, false],
   ["v3 without a video (a page opened before the change)", { consentAttestation: null,
     descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" }, hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true }, false],
+  // A site outside the United States saves its job under v9 (owner, 2026-11-30; finding A-15), as it did under v3.
+  ["v9 without a video, outside the United States", { consentAttestation: null, captureRegion: "non_us",
+    descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" }, hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true }, false],
+  ["v9 without a video, sent by hand from the United States", { consentAttestation: null,
+    descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" }, hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true }, false],
 ] as const)("writes the listing record only under a sharing recording grant (%s), and never from the site's own words", async (label, statements, shared) => {
   const { server, baseUrl } = await start();
   try {

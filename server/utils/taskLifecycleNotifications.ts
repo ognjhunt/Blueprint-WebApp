@@ -25,10 +25,11 @@ import { enqueueOutbox, type OutboxKind } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast } from "./emailLayout";
 import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
+import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { INTRODUCIBLE_RESPONSE_STATES, SITE_RESPONSE_LABELS, isCompanyResponseState,
   type CompanyResponseState } from "../../client/src/lib/companyResponses";
-import { isApprovedCaptureRegion, isCaptureRegion } from "../../client/src/data/captureResidency";
+import { captureRegionHeldNotice, isApprovedCaptureRegion, isCaptureRegion } from "../../client/src/data/captureResidency";
 
 export type TaskLifecycleMilestone = Extract<OutboxKind, "task_received" | "company_answered" | "introduction_made_site">;
 
@@ -63,7 +64,7 @@ export const SHARING_AND_HOW_TO_STOP = sharingAndHowToStop(undefined);
 
 /** What the email may say about the site's job page, as the caller read it when it queued the email. */
 type CopyContext = { outsideApprovedRegion: boolean; introductionOffered: boolean; questionOnPage: boolean; videoIn: boolean;
-  companiesCanSee: CompaniesCanSee; described: { proven: boolean; held?: boolean } | null };
+  companiesCanSee: CompaniesCanSee; described: DescribedEmailState | null };
 
 const PRIVATE_LINK = "This link opens your job without a password, so please don't forward it.";
 /**
@@ -83,15 +84,20 @@ const videoAskedBefore = (companiesCanSee: CompaniesCanSee) => `A video is requi
 const DESCRIBED_POSTED = "Your job is posted.";
 const DESCRIBED_OPEN_TO_POST = "One step left: open your job from this link to put it in front of approved deployment companies.";
 /**
- * A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`) is listed only
- * once it is reworded, however its poster is proven, so it is told what its job page says (`DescribedJob.tsx`: the saved
- * title and the reword line), never that it is posted (stress test 2026-11-29, lane G).
+ * A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`) is posted by no
+ * press of the site's until it is reworded (stress test 2026-11-29, lane B: its email said "posted" or "one step left"):
+ * the email says so, in the job page's own words (`REWORD_LINE`, `client/src/components/site/DescribedJob.tsx`).
  */
-const DESCRIBED_HELD = "Your job is saved. Take out phone numbers, emails, links and street addresses. Then companies can see it.";
-const describedMiddle = (proven: boolean, companiesCanSee: CompaniesCanSee, held = false) => `${held ? DESCRIBED_HELD
-  : proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
-  + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false
-    ? "No approved company can see your job yet; your job page shows when one can. " : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
+export const DESCRIBED_REWORD_LINE = "Take out phone numbers, emails, links and street addresses. Then companies can see it.";
+const DESCRIBED_HELD = (proven: boolean) => `Your job is saved, not posted yet. ${proven ? "Reword it on your job page."
+  : "Open it from this link and reword it."} ${DESCRIBED_REWORD_LINE}`;
+/** What a described job's link email says of it: its poster proven (signed in), and its sentence held. */
+export type DescribedEmailState = { proven: boolean; held?: boolean };
+/** A described job's line while no approved company can see jobs, read again when the email goes (`jobLinkBodyNow`). */
+const DESCRIBED_NONE_YET = "No approved company can see your job yet; your job page shows when one can. ";
+const describedMiddle = ({ proven, held }: DescribedEmailState, companiesCanSee: CompaniesCanSee) =>
+  `${held ? DESCRIBED_HELD(proven) : proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
+  + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false ? DESCRIBED_NONE_YET : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
 const videoIn = (companiesCanSee: CompaniesCanSee) => `We have your video. Next, we watch your video. Your job page shows what we find. ${PRIVATE_LINK}\n\n`
   + `${capitalised(goesTo(companiesCanSee))} ${NEVER_SHARED_AND_HOW_TO_STOP}`;
 // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
@@ -102,11 +108,11 @@ const answered = (label: string) => label === SITE_RESPONSE_LABELS.interested ? 
 const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string, detail: string, context: CopyContext) => string }> = {
   task_received: {
     subject: "Your Blueprint job link",
-    // A site outside the approved region can save its job but may not send a video yet (`captureResidency.ts`): its
-    // link is issued for the job's description alone, so it is not asked for one.
+    // A site outside the approved region saves its job, which is never listed (`captureResidency.ts`): the email says
+    // so, in the start form's own words, and nothing of a video (stress test 2026-11-29, J-10).
     body: (url, _detail, { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee, described }) => outsideApprovedRegion
-      ? `Your job is saved.\n\nWe can only take videos from sites in the United States for now, so please don't send a video yet. ${PRIVATE_LINK}\n\nOpen your job:\n${url}`
-      : described && !hasVideo ? `Your job link is ready.\n\n${describedMiddle(described.proven, companiesCanSee, described.held === true)}\n\nOpen your job:\n${url}`
+      ? `Your job is saved.\n\n${captureRegionHeldNotice} ${PRIVATE_LINK}\n\nOpen your job:\n${url}`
+      : described && !hasVideo ? `Your job link is ready.\n\n${describedMiddle(described, companiesCanSee)}\n\nOpen your job:\n${url}`
       : `Your job link is ready.\n\n${hasVideo ? videoIn(companiesCanSee) : videoAsked(companiesCanSee)}\n\nOpen your job:\n${url}`,
   },
   // Only the response label is included. The question and answer stay on the job page. The next step is named only
@@ -152,14 +158,13 @@ export async function enqueueTaskLifecycleNotification(params: { requestId: stri
 
 /**
  * A described job's state for its job link email (owner, 2026-11-29): whether its poster is already proven, and whether
- * its sentence (the brief's, as the listing rule reads it) holds the job; else null.
+ * its sentence (the brief's, as every company read takes it) is held; else null.
  */
-async function describedJobOf(requestId: string, record: Record<string, unknown> | undefined): Promise<{ proven: boolean; held: boolean } | null> {
+async function describedJobOf(requestId: string, record: Record<string, unknown> | undefined): Promise<DescribedEmailState | null> {
   const { describedJobSentenceHold, describedJobShares, posterProven } = await import("./describedJob");
   if (!describedJobShares(record)) return null;
-  const { getBrief } = await import("./siteTaskBrief");
-  const brief = await getBrief(requestId).catch(() => null);
-  return { proven: posterProven(record), held: describedJobSentenceHold(brief?.summary) !== null };
+  const brief = await db?.collection("siteTaskBriefs").doc(requestId).get().then(snapshot => snapshot.data()).catch(() => undefined);
+  return { proven: posterProven(record), held: describedJobSentenceHold(typeof brief?.summary === "string" ? brief.summary : null) !== null };
 }
 
 /** Whether an approved deployment company may see jobs now (`anyCompanyMaySeeJobs`); unknown when that cannot be read. */
@@ -185,18 +190,32 @@ async function jobVideoIsIn(requestId: string, record?: Record<string, unknown>)
 
 /**
  * The job link email's body as it should read when it goes, or null to send it as queued: once the job's video is
- * saved, the ask for a video becomes "We have your video." Only for a row no dispatch has carried yet (no attempt), so
- * a message the provider may already hold under the row's key is never changed.
+ * saved, the ask for a video becomes "We have your video."; and where the job goes is read again (G-9, owner,
+ * 2026-11-30), so "No approved company can see your job yet" is said only while that is still true, and is said once it
+ * has become true (`companiesCanSeeJobs`; left as queued when that cannot be read). Only for a row no dispatch has
+ * carried yet (no attempt), so a message the provider may already hold under the row's key is never changed.
  */
 export async function jobLinkBodyNow(entry: { kind: string; requestId: string; body: string; attempts?: number }): Promise<string | null> {
   if (entry.kind !== "task_received" || (entry.attempts ?? 0) > 0) return null;
+  const values: CompaniesCanSee[] = [true, false, undefined];
+  const canSeeNow = async (queued: CompaniesCanSee) => { const now = await companiesCanSeeJobs(); return now === undefined ? queued : now; };
   // The words as queued, whichever of the three sharing sentences they carry.
-  for (const asked of [videoAsked, videoAskedBefore]) {
-    const queued = ([true, false, undefined] as CompaniesCanSee[]).filter(value => entry.body.includes(asked(value)));
-    if (!queued.length) continue;
-    return await jobVideoIsIn(entry.requestId) ? entry.body.replace(asked(queued[0]), videoIn(queued[0])) : null;
+  for (const asked of [videoAsked, videoAskedBefore, videoIn]) {
+    const found = values.findIndex(value => entry.body.includes(asked(value)));
+    if (found < 0) continue;
+    const queued = values[found], now = await canSeeNow(queued);
+    const paragraph = asked === videoIn || await jobVideoIsIn(entry.requestId) ? videoIn(now) : asked(now);
+    const body = entry.body.replace(asked(queued), paragraph);
+    return body === entry.body ? null : body;
   }
-  return null;
+  // A described job's email: its line that no approved company can see the job yet, as true when it goes.
+  const described = `You can add a video any time. ${PRIVATE_LINK}\n\n`;
+  if (!entry.body.includes(described)) return null;
+  const said = entry.body.includes(`${described}${DESCRIBED_NONE_YET}`);
+  const now = await canSeeNow(said ? false : undefined);
+  const body = said && now !== false ? entry.body.replace(`${described}${DESCRIBED_NONE_YET}`, described)
+    : !said && now === false ? entry.body.replace(described, `${described}${DESCRIBED_NONE_YET}`) : entry.body;
+  return body === entry.body ? null : body;
 }
 
 export function buildTaskLifecycleNotification(params: {
@@ -213,9 +232,8 @@ export function buildTaskLifecycleNotification(params: {
   videoIn?: boolean;
   /** `task_received` only: whether an approved deployment company may see jobs (`companiesCanSeeJobs`); unknown if omitted. */
   companiesCanSee?: CompaniesCanSee;
-  /** `task_received` only: a described job (`describedJob.ts`), whether its poster is already proven, and whether its
-   * sentence holds the job until it is reworded (`describedJobSentenceHold`). */
-  described?: { proven: boolean; held?: boolean } | null;
+  /** `task_received` only: a described job (`describedJob.ts`), whether its poster is already proven and its sentence held. */
+  described?: DescribedEmailState | null;
   /**
    * `company_answered` only, for "Interested" or "Tested it: can do": the job page offers "Introduce us" beside this
    * answer (an answer that consents to it, `answerConsentsToIntroduction`, from a company not introduced yet).
@@ -262,12 +280,18 @@ function detailLine(value: unknown, max = 200): string {
 export function introductionMadeSiteCopy(company: { name: string; contactName?: string | null; email: string; website?: string | null;
   /** The company's booking link (`acceptedBookingUrl`), when its offer has one: one more line. */
   bookingUrl?: string | null },
-  url: string, answerLabel?: string | null): { subject: string; body: string } {
+  url: string, answerLabel?: string | null,
+  /** How the introduction was made (`IntroductionPath`); absent, the site accepted the company's application. */
+  path: IntroductionPath = "accepted"): { subject: string; body: string } {
   const name = detailLine(company.name, 120) || "the deployment company";
   // The company's own stored answer, in its fixed label (review M2); with none, no answer is claimed.
   const label = detailLine(answerLabel, 60);
   const lines = [
-    label === SITE_RESPONSE_LABELS.interested ? `${name} applied to your job, and you accepted them.`
+    // What happened, once: the site asked first, the company sent first, or the site accepted an application.
+    path === "asked" ? `You asked ${name} for their deployment offer, and they confirmed.`
+      : path === "auto" ? `You asked ${name} for their deployment offer, and they had already agreed to be introduced when a site asks.`
+      : path === "sent" ? `${name} sent you their deployment offer, and you accepted it.`
+      : label === SITE_RESPONSE_LABELS.interested ? `${name} applied to your job, and you accepted them.`
       : label ? `${name} answered "${label}" about your job, and you accepted them.` : `You accepted ${name}.`,
     "",
     ...(detailLine(company.contactName) ? [`Contact: ${detailLine(company.contactName)}`] : []),
@@ -275,7 +299,7 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
     ...(detailLine(company.website) ? [`Website: ${detailLine(company.website)}`] : []),
     ...(detailLine(company.bookingUrl, 300) ? [`${BOOK_A_TIME_EMAIL_LINE} ${detailLine(company.bookingUrl, 300)}`] : []),
     "",
-    // A reply to this email reaches Blueprint (every outbox row is sent with Reply-To hello@, `captureOutbox.ts`).
+    // A reply to this email goes to the company (`outboxSendIdentity`, `captureOutbox.ts`); the email also names its address.
     "We've given them your details. Write to them at the email above.",
     "",
     `Open your job:\n${url}`,
@@ -290,16 +314,16 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
  */
 export function buildIntroductionMadeSiteNotification(params: { requestId: string; to: string; companyId: string;
   company: { name: string; contactName?: string | null; email: string; website?: string | null }; captureUrl?: string;
-  answerLabel?: string | null }): Parameters<typeof enqueueOutbox>[0] {
+  answerLabel?: string | null; path?: IntroductionPath }): Parameters<typeof enqueueOutbox>[0] {
   const requestId = params.requestId.trim();
   const companyId = params.companyId.trim().replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   if (!companyId) throw new Error("introduction_company_invalid");
   const url = params.captureUrl ?? captureUploadUrlFor(requestId, "owner", { via: "email" });
-  const { subject, body } = introductionMadeSiteCopy(params.company, url, params.answerLabel);
+  const { subject, body } = introductionMadeSiteCopy(params.company, url, params.answerLabel, params.path);
   const companyEmail = detailLine(params.company.email);
   return { idempotencyKey: `${requestId}:introduction_made_site:${companyId}`, requestId, kind: "introduction_made_site",
     to: params.to, subject, body,
-    // Recorded on the row; dispatch sends every outbox row with Reply-To hello@ (`captureOutbox.ts`), so the email
-    // says to write to the address it gives, not to reply.
+    // Recorded on the row; dispatch sends an introduction email with this Reply-To (`outboxSendIdentity`), and the email
+    // also says to write to the address it gives.
     replyTo: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(companyEmail) ? companyEmail : "hello@tryblueprint.io" };
 }

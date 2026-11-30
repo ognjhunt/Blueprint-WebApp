@@ -92,6 +92,7 @@
 }
 .ws-account button {
   display: block;
+  min-height: 24px;
   margin-top: 18px;
   font-size: 12px;
   color: var(--ws-muted);
@@ -136,6 +137,8 @@
   left: 20px;
   z-index: 99;
   padding: 12px;
+  /* Its own ink: it inherited a light link colour, near invisible on the paper when the keyboard reached it. */
+  color: var(--ws-ink);
   background: var(--ws-paper);
 }
 .ws-skip:focus {
@@ -1120,8 +1123,12 @@
     width: 80px;
   }
 }
+/* Each a 24 px target (stress test H-26). */
 .ws-footer a,
 .ws-footer button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--ws-muted);
 }
 .ws-footer button {
@@ -1232,6 +1239,10 @@
 .ws-pilot-offer [role="group"] {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   max-width: 420px;
+}
+/* On a phone the two amounts stack: two 180 px columns are wider than a 390 px screen's form (sideways scroll). */
+@media (max-width: 480px) {
+  .ws-pilot-offer [role="group"] { grid-template-columns: minmax(0, 1fr); }
 }
 .ws-pilot-offer [role="group"] > .ws-note {
   grid-column: 1 / -1;

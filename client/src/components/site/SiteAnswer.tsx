@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
+import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
-import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
+import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
 
 /** The job page's lines for the phase, kept in `@/lib/jobOutlook` so staff see the same words; re-exported here. */
 export { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY };
 import {
-  INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionStatementVersion,
-  isIntroductionRefusalReason,
+  INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionPath, isIntroductionStatementVersion,
+  isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE,
 } from "@/lib/siteIntroductions";
 import type { SimulationProof as SimulationProofView } from "@/lib/simulationProof";
 import {
@@ -27,10 +28,10 @@ import {
 import type { FirstLookWords } from "@/lib/firstLookWords";
 import { simulationContentsLine, youSaidDoneMeans, type SimulationContents } from "@/lib/simulationContents";
 import { PROGRESS_FAILED, PROGRESS_MARK, PROGRESS_UNDO, jobTrackerSteps } from "@/lib/jobTracker";
-import { CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, estimateInWords } from "@/lib/companyResponses";
+import { CHARGE_MODEL_LABELS, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, SITE_ESTIMATE_LABEL, estimateInWords } from "@/lib/companyResponses";
 import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, SITE_RESPONSE_LABELS, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
   NO_REASON_SHOWN, sentToCompany, type SiteCompanyActivity, type SiteCompanyEntry } from "@/lib/companyResponses";
-import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
+import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
   COMPANY_WORDS_BEING_PREPARED, COMPANY_WORDS_LIMIT, isCompaniesReadSummary, replyAsReadLine, replyLimitLine, replyPendingLine, type CompaniesReadSiteWords,
   type CompaniesReadSummary, type CompaniesReadText } from "@/lib/companiesRead";
 import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
@@ -45,16 +46,24 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
   const rows: Array<[string, CompaniesReadText]> = [];
   if (view.sentence) rows.push([COMPANIES_READ_SENTENCE_LABEL, view.sentence]);
   if (view.successRule) rows.push([COMPANIES_READ_SUCCESS_LABEL, view.successRule]);
+  // The sentence whose summary the site removed here: the confirmation stays once the refreshed view holds no summary
+  // (stress test lane F, 2026-11-29: it went with the chips, so the press seemed to do nothing), until the sentence changes.
+  const [removedFor, setRemovedFor] = useState<string | null>(null);
+  const sentenceText = view.sentence && "text" in view.sentence ? view.sentence.text : null;
   if (!rows.length) return null;
   // The job's summary line, as companies see it beside these words (owner, 2026-11-29), only beside words they read.
   const summary = view.sentence && "text" in view.sentence && isCompaniesReadSummary(view.summary) ? view.summary : null;
+  const removedNote = !summary && sentenceText !== null && removedFor === sentenceText;
   return <section className="site-companies-read" aria-label={COMPANIES_READ_TITLE}>
     <h2 className="bare-label">{COMPANIES_READ_TITLE}</h2>
     <dl className="company-response-facts">
       {rows.map(([label, item]) => <div key={label}><dt>{label}</dt>
-        <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT : COMPANIES_READ_PENDING}</dd></div>)}
+        <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT
+          : item.checkFailed ? COMPANIES_READ_NOT_CHECKED : COMPANIES_READ_PENDING}</dd></div>)}
     </dl>
-    {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged} />}
+    {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged}
+      onRemoved={() => setRemovedFor(sentenceText)} />}
+    {removedNote && <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>}
     <p className="bare-helper">{COMPANIES_READ_LINE}</p>
   </section>;
 }
@@ -64,7 +73,8 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
  * every company at once, for this exact sentence (`POST /api/site-task-brief/:token/summary-line/remove`). A correction,
  * not a share setting: nothing else about the job changes.
  */
-function SiteSummaryLine({ summary, token, onChanged }: { summary: CompaniesReadSummary; token?: string; onChanged?: () => void }) {
+function SiteSummaryLine({ summary, token, onChanged, onRemoved }: { summary: CompaniesReadSummary; token?: string;
+  onChanged?: () => void; onRemoved?: () => void }) {
   const [state, setState] = useState<"shown" | "removing" | "removed" | "failed">("shown");
   useEffect(() => { setState("shown"); }, [summary.key]);
   if (state === "removed") return <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>;
@@ -78,6 +88,7 @@ function SiteSummaryLine({ summary, token, onChanged }: { summary: CompaniesRead
       });
       if (!response.ok) throw new Error("not removed");
       setState("removed");
+      onRemoved?.();
       onChanged?.();
     } catch { setState("failed"); }
   }
@@ -222,7 +233,7 @@ function applicationGlance(entry: AnsweredEntry, estimateNote?: string | null): 
   const estimate = estimateOf(entry);
   return [
     ...(details.chargeModel ? [["Charges", CHARGE_MODEL_LABELS[details.chargeModel], null] as [string, string, null]] : []),
-    ...(estimate ? [["Estimate", estimate, ESTIMATE_LABEL] as [string, string, string]] : []),
+    ...(estimate ? [["Estimate", estimate, SITE_ESTIMATE_LABEL] as [string, string, string]] : []),
     // An estimate taken out after the site saw one: the row stays, saying so.
     ...(!estimate && estimateNote ? [["Estimate", NOT_GIVEN, null] as [string, string, null]] : []),
     ...(details.similarJobs ? [["Similar jobs done", SIMILAR_JOBS_LABELS[details.similarJobs], null] as [string, string, null]] : []),
@@ -260,7 +271,9 @@ function CompareApplicants({ entries, estimateNotes }: { entries: AnsweredEntry[
   const applied = entries.filter(comparable);
   if (applied.length < 2) return null;
   const columns = ["Charges", "Estimate", "Similar jobs done", "Earliest start"] as const;
-  return <div className="site-compare">
+  // The box scrolls sideways where the table is wider than the card (a tablet): a named region the keyboard can reach,
+  // so it can be scrolled without a mouse (axe: scrollable-region-focusable).
+  return <div className="site-compare" role="region" aria-label="Compare applicants" tabIndex={0}>
     <table aria-label="Compare applicants" role="table">
       <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Applicant</th>
         {columns.map(column => <th key={column} scope="col" role="columnheader">{column}</th>)}</tr></thead>
@@ -354,7 +367,8 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
   // The company's own calendar page, given with its contact details through the introduction (owner, 2026-11-28).
   const booking = typeof company.bookingUrl === "string" && /^https:\/\//i.test(company.bookingUrl) ? company.bookingUrl : null;
   return <div className="site-job-introduced">
-    <BareLead>{introducedOn(company.name, entry.introducedAtIso ? dateInWords(entry.introducedAtIso) : "")}</BareLead>
+    <BareLead>{introducedOn(company.name, entry.introducedAtIso ? dateInWords(entry.introducedAtIso) : "",
+      isIntroductionPath(entry.introductionPath) ? entry.introductionPath : "accepted")}</BareLead>
     <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
       {company.contactName && <li>{company.contactName}</li>}
       <li><a className="ms-text-link" href={`mailto:${company.email}`}>{company.email}</a></li>
@@ -365,14 +379,17 @@ function IntroducedDetails({ entry }: { entry: AnsweredEntry }) {
   </div>;
 }
 
-/** Where the job stands, as a shipment tracker shows a load: six steps, each done, current or still to come. */
+/**
+ * Where the job stands, as a shipment tracker shows a load: six steps, each done, current or not yet. A step ahead is
+ * "not yet", never "to come": nothing promises a response, a visit or a deployment (client/src/AGENTS.md).
+ */
 export function JobTracker({ sharing, activity }: { sharing: JobSharing; activity: SiteCompanyActivity | undefined }) {
   const steps = jobTrackerSteps(sharing, isSiteCompanyActivity(activity) ? activity : undefined);
   return <ol className="site-job-tracker" aria-label="Where your job stands">
     {steps.map(step => <li key={step.key} className={`site-job-tracker-${step.state}`} aria-current={step.state === "current" ? "step" : undefined}>
       <span className="site-job-tracker-dot" aria-hidden="true" />
       <span className="site-job-tracker-label">{step.label}<span className="sr-only">{step.state === "done" ? " (done)"
-        : step.state === "current" ? " (now)" : " (to come)"}</span></span>
+        : step.state === "current" ? " (now)" : " (not yet)"}</span></span>
       {step.detail && <span className="site-job-tracker-detail">{step.detail}</span>}
       {step.atIso && <time className="site-job-tracker-date" dateTime={step.atIso}>{dateInWords(step.atIso)}</time>}
     </li>)}
@@ -553,6 +570,12 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
         body: JSON.stringify({ alias: alias.replace(/^Company /, ""), statementVersion, answerAtIso: atIso }),
       });
       const result = await response.json().catch(() => null);
+      // This browser has not opened a link we emailed for the job (owner, 2026-11-30): said beside this company's button,
+      // nothing recorded, so the page is not read again and the button stays.
+      if (result?.code === SITE_PROOF_REQUIRED_CODE) {
+        setErrors(current => ({ ...current, [alias]: { atIso, message: SITE_PROOF_REQUIRED } }));
+        return;
+      }
       if (response.status === 409 || response.status === 400) {
         setErrors(current => ({ ...current, [alias]: { atIso, changed: result?.reason === "answer_changed",
           message: isIntroductionRefusalReason(result?.reason)
@@ -668,6 +691,9 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
+  // The current recording statement, the same one "Add a video" shows (v6, or v8 once it is turned on:
+  // `ADD_VIDEO_STATEMENT_V8`), and the version its press records: one pair, so the two cannot differ.
+  const agreement = addVideoRecordingStatement();
   async function agree() {
     if (busy) return;
     setBusy(true); setError("");
@@ -675,7 +701,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
       const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/recording-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
         // The version of the exact sentence shown above the button.
-        body: JSON.stringify({ granted: true, statementVersion: RECORDING_RIGHTS_STATEMENT_V6_VERSION }),
+        body: JSON.stringify({ granted: true, statementVersion: agreement.version }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : OLDER_JOB_FAILED);
@@ -700,12 +726,16 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
     <BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>
     <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={false} />
   </BareGroup>;
+  // A job outside the United States is saved and never listed: said once, here, and never that a video would post it.
+  else if (sharing.outsideRegion) body = <BareGroup><BareLead>{captureRegionHeldNotice}</BareLead></BareGroup>;
   else if (sharing.olderStatement) body = <BareGroup>
     <BareLead>{OLDER_JOB_LINES}</BareLead>
-    <BareButton onClick={() => void agree()} disabled={busy} helper={RECORDING_RIGHTS_STATEMENT_V6}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
+    <BareButton onClick={() => void agree()} disabled={busy} helper={agreement.text}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
     {error && <p role="alert">{error}</p>}
   </BareGroup>;
-  else body = <BareGroup><BareLead>{sharing.videoReceived === false ? "Send a video to post your job." : NOT_SHARED_YET}</BareLead></BareGroup>;
+  // Not shared, no older statement: reached by a site's job with no country recorded, which is offered no agreement. A job
+  // is posted from its description (owner, 2026-11-29), so it is never told a video would post it (stress test J-24).
+  else body = <BareGroup><BareLead>{NOT_SHARED_YET}</BareLead></BareGroup>;
   // The tracker, while the job is being posted or is posted; a withdrawn, closed or hidden job says so instead.
   const tracked = !ends && (sharing.state === "visible" || sharing.state === "preparing");
   return <section className="site-answer-section site-company-panel" aria-labelledby="site-job-companies">

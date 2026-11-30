@@ -7,6 +7,7 @@ import { z } from "zod";
 import { canonicalArtifactDigest } from "./taskCandidateContract";
 import { taskEvaluationPolicyRunResultProjectionSchema } from "./taskEvaluationRunContract";
 import { jobManagedEvidenceBindingSchema } from "./jobManagedEvidenceBinding";
+import { appOrigin } from "./appOrigin";
 
 export const FRANKA_DROID_EMBODIMENT_ID = "franka_panda_robotiq_2f85_v1" as const;
 export const CANONICAL_POLICY_CANDIDATE_IDS = [
@@ -845,9 +846,7 @@ export function projectEvaluationReadyRun(record: EvaluationReadyRunRecord) {
 
 export function evaluationResultWebsiteUrl(recordId: string) {
   const path = `/app/results/${encodeURIComponent(recordId)}`;
-  const configured = String(
-    process.env.APP_URL || process.env.VITE_PUBLIC_APP_URL || "https://tryblueprint.io",
-  ).trim();
+  const configured = appOrigin();
   try {
     const origin = new URL(configured);
     if (

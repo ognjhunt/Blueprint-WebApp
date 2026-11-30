@@ -17,11 +17,13 @@ import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { siteCookies } from "./helpers/siteProof";
+import { shownOfferRevision } from "./helpers/pilotPress";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
-import { PROFILE_REFUSAL_SENTENCES, PAST_WORK_TOO_MANY, PAST_WORK_YEAR_REFUSED } from "../../client/src/lib/companyProfiles";
+import { PROFILE_REFUSAL_SENTENCES, PAST_WORK_NOT_CHECKED, PAST_WORK_TOO_MANY, PAST_WORK_YEAR_REFUSED } from "../../client/src/lib/companyProfiles";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -82,6 +84,14 @@ const { payloadPriceFindings, priceFindings } = await import("../../scripts/qa/p
 const { pilotRequestEmailIsCurrent, pilotRequestEmailKey } = await import("../utils/pilotOffers");
 const { companyStateOf } = await import("../utils/companyJobPage");
 const { savedWalkthrough } = await import("../utils/siteWalkthrough");
+const { resetFreeTextScreeningForTests, useFreeTextRedactor, PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY } = await import("../utils/freeTextScreening");
+
+/**
+ * The model name check over a company's past-work lines (E-3, owner 2026-11-29), scripted: it points at the planted
+ * businesses written in lower case, as the journey harness's pass does; `answering` false makes it give no answer.
+ */
+const PLANTED = ["costco", "walmart", "harbor fresh"];
+const redactor = vi.hoisted(() => ({ answering: true, inputs: [] as Array<{ writer: string; text: string }> }));
 
 const ID = "req-pilot";
 const CAPTURE = `walkthrough-${ID}`;
@@ -129,9 +139,14 @@ async function siteStatus() {
   return result;
 }
 const sitePilot = async () => (await siteStatus()).body.companyStatus?.pilotOffers as { offers: Array<Record<string, any>>; introductionStatementVersion: string } | undefined;
+/** The site's own browser, which opened a link we emailed for the job (`siteProof.ts`): its presses carry the proof. */
+const siteBrowser = async () => ({ cookie: await siteCookies(CSRF.cookie, ID, SITE.email) });
 async function requestPilot(offerRef: string, options: { scope?: "owner" | "film"; statementVersion?: string } = {}) {
+  // With the revision of the offer as the page shows it now (`shownOfferRevision`).
+  const offerRevision = await shownOfferRevision(state.docs, ID, offerRef);
   return call("POST", `/api/site-task-brief/${token(options.scope)}/pilot-requests`, { offerRef,
-    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION, ...(offerRevision ? { offerRevision } : {}) },
+    await siteBrowser());
 }
 const confirm = (record: { email: string }) => call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`,
   { decision: "confirm", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(record));
@@ -148,6 +163,12 @@ function markIntroductionSent(record: { email: string }) {
 beforeEach(async () => {
   state.docs.clear();
   resetPublicCompaniesCache();
+  resetFreeTextScreeningForTests();
+  redactor.answering = true; redactor.inputs = [];
+  useFreeTextRedactor(async ({ writer, text }) => {
+    redactor.inputs.push({ writer, text });
+    return redactor.answering ? PLANTED.filter(name => text.toLowerCase().includes(name)) : null;
+  });
   seams.tokens.clear();
   seams.afterAnswer = null;
   vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
@@ -449,5 +470,99 @@ describe("the list", () => {
     // Unknown filters are ignored.
     expect((await list("?kind=everything&state=ZZ")).body.total).toBe(27);
     for (const card of first.body.companies) expect(Object.keys(card).every(key => ["slug", "name", "kinds", "robots", "states", "markUrl", "introductions"].includes(key))).toBe(true);
+  });
+});
+
+/* --------------------------------------------- the model name check over past work (E-3, owner 2026-11-29) */
+
+describe("the model name check over a company's past-work lines", () => {
+  const LOWER = { kind: "pick_and_place", robot: "arm", year: 2024, line: "picked returns for costco and walmart", url: null };
+  const today = () => new Date().toISOString().slice(0, 10);
+  const budgetOf = (record: { email: string }) => state.docs.get(`pilotOffers/${sha(record.email)}/freeTextScreenings/budget-day-${today()}`) as
+    Record<string, any> | undefined;
+
+  it("refuses a line naming customers in lower case, with the rule-based screening's sentence, and stores nothing", async () => {
+    const refused = await putOffer(NORTH, { ...PROFILE_OFFER, pastWork: [WORK[0], LOWER] });
+    expect(refused.status, refused.raw).toBe(400);
+    expect(refused.body.error).toBe(PROFILE_REFUSAL_SENTENCES.profile_name);
+    expect(offerDoc(NORTH)).toBeUndefined();
+    expect(redactor.inputs).toContainEqual({ writer: "company", text: LOWER.line });
+    expect((await list()).body.companies).toEqual([]);
+  });
+
+  it("reads the company's own name as \"the company\", so its own name is never taken for a customer's", async () => {
+    const own = { ...WORK[1], line: "North Robotics unloaded trailers at a parcel hub." };
+    const saved = await putOffer(NORTH, { ...PROFILE_OFFER, pastWork: [own] });
+    expect(saved.status, saved.raw).toBe(200);
+    expect(saved.body).not.toHaveProperty("fieldError");
+    expect(redactor.inputs.map(input => input.text)).toContain("The company unloaded trailers at a parcel hub.");
+    expect(JSON.stringify(redactor.inputs)).not.toContain("North Robotics");
+    expect((await publicPage(slugOf(NORTH))).body.profile.pastWork).toEqual([own]);
+  });
+
+  it("passes each distinct line once: re-saving unchanged lines spends nothing", async () => {
+    expect((await putOffer(NORTH, PROFILE_OFFER)).status).toBe(200);
+    expect(redactor.inputs.map(input => input.text).sort()).toEqual(WORK.map(entry => entry.line).sort());
+    expect(budgetOf(NORTH)).toMatchObject({ passes: 2 });
+    expect((await putOffer(NORTH, PROFILE_OFFER)).status).toBe(200);
+    expect((await putOffer(NORTH, { ...V2 })).status).toBe(200);
+    expect((await putOffer(NORTH, { ...PROFILE_OFFER, pastWork: [WORK[1], WORK[0]] })).status).toBe(200);
+    expect(redactor.inputs).toHaveLength(2);
+    expect(budgetOf(NORTH)).toMatchObject({ passes: 2 });
+    expect((await publicPage(slugOf(NORTH))).body.profile.pastWork).toEqual([WORK[1], WORK[0]]);
+  });
+
+  it("fails closed at the company's daily cap: the line is saved but not shown, the save says so, and everything else saves", async () => {
+    state.docs.set(`pilotOffers/${sha(NORTH.email)}/freeTextScreenings/budget-day-${today()}`,
+      { passes: PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY });
+    const saved = await putOffer(NORTH, PROFILE_OFFER);
+    expect(saved.status, saved.raw).toBe(200);
+    expect(saved.body).toMatchObject({ ok: true, fieldError: PAST_WORK_NOT_CHECKED });
+    expect(redactor.inputs).toEqual([]);
+    expect(budgetOf(NORTH)).toMatchObject({ passes: PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY });
+    // The company's own form reads its lines back, so its next save checks them.
+    expect(saved.body.offer).toMatchObject({ robots: ROBOTS, pastWork: WORK });
+    const page = await publicPage(slugOf(NORTH));
+    expect(page.body.profile).toMatchObject({ robots: ROBOTS, kinds: OFFER.kinds, pastWork: [] });
+    const [offer] = (await sitePilot())!.offers;
+    expect((await siteProfile(offer.offerRef)).body.profile.pastWork).toEqual([]);
+    // The next day's save checks them.
+    state.docs.delete(`pilotOffers/${sha(NORTH.email)}/freeTextScreenings/budget-day-${today()}`);
+    const later = await putOffer(NORTH, { ...V2 });
+    expect(later.body).not.toHaveProperty("fieldError");
+    resetPublicCompaniesCache();
+    expect((await publicPage(slugOf(NORTH))).body.profile.pastWork).toEqual(WORK);
+  });
+
+  it("fails closed when the pass does not answer: the line is not shown, and the save says it could not be checked", async () => {
+    redactor.answering = false;
+    const saved = await putOffer(NORTH, PROFILE_OFFER);
+    expect(saved.status, saved.raw).toBe(200);
+    expect(saved.body.fieldError).toBe(PAST_WORK_NOT_CHECKED);
+    expect((await publicPage(slugOf(NORTH))).body.profile.pastWork).toEqual([]);
+    expect(budgetOf(NORTH)).toMatchObject({ passes: 2 });
+  });
+
+  it("hides a line stored before the check from the public page and from sites until a save clears it; a read never starts a pass", async () => {
+    expect((await putOffer(NORTH, PROFILE_OFFER)).status).toBe(200);
+    // As stored before this check existed: the lines only the rule-based screening read.
+    const { pastWorkChecked: _checked, ...old } = offerDoc(NORTH);
+    state.docs.set(`pilotOffers/${sha(NORTH.email)}`, old);
+    state.docs.delete(`pilotOffers/${sha(NORTH.email)}/freeTextScreenings/budget-day-${today()}`);
+    for (const key of [...state.docs.keys()].filter(key => key.startsWith(`pilotOffers/${sha(NORTH.email)}/freeTextScreenings/`))) state.docs.delete(key);
+    resetPublicCompaniesCache();
+    redactor.inputs = [];
+    expect((await publicPage(slugOf(NORTH))).body.profile.pastWork).toEqual([]);
+    await list();
+    const [offer] = (await sitePilot())!.offers;
+    expect((await siteProfile(offer.offerRef)).body.profile.pastWork).toEqual([]);
+    // The site's own page screens the site's sentence, as always; nothing read a company's line.
+    const companyInputs = () => redactor.inputs.filter(input => input.writer === "company");
+    expect(companyInputs()).toEqual([]);
+    // The company's next save, even one that does not send its past work, checks them.
+    expect((await putOffer(NORTH, { ...V2 })).status).toBe(200);
+    expect(companyInputs()).toHaveLength(2);
+    resetPublicCompaniesCache();
+    expect((await publicPage(slugOf(NORTH))).body.profile.pastWork).toEqual(WORK);
   });
 });

@@ -1,4 +1,5 @@
 import { destinationPictureUrl } from "../utils/websiteDestinationPicture";
+import { appOrigin } from "../utils/appOrigin";
 import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
@@ -8,7 +9,8 @@ import { jobBriefOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobB
 import { siteJobBriefPayload } from "../../client/src/lib/jobBrief";
 import { loadFirstLookWords } from "../utils/firstLookTable";
 import { INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, INTRODUCTION_STATEMENT_CHANGED, isIntroductionStatementVersion,
-  isIntroductionRefusalReason, type IntroductionRefusalReason } from "../../client/src/lib/siteIntroductions";
+  isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, type IntroductionRefusalReason } from "../../client/src/lib/siteIntroductions";
+import { addressProofCookieFor, addressProofCookieOptions, siteProofCookieFor, siteProofCookieOptions, siteProofHolds } from "../utils/siteProof";
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { isWebsiteCaptureId } from "../utils/websiteCaptureIdentity";
 import { loadCurrentSiteAdvisory } from "../utils/siteAssessmentPublic";
@@ -45,6 +47,7 @@ import { csrfProtection } from "../middleware/csrf";
 
 import { logger } from "../logger";
 import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { jobOutsideApprovedRegion } from "../utils/descriptionAuthority";
 import {
   BriefSummaryRequiredError,
   BriefPilotScopeLockedError,
@@ -101,9 +104,9 @@ import { decryptFieldValue } from "../utils/field-encryption";
 import { taskBriefUnclear, UNCLEAR_BRIEF_ASK } from "../utils/siteTaskScope";
 import type { SiteTaskTriageSummary } from "../types/inbound-request";
 import { footageArrivedBeforeAccount, savedWalkthrough } from "../utils/siteWalkthrough";
-import { loadWebsiteCaptureRights } from "../utils/websiteTaskContext";
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
-import { sendFilmLinkHandoff } from "../utils/filmLinkHandoff";
+import { handoffEmailValid, sendFilmLinkHandoff } from "../utils/filmLinkHandoff";
+import { takeSiteLinkEmail } from "../utils/siteLinkEmailLimit";
 import { loadSceneScreening } from "../utils/sceneScreening";
 import { teamJobAccess } from "../utils/teamJobAccess";
 import { passMarkForJob } from "../utils/pilotRecommendationEvidence";
@@ -130,16 +133,29 @@ registerSiteTextAlertRoutes(router);
 router.use("/:token", async (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   // A company's icon answers a withdrawn job with the same bare 404 as any other refusal (`/offer-marks/:offerRef`).
+  // Accept and "Request this deployment" read no capture material and refuse a withdrawn job themselves, in words about
+  // the job with their reason (stress test lane E, finding E-7: this guard said "your video" on a job with none, and the
+  // card fell back to "Try again shortly").
   if (req.path === "/status" || req.path === "/fresh-link" || req.path.startsWith("/offer-marks/")
-    || req.path.startsWith("/offer-profiles/")) return next();
+    || req.path.startsWith("/offer-profiles/") || (req.method === "POST" && (req.path === "/pilot-requests" || req.path === "/introductions")))
+    return next();
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return next(); // Existing handlers retain invalid/scope errors.
   try {
-    const rights = await loadWebsiteCaptureRights(payload.requestId);
+    // One read of the job: its rights, and whether it is there at all (below).
+    if (!db) throw new Error("website_capture_rights_store_unavailable");
+    const snapshot = await db.collection("inboundRequests").doc(payload.requestId).get();
+    const rights = projectWebsiteCaptureRights(snapshot.exists ? snapshot.data() : undefined);
     if (rights.consent_revoked) return res.status(409).json({
       code: "capture_processing_not_authorized",
       error: "You withdrew permission to use your video, so this job can't be changed. Email hello@tryblueprint.io if you need help.",
     });
+    // A genuine link to a job that is not there (its records deleted, or never made): nothing is read from it, written for
+    // it or sent, and the answer is 404 (stress test I-12, owner-approved 2026-11-30: follow-up answers, items and the
+    // filming link's counter were written again, and two routes answered 503). "Your jobs" answers the same whatever
+    // happens, so a press tells nobody whether a job is there; it writes nothing for a job that is not.
+    if (req.path !== "/your-jobs" && !snapshot.exists)
+      return res.status(404).json({ code: "request_missing", error: "We can't find a job for this link." });
     return next();
   } catch {
     return res.status(503).json({ code: "capture_authorization_unavailable",
@@ -291,6 +307,9 @@ router.post("/:token/introductions", csrfProtection, async (req, res) => {
     return res.status(409).json({ ok: false, code: "introduction_statement_changed", error: INTRODUCTION_STATEMENT_CHANGED });
   const alias = body.data.alias.replace(/^Company /, "");
   try {
+    // Only the browser that opened a link we emailed to the job's address presses for it (owner, 2026-11-30; `siteProof.ts`).
+    if (!await siteProofHolds(req, verified.requestId))
+      return res.status(403).json({ ok: false, code: SITE_PROOF_REQUIRED_CODE, error: SITE_PROOF_REQUIRED });
     const { requestIntroduction } = await import("../utils/jobIntroductions");
     const result = await requestIntroduction({ requestId: verified.requestId, alias, actor: "site",
       statementVersion: body.data.statementVersion, answerAtIso: body.data.answerAtIso });
@@ -327,15 +346,20 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
   if (verified.scope !== "owner") return res.status(403).json({ code: "pilot_request_owner_required",
     error: "Open the owner's job link to ask for this." });
   const { PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES } = await import("../../client/src/lib/pilotOffers");
-  const body = z.object({ offerRef: z.string().regex(/^p-[a-f0-9]{32}$/), statementVersion: z.string().trim().max(100) })
-    .strict().safeParse(req.body ?? {});
+  // With the revision of the offer the page showed (finding E-6); a page without one is refused as the offer changed.
+  const body = z.object({ offerRef: z.string().regex(/^p-[a-f0-9]{32}$/), statementVersion: z.string().trim().max(100),
+    offerRevision: z.string().trim().max(100).optional() }).strict().safeParse(req.body ?? {});
   if (!body.success) return res.status(400).json({ code: "pilot_request_invalid", error: "Press the button beside the deployment offer on your job page." });
   if (!isIntroductionStatementVersion(body.data.statementVersion))
     return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: "statement_not_current",
       error: PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current });
   try {
+    // As for Accept: only the browser that opened a link we emailed to the job's address (`siteProof.ts`).
+    if (!await siteProofHolds(req, verified.requestId))
+      return res.status(403).json({ ok: false, code: SITE_PROOF_REQUIRED_CODE, error: SITE_PROOF_REQUIRED });
     const { requestPilot } = await import("../utils/pilotOffers");
-    const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
+    const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion,
+      offerRevision: body.data.offerRevision });
     // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
     // was made now, or the sentence says why not.
     // A refusal with no sentence of its own (an introduction the gate cancelled, for its reason) carries none: the card
@@ -459,7 +483,7 @@ function scenePreviewViewUrl(requestId: string, captureId: string): string | nul
   const viewer = websiteScenePreviewViewerUrl(requestId, captureId);
   if (!viewer) return null;
   try {
-    return safeSceneViewUrl(new URL(viewer, `${(process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "")}/`));
+    return safeSceneViewUrl(new URL(viewer, `${appOrigin()}/`));
   } catch {
     return null;
   }
@@ -977,7 +1001,8 @@ const filmLinkSendSchema = z
  * Owner scope only, like minting the link itself. The message is fixed and
  * carries only the link and the task, so this cannot be driven into sending
  * arbitrary content; a per-request cap bounds how many destinations one link can
- * reach. SMS is best effort: Twilio is not part of this repo's approved primary
+ * reach, and one address gets at most three emails an hour from job pages
+ * (`siteLinkEmailLimit.ts`). SMS is best effort: Twilio is not part of this repo's approved primary
  * stack and is unconfigured by default, so when it is off this says so plainly
  * and returns the link to share rather than pretending to have texted it. Email
  * always works.
@@ -1028,6 +1053,10 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
   // own film-link handoff (`admitIntakeMessage`): a few a day to one address, inside the day's budget.
   const { admitIntakeMessage } = await import("../utils/betaAbuseCaps");
   const admission = await admitIntakeMessage({ requestId: payload.requestId, recipient: to, kind: "filmer_handoff", idempotencyKey: null });
+  // An address's daily count includes the emails of its own jobs, so a refusal for that address would tell anyone holding
+  // a job link that it posted jobs today: held back by it, the answer is the one a sent email gets and nothing is sent, as
+  // with the hourly limit below (lead's review 2026-11-30). The day's whole budget says nothing about the address.
+  if (!admission.send && admission.reason === "recipient_daily_limit") return res.status(200).json({ ok: true, channel, sent: true });
   if (!admission.send) {
     return res.status(admission.reason === "cap_store_unavailable" ? 503 : 429).json({
       ok: false,
@@ -1039,12 +1068,19 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
   }
 
   const requestId = payload.requestId;
+  // One address gets at most three emails an hour from job pages, counted with "Your jobs" and new links across every job
+  // (`siteLinkEmailLimit.ts`; stress test B-3 and I-3, owner-approved 2026-11-30). Held back here, nothing is sent and the
+  // answer is the one a sent email gets, so the press tells nobody anything about the address.
+  const sentAnswer = () => res.status(200).json({ ok: true, channel, sent: true });
+  const giveBack = channel === "email" && handoffEmailValid(to) ? await takeSiteLinkEmail(to) : undefined;
+  if (giveBack === null) return sentAnswer();
   const brief = await getBrief(requestId).catch(() => null);
 
   let result;
   try {
     result = await sendFilmLinkHandoff({ requestId, channel, to, taskSummary: brief?.summary ?? null });
   } catch (error) {
+    await giveBack?.();
     logger.error({ error, requestId, channel }, "Could not send the film-link handoff");
     return res.status(502).json({
       ok: false,
@@ -1067,8 +1103,9 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
         logger.warn({ error, requestId }, "Could not increment the handoff send counter");
       }
     }
-    return res.status(200).json({ ok: true, channel, sent: true });
+    return sentAnswer();
   }
+  await giveBack?.();
 
   // A bad destination or a channel that is off. Bad input is a 400; a channel
   // being unavailable is a 503, and either way the link comes back to share.
@@ -1095,7 +1132,8 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
  * Links last seven days, and the expired page used to say "reply to the
  * email". Now it offers a button. The answer is the same whatever the token
  * holds, so it reveals nothing; a genuine link gets one fresh link per hour,
- * sent to the address the task was submitted from.
+ * sent to the address the task was submitted from, within the three emails an
+ * hour one address may get from job pages (`siteLinkEmailLimit.ts`).
  */
 router.post("/:token/fresh-link", async (req: Request, res: Response) => {
   const requestId = requestIdFromExpiredCaptureUploadToken(String(req.params.token || ""));
@@ -1119,8 +1157,12 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
 async function emailFreshOwnerLink(requestId: string): Promise<void> {
   const request = await readRequestForStatus(requestId).catch(() => null);
   if (!request?.contactEmail) return;
+  // At most three such emails an hour to one address, across every job and kind (`siteLinkEmailLimit.ts`; stress test
+  // B-3 and I-4, owner-approved 2026-11-30); the slot goes back when this hour's link was queued already.
+  const giveBack = await takeSiteLinkEmail(request.contactEmail);
+  if (!giveBack) return;
   const hour = new Date().toISOString().slice(0, 13);
-  await enqueueOutbox({
+  const { enqueued } = await enqueueOutbox({
     idempotencyKey: `${requestId}:fresh_link:${hour}`,
     requestId,
     kind: "fresh_link",
@@ -1134,13 +1176,15 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
     // The same reply address as every other email to a site (hello@), not the operators' inbox.
     replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
   });
+  if (!enqueued) await giveBack();
   void deliverOutbox({ limit: 5 }).catch(() => undefined);
 }
 
 /**
  * "Your jobs" (owner, 2026-11-28): email the job's own address a link to the list of every job that address started
  * (`posterJobsToken.ts`). The answer is the same whatever happens, so it reveals nothing; at most three emails an hour per
- * job (one per twenty minutes), like the fresh link. The email carries one line and the link, no job detail.
+ * job (one per twenty minutes), and three an hour to one address across every job (`siteLinkEmailLimit.ts`). The email
+ * carries one line and the link, no job detail.
  */
 export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
 export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
@@ -1155,9 +1199,13 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
     const key = await rememberPosterEmailKey(payload.requestId, request.contactEmail, request.answerSource);
     if (!key) return reply();
     const { posterJobsUrlFor } = await import("../utils/posterJobsToken");
+    // At most three such emails an hour to one address, across every job and kind (`siteLinkEmailLimit.ts`; stress test
+    // B-3 and I-4, owner-approved 2026-11-30); the slot goes back when this job's list email was queued already.
+    const giveBack = await takeSiteLinkEmail(request.contactEmail);
+    if (!giveBack) return reply();
     const now = new Date();
     const slot = `${now.toISOString().slice(0, 13)}-${Math.floor(now.getUTCMinutes() / 20)}`;
-    await enqueueOutbox({
+    const { enqueued } = await enqueueOutbox({
       idempotencyKey: `${payload.requestId}:your_jobs:${slot}`,
       requestId: payload.requestId,
       kind: "your_jobs",
@@ -1166,6 +1214,7 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
       body: [YOUR_JOBS_EMAIL_LINE, posterJobsUrlFor(key)].join("\n\n"),
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
     });
+    if (!enqueued) await giveBack();
     void deliverOutbox({ limit: 5 }).catch(() => undefined);
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not queue a site's list of jobs");
@@ -1234,7 +1283,10 @@ router.post("/:token/summary-line/remove", csrfProtection, async (req: Request, 
   if (!body.success) return res.status(400).json({ error: "Reload the page and press the button again.", code: "summary_line_unknown" });
   try {
     const { removeSummaryLineBySite } = await import("../utils/jobSummaryLine");
-    if (!await removeSummaryLineBySite(payload.requestId, body.data.key)) return res.status(503).json({ error: "We could not remove it just now. Try again." });
+    const removed = await removeSummaryLineBySite(payload.requestId, body.data.key);
+    // A key that is not the job's own current summary writes nothing (I-11): the page is out of date.
+    if (removed === "not_current") return res.status(409).json({ error: "Reload the page and press the button again.", code: "summary_line_unknown" });
+    if (removed !== "removed") return res.status(503).json({ error: "We could not remove it just now. Try again." });
     return res.json({ ok: true });
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not remove the job's summary line");
@@ -1452,7 +1504,9 @@ async function siteOfferScope(params: StatusAnswerParams) {
   // A described job not listed yet (owner, 2026-11-29): its poster is not proven, or its sentence must be reworded. Its
   // page works in full meanwhile: the offers that fit, with their buttons once the job is listed.
   const describedWaiting = !access.listed && (access.reason === "poster_not_proven" || access.reason === "described_words_held");
-  const draft = !access.listed && (access.reason === "video_required" || describedWaiting) && !params.videoReceived && !internalTestCompany
+  // A described job that added a video while its poster is not proven waits on the proof as it did before the video
+  // (finding D-5): the same offers, waiting for the listing.
+  const draft = !access.listed && ((access.reason === "video_required" && !params.videoReceived) || describedWaiting) && !internalTestCompany
     && !isInternalTestJob(params.request);
   const draftTaskFamily = draft ? await import("../utils/taskListingDetails").then(({ listingDetailsForSentence, sharedJobListing }) => {
     const listing = sharedJobListing(params.request);
@@ -1474,20 +1528,24 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
 }
 
 /**
- * What companies read of a described job's sentence (`describedJobWordsForCompany`): no model pass, nothing spent. With
- * the name check on (`describedJobModelScreening`, the default), what a video job's page shows (`companiesReadSiteWords`):
- * the words once the model pass has succeeded, else "being prepared" or the limit.
+ * What companies read of a described job's sentence and success rule (`describedJobWordsForCompany`): no model pass,
+ * nothing spent. With the name check on (`describedJobModelScreening`, the default), what a video job's page shows
+ * (`companiesReadSiteWords`): the words once the model pass has succeeded, else "being prepared" or the limit. In both
+ * positions exactly what a described job's company page shows (`loadDescribedCompanyJobPage`), the success rule
+ * included since companies read it (owner, 2026-11-29, C-2; stress test lane F's F-7: never more than they read).
  */
 async function describedCompaniesRead(params: StatusAnswerParams) {
-  const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource, withSummaryLine }] =
-    await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
+  const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource,
+    siteSuccessRuleSource, withSummaryLine }] = await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
   if (describedJobModelScreening())
     return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);
+  const rule = describedJobWordsForCompany(siteSuccessRuleSource(params.brief as never), known);
+  const view = { ...(text ? { sentence: { text } } : {}), ...(rule ? { successRule: { text: rule } } : {}) };
   // The job's summary line beside the words, as a company's page shows it (`jobSummaryLine.ts`).
-  return text ? withSummaryLine(params.requestId, { sentence: { text } }, known) : {};
+  return text ? withSummaryLine(params.requestId, view, known, siteSentenceSource(params.brief as never)) : view;
 }
 
 /**
@@ -1505,7 +1563,12 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
   if (describedJobShares(record)) {
     const listed = access.listed && access.described === true;
     const waiting = access.reason === "poster_not_proven" ? "proof" as const : access.reason === "described_words_held" ? "words" as const : null;
-    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), askers, videoReceived: params.videoReceived };
+    // Waiting for the emailed link, and that email was held back by the daily email limits (its typed suppression record
+    // is on the job): the page says so and offers a new link instead of "Open the link we emailed you" (stress test B-1,
+    // owner-approved 2026-11-30). One boolean: never the reason or the limit.
+    const emailHeld = waiting === "proof" && Boolean(record.intake_message_suppression) && typeof record.intake_message_suppression === "object";
+    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(emailHeld ? { emailHeld: true as const } : {}), askers,
+      videoReceived: params.videoReceived };
   }
   // A job started without a video under an older statement, in the United States: the page offers v7, once.
   if (!postedAsDescribedJob(record) && !params.videoReceived && record.request?.capture_region === "us"
@@ -1524,7 +1587,10 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     const scope = await siteOfferScope(params);
     const { access, internalTestCompany, offerTaskFamily } = scope;
     const sharing = jobSharingOf(params.request, access, { internalTestCompany });
-    if (sharing.state === "preparing" || (sharing.state === "not_shared" && !sharing.olderStatement && !params.videoReceived))
+    // A job outside the United States is saved and never listed: its page says so, never that a video would post it
+    // (stress test 2026-11-29, J-10).
+    if (sharing.state === "not_shared" && jobOutsideApprovedRegion(params.request as Record<string, any>)) sharing.outsideRegion = true;
+    else if (sharing.state === "preparing" || (sharing.state === "not_shared" && !sharing.olderStatement && !params.videoReceived))
       sharing.videoReceived = params.videoReceived;
     // "Posted" only when at least one approved company may see jobs (the automatic send's own rule); for the test job,
     // the internal test company, read just above.
@@ -1608,6 +1674,12 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     if (payload.scope === "owner" && verifiedPayload.via === "email" && request?.contactEmail && !request.captureRights.consent_revoked
       && !isInternalTestJob(request.answerSource)) {
       const email = request.contactEmail, stored = request.answerSource as Record<string, any>;
+      // And this browser is the one that opened it: its presses for the job are the site's own (`siteProof.ts`).
+      const proof = siteProofCookieFor(payload.requestId, email);
+      if (proof) res.cookie(proof.name, proof.value, siteProofCookieOptions());
+      // The address mark too: this browser may post more jobs for this address past the limits kept for one address.
+      const addressProof = addressProofCookieFor(email);
+      if (addressProof) res.cookie(addressProof.name, addressProof.value, addressProofCookieOptions());
       // A described job is listed once its poster is proven (owner, 2026-11-29; `describedJob.ts`): the first proof sends it
       // to the approved companies at once, not at the sweep's next turn.
       const firstProof = !stored.poster_email_proof;
@@ -1745,6 +1817,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         hasStoredCapture,
         footageBeforeAccount,
         consentRevoked: request?.captureRights.consent_revoked,
+        // Withdrawn before it ever had a video: the job posted from its description alone (owner-approved, H-18).
+        withdrawnWithoutVideo: (request?.answerSource.capture_withdrawal as { descriptionOnly?: unknown } | undefined)?.descriptionOnly === true,
         jobWorkWindow: request?.jobWorkWindow ?? null,
         scenePreviewReady: Boolean(sceneViewUrl),
         visualReconstructionReady: payload.scope === "owner" && request?.visualReconstructionReady === true,
@@ -1795,7 +1869,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // owner link offers the claim from the start, not from brief confirmation
     // onward. A film-only link never receives one.
     const claimUrl = request && payload.scope !== "film" && !request.account_owner_uid
-      ? `${(process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "")}/claim/${createSiteClaimToken(payload.requestId)}`
+      ? `${appOrigin()}/claim/${createSiteClaimToken(payload.requestId)}`
       : null;
 
     // The optional parts: whatever is ready by the deadline; the rest is null and the status goes out without it.

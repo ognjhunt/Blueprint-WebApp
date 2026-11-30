@@ -18,16 +18,17 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
 import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_VERSION } from "@/lib/recordingRightsStatement";
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
-import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
+import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/DescribedJob";
+import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
 import { BareCheck, BareField, BareFile, BareInput, BareProgress, BareSelect, BareSubmit, BareTextarea, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
-import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
+import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import {
   CAPTURE_VIDEO_ACCEPT,
   captureTokenFromUrl,
@@ -41,7 +42,7 @@ import {
 } from "@/lib/selfCaptureVideo";
 import { useAuth } from "@/contexts/AuthContext";
 import { newSiteCaptureRecovery, readSiteCaptureRecovery, hydrateSiteCaptureRecovery, writeSiteCaptureRecoveryDurably,
-  replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, withSiteCaptureRecoveryLock, freezeSiteCaptureRecovery,
+  replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, siteCaptureRecoveryFits, withSiteCaptureRecoveryLock, freezeSiteCaptureRecovery,
   type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 
 const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
@@ -109,12 +110,13 @@ export const STATEMENTS_CHANGED = "The wording on this form has changed since yo
 
 /**
  * The description authority this form records for a site's region (owner, 2026-11-29): a site in the United States posts
- * its job by describing it, under v7 (`SITE_START_CONSENT_DESCRIBED_V7`); a site outside it saves its job under v3, as
- * before. `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
+ * its job by describing it, under v7 (`SITE_START_CONSENT_DESCRIBED_V7`); a site outside it saves its job under v9
+ * (`SITE_START_CONSENT_SAVED_V9`, owner 2026-11-30: "By saving" under "Save my job"; v3 before, which keeps its jobs).
+ * `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
  */
 export function startDescriptionVersion(region: unknown, shortConsent: boolean = START_FORM_SHORT_CONSENT): string {
   return !shortConsent ? DESCRIPTION_AUTHORITY_VERSION : region === "us" ? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION
-    : DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION;
+    : DESCRIPTION_AUTHORITY_SAVED_V9_VERSION;
 }
 
 /**
@@ -312,7 +314,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // Why we cannot send to the typed email, said under the field (checked here first, then by the server).
   const [emailError, setEmailError] = useState<string | null>(null);
   // The one sentence the job needs, said under its field when the button is pressed without it.
-  const [taskError, setTaskError] = useState<string | null>(null);
+  // A restored sentence over the limit says so at once (stress test A-7): the draft keeps it as typed.
+  const [taskError, setTaskError] = useState<string | null>(() => {
+    const length = initial.draft.task.trim().length;
+    return length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null;
+  });
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -376,7 +382,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!interactive || recovery.current.pending || !formRef.current) return;
     const data = new FormData(formRef.current);
     const field = (name: string) => String(data.get(name) ?? "");
-    retain({ ...recovery.current, savedAt: Date.now(), draft: {
+    const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
       ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
       ...(recovery.current.draft.company !== undefined ? { company: recovery.current.draft.company } : {}),
@@ -385,7 +391,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       ...((place ? (place.countryCode ? place.label : null) : regionManuallySet ? null : regionPlace) ? {
         regionFromPlace: place ? place.label : regionPlace! } : {}),
       ...((place ? siteLocationParts(place) : placeParts) ? { placeParts: place ? siteLocationParts(place)! : placeParts! } : {}),
-    } });
+    } };
+    // A sentence over the limit is kept as typed (stress test A-7, owner-approved): the limit's own line under the box
+    // says what to do and nothing is sent until it is within it. Only a copy past the store's own bound is not saved, and
+    // that is not a browser that cannot save: the last copy that fits stays, and nothing blames the browser.
+    if (!siteCaptureRecoveryFits(next)) return;
+    void retain(next);
   }
   useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts]);
   useEffect(() => {
@@ -457,7 +468,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // goes to the first field to fix, in page order: the sentence, the country, the email.
     const videoMissing = false;
     const typedTask = String(new FormData(formRef.current!).get("startTask") ?? "").trim();
-    const taskMissing = !retained && !typedTask;
+    // A sentence with no letter in it ("...!!!???", emoji only) says nothing: asked for like an empty one (A-13).
+    const taskMissing = !retained && !jobDescriptionHasWords(typedTask);
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
     const taskTooLong = !retained && typedTask.length > JOB_DESCRIPTION_MAX_LENGTH;
     if (!retained && (!region || emailRefusal || videoMissing || taskMissing || taskTooLong)) {
@@ -532,7 +544,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // button, like the Terms, and recorded with its version.
           // Granted by starting, under the one line the site reads under the button
           // (SITE_START_CONSENT_*); the full statements are one tap away, word for word.
-          // A site in the United States posts under v7; a site outside it saves under v3 (`startDescriptionVersion`).
+          // A site in the United States posts under v7; a site outside it saves under v9 (`startDescriptionVersion`).
           descriptionAuthority: {
             granted: true,
             statementVersion: startDescriptionVersion(region),
@@ -606,7 +618,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       if (!response.ok) {
         // Definitive validation refusal can be corrected. Uncertain 5xx/429
         // responses retain the original identity and exact accepted authority.
-        if ([400, 401, 403, 422].includes(response.status)) {
+        // A daily intake limit (a 429 whose code ends in `_daily_limit`, `betaAbuseCaps.ts`) is definitive too: the
+        // server made nothing, so the form is not held as "may already be saved" (stress test 2026-11-29, lane B).
+        const dailyLimit = response.status === 429 && typeof result.code === "string" && /_daily_limit$/.test(result.code);
+        if ([400, 401, 403, 422].includes(response.status) || dailyLimit) {
           await retain({ ...frozen.value, pending: null }, body); setPending(recovery.current.pending);
         }
         // 409: the server already holds this job (started from another page or signed in elsewhere) and emailed its
@@ -630,6 +645,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             || (typeof result.error === "string" && result.error.trim() ? result.error.slice(0, 1000) : null)
             || "We could not save that. Please try again, or email hello@tryblueprint.io.",
         });
+        // A failure that keeps the saved submission disables the form under the keyboard: focus goes to the one thing
+        // left to press, "Recover saved job" (or "Return to saved job"), not to the page's body.
+        if (recovery.current.pending) window.setTimeout(() => document.querySelector<HTMLElement>("#start-saved-job button")?.focus(), 0);
         return;
       }
 
@@ -711,6 +729,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         status: "failed",
         message: "We could not reach Blueprint. Please try again shortly.",
       });
+      if (recovery.current.pending) window.setTimeout(() => document.querySelector<HTMLElement>("#start-saved-job button")?.focus(), 0);
     } finally {
       operationInFlight.current = false;
       setUploadPercent(null);
@@ -730,10 +749,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       <BareScreen>
         <div aria-live="polite">
           <BareGroup><BareLabel>Saved</BareLabel><h1>Your job is saved.</h1></BareGroup>
-          <BareGroup>
-            <BareNotice>{captureRegionHeldNotice}</BareNotice>
-            <p>Please don't send a video yet: we would have to delete it unwatched.</p>
-          </BareGroup>
+          <BareGroup><BareNotice>{captureRegionHeldNotice}</BareNotice></BareGroup>
           {savedLinks(done)}
         </div>
       </BareScreen>
@@ -823,7 +839,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       <BareScreen>
         <div aria-live="polite">
           <BareGroup><BareLabel>Saved</BareLabel><h1>Your job is saved.</h1></BareGroup>
-          <BareGroup><p>We'll email the link to film or upload your video to {done.email}.</p></BareGroup>
+          {/* The job link email ("Your Blueprint job link"): a job is posted from its description, a video optional. */}
+          <BareGroup><p>We'll email your private job link to {done.email}.</p></BareGroup>
           {savedLinks(done)}
         </div>
       </BareScreen>
@@ -831,17 +848,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   }
 
   // A video is added on the job page (owner, 2026-11-29). A site in the United States posts its job here, under v7; a
-  // site outside it saves its job, under v3, as before.
-  const consentLine = region === "non_us" ? SITE_START_CONSENT_NO_VIDEO : SITE_START_CONSENT_DESCRIBED_V7;
+  // site outside it saves its job, under v9, whose line names its press, "Save my job" (owner, 2026-11-30).
+  const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V7;
   const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
   // The country select shows once asked (above), while the address has given no country or the person chose one.
   const showCountry = countryAsked && (!region || regionManuallySet);
   const busyLabel = "Posting…";
-  const consentWithLinks = (line: string) => {
-    const [before, afterTerms] = line.split("Terms");
-    const [middle, after] = afterTerms.split("Privacy Policy");
-    return <>{before}<a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a>{middle}<a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>{after}</>;
-  };
 
   return (
     <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Start a job">
@@ -850,7 +862,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <StartProgress step={0} />
         <h1>Start a job</h1>
         <p className="dj-start-sub">One sentence, the place and your email. No video needed.</p>
-        {pending && state.status !== "working" && <div className="bare-group" aria-live="polite">
+        {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           <BareButton onClick={() => void submit()} disabled={!interactive || loading || startingNew}>
             {pending.acknowledged ? "Return to saved job" : "Recover saved job"}
@@ -996,7 +1008,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           <BareSubmit busy={state.status === "working"} busyLabel={busyLabel}
             disabled={!interactive || loading}
             helper={START_FORM_SHORT_CONSENT ? <>
-              <p data-consent-line>{consentWithLinks(consentLine)}</p>
+              <p data-consent-line><ConsentWithLinks line={consentLine} /></p>
               {/* The rest of what pressing agrees to opens in place, under the line it adds to (owner, 2026-11-12).
                   The line itself is the recorded statement, so it is not repeated inside. */}
               <details className="bare-disclosure" data-agreeing>

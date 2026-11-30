@@ -178,7 +178,7 @@ describe("a video over the upload limit (outreach audit D1, 2026-11-27)", () => 
     const { MAX_CAPTURE_VIDEO_BYTES, VIDEO_TOO_LARGE } = await import("@/lib/selfCaptureVideo");
     const file = new File(["x"], "big.mp4", { type: "video/mp4" });
     Object.defineProperty(file, "size", { value: MAX_CAPTURE_VIDEO_BYTES + 1 });
-    expect(await uploadSelfCaptureVideo(token, file)).toEqual({ status: "failed", message: VIDEO_TOO_LARGE });
+    expect(await uploadSelfCaptureVideo(token, file)).toEqual({ status: "failed", message: VIDEO_TOO_LARGE, final: true });
     expect(requests).toHaveLength(0);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -188,7 +188,52 @@ describe("a video over the upload limit (outreach audit D1, 2026-11-27)", () => 
     xhrOutcome.status = 413;
     xhrOutcome.body = { error: VIDEO_TOO_LARGE, code: "video_too_large" };
     vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: false }) } as Response);
-    expect(await uploadSelfCaptureVideo(token, new File(["small here"], "big.mp4"))).toEqual({ status: "failed", message: VIDEO_TOO_LARGE });
+    expect(await uploadSelfCaptureVideo(token, new File(["small here"], "big.mp4"))).toEqual({ status: "failed", message: VIDEO_TOO_LARGE, final: true });
+  });
+});
+
+describe("a file the route refuses outright is the whole answer, and final (stress test lane D, 2026-11-29)", () => {
+  const notVideo = "This file does not look like a video. Upload the .mov or .mp4 straight from your phone's camera.";
+  const notMovOrMp4 = "Upload a video straight from your phone — .mov or .mp4.";
+
+  it("over the limit, in the browser: refused before any byte, and the same file is not offered again", async () => {
+    const { MAX_CAPTURE_VIDEO_BYTES, VIDEO_TOO_LARGE } = await import("@/lib/selfCaptureVideo");
+    const file = new File(["x"], "big.mp4", { type: "video/mp4" });
+    Object.defineProperty(file, "size", { value: MAX_CAPTURE_VIDEO_BYTES + 1 });
+    expect(await uploadSelfCaptureVideo(token, file)).toEqual({ status: "failed", message: VIDEO_TOO_LARGE, final: true });
+  });
+
+  it("over the limit, at the server (413, video_too_large)", async () => {
+    const { VIDEO_TOO_LARGE } = await import("@/lib/selfCaptureVideo");
+    xhrOutcome.status = 413;
+    xhrOutcome.body = { error: VIDEO_TOO_LARGE, code: "video_too_large" };
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: false }) } as Response);
+    expect(await uploadSelfCaptureVideo(token, new File(["small here"], "big.mp4"))).toEqual({ status: "failed", message: VIDEO_TOO_LARGE, final: true });
+  });
+
+  it.each([
+    ["not a video inside (415, video_content_not_recognized)", { code: "video_content_not_recognized", error: notVideo }, notVideo],
+    ["not a .mov or .mp4 (415)", { error: notMovOrMp4 }, notMovOrMp4],
+  ])("%s: the server's sentence alone, never 'we couldn't confirm your video arrived'", async (_label, body, sentence) => {
+    xhrOutcome.status = 415;
+    xhrOutcome.body = body;
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: false }) } as Response);
+    expect(await uploadSelfCaptureVideo(token, new File(["not a video"], "notes.mp4"))).toEqual({ status: "failed", message: sentence, final: true });
+  });
+
+  it("a video already received still wins over a refusal of a second file", async () => {
+    xhrOutcome.status = 415;
+    xhrOutcome.body = { error: notMovOrMp4 };
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: true, state: "processing_ready" }) } as Response);
+    expect(await uploadSelfCaptureVideo(token, new File(["x"], "photo.png"))).toEqual({ status: "done" });
+  });
+
+  it("an interrupted upload stays uncertain and may be sent again (not final)", async () => {
+    xhrOutcome.event = "error";
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: false }) } as Response);
+    const outcome = await uploadSelfCaptureVideo(token, new File(["synthetic"], "original.mp4"));
+    expect(outcome).toMatchObject({ status: "failed" });
+    expect("final" in outcome).toBe(false);
   });
 });
 
@@ -203,7 +248,8 @@ describe("a file the server does not take as a video (job-workflow stress test, 
     xhrOutcome.status = 415;
     xhrOutcome.body = body;
     vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: false }) } as Response);
-    expect(await uploadSelfCaptureVideo(token, new File(["notes"], "notes.mp4"))).toEqual({ status: "failed", message: body.error });
+    // Final: the same file is not offered again (this branch's D-2), another file is.
+    expect(await uploadSelfCaptureVideo(token, new File(["notes"], "notes.mp4"))).toEqual({ status: "failed", message: body.error, final: true });
   });
 
   it("an earlier video the server already holds still wins over the refusal", async () => {

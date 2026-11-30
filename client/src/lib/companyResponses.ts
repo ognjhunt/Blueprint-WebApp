@@ -89,7 +89,13 @@ const PHONE_LENGTH_DIGITS = 7;
 export const VISIT_NOTE_LIMIT = 300;
 /** Beside every estimate the site reads, and under the company's estimate fields. */
 export const ESTIMATE_LABEL = "Estimate before a site visit. Not a quote.";
-export const ESTIMATES_NOT_CHECKED = "Estimates are each company's own, before a site visit. They are not quotes, and Blueprint does not check them.";
+export const ESTIMATES_NOT_CHECKED = "Estimates are each company's own, before a site visit. They are not quotes, and Blueprint does not check or guarantee them.";
+/**
+ * Beside one company's estimate on the site's page (AGENTS.md: a company's figure is its own, not a quote, and Blueprint
+ * does not check or guarantee it; the Terms say the same of an applicant's estimate). `ESTIMATE_LABEL` stays the
+ * company's own form's hint about the estimate it gives.
+ */
+export const SITE_ESTIMATE_LABEL = "The company's own estimate, before a site visit. Not a quote, and Blueprint does not check or guarantee it.";
 export interface ApplicationEstimate { lowUsd: number; highUsd: number }
 /** The estimate an application gave when the site pressed Accept, recorded on the introduction. */
 export interface AcceptedEstimate { chargeModel: Exclude<ChargeModel, "undecided">; estimate: ApplicationEstimate }
@@ -289,6 +295,8 @@ export type SiteCompanyEntry =
       notApprovedNow?: true;
       /** When the introduction was made: the company's introduction email was sent (H2). */
       introducedAtIso?: string;
+      /** How it was made, when not by Accept under Applicants: from a deployment offer (`IntroductionPath`). */
+      introductionPath?: "asked" | "sent" | "auto";
       /** Only after the introduction is made. */
       company?: IntroducedCompany;
       /** The site asked for an introduction that is not made yet: the company's email has not been sent. */

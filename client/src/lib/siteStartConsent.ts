@@ -58,6 +58,14 @@ export const SITE_START_CONSENT_DESCRIBED_V7 =
   "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. "
   + "We share your job, your answers and the city and state it is in with robot deployment companies we've approved.";
 /**
+ * A site outside the United States saves its job (owner, 2026-11-30; stress-test finding A-15): the line under "Save my
+ * job" from now on, recorded as description authority `2026-11-30.v9`. It is the v3 line (`SITE_START_CONSENT_NO_VIDEO`)
+ * saying "By saving" for the press it records, and means what v3 means: such a job is saved and never listed. v3 stays
+ * as the record of what earlier sites agreed to.
+ */
+export const SITE_START_CONSENT_SAVED_V9 =
+  "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site.";
+/**
  * The "Your details" line under "What you're agreeing to" (PACKAGE_E).Not a recorded statement. The Terms and Privacy
  * Policy are named, with links, in the consent line right above it, so they are not repeated here.
  */

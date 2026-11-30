@@ -28,6 +28,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type SiteJobCard, type MoreFromSite } from "../../client/src/types/taskBrowse";
 import { decryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
+import { posterProven } from "./describedJob";
 import { loadCompanyJobAccess, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { jobThumbnailViewUrl } from "./jobThumbnailTicket";
 import { logger } from "../logger";
@@ -58,6 +59,32 @@ export function posterEmailKey(email: unknown): string | null {
 }
 
 /**
+ * The browser that opened this job's emailed owner link (owner, 2026-11-30; finding I-2). The poster's proof is recorded
+ * per job, so without this every owner link of the job, including the one a stranger's browser got at posting, acted as
+ * the proven site. The status read of a `via: "email"` link sets a cookie (`siteProof.ts`): its name is a keyed hash of
+ * the job id (the id is not in the name) and its value a keyed hash of the job id and the job's poster email key, so a
+ * proof for another address, or from before the job's contact email changed, does not hold. Never the address itself.
+ */
+export const SITE_PROOF_COOKIE_PREFIX = "bp_site_";
+export const siteProofCookieName = (requestId: string) =>
+  `${SITE_PROOF_COOKIE_PREFIX}${keyed("blueprint-site-proof-name.v1", requestId).slice(0, 24)}`;
+/**
+ * The address-level mark a browser gets when it opens a link emailed to an address (lead's review of B-1, 2026-11-30):
+ * only a post from such a browser passes the limits kept for one address, so a stranger typing a proven address does not.
+ * Keyed by the address's key only; never the address.
+ */
+export const addressProofCookieName = (emailKey: string) =>
+  `bp_addr_${keyed("blueprint-address-proof-name.v1", emailKey).slice(0, 24)}`;
+/** The address mark's value for this poster email key, or null for no address. */
+export function addressProofCookieValue(emailKey: string | null): string | null {
+  return emailKey && EMAIL_KEY.test(emailKey) ? keyed("blueprint-address-proof.v1", emailKey).slice(0, 32) : null;
+}
+/** The cookie's value for this job and its current poster email key (`posterEmailKey`), or null for no address. */
+export function siteProofCookieValue(requestId: string, emailKey: string | null): string | null {
+  return emailKey && EMAIL_KEY.test(emailKey) ? keyed("blueprint-site-proof.v1", `${requestId}\n${emailKey}`).slice(0, 32) : null;
+}
+
+/**
  * The job's proven poster keys, for comparing on the server only: its account, and its email once proven on this job
  * (a proof recorded for an address the job no longer carries does not count). Empty for an internal test job.
  */
@@ -70,6 +97,33 @@ export function provenPosterKeys(record: Record<string, any> | null | undefined)
   const current = record[POSTER_EMAIL_KEY_FIELD];
   if (typeof proof === "string" && EMAIL_KEY.test(proof) && (current === undefined || current === proof)) keys.push(`e:${proof}`);
   return keys;
+}
+
+/** How many jobs carrying one address's key `emailProvenOnAJob` reads, per query. */
+export const PROVEN_ADDRESS_SCAN = 10;
+
+/**
+ * Whether this address is proven on one of its jobs already (stress test B-1, owner-approved 2026-11-30): a job that
+ * carries the address's keyed hash (`poster_email_key`) and whose poster is proven (`describedJob.posterProven`: it
+ * opened that job from a link that went only to this address, or the job is saved to an account whose email is
+ * verified). Such an address passes the limits kept for one address at intake. Read by the keyed hash only, a few jobs
+ * at most (the jobs carrying the key, then the jobs whose proof is for it); never the address, never logged. False when
+ * nothing can be read, so the limits then apply.
+ */
+export async function emailProvenOnAJob(email: string): Promise<boolean> {
+  const key = posterEmailKey(email);
+  if (!db || !key) return false;
+  const jobs = db.collection("inboundRequests");
+  try {
+    for (const query of [jobs.where(POSTER_EMAIL_KEY_FIELD, "==", key), jobs.where(`${POSTER_EMAIL_PROOF_FIELD}.key`, "==", key)]) {
+      const snapshot = await query.limit(PROVEN_ADDRESS_SCAN).get();
+      if (snapshot.docs.some(doc => { const data = doc.data() as Record<string, any>;
+        return data[POSTER_EMAIL_KEY_FIELD] === key && !isInternalTestJob(data) && posterProven(data); })) return true;
+    }
+  } catch (error) {
+    logger.warn({ error }, "Could not read whether an address is proven on one of its jobs; its limits apply");
+  }
+  return false;
 }
 
 /** The query that finds the jobs carrying one key. */

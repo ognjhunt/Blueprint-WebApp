@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VISIT_MUST_CONFIRM, answerSpeedInWords, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
+import { VISIT_MUST_CONFIRM, answerSpeedInWords, describedJobHeadline, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
   publicJobKind, rateInWords, sharedOnInWords, simulationDownloadLabel, visitMustConfirm, type FitSummaryRow } from "@/lib/companyJobPage";
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 
@@ -44,6 +44,16 @@ describe("the job's title", () => {
     expect(headline("pick_and_place", null, { fallback: "Move materials" })).toBe("Move materials");
     // An action outside the reader's closed list is not a verb.
     expect(headline("other", "towels", { actions: ["teleporting"] })).toBe("Automation job: towels");
+  });
+
+  // C-6 (owner-approved): a described job the reading cannot place is titled by its summary line's action and item.
+  it("titles a described job the reading cannot place by its summary's action and item, and only that kind", () => {
+    const summary = { action: "fold", item: "bath towels", from: null, to: "shelf" };
+    expect(describedJobHeadline("Other", "Automation job", summary)).toBe("Fold bath towels");
+    expect(describedJobHeadline("Other", "Automation job", null)).toBe("Automation job");
+    expect(describedJobHeadline("Other", "Automation job", { action: "", item: "towels", from: null, to: null })).toBe("Automation job");
+    expect(describedJobHeadline("Palletizing", "Palletize cartons", summary)).toBe("Palletize cartons");
+    expect(describedJobHeadline("Transport", "Move things between places", summary)).toBe("Move things between places");
   });
 });
 
@@ -101,10 +111,17 @@ describe("At a glance as the page and the job summary show it", () => {
   // Owner, 2026-11-28: the three every job is asked sit with the site's other answers; a skipped one is named.
   it("shows the three a company's first call asks with the other answers, and names a skipped one on the Not stated yet line", () => {
     const facts = { weight: "under_5kg", funding: "approved", deciderRole: "unsure", updatedAtIso: "" };
-    const { shown, skipped } = fitRowsShown(fitSummary(facts, "Other", null));
+    const { shown, skipped } = fitRowsShown(fitSummary(facts, "", null));
     expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Weight: Under 5 kg (11 lb)", "Approval: Yes, approved",
       "Who you're talking to: Not sure"]);
     expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day", "When", "People on the job"]);
+    // A-10 (owner-approved): a job the reading cannot place ("Other") was asked how the work varies, not a weight; a weight
+    // the site gave anyway is still shown, after the job's own rows.
+    const other = fitRowsShown(fitSummary(facts, "Other", null));
+    expect(other.shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Approval: Yes, approved",
+      "Who you're talking to: Not sure", "Weight: Under 5 kg (11 lb)"]);
+    expect(other.skipped.map(row => row.label)).toEqual(["How much it varies", "Work area can change", "Times an hour", "Hours a day",
+      "When", "People on the job"]);
   });
 });
 
@@ -139,6 +156,8 @@ describe("what a visit must confirm", () => {
     expect(visitMustConfirm("palletizing", "Unloading")).toBe(VISIT_MUST_CONFIRM.pick_and_place);
     // The reading's kind wins over the keyword match.
     expect(visitMustConfirm("transport", "Palletizing")).toBe(VISIT_MUST_CONFIRM.transport);
+    // C-5 (owner-approved): a described job read as moving things between places gets the route list.
+    expect(visitMustConfirm(null, "Transport")).toBe(VISIT_MUST_CONFIRM.transport);
   });
 });
 
@@ -154,6 +173,8 @@ describe("a public live job's kind", () => {
       .toEqual({ kind: "Load or unload a machine", kindKey: "machine_tending" });
     expect(publicJobKind({ taskFamily: "Other", categoryTitle: "Automation job", readerKind: null }))
       .toEqual({ kind: "Automation job", kindKey: "other" });
+    expect(publicJobKind({ taskFamily: "Transport", categoryTitle: "Move things between places", readerKind: null }))
+      .toEqual({ kind: "Move things between places", kindKey: "transport" });
   });
 });
 
