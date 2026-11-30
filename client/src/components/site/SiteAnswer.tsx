@@ -38,6 +38,7 @@ import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, 
   type CompaniesReadSummary, type CompaniesReadText } from "@/lib/companiesRead";
 import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
+import { FoldedDescription } from "@/components/site/FoldedDescription";
 
 /**
  * Exactly what deployment companies read of the site's own sentence and success rule (2026-11-24), on the site's own
@@ -59,8 +60,10 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
   return <section className="site-companies-read" aria-label={COMPANIES_READ_TITLE}>
     <h2 className="bare-label">{COMPANIES_READ_TITLE}</h2>
     <dl className="company-response-facts">
+      {/* The description, folded after about six lines as the company's page folds it (owner, 2026-11-30). */}
       {rows.map(([label, item]) => <div key={label}><dt>{label}</dt>
-        <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT
+        <dd>{"text" in item ? label === COMPANIES_READ_SENTENCE_LABEL ? <FoldedDescription as="p" text={`“${item.text}”`} /> : `“${item.text}”`
+          : "limit" in item ? COMPANIES_READ_LIMIT
           : item.checkFailed ? COMPANIES_READ_NOT_CHECKED : COMPANIES_READ_PENDING}</dd></div>)}
     </dl>
     {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged}

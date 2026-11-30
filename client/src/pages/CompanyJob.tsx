@@ -26,6 +26,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE,
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
+import { FoldedDescription } from "@/components/site/FoldedDescription";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { askForCompanySignInLink, CompanySignInLinkFailure, EMAIL_LINK_LABEL, emailedLinkShape, LINK_ASK_FAILED, LINK_EXPIRED_HEADING,
   LINK_UNREADABLE_HEADING, LINK_USED_HEADING, NEW_LINK_BY_EMAIL, NEW_LINK_LABEL, NEW_LINK_TO_ITS_ADDRESS, readSignInLinkFromAddress,
@@ -411,7 +412,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       <div className="company-job-overview">
         <section aria-label="The job">
           <h2>{JOB_PAGE_HEADINGS.job}</h2>
-          {page.sentence ? <blockquote>{page.sentence}</blockquote> : <p>{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
+          {/* Whole, folded after about six lines (owner, 2026-11-30: a description as detailed as the site likes). */}
+          {page.sentence ? <FoldedDescription text={page.sentence} /> : <p>{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
           {/* Only when the site said, or while its rule is being prepared: no box saying the site has not said. */}
           {(page.successRule || page.successRulePending) && <div className="company-job-success"><h3>{JOB_PAGE_HEADINGS.done}</h3>
             <p>{page.successRule || SUCCESS_RULE_CANT_BE_SHOWN}</p></div>}

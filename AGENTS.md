@@ -34,7 +34,11 @@ the job" in a box that grows with the text, says what helps (what the robot
 handles, where it picks up and puts down, how often and for how long, anything
 unusual; never required) and shows a counter only near the 5,000-character
 limit; nothing a site or a company reads asks for one sentence
-(`client/tests/jobDescriptionWords.guard.test.ts`). A video is
+(`client/tests/jobDescriptionWords.guard.test.ts`). A company reads the
+description whole on the job's page under "The job, in the site's words",
+folded after about six lines with "Show the whole description", never cut
+silently (`FoldedDescription`); the site's "What companies read" folds it the
+same way, and the Find jobs card shows four lines. A video is
 optional: the site can add one any time, and a company can ask for one ("Ask
 for a video"); the simulation is built when a company asks and a video exists.
 A job reaches companies once its site agreed to share it, its poster is proven
