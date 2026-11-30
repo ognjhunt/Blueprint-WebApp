@@ -250,6 +250,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     return "main";
   };
   const [view, setView] = useState<View>(viewOf);
+  // Whether "Stop using my video" is open (finding D-13; `OwnerRecordingWithdrawal`).
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
   const viewRef = useRef(view);
   viewRef.current = view;
   // The screens this page opened, in order, so "‹ Back" returns to the one it came from (the job page or the menu).
@@ -932,9 +934,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     </details>
   ) : null;
   const stopLabel = canWithdrawDescription ? WITHDRAW_JOB_LABEL : STOP_USING_VIDEO_LABEL;
+  // Held here, not in the control: the control moves when the job's status arrives, and an open confirmation stays open
+  // (finding D-13).
   const withdrawal = scope === "owner" && (link.status === "valid" || link.status === "held")
     && (canWithdrawDescription || saved || link.status === "valid" || withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")) ? (
     <OwnerRecordingWithdrawal token={token} onStatus={closeForWithdrawal} descriptionOnly={canWithdrawDescription}
+      open={withdrawalOpen} onOpenChange={setWithdrawalOpen}
       summaryLabel={answer || !saved ? stopLabel : undefined} onWithdrawn={() => { closeForWithdrawal(); setLink({ status: "held",
       detail: "Recording permission was withdrawn. This link no longer accepts footage.",
       blockers: [], openQuestions: [], holdReason: "recording_consent_withdrawn" }); }} />

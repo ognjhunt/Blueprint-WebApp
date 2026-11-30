@@ -72,14 +72,22 @@ export function WithdrawalStatusMessage({ status, focusRef }: { status: OwnerWit
   );
 }
 
-export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descriptionOnly = false, summaryLabel = STOP_USING_VIDEO_LABEL }: { token: string; onWithdrawn?: () => void;
+export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descriptionOnly = false, summaryLabel = STOP_USING_VIDEO_LABEL,
+  open: heldOpen, onOpenChange }: { token: string; onWithdrawn?: () => void;
+  /**
+   * Whether the confirmation is open, held by the page (stress test lane D, finding D-13): the job page moves this control
+   * when the job's status arrives, which remounts it; held there, an open confirmation stays open. Unheld, it is its own.
+   */
+  open?: boolean; onOpenChange?: (open: boolean) => void;
   /** The row's words where it sits in a settings list ("Stop using my video"). */
   summaryLabel?: string;
   descriptionOnly?: boolean;
   /** Told when a recorded withdrawal is read back, so the page stops offering footage, edits and sharing. */
   onStatus?: () => void }) {
   const [status, setStatus] = useState<OwnerWithdrawalStatus | null>(null);
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = heldOpen ?? ownOpen;
+  const setOpen = (next: boolean) => { setOwnOpen(next); onOpenChange?.(next); };
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
@@ -135,8 +143,8 @@ export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descrip
     <section aria-label={descriptionOnly || status?.descriptionOnly ? "Job withdrawal" : "Recording permission"} className="owner-withdrawal">
       {status ? <WithdrawalStatusMessage status={status} focusRef={withdrawnLine.target} /> : (
         // Two taps: opening the row asks the one confirming question at once (ledger AL43).
-        <details className="ms-task-interest" ref={disclosure}
-          onToggle={event => { const opened = (event.currentTarget as HTMLDetailsElement).open; setOpen(opened); if (opened) setError(null); }}>
+        <details className="ms-task-interest" ref={disclosure} open={open || undefined}
+          onToggle={event => { const opened = (event.currentTarget as HTMLDetailsElement).open; if (opened !== open) setOpen(opened); if (opened) setError(null); }}>
           <summary>{summaryLabel}</summary>
           {descriptionOnly ? <p>Withdrawing removes your job from the deployment companies' view.</p> : <p>
             We stop using your video and take your job out of every company's view at once. No new uploads are accepted.
