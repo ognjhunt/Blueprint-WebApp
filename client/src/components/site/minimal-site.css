@@ -28,7 +28,8 @@
 .ms-desktop-nav > a:not(.ms-button):hover, .ms-footer a:hover, .ms-back:hover { color: #46705a; }
 .ms-button { display: inline-flex; justify-content: center; align-items: center; gap: 28px; min-height: 44px; padding: 12px 23px; background: var(--ms-green); color: #f6f5ef; border: 1px solid var(--ms-green); border-radius: 3px; font-size: 14px; font-weight: 500; line-height: 1.3; transition: background 180ms ease, transform 180ms ease; }
 .ms-button:hover { background: #315440; transform: translateY(-1px); }
-.ms-button:disabled { cursor: wait; opacity: .65; transform: none; }
+/* A button busy saving is aria-disabled, not disabled, so it keeps the keyboard (`busyButton`): it looks the same. */
+.ms-button:disabled, .ms-button[aria-disabled="true"] { cursor: wait; opacity: .65; transform: none; }
 .ms-button-large { min-height: 66px; padding: 20px 32px; font-size: 19px; }
 .ms-menu-toggle, .ms-mobile-nav { display: none; }
 .ms-skip { position: absolute; top: 0; left: 24px; z-index: 100; padding: 12px; background: var(--ms-green); color: var(--ms-paper); transform: translateY(-120%); }

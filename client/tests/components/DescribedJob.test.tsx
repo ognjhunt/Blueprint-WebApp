@@ -153,6 +153,28 @@ describe("a described job's own pieces", () => {
       .not.toHaveProperty("emailHeld");
   });
 
+  // Stress test 2026-11-29 (H-22): "Save and post" was disabled while it saved and then replaced by the new status, so the
+  // keyboard fell to the page's body. It keeps focus while it saves; the status that replaces the form then takes it.
+  it("keeps focus on Save and post while it saves, then puts it on the new status", async () => {
+    let answer!: (value: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { answer = resolve; })));
+    const onChanged = vi.fn();
+    const words = { posted: true, listed: false, waiting: "words" as const, askers: 0 };
+    const { rerender } = render(<DescribedJobStatus token="tok" view={words} sentence="Call 512-555-0199" onChanged={onChanged} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "The job in one sentence" }), { target: { value: "Move the totes to the dock." } });
+    const save = screen.getByRole("button", { name: "Save and post" });
+    save.focus();
+    fireEvent.click(save);
+    const busy = await screen.findByRole("button", { name: "Saving…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    answer(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    rerender(<DescribedJobStatus token="tok" view={{ posted: true, listed: true, askers: 0 }} onChanged={onChanged} />);
+    await waitFor(() => expect(screen.getByTestId("described-status")).toHaveFocus());
+  });
+
   it("offers v7 to an older no-video job: the sentence beside the one button, and its version sent", async () => {
     const posts: Array<{ url: string; body: unknown }> = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {

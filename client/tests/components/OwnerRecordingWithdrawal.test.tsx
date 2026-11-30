@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import { OwnerRecordingWithdrawal, OWNER_WITHDRAWAL_CONFIRMATION } from "@/components/site/OwnerRecordingWithdrawal";
 
@@ -47,6 +47,25 @@ describe("owner-link withdrawal", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Withdraw your job?" })).toBeInTheDocument();
     expect(screen.getByRole("alertdialog", { name: "Withdraw your job?" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  });
+
+  // Stress test 2026-11-29 (H-22): "Yes, withdraw job" was disabled while it saved and then replaced, so the keyboard fell
+  // to the page's body. It keeps focus while it saves; the withdrawal's own words then take it.
+  it("keeps focus on Yes, withdraw job while it saves, then puts it on what the withdrawal did", async () => {
+    let answer!: (value: unknown) => void;
+    vi.stubGlobal("fetch", server(null, () => new Promise(resolve => { answer = resolve; })));
+    render(<OwnerRecordingWithdrawal token={TOKEN} descriptionOnly summaryLabel="Withdraw my job" />);
+    fireEvent.click(await screen.findByText("Withdraw my job"));
+    const confirm = screen.getByRole("button", { name: "Yes, withdraw job" });
+    expect(confirm).toHaveFocus();
+    fireEvent.click(confirm);
+    const busy = await screen.findByRole("button", { name: "Withdrawing…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    answer({ ok: true, json: async () => ({ ok: true, created: true, withdrawal: status({ descriptionOnly: true }) }) });
+    expect(await screen.findByText("Job withdrawn.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
   });
 
   it("posts the confirmation once and says what withdrawal does, without claiming deletion", async () => {

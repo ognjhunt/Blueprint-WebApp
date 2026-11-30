@@ -20,6 +20,7 @@ import {
   Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
+import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import {
   JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, KG_PER_LB, NOT_SURE_LABEL, isJobFactCode, jobFactKeysFor, sanitizeJobFacts,
   siteAskOrder, withDecisionJobFactKeys, type JobFactKey, type JobFacts as JobFactsValue,
@@ -256,24 +257,26 @@ export function PostedState({ view, noCompanyCanSee, onContinue }: { view: Descr
 /** The status: one chip and one line, and the one press it may owe. */
 export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged }: { token: string; view: DescribedView;
   noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void }) {
+  // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
+  const reworded = useFocusAfterPress<HTMLDivElement>(view.listed ? "listed" : view.waiting ?? "mail");
   if (view.agreementAvailable) return <DescribedAgreement token={token} onChanged={onChanged} />;
   const chip = (tone: "live" | "wait", icon: ReactNode, label: string) =>
     <span className={`dj-chip-status dj-chip-${tone}`}>{icon}{label}</span>;
-  if (view.listed) return <div className="dj-status" data-testid="described-status">
+  if (view.listed) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
     <p className="dj-status-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : STATUS_LIVE_LINE}</p>
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
-    <RewordForm token={token} sentence={sentence ?? ""} onSaved={onChanged} />
+    <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
-  if (view.emailHeld) return <div className="dj-status" data-testid="described-status">
+  if (view.emailHeld) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
     <MailLine held />
     <FreshLinkPress token={token} />
   </div>;
-  return <div className="dj-status" data-testid="described-status">
+  return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
     <MailLine />
   </div>;
@@ -301,7 +304,7 @@ function RewordForm({ token, sentence, onSaved }: { token: string; sentence: str
   return <form className="dj-reword" onSubmit={save} aria-label={STATUS_REWORD}>
     <label className="dj-visually-hidden" htmlFor="dj-reword">The job in one sentence</label>
     <textarea id="dj-reword" rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => setText(event.target.value)} />
-    <button type="submit" className="bare-button" disabled={busy || !text.trim()}>{busy ? "Saving…" : REWORD_SAVE}</button>
+    <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : REWORD_SAVE}</button>
     {error && <p className="dj-error" role="alert">{error}</p>}
   </form>;
 }

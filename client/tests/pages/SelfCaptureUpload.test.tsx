@@ -521,8 +521,15 @@ describe("video first owner return", () => {
     expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V6);
     expect(within(permission).queryByRole("checkbox")).toBeNull();
     expect(permission).not.toHaveTextContent(/robot teams/i);
+    button.focus();
     fireEvent.click(button);
+    // While it saves the button keeps the keyboard (stress test H-22): aria-disabled, never disabled.
+    expect(screen.getByRole("button", { name: "Saving permission…" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Saving permission…" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Saving permission…" })).toHaveFocus();
     await screen.findByRole("button", { name: "Upload a video file" });
+    // The filming step that replaces it then takes focus.
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("id", "job-film-step"));
     const posts = fetcher.mock.calls.filter(call => call[1]?.method === "POST");
     expect(posts).toHaveLength(1);
     expect(posts[0][0]).toContain("/recording-consent");
@@ -794,6 +801,27 @@ describe("retained video processing recovery", () => {
     expect(screen.queryByRole("button", { name: "Try the selected video again" })).not.toBeInTheDocument();
     // Another file can still be chosen.
     expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
+  });
+
+  // Stress test 2026-11-29 (H-22): a button disabled while it saves dropped the keyboard to the page's body, and so did
+  // the result that replaced it. The upload button keeps focus while it uploads; "Video received." then takes it.
+  it("keeps focus on the upload button while it uploads, then puts it on Video received.", async () => {
+    let complete!: (result: { status: "done" }) => void;
+    videoUpload.send.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+    render(<SelfCaptureUpload />);
+    const button = await screen.findByRole("button", { name: "Upload a video file" });
+    button.focus();
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["video"], "job.mov")] } });
+    const busy = await screen.findByRole("button", { name: "Uploading…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    fireEvent.click(busy);
+    expect(videoUpload.send).toHaveBeenCalledTimes(1);
+    complete({ status: "done" });
+    await screen.findByText("Video received.");
+    await waitFor(() => expect(document.activeElement).toHaveClass("job-video-received"));
+    expect(document.activeElement).toHaveTextContent(/^Video received\./);
   });
 
   it("does not apply an interrupted page's late upload result after navigating back", async () => {

@@ -515,6 +515,28 @@ describe("the company's page for one job", () => {
     expect(within(form).queryByLabelText("What you have checked")).toBeNull();
   });
 
+  // Stress test 2026-11-29 (H-22): Send was disabled while it saved, so the keyboard fell to the page's body.
+  it("keeps focus on Send while it saves", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    let answer!: (value: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    fireEvent.click(within(form).getByLabelText("Apply"));
+    const send = within(form).getByRole("button", { name: "Send" });
+    send.focus();
+    fireEvent.submit(form);
+    const busy = await within(form).findByRole("button", { name: "Saving…" });
+    expect(busy).not.toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    fireEvent.submit(form);
+    answer({ ok: true, json: async () => ({ ok: true, nextAction: "Saved." }) });
+    await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
+    expect(within(form).getByRole("button", { name: "Send" })).toHaveFocus();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/interest"))).toHaveLength(1);
+  });
+
   it("clears the last saved message once another answer is chosen", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({
       simulationDownload: { state: "ready", url: "/api/company-media/jobs/job-1/simulation.zip?x=1" } }) }) });

@@ -146,6 +146,7 @@ function isTargetChoice(value: unknown): value is TaskTargetChoiceView {
 import { useRoute, useLocation } from "wouter";
 
 import { Helmet } from "@/lib/helmet";
+import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 
 type LinkState =
   | { status: "checking" }
@@ -378,6 +379,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       const data = await statusResponse.json().catch(() => null);
       if (!statusResponse.ok || !data?.ok) throw new Error("Your permission is saved. Reopen this link to see whether you can add a video.");
       if (linkGeneration.current !== generation) return;
+      // The filming step replaces "Agree and continue": it takes the keyboard (stress test H-22).
+      filmStepFocus.arm();
       setLink(data.state === "held" ? {
         status: "held", detail: String(data.detail || "This job can't take a video yet."),
         blockers: Array.isArray(data.blockers) ? data.blockers.map(String) : [],
@@ -578,7 +581,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         const outcome = await uploadSelfCaptureVideo(token, file, (percent) => {
           if (linkGeneration.current === generation) setUpload({ status: "uploading", percent });
         });
-        if (linkGeneration.current === generation) setUpload(outcome);
+        if (linkGeneration.current === generation) {
+          // "Video received." replaces the button the keyboard was on: it takes focus (stress test H-22).
+          if (outcome.status !== "failed") receivedLine.arm();
+          setUpload(outcome);
+        }
       } finally { if (linkGeneration.current === generation) operationInFlight.current = false; }
     },
     [token],
@@ -724,6 +731,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const saved = upload.status === "processing_pending" || upload.status === "held"
     || upload.status === "done" || status?.captureReceived === true;
   const ownerJob = saved && (link.status === "valid" || link.status === "held") && scope === "owner";
+  // One focus pattern for a press that saves (`keepFocus.ts`, stress test H-22): the step or line that replaces the button.
+  const filmStepFocus = useFocusAfterPress<HTMLDivElement>(link.status === "valid", filmStepRef);
+  const receivedLine = useFocusAfterPress<HTMLDivElement>(saved);
 
   // The link waits on the account: before a video, or after one that arrived before it.
   const accountHold = link.status === "held"
@@ -1182,7 +1192,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               {/* The recording statement, the one sentence a site agrees to with its video; pressing the button is the act.
                   Its "Terms" and "Privacy Policy" are linked as on the start form; the text is the recorded sentence. */}
               <p className="bare-helper" data-consent-line><ConsentWithLinks line={addVideoStatement.text} /></p>
-              <button type="button" className="ms-button" disabled={savingConsent} onClick={() => void confirmRecordingConsent()}>
+              <button type="button" className="ms-button" {...busyButton(savingConsent)} onClick={() => void confirmRecordingConsent()}>
                 {savingConsent ? "Saving permission…" : RECORDING_CONSENT_AGREE}
               </button>
               {consentError && <p role="alert">{consentError}</p>}
@@ -1289,7 +1299,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           )}
           {saved ? (answer ? null : (
             <>
-              <div
+              <div className="job-video-received" tabIndex={-1} ref={receivedLine.target}
                 style={{ marginBottom: "8px" }}
               >
                 <strong>Video received.</strong>
@@ -1387,8 +1397,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               <button
                 type="button"
                 className={cameraLeads ? "site-answer-quiet-button" : "ms-button"}
-                disabled={upload.status === "uploading"}
-                onClick={() => inputRef.current?.click()}
+                {...busyButton(upload.status === "uploading")}
+                onClick={() => { if (upload.status !== "uploading") inputRef.current?.click(); }}
                 style={cameraLeads ? undefined : {
                   background: "var(--ms-green)",
                   color: "var(--ms-paper)",
