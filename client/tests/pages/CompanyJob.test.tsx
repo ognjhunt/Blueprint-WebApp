@@ -754,7 +754,7 @@ describe("a job the company was introduced on", () => {
     expect(value("What a visit must confirm")).toHaveTextContent("Floor space at the conveyor end.");
     // The way into the response no longer offers to apply.
     expect(screen.queryByRole("link", { name: "Apply or respond" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Your response" })).toHaveAttribute("href", "#answer-this-job");
+    expect(screen.getByRole("link", { name: "Your response" })).toHaveAttribute("href", "#your-response");
   });
 
   // Introduced once the company's email has gone (H2), as the site's page counts it: until then the company can still
