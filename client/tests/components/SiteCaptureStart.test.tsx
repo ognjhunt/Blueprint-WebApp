@@ -1693,4 +1693,33 @@ describe("the bot trap", () => {
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).honeypot).toBe("https://spam.example");
   });
+
+  // Stress test 2026-11-29 (A-16): the bot trap's pretend success (the server's 202 with no job link, nothing saved) said
+  // "We'll email the link to film or upload your video". It now reads exactly as a real post with no job link (the
+  // words changed in 9705f704e; this pins the trap's own answer to them).
+  it("shows the trap's pretend success exactly as a real post with no job link, with nothing about a video", async () => {
+    const post = async (trapValue: string) => {
+      describeTask("Move sealed cartons to the dock");
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+      chooseCountry("us");
+      fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+      if (trapValue) fireEvent.change(trap(), { target: { value: trapValue } });
+      fireEvent.submit(screen.getByRole("form"));
+      await screen.findByRole("heading", { name: "Your job is saved." });
+      return document.body.textContent;
+    };
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 202, json: async () => ({ ok: true, requestId: "fake-id", status: "submitted" }) } : photon([]));
+    const trapped = await renderReady(<SiteCaptureStart />);
+    const pretend = await post("https://spam.example");
+    expect(screen.getByText("We'll email your private job link to owner@example.test.")).toBeInTheDocument();
+    expect(pretend).not.toMatch(/film|upload|video/i);
+    trapped.unmount();
+    window.localStorage.clear();
+    durability.rows.clear();
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
+    await renderReady(<SiteCaptureStart />);
+    expect(await post("")).toBe(pretend);
+  });
 });
