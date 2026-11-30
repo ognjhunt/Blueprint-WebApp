@@ -47,11 +47,14 @@ A job reaches companies once its site agreed to share it, its poster is proven
 6-digit code that email carries on the job page) and its description passes the
 screening (`server/utils/describedJob.ts`); a video, when added, joins the job
 sound-free. While its poster is unproven, the page the job was posted from shows
-the address the link went to, in full, with "Send it again" and "Wrong address?
-Change it", each within the limits one address has; a link proves only for the
+the address the link went to, in full, with the 6-digit code field under it
+("Use code" its one solid press) and the quiet links "Didn't get it? Send it
+again" and "Wrong address? Change it", each within the limits one address has
+(owner, 2026-11-30); a link proves only for the
 address the job holds, and once the poster is proven the address cannot change
 there (owner, 2026-11-30; `server/utils/siteLinkEmail.ts`). The first email's
-subject says the job is not in front of companies until its link is opened;
+subject says the job is not in front of companies until its link is opened, and
+its first lines are the code and the link (owner, 2026-11-30);
 if it is still unopened a day after posting, one reminder goes, within the
 same limits (`server/utils/jobLinkReminder.ts`). A first email that the daily
 limit for an unproven address held back goes as soon as that address is proven

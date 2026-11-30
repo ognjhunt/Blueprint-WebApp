@@ -308,7 +308,7 @@ describe("saved intake first-email recovery", () => {
       expect(repaired).toMatchObject({ to: body.email, status: "pending", attempts: 0 });
       // The repaired email carries its own 6-digit code (S-2, owner-approved 2026-11-30): the job gains only that code's
       // keyed hash, and nothing the retry's changed answers say.
-      expect(repaired.body).toMatch(/enter this code: \d{6}\./);
+      expect(repaired.body).toMatch(/^Your code: \d{3} \d{3}\./);
       expect(sharedFakeFirestoreState.docs.get("inboundRequests/recover-first-email")).toEqual({ ...saved,
         poster_email_codes: [...(saved as Record<string, any>).poster_email_codes ?? [],
           { h: expect.stringMatching(/^[a-f0-9]{64}$/), exp_ms: expect.any(Number) }] });

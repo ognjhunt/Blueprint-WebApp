@@ -50,6 +50,10 @@ async function everyEmail(): Promise<Email[]> {
         site("task_received", buildTaskLifecycleNotification({ requestId: JOB, milestone: "task_received", to: SITE.email, described,
           companiesCanSee, videoIn, captureRegion: "us" }));
   site("task_received", buildTaskLifecycleNotification({ requestId: JOB, milestone: "task_received", to: SITE.email, captureRegion: "non_us" }));
+  // With its 6-digit code, which leads the email with the link (owner, 2026-11-30; S2-2, X2-9).
+  for (const described of [null, { proven: false }])
+    site("task_received", buildTaskLifecycleNotification({ requestId: JOB, milestone: "task_received", to: SITE.email, described,
+      companiesCanSee: true, captureRegion: "us", posterCode: "555123" }));
   for (const state of ["interested", "declined", "needs_something"] as const)
     for (const introductionOffered of [true, false])
       site("company_answered", buildTaskLifecycleNotification({ requestId: JOB, milestone: "company_answered", to: SITE.email,
@@ -126,6 +130,12 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     expect(linkOf("site_video_asked")[0]).toMatch(/\/capture-upload\/[^/?]+\?step=video$/);
     for (const kind of ["task_received", "company_answered", "site_offers_fit", "site_reply_reminder", "site_application_reminder", "introduction_made_site"])
       expect(linkOf(kind).find(url => url.includes("/capture-upload/")), kind).toMatch(/\/capture-upload\/[^/?\s]+$/);
+    // The job link email with its code: the code and the link first, the link once, and no phone-shaped code.
+    for (const email of emails.filter(item => item.kind === "task_received" && item.body.includes("555 123"))) {
+      expect(email.body).toMatch(/^Your code: 555 123\. Enter it where you posted your job, or open your job from this link:\n\nhttps:\/\/\S+\/capture-upload\/[^/?\s]+\n\n/);
+      expect(email.body.match(URLS)).toHaveLength(1);
+    }
+    expect(emails.filter(item => item.kind === "task_received" && item.body.includes("555 123"))).toHaveLength(2);
     for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_simulation_ready"])
       expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
     // X-9 (owner-approved, 2026-11-30): the introduction email carries the company's one-use sign-in link for the job, as

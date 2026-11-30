@@ -117,6 +117,12 @@
 .dj-posted .dj-mail-to { align-items: center; margin-top: 16px; }
 .dj-posted .dj-mail-to .dj-skip { align-self: center; }
 .dj-posted .dj-mail-to .bare-button { margin-top: 4px; }
+/* The code field under the address, "Use code" its one solid press, then quiet links (S2-1, owner 2026-11-30). */
+.dj-mail-to .proof-code { margin-top: 4px; }
+.dj-mail-to .proof-code-row .bare-button { margin-top: 0; }
+.dj-posted .dj-mail-to .proof-code { align-self: center; text-align: left; }
+.dj-posted .dj-mail-to .dj-skip { padding: 6px 0; min-height: 44px; }
+.dj-posted > .dj-posted-quiet { margin-top: 0; padding: 6px 0; min-height: 44px; }
 .dj-change-email { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; text-align: left; }
 .dj-change-email label { font-size: 15px; font-weight: 600; }
 .dj-change-email input { min-height: 48px; padding: 0 12px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 10px; font: inherit;
