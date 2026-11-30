@@ -53,6 +53,11 @@ export type ScreeningWriter = "site" | "company";
 export const SCREENING_PASSES_PER_JOB = 1_000;
 export const SCREENING_PASSES_PER_SITE = 300;
 export const SCREENING_PASSES_PER_COMPANY = 100;
+/**
+ * The most passes one writer's exact text may have (decision 4, owner 2026-11-29; stress test F-03): a text that keeps
+ * failing stops drawing on its writer's budget. It is then held at the limit (`text_passes`), never shown.
+ */
+export const SCREENING_PASSES_PER_TEXT = 10;
 /** How long a page waits for a pass before it shows the words as not ready yet. */
 export const SCREENING_WAIT_MS = 8_000;
 /** A claimed pass that has not ended in this long is taken as lost (the process stopped) and may be claimed again. */
@@ -375,7 +380,7 @@ async function passMaximumUsd(writer: ScreeningWriter, text: string, check: stri
 }
 
 /** Why words cannot be read now and will not be by waiting: a pass count, or the job's spending cap. */
-export type ScreeningLimit = "writer_passes" | "job_passes" | "job_spending_cap";
+export type ScreeningLimit = "writer_passes" | "job_passes" | "job_spending_cap" | "text_passes";
 
 type Claim = { state: "done"; text: string }
   | { state: "claimed"; attempts: number; reservationId: string; token: string; confirming: boolean }
@@ -415,6 +420,7 @@ async function claimPass(jobId: string, key: string, writer: ScreeningWriter, bu
     };
     const reservationId = `free_text_redaction-${key}-${attempts + 1}`;
     const hold = await planJobLaneReservation(tx, jobId, { lane: "free_text_redaction", reservationId, maximumUsd });
+    if (attempts >= SCREENING_PASSES_PER_TEXT) return limited("text_passes");
     if (count(writerBudget?.passes) >= budgetCapOf(budget)) return limited("writer_passes");
     if (count(jobBudget?.passes) >= SCREENING_PASSES_PER_JOB) return limited("job_passes");
     if (hold.state !== "fits") return limited("job_spending_cap");
@@ -596,7 +602,7 @@ export const DETERMINISTIC_ONLY: () => Screenings = () => ({
   shown: (_writer, text) => removeNamesNotHeld(text),
 });
 
-const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap"];
+const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap", "text_passes"];
 
 /** The most texts held at a limit read back to say so; any more read as not ready (they stay unread either way). */
 const LIMIT_ROWS_READ = 500;

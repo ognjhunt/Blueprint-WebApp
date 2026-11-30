@@ -21,7 +21,8 @@ vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.
 
 const { removeIdentifyingDetails, removeNamesNotHeld } = await import("../../client/src/lib/contactRedaction");
 const { applyRemovals, emptyAnswerDistrusted, loadScreenings, removalsOf, screenText, siteWordsDeterministic, siteWordsForCompany,
-  siteWordsStateForCompany, SCREENING_PASSES_PER_COMPANY, SCREENING_PASSES_PER_JOB, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+  siteWordsStateForCompany, SCREENING_PASSES_PER_COMPANY, SCREENING_PASSES_PER_JOB, useFreeTextRedactor, screeningKey, SCREENING_PASSES_PER_TEXT } =
+  await import("../utils/freeTextScreening");
 import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 
 const JOB = "job-words-1";
@@ -338,6 +339,25 @@ describe("what a company reads of a site's own words", () => {
     // A single letter found nowhere is not an empty answer that a confirming pass may pass: the words stay held.
     useFreeTextRedactor(async () => ["x"]);
     expect(await screenText(JOB, "site", "Stack the [removed] totes on cart 2.")).toBeNull();
+  });
+
+  it("stops at 10 passes for one writer's text: then the limit, never the words", async () => {
+    let calls = 0;
+    useFreeTextRedactor(async () => { calls += 1; return null; });
+    const text = "Stack the totes for dave at bay 4.";
+    const path = `inboundRequests/${JOB}/freeTextScreenings/${screeningKey("site", text)}`;
+    for (let read = 0; read < 14; read += 1) {
+      expect(await screenText(JOB, "site", text)).toBeNull();
+      const row = state.docs.get(path) as Record<string, any> | undefined;
+      // Each failed pass may be tried again at once (its back-off is not waited out here).
+      if (row?.status === "failed") state.docs.set(path, { ...row, endedAtMs: 0 });
+    }
+    expect(SCREENING_PASSES_PER_TEXT).toBe(10);
+    expect(calls).toBe(10);
+    expect(state.docs.get(path)).toMatchObject({ status: "limit", limit: "text_passes", attempts: 10 });
+    expect(state.docs.get(`inboundRequests/${JOB}/freeTextScreenings/budget-site`)).toMatchObject({ passes: 10 });
+    expect((await loadScreenings(JOB)).stateOf("site", text)).toEqual({ state: "limit", limit: "text_passes" });
+    expect(siteWordsForCompany(text, known, await loadScreenings(JOB))).toBe("");
   });
 
   // A review of PR #1437: one shared count let one company's edits use up the whole job.

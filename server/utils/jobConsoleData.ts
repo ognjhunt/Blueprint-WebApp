@@ -339,6 +339,7 @@ function epochIso(value: unknown): string | null {
 const WORDS_LIMIT_STOPS: Readonly<Record<string, string>> = {
   writer_passes: "Some words were not shown to the other side: one writer reached its limit on checking words for names and contact details.",
   job_passes: "Some words were not shown to the other side: this job reached its limit on checking words for names and contact details.",
+  text_passes: "Some words were not shown to the other side: one text reached its limit on checking words for names and contact details.",
   job_spending_cap: "Some words were not shown to the other side: this job's spending limit left no room to check them for names and contact details.",
 };
 
