@@ -737,7 +737,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
  * The site's press on the offer of a company that already applied (owner, 2026-11-30; finding E-9): both agreements
  * exist, the company's Apply under its response line and the site's press under the introduction sentence just recorded
  * on the request, so the introduction is made now by `requestIntroduction`, exactly as Accept makes it (its one billable
- * event, its two emails), recorded as asked. If it does not go ahead, the request waits for the company, emailed as for
+ * event, its two emails), recorded as Accept records it. If it does not go ahead, the request waits for the company, emailed as for
  * any request.
  */
 async function introduceApplied(input: { requestId: string; companyId: string; requestedAtIso: string; statementVersion: string;
@@ -749,8 +749,10 @@ async function introduceApplied(input: { requestId: string; companyId: string; r
   let refusal: string;
   try {
     const letter = storedAliases((await jobRef.get()).data())[input.companyId];
+    // The company applied and the site's press accepts it: recorded as Accept records it, so both emails say what happened
+    // ("applied … accepted"), never that the company confirmed a request it never saw.
     const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
-      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso, path: "asked" })
+      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso })
       : { ok: false as const, reason: "not_interested" as const };
     if (result.ok) {
       const decidedAtIso = now().toISOString();

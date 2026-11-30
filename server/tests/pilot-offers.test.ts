@@ -569,7 +569,7 @@ describe("Request this deployment on a company that already applied", () => {
   const applies = (state: string) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state, inputs: "We do this every day.",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
 
-  it("is the introduction: one introduction (path asked), one billable event, the introduction's two emails, no request email", async () => {
+  it("is the introduction: one introduction (as Accept makes it), one billable event, the introduction's two emails, no request email", async () => {
     await putOffer(NORTH);
     expect((await applies("interested")).status).toBe(200);
     const [offer] = (await sitePilot())!.offers;
@@ -578,7 +578,12 @@ describe("Request this deployment on a company that already applied", () => {
     expect(Date.parse(pressed.body.introducedAtIso)).not.toBeNaN();
     const introductions = docsUnder(`inboundRequests/${ID}/introductions/`);
     expect(introductions).toHaveLength(1);
-    expect(introductions[0]).toMatchObject({ by: "site", path: "asked", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    // The company applied and the site's press accepted it: recorded as Accept records it (no path), so both emails say
+    // "applied … accepted", never that the company confirmed a request it never saw (lead's review of E-9, 2026-11-30).
+    expect(introductions[0]).toMatchObject({ by: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    expect(introductions[0]).not.toHaveProperty("path");
+    const companyMail = docsUnder("captureOutbox/").find(row => row.kind === "introduction_made_company");
+    expect(String(companyMail?.body ?? "")).not.toMatch(/you confirmed/i);
     expect(docsUnder("billableEvents/")).toEqual([expect.objectContaining({ kind: "introduction", requestId: ID, companyId: sha(NORTH.email),
       priceUsd: null, status: "recorded_no_price" })]);
     const kinds = docsUnder("captureOutbox/").map(row => row.kind);
