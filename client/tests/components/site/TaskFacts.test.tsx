@@ -20,11 +20,17 @@ describe("TaskFacts", () => {
   it("labels an older record's first-stage facts as deployment facts, never pilot", () => {
     const { container } = render(<TaskFacts details={details()} />);
     expect(container.textContent).not.toMatch(/pilot/i);
-    for (const label of ["Deployment timing", "Site's proposed deployment price", "Deployment conditions", "Ongoing price target"])
+    for (const label of ["Deployment timing", "Deployment conditions", "Ongoing price target"])
       expect(screen.getByText(label, { exact: true })).toBeTruthy();
-    cleanup();
-    const budget = render(<TaskFacts details={details({ pilotPriceStatus: "target_budget" })} />);
-    expect(screen.getByText("Target deployment budget", { exact: true })).toBeTruthy();
-    expect(budget.container.textContent).not.toMatch(/pilot/i);
+  });
+
+  // Stress test 2026-11-29 (K-2, J-15; owner-approved): an older job's card showed the site's own first-stage price or
+  // budget under "Site's proposed deployment price" / "Target deployment budget". The row is gone; the stored value stays.
+  it("shows no row for the site's own first-stage price or budget", () => {
+    for (const pilotPriceStatus of ["site_offer", "target_budget"] as const) {
+      const { container } = render(<TaskFacts details={details({ pilotPriceStatus })} />);
+      expect(container.textContent).not.toMatch(/proposed deployment price|deployment budget|\$5,000 per month/);
+      cleanup();
+    }
   });
 });
