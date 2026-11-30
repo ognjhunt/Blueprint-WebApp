@@ -107,7 +107,7 @@ export type OutboxKind =
   | "site_application_reminder"
   /** Company: the site asked to meet it; the site's details (E6): once per introduction. */
   | "introduction_made_company"
-  /** Both sides, at 14, 45 and 90 days after an introduction: what happened (E8). */
+  /** Both sides, at 14, 45 and 90 days after an introduction: what happened (E8); the site one email per round per job (X-3). */
   | "job_outcome_question"
   /** Company: a job it was sent was withdrawn; delete any copy (the site's recording statement asks it; `withdrawalCompanyNotice.ts`). */
   | "job_withdrawn_company"

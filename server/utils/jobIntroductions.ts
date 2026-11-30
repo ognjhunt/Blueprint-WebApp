@@ -313,7 +313,15 @@ export async function markIntroductionProgress(input: { requestId: string; alias
     const keep = Object.fromEntries(INTRODUCTION_STEPS.map(step => `${step}AtIso`)
       .filter(key => key !== field && typeof prior[key] === "string").map(key => [key, prior[key] as string]));
     const progress = { ...keep, ...(input.done ? { [field]: typeof prior[field] === "string" ? prior[field] : now().toISOString() } : {}) };
-    tx.update(ref, { progress: { ...progress, updatedAtIso: now().toISOString(), markedBy: "site" } });
+    // One record (owner-approved 2026-11-30, X-3): a new mark is also the site's answer to "How did it go?", as if pressed
+    // in its email ("Site visit booked or done", "Deployment agreed"), unless the site already gave its final answer.
+    const { OUTCOME_OF_PAGE_MARK, latestBySide, LATEST_OUTCOME_FIELD } = await import("./jobOutcomes");
+    const { outcomeQuestionsEnded } = await import("./jobOutcomeGate");
+    const answered = input.done && typeof prior[field] !== "string" && !outcomeQuestionsEnded({ outcomes: intro.outcomes }, "site");
+    const outcomes = answered ? [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
+      { by: "site", state: OUTCOME_OF_PAGE_MARK[input.step], atIso: String(progress[field]), source: "page" }] : null;
+    tx.update(ref, { progress: { ...progress, updatedAtIso: now().toISOString(), markedBy: "site" },
+      ...(outcomes ? { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) } : {}) });
     return { ok: true, progress: Object.fromEntries(Object.entries(progress).filter(([key]) => key === "visitAtIso" || key === "pilotAtIso")) };
   });
 }

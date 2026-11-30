@@ -26,7 +26,7 @@ async function everyEmail(): Promise<Email[]> {
     { siteOfferNoticeCopy }, { siteReplyReminderCopy }, { clarificationEmailBody, CLARIFICATION_SUBJECT },
     { withdrawalCompanyBody, withdrawalCompanyOpenedBody, WITHDRAWAL_COMPANY_SUBJECT }, { pilotRequestEmail },
     { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, introductionCompanyEmail },
-    { signInLinkEmail }, { buildOutcomeQuestionEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl, companyJobSignInUrl },
+    { signInLinkEmail }, { buildOutcomeQuestionEmail, buildSiteOutcomeRoundEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl, companyJobSignInUrl },
     { applicationReminderCopy }, { pilotRequestReminderEmail }] = await Promise.all([
     import("../utils/taskLifecycleNotifications"), import("../utils/videoAsks"), import("../utils/siteOfferNotice"),
     import("../utils/siteReplyReminders"), import("../utils/jobClarifications"), import("../utils/withdrawalCompanyNotice"),
@@ -75,6 +75,8 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("introduction_made_company", introductionCompanyEmail({ site: { name: SITE.place, contactName: null, email: SITE.email, phone: null,
     location: SITE.place }, jobUrl: companyJobSignInUrl(JOB), contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place" }), true);
   site("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "site", otherSideName: COMPANY.company }), true);
+  site("job_outcome_question", buildSiteOutcomeRoundEmail({ requestId: JOB, companies: [{ companyId: COMPANY_ID, name: COMPANY.company },
+    { companyId: "b".repeat(64), name: "Second Robotics" }] }), true);
   toCompany("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "company",
     otherSideName: `the site at ${SITE.place}` }), true);
   return emails;

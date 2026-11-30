@@ -174,6 +174,117 @@ describe("sweepOutcomeQuestions", () => {
   });
 });
 
+// X-3 and S-13 (owner-approved 2026-11-30): one email per round per job to the site, listing every company it was
+// introduced to, not one per company; each company still gets its own.
+describe("the site's one email per round (X-3)", () => {
+  const companyShared = (name: string, tag: string) => ({ company: name, contactName: `Casey ${tag}`, email: `${tag}@co.example`,
+    website: `https://${tag}.example` });
+  function seedThree() {
+    seedJob();
+    seedIntro("req-1", "co-1", { companyShared: companyShared("Cedar Robotics", "cedar") });
+    seedIntro("req-1", "co-2", { companyShared: companyShared("Alder Robotics", "alder") });
+    // Introduced three days later: its own day 14 falls within the week after the round's.
+    seedIntro("req-1", "co-3", { companyShared: companyShared("Birch Robotics", "birch"), requestedAtIso: at(3).toISOString() });
+  }
+  const siteRows = () => outbox().filter(row => row.to === PLANT.siteEmail);
+
+  it("asks the site about every company it met on the job in one email, once per date; each company is asked on its own", async () => {
+    seedThree();
+    expect((await sweepOutcomeQuestions({ now: at(14) })).queued).toBe(3);
+    expect(outbox().filter(row => row.to !== PLANT.siteEmail).map(row => row.id).sort()).toEqual([
+      "job-outcome-question:req-1:co-1:company:d14", "job-outcome-question:req-1:co-2:company:d14"]);
+    expect(siteRows()).toHaveLength(1);
+    const [round] = siteRows();
+    expect(round.id).toMatch(/^job-outcome-question:req-1:site-round:[a-f0-9]{32}$/);
+    expect(round.subject).toBe("How did it go with the 3 companies you met?");
+    const paragraphs = round.body.split("\n\n");
+    expect(paragraphs[0]).toBe("Press one answer under each company to tell us what happened with it.");
+    // One section per company, by name, each with its five answers.
+    expect(paragraphs.filter((paragraph: string) => !paragraph.includes(":\n")).slice(1)).toEqual(["Alder Robotics", "Birch Robotics", "Cedar Robotics"]);
+    expect(paragraphs.filter((paragraph: string) => /^[A-Za-z ]+:\nhttps:\/\/app\.example\/api\/job-outcomes\/\S+$/.test(paragraph))).toHaveLength(15);
+    for (const value of [PLANT.contactName, PLANT.companyEmail, PLANT.website, PLANT.siteEmail, PLANT.sitePhone, PLANT.address, PLANT.submitter,
+      PLANT.jobSentence, PLANT.siteName, "Casey", "@co.example", "co-1", "Company A"]) expect(`${round.subject}\n${round.body}`).not.toContain(value);
+    // Each link answers for its own company.
+    const section = (name: string) => round.body.split(`${name}\n\n`)[1].split("\n\n").slice(0, 5);
+    const companyOf = (paragraph: string) => verifyJobOutcomeToken(paragraph.split("/api/job-outcomes/")[1], at(14).getTime())?.c;
+    expect(section("Birch Robotics").map(companyOf)).toEqual(["co-3", "co-3", "co-3", "co-3", "co-3"]);
+    expect(section("Alder Robotics").map(companyOf)).toEqual(["co-2", "co-2", "co-2", "co-2", "co-2"]);
+    for (const id of ["co-1", "co-2", "co-3"]) expect(intro("req-1", id).siteOutcomeAsked).toEqual({ d14: round.id });
+    expect(await outcomeQuestionIsCurrent({ kind: "job_outcome_question", requestId: "req-1", idempotencyKey: round.id,
+      outcomeRound: round.outcomeRound })).toBe(true);
+    // The third company's own day 14: it is asked; the site was asked about it already.
+    expect((await sweepOutcomeQuestions({ now: at(17) })).queued).toBe(1);
+    expect(siteRows()).toHaveLength(1);
+    expect((await sweepOutcomeQuestions({ now: at(18) })).queued).toBe(0);
+    // Day 45: one email to the site again, about all three.
+    expect((await sweepOutcomeQuestions({ now: at(45) })).queued).toBe(3);
+    expect(siteRows()).toHaveLength(2);
+    expect(siteRows().map(row => row.subject)).toEqual(["How did it go with the 3 companies you met?", "How did it go with the 3 companies you met?"]);
+    // Once the site said "Not going ahead" about every one, the round is no longer owed.
+    for (const id of ["co-1", "co-2", "co-3"]) seedIntro("req-1", id, { companyShared: companyShared(id, id),
+      outcomes: [{ by: "site", state: "not_going_ahead", atIso: at(46).toISOString() }] });
+    expect(await outcomeQuestionIsCurrent({ kind: "job_outcome_question", requestId: "req-1", idempotencyKey: round.id,
+      outcomeRound: round.outcomeRound })).toBe(false);
+  });
+
+  it("keeps one introduction's own email, and asks a job's later introduction in its own round", async () => {
+    seedJob(); seedIntro("req-1", "co-1");
+    seedIntro("req-1", "co-2", { companyShared: companyShared("Alder Robotics", "alder"), requestedAtIso: at(30).toISOString() });
+    expect((await sweepOutcomeQuestions({ now: at(14) })).queued).toBe(2);
+    expect(siteRows().map(row => [row.id, row.subject])).toEqual([["job-outcome-question:req-1:co-1:site:d14", `How did it go with ${PLANT.company}?`]]);
+    expect((await sweepOutcomeQuestions({ now: at(44) })).queued).toBe(2);
+    // co-2's day 14 (day 44) with co-1's day 45 the next day: one email about both.
+    expect(siteRows()).toHaveLength(2);
+    expect(siteRows()[1].subject).toBe("How did it go with the 2 companies you met?");
+    expect((await sweepOutcomeQuestions({ now: at(45) })).queued).toBe(1);
+    expect(siteRows()).toHaveLength(2);
+  });
+});
+
+describe("the page's marks and the emailed answers are one record (X-3)", () => {
+  const token = (by: "site" | "company", state: any) => createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by, state,
+    nowMs: at(14).getTime() });
+
+  it("an emailed site visit or deployment agreed marks the site's page; the company's answer does not", async () => {
+    seedJob(); seedIntro();
+    expect(await recordOutcomeAnswer(token("company", "pilot_agreed"), at(15))).toMatchObject({ recorded: true });
+    expect(intro().progress).toBeUndefined();
+    expect(await recordOutcomeAnswer(token("site", "site_visit"), at(16))).toMatchObject({ recorded: true });
+    expect(intro().progress).toMatchObject({ visitAtIso: at(16).toISOString(), markedBy: "site" });
+    expect(await recordOutcomeAnswer(token("site", "pilot_agreed"), at(20))).toMatchObject({ recorded: true });
+    expect(intro().progress).toMatchObject({ visitAtIso: at(16).toISOString(), pilotAtIso: at(20).toISOString() });
+    // A later "We met" leaves the marks as they are.
+    expect(await recordOutcomeAnswer(token("site", "met"), at(22))).toMatchObject({ recorded: true });
+    expect(intro().progress).toMatchObject({ visitAtIso: at(16).toISOString(), pilotAtIso: at(20).toISOString() });
+  });
+
+  it("a mark on the site's page is its answer, recorded once, and the email's same answer soon after is the same one", async () => {
+    const { markIntroductionProgress } = await import("../utils/jobIntroductions");
+    seedJob("req-1", { company_aliases: { "co-1": "A" } }); seedIntro();
+    expect(await markIntroductionProgress({ requestId: "req-1", alias: "A", step: "visit", done: true }, () => at(16)))
+      .toEqual({ ok: true, progress: { visitAtIso: at(16).toISOString() } });
+    expect(intro().outcomes.map(({ by, state, atIso }: Record<string, unknown>) => ({ by, state, atIso })))
+      .toEqual([{ by: "site", state: "site_visit", atIso: at(16).toISOString() }]);
+    expect(intro().latestOutcomeBySide).toEqual({ site: { state: "site_visit", atIso: at(16).toISOString(), reason: null } });
+    expect(latestOutcome(intro()).site).toMatchObject({ state: "site_visit" });
+    // Pressed again: nothing new. The email's "Site visit booked or done" within the hour: the same answer.
+    await markIntroductionProgress({ requestId: "req-1", alias: "A", step: "visit", done: true }, () => at(16.01));
+    expect(await recordOutcomeAnswer(token("site", "site_visit"), new Date(at(16).getTime() + 60_000))).toMatchObject({ recorded: false });
+    expect(intro().outcomes).toHaveLength(1);
+    await markIntroductionProgress({ requestId: "req-1", alias: "A", step: "pilot", done: true }, () => at(30));
+    expect(intro().outcomes.map(({ state }: Record<string, unknown>) => state)).toEqual(["site_visit", "pilot_agreed"]);
+    // Taken back on the page: what was answered stays on record (the mark itself is the page's, `markIntroductionProgress`).
+    expect(await markIntroductionProgress({ requestId: "req-1", alias: "A", step: "pilot", done: false }, () => at(31)))
+      .toEqual({ ok: true, progress: { visitAtIso: at(16).toISOString() } });
+    expect(intro().outcomes).toHaveLength(2);
+    // After the site's own final answer a mark is still kept on its page, and nothing more is recorded as an answer.
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "site", state: "not_going_ahead", atIso: at(40).toISOString() }] });
+    await markIntroductionProgress({ requestId: "req-1", alias: "A", step: "visit", done: true }, () => at(41));
+    expect(intro().progress.visitAtIso).toBe(at(41).toISOString());
+    expect(intro().outcomes).toHaveLength(1);
+  });
+});
+
 describe("the two emails", () => {
   it("say one sentence, name only the other side, and carry five links; nothing else of either side appears", async () => {
     seedJob(); seedIntro();

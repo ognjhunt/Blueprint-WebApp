@@ -71,6 +71,10 @@ one successful pass per text, at most 20 passes per job
 
 No deployment company is required to test in the simulation. When
 several are interested the site decides which of them to meet. After an introduction both sides are asked, at 14, 45 and 90 days, what happened; the answer is recorded on the job.
+The site gets one email per round per job, listing every company it was
+introduced to there, and its job page's marks ("Site visit", "Deployment
+agreed") and its emailed answers are one record: an answer given in either
+place shows in the other (owner-approved 2026-11-30; `server/utils/jobOutcomes.ts`).
 
 Sharing is the service. A site that posts a job agrees once, in the statement
 it accepts (description statement `2026-11-29.v7` for a job posted from its
