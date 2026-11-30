@@ -1510,6 +1510,34 @@ describe("the place, the site's name and the company have a length limit", () =>
   });
 });
 
+// Stress test I-14 (owner-approved, 2026-11-30): NUL and BEL in a site's sentence were stored and reached the company's
+// job page. Control characters other than a newline and a tab are taken out of the sentence and the answers at intake,
+// before anything is stored.
+describe("control characters in a site's words", () => {
+  it("are taken out of the sentence and the answers before storage, keeping newlines and tabs", async () => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `control-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`), accountSignup: false,
+          descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" }, consentAttestation: null,
+          captureRegion: "us", captureMode: "self_capture",
+          taskStatement: "Pick up each carton\u0000 and place it\u0007 on the cart.\nThen\tstack\u001b it\u007f\u0085.",
+          taskDescription: "Cartons\u0000 to the cart", siteTaskGates: { frequency: "Every\u0008 day" },
+          successCriteria: { successDefinition: "Each\u0000 carton on the cart" } }) });
+      expect(response.status).toBe(201);
+      const line = fs.readFileSync(devLogPath, "utf8").trim().split("\n").find(row => row.includes(requestId)) ?? "";
+      expect(line).not.toBe("");
+      expect(line).not.toMatch(/\\u00(?:0[0-8bcef]|1[0-9a-f]|7f|8[0-9a-f]|9[0-9a-f])/i);
+      const row = JSON.parse(line);
+      expect(JSON.stringify(row)).toContain("Pick up each carton and place it on the cart.\\nThen\\tstack it.");
+      expect(JSON.stringify(row)).toContain("Every day");
+    } finally { await stopServer(server); }
+  });
+});
+
 describe("the bot trap", () => {
   it("answers a filled trap with a fake success and saves nothing", async () => {
     process.env.NODE_ENV = "development";

@@ -187,6 +187,27 @@ function mergeWorkspaceTask(existing: Record<string, unknown> | undefined, confi
   return { ...existing, ...confirmed, ...(mergedTerms ? { terms: mergedTerms } : {}) };
 }
 
+/**
+ * A site's words without control characters: NUL, BEL, escape and the rest are taken out, a newline and a tab are kept
+ * (a carriage return becomes a newline). Applied to the sentence and the answers at intake, before anything is stored
+ * (stress test I-14, owner-approved 2026-11-30: NUL and BEL reached the company's job page).
+ */
+export function withoutControlCharacters(text: string): string {
+  return text.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, "");
+}
+
+/** The site's free text in the payload, without control characters (`withoutControlCharacters`). */
+function withPlainSiteText<T extends InboundRequestPayload>(payload: T): T {
+  const fields = ["taskStatement", "taskDescription", "whatGoesWrong", "siteName", "siteLocation", "company", "firstName", "lastName",
+    "roleTitle"] as const;
+  const out: Record<string, unknown> = { ...payload };
+  for (const field of fields) if (typeof payload[field] === "string") out[field] = withoutControlCharacters(payload[field] as string);
+  const success = payload.successCriteria;
+  if (success && typeof success === "object" && typeof success.successDefinition === "string")
+    out.successCriteria = { ...success, successDefinition: withoutControlCharacters(success.successDefinition) };
+  return out as T;
+}
+
 function normalizeGateAnswers(input: unknown): Record<string, string> {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     return {};
@@ -194,7 +215,7 @@ function normalizeGateAnswers(input: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
     if (typeof value !== "string") continue;
-    const trimmed = value.trim();
+    const trimmed = withoutControlCharacters(value).trim();
     if (!trimmed || trimmed.length > 120) continue;
     out[key.slice(0, 60)] = trimmed;
   }
@@ -1078,6 +1099,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       return res.status(400).json({ ok: false, requestId: typeof payload.requestId === "string" ? payload.requestId : "", status: "submitted",
         code: "field_invalid", field: wrongType, message: "Some details could not be read. Check the form and try again." } satisfies SubmitInboundRequestResponse);
     }
+    // 1c. The site's words without control characters, before anything reads or stores them (I-14).
+    payload = withPlainSiteText(payload);
 
     // 2. Validate required fields
     const requestedLanes = normalizeRequestedLanes(
