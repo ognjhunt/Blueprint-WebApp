@@ -743,6 +743,9 @@ describe("saved footage and processing are separate receipts", () => {
     await withRoutes(async baseUrl => {
       const result = await uploadFor(baseUrl, "req-sdk-manifest", "original video");
       expect(result).toMatchObject({ status: 201, body: { captureReceived: true, uploadState: "processing_ready" } });
+      // Finding D-10 (owner, 2026-11-29): a simulation is built only if a company asks for one, so the answer the recorder
+      // shows promises no scene: it says the video is saved.
+      expect(result.body.message).toBe("Got it. Your video is saved.");
       const session = sharedFakeFirestoreState.docs.get("captureUploadSessions/walkthrough-req-sdk-manifest") as Record<string, any>;
       const pending = session.browser_pending_delivery;
       const manifestBytes = Buffer.from(written.get(pending.manifest.object_name)!);

@@ -307,7 +307,9 @@ export async function finishStoredCapture(params: {
       captureReceived: true,
       processingRetryAvailable: false,
       eligibility: privacy.eligibility,
-      message: "Got it. We'll build the scene and come back to you.",
+      // A simulation is built only if a company asks for one (owner, 2026-11-28), so the answer the recorder shows promises
+      // no scene (finding D-10, owner 2026-11-29).
+      message: "Got it. Your video is saved.",
     },
   };
 }
