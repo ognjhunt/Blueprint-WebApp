@@ -371,6 +371,31 @@ describe("the site's request", () => {
     expect(docsUnder("captureOutbox/")).toEqual([]);
   });
 
+  // Stress test lane E (2026-11-29; finding E-7): a stale press on a withdrawn job was refused by the job link's guard in
+  // words about "your video", with no reason, so the card said "Try again shortly". It is said for good, about the job.
+  it.each([
+    ["its video's permission withdrawn", () => ({ request: { ...jobDoc().request, consent_attestation: { ...V6, withdrawn_at_iso: "2026-11-28T01:00:00.000Z" } } })],
+    ["the job withdrawn", () => ({ capture_withdrawal: { requestedAtIso: "2026-11-28T01:00:00.000Z", state: "requested" } })],
+  ])("refuses a press on a job with %s in words about the job, with its reason, and Accept the same way", async (_name, withdrawal) => {
+    await putOffer(NORTH);
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(SOUTH))).status).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), ...withdrawal() });
+    const pressed = await requestPilot(offer.offerRef);
+    expect(pressed.status, pressed.raw).toBe(409);
+    expect(pressed.body).toMatchObject({ ok: false, code: "pilot_request_refused", reason: "withdrawn",
+      error: "You withdrew this job, so you cannot request a deployment offer." });
+    const accepted = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: "A",
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, await siteBrowser());
+    expect(accepted.status, accepted.raw).toBe(409);
+    expect(accepted.body).toMatchObject({ ok: false, reason: "withdrawn", error: "You withdrew this job, so you cannot accept a company." });
+    expect(`${pressed.raw}${accepted.raw}`).not.toMatch(/video/i);
+    expect(docsUnder(`inboundRequests/${ID}/pilotRequests/`)).toEqual([]);
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
+    expect(docsUnder("billableEvents/")).toEqual([]);
+  });
+
   it("emails the company the one-use job link and no figure; the dispatch check cancels it once the request is gone or the job is not listed", async () => {
     await putOffer(NORTH);
     await requestPilot((await sitePilot())!.offers[0].offerRef);

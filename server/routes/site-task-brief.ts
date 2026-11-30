@@ -133,8 +133,12 @@ registerSiteTextAlertRoutes(router);
 router.use("/:token", async (req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   // A company's icon answers a withdrawn job with the same bare 404 as any other refusal (`/offer-marks/:offerRef`).
+  // Accept and "Request this deployment" read no capture material and refuse a withdrawn job themselves, in words about
+  // the job with their reason (stress test lane E, finding E-7: this guard said "your video" on a job with none, and the
+  // card fell back to "Try again shortly").
   if (req.path === "/status" || req.path === "/fresh-link" || req.path.startsWith("/offer-marks/")
-    || req.path.startsWith("/offer-profiles/")) return next();
+    || req.path.startsWith("/offer-profiles/") || (req.method === "POST" && (req.path === "/pilot-requests" || req.path === "/introductions")))
+    return next();
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return next(); // Existing handlers retain invalid/scope errors.
   try {

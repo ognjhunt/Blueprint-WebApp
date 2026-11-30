@@ -431,8 +431,9 @@ test("a withdrawn job and an unlisted job cannot ask for an offer or be confirme
   expect(record.billable).toEqual([]);
   expect(record.introductions).toEqual([]);
   expect(press.status).toBe(409);
-  // Refused before the offer route (the job link's withdrawal guard), in words about a video this job never had.
-  expect(press.body?.reason === "withdrawn" || press.body?.code === "capture_processing_not_authorized").toBe(true);
+  // Said for good, about the job, with its reason (finding E-7, fixed: the job link's guard said "your video" on a job with
+  // none, and the card fell back to "Try again shortly").
+  expect(press.body).toMatchObject({ ok: false, reason: "withdrawn", error: "You withdrew this job, so you cannot request a deployment offer." });
   await log("withdrawn", { case: "site press after withdrawal", body: press.body });
   expect(sentNow.filter(mail => mail.to.includes(yew.email.toLowerCase()) && mail.subject === "A site asked for your deployment offer")).toEqual([]);
 
