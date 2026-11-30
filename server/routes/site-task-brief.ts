@@ -342,8 +342,9 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
   if (verified.scope !== "owner") return res.status(403).json({ code: "pilot_request_owner_required",
     error: "Open the owner's job link to ask for this." });
   const { PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES } = await import("../../client/src/lib/pilotOffers");
-  const body = z.object({ offerRef: z.string().regex(/^p-[a-f0-9]{32}$/), statementVersion: z.string().trim().max(100) })
-    .strict().safeParse(req.body ?? {});
+  // With the revision of the offer the page showed (finding E-6); a page without one is refused as the offer changed.
+  const body = z.object({ offerRef: z.string().regex(/^p-[a-f0-9]{32}$/), statementVersion: z.string().trim().max(100),
+    offerRevision: z.string().trim().max(100).optional() }).strict().safeParse(req.body ?? {});
   if (!body.success) return res.status(400).json({ code: "pilot_request_invalid", error: "Press the button beside the deployment offer on your job page." });
   if (!isIntroductionStatementVersion(body.data.statementVersion))
     return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: "statement_not_current",
@@ -353,7 +354,8 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
     if (!await siteProofHolds(req, verified.requestId))
       return res.status(403).json({ ok: false, code: SITE_PROOF_REQUIRED_CODE, error: SITE_PROOF_REQUIRED });
     const { requestPilot } = await import("../utils/pilotOffers");
-    const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
+    const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion,
+      offerRevision: body.data.offerRevision });
     // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
     // was made now, or the sentence says why not.
     // A refusal with no sentence of its own (an introduction the gate cancelled, for its reason) carries none: the card

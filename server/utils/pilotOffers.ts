@@ -164,6 +164,11 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
 export function pilotOfferRevision(body: PilotOfferBody): string {
   return createHash("sha256").update(JSON.stringify({ kinds: body.kinds, limits: body.limits, terms: body.terms })).digest("hex");
 }
+/** The revision of the terms a request holds (its `offerSnapshot`), as the site's page shows them; null for none. */
+const snapshotRevisionOf = (request: Data | undefined): string | null => {
+  const snapshot = sanitizePilotOfferBody(request?.offerSnapshot);
+  return snapshot ? pilotOfferRevision(snapshot) : null;
+};
 
 /** The stored offer as its company's form reads it, or null. */
 export function pilotOfferViewOf(stored: Data | undefined): PilotOfferView | null {
@@ -491,7 +496,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       const reason = state === "declined" && entry?.kind === "answered" ? entry.reason : undefined;
       const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
       const sheet = introducedAtIso ? pilotSheetOf(request, words) : null;
-      shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer,
+      shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
         unknown: pilotOfferFit(offer, fitJob).unknown, ...await markOf(companyId, company),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
@@ -505,7 +510,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const fit = pilotOfferFit(offer, fitJob);
     if (!fit.fits) continue;
     // Only a boolean of the company's switch, for the tag: nothing else of it.
-    shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, unknown: fit.unknown,
+    shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
       ...(autoIntroduceAgreement(offers.get(companyId), offer) ? { introducesAtOnce: true as const } : {}),
       ...await markOf(companyId, company) });
@@ -577,8 +582,11 @@ export function pilotRequestEmail(params: { jobUrl: string }): { subject: string
  * sharing rule, the company, its offer and the fit, and writes the request and the company's email, all or nothing. A
  * second press finds the request and changes nothing. `statementVersion` is the introduction sentence the page showed
  * beside the button: it must be the one true for this job, and it is recorded for the introduction made on confirm.
+ * `offerRevision` is the revision of the offer the page showed (`pilotOfferRevision`, owner 2026-11-30; finding E-6): an
+ * offer whose terms changed since, or a press without one, is refused as `offer_changed` with nothing written, as Accept
+ * refuses an answer changed since the page read it.
  */
-export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string },
+export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string; offerRevision?: string },
   now: () => Date = () => new Date()): Promise<PilotRequestResult> {
   const store = requireDb();
   const companyId = await companyForOfferRef(input.requestId, input.offerRef);
@@ -622,6 +630,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
       return { ok: false, reason: "offer_unavailable" };
     const fitJob = await pilotFitJobOf(record, access.details.taskFamily);
     if (!pilotOfferFit(offer, fitJob).fits) return { ok: false, reason: "offer_unavailable" };
+    // The terms beside the button must be the offer's terms now: a page read before the company changed them is refused.
+    if (input.offerRevision !== pilotOfferRevision(offer)) return { ok: false, reason: "offer_changed" };
     // The sentence beside the button must be the one true for this job (`introductionStatementVersionFor`).
     const statementVersion = await introductionStatementVersionOf(record);
     if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
@@ -735,7 +745,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
  * the company's Confirm makes it, with the same billable event; a refusal leaves the application standing under
  * Applicants. No company email is queued for it: the introduction's own emails go.
  */
-async function acceptSentOffer(input: { requestId: string; companyId: string; sent: Data; statementVersion: string;
+async function acceptSentOffer(input: { requestId: string; companyId: string; sent: Data; statementVersion: string; offerRevision?: string;
   /** A confirmed request whose introduction was cancelled for a reason `requestIntroduction` retries: the site's new press. */
   retry?: true }, now: () => Date): Promise<PilotRequestResult> {
   const store = requireDb();
@@ -756,6 +766,8 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
     return { ok: false, reason: "offer_unavailable" };
   const statementVersion = await introductionStatementVersionOf(record);
   if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
+  // The terms the page showed beside the button are the ones this request holds (finding E-6): else nothing is written.
+  if (input.offerRevision !== snapshotRevisionOf(input.sent)) return { ok: false, reason: "offer_changed" };
   const letter = storedAliases(record)[input.companyId];
   const requestedAtIso = now().toISOString();
   // What the emails say happened: the company sent its offer and the site accepted it; on a retry, the way the confirmed

@@ -497,7 +497,8 @@ test("a stale press after the offer changed records the terms the site saw, or i
   expect(seen.offer.terms.sitePays).toEqual({ kind: "nothing" });
   // The company raises its terms while the site's page is open.
   expect((await saveOffer(request, tamarack, { kinds: ["pick_and_place"], sitePays: { kind: "monthly", low: 4000, high: 6000 } })).status).toBe(200);
-  const pressed = await sitePress(site, seen.offerRef);
+  // The press from the page as the site read it: the revision of the terms it showed (finding E-6).
+  const pressed = await sitePress(site, seen.offerRef, undefined, seen.revision);
   const stored = await firestoreDoc(request, `inboundRequests/${site.requestId}/pilotRequests/${companyIdOf(tamarack.email)}`);
   await log("stale", { case: "terms changed under the site's page", pressed, storedTerms: (stored?.offerSnapshot as any)?.terms });
   const recorded = (stored?.offerSnapshot as any)?.terms?.sitePays;
@@ -511,12 +512,18 @@ test("a stale press after the offer changed records the terms the site saw, or i
   const autoSeen = (await offerFor(auto, tamarack))!;
   expect(autoSeen.offer.terms.sitePays).toEqual({ kind: "nothing" });
   expect((await saveOffer(request, tamarack, { kinds: ["pick_and_place"], autoIntroduce: true, sitePays: { kind: "monthly", low: 4000, high: 6000 } })).status).toBe(200);
-  const autoPressed = await sitePress(auto, autoSeen.offerRef);
+  const autoPressed = await sitePress(auto, autoSeen.offerRef, undefined, autoSeen.revision);
   const sheet = (await offerFor(auto, tamarack))?.request;
   await log("stale", { case: "auto, terms changed under the site's page", autoPressed, request: sheet });
   findings.push({ id: "stale-terms-auto", pressed: autoPressed.body, recordedSheet: sheet?.sheet?.terms?.sitePays ?? null });
   await gap("stale-press-auto-introduces-new-terms", autoPressed.status === 409 || autoPressed.body?.introduced !== true,
     { pressed: autoPressed.body, sheet: sheet?.sheet?.terms?.sitePays ?? null });
+  // Finding E-6, fixed (owner, 2026-11-30): both stale presses are refused in one sentence, with nothing recorded.
+  for (const refused of [pressed, autoPressed]) expect(refused).toEqual({ status: 409, body: { ok: false, code: "pilot_request_refused",
+    reason: "offer_changed", error: "This offer changed. Reload the page to see its terms." } });
+  expect(stored).toBeNull();
+  expect(sheet).toBeUndefined();
+  expect((await jobRecord(request, auto.requestId)).billable).toEqual([]);
   await deliver(request);
   // A press with an offer reference that names no offer on this job.
   const foreign = await sitePress(site, `p-${"0".repeat(32)}`);
@@ -565,9 +572,8 @@ test("'On Blueprint' counts read from billable events: numbers only", async ({ b
 /* The findings this driver records (findings.json, lane E), each asserting the right behaviour: marked to fail until fixed. */
 const KNOWN: Array<[string, string]> = [
   ["request-after-form-apply-waits", "E-9: a company that applied first, then the site asks for its offer: the press waits for Confirm"],
-  ["stale-press-records-new-terms", "E-6: a press from a page loaded before the company changed its terms records terms the site never saw"],
-  ["stale-press-auto-introduces-new-terms", "E-6: with 'Introduce me as soon as a site asks', that press is an introduction at those terms"],
 ];
+/* Fixed, and asserted where they are recorded: E-6 (a stale press is refused as offer_changed; owner, 2026-11-30). */
 const OTHER_FILES = ["past-work-lowercase-name", "transport-never-fits-described"];
 for (const [id, title] of KNOWN) test(title, async () => {
   test.fail(true, `finding ${title.split(":")[0]} (qa-2026-11-29/e/findings.json)`);

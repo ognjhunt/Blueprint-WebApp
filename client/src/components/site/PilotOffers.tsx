@@ -119,12 +119,14 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
   }, [open]);
   async function request(offerRef: string) {
     if (busy) return;
+    // The revision of the terms this card shows: an offer the company changed since is refused, and the job read again.
+    const offerRevision = pilot.offers.find(offer => offer.offerRef === offerRef)?.revision;
     setBusy(offerRef); setErrors(current => ({ ...current, [offerRef]: "" }));
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/pilot-requests`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
         // The version of the sentence shown under the button: pressing it is the agreement that sentence records.
-        body: JSON.stringify({ offerRef, statementVersion }),
+        body: JSON.stringify({ offerRef, statementVersion, ...(offerRevision ? { offerRevision } : {}) }),
       });
       const result = await response.json().catch(() => null);
       // This browser has not opened a link we emailed for the job (owner, 2026-11-30): said under this card's button,

@@ -168,7 +168,8 @@ export async function requestOffer(request: APIRequestContext, token: string, co
   expect(offer, `an offer of ${companyName} on the site's page`).toBeTruthy();
   const press = async (statementVersion: string): Promise<{ status: number; body: any }> => {
     const pressed = await request.post(`${ORIGIN}/api/site-task-brief/${token}/pilot-requests`, { headers: await csrf(request),
-      data: { offerRef: offer.offerRef, statementVersion } });
+      // With the revision of the terms the page shows (finding E-6).
+      data: { offerRef: offer.offerRef, statementVersion, ...(offer.revision ? { offerRevision: offer.revision } : {}) } });
     const body = await pressed.json().catch(() => ({}));
     if (pressed.status() === 409 && body.statementVersion && body.statementVersion !== statementVersion) return press(body.statementVersion);
     return { status: pressed.status(), body };

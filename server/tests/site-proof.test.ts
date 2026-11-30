@@ -178,7 +178,7 @@ async function requestOffer(headers: Record<string, string> = {}) {
   const offer = read.body.companyStatus.pilotOffers.offers.find((row: Record<string, any>) => row.company.name === SOUTH.company);
   expect(offer).toBeTruthy();
   return call("POST", `/api/site-task-brief/${browserToken()}/pilot-requests`, { offerRef: offer.offerRef,
-    statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, headers);
+    statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerRevision: offer.revision }, headers);
 }
 function expectRefused(result: Awaited<ReturnType<typeof call>>) {
   expect(result.status, result.raw).toBe(403);

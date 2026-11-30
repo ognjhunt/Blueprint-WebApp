@@ -153,6 +153,22 @@ describe("the site's pilot offers", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  // Owner, 2026-11-30 (finding E-6): the press carries the revision of the terms the card shows; an offer the company
+  // changed since is refused in one sentence and the job is read again.
+  it("sends the revision of the terms it shows, and says an offer changed since in its own sentence, reading the job again", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, code: "pilot_request_refused", reason: "offer_changed",
+      error: "This offer changed. Reload the page to see its terms." }), { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChanged = vi.fn();
+    render(<PilotOffers token="tok" pilot={pilot([offer({ revision: "e".repeat(64) })])} onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This offer changed. Reload the page to see its terms.");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ offerRef: REF, statementVersion: "introduction-request-2026-11-24", offerRevision: "e".repeat(64) });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Try again shortly/)).toBeNull();
+  });
+
   it("says a refusal in its own sentence, and takes the job's sentence the server names", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, reason: "statement_not_current",
       statementVersion: "introduction-request-2026-11-12" }), { status: 409 })));

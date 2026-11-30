@@ -182,7 +182,7 @@ export async function siteStatus(site: Site, token = site.token) {
   return { body: await response.json() as Record<string, any>, text: await response.text() };
 }
 
-export type SiteOffer = { offerRef: string; company: { name: string; website: string | null }; offer: Record<string, any>;
+export type SiteOffer = { offerRef: string; company: { name: string; website: string | null }; offer: Record<string, any>; revision?: string;
   unknown: string[]; request?: Record<string, any>; introducesAtOnce?: true; weightPartly?: true; mark?: { digest: string } };
 export async function siteOffers(site: Site): Promise<{ offers: SiteOffer[]; introductionStatementVersion: string; waitingForListing?: true } | null> {
   return (await siteStatus(site)).body.companyStatus?.pilotOffers ?? null;
@@ -191,11 +191,17 @@ export async function offerFor(site: Site, company: QaCompany): Promise<SiteOffe
   return (await siteOffers(site))?.offers.find(offer => offer.company.name === company.name);
 }
 
-/** "Request this deployment" / "Accept this offer", as the card presses it. */
-export async function sitePress(site: Site, offerRef: string, statementVersion?: string) {
-  const version = statementVersion ?? (await siteOffers(site))?.introductionStatementVersion;
+/**
+ * "Request this deployment" / "Accept this offer", as the card presses it: with the sentence's version and the revision of
+ * the offer's terms the page shows (finding E-6). Without `revision`, the page as it reads now; a stale page passes the
+ * revision it read.
+ */
+export async function sitePress(site: Site, offerRef: string, statementVersion?: string, revision?: string) {
+  const shown = statementVersion && revision ? null : await siteOffers(site);
+  const version = statementVersion ?? shown?.introductionStatementVersion;
+  const offerRevision = revision ?? shown?.offers.find(offer => offer.offerRef === offerRef)?.revision;
   const response = await site.context.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(site.token)}/pilot-requests`, {
-    headers: await csrf(site.context.request), data: { offerRef, statementVersion: version } });
+    headers: await csrf(site.context.request), data: { offerRef, statementVersion: version, ...(offerRevision ? { offerRevision } : {}) } });
   return { status: response.status(), body: await response.json().catch(() => null) as Record<string, any> | null };
 }
 
