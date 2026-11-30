@@ -95,7 +95,10 @@ export function CompanyProfile({ profile, terms, action, headingLevel = 1 }: { p
         </ul> : <p className="cp-quiet">{THEIR_WORK_NONE}</p>}
       </section>}
     </div>
-    <aside className="cp-action" aria-label="Next step">{action}</aside>
+    {/* Its own page: an aside at the top level. Inside the dialog over a job page (`headingLevel` 2) a group, since a
+        complementary landmark belongs at the top level (stress test H-27, axe landmark-complementary-is-top-level). */}
+    {headingLevel === 1 ? <aside className="cp-action" aria-label="Next step">{action}</aside>
+      : <div className="cp-action" role="group" aria-label="Next step">{action}</div>}
   </article>;
 }
 

@@ -53,6 +53,10 @@ describe("the company's page for a site whose job fits", () => {
     expect(dialog).toHaveTextContent("3 introductions to a site");
     expect(dialog).toHaveTextContent("1 deployment agreed");
     expect(dialog).not.toHaveTextContent(/\d+ site visits?/);
+    // Stress test 2026-11-29 (H-27): the next step inside the dialog is a group, not a complementary landmark (axe
+    // landmark-complementary-is-top-level); the public page keeps its aside.
+    expect(within(dialog).queryByRole("complementary")).toBeNull();
+    expect(within(dialog).getByRole("group", { name: "Next step" })).toBeInTheDocument();
     // Stress test 2026-11-29 (J-20; owner-approved words): the introductions are Blueprint's own records, not sites' marks.
     expect(dialog).toHaveTextContent("Introductions from Blueprint's records; site visits and deployments as sites marked them.");
     expect(dialog).not.toHaveTextContent("Counted by Blueprint from what sites marked.");
@@ -120,6 +124,8 @@ describe("the public company page", () => {
     expect(container.textContent).not.toMatch(/\$|First stage|Cost to you|Earliest start|pilot/i);
     expect(screen.getByRole("link", { name: "On their website" })).toHaveAttribute("href", "https://north.example/w");
     expect(screen.getByRole("link", { name: "All deployment companies" })).toHaveAttribute("href", "/companies");
+    // On its own page the next step is an aside, at the top level (H-27 changes only the dialog).
+    expect(screen.getByRole("complementary", { name: "Next step" })).toBeInTheDocument();
   });
 
   it("says not found for any address the server does not list", async () => {
