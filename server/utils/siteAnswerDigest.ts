@@ -52,15 +52,18 @@ function answersOf(row: Data | undefined): DigestAnswer[] {
 }
 
 /**
- * An answer row written as `combined` whose digest has ended without telling it (cancelled or failed, or sent without it):
- * the same answer given again is told. While its digest is still to go, or once it went with it, it is not. Reads only.
+ * An answer row written as `combined` whose digest does not tell it: it ended without it (cancelled or failed, or sent
+ * without it), or, still to go, it carries the company's later answer instead. The same answer given again is then told
+ * (joined to the digest again, or its own email). While its digest still carries it, or once it went with it, it is not.
+ * Reads only.
  */
 export async function combinedAnswerUntold(tx: Tx, row: Data, eventId: string): Promise<boolean> {
   if (!db || typeof row.combinedInto !== "string") return true;
   const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   const digest = (await tx.get(db.collection(CAPTURE_OUTBOX_COLLECTION).doc(row.combinedInto))).data();
   if (!digest) return true;
-  if (["pending", "claimed", "dispatching", "held"].includes(String(digest.status))) return false;
+  // Still to go: told by it while it carries this answer (a company's later answer takes its place in the digest).
+  if (["pending", "claimed", "dispatching", "held"].includes(String(digest.status))) return !answersOf(digest).some(answer => answer.eventId === eventId);
   const shown = Array.isArray(digest.answersShown) ? digest.answersShown as unknown[] : [];
   return !(["sent", "unknown"].includes(String(digest.status)) && shown.includes(eventId));
 }

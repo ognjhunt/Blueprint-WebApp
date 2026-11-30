@@ -904,6 +904,17 @@ describe("the company's page for one job (E3)", () => {
         .toMatchObject({ status: "pending", subject: "A deployment company said your job is not a fit" });
     });
 
+    it("carries a company's latest answer when it goes back to an earlier one in the window", async () => {
+      expect((await answer(NORTH)).status).toBe(200);
+      expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      expect((await answer(SOUTH)).status).toBe(200);
+      expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      const digest = answerRows().find(row => /:digest-\d+$/.test(row.key))!;
+      expect(digest).toMatchObject({ subject: "A deployment company asked a question about your job", answersShown: ["B-needs_something"] });
+      expect(answerRows().filter(row => row.status === "pending").map(row => row.key).sort())
+        .toEqual([`${ID}:company_answered:A-interested`, digest.key].sort());
+    });
+
     it("cancels the digest when nothing it carries is still true, and tells an answer given again", async () => {
       expect((await answer(NORTH)).status).toBe(200);
       expect((await answer(SOUTH)).status).toBe(200);
