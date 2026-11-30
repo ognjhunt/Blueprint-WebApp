@@ -871,15 +871,25 @@ function authorizeBeforeCaptureBody(kind: "walkthrough" | "part" | "item_image")
  * The walkthrough's file, with a video over the limit refused in words the site can act on (413, `video_too_large`)
  * rather than the app's generic 500: multer's own size error carries no status.
  */
-export const walkthroughVideoField = (uploader: Pick<multer.Multer, "single">) =>
-  (req: Request, res: Response, next: NextFunction) => uploader.single("video")(req, res, (error?: unknown) => {
+const sizeLimitedField = (uploader: Pick<multer.Multer, "single">, field: string, refusal: { error: string; code: string }) =>
+  (req: Request, res: Response, next: NextFunction) => uploader.single(field)(req, res, (error?: unknown) => {
     if ((error as { code?: unknown } | undefined)?.code === "LIMIT_FILE_SIZE") {
-      if (!res.headersSent) res.status(413).json({ error: VIDEO_TOO_LARGE, code: "video_too_large" });
+      if (!res.headersSent) res.status(413).json(refusal);
       return;
     }
     next(error as never);
   });
+export const walkthroughVideoField = (uploader: Pick<multer.Multer, "single">) =>
+  sizeLimitedField(uploader, "video", { error: VIDEO_TOO_LARGE, code: "video_too_large" });
 const walkthroughVideo = walkthroughVideoField(upload);
+
+/**
+ * A part of a recording sent in parts, over the part limit, refused the same way (finding D-11, owner 2026-11-29): 413
+ * `part_too_large` with a sentence, never the app's generic 500. The recorder sends parts below the limit it is given.
+ */
+export const PART_TOO_LARGE = "This part of your video is too large to upload. Reload the page and try again.";
+export const capturePartField = (uploader: Pick<multer.Multer, "single">) =>
+  sizeLimitedField(uploader, "part", { error: PART_TOO_LARGE, code: "part_too_large" });
 
 router.post("/:token", requireAppCheck("upload_walkthrough"), authorizeBeforeCaptureBody("walkthrough"), walkthroughVideo, async (req: UploadRequest, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
@@ -1066,7 +1076,7 @@ router.put(
   "/:token/parts/:index",
   requireAppCheck("upload_part"),
   authorizeBeforeCaptureBody("part"),
-  partUpload.single("part"),
+  capturePartField(partUpload),
   async (req: PartUploadRequest, res: Response) => {
     const payload = verifyCaptureUploadToken(String(req.params.token || ""));
     if (!payload) {
