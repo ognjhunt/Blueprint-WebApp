@@ -933,6 +933,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             error={countryMissing && !region ? "Choose the country of the site." : null}>
             <BareSelect id="start-region" name="startRegion" required value={region}
               aria-describedby={describedBy("start-region", { helper: true, error: countryMissing && !region })}
+              aria-invalid={countryMissing && !region ? true : undefined}
               onChange={(event) => {
                 setRegion(event.target.value as CaptureRegion | "");
                 setRegionManuallySet(true);
