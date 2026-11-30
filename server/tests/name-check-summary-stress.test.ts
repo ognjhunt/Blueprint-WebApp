@@ -329,16 +329,17 @@ describe("names, the name check on: a company never reads a name the model point
 
   // F-3 (fixed, owner 2026-11-29): a piece of one character was ignored, so a one-character name the model pointed at
   // stayed in. A letter of a script without capitals (a one-character Chinese surname) is now taken out as a whole word;
-  // a lone Latin letter the model names is still ignored, as before.
-  it("F-3: a one-character name the model points at is taken out; a lone Latin letter is still ignored", async () => {
+  // since decision 4 (owner, 2026-11-29; stress test F-02) so is a lone Latin or Greek letter the model names (an
+  // initial), and one found nowhere fails the pass closed.
+  it("F-3: a one-character name the model points at is taken out, a lone Latin letter included (decision 4)", async () => {
     setSentence("Ask 李 about the boxes.");
     script.redactor = copiesNames(["李"]);
     expect((await page()).item.sentence).toBe("Ask [removed] about the boxes.");
     const { removalsOf } = await import("../utils/freeTextScreening");
     expect(removalsOf("请联系李搬箱子。", ["李"])).toEqual({ text: "请联系[removed]搬箱子。", unmatched: [] });
     expect(removalsOf("Ask 김 about the boxes.", ["김"])).toEqual({ text: "Ask [removed] about the boxes.", unmatched: [] });
-    expect(removalsOf("Ask J about the boxes.", ["J"])).toEqual({ text: "Ask J about the boxes.", unmatched: [] });
-    expect(removalsOf("Ask Ω about the boxes.", ["Ω"])).toEqual({ text: "Ask Ω about the boxes.", unmatched: [] });
+    expect(removalsOf("Ask J about the boxes.", ["J"])).toEqual({ text: "Ask [removed] about the boxes.", unmatched: [] });
+    expect(removalsOf("Ask Ω about the boxes.", ["Ω"])).toEqual({ text: "Ask [removed] about the boxes.", unmatched: [] });
   });
 });
 
