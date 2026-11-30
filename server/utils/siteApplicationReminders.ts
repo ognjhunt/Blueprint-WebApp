@@ -42,9 +42,9 @@ type Data = Record<string, any>;
 /** The reminder's words: how many companies wait, no company's name or words, and the private link. */
 export function applicationReminderCopy(url: string, count: number): { subject: string; body: string } {
   const many = count > 1;
-  return { subject: many ? `${count} deployment companies are waiting for your answer` : "A deployment company is waiting for your answer",
+  return { subject: many ? `${count} deployment companies are waiting to hear from you` : "A deployment company is waiting to hear from you",
     body: `${many ? `${count} deployment companies applied to your job and are waiting` : "A deployment company applied to your job and is waiting"} `
-      + `for your answer. To meet them, press Accept on your job page.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
+      + `to hear from you. To meet them, press Accept on your job page.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
 }
 
 /** The wait for an answer that has just become an application: written in the answer's transaction, after its reads. */

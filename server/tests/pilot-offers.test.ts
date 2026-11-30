@@ -439,7 +439,7 @@ describe("a request the company does not answer (X-5)", () => {
     expect(await sweepPilotRequestWaits(asked + 4 * DAY_MS)).toEqual({ reminded: 0, ended: 0 });
     expect(reminders()).toHaveLength(1);
     const [row] = reminders();
-    expect(row).toMatchObject({ to: NORTH.email, subject: "A site is waiting for your answer", status: "pending" });
+    expect(row).toMatchObject({ to: NORTH.email, subject: "A site is waiting to hear from you", status: "pending" });
     expect(row.body).toContain("A site asked for your deployment offer on ");
     expect(row.body).toContain("Open the job to confirm, ask a question or say it is not a fit.");
     expect(row.body).toMatch(new RegExp(`Open the job:\\nhttps?://\\S+/jobs/${ID}\\?link=\\S+`));

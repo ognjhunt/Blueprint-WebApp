@@ -962,8 +962,8 @@ describe("the company's page for one job (E3)", () => {
       expect(await remindWaitingApplications(Math.max(due, southDue) + DAY_MS)).toBe(0);
       expect(reminders()).toHaveLength(1);
       const [row] = reminders();
-      expect(row).toMatchObject({ to: SITE.email, subject: "2 deployment companies are waiting for your answer" });
-      expect(row.body).toContain("2 deployment companies applied to your job and are waiting for your answer. To meet them, press Accept on your job page.");
+      expect(row).toMatchObject({ to: SITE.email, subject: "2 deployment companies are waiting to hear from you" });
+      expect(row.body).toContain("2 deployment companies applied to your job and are waiting to hear from you. To meet them, press Accept on your job page.");
       expect(row.body).toMatch(/Open your job:\nhttps?:\/\/\S+\/capture-upload\/\S+$/);
       expect(row.body).not.toMatch(/North|South|contact@/);
       for (const record of [NORTH, SOUTH]) expect(state.docs.get(waitKey(record))).toMatchObject({ state: "reminded", reminderKey: row.key });
@@ -998,8 +998,8 @@ describe("the company's page for one job (E3)", () => {
       expect((await answer(NORTH)).status).toBe(200);
       const again = Date.parse((state.docs.get(waitKey(NORTH)) as Record<string, any>).remindAtIso);
       expect(await remindWaitingApplications(again)).toBe(1);
-      expect(reminders()[0]).toMatchObject({ subject: "A deployment company is waiting for your answer" });
-      expect(reminders()[0].body).toContain("A deployment company applied to your job and is waiting for your answer.");
+      expect(reminders()[0]).toMatchObject({ subject: "A deployment company is waiting to hear from you" });
+      expect(reminders()[0].body).toContain("A deployment company applied to your job and is waiting to hear from you.");
     });
 
     it("sends nothing about an application the site saw when it acted on the job after it", async () => {
