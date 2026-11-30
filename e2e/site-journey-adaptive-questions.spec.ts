@@ -16,7 +16,8 @@ import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { ORIGIN, applyAndApprove, companyBrowser, companyFor, firestoreDoc, jobOf, jobRecord, localOnly, openEmailedLink } from "./helpers/journey";
 
-const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-30-fix/adaptive";
+// Screenshots go to QA_EVIDENCE_DIR when a run sets it, else into Playwright's own results folder (CI has no other).
+const EVIDENCE = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "adaptive-questions");
 const SCREENS = path.join(EVIDENCE, "screens");
 fs.mkdirSync(SCREENS, { recursive: true });
 const PHONE = { width: 390, height: 844 };
