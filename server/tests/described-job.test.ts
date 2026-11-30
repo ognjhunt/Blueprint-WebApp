@@ -417,6 +417,13 @@ describe("the job link email of a described job", () => {
       expect(message.body).not.toMatch(/video is required|required/i);
       expect(message.body).not.toMatch(/\$|price/i);
     }
+    // A sentence that holds the job is listed only once reworded, proven poster or not (stress test 2026-11-29, lane G).
+    for (const proven of [true, false]) {
+      const held = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+        companiesCanSee: true, described: { proven, held: true } });
+      expect(held.body).toContain("Your job is saved. Take out phone numbers, emails, links and street addresses. Then companies can see it.");
+      expect(held.body).not.toMatch(/Your job is posted|put it in front of approved deployment companies/);
+    }
   });
 });
 
