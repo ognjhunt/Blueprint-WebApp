@@ -302,7 +302,6 @@ function intakeRetryTokenHash(value: unknown): string | null {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
 
-/** Issued automatically after intake, never contingent on qualification or staff review. */
 /** The intake's text fields: each, when sent at all, must be text (I-9). */
 export const INTAKE_TEXT_FIELDS = ["retryToken", "firstName", "lastName", "company", "roleTitle", "email", "buyerType", "budgetBucket",
   "commercialRequestPath", "siteName", "siteLocation", "taskStatement", "captureMode", "captureRegion", "filmerContact", "taskDescription",
@@ -316,6 +315,7 @@ function decoyLink(link: string): string {
   return at < 0 ? link : `${link.slice(0, at + 1)}${crypto.randomBytes(32).toString("base64url")}`;
 }
 
+/** Issued automatically after intake, never contingent on qualification or staff review. */
 function siteClaimUrl(buyerType: string, requestId: string, owned = false): string | null {
   return buyerType === "site_operator" && !owned ? `/claim/${createSiteClaimToken(requestId)}` : null;
 }
