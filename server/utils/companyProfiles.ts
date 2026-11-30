@@ -13,7 +13,9 @@
  *
  * Each free-text field (a robot model, a past-work line) was screened when saved (`profileFieldsForSave`) and is read
  * through the same checks against the company's record as it is now (`shownProfileText`): a line that fails is left
- * out, never shown changed.
+ * out, never shown changed. A past-work line is shown only when the model name check cleared it at a save
+ * (`pastWorkChecked`, E-3): a line stored before that check, or one it could not read, is shown to nobody until the
+ * company's next save clears it. No read here ever starts a pass.
  *
  * "On Blueprint" (`onBlueprintCounts`): a bounded read, not a counter document. The billable event of each introduction
  * (`billableEvents.ts`) is already written, voided and marked made in the very transactions that make, cancel and send
@@ -26,7 +28,7 @@
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import {
-  COMPANIES_PAGE_SIZE, COMPANY_SLUG, ROBOT_KINDS, acceptedOwnSiteUrl, profileTextProblem, sanitizeOfferRobots, sanitizePastWork,
+  COMPANIES_PAGE_SIZE, COMPANY_SLUG, ROBOT_KINDS, acceptedOwnSiteUrl, profileTextForNameCheck, profileTextProblem, sanitizeOfferRobots, sanitizePastWork,
   type CompanyCard, type CompanyListPage, type CompanyProfileView, type OnBlueprintCounts, type RobotKind,
 } from "../../client/src/lib/companyProfiles";
 import { PILOT_OFFER_JOB_TYPES, pilotOfferStatementLists, sanitizePilotOfferBody, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
@@ -36,6 +38,7 @@ import { emailDomain, sameOrganization, websiteHost } from "./companyCheck";
 import { introductionAttemptOf } from "./jobIntroductionGate";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
+import { companyProfileLineKey } from "./freeTextScreening";
 
 type Data = Record<string, any>;
 const COMPANY_ID = /^[a-f0-9]{64}$/;
@@ -72,11 +75,21 @@ function shownProfileText(text: string, company: Data | undefined, names: boolea
   try { return profileTextProblem(text, companyIdentityOf(company), { names }) === null; } catch { return false; }
 }
 
-/** The robots and past work as shown: each model and line that still passes the screening, and nothing else. */
+/** The digests of the past-work lines the model name check cleared at a save (`pastWorkNameCheck`). */
+function pastWorkCheckedOf(offer: Data | undefined): ReadonlySet<string> {
+  return new Set(Array.isArray(offer?.pastWorkChecked) ? offer!.pastWorkChecked.filter((key: unknown) => typeof key === "string") : []);
+}
+
+/**
+ * The robots and past work as shown: each model and line that still passes the screening, and nothing else; a past-work
+ * line only once the model name check cleared it for the company's name as its record holds it now.
+ */
 export function shownProfileFields(offer: Data | undefined, company: Data | undefined) {
   const robots = sanitizeOfferRobots(offer?.robots);
+  const checked = pastWorkCheckedOf(offer), identity = companyIdentityOf(company);
   return { robots: { kinds: robots.kinds, models: robots.models.filter(model => shownProfileText(model, company, false)) },
-    pastWork: sanitizePastWork(offer?.pastWork).filter(entry => shownProfileText(entry.line, company, true))
+    pastWork: sanitizePastWork(offer?.pastWork).filter(entry => shownProfileText(entry.line, company, true)
+      && checked.has(companyProfileLineKey(profileTextForNameCheck(entry.line, identity))))
       // A link still on the company's own website as its record holds it now (`acceptedOwnSiteUrl`); else no link.
       .map(entry => ({ ...entry, url: entry.url ? acceptedOwnSiteUrl(entry.url, company?.website) : null })) };
 }

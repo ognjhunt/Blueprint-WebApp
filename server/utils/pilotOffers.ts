@@ -4,9 +4,10 @@
  *
  * Records (Admin SDK only; the client never reads them, so the rules' catch-all denial covers them):
  * - `pilotOffers/{companyId}`: `{ schemaVersion: 1, companyId, published, revision, kinds, limits, terms, statementVersion,
- *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch? }`. The company's name and website are read from
- *   `robotTeamAccess` when an offer is shown, never copied here; `markFetch` holds only the website host its icon is owed
- *   for (`companyMark.ts`).
+ *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch?, robots?, pastWork?, pastWorkChecked?, publicSlug? }`. The
+ *   company's name and website are read from `robotTeamAccess` when an offer is shown, never copied here; `markFetch`
+ *   holds only the website host its icon is owed for (`companyMark.ts`); `pastWorkChecked` the digests of the past-work
+ *   lines the model name check cleared (`pastWorkNameCheck`), the only lines ever shown.
  * - `inboundRequests/{id}/pilotRequests/{companyId}`: `{ schemaVersion: 1, offerRevision, offerSnapshot, requestedAtIso,
  *   introductionStatementVersion, state, refusal?, decidedAtIso?, introducedAtIso? }`. `state` is stored as
  *   `requested`, `confirmed` or `refused`; `question` and `declined` are read from the company's own answer given after
@@ -58,6 +59,8 @@ import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
 import { companyIdentityOf, resetPublicCompaniesCache } from "./companyProfileCache";
 import { jobReadingOf } from "./siteRobotFit";
+import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
+import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
 
 export const PILOT_OFFERS_COLLECTION = "pilotOffers";
@@ -203,7 +206,8 @@ export async function readPilotOffer(companyId: string): Promise<PilotOfferView 
   return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data());
 }
 
-export type SavePilotOfferResult = { ok: true; offer: PilotOfferView }
+/** `pastWorkUnchecked`: a past-work line the model name check could not read now is saved and shown to nobody (E-3). */
+export type SavePilotOfferResult = { ok: true; offer: PilotOfferView; pastWorkUnchecked?: true }
   | { ok: false; reason: "company_not_approved" | "booking_url_refused" | ProfileRefusal };
 
 /** Save the company's offer: re-checks the company in the same transaction as the write. */
@@ -213,6 +217,10 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
   const ref = store.collection(PILOT_OFFERS_COLLECTION).doc(input.companyId);
   const [{ markSiteOfferNoticesDue }, { markFetchForSave, MARK_FETCH_FIELD }] = await Promise.all([import("./siteOfferNotice"),
     import("./companyMark")]);
+  // E-3: the model name check over each past-work line this save stores, before the transaction (a model call never
+  // runs inside one). A name it finds refuses the save as the rule-based screening's would.
+  const nameCheck = await pastWorkNameCheck(input);
+  if (nameCheck.refusal) return { ok: false, reason: nameCheck.refusal };
   return store.runTransaction(async (tx): Promise<SavePilotOfferResult> => {
     const company = (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId))).data();
     const prior = (await tx.get(ref)).data();
@@ -225,7 +233,7 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       : typedLink === null || !typedLink.trim() ? null : acceptedBookingUrl(typedLink, company?.website);
     if (typedLink && typedLink.trim() && !bookingUrl) return { ok: false, reason: "booking_url_refused" };
     // Spec 10: the robots and past work, screened against the company's record as it is now (`companyProfiles.ts`).
-    const profile = profileFieldsForSave(input.offer, prior, company);
+    const profile = profileFieldsForSave(input.offer, prior, company, nameCheck.cleared);
     if (!profile.ok) return { ok: false, reason: profile.reason };
     const atIso = now().toISOString();
     const revision = pilotOfferRevision(body);
@@ -250,8 +258,36 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     resetPublicCompaniesCache();
     // A published offer may now fit jobs that no offer fit before: the sweep walks the jobs (`siteOfferNotice.ts`).
     if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
-    return { ok: true, offer: pilotOfferViewOf(stored)! };
+    return { ok: true, offer: pilotOfferViewOf(stored)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
   });
+}
+
+/**
+ * The model name check over the past-work lines a save stores (E-3, owner 2026-11-29; `screenCompanyProfileLine`): the
+ * lines sent, or those kept from the stored offer when none are sent, so a line stored before this check is read at the
+ * company's next save. Only for a save the rule-based screening and the booking link check let through (a refused save
+ * spends nothing), under a statement that lists past work. Each distinct line is read once, as the company's own words
+ * with its own name as "the company" (`profileTextForNameCheck`). `cleared` holds the digest of each line read clean;
+ * a name found refuses the save with the rule-based screening's sentence.
+ */
+export async function pastWorkNameCheck(input: { companyId: string; offer: PilotOfferInput }):
+  Promise<{ cleared: ReadonlySet<string>; refusal?: "profile_name" }> {
+  const cleared = new Set<string>();
+  if (!pilotOfferStatementLists(input.offer.statementVersion)) return { cleared };
+  const store = requireDb();
+  const [company, prior] = await Promise.all([store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(input.companyId).get(),
+    store.collection(PILOT_OFFERS_COLLECTION).doc(input.companyId).get()]).then(docs => docs.map(doc => doc.data()));
+  if (!companyMayOffer(input.companyId, company)) return { cleared };
+  const typedLink = input.offer.bookingUrl;
+  if (typedLink && typedLink.trim() && !acceptedBookingUrl(typedLink, company?.website)) return { cleared };
+  const fields = profileFieldsForSave(input.offer, prior, company);
+  if (!fields.ok) return { cleared };
+  const identity = companyIdentityOf(company);
+  const texts = [...new Set(sanitizePastWork(fields.fields.pastWork).map(entry => profileTextForNameCheck(entry.line, identity)))];
+  const reads = await Promise.all(texts.map(async text => ({ text, read: await screenCompanyProfileLine(input.companyId, text) })));
+  if (reads.some(item => item.read === "named")) return { cleared, refusal: "profile_name" };
+  for (const item of reads) if (item.read === "clear") cleared.add(companyProfileLineKey(item.text));
+  return { cleared };
 }
 
 /**
@@ -261,11 +297,11 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
  * opaque address is generated once and kept (`publicSlug`). Under `.1`: what was stored is kept, never shown, until the
  * company saves under `.2` again.
  */
-export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undefined, company: Data | undefined):
-  { ok: true; fields: Data } | { ok: false; reason: ProfileRefusal } {
-  const kept: Data = Object.fromEntries(["robots", "pastWork", "publicSlug"].filter(field => prior?.[field] !== undefined)
+export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undefined, company: Data | undefined,
+  cleared: ReadonlySet<string> = new Set()): { ok: true; fields: Data; unchecked: boolean } | { ok: false; reason: ProfileRefusal } {
+  const kept: Data = Object.fromEntries(["robots", "pastWork", "pastWorkChecked", "publicSlug"].filter(field => prior?.[field] !== undefined)
     .map(field => [field, prior![field]]));
-  if (!pilotOfferStatementLists(offer.statementVersion)) return { ok: true, fields: kept };
+  if (!pilotOfferStatementLists(offer.statementVersion)) return { ok: true, fields: kept, unchecked: false };
   const identity = companyIdentityOf(company);
   let robots = kept.robots === undefined ? { kinds: [], models: [] } : sanitizeOfferRobots(kept.robots);
   if (offer.robots) {
@@ -287,7 +323,12 @@ export function profileFieldsForSave(offer: PilotOfferInput, prior: Data | undef
   }
   const publicSlug = typeof kept.publicSlug === "string" && COMPANY_SLUG.test(kept.publicSlug) ? kept.publicSlug
     : `c-${randomBytes(10).toString("hex")}`;
-  return { ok: true, fields: { robots, pastWork, publicSlug } };
+  // E-3: the digest of each line the model name check cleared at this save (`pastWorkNameCheck`), read as the company's
+  // record holds its name now; a line it did not clear is stored for the company's form and shown to nobody.
+  const keyOf = (line: string) => companyProfileLineKey(profileTextForNameCheck(line, identity));
+  const pastWorkChecked = [...new Set(pastWork.map(entry => keyOf(entry.line)).filter(key => cleared.has(key)))];
+  const unchecked = pastWork.some(entry => !cleared.has(keyOf(entry.line)));
+  return { ok: true, fields: { robots, pastWork, pastWorkChecked, publicSlug }, unchecked };
 }
 
 /* ------------------------------------------------------------------ what the site sees */

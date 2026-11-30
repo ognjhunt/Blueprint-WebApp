@@ -85,14 +85,18 @@ test("offers under each statement, invalid offers refused at save", async ({ req
     results.push({ label, expected, status: saved.status, error: saved.body?.error ?? null });
   }
   await log("offer-saves", { results });
-  // The record first, then each answer against what the guides say.
+  // The record first, then each answer against what the guides say. E-3 (fixed, owner 2026-11-29): the model name check
+  // reads each past-work line at save, so customers named in lower case are refused with the rule-based sentence.
   const differ = results.filter(row => row.status !== row.expected);
-  await gap("past-work-lowercase-name", !differ.some(row => row.label === "past work in lower case naming a customer"), differ);
-  expect(differ.filter(row => row.label !== "past work in lower case naming a customer"), "offer saves answered differently than expected").toEqual([]);
+  const lowerCase = results.find(row => row.label === "past work in lower case naming a customer");
+  await gap("past-work-lowercase-name", lowerCase?.status === 400
+    && lowerCase.error === "Leave out the names of customers, people and brands in your past work: say what the job was, not who it was for.", lowerCase);
+  expect(differ, "offer saves answered differently than expected").toEqual([]);
   // What a refused save left: the booking link is the last accepted one, and nothing refused was stored.
   const own = await (await request.get(`${ORIGIN}/api/site-worlds/pilot-offer`, { headers: { Authorization: `Bearer ${juniper.token}` } })).json();
   await log("offer-saves", { juniperStored: { bookingUrl: own.offer?.bookingUrl, robots: own.offer?.robots, pastWork: own.offer?.pastWork } });
   expect(JSON.stringify(own.offer?.robots ?? {})).not.toMatch(/4155550199|@/);
+  expect(JSON.stringify(own.offer?.pastWork ?? [])).not.toMatch(/costco|walmart/);
   // Juniper ends unpublished so it never fits a job in this run.
   expect((await saveOffer(request, juniper, { kinds: ["machine_tending"], states: ["AK"], published: false })).status).toBe(200);
 });
@@ -320,9 +324,16 @@ test("the public companies list and pages: `.2` only, no contact detail, opaque 
 
 /* The findings this driver records (findings.json, lane E), each asserting the right behaviour: marked to fail until fixed. */
 const KNOWN: Array<[string, string]> = [
-  ["past-work-lowercase-name", "E-3: a past-work line naming customers in lower case is accepted and listed publicly"],
   ["transport-never-fits-described", "E-4: a transport offer never fits a described job about moving things between places"],
 ];
+/* Findings fixed since: each now a passing check of the right behaviour. */
+const FIXED: Array<[string, string]> = [
+  ["past-work-lowercase-name", "E-3 (fixed): a past-work line naming customers in lower case is refused at save, with the rule-based sentence"],
+];
+for (const [id, title] of FIXED) test(title, async () => {
+  expect(gapHolds(id).length, `the driver recorded ${id}`).toBeGreaterThan(0);
+  expect(gapHolds(id).every(entry => entry.ok)).toBe(true);
+});
 for (const [id, title] of KNOWN) test(title, async () => {
   test.fail(true, `finding ${title.split(":")[0]} (qa-2026-11-29/e/findings.json)`);
   expect(gapHolds(id).length, `the driver recorded ${id}`).toBeGreaterThan(0);

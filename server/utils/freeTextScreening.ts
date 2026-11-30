@@ -4,7 +4,7 @@
  *
  * Defence in depth, in this order, for every piece of free text that crosses between a site and a deployment company
  * (the site's sentence and success rule and its replies to a company's question; a company's reason, question, what it
- * verified and what a visit must confirm):
+ * verified and what a visit must confirm; and a company's own past-work lines, at its save, `screenCompanyProfileLine`):
  *
  * 1. The deterministic pass (`client/src/lib/contactRedaction.ts`): the writer's own identity the website holds, street
  *    and place forms, emails, phone numbers, links and handles. Name-shaped words the record does not hold are left to
@@ -297,6 +297,9 @@ async function redactorAvailable(): Promise<boolean> {
 /** What one pass returned: the pieces (null when it did not answer) and what it cost (null when that is not known). */
 type PassResult = { pieces: unknown[] | null; costUsd: number | null; basis: "reported_usage" | "no_provider_request" | "scripted" };
 
+/** The run's label for a pass over a company's own profile line, which belongs to no job (`screenCompanyProfileLine`). */
+const PROFILE_RUN = "company-profile";
+
 async function modelPass(input: { writer: ScreeningWriter; text: string; requestId: string; check?: string[] }): Promise<PassResult> {
   if (redactorOverride) {
     const answer = await redactorOverride(input);
@@ -308,7 +311,7 @@ async function modelPass(input: { writer: ScreeningWriter; text: string; request
   const { runCostUsd } = await import("./jobLaneSpend");
   const result = await runAgentTask<{ writer: ScreeningWriter; text: string; check?: string[] }, { remove?: unknown }>({
     kind: "free_text_redaction", input: { writer: input.writer, text: input.text, ...(input.check?.length ? { check: input.check } : {}) },
-    metadata: { request_id: input.requestId },
+    metadata: input.requestId === PROFILE_RUN ? { subject: "company_profile_line" } : { request_id: input.requestId },
   }, {
     dispatchQueuedOnFinish: false,
     // A site's words follow the Privacy Policy version its job was started under; a company's words, the strictest
@@ -407,6 +410,24 @@ async function endPass(ref: FirebaseFirestore.DocumentReference, token: string, 
 const inFlight = new Map<string, Promise<string | null>>();
 let capLogged = new Set<string>();
 
+type PassVerdict = { state: "done"; text: string } | { state: "failed"; reason: string };
+/**
+ * What one pass's answer means for `text`: its result, or why it fails closed. A piece the model named that is in the
+ * text in no form, or nothing named for words an empty answer is not trusted for (`emptyAnswerDistrust`), fails it. An
+ * answer that takes nothing out of the writer's words (no piece, or only pieces the code ignores: "the site", "[removed]",
+ * one letter, not a string) is an empty answer (stress test lane F, 2026-11-29: `["the site"]` was trusted where `[]` was
+ * not). A first empty answer that needs confirming fails as `UNCONFIRMED_EMPTY_ANSWER`, and the confirming pass follows.
+ */
+function passVerdict(text: string, pass: PassResult, failure: string | null, distrust: ReturnType<typeof emptyAnswerDistrust>,
+  confirming: boolean): PassVerdict {
+  if (!pass.pieces) return { state: "failed", reason: failure ?? "no_answer" };
+  const { text: result, unmatched, removed } = removalsCounted(text, pass.pieces);
+  if (unmatched.length) return { state: "failed", reason: "piece_not_found" };
+  if (!removed && distrust === "instruction") return { state: "failed", reason: "empty_answer_distrusted" };
+  if (!removed && distrust === "unconfirmed" && !confirming) return { state: "failed", reason: UNCONFIRMED_EMPTY_ANSWER };
+  return { state: "done", text: result };
+}
+
 /**
  * The words as the other side may read them before the last deterministic pass, or null while that is not known:
  * the stored result for this exact text, else a new pass (claimed, counted, held, run and stored). With `waitMs`, null
@@ -467,21 +488,15 @@ async function runOnce(jobId: string, key: string, writer: ScreeningWriter, text
     await settleJobLaneSpend(jobId, claim.reservationId, pass.costUsd, pass.basis).catch(error =>
       logger.warn({ err: error, requestId: jobId }, "A model pass's hold could not be settled; it stays counted in full"));
     const endedAtMs = Date.now(), endedAtIso = new Date(endedAtMs).toISOString();
-    const failed = (reason: string) => endPass(ref, claim.token, { status: "failed", endedAtMs, endedAtIso, lastError: reason });
-    if (!pass.pieces) { await failed(failure ?? "no_answer"); return null; }
-    // Fail closed when the answer cannot be trusted: a piece the model named that is in the text in no form, or nothing
-    // named for words an empty answer is not trusted for (`emptyAnswerDistrust`). An answer that takes nothing out of the
-    // writer's words (no piece, or only pieces the code ignores: "the site", "[removed]", one letter, not a string) is an
-    // empty answer (stress test lane F, 2026-11-29: `["the site"]` was trusted where `[]` was not).
-    const { text: result, unmatched, removed } = removalsCounted(text, pass.pieces);
-    if (unmatched.length) { await failed("piece_not_found"); return null; }
-    if (!removed && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
-    if (!removed && distrust === "unconfirmed" && !confirming) {
-      if (!await failed(UNCONFIRMED_EMPTY_ANSWER)) return null;
-      continue;
+    // Fail closed when the answer cannot be trusted (`passVerdict`).
+    const verdict = passVerdict(text, pass, failure, distrust, confirming);
+    if (verdict.state === "failed") {
+      const ended = await endPass(ref, claim.token, { status: "failed", endedAtMs, endedAtIso, lastError: verdict.reason });
+      if (ended && verdict.reason === UNCONFIRMED_EMPTY_ANSWER) continue;
+      return null;
     }
-    return await endPass(ref, claim.token, { status: "done", text: result, endedAtMs, endedAtIso, lastError: null, limit: null })
-      ? result : null;
+    return await endPass(ref, claim.token, { status: "done", text: verdict.text, endedAtMs, endedAtIso, lastError: null, limit: null })
+      ? verdict.text : null;
   }
   return null;
 }
@@ -587,6 +602,110 @@ export async function screenAndWait(jobId: string, items: ReadonlyArray<{ writer
   if (!items.length) return false;
   const results = await Promise.all(items.map(item => screenText(jobId, item.writer, item.text, { waitMs, budget: item.budget })));
   return results.some(result => result !== null);
+}
+
+/* ------------------------------------------------------------------- a company's own past-work lines (E-3) */
+
+/**
+ * The model name check over a deployment company's own past-work lines, run when it saves its offer (E-3, owner
+ * 2026-11-29: the rule-based screening reads no name typed in lower case, so "picked returns for costco and walmart" was
+ * listed for anyone to read). The same lane, prompt and fail-closed reading as every other pass (`passVerdict`), with
+ * the company as the writer. Stored by the same digest of the exact text read, under the company's offer
+ * (`pilotOffers/{companyId}/freeTextScreenings/{digest}`, Admin SDK only), so a line saved again unchanged spends nothing.
+ *
+ * Money: no job holds these passes, so no job's cap does; each goes through the agent runtime's spend admission (its
+ * rolling spend stop on the account and its per-run cost cap), as every pass does, and a company has at most
+ * `PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY` passes a day (UTC), counted in the transaction that claims each one, as
+ * the summary line counts its passes. Only the company's own save calls it: no read of a page ever does.
+ */
+export const PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY = 20;
+/** How long a save waits for a line's pass before it saves the line as not checked yet (the pass goes on and is stored). */
+export const PROFILE_SCREENING_WAIT_MS = 15_000;
+const COMPANY_ID = /^[a-f0-9]{64}$/;
+const PROFILE_PARENT_COLLECTION = "pilotOffers";
+const profileDayBudgetDoc = (nowMs: number) => `budget-day-${new Date(nowMs).toISOString().slice(0, 10)}`;
+const passCount = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 ? value as number : 0;
+
+/** The digest a company's past-work line is stored and cleared under: of the exact text the pass reads. */
+export const companyProfileLineKey = (text: string) => screeningKey("company", text);
+
+type ProfileClaim = { state: "done"; text: string } | { state: "claimed"; token: string; confirming: boolean } | { state: "busy" | "limit" };
+
+/** In one transaction: the stored result, or a new pass claimed and counted against the company's day; or why not. */
+async function claimProfilePass(companyId: string, key: string, nowMs: number): Promise<ProfileClaim> {
+  const store = db!;
+  const collection = store.collection(PROFILE_PARENT_COLLECTION).doc(companyId).collection(FREE_TEXT_SCREENING_COLLECTION);
+  const ref = collection.doc(key), dayRef = collection.doc(profileDayBudgetDoc(nowMs));
+  return store.runTransaction(async (tx): Promise<ProfileClaim> => {
+    const [row, day] = [(await tx.get(ref)).data(), (await tx.get(dayRef)).data()];
+    if (row?.status === "done" && typeof row.text === "string") return { state: "done", text: row.text };
+    const attempts = passCount(row?.attempts);
+    if (row?.status === "running" && nowMs - Number(row.claimedAtMs ?? 0) < CLAIM_LOST_AFTER_MS) return { state: "busy" };
+    const confirming = row?.status === "failed" && row.lastError === UNCONFIRMED_EMPTY_ANSWER;
+    if (row?.status === "failed" && !confirming && nowMs - Number(row.endedAtMs ?? 0) < retryAfterMs(attempts)) return { state: "busy" };
+    if (passCount(day?.passes) >= PROFILE_SCREENING_PASSES_PER_COMPANY_PER_DAY) return { state: "limit" };
+    const token = randomUUID(), atIso = new Date(nowMs).toISOString();
+    tx.set(ref, { schemaVersion: FREE_TEXT_SCREENING_SCHEMA, writer: "company", status: "running", attempts: attempts + 1,
+      claimedAtIso: atIso, claimedAtMs: nowMs, claimToken: token }, { merge: true });
+    tx.set(dayRef, { passes: passCount(day?.passes) + 1, updatedAtIso: atIso }, { merge: true });
+    return { state: "claimed", token, confirming };
+  });
+}
+
+async function runProfileOnce(companyId: string, key: string, text: string): Promise<string | null> {
+  const ref = db!.collection(PROFILE_PARENT_COLLECTION).doc(companyId).collection(FREE_TEXT_SCREENING_COLLECTION).doc(key);
+  const stored = (await ref.get()).data();
+  if (stored?.status === "done" && typeof stored.text === "string") return stored.text;
+  if (!(await redactorAvailable())) return null;
+  const distrust = emptyAnswerDistrust(text);
+  const check = distrust === "unconfirmed" ? wordsToConfirm(text) : [];
+  // A pass whose most possible cost cannot be bounded (a model with no price) does not start.
+  if (await passMaximumUsd("company", text, check) === null) return null;
+  for (let round = 0; round < 2; round += 1) {
+    const claim = await claimProfilePass(companyId, key, Date.now());
+    if (claim.state === "done") return claim.text;
+    if (claim.state !== "claimed") return null;
+    const confirming = claim.confirming && check.length > 0;
+    let pass: PassResult = { pieces: null, costUsd: null, basis: "reported_usage" }, failure: string | null = null;
+    try { pass = await modelPass({ writer: "company", text, requestId: PROFILE_RUN, ...(confirming ? { check } : {}) }); }
+    catch (error) { failure = error instanceof Error ? error.name : "error"; }
+    const endedAtMs = Date.now(), endedAtIso = new Date(endedAtMs).toISOString();
+    const verdict = passVerdict(text, pass, failure, distrust, confirming);
+    if (verdict.state === "failed") {
+      const ended = await endPass(ref, claim.token, { status: "failed", endedAtMs, endedAtIso, lastError: verdict.reason });
+      if (ended && verdict.reason === UNCONFIRMED_EMPTY_ANSWER) continue;
+      return null;
+    }
+    return await endPass(ref, claim.token, { status: "done", text: verdict.text, endedAtMs, endedAtIso, lastError: null })
+      ? verdict.text : null;
+  }
+  return null;
+}
+
+/**
+ * One past-work line at the company's save, read exactly as `text` (the line with the company's own name as "the
+ * company", `profileTextForNameCheck`): `clear` when the pass took nothing out of it, `named` when it took a name out
+ * (the save is refused), `unchecked` when no pass answered in time, none could start, or the company's day is used up
+ * (the line is saved and shown to nobody). Never throws.
+ */
+export async function screenCompanyProfileLine(companyId: string, text: string, waitMs = PROFILE_SCREENING_WAIT_MS):
+  Promise<"clear" | "named" | "unchecked"> {
+  if (!needsScreening(text)) return "clear";
+  if (!db || !COMPANY_ID.test(companyId)) return "unchecked";
+  const key = companyProfileLineKey(text);
+  const flightKey = `profile:${companyId}:${key}`;
+  let work = inFlight.get(flightKey);
+  if (!work) {
+    work = runProfileOnce(companyId, key, text).catch(error => {
+      logger.warn({ err: error }, "The model pass over a company's past-work line could not run; the line is not shown");
+      return null;
+    }).finally(() => inFlight.delete(flightKey));
+    inFlight.set(flightKey, work);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), waitMs); });
+  const result = await Promise.race([work, late]).finally(() => clearTimeout(timer));
+  return result === null ? "unchecked" : result === text ? "clear" : "named";
 }
 
 /* ------------------------------------------------------------------- a site's words, as a company reads them */

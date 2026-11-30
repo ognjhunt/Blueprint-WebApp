@@ -156,7 +156,8 @@ export default function PilotOfferSettings() {
           ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) }) });
       const body = await response.json().catch(() => null);
       if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
-      setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(PILOT_FORM_SAVED);
+      // Saved; a past-work line that could not be checked for names yet is said so (E-3), never "Saved." alone.
+      setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(typeof body.fieldError === "string" ? body.fieldError : PILOT_FORM_SAVED);
     } catch { setMessage(PILOT_FORM_FAILED); }
     finally { setSaving(false); }
   }

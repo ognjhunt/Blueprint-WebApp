@@ -247,6 +247,11 @@ router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
       return res.status(400).json({ error: PROFILE_REFUSAL_SENTENCES[result.reason] });
     }
     if (!result.ok) return res.status(403).json({ error: "Only an approved deployment company can publish a deployment offer." });
+    // E-3: saved, but a past-work line the model name check could not read now is shown to nobody yet; the form says so.
+    if (result.pastWorkUnchecked) {
+      const { PAST_WORK_NOT_CHECKED } = await import("../../client/src/lib/companyProfiles");
+      return res.json({ ok: true, offer: result.offer, fieldError: PAST_WORK_NOT_CHECKED });
+    }
     return res.json({ ok: true, offer: result.offer });
   } catch { return res.status(503).json({ error: "Your deployment offer could not be saved just now. Try again." }); }
 });
