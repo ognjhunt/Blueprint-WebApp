@@ -567,11 +567,13 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   expect(upload.send).not.toHaveBeenCalled();
 });
 
-it("starts the film-on-a-phone path with only a sentence, a country and an email", async () => {
+it("starts the film-on-a-phone path with only a sentence, the place, a country and an email", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
   describeTask("Move sealed cartons to the dock");
+  // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   fireEvent.change(askCountry(), { target: { value: "us" } });
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -587,6 +589,8 @@ it("asks for the sentence under its field and sends nothing until it is given", 
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
+  // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   fireEvent.change(askCountry(), { target: { value: "us" } });
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -609,6 +613,8 @@ it("asks for the sentence when it has no letter in it, and sends nothing until i
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
+  // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   fireEvent.change(askCountry(), { target: { value: "us" } });
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
@@ -636,6 +642,8 @@ it("says a description over 2,000 characters is too long, keeps it whole and sen
   describeTask("x".repeat(2001));
   expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toHaveAttribute("id", "start-task-error");
   expect(task.value).toHaveLength(2001);
+  // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   fireEvent.change(askCountry(), { target: { value: "us" } });
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -659,6 +667,8 @@ it("posts a 2,000-character description typed with spaces and a line break aroun
   expect(sentence).toHaveLength(2000);
   describeTask(`  ${sentence}\n`);
   expect(screen.queryByText(/^Your description is/)).toBeNull();
+  // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   fireEvent.change(askCountry(), { target: { value: "us" } });
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -699,6 +709,8 @@ it("keeps a description over the limit through a reload, with only the limit's l
   expect(document.querySelector("#start-task")).toHaveValue(over);
   expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 2,000 characters or fewer.`)).toBeInTheDocument();
   expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+  // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   fireEvent.change(askCountry(), { target: { value: "us" } });
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -1278,17 +1290,19 @@ describe("guest intake without account ceremony", () => {
     fireEvent.change(document.querySelector("#start-email")!,{target:{value:"Owner@Example.com"}});
     describeTask("Pack cartons");
   }
-  it("posts with email and country permission while leaving the site address unknown, and sends no video", async () => {
+  // The place is required (owner, 2026-11-30; S-7): a city typed, no street address and no structured place made up.
+  it("posts with email, a typed city and country permission while leaving the street address unknown, and sends no video", async () => {
     answer(); upload.send.mockResolvedValue({ status: "done" });
     await renderReady(<SiteCaptureStart />);
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
     fireEvent.change(askCountry(), { target: { value: "us" } });
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.com" } });
     describeTask("Pack cartons");
-    expect(document.querySelector("#start-location")).not.toBeRequired();
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("heading", { name: "Your job is saved." });
     const [[, request]] = postsTo("/api/inbound-request");
-    expect(JSON.parse(request.body)).toMatchObject({ siteName: "", siteLocation: "", captureRegion: "us",
+    expect(JSON.parse(request.body)).not.toHaveProperty("siteLocationMetadata");
+    expect(JSON.parse(request.body)).toMatchObject({ siteName: "Austin, TX", siteLocation: "Austin, TX", captureRegion: "us",
       email: "owner@example.com", taskStatement: "Pack cartons", accountSignup: false, descriptionOnly: true, hasExistingFootage: false });
     expect(created.create).not.toHaveBeenCalled();
     expect(upload.send).not.toHaveBeenCalled();
@@ -1735,5 +1749,71 @@ describe("the bot trap", () => {
       ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
     await renderReady(<SiteCaptureStart />);
     expect(await post("")).toBe(pretend);
+  });
+});
+
+/**
+ * Owner, 2026-11-30 (friction audit S-7; CLAUDE.md "a sentence, the place and an email"): the place is required. The form
+ * says so under its field, in page order after the sentence, and sends nothing; the server's refusal of a job with no place
+ * lands under the same field.
+ */
+describe("the place", () => {
+  const PLACE_REQUIRED = "Say where the job is: a city or region.";
+  function fillAllButPlace() {
+    describeTask("Move sealed cartons to the dock");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.change(askCountry(), { target: { value: "us" } });
+  }
+  function expectUnderPlace() {
+    const input = document.querySelector("#start-location")!;
+    const error = document.querySelector("#start-location-error")!;
+    expect(error).toHaveTextContent(PLACE_REQUIRED);
+    expect(error.closest(".bare-field")).toBe(input.closest(".bare-field"));
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input.getAttribute("aria-describedby")).toContain("start-location-error");
+  }
+
+  it("is asked for under its field before anything is sent, and the sentence comes first", async () => {
+    fetchMock.mockResolvedValue(photon([]));
+    await renderReady(<SiteCaptureStart />);
+    fillAllButPlace();
+    fireEvent.submit(screen.getByRole("form"));
+    expectUnderPlace();
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-location")));
+    expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(0);
+    // Typing a place clears the sentence, and the job is sent with it.
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+    expect(document.querySelector("#start-location-error")).toBeNull();
+    chooseCountry("us");
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).toMatchObject({ siteLocation: "Austin, TX" });
+  });
+
+  it("with no sentence either, focuses the sentence first and says both", async () => {
+    await renderReady(<SiteCaptureStart />);
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.change(askCountry(), { target: { value: "us" } });
+    fireEvent.submit(screen.getByRole("form"));
+    expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do in one sentence.");
+    expectUnderPlace();
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
+  });
+
+  it("puts the server's refusal of a job with no place under the field", async () => {
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: false, status: 400, json: async () => ({ ok: false, field: "siteLocation", code: "site_location_required", message: PLACE_REQUIRED }) }
+      : photon([]));
+    await renderReady(<SiteCaptureStart />);
+    fillAllButPlace();
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+    chooseCountry("us");
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(document.querySelector("#start-location-error")).not.toBeNull());
+    expectUnderPlace();
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-location")));
+    expect(screen.queryByText(/include this reference/)).toBeNull();
   });
 });

@@ -68,7 +68,7 @@ test("phone: the first screen holds the sentence, where the job is and the email
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("capture accepts country permission without an address and keeps non-US filming held", async ({ page }) => {
+test("capture accepts a typed city and country permission without a street address and keeps non-US filming held", async ({ page }) => {
   const submissions: any[] = [];
   await page.route("**/api/inbound-request", route => {
     submissions.push(route.request().postDataJSON());
@@ -85,11 +85,18 @@ test("capture accepts country permission without an address and keeps non-US fil
   await expect(page.locator("#start-region")).toHaveValue("");
   await expect(page.locator("#start-location")).not.toHaveAttribute("required", "");
   expect(submissions).toHaveLength(0);
+  // The place is required (owner, 2026-11-30; S-7): cleared, it is asked for under its field and nothing is sent.
   await page.locator("#start-location").fill("");
   await page.locator("#start-region").selectOption("non_us");
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+  await expect(page.locator("#start-location-error")).toHaveText("Say where the job is: a city or region.");
+  await expect(page.locator("#start-location")).toBeFocused();
+  expect(submissions).toHaveLength(0);
+  await page.locator("#start-location").fill("Berlin");
+  await page.locator("#start-region").selectOption("non_us");
+  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect.poll(() => submissions.length).toBe(1);
-  expect(submissions[0]).toMatchObject({ buyerType: "site_operator", siteLocation: "", captureRegion: "non_us", siteTaskGates: {}, consentAttestation: null,
+  expect(submissions[0]).toMatchObject({ buyerType: "site_operator", siteLocation: "Berlin", captureRegion: "non_us", siteTaskGates: {}, consentAttestation: null,
     taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" } });
   await expect(page.getByRole("heading", { name: "Your job is saved.", exact: true })).toBeVisible();
   await expect(page.getByText("Deployment companies can't see your job: for now we list only jobs from sites in the United States.", { exact: true })).toBeVisible();

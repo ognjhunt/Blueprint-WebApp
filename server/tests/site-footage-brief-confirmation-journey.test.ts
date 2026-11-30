@@ -401,7 +401,8 @@ describe("a site that will film on its phone and types no task", () => {
       email: `${requestId}@example.test`, task: "" });
     const response = await fetch(`${base}/api/inbound-request`, { method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": `198.51.100.${(++sequence % 250) + 1}` },
-      body: JSON.stringify({ ...form, siteName: "", siteLocation: "", hasExistingFootage: false, descriptionOnly: true,
+      // The place is required (owner, 2026-11-30; S-7): a typed city, no task.
+      body: JSON.stringify({ ...form, siteName: "Austin, TX", siteLocation: "Austin, TX", hasExistingFootage: false, descriptionOnly: true,
         consentAttestation: null }) });
     expect(response.status, await response.clone().text()).toBe(201);
     const token = ((await response.json()) as { captureUrl: string }).captureUrl.split("/capture-upload/")[1];
@@ -491,6 +492,22 @@ describe("a site that confirms its task when it submits it", () => {
     expect(record(requestId).workspace_task).toEqual({ archived: false, paused: false,
       terms: { successDefinition: SUCCESS, successRate: null, cycleTimeSeconds: null } });
     expect(brief(requestId).confirmedAtIso).toBe(record(requestId).site_task_brief_confirmed_at);
+  });
+
+  // Owner, 2026-11-30 (friction audit S-7): the signed-in start route posts through the same intake, so a job with no place
+  // is refused there too, with the place field and its sentence, and nothing is saved.
+  it("refuses a signed-in site's job with no place, with the place field named", async () => {
+    const uid = "site-account-no-place";
+    state.docs.set(`users/${uid}`, { buyerType: "site_operator", email: "account-no-place@example.test" });
+    const requestId = `site-footage-no-place-${++sequence}`;
+    const response = await fetch(`${base}/api/workspace/capture-start`, { method: "POST",
+      headers: { "content-type": "application/json", "x-fixture-user": uid, "x-fixture-email": "account-no-place@example.test" },
+      body: JSON.stringify({ ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
+        sourcePageUrl: "https://tryblueprint.io/contact/site-operator", successDefinition: SUCCESS }), siteLocation: "" }) });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ field: "siteLocation", code: "site_location_required",
+      message: "Say where the job is: a city or region." });
+    expect(state.docs.has(`inboundRequests/${requestId}`)).toBe(false);
   });
 
   it("still confirms from a page loaded before the new wording, recorded under the version that page showed", async () => {

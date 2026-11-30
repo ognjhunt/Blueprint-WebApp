@@ -228,6 +228,10 @@ export function LocationAutocomplete(props: {
   onSelectionChange?: (place: ChosenPlace | null) => void;
   /** Reports plain typing after invalidating any earlier picked place. */
   onInputChange?: (text: string) => void;
+  /** The field is refused (its error is said under it by the form). */
+  invalid?: boolean;
+  /** The form's own helper and error ids, read with the field's location hint. */
+  describedBy?: string;
 }) {
   const [value, setValue] = useState(props.defaultValue ?? "");
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
@@ -503,7 +507,8 @@ export function LocationAutocomplete(props: {
         role="combobox"
         aria-expanded={open}
         aria-autocomplete="list"
-        aria-describedby={`${props.id}-location-hint`}
+        aria-describedby={[`${props.id}-location-hint`, props.describedBy].filter(Boolean).join(" ")}
+        aria-invalid={props.invalid || undefined}
         aria-controls={open ? `${props.id}-options` : undefined}
         aria-activedescendant={open && active >= 0 ? `${props.id}-option-${active}` : undefined}
         placeholder={props.placeholder}

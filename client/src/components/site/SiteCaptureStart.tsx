@@ -7,6 +7,7 @@ import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureLiveStatus } from "@/components/site/CaptureLiveStatus";
 import { LocationAutocomplete, type ChosenPlace } from "@/components/site/LocationAutocomplete";
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
+import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
   captureRegionHeldNotice,
   captureRegionNotice,
@@ -324,6 +325,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [countryAsked, setCountryAsked] = useState(restoredCountryAsked(initial.draft));
   // Why we cannot send to the typed email, said under the field (checked here first, then by the server).
   const [emailError, setEmailError] = useState<string | null>(null);
+  // A sentence, the place and an email (owner, 2026-11-30; S-7): the place is asked for under its field.
+  const [placeError, setPlaceError] = useState<string | null>(null);
   // The one sentence the job needs, said under its field when the button is pressed without it.
   // A restored sentence over the limit says so at once (stress test A-7): the draft keeps it as typed.
   const [taskError, setTaskError] = useState<string | null>(() => {
@@ -480,24 +483,28 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const emailRefusal = typedEmail && !typedEmail.ok ? typedEmail.reason : null;
     if (typedEmail) setEmailHint(typedEmail.ok && typedEmail.hint ? EMAIL_HINT_SENTENCES[typedEmail.hint] : null);
     // The form does every check itself (`noValidate`: no browser bubble), each said under its own field, and focus
-    // goes to the first field to fix, in page order: the sentence, the country, the email.
+    // goes to the first field to fix, in page order: the sentence, the place, the country, the email.
     const videoMissing = false;
     const typedTask = String(new FormData(formRef.current!).get("startTask") ?? "").trim();
     // A sentence with no letter in it ("...!!!???", emoji only) says nothing: asked for like an empty one (A-13).
     const taskMissing = !retained && !jobDescriptionHasWords(typedTask);
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
     const taskTooLong = !retained && typedTask.length > JOB_DESCRIPTION_MAX_LENGTH;
-    if (!retained && (!region || emailRefusal || videoMissing || taskMissing || taskTooLong)) {
+    // The place is required (CLAUDE.md: "a sentence, the place and an email"; owner, 2026-11-30, S-7): typed or picked.
+    const placeMissing = !retained && !String(new FormData(formRef.current!).get("startLocation") ?? "").trim();
+    if (!retained && (!region || emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing)) {
       if (!region) { setCountryMissing(true); setCountryAsked(true); }
       setEmailError(emailRefusal ? EMAIL_REFUSAL_SENTENCES[emailRefusal] : null);
       setTaskError(taskMissing ? TASK_MISSING : taskTooLong ? jobDescriptionTooLong(typedTask.length) : null);
+      setPlaceError(placeMissing ? SITE_PLACE_REQUIRED : null);
       if (state.status === "failed") setState({ status: "idle" });
       window.setTimeout(() => document.querySelector<HTMLElement>(taskMissing || taskTooLong ? "#start-task"
-        : !region ? "#start-region" : "#start-email")?.focus(), 0);
+        : placeMissing ? "#start-location" : !region ? "#start-region" : "#start-email")?.focus(), 0);
       return;
     }
     setEmailError(null);
     setTaskError(null);
+    setPlaceError(null);
     // A job saved before the sentence was asked here (a retained submission) is sent as it was: the server still
     // accepts a job with no sentence and its page asks for one.
     if (!retained && footageWanted && !footage) return;
@@ -651,6 +658,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           setEmailError(EMAIL_REFUSAL_SENTENCES[result.code]);
           setState({ status: "idle" });
           window.setTimeout(() => document.querySelector<HTMLElement>("#start-email")?.focus(), 0);
+          return;
+        }
+        // A job with no place, refused by the server (S-7): said under the place, which takes focus.
+        if (result.field === "siteLocation" && result.code === "site_location_required" && response.status === 400) {
+          setPlaceError(SITE_PLACE_REQUIRED);
+          setState({ status: "idle" });
+          window.setTimeout(() => document.querySelector<HTMLElement>("#start-location")?.focus(), 0);
           return;
         }
         const said = (typeof result.message === "string" && result.message.trim() ? result.message.slice(0, 1000) : null)
@@ -929,14 +943,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
         <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><MapPin size={20} /></span>
-          <BareField label="Where is the job?" htmlFor="start-location" helper="Companies see the city and state only.">
+          <BareField label="Where is the job?" htmlFor="start-location" helper="Companies see the city and state only." error={placeError}>
           <LocationAutocomplete
             id="start-location"
             name="startLocation"
             placeholder="City or region"
             defaultValue={recovery.current.draft.location}
             maxLength={300}
+            invalid={Boolean(placeError)}
+            describedBy={describedBy("start-location", { helper: true, error: placeError })}
             onSelectionChange={(place) => {
+              if (place) setPlaceError(null);
               setCountryMissing(false);
               setRegionManuallySet(false);
               setRegion(place?.countryCode ? (place.countryCode === "US" ? "us" : "non_us") : "");
@@ -952,7 +969,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               setRegion("");
               setRegionPlace(null);
               setPlaceParts(null);
-              if (text.trim()) setCountryAsked(true);
+              if (text.trim()) { setCountryAsked(true); setPlaceError(null); }
             }}
           />
           </BareField>

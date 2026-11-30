@@ -97,18 +97,19 @@ async function saveWithoutFirstEmail(baseUrl: string, requestId: string) {
 }
 
 describe("atomic inbound request ownership", () => {
-  it("saves a consented video-first guest job without a site name, address, company or description", async () => {
+  // The place is required (owner, 2026-11-30; S-7): a typed city, and still no street address, company or description.
+  it("saves a consented video-first guest job with a typed city and no street address, company or description", async () => {
     const { server, baseUrl } = await start();
     try {
-      const body = { ...payload("video-no-address", "owner@example.test"), company: undefined,
-        siteName: "", siteLocation: "", taskStatement: "", taskDescription: "", hasExistingFootage: true,
+      const body = { ...payload("video-no-address", "owner@example.test"), company: undefined, siteLocationMetadata: undefined,
+        siteName: "Austin, TX", siteLocation: "Austin, TX", taskStatement: "", taskDescription: "", hasExistingFootage: true,
         descriptionOnly: false, acceptedTerms: true, retryToken: "a".repeat(64) };
       const response = await fetch(`${baseUrl}/`, { method: "POST",
         headers: { "content-type": "application/json", "x-forwarded-for": `192.0.2.${++syntheticIpSuffix}` }, body: JSON.stringify(body) });
       expect(response.status).toBe(201);
       expect((await response.json()).captureUrl).toContain("/capture-upload/");
       const saved = sharedFakeFirestoreState.docs.get("inboundRequests/video-no-address")!;
-      expect(saved.request).toMatchObject({ siteName: "", siteLocation: "", capture_region: "us", taskStatement: "" });
+      expect(saved.request).toMatchObject({ siteName: "Austin, TX", siteLocation: "Austin, TX", capture_region: "us", taskStatement: "" });
       expect(saved.capture_owner_uid).toMatch(/^site-job-[a-f0-9]{40}$/);
       expect(saved.account_owner_uid).toBeUndefined();
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }

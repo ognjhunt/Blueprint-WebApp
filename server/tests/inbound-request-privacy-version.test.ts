@@ -83,7 +83,8 @@ beforeEach(() => sharedFakeFirestoreState.docs.clear());
 
 let ip = 0;
 async function submit(baseUrl: string, requestId: string, extra: Record<string, unknown>) {
-  const body = { ...payload(requestId, `${requestId}@example.test`), company: undefined, siteName: "", siteLocation: "",
+  // The place is required (owner, 2026-11-30; S-7): a typed city, no street address.
+  const body = { ...payload(requestId, `${requestId}@example.test`), company: undefined, siteName: "Austin, TX", siteLocation: "Austin, TX",
     taskStatement: "", taskDescription: "", hasExistingFootage: true, descriptionOnly: false, retryToken: "a".repeat(64), ...extra };
   return fetch(`${baseUrl}/`, { method: "POST",
     headers: { "content-type": "application/json", "x-forwarded-for": `192.0.2.${++ip}` }, body: JSON.stringify(body) });

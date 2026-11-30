@@ -256,7 +256,7 @@ import { TASK_CONTEXT_AS_WRITTEN_FIELD, TASK_CONTEXT_IDENTITY_FIELD } from "../u
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
 import { withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
-import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
+import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 
 const router = Router();
 
@@ -1225,6 +1225,14 @@ export async function submitInboundRequest(req: Request, res: Response) {
         // The site sees this text as is, so it names no field ids (they are logged above).
         message: "Some details are missing. Check the form and try again.",
       } satisfies SubmitInboundRequestResponse);
+    }
+
+    // A sentence, the place and an email post a site's job (CLAUDE.md; owner, 2026-11-29): with no place it is refused with
+    // the place field named and the start form's own sentence, before anything is recorded (owner, 2026-11-30; S-7). The
+    // signed-in start route posts through here too. A test job has no place (`internal-test-jobs.ts`).
+    if (buyerType === "site_operator" && !internalTest && !siteLocation) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId || "", status: "submitted", code: "site_location_required",
+        field: "siteLocation", message: SITE_PLACE_REQUIRED } satisfies SubmitInboundRequestResponse);
     }
 
     // The one limit on a job description (`JOB_DESCRIPTION_MAX_LENGTH`): the start form says it under the box, and the

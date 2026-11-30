@@ -32,6 +32,9 @@ for (const width of [1440, 390]) {
     await page.locator("#start-region").selectOption("us");
     await expect(page.locator("#start-location")).not.toHaveAttribute("required", "");
     await expect(page.locator("#start-location")).toHaveValue("");
+    // The place is required (owner, 2026-11-30; S-7): a typed city, its country chosen again after it.
+    await page.locator("#start-location").fill("Austin, TX");
+    await page.locator("#start-region").selectOption("us");
     await page.locator("#start-email").fill("qa@example.invalid");
     // The optional sentence confirms the brief at submission (owner direction 2026-11-11).
     if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Pack cartons");
@@ -42,7 +45,7 @@ for (const width of [1440, 390]) {
     // before the job, and the private claim link (from the job page's settings) opens the optional account form.
     await expect(page).toHaveURL(/\/capture-upload\/fixture\.capture\?step=taps$/);
     expect(mutations).toEqual(["/api/inbound-request"]);
-    expect(intakeBodies).toEqual([expect.objectContaining({ siteName: "", siteLocation: "", captureRegion: "us", accountSignup: false,
+    expect(intakeBodies).toEqual([expect.objectContaining({ siteName: "Austin, TX", siteLocation: "Austin, TX", captureRegion: "us", accountSignup: false,
       taskStatement: "Pack cartons", taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" },
       descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } })]);
     await page.goto("/claim/fixture.claim");
