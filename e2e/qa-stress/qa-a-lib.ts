@@ -16,7 +16,8 @@ import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, NOT_SURE_LABEL, jobFactKeysFor, siteAskOrder,
   withDecisionJobFactKeys, type JobFactKey } from "../../client/src/lib/jobFacts";
 
-export const EVIDENCE = "/home/user/Blueprint-WebApp/qa-2026-11-29/a";
+/** Lane A's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
+export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/a";
 
 /** The harness's fixture key (`scripts/qa/reliability-local-app.mjs`: 32 bytes of 1), never a production one. */
 const HARNESS_MASTER_KEY = Buffer.alloc(32, 1);
