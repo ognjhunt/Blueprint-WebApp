@@ -42,7 +42,7 @@ import {
 } from "@/lib/selfCaptureVideo";
 import { useAuth } from "@/contexts/AuthContext";
 import { newSiteCaptureRecovery, readSiteCaptureRecovery, hydrateSiteCaptureRecovery, writeSiteCaptureRecoveryDurably,
-  replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, withSiteCaptureRecoveryLock, freezeSiteCaptureRecovery,
+  replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, siteCaptureRecoveryFits, withSiteCaptureRecoveryLock, freezeSiteCaptureRecovery,
   type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 
 const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
@@ -314,7 +314,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // Why we cannot send to the typed email, said under the field (checked here first, then by the server).
   const [emailError, setEmailError] = useState<string | null>(null);
   // The one sentence the job needs, said under its field when the button is pressed without it.
-  const [taskError, setTaskError] = useState<string | null>(null);
+  // A restored sentence over the limit says so at once (stress test A-7): the draft keeps it as typed.
+  const [taskError, setTaskError] = useState<string | null>(() => {
+    const length = initial.draft.task.trim().length;
+    return length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null;
+  });
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -378,12 +382,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!interactive || recovery.current.pending || !formRef.current) return;
     const data = new FormData(formRef.current);
     const field = (name: string) => String(data.get(name) ?? "");
-    // A sentence over the limit is not a draft the saved copy may hold (`readSiteCaptureRecovery` refuses it), and its
-    // refusal is not a browser that cannot save: the limit's own line under the box says what to do, and the last
-    // draft within the limit stays saved until the sentence is short enough again. Counted trimmed, as the form, the
-    // draft and the routes count it (lane A, A-5).
-    if (field("startTask").trim().length > JOB_DESCRIPTION_MAX_LENGTH) return;
-    retain({ ...recovery.current, savedAt: Date.now(), draft: {
+    const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
       ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
       ...(recovery.current.draft.company !== undefined ? { company: recovery.current.draft.company } : {}),
@@ -392,7 +391,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       ...((place ? (place.countryCode ? place.label : null) : regionManuallySet ? null : regionPlace) ? {
         regionFromPlace: place ? place.label : regionPlace! } : {}),
       ...((place ? siteLocationParts(place) : placeParts) ? { placeParts: place ? siteLocationParts(place)! : placeParts! } : {}),
-    } });
+    } };
+    // A sentence over the limit is kept as typed (stress test A-7, owner-approved): the limit's own line under the box
+    // says what to do and nothing is sent until it is within it. Only a copy past the store's own bound is not saved, and
+    // that is not a browser that cannot save: the last copy that fits stays, and nothing blames the browser.
+    if (!siteCaptureRecoveryFits(next)) return;
+    void retain(next);
   }
   useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts]);
   useEffect(() => {

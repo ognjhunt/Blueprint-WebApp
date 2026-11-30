@@ -4,6 +4,8 @@ import { readDurableSiteCaptureRecovery, writeDurableSiteCaptureRecovery, retire
 /** Local recovery only; server authorization and saved submission remain authoritative. */
 export const SITE_CAPTURE_DRAFT_VERSION = 1;
 export const SITE_CAPTURE_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** The store's own bound: a saved copy longer than this is never read back, so it is never written either. */
+export const SITE_CAPTURE_RECOVERY_MAX_CHARS = 25000;
 export type SiteCaptureDraft = {
   task: string; location: string; email: string;
   /** Optional success criteria typed with the task. */
@@ -43,7 +45,7 @@ export function readSiteCaptureRecovery(key: string | null): SiteCaptureRecovery
   if (!key || typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(key);
-    if (!raw || raw.length > 25000) return null;
+    if (!raw || raw.length > SITE_CAPTURE_RECOVERY_MAX_CHARS) return null;
     return validSiteCaptureRecovery(JSON.parse(raw));
   } catch { return null; }
 }
@@ -66,11 +68,14 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
       || !["", "us", "non_us"].includes(draft.region) || typeof draft.regionManuallySet !== "boolean"
       || !([[draft.location, 300], [draft.email, 320]] as const)
         .every(([field, limit]) => typeof field === "string" && field.length <= limit)
-      // The description is counted as the form and the routes count it, trimmed (`JOB_DESCRIPTION_MAX_LENGTH`; stress test
-      // 2026-11-29: 2,000 characters with a line break after them could not be saved, so the job could not be posted).
-      || typeof draft.task !== "string" || draft.task.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return null;
+      // A draft keeps a description over the limit, within the store's own bound (stress test 2026-11-29, A-7, owner-approved):
+      // the form says the limit under the box and sends nothing until it is within it, and a reload keeps what was typed.
+      || typeof draft.task !== "string") return null;
     if (value.pending !== null) {
       const pending = value.pending;
+      // A submission waiting to be sent again is never over the limit, counted as the form and the routes count it, trimmed
+      // (`JOB_DESCRIPTION_MAX_LENGTH`; stress test 2026-11-29: 2,000 characters with a line break after them).
+      if (draft.task.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return null;
       if (!pending || typeof pending.body !== "string" || pending.body.length > 16000
         || typeof pending.acknowledged !== "boolean"
         || !["/api/inbound-request", "/api/workspace/capture-start"].includes(pending.endpoint)) return null;
@@ -104,20 +109,34 @@ export function writeSiteCaptureRecovery(key: string | null, value: SiteCaptureR
           acknowledged: latest.pending.acknowledged || value.pending.acknowledged } };
       }
     }
-    // Persist only the named recovery fields: no File objects or bearer URL
-    // can ride along on a future caller's spread object.
-    const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition } = value.draft;
-    const keepsPlace = Boolean(regionFromPlace && region && !regionManuallySet);
-    const parts = keepsPlace ? validSiteLocationParts(placeParts) : null;
-    window.localStorage.setItem(key, JSON.stringify({
-      version: value.version, savedAt: value.savedAt, requestId: value.requestId, retryToken: value.retryToken,
-      draft: { task, location, email, ...(company !== undefined ? { company } : {}), method, region, regionManuallySet,
-        ...(keepsPlace ? { regionFromPlace } : {}), ...(parts ? { placeParts: parts } : {}), ...(privateHandling === true ? { privateHandling } : {}),
-        ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(successDefinition ? { successDefinition } : {}) },
-      pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null,
-    }));
+    const serialized = serializedSiteCaptureRecovery(value);
+    // A copy the store could not read back is never written: the last one that fits stays.
+    if (serialized.length > SITE_CAPTURE_RECOVERY_MAX_CHARS) return false;
+    window.localStorage.setItem(key, serialized);
     return true;
   } catch { return false; }
+}
+
+/**
+ * The saved copy as it is written. Persist only the named recovery fields: no File objects or bearer URL can ride along
+ * on a future caller's spread object.
+ */
+function serializedSiteCaptureRecovery(value: SiteCaptureRecovery): string {
+  const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition } = value.draft;
+  const keepsPlace = Boolean(regionFromPlace && region && !regionManuallySet);
+  const parts = keepsPlace ? validSiteLocationParts(placeParts) : null;
+  return JSON.stringify({
+    version: value.version, savedAt: value.savedAt, requestId: value.requestId, retryToken: value.retryToken,
+    draft: { task, location, email, ...(company !== undefined ? { company } : {}), method, region, regionManuallySet,
+      ...(keepsPlace ? { regionFromPlace } : {}), ...(parts ? { placeParts: parts } : {}), ...(privateHandling === true ? { privateHandling } : {}),
+      ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(successDefinition ? { successDefinition } : {}) },
+    pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null,
+  });
+}
+
+/** Whether a copy fits the store's own bound (`SITE_CAPTURE_RECOVERY_MAX_CHARS`), as it would be written. */
+export function siteCaptureRecoveryFits(value: SiteCaptureRecovery): boolean {
+  return serializedSiteCaptureRecovery(value).length <= SITE_CAPTURE_RECOVERY_MAX_CHARS;
 }
 
 /** Every UI write shares this origin/scoped lock; no network work belongs inside it. */

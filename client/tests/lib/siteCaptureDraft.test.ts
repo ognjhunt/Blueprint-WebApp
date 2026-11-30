@@ -2,7 +2,8 @@
 // First peer-contract adaptation retained 37 passes/2 failures at age -1ms; that
 // prior expectation was incompatible with the already documented 60s tolerance.
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { readSiteCaptureRecovery, writeSiteCaptureRecovery, forgetSiteCaptureRecovery, siteCaptureDraftKey, SITE_CAPTURE_DRAFT_TTL_MS, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
+import { readSiteCaptureRecovery, writeSiteCaptureRecovery, forgetSiteCaptureRecovery, siteCaptureDraftKey, siteCaptureRecoveryFits, SITE_CAPTURE_DRAFT_TTL_MS,
+  SITE_CAPTURE_RECOVERY_MAX_CHARS, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 const now = 1000000000;
 const make = (): SiteCaptureRecovery => ({ version: 1, savedAt: now,
     requestId: "capture-00000000-0000-4000-8000-000000000001", retryToken: "00000000-0000-4000-8000-000000000002",
@@ -85,13 +86,32 @@ it("positive control: future clock inside the frozen 60s tolerance", () => {
 });
 
 // Stress test 2026-11-29 (lane A, A-5): the draft counts the description as the form and the routes do, trimmed.
-it("keeps a 2,000-character description typed with spaces or a line break around it, and refuses one over", () => {
+it("keeps a 2,000-character description typed with spaces or a line break around it", () => {
     const key = siteCaptureDraftKey(null, "none");
     const row = make();
     row.draft.task = `  ${"t".repeat(2000)}\n`;
     expect(writeSiteCaptureRecovery(key, row)).toBe(true);
     expect(readSiteCaptureRecovery(key)?.draft.task).toBe(row.draft.task);
+});
+
+// Stress test 2026-11-29 (A-7; owner-approved): a description over 2,000 characters was refused by the draft, so the form
+// also blamed the browser and a reload lost it. The draft keeps it, up to the store's own bound; a submission waiting to
+// be sent again is still never over the limit, and a record the store could not read back is never written.
+it("keeps a description over the limit as a draft, up to the store's own bound, but never as a submission", () => {
+    const key = siteCaptureDraftKey(null, "none");
+    const row = make();
+    const over = ` ${"t".repeat(2001)} `;
+    expect(writeSiteCaptureRecovery(key, { ...row, draft: { ...row.draft, task: over } })).toBe(true);
+    expect(readSiteCaptureRecovery(key)?.draft.task).toBe(over);
+    expect(siteCaptureRecoveryFits({ ...row, draft: { ...row.draft, task: "t".repeat(20_000) } })).toBe(true);
+    const huge = { ...row, draft: { ...row.draft, task: "t".repeat(SITE_CAPTURE_RECOVERY_MAX_CHARS) } };
+    expect(siteCaptureRecoveryFits(huge)).toBe(false);
+    expect(writeSiteCaptureRecovery(key, huge)).toBe(false);
+    expect(readSiteCaptureRecovery(key)?.draft.task).toBe(over);
     localStorage.clear();
-    expect(writeSiteCaptureRecovery(key, { ...row, draft: { ...row.draft, task: ` ${"t".repeat(2001)} ` } })).toBe(true);
+    const task = "t".repeat(2001);
+    localStorage.setItem(key, JSON.stringify({ ...row, draft: { ...row.draft, task }, pending: { endpoint: "/api/inbound-request", acknowledged: false,
+      body: JSON.stringify({ requestId: row.requestId, retryToken: row.retryToken, buyerType: "site_operator", taskStatement: task,
+        siteLocation: row.draft.location.trim(), captureRegion: row.draft.region }) } }));
     expect(readSiteCaptureRecovery(key)).toBeNull();
 });

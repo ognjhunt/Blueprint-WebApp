@@ -669,6 +669,35 @@ it("says only the limit's line while the description is over it, never that the 
   expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
 });
 
+// Stress test 2026-11-29 (A-7; owner-approved): the browser's draft refused a description over the limit, so a reload
+// brought back the last draft under it, not what was typed. The draft keeps it (up to the store's own bound): a reload
+// shows it whole with only the limit's line, and nothing is posted until it is within the limit.
+it("keeps a description over the limit through a reload, with only the limit's line, and posts it only once within the limit", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  const view = await renderReady(<SiteCaptureStart />);
+  const over = "Move sealed cartons to the dock. ".repeat(70).trim();
+  expect(over.length).toBeGreaterThan(2000);
+  describeTask(over);
+  const key = siteCaptureDraftKey(null, "default");
+  await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(over));
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+  view.unmount();
+  await renderReady(<SiteCaptureStart />);
+  expect(document.querySelector("#start-task")).toHaveValue(over);
+  expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 2,000 characters or fewer.`)).toBeInTheDocument();
+  expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  describeTask("Move sealed cartons to the dock.");
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock.");
+});
+
 it("asks no street address, and says it will reply when no job link comes back", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
