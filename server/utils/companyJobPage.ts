@@ -625,6 +625,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
   const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
+  // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video".
+  const videoSaved = await import("./videoAsks").then(({ describedVideoSaved }) => describedVideoSaved(requestId, record));
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
@@ -642,9 +644,9 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     jobFacts: jobFactsInWords(facts, taskFamily, null),
     fitSummary: fitSummary(facts, taskFamily, null, new Set()),
     country,
-    video: { state: "none" },
+    video: videoSaved ? { state: "preparing" } : { state: "none" },
     described: true,
-    videoAsk: { askedAtIso },
+    ...(videoSaved ? {} : { videoAsk: { askedAtIso } }),
     thumbnailUrl: null,
     thumbnailSource: null,
     simulationDownload: { state: "not_finished" },

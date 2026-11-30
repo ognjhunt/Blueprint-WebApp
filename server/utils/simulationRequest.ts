@@ -44,6 +44,7 @@
  *   sends anything, and the Pipeline refuses one for a withdrawn capture.
  */
 import { SIMULATION_NEEDS_VIDEO } from "../../client/src/lib/videoAsk";
+import { VIDEO_PREPARING } from "../../client/src/lib/companyJobPage";
 import { randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -251,7 +252,9 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
     if (!record || !access.listed || !mayAct || withdrawn(record)) return { ok: false, status: 409, error: SIMULATION_ASK_NOT_SHARED };
     // A described job has no video (owner, 2026-11-29): a simulation is asked for only once the site adds one. Nothing is
     // re-issued, written or pushed.
-    if ("described" in access && access.described === true) return { ok: false, status: 409, error: SIMULATION_NEEDS_VIDEO };
+    // Its video saved and being prepared: said so, as its page says it (finding D-9).
+    if ("described" in access && access.described === true) return { ok: false, status: 409,
+      error: await import("./videoAsks").then(({ describedVideoSaved }) => describedVideoSaved(taskId, record)) ? VIDEO_PREPARING : SIMULATION_NEEDS_VIDEO };
     if (!simulationOnRequest(record)) return { ok: false, status: 409, error: SIMULATION_NOT_ON_REQUEST };
     const state = simulationRequestState(record, taskId, nowMs / 1000);
     if (state === "cannot_ask") return { ok: false, status: 409, error: SIMULATION_CANNOT_BE_ASKED };

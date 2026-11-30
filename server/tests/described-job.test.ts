@@ -381,6 +381,35 @@ describe("what a company reads of a described job", () => {
   });
 });
 
+// Stress test lane D (2026-11-29; finding D-9, owner 2026-11-30): once the site's first video is saved and until its clip is
+// ready, a company reads that the video is being prepared, with no "Ask for a video", and the simulation press says so.
+describe("a described job whose video is saved and being prepared", () => {
+  const simulationPress = async () => {
+    const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}/simulation-request`, { method: "POST", body: "{}",
+      headers: { ...signIn(NORTH), ...csrf } });
+    return { status: response.status, body: await response.json() as Record<string, any> };
+  };
+  it("reads 'The video is being prepared.' to companies, offers no Ask for a video, and the simulation press says the same", async () => {
+    patchJob({ ...proven(), request: { ...jobDoc().request, consent_attestation: VIDEO_GRANT } });
+    seams.received = true;
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true });
+    const item = (await page()).body.item;
+    expect(item.video).toEqual({ state: "preparing" });
+    expect(item).not.toHaveProperty("videoAsk");
+    const pressed = await simulationPress();
+    expect(pressed).toEqual({ status: 409, body: { error: "The video is being prepared." } });
+    expect(jobDoc().simulation_request).toBeUndefined();
+  });
+
+  it("still reads 'No video yet' with Ask for a video, and the simulation press 'once the site adds a video', before any video", async () => {
+    patchJob(proven());
+    const item = (await page()).body.item;
+    expect(item.video).toEqual({ state: "none" });
+    expect(item.videoAsk).toEqual({ askedAtIso: null });
+    expect(await simulationPress()).toEqual({ status: 409, body: { error: "A simulation can be asked for once the site adds a video." } });
+  });
+});
+
 describe("Ask for a video", () => {
   it("emails the site once across companies, counts each company once, and emails each asker once when the video is in", async () => {
     patchJob(proven());

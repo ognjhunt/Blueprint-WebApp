@@ -23,6 +23,15 @@ import { companyJobUrl } from "./jobCompanies";
 import { VIDEO_ASK_EMAIL, VIDEO_ADDED_EMAIL, VIDEO_ASK_NOT_SHARED } from "../../client/src/lib/videoAsk";
 
 export const VIDEO_ASKS_COLLECTION = "videoAsks";
+
+/**
+ * Whether a described job's video is saved (`savedWalkthrough`): until its sound-free clip is ready, companies read that
+ * the video is being prepared, never that there is none (stress test lane D, finding D-9). False when it cannot be read.
+ */
+export async function describedVideoSaved(requestId: string, record: Record<string, any> | null | undefined): Promise<boolean> {
+  const { savedWalkthrough, siteWalkthroughIdentity } = await import("./siteWalkthrough");
+  return (await savedWalkthrough(siteWalkthroughIdentity(requestId, record ?? undefined)).catch(() => null))?.received === true;
+}
 /** On the job: the first ask, the count of companies that asked, and whether the "video added" emails are still owed. */
 export const VIDEO_ASK_FIELD = "video_ask";
 export const SITE_VIDEO_ASKED_KIND = "site_video_asked" as const;
