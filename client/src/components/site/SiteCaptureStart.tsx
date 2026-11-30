@@ -142,6 +142,9 @@ export function postedJobPageUrl(captureUrl: string, firstVisit: boolean): strin
   return firstVisit ? `${captureUrl}${captureUrl.includes("?") ? "&" : "?"}step=taps` : captureUrl;
 }
 
+/** A job a daily limit refused was not saved: said first, before the server's sentence (finding B-09). */
+export const JOB_NOT_SAVED = "Your job was not saved.";
+
 export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
   const { currentUser, loading } = useAuth();
   const authoring = typeof window === "undefined" ? "default"
@@ -638,12 +641,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           window.setTimeout(() => document.querySelector<HTMLElement>("#start-email")?.focus(), 0);
           return;
         }
+        const said = (typeof result.message === "string" && result.message.trim() ? result.message.slice(0, 1000) : null)
+          || (typeof result.error === "string" && result.error.trim() ? result.error.slice(0, 1000) : null);
         setState({
           status: "failed",
-          message:
-            (typeof result.message === "string" && result.message.trim() ? result.message.slice(0, 1000) : null)
-            || (typeof result.error === "string" && result.error.trim() ? result.error.slice(0, 1000) : null)
-            || "We could not save that. Please try again, or email hello@tryblueprint.io.",
+          // A daily limit saved nothing, so it says so plainly before the server's own words (finding B-09, owner
+          // 2026-11-29); the form keeps what the site typed (above).
+          message: dailyLimit ? `${JOB_NOT_SAVED} ${said ?? "Please try again tomorrow, or email hello@tryblueprint.io."}`
+            : said || "We could not save that. Please try again, or email hello@tryblueprint.io.",
         });
         // A failure that keeps the saved submission disables the form under the keyboard: focus goes to the one thing
         // left to press, "Recover saved job" (or "Return to saved job"), not to the page's body.
