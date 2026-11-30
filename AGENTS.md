@@ -39,8 +39,11 @@ sound-free. A listed described job's words get the name check a video job's word
 one cap, and nobody reads them until that pass succeeds. It is the only thing a
 described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
 `off` turns it off (`describedJobModelScreening`); a described job's words then
-pass the rule-based screening alone, which does not catch a name typed in
-lower case.
+pass the rule-based screening alone. It misses a name typed in lower case, a
+name in a script written without capitals (Chinese, Arabic) and a lone name
+first in a sentence, and it takes out German nouns and words in capitals as if
+they were names; that stays the fallback, since a missed name is the worse
+error.
 
 The job's summary line (owner, 2026-11-29): each listed job is also shown in
 one standard shape, as four chips (action, item, from, to) labelled "Summary
