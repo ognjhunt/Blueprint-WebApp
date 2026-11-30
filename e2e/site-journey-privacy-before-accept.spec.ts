@@ -8,16 +8,23 @@
  * The site's own page shows exactly what companies read of its words. While the model pass over the words has not
  * succeeded (the harness's scripted pass made to fail), companies read none of them and the site is told so.
  *
+ * A sentence holding a street address, a phone number or a web address is not shown to any company at all: a job posted
+ * from its description stays held, and asked to reword it, even once it adds a video (owner, 2026-11-30; finding D-12).
+ * The listed job's sentence here names people and a business, which only the model pass takes out.
+ *
  * Harness: real handlers on the Firebase emulators; the video model and the model pass over free text are scripted
  * (`scripts/qa/answer-journey-local-app.ts`): the pass points at the names planted here, as a model would.
  */
 import { test, expect } from "@playwright/test";
 import { applyAndApprove, companyBrowser, companyFor, listedJob, autoSend, deliverOutbox, applicants, ORIGIN,
-  localOnly, respond, outboxTo } from "./helpers/journey";
+  jobRecord, localOnly, openEmailedLink, publishCompanyClip, respond, outboxTo, startWithVideo, tick } from "./helpers/journey";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const SENTENCE = "Maria will show you the line. Pick up the sealed carton from the end of the conveyor and place it on the cart "
+  + "for harbor fresh.";
+/** Held for its street address, phone number and web address, video or not (finding D-12). */
+const HELD_SENTENCE = "Maria will show you the line. Pick up the sealed carton from the end of the conveyor and place it on the cart "
   + "at our plant at 12 N 5th St. Questions: call 1-800-FLOWERS or see harborfresh.farm.";
 const REPLY = "Joe at harbor fresh foods counts about 12 a minute; call 1-800-FLOWERS.";
 const SECRETS = ["Maria", "Joe", "12 N 5th", "5th St", "1-800-FLOWERS", "FLOWERS", "harborfresh.farm", "harbor fresh"];
@@ -26,6 +33,18 @@ test("nothing a company sees before Accept names the site, a person, an address,
   test.setTimeout(420_000);
   const stamp = String(Date.now());
   const missing: string[] = [];
+  // A sentence with a street address, a phone number and a web address, from another site's browser: held, with its video
+  // and its poster proven.
+  const heldContext = await browser.newContext();
+  await localOnly(heldContext, missing);
+  const held = await startWithVideo(await heldContext.newPage(), `journey-held-${stamp}@example.invalid`, `Quillfeather Harbour ${stamp}, Dockside`,
+    HELD_SENTENCE);
+  expect((await tick(request, held.requestId)).finished).toBe(true);
+  await publishCompanyClip(request, held.requestId);
+  await openEmailedLink(heldContext, request, held.requestId);
+  await expect.poll(async () => (await jobRecord(request, held.requestId)).access, { timeout: 30_000 })
+    .toEqual({ listed: false, reason: "described_words_held" });
+  await heldContext.close();
   const { requestId, site, jobUrl } = await listedJob(page, request, missing, stamp, { task: SENTENCE });
   const company = companyFor(stamp, "P", 7);
   await applyAndApprove(request, company);
