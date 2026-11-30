@@ -216,6 +216,23 @@ describe("a described job's own pieces", () => {
     expect(posts).toEqual([{ url: "/api/site-task-brief/tok/description-consent", body: { statementVersion: "2026-11-29.v7" } }]);
   });
 
+  // Finding B-08 (owner, 2026-11-29): a 409 means the job cannot be posted this way now (posted already, from another tab,
+  // or no longer offered the agreement), so the page reads the job again rather than say it could not be posted and offer
+  // a press that cannot work. Another failure still says so, and the sentence beside the button never changes.
+  it("reads the job again after a 409 on Post my job, and says nothing failed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "description_consent_unavailable",
+      error: "This job cannot be posted this way." }), { status: 409 })));
+    const onChanged = vi.fn();
+    render(<DescribedAgreement token="tok" onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole("button", { name: "Post my job" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(SITE_START_CONSENT_DESCRIBED_V7)).toBeVisible();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+    fireEvent.click(screen.getByRole("button", { name: "Post my job" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your job could not be posted just now. Try again.");
+  });
+
   it("shows the Add a video card with a camera, one line, and how many companies asked", () => {
     const onAdd = vi.fn();
     const { rerender } = render(<AddVideoCard askers={0} onAdd={onAdd} />);
