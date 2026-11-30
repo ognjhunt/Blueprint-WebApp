@@ -248,6 +248,27 @@ const MACHINE_TENDING_WORDS = new RegExp([
   String.raw`\b(?:un)?load(?:s|ed|ing)? ${THE}${MACHINE}\b`,
 ].join("|"));
 
+/**
+ * Case packing by its words (A-12, stress test 2026-11-29: "Put 12 bottles into each case" had no kind): the case packing
+ * name; packing, loading, putting, placing, inserting, dropping or setting things into cases, cartons or boxes, or into
+ * each box; packing them in cases, cartons or boxes. A mailer or a bag is packaging, not a case.
+ */
+const CASE_PACKING_WORDS = new RegExp([
+  String.raw`\bcase[ -]pack\w*\b`,
+  String.raw`\b(?:pack|load|put|plac|insert|drop)\w*\b.{0,55}\binto (?:(?:\w+ ){0,2}(?:cases?|cartons?|boxes)|(?:each|every) (?:\w+ )?box)\b`,
+  String.raw`\bset(?:s|ting)?\b.{0,55}\binto (?:\w+ ){0,2}(?:cases?|cartons?|boxes)\b`,
+  String.raw`\bpack\w*\b.{0,55}\bin (?:\w+ ){0,2}(?:cases|cartons|boxes)\b`,
+].join("|"));
+
+/**
+ * Inspection words beyond "inspect" (A-12): checking or looking over things ("Check each label is straight", "Spot-check
+ * the fill level", "Look over each weld"). Checking in or out, and checking a room or another part of a building (a walk
+ * round, not items checked as they arrive: "Check every room before the move-in."), are not.
+ */
+const CHECKED_PLACE = String.raw`(?:rooms?|units?|floors?|areas?|buildings?|halls?|hallways?|corridors?|doors?|windows?|apartments?|flats?|offices?|lobb(?:y|ies)|aisles?|sites?|premises|toilets?|bathrooms?|kitchens?)`;
+const CHECKING_WORDS = new RegExp(String.raw`\b(?:check(?:s|ed|ing)?|look(?:s|ed|ing)? over)\b(?![ -](?:in|out|off|up|ins|outs)\b)`
+  + String.raw`(?!\s+(?:(?:the|a|an|each|every|all|our|its|their|any)\s+)?(?:\w+\s+)?${CHECKED_PLACE}\b)`);
+
 /** A move-out or a move-in (a tenant leaving or arriving) is a noun, not moving things. */
 const MOVING_WORDS = /\b(?:pick|place|transfer|move)\w*\b(?!-(?:ins?|outs?)\b)/;
 
@@ -276,7 +297,7 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   if (UNLOADING_WORDS.test(text) && !/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.unloading);
   // Packing words, without those that only say what the item is (`PACKED_ITEM`).
   const packingText = text.replace(PACKED_ITEM, " ");
-  if (/\bcase[ -]pack\w*\b|\b(?:pack|load)\w*\b.{0,55}\binto (?:\w+ ){0,2}(?:cases?|cartons?|boxes)\b/.test(packingText)) return categoryDraft(categories.casePacking);
+  if (CASE_PACKING_WORDS.test(packingText)) return categoryDraft(categories.casePacking);
   if (/\binspect\w*\b|\bquality (?:check|control)\b/.test(text)) return categoryDraft(categories.inspection);
   if (/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.dishes);
   const cleaningText = text.replace(NOT_CLEANING, " ");
@@ -284,6 +305,8 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   // A clause led by a cleaning word is the job's action, so it wins over a pallet or a packing word that only names the
   // room or the things (stress test, 2026-11-29: "Mop the hard floors in the packing hall…" was filed as packaging).
   if (CLEANING_ACTION.test(cleaningText)) return categoryDraft(categories.cleaning);
+  // Checking things, after a cleaning action: "Mop the floors and check for spills" is the mopping.
+  if (CHECKING_WORDS.test(text)) return categoryDraft(categories.inspection);
   if (/\bpallets?\b/.test(text)) return categoryDraft(categories.palletHandling);
   if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(packingText)) return categoryDraft(categories.packaging);
   if (!moving && CLEANING_WORDS.test(cleaningText)) return categoryDraft(categories.cleaning);

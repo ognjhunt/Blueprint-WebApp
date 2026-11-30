@@ -395,4 +395,25 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       ["Stack the packed cartons onto the pallet", "Palletizing"]] as const)
       expect(family(sentence), sentence).toBe(kind);
   });
+
+  // A-12 (owner-approved): "Put 12 bottles into each case" and "Check each label is straight before the box is sealed" had no
+  // kind (the general weight and size questions): case packing needed "pack" or "load", inspection "inspect".
+  it("reads putting things into each case as case packing, and checking or looking over things as inspection", () => {
+    for (const sentence of ["Put 12 bottles into each case", "Place six cans into each box", "Insert the leaflets into the cartons",
+      "Pack the jars in boxes of twelve", "Pack the bottles in cases"])
+      expect(family(sentence), sentence).toBe("Case packing");
+    expect(jobFactKeysFor(family("Put 12 bottles into each case"), null)[0]).toBe("itemsPerCase");
+    for (const sentence of ["Check each label is straight before the box is sealed", "Check every bottle for cracks",
+      "Check that each carton is sealed", "Look over each weld for gaps", "Spot-check the fill level of each jar"])
+      expect(family(sentence), sentence).toBe("Quality inspection");
+    expect(jobFactKeysFor(family("Check each label is straight before the box is sealed"), null)[0]).toBe("inspectionTarget");
+    // Moving words stay the owner's earlier choice; checking a room, checking in or out, and a cleaning job are not inspection.
+    for (const [sentence, kind] of [["Take bottles out of the crate and put them on the conveyor", "Other"],
+      ["Check every room before the move-in.", "Other"], ["Check in guests at the front desk", "Other"],
+      ["Move the totes to the checkout", "Material handling"], ["Mop the floors and check for spills", "Cleaning"],
+      ["Pack each order into a padded mailer", "Packaging"], ["Pack the clean towels into bags", "Packaging"],
+      ["Put the hoses into the pressure washer bay", "Other"], ["Put blanks into the injection molding machine", "Machine tending"],
+      ["Place the cases onto the outgoing pallet", "Palletizing"], ["Unload the dishwasher and put the plates away.", "Dish handling"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
 });
