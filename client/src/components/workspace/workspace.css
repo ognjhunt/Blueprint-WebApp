@@ -1273,3 +1273,11 @@
 /* A hint sits under its field, and the buttons follow the last field without a tall gap (the held switch is not shown). */
 .ws-pilot-offer > .ws-note { margin: -12px 0 0; }
 .ws-pilot-offer > .ws-form-actions { margin-top: 4px; }
+
+/* "Smallest job you take" (owner-approved, 2026-11-30): the rate and the shortest working day, one group. */
+.ws-offer-smallest { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; }
+.ws-offer-smallest > legend { margin-bottom: 8px; padding: 0; font-weight: 650; }
+.ws-offer-smallest > label { display: grid; gap: 6px; font-weight: 600; }
+/* Which new jobs a company is emailed about (owner-approved, 2026-11-30; C-18). */
+.ws-job-email-choice { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.ws-job-email-choice > legend { margin-bottom: 6px; padding: 0; font-weight: 650; }

@@ -98,6 +98,17 @@ export const PILOT_HOURS_LIMIT_LABELS: Readonly<Record<PilotHoursLimit, string>>
   one_shift: "at least one shift a day", two_shifts: "at least two shifts a day", around_the_clock: "around the clock",
 };
 
+/**
+ * The smallest job an offer takes (owner-approved, 2026-11-30), as the site's own rate answer codes ("How many times an
+ * hour is the job done?"): at least 60 times an hour, or more than 300. Read with the shortest working day
+ * (`PILOT_HOURS_LIMITS`) under "Smallest job you take".
+ */
+export const PILOT_RATE_LIMITS = ["60_300", "over_300"] as const;
+export type PilotRateLimit = (typeof PILOT_RATE_LIMITS)[number];
+export const PILOT_RATE_LIMIT_LABELS: Readonly<Record<PilotRateLimit, string>> = {
+  "60_300": "at least 60 times an hour", over_300: "more than 300 times an hour",
+};
+
 /** US states and DC, by their two-letter code (the same list as `server/utils/typedPlaceState.ts`). */
 export const US_STATE_NAMES: Readonly<Record<string, string>> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",
@@ -133,6 +144,8 @@ export interface PilotOfferLimits {
   maxSide: PilotSizeLimit | null;
   minHours: PilotHoursLimit | null;
   states: string[] | "all_us";
+  /** The smallest job by how often it is done (owner-approved, 2026-11-30); absent: no limit. */
+  minRate?: PilotRateLimit;
 }
 export interface PilotOfferTerms {
   weeks: number;
@@ -140,6 +153,8 @@ export interface PilotOfferTerms {
   siteProvides: SiteProvides[];
   earliestStart: CompanyStartWindow;
   afterPilot: ChargeModel;
+  /** "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): the company's own term; absent: not said. */
+  paysOnceAtRate?: true;
 }
 /** What the company publishes, and what a site's request keeps as it was then (`offerSnapshot`). */
 export interface PilotOfferBody { kinds: OfferJobType[]; limits: PilotOfferLimits; terms: PilotOfferTerms }
@@ -190,14 +205,19 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
   const minHours = limits.minHours === null ? null : isOneOf(PILOT_HOURS_LIMITS, limits.minHours) ? limits.minHours : undefined;
   const states = limits.states === "all_us" ? "all_us" : uniqueOf(US_STATE_CODES, limits.states);
   const siteProvides = uniqueOf(SITE_PROVIDES, terms.siteProvides);
+  // The two optional fields of 2026-11-30, kept only when set, so an offer saved before reads (and hashes) as it did.
+  const minRate = limits.minRate === undefined || limits.minRate === null ? null : isOneOf(PILOT_RATE_LIMITS, limits.minRate) ? limits.minRate : undefined;
+  const paysOnceAtRate = terms.paysOnceAtRate === true ? true : terms.paysOnceAtRate === undefined || terms.paysOnceAtRate === false ? false : undefined;
+  if (minRate === undefined || paysOnceAtRate === undefined) return null;
   if (maxKg === undefined || maxSide === undefined || minHours === undefined || !states || (states !== "all_us" && !states.length)
     || !Number.isInteger(terms.weeks) || terms.weeks < PILOT_WEEKS_MIN || terms.weeks > PILOT_WEEKS_MAX
     || !isPilotSitePays(terms.sitePays) || !siteProvides || !isOneOf(COMPANY_START_WINDOWS, terms.earliestStart)
     || !isOneOf(CHARGE_MODELS, terms.afterPilot)) return null;
   const sitePays: PilotSitePays = terms.sitePays.kind === "nothing" ? { kind: "nothing" }
     : { kind: terms.sitePays.kind, low: terms.sitePays.low, high: terms.sitePays.high };
-  return { kinds, limits: { maxKg, maxSide, minHours, states },
-    terms: { weeks: terms.weeks, sitePays, siteProvides, earliestStart: terms.earliestStart, afterPilot: terms.afterPilot } };
+  return { kinds, limits: { maxKg, maxSide, minHours, states, ...(minRate ? { minRate } : {}) },
+    terms: { weeks: terms.weeks, sitePays, siteProvides, earliestStart: terms.earliestStart, afterPilot: terms.afterPilot,
+      ...(paysOnceAtRate ? { paysOnceAtRate: true as const } : {}) } };
 }
 
 /* ------------------------------------------------------------------ the site's page */
@@ -240,13 +260,20 @@ export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader 
     { key: "after", label: "After that", value: CHARGE_MODEL_LABELS[terms.afterPilot] },
   ];
 }
+/**
+ * The company's term "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30), worded for who reads it:
+ * the site in exactly those words, the company and the deployment sheet as the site's.
+ */
+export const PAYS_ONCE_AT_RATE_SITE = "You pay only once it runs at the agreed rate";
+export const PAYS_ONCE_AT_RATE_COMPANY = "The site pays only once it runs at the agreed rate";
+export const paysOnceAtRateLine = (reader: PilotTermsReader = "site") => reader === "site" ? PAYS_ONCE_AT_RATE_SITE : PAYS_ONCE_AT_RATE_COMPANY;
 /** The label over what the site provides, for who reads it. */
 export const pilotProvidesLabel = (reader: PilotTermsReader = "site") => reader === "site" ? "You provide" : "Site provides";
 const listInWords = (items: readonly string[]) =>
   items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
 
 /** A fact the fit could not check because the site has not said it (or the record does not hold it). */
-export const PILOT_FIT_FACTS = ["job_type", "weight", "size", "hours", "region"] as const;
+export const PILOT_FIT_FACTS = ["job_type", "weight", "size", "hours", "region", "rate"] as const;
 export type PilotFitFact = (typeof PILOT_FIT_FACTS)[number];
 
 const kg = (value: number) => `${Number(value.toFixed(1))} kg`;
@@ -269,6 +296,7 @@ export function pilotUnknownLine(fact: PilotFitFact, offer: PilotOfferBody, weig
     case "hours": return offer.limits.minHours === null ? null
       : `Hours not given. Takes jobs that run ${PILOT_HOURS_LIMIT_LABELS[offer.limits.minHours]}.`;
     case "region": return `State not on record. Works in ${statesInWords(offer.limits.states)}.`;
+    case "rate": return !offer.limits.minRate ? null : `Rate not given. Takes jobs done ${PILOT_RATE_LIMIT_LABELS[offer.limits.minRate]}.`;
   }
 }
 
@@ -601,3 +629,5 @@ export const pilotRequestReminderBody = (requestedAtIso: string, endsAtIso: stri
 /** Which of the site's size answers fit under a size limit, and which hours answers meet an hours limit (by order). */
 export const SIZE_ORDER: readonly string[] = JOB_FACT_CHOICES.size.map(choice => choice.code).filter(code => code !== "unsure");
 export const HOURS_ORDER: readonly string[] = JOB_FACT_CHOICES.hours.map(choice => choice.code).filter(code => code !== "unsure");
+/** The site's rate answers, smallest first: what the smallest-job limit is read against. */
+export const RATE_ORDER: readonly string[] = JOB_FACT_CHOICES.perHour.map(choice => choice.code).filter(code => code !== "unsure");

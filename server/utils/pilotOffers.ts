@@ -38,7 +38,7 @@ import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOW
 import {
   PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
   pilotOfferStatementLists,
-  PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
+  PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
   type CompanyPilotRequest, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
@@ -96,6 +96,8 @@ export const pilotOfferInputSchema = z.object({
     maxKg: z.number().min(PILOT_MAX_KG_MIN).max(PILOT_MAX_KG_MAX).nullable(),
     maxSide: z.enum(PILOT_SIZE_LIMITS).nullable(),
     minHours: z.enum(PILOT_HOURS_LIMITS).nullable(),
+    // The smallest job by rate (owner-approved, 2026-11-30): optional, absent or null for none.
+    minRate: z.enum(PILOT_RATE_LIMITS).nullable().optional(),
     states: z.union([z.literal("all_us"), z.array(z.string().refine(code => US_STATE_CODES.includes(code))).min(1)
       .max(US_STATE_CODES.length).refine(unique)]),
   }).strict(),
@@ -106,6 +108,8 @@ export const pilotOfferInputSchema = z.object({
     siteProvides: z.array(z.enum(SITE_PROVIDES)).max(SITE_PROVIDES.length).refine(unique),
     earliestStart: z.enum(COMPANY_START_WINDOWS),
     afterPilot: z.enum(CHARGE_MODELS),
+    // "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): optional.
+    paysOnceAtRate: z.boolean().optional(),
   }).strict(),
   // The statement the company read under the form: the current one (`.2`, which lists the company publicly), or `.1`
   // from a form loaded before it, which shows nothing more than `.1` says and carries no robots or past work.

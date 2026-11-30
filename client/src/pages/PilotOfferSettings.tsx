@@ -14,6 +14,7 @@ import { websiteHost } from "@/lib/companyMark";
 import {
   AUTO_INTRODUCE_LABEL, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
   PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_MARK_LINE, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
+  PILOT_RATE_LIMITS, PILOT_RATE_LIMIT_LABELS, PAYS_ONCE_AT_RATE_COMPANY, type PilotRateLimit,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
   acceptedBookingUrl, pilotOfferStatementLists, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit,
   type SiteProvides,
@@ -46,23 +47,30 @@ export const YOUR_PAGE_LINK = "See your company page";
 export const FORM_LISTED_LINE = "Anyone can see your company page: the jobs you take, where you work, your robots and your past work. Your terms are shown only to sites whose job fits.";
 /** The fold over every field but the one required (owner, 2026-11-30; friction audit C-11). */
 export const MORE_ABOUT_OFFER = "More about your offer (optional)";
+/** The smallest job an offer takes, and its own payment term (owner-approved, 2026-11-30). */
+export const SMALLEST_JOB_LEGEND = "Smallest job you take";
+export const SMALLEST_JOB_RATE_LABEL = "How often the job is done";
+export const SMALLEST_JOB_HINT = "A job below this does not fit your offer. A job that has not said still fits.";
+export const PAYS_ONCE_AT_RATE_HINT = "A site whose job fits reads: You pay only once it runs at the agreed rate.";
 
 type PastWorkDraft = { kind: OfferJobType; robot: RobotKind; year: string; line: string; url: string };
 
 type Draft = {
-  kinds: OfferJobType[]; maxKg: string; maxSide: PilotSizeLimit | ""; minHours: PilotHoursLimit | "";
+  kinds: OfferJobType[]; maxKg: string; maxSide: PilotSizeLimit | ""; minHours: PilotHoursLimit | ""; minRate: PilotRateLimit | "";
+  paysOnceAtRate: boolean;
   allStates: boolean; states: string[]; weeks: string; pays: "nothing" | "once" | "monthly"; low: string; high: string;
   siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
   bookingUrl: string; robotKinds: RobotKind[]; models: string[]; pastWork: PastWorkDraft[];
 };
-const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", allStates: true, states: [], weeks: "4", pays: "nothing",
+const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false, allStates: true, states: [], weeks: "4", pays: "nothing",
   low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
   robotKinds: [], models: [], pastWork: [] };
 function draftOf(offer: PilotOfferView | null): Draft {
   if (!offer) return EMPTY;
   const pays = offer.terms.sitePays;
   return { kinds: offer.kinds, maxKg: offer.limits.maxKg === null ? "" : String(offer.limits.maxKg), maxSide: offer.limits.maxSide ?? "",
-    minHours: offer.limits.minHours ?? "", allStates: offer.limits.states === "all_us",
+    minHours: offer.limits.minHours ?? "", minRate: offer.limits.minRate ?? "", paysOnceAtRate: offer.terms.paysOnceAtRate === true,
+    allStates: offer.limits.states === "all_us",
     states: offer.limits.states === "all_us" ? [] : offer.limits.states, weeks: String(offer.terms.weeks), pays: pays.kind,
     low: pays.kind === "nothing" ? "" : String(pays.low), high: pays.kind === "nothing" ? "" : String(pays.high),
     siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart, afterPilot: offer.terms.afterPilot,
@@ -153,9 +161,10 @@ export default function PilotOfferSettings() {
         headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({ "Content-Type": "application/json" })),
         body: JSON.stringify({ published, kinds: draft.kinds,
           limits: { maxKg: draft.maxKg.trim() ? Number(draft.maxKg) : null, maxSide: draft.maxSide || null,
-            minHours: draft.minHours || null, states: draft.allStates ? "all_us" : draft.states },
+            minHours: draft.minHours || null, states: draft.allStates ? "all_us" : draft.states,
+            ...(draft.minRate ? { minRate: draft.minRate } : {}) },
           terms: { weeks: Number(draft.weeks), sitePays, siteProvides: draft.siteProvides, earliestStart: draft.earliestStart,
-            afterPilot: draft.afterPilot },
+            afterPilot: draft.afterPilot, ...(draft.paysOnceAtRate ? { paysOnceAtRate: true } : {}) },
           statementVersion: statement.version,
           ...(lists ? { robots: { kinds: draft.robotKinds, models: [...new Set(models)] },
             pastWork: pastWork.map(entry => ({ kind: entry.kind, robot: entry.robot, year: Number(entry.year), line: entry.line.trim(),
@@ -216,10 +225,18 @@ export default function PilotOfferSettings() {
           <option value="">No limit</option>
           {PILOT_SIZE_LIMITS.map(code => <option key={code} value={code}>Items {PILOT_SIZE_LIMIT_LABELS[code]}</option>)}
         </select></label>
-        <label>Shortest working day you take<select value={draft.minHours} onChange={event => set({ minHours: event.target.value as PilotHoursLimit | "" })}>
-          <option value="">Any</option>
-          {PILOT_HOURS_LIMITS.map(code => <option key={code} value={code}>Jobs that run {PILOT_HOURS_LIMIT_LABELS[code]}</option>)}
-        </select></label>
+        {/* The smallest job the company takes (owner-approved, 2026-11-30): the site's own rate and hours answers. */}
+        <fieldset className="ws-offer-smallest"><legend>{SMALLEST_JOB_LEGEND}</legend>
+          <label>{SMALLEST_JOB_RATE_LABEL}<select value={draft.minRate} onChange={event => set({ minRate: event.target.value as PilotRateLimit | "" })}>
+            <option value="">Any</option>
+            {PILOT_RATE_LIMITS.map(code => <option key={code} value={code}>Jobs done {PILOT_RATE_LIMIT_LABELS[code]}</option>)}
+          </select></label>
+          <label>Shortest working day you take<select value={draft.minHours} onChange={event => set({ minHours: event.target.value as PilotHoursLimit | "" })}>
+            <option value="">Any</option>
+            {PILOT_HOURS_LIMITS.map(code => <option key={code} value={code}>Jobs that run {PILOT_HOURS_LIMIT_LABELS[code]}</option>)}
+          </select></label>
+          <p className="ws-note">{SMALLEST_JOB_HINT}</p>
+        </fieldset>
         <fieldset><legend>Where you work</legend>
           <label><input type="checkbox" checked={draft.allStates} onChange={() => set({ allStates: !draft.allStates })} /> Every US state</label>
           {!draft.allStates && <div className="ws-checkbox-grid">{US_STATE_CODES.map(code => <label key={code}>
@@ -247,6 +264,10 @@ export default function PilotOfferSettings() {
         <label>How you charge after the first stage<select value={draft.afterPilot} onChange={event => set({ afterPilot: event.target.value as ChargeModel })}>
           {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}
         </select></label>
+        {/* The company's own term (owner-approved, 2026-11-30); a site whose job fits reads it in its own words. */}
+        <label><input type="checkbox" checked={draft.paysOnceAtRate} aria-describedby="pilot-offer-rate-hint"
+          onChange={() => set({ paysOnceAtRate: !draft.paysOnceAtRate })} /> {PAYS_ONCE_AT_RATE_COMPANY}</label>
+        <p className="ws-note" id="pilot-offer-rate-hint">{PAYS_ONCE_AT_RATE_HINT}</p>
         <label>{BOOKING_LINK_LABEL}
           <input type="url" inputMode="url" maxLength={BOOKING_URL_MAX} value={draft.bookingUrl} aria-describedby="pilot-offer-booking-hint"
             placeholder="https://" onChange={event => set({ bookingUrl: event.target.value })} /></label>
