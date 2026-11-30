@@ -117,4 +117,6 @@ test("I-csrf: the newer write routes refuse a missing, wrong or borrowed CSRF to
     offerRevisionAfterHammer: offerDoc?.revision ?? null, listed: (await jobRecord(request, job.requestId)).access });
   await dumpOutbox(request, "I-csrf", [job.requestId]);
   expect.soft(refusedWrongly, "every CSRF-protected route refuses a missing, wrong or borrowed token").toEqual([]);
+  // I-11 (fixed, owner-approved 2026-11-30): a key that is not the job's own current summary writes nothing.
+  expect.soft(written.summaryLineDocs, "no removal record for a key that is not the job's summary").toBe(0);
 });

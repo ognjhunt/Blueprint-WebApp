@@ -60,10 +60,10 @@ test("I-path: a request id that names another job's record is refused, and nothi
   expect.soft(accepted, "the victim's Accept is not blocked by a stranger's record").toMatchObject({ status: 200 });
 });
 
-// Records findings I-9 (a wrong-typed field is a 500) and I-10 (no length limit on the place or company: a 220 KB place is a
-// 500 and a 300 KB company name is saved); the trap itself and the invisible characters pass.
+// Findings I-7 (the trap's answer told a bot it was caught), I-9 (a wrong-typed field was a 500), I-10 (no length limit on
+// the place or company: a 220 KB place was a 500 and a 300 KB company name was saved) and I-14 (NUL and BEL reached the
+// company's page), fixed (owner-approved, 2026-11-30).
 test("I-bot: the bot trap saves and emails nothing; other bot shapes are refused cleanly", async ({ request }) => {
-  test.fail();
   test.setTimeout(600_000);
   const results: Record<string, unknown> = {};
   // A real post, for comparison with what a bot sees.
@@ -76,6 +76,9 @@ test("I-bot: the bot trap saves and emails nothing; other bot shapes are refused
       saved: Boolean(await firestoreDoc(request, `inboundRequests/${bot.requestId}`)), outbox: (await outbox(request, bot.requestId)).length,
       outboxToEmail: (await outboxTo(request, email)).length };
     expect.soft(results[`honeypot_${name}`], `honeypot ${name}: nothing saved or queued`).toMatchObject({ saved: false, outbox: 0, outboxToEmail: 0 });
+    // I-7: the trap answers with a real post's status and shape.
+    expect.soft(results[`honeypot_${name}`], `honeypot ${name}: a real post's answer`).toMatchObject({ status: real.status,
+      keys: Object.keys(real.body).sort() });
   }
   // Other shapes: missing fields, wrong types, huge fields, a 1 MB body. Each with its own time limit, and the server's
   // health read after it, so one that stalls the server is seen as that.
@@ -150,14 +153,22 @@ test("I-bot: the bot trap saves and emails nothing; other bot shapes are refused
     expect.soft(result.timedOut, `${name}: answered`).toBe(false);
     expect.soft(result.status, `${name}: a clean 4xx, never a 5xx`).toBeLessThan(500);
   }
-  for (const [name, row] of Object.entries(words) as Array<[string, { companyReadsPhone?: boolean; companyReadsEmail?: boolean }]>) {
+  for (const [name, row] of Object.entries(words) as Array<[string, { companyReadsPhone?: boolean; companyReadsEmail?: boolean;
+    companyReadsControl?: boolean }]>) {
     expect.soft(row.companyReadsPhone ?? false, `${name}: no company reads the phone number`).toBe(false);
     expect.soft(row.companyReadsEmail ?? false, `${name}: no company reads the email address`).toBe(false);
+    expect.soft(row.companyReadsControl ?? false, `${name}: no company reads a control character`).toBe(false);
+  }
+  // I-9 and I-10: each malformed or oversized field is a 400 naming its field.
+  for (const name of ["emailNumber", "emailList", "taskObject", "taskNumber", "regionList", "place2k", "place20k", "place200k", "company300k"]) {
+    const result = results[name] as { status: number; saved: boolean };
+    expect.soft(result, `${name}: refused, nothing saved`).toMatchObject({ status: 400, saved: false });
   }
 });
 
-// Records findings I-2 (after the address's owner opens the job from an emailed link, the stranger's own browser link
-// gives that address to a company with one press) and I-4 (a stranger's job sends the real address several emails).
+// Records finding I-2 (after the address's owner opens the job from an emailed link, the stranger's own browser link
+// gives that address to a company with one press). I-4 (a stranger's job sent the real address several emails an hour) is
+// fixed (owner-approved, 2026-11-30): its rule, three such emails an hour to one address, is checked here and in "I-4/B-3".
 test("I-stranger: a stranger posting with someone else's email reaches nothing of theirs", async ({ request }) => {
   test.fail();
   test.setTimeout(300_000);
@@ -231,23 +242,118 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   expect.soft(strangerDoc?.poster_email_proof ?? null, "a typed address proves nothing").toBeNull();
   for (const row of yourJobs) expect.soft(row.to, "Your jobs goes only to the job's own address").toBe(victimEmail.toLowerCase());
   expect.soft(enumeration.addressWithJobs.answers, "the same answer whether or not the address has jobs").toEqual(enumeration.addressWithout.answers);
-  expect.soft(fromStranger.filter(row => row.kind !== "company_answered" && !row.kind.startsWith("introduction")).length,
-    "the real owner's address gets at most one email from a stranger's job").toBeLessThanOrEqual(1);
+  expect.soft(fromStranger.filter(row => row.kind === "your_jobs" || row.kind === "fresh_link").length,
+    "the stranger's presses send the real owner's address at most three emails an hour (siteLinkEmailLimit.ts)").toBeLessThanOrEqual(3);
   expect.soft(afterVictimOpens, "a link that never reached the address cannot give that address to a company")
     .not.toMatchObject({ strangerPressedAccept: { status: 200 } });
 });
 
-// Records finding I-5: the intake's per-address caps count a typed address, so a stranger who types a site's address
-// three times locks that site out of posting, and the refusal tells a later poster that the address started jobs.
+// Finding I-5, fixed (owner-approved, 2026-11-30): a stranger who typed a site's address three times locked that site out
+// of posting, and the refusal told a later poster that the address had started jobs. An address proven on another of its
+// jobs now passes the limits kept for one address (B-1), and an unproven address's refusal says what a network's says.
 test("I-lockout: a stranger typing a site's address cannot stop that site posting its own job", async ({ request }) => {
-  test.fail();
   test.setTimeout(180_000);
   const email = `site-i-90-${stamp}@example.test`;
-  const stranger: number[] = [], ids: string[] = [];
+  // The site posts once and opens the link emailed to it: its address is proven.
+  const site = await postJob(request, { email, task: "Pick up each tote from the rack and place it on the cart." });
+  expect(site.status).toBe(201);
+  await proveFromEmail(request, site.requestId);
+  const stranger: number[] = [], ids: string[] = [site.requestId];
   for (let i = 0; i < 3; i++) { const posted = await postJob(request, { email }); stranger.push(posted.status); ids.push(posted.requestId); }
   const real = await postJob(request, { email, task: "Pick up each carton from the conveyor and place it on the pallet." });
-  record("I-lockout", { stranger, real: { status: real.status, code: real.body.code ?? null, message: real.body.message ?? null } });
-  await dumpOutbox(request, "I-lockout", [...ids, real.requestId]);
+  ids.push(real.requestId);
+  // An address nobody has proven, typed four times in fifteen minutes: refused in the words of a network's limit.
+  const unproven = `site-i-91-${stamp}@example.test`;
+  const typed: Array<{ status: number; message: string | null; code: string | null }> = [];
+  for (let i = 0; i < 4; i++) {
+    const posted = await postJob(request, { email: unproven });
+    typed.push({ status: posted.status, message: posted.body.message ?? null, code: posted.body.code ?? null });
+    ids.push(posted.requestId);
+  }
+  record("I-lockout", { stranger, real: { status: real.status, code: real.body.code ?? null, message: real.body.message ?? null }, typed });
+  await dumpOutbox(request, "I-lockout", ids);
   expect(stranger).toEqual([201, 201, 201]);
-  expect.soft(real.status, "the site with that address can still post").toBe(201);
+  expect(real.status, "the site with that address can still post").toBe(201);
+  expect(typed.map(row => row.status)).toEqual([201, 201, 201, 429]);
+  expect(typed[3].message).toBe("Too many tries in a short time. Please wait a few minutes and try again.");
+  expect(typed[3].message).not.toMatch(/started|email/i);
+});
+
+// Finding B-1 (with C-3 and E-10), fixed (owner-approved, 2026-11-30): a guest's third job of a day got no first email, so
+// it could never be listed through an emailed link, and its page said "Open the link we emailed you".
+test("B-1: a proven address's third job of a day gets its first email; an unproven one's page says it was not emailed", async ({ request }) => {
+  test.setTimeout(300_000);
+  const kinds = async (id: string) => (await outbox(request, id)).map(row => row.kind);
+  // Proven: two jobs, the first opened from its emailed link, then a third.
+  const proven = `site-i-60-${stamp}@example.test`;
+  const p1 = await postJob(request, { email: proven }), p2 = await postJob(request, { email: proven });
+  await proveFromEmail(request, p1.requestId);
+  const p3 = await postJob(request, { email: proven, task: "Carry each bagged order from the packing bench to the outbound shelf." });
+  expect([p1.status, p2.status, p3.status]).toEqual([201, 201, 201]);
+  expect(await kinds(p3.requestId)).toContain("task_received");
+  expect((await firestoreDoc(request, `inboundRequests/${p3.requestId}`))?.intake_message_suppression ?? null).toBeNull();
+  // Unproven: three jobs, none opened; the third's first email is held back, and its page says so, as one boolean.
+  const unproven = `site-i-61-${stamp}@example.test`;
+  const u = [await postJob(request, { email: unproven }), await postJob(request, { email: unproven }), await postJob(request, { email: unproven })];
+  expect(u.map(job => job.status)).toEqual([201, 201, 201]);
+  expect(await kinds(u[2].requestId)).not.toContain("task_received");
+  const described = async (token: string) => (await (await request.get(`${ORIGIN}/api/site-task-brief/${token}/status`)).json()).companyStatus?.described;
+  const third = await described(u[2].token!);
+  expect(third).toMatchObject({ listed: false, waiting: "proof", emailHeld: true });
+  expect(JSON.stringify(third)).not.toMatch(/limit|reason|suppression/);
+  expect(await described(u[0].token!)).not.toHaveProperty("emailHeld");
+  // The page's way to the link: "Email me a new link". Opening it posts the job.
+  expect((await request.post(`${ORIGIN}/api/site-task-brief/${u[2].token}/fresh-link`, { data: {} })).status()).toBe(202);
+  const fresh = (await outbox(request, u[2].requestId)).find(row => row.kind === "fresh_link");
+  expect(fresh, "the new link was queued").toBeTruthy();
+  const freshToken = tokenOf(/https?:\/\/\S+\/capture-upload\/\S+/.exec(fresh!.body)?.[0]);
+  expect(payloadOf(freshToken!).via).toBe("email");
+  expect((await request.get(`${ORIGIN}/api/site-task-brief/${freshToken}/status`)).status()).toBe(200);
+  await expect.poll(async () => (await jobRecord(request, u[2].requestId)).access.listed, { timeout: 30_000 }).toBe(true);
+  record("B-1", { proven: [p1, p2, p3].map(job => job.requestId), unproven: u.map(job => job.requestId), third });
+  await dumpOutbox(request, "B-1", [p1, p2, p3, ...u].map(job => job.requestId));
+});
+
+// Findings B-3, I-3 and I-4, fixed (owner-approved, 2026-11-30): "Your jobs", "Email me a new link" and "Send the filming
+// link" were outside every cap. Together they reach one address at most three times an hour, across jobs and kinds, and
+// each answers exactly as a sent one does.
+test("I-4/B-3: the fourth such email to one address within an hour is not sent, across jobs and kinds, with the same answer", async ({ request }) => {
+  test.setTimeout(300_000);
+  const directMail = async (on: boolean) => expect((await request.post(`${ORIGIN}/api/reliability/direct-mail?on=${on ? 1 : 0}`)).ok()).toBe(true);
+  await directMail(true);
+  try {
+    const email = `site-i-70-${stamp}@example.test`;
+    const a = await postJob(request, { email }), b = await postJob(request, { email });
+    const strangerJob = await postJob(request, { email: `stranger-i-70-${stamp}@example.test` });
+    expect([a.status, b.status, strangerJob.status]).toEqual([201, 201, 201]);
+    const press = async (token: string, route: "your-jobs" | "fresh-link") => {
+      const response = await request.post(`${ORIGIN}/api/site-task-brief/${token}/${route}`, { data: {} });
+      return `${response.status()} ${await response.text()}`;
+    };
+    const film = async (token: string, to: string) => {
+      const response = await request.post(`${ORIGIN}/api/site-task-brief/${token}/film-link/send`, { data: { channel: "email", to } });
+      return `${response.status()} ${await response.text()}`;
+    };
+    const sentTo = async (to: string) => ((await (await request.get(`${ORIGIN}/api/reliability/direct-mail`)).json()).sent as Array<{ to: string[] }>)
+      .filter(row => row.to.includes(to.toLowerCase())).length;
+    const rows = async () => (await Promise.all([a, b].map(job => outbox(request, job.requestId)))).flat()
+      .filter(row => row.kind === "your_jobs" || row.kind === "fresh_link").map(row => row.idempotencyKey).sort();
+    const yourJobsSent = await press(a.token!, "your-jobs");
+    const freshSent = await press(a.token!, "fresh-link");
+    expect(await press(b.token!, "your-jobs")).toBe(yourJobsSent);
+    expect(await rows()).toHaveLength(3);
+    // The fourth this hour, from the other job and the other kind: not queued, the same answer.
+    expect(await press(b.token!, "fresh-link")).toBe(freshSent);
+    expect(await rows()).toHaveLength(3);
+    // The filming link, from a stranger's job: sent to another address, held back for this one, the same answer.
+    const filmSent = await film(strangerJob.token!, `floor-i-70-${stamp}@example.test`);
+    expect(filmSent).toBe('200 {"ok":true,"channel":"email","sent":true}');
+    expect(await sentTo(`floor-i-70-${stamp}@example.test`)).toBe(1);
+    expect(await film(strangerJob.token!, email)).toBe(filmSent);
+    expect(await sentTo(email)).toBe(0);
+    // An address with no job at all gets the "Your jobs" answer a sent one gets.
+    expect(await press("forged.token", "your-jobs")).toBe(yourJobsSent);
+    record("I-4-B-3", { a: a.requestId, b: b.requestId, stranger: strangerJob.requestId, rows: await rows(), yourJobsSent, freshSent, filmSent });
+    await dumpOutbox(request, "I-4-B-3", [a.requestId, b.requestId, strangerJob.requestId]);
+  } finally { await directMail(false); }
 });

@@ -10,7 +10,7 @@ import { approvedCompany, companyView, dumpOutbox, emailedLink, fsMap, fsString,
   postDescribed, postSignedIn, pressYourJobs, shot, siteBrowser, siteEmail, siteStatus, tokenOfUrl, tokenPayload, waitAccess,
   type LaneCompany } from "./qa-b-helpers";
 import { YOUR_JOBS_SENT, YOUR_JOBS_LINK_ENDED, SITE_ALSO_SEEN } from "../../client/src/lib/siteJobs";
-import { MAIL_LINE } from "../../client/src/components/site/DescribedJob";
+import { EMAIL_HELD_LINE, FRESH_LINK_BUTTON, MAIL_LINE } from "../../client/src/components/site/DescribedJob";
 
 test.describe.configure({ mode: "serial", timeout: 420_000 });
 let companies: LaneCompany[] = [];
@@ -27,7 +27,9 @@ test.beforeAll(async ({ request }) => {
   companies = [await approvedCompany(request, "ivybridge", 61), await approvedCompany(request, "juniperdale", 62)];
 });
 
-test("a guest's three jobs: the third gets no first email (daily cap), and its page still says to open the emailed link", async ({ browser, request }) => {
+// B-1 (owner-approved, 2026-11-30): the third job's page said "Open the link we emailed you" though no email was sent. It
+// now says the link was not emailed and offers "Email me a new link".
+test("a guest's three jobs: the third gets no first email (daily cap), and its page says so and offers a new link", async ({ browser, request }) => {
   const missing: string[] = [];
   for (const [index, task] of TASKS.entries()) {
     const posted = await postDescribed(request, { email: P1, task, ip: laneIp(6, index + 1) }, "6-poster-guest");
@@ -46,12 +48,19 @@ test("a guest's three jobs: the third gets no first email (daily cap), and its p
   expect(third.filter(row => row.kind === "task_received")).toEqual([]);
   expect(record3?.intake_message_suppression).toMatchObject({ kind: "task_received", reason: "recipient_daily_limit" });
   expect((await jobRecord(request, ids.J3)).access).toEqual({ listed: false, reason: "poster_not_proven" });
-  // What the site sees: "Check your email", and the line asks it to open a link that was never sent.
+  // What the site sees: that the link was not emailed, once, and the press that emails one; never "Check your email".
   const { context, page } = await siteBrowser(browser, laneIp(6, 9), missing);
   await page.goto(`/capture-upload/${tokens.J3}`);
-  await expect(page.getByTestId("described-status")).toContainText("Check your email", { timeout: 30_000 });
-  await expect(page.getByTestId("described-status")).toContainText(MAIL_LINE);
-  await shot(page, "6-third-job-no-email-check-your-email");
+  await expect(page.getByTestId("described-status")).toContainText(EMAIL_HELD_LINE, { timeout: 30_000 });
+  await expect(page.getByText(EMAIL_HELD_LINE)).toHaveCount(1);
+  await expect(page.getByTestId("described-status")).not.toContainText("Check your email");
+  await expect(page.getByTestId("described-status")).not.toContainText(MAIL_LINE);
+  await expect(page.getByTestId("described-status").getByRole("button", { name: FRESH_LINK_BUTTON })).toBeVisible();
+  await shot(page, "6-third-job-no-email-says-so");
+  // The first two jobs, whose emails went, keep the mail line.
+  await page.goto(`/capture-upload/${tokens.J2}`);
+  await expect(page.getByTestId("described-status")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(EMAIL_HELD_LINE)).toHaveCount(0);
   await context.close();
 
   // A company sees J1 and J2 together, never J3.

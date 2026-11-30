@@ -99,6 +99,8 @@ test("I-ssrf: the icon fetch never reaches a private or loopback website", async
   const health = await (await request.get(`${ORIGIN}/api/reliability/health`)).json();
   record("I-ssrf", { results, harnessHealth: { signedReads: health.signedReads } });
   for (const [website, row] of Object.entries(results) as Array<[string, { mark?: boolean; applied: number; markFetch?: { lastReason?: string } | null }]>) {
+    // I-15 (fixed, owner-approved 2026-11-30): a private or loopback website is refused at the form.
+    expect.soft(row.applied, `${website}: refused at the application form`).toBe(400);
     expect.soft(row.mark ?? false, `${website}: no icon stored`).toBe(false);
     // Refused by the guard before any connection (a private or special-use host), not merely failed after connecting.
     if (row.applied === 202) expect.soft(row.markFetch?.lastReason ?? "not tried", `${website}: refused by the SSRF guard`).toMatch(/private|invalid|special|local|ip_literal/);

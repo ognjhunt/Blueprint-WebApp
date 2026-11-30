@@ -134,10 +134,9 @@ test("I-film: a filming link does none of the owner's acts and reads none of the
   expect.soft(queued.map(row => row.kind), "a filming link queues no email").toEqual([]);
 });
 
-// Records finding I-12: a genuine link to a deleted job still writes its follow-up answers and a summary-line record
-// again, and two routes answer 503 rather than 404. Nothing of another job is reached.
+// Finding I-12, fixed (owner-approved, 2026-11-30): a genuine link to a deleted job wrote its follow-up answers and a
+// summary-line record again, and two routes answered 503 rather than 404. Nothing of another job is reached.
 test("I-deleted: a genuine link to a deleted job reaches nothing and recreates nothing", async ({ request }) => {
-  test.fail();
   test.setTimeout(300_000);
   const job = await postJob(request, { email: `site-i-33-${stamp}@example.test` });
   const owner = await proveFromEmail(request, job.requestId);
@@ -164,4 +163,6 @@ test("I-deleted: a genuine link to a deleted job reaches nothing and recreates n
   await dumpOutbox(request, "I-deleted", [job.requestId, `capture-never-${stamp}`]);
   expect.soft(Object.entries(recreated).filter(([, made]) => made).map(([key]) => key), "nothing of a deleted job is written again").toEqual([]);
   expect.soft(fiveHundreds, "no 5xx").toEqual([]);
+  for (const row of rows.filter(row => ["GET clarification", "POST film-link/send"].includes(String(row.route))))
+    expect.soft(row.status, `${row.link} ${row.route}: the job is not there`).toBe(404);
 });
