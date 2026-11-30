@@ -230,3 +230,6 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 .bare-consent ul.bare-quote-list { margin: 4px 0; padding: 0; list-style: none; }
 .bare-consent ul.bare-quote-list li { margin-top: 4px; padding-left: 12px; border-left: 2px solid var(--bare-rule, #cfd1c8); }
 .bare-consent [data-consent-statements] > * + * { margin-top: 4px; }
+/* Find jobs: the two next steps under the intro (owner, 2026-11-30; C-4), the button and the sign-in line close together. */
+.bare-company .bare-company-next { margin-top: 24px; }
+.bare-company .bare-company-next .bare-company-access { margin-top: 8px; }

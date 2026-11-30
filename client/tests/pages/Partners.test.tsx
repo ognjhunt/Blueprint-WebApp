@@ -9,7 +9,7 @@ describe("the page for deployment companies", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find jobs for the robots you deploy.");
     expect(screen.getByText(/Apply to the ones you can do; when a site accepts you, we introduce you both\./)).toBeVisible();
     expect(screen.getByText(/Review real jobs, each with the site's description and answers, and a video where it added one\./)).toBeVisible();
-    expect(screen.getByRole("link", { name: "See jobs" })).toHaveAttribute("href", "/contact/robot-team");
+    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
     expect(screen.getByRole("form", { name: "Deployment company application" })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/\btest (?:it|on|in)\b|to test\b|can test\b/i);
   });
@@ -51,5 +51,21 @@ describe("the page for deployment companies", () => {
     expect(sample.compareDocumentPosition(application) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(scroll.mock.contexts[0]).toBe(sample);
+  });
+
+  // Owner, 2026-11-30 (friction audit C-4): the page leads with what a company does next, "Apply to see jobs" (to the
+  // form) and "Already approved? Sign in", before the live jobs and the sample job.
+  it("leads with Apply to see jobs and Already approved? Sign in, before the live jobs and the sample job", () => {
+    render(<Partners />);
+    const intro = screen.getByRole("heading", { level: 1 }).parentElement!;
+    const apply = within(intro).getByRole("link", { name: "Apply to see jobs" });
+    expect(apply).toHaveAttribute("href", "#partner-application");
+    expect(apply).toHaveClass("bare-button");
+    const signIn = within(intro).getByRole("link", { name: "Sign in" });
+    expect(signIn.closest("p")).toHaveTextContent(/^Already approved\? Sign in$/);
+    const sample = document.getElementById("sample-job")!;
+    for (const press of [apply, signIn]) expect(press.compareDocumentPosition(sample) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(apply.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.getElementById("partner-application")).toContainElement(screen.getByRole("form", { name: "Deployment company application" }));
   });
 });
