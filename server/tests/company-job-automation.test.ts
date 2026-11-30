@@ -351,9 +351,10 @@ describe("the company's page for one job (E3)", () => {
       headers: { "content-type": "application/json", cookie: "csrf_token=e2-test", "x-csrf-token": "e2-test" },
       body: JSON.stringify({ alias: "A", questionId: reply.questionId, answer: "12 cartons per minute." }) })).status).toBe(200);
     const notice = outbox().find(row => row.kind === "job_clarification")!;
-    expect(notice.body).toMatch(/^Read it on the job page\.\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=\S+$/);
+    // It lands on the company's response, where the site's answer is (owner, 2026-11-30; X-8).
+    expect(notice.body).toMatch(/^Read it on the job page\.\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=[^\s#]+#your-response$/);
     const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
-    const payload = verifyAccountSignInToken(decodeURIComponent(/\?link=(\S+)$/.exec(notice.body)![1]))!;
+    const payload = verifyAccountSignInToken(decodeURIComponent(/\?link=([^\s#]+)#your-response$/.exec(notice.body)![1]))!;
     expect(payload).toMatchObject({ kind: "account_sign_in", email: NORTH.email, sourceId: sha(NORTH.email), revision: NORTH.decidedAtIso, job: ID });
     expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
   });
@@ -758,6 +759,8 @@ describe("the company's page for one job (E3)", () => {
     expect(reminders).toHaveLength(1);
     expect(reminders[0]).toMatchObject({ to: SITE.email, subject: "A company is waiting for your reply" });
     expect(reminders[0].body).not.toMatch(/North|contact@/);
+    // It lands on Applicants, where the question waits (owner, 2026-11-30; X-8).
+    expect(reminders[0].body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
     expect(state.docs.get(windowKey)).toMatchObject({ state: "reminded" });
     expect((await page()).body.item.pendingQuestion).toMatchObject({ reminded: true });
     // Still true at dispatch while unanswered; once the site replies, the reminder is no longer true.
@@ -1315,11 +1318,11 @@ describe("the automatic send (E4)", () => {
     expect(alerts[0]).toMatchObject({ subject: "New job on Blueprint: Palletize cartons" });
     // The job's link is one labelled button, the company's own ("Open the job"), not the site's default.
     expect(alerts[0].subject).toBe("New job on Blueprint: Palletize cartons");
-    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=\S+\n\nYou get an email like this for each new job\. Turn them off in Settings /);
+    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=[^\s#]+#your-response\n\nYou get an email like this for each new job\. Turn them off in Settings /);
     // Owner, 2026-11-23: the job's link signs that company in on the way, once, for a week, and opens this job.
     const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
     for (const alert of alerts) {
-      const link = decodeURIComponent(/\/jobs\/req-e2\?link=(\S+)/.exec(alert.body)![1]);
+      const link = decodeURIComponent(/\/jobs\/req-e2\?link=([^\s#]+)/.exec(alert.body)![1]);
       const payload = verifyAccountSignInToken(link)!;
       expect(payload).toMatchObject({ kind: "account_sign_in", email: alert.to, sourceId: sha(alert.to), job: ID });
       expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);

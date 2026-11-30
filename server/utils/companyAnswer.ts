@@ -22,6 +22,7 @@ import { companyMaySeeJobs } from "./companyTerms";
 import { isInternalTestCompanyRow } from "./internalTestCompany";
 import { firstAnswerTimestamp, firstApplicationFields, prepareCompanyAnswerInTransaction } from "./jobCompanies";
 import { captureUploadUrlFor } from "./captureUploadToken";
+import { SITE_RESPONSES_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { recordReplyWindow } from "./siteReplyReminders";
 import { questionOnReply } from "./jobClarifications";
 
@@ -97,7 +98,8 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     recordedBy: "company" as const, updatedAtIso: new Date().toISOString() };
   // The company's alias on this job (package C1), assigned with its first answer: the site is told "Company A",
   // never the name. The site's email is written in the same transaction as the answer.
-  const captureUrl = captureUploadUrlFor(taskId, "owner", { via: "email" });
+  // The site's email links to Applicants (`#responses`), where the answer is (owner, 2026-11-30; X-8).
+  const captureUrl = toSection(captureUploadUrlFor(taskId, "owner", { via: "email" }), SITE_RESPONSES_SECTION);
   await store.runTransaction(async tx => {
     const { record: current, access: now } = await loadCompanyJobAccess(taskId, undefined, tx, options);
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();

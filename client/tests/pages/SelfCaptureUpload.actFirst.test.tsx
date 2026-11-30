@@ -4,7 +4,7 @@
  * deployment offers it can ask for (`#offers`). With nothing waiting, the order stays as it was.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
 import { offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
@@ -147,5 +147,47 @@ describe("a job with a video puts what waits on the site first", () => {
     const pilot = screen.getByRole("region", { name: "Deployment offers that fit your job" });
     expect(before(pilot, responses)).toBe(true);
     expect(responses.nextElementSibling).toBe(screen.getByTestId("job-facts"));
+  });
+});
+
+/**
+ * Owner, 2026-11-30 (X-8): an email that asks the site to act links to the section it is about, `#responses` for an
+ * answer, an application or a question and `#offers` for an offer; the page lands there with its heading focused.
+ */
+describe("an emailed link lands on the section it is about", () => {
+  const scrolled: Element[] = [];
+  beforeEach(() => {
+    scrolled.length = 0;
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this); }) as never;
+  });
+
+  it("opens Applicants for #responses, its heading focused", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}#responses`);
+    vi.stubGlobal("fetch", answerFetch(activity([applicant()]), offers(offer("North Robotics", "a"))));
+    render(<SelfCaptureUpload />);
+    const responses = await screen.findByRole("region", { name: "Applicants" });
+    await waitFor(() => expect(within(responses).getByRole("heading", { name: "Applicants" })).toHaveFocus());
+    expect(scrolled).toEqual([responses]);
+  });
+
+  it("opens the offers for #offers, even below Applicants, its heading focused", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}#offers`);
+    vi.stubGlobal("fetch", describedFetch({ companies: activity([asking()]), pilotOffers: offers(offer("North Robotics", "a")) }));
+    render(<SelfCaptureUpload />);
+    const pilot = await screen.findByRole("region", { name: "Deployment offers that fit your job" });
+    await waitFor(() => expect(within(pilot).getByRole("heading", { name: "Deployment offers that fit your job" })).toHaveFocus());
+    expect(scrolled).toEqual([pilot]);
+  });
+
+  it("moves nothing for a link with no section, or another fragment", async () => {
+    for (const hash of ["", "#somewhere"]) {
+      window.history.replaceState(null, "", `/capture-upload/${TOKEN}${hash}`);
+      vi.stubGlobal("fetch", answerFetch(activity([applicant()]), offers(offer("North Robotics", "a"))));
+      const { unmount } = render(<SelfCaptureUpload />);
+      await screen.findByRole("region", { name: "Applicants" });
+      expect(scrolled).toEqual([]);
+      expect(document.activeElement).toBe(document.body);
+      unmount();
+    }
   });
 });

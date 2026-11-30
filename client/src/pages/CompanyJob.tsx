@@ -38,11 +38,15 @@ import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_
 import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
 import { busyButton } from "@/lib/keepFocus";
 import { SEO } from "@/components/SEO";
+import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
+import { useLandOnSection } from "@/lib/useLandOnSection";
 
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
  * look: it is the site's own, and the company's page does not show it (owner, 2026-11-25).
  */
+/** The section an email about the job links to (`toSection`). */
+const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
 export const GATE_HEADING = "Apply to see this job";
 export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deployment companies Blueprint approves. Approved companies see:";
 export const GATE_UNLOCKS = [
@@ -259,6 +263,11 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     return () => clearTimeout(timer);
   }, [state, videoUrl, downloadUrl, viewerContentUrl, refreshTickets, refreshFailures]);
 
+  // An emailed link (`#your-response`, owner 2026-11-30; X-8) lands on the company's response once the job is on the page:
+  // on Confirm when the site asked for its offer and waits on it, else on the response form.
+  useLandOnSection(COMPANY_SECTIONS, state === "ready",
+    () => document.querySelector<HTMLElement>(".company-pilot-request[data-awaits-confirm]"));
+
   if (state === "loading") return <div className="bare-screen company-job"><p role="status">Loading…</p></div>;
   if (state === "signed_out" && link && linkState === "unused") return <div className="bare-screen company-job">
     <h1>{LINK_SIGN_IN_HEADING}</h1><p>{LINK_SIGN_IN_LINE}</p>
@@ -314,7 +323,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {page.aboutSite.length > 0 && <ul className="company-job-about" aria-label="About the site">
       {page.aboutSite.map(line => <li key={line}>{line}</li>)}</ul>}
     <div className="company-job-actions">
-      {user && <a className="ms-button" href="#answer-this-job">Apply or respond<ArrowDown size={16} aria-hidden="true" /></a>}
+      {user && <a className="ms-button" href={`#${COMPANY_RESPONSE_SECTION}`}>Apply or respond<ArrowDown size={16} aria-hidden="true" /></a>}
       {/* Seen in the browser first, with no download (owner, 2026-11-25). */}
       {page.simulation.state === "ready" && <a className="company-job-download" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
       {/* Named by the package's version and sized, so an old and a new package are never confused (owner, 2026-11-25). */}
@@ -533,7 +542,8 @@ function PilotRequestBanner({ user, page, onChanged }: { user: User; page: Compa
   const terms = request?.terms ?? page.pilotOfferFit?.terms;
   const note = request?.state === "question" ? (sent ? PILOT_COMPANY_QUESTION_SENT : PILOT_COMPANY_QUESTION)
     : request?.state === "declined" ? (sent ? PILOT_COMPANY_DECLINED_SENT : PILOT_COMPANY_DECLINED) : null;
-  return <section className="company-pilot-request" aria-label="Your deployment offer">
+  // The site asked and waits on this company's Confirm: an email's `#your-response` lands here, on the press it is about.
+  return <section className="company-pilot-request" aria-label="Your deployment offer" data-awaits-confirm={asked || undefined}>
     <h2><HeadingIcon size={18} aria-hidden="true" />{heading}</h2>
     {request?.state === "offered" && request.offeredAtIso && <p className="pilot-status pilot-status-offered" role="status">
       <Clock size={15} aria-hidden="true" />{pilotOfferSentLine(request.offeredAtIso)}</p>}
@@ -779,8 +789,9 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
     } catch { setMessage("We could not reach Blueprint. Check your connection and try again."); }
     finally { setSaving(false); }
   }
-  return <section id="answer-this-job" aria-label={formLabel} tabIndex={-1}>
-    <h2>Your response</h2>
+  // `your-response`: the stable id every email about a job links to (owner, 2026-11-30; X-8).
+  return <section id={COMPANY_RESPONSE_SECTION} aria-label={formLabel} tabIndex={-1}>
+    <h2 tabIndex={-1}>Your response</h2>
     {mine && <p className="ms-field-hint">{mine.state === "interested" ? "You applied" : `You answered “${COMPANY_RESPONSE_LABELS[mine.state]}”`}{mine.updatedAtIso ? ` on ${dateInWords(mine.updatedAtIso)}` : ""}.
       {(mine.state === "interested" || mine.state === "tested_can_do")
         && !COMPANY_ESTIMATE_STATEMENT_VERSIONS.includes(mine.statementVersion ?? "")

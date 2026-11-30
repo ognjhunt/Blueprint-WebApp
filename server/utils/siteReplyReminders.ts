@@ -11,6 +11,7 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { replyByIso } from "../../client/src/lib/companyResponses";
+import { SITE_RESPONSES_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { logger } from "../logger";
 import type { OutboxEntry } from "./captureOutbox";
 import { clarificationOnReply, questionOnReply } from "./jobClarifications";
@@ -104,7 +105,9 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         const atIso = new Date(nowMs).toISOString();
         if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
           const { captureUploadUrlFor } = await import("./captureUploadToken");
-          const { subject, body } = siteReplyReminderCopy(captureUploadUrlFor(window.jobId, "owner", { via: "email" }),
+          // To Applicants, where the question waits (`#responses`; owner, 2026-11-30; X-8).
+          const { subject, body } = siteReplyReminderCopy(toSection(captureUploadUrlFor(window.jobId, "owner", { via: "email" }),
+            SITE_RESPONSES_SECTION),
             typeof current?.askedAtIso === "string" ? current.askedAtIso : null);
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: window.jobId, kind: SITE_REPLY_REMINDER_KIND,
             to, subject, body }));

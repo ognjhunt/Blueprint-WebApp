@@ -19,7 +19,8 @@ import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/Robot
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
 import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
 import { CompaniesReadYourWords, JobCompanyResponses, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, endedBySiteOf, type DetailScreen } from "@/components/site/SiteAnswer";
-import { offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
+import { SITE_OFFERS_SECTION, SITE_RESPONSES_SECTION, offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
+import { useLandOnSection } from "@/lib/useLandOnSection";
 import { isCompaniesReadSiteWords, type CompaniesReadSiteWords } from "@/lib/companiesRead";
 import { STOP_USING_VIDEO_LABEL, WITHDRAW_JOB_LABEL, type JobOutlook } from "@/lib/jobOutlook";
 import { BareBack, BareLinks, BareMenu, BareNotice, BareScreen } from "@/components/bare/Bare";
@@ -118,6 +119,9 @@ type TaskStatus = {
   /** This browser has not proven the job's address, and the page can take the 6-digit code from its email (S-2). */
   proofCodeEntry?: boolean;
 };
+
+/** The sections an email about the job may link to (`toSection`). */
+const SITE_SECTIONS = [SITE_RESPONSES_SECTION, SITE_OFFERS_SECTION] as const;
 
 /** Decisions that ask something of the site, or end the job: the status card stays for them under any answer. */
 const SITE_DECISIONS = new Set(["add_views", "ended", "save_account", "footage_before_account", "not_now", "call_needed", "record"]);
@@ -1085,6 +1089,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const respondFirst = !withdrawn && Boolean(responsesSection) && responsesToActOn(answer ? answer.companies : companyStatus?.companies);
   const actFirst = respondFirst || (!withdrawn && Boolean(pilotOffers) && offersToActOn(companyStatus?.pilotOffers));
   const actionsFirst = !actFirst ? null : respondFirst ? <>{responsesSection}{pilotOffers}</> : <>{pilotOffers}{responsesSection}</>;
+  // An emailed link to Applicants (`#responses`) or the offers (`#offers`) lands there, its heading focused, once the
+  // job's status is read (owner, 2026-11-30; X-8).
+  useLandOnSection(SITE_SECTIONS, currentStatusKnown && view === "main");
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />

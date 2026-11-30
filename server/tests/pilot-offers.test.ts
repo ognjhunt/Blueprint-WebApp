@@ -403,6 +403,8 @@ describe("the site's request", () => {
     expect(row).toMatchObject({ to: NORTH.email, subject: "A site asked for your deployment offer", status: "pending",
       idempotencyKey: pilotRequestEmailKey(ID, sha(NORTH.email)) });
     expect(row.body).toContain(`/jobs/${ID}?link=`);
+    // It lands on the company's response, where Confirm is (owner, 2026-11-30; X-8).
+    expect(row.body).toMatch(new RegExp(`/jobs/${ID}\\?link=[^\\s#]+#your-response$`, "m"));
     expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
     expect(row.body).not.toMatch(/5,000|8,000|\d+ weeks|Austin|Texas|owner@/);
     const current = () => sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(row as never, tx as never));
@@ -876,6 +878,8 @@ describe("the company's Send my offer", () => {
     const second = await sendOffer(NORTH);
     expect(second.body).toMatchObject({ ok: true, offeredAtIso: first.body.offeredAtIso, already: true });
     expect(siteAnsweredEmails()).toHaveLength(1);
+    // The site's email lands on Applicants, where the application is (owner, 2026-11-30; X-8).
+    expect(siteAnsweredEmails()[0].body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
     expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toEqual([]);
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
     expect(docsUnder("billableEvents/")).toEqual([]);
@@ -1399,7 +1403,9 @@ describe("the site's one email when a deployment offer fits its job", () => {
     // The job's private owner link, built as the reply reminder builds it, and nothing after it.
     const link = row.body.split("\n").pop()!;
     expect(row.body).toBe(notice.siteOfferNoticeCopy(link).body);
-    expect(verifyCaptureUploadToken(decodeURIComponent(link.split("/").pop()!.split("?")[0]))).toMatchObject({ requestId: ID, scope: "owner" });
+    expect(verifyCaptureUploadToken(decodeURIComponent(link.split("/").pop()!.split(/[?#]/)[0]))).toMatchObject({ requestId: ID, scope: "owner" });
+    // It lands on the offers that fit (owner, 2026-11-30; X-8).
+    expect(link).toMatch(/\/capture-upload\/[^/?#\s]+#offers$/);
     expect(row.body).not.toMatch(/North|Robotics|north\.example|\$|\d+ weeks|5,000|8,000|\bpilot\b/i);
     expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
     expect(jobDoc().site_offer_notice).toMatchObject({ schemaVersion: 1, queuedAtIso: expect.any(String) });

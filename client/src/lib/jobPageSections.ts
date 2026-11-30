@@ -2,7 +2,8 @@ import type { SiteCompanyActivity } from "@/lib/companyResponses";
 import type { SitePilotOffers } from "@/lib/pilotOffers";
 
 /**
- * The sections of a job page that a press waits in, by stable id (owner, 2026-11-30; friction audit S-11, X-8).
+ * The sections of a job page that a press waits in, by stable id (owner, 2026-11-30; friction audit S-11, X-8): an email
+ * that asks for that press links to its section (`toSection`), and the page lands there (`useLandOnSection`).
  *
  * - The site's job page: `responses` (Applicants: an application to accept, a company's question to answer) and `offers`
  *   (the deployment offers that fit its job).
@@ -12,6 +13,12 @@ export const SITE_RESPONSES_SECTION = "responses";
 export const SITE_OFFERS_SECTION = "offers";
 export const COMPANY_RESPONSE_SECTION = "your-response";
 export type JobPageSection = typeof SITE_RESPONSES_SECTION | typeof SITE_OFFERS_SECTION | typeof COMPANY_RESPONSE_SECTION;
+
+/** The link with the section's fragment, in place of any fragment it had. */
+export function toSection(url: string, section: JobPageSection): string {
+  const at = url.indexOf("#");
+  return `${at === -1 ? url : url.slice(0, at)}#${section}`;
+}
 
 /**
  * Something under Applicants waits on the site: an application it can accept (`canIntroduce`, not yet asked), or a

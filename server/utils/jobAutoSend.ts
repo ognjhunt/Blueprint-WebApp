@@ -33,6 +33,7 @@ import { createAutomationLeaderLease, type AutomationLeaderLease } from "./autom
 import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./request-review-auth";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
+import { COMPANY_RESPONSE_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 
 export const AUTO_SEND_FIELD = "company_auto_send";
 
@@ -199,10 +200,11 @@ export async function sendJobToInternalTestCompany(requestId: string, now: () =>
  * company's approved record and its decision, so a withdrawn or re-decided approval ends it.
  */
 export function jobEmailUrl(jobUrl: string, jobId: string, company: { id: string; email: string; revision: string | null }): string {
-  if (!company.revision) return jobUrl;
+  // Every email about a job lands on the company's response to it (`#your-response`; owner, 2026-11-30; X-8).
+  if (!company.revision) return toSection(jobUrl, COMPANY_RESPONSE_SECTION);
   const token = createAccountSignInToken({ email: company.email, sourceId: company.id, revision: company.revision, job: jobId },
     JOB_EMAIL_SIGN_IN_TTL_SECONDS);
-  return `${jobUrl}?link=${encodeURIComponent(token)}`;
+  return toSection(`${jobUrl}?link=${encodeURIComponent(token)}`, COMPANY_RESPONSE_SECTION);
 }
 
 /** Best effort, for a caller at the moment a job may have become listed: never throws. */

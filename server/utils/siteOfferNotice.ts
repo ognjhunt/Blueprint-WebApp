@@ -29,6 +29,7 @@ import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION, PILO
   from "./pilotOffers";
 import { pilotOfferFit } from "../../client/src/lib/pilotOfferFit";
 import { sanitizePilotOfferBody } from "../../client/src/lib/pilotOffers";
+import { SITE_OFFERS_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 
 export const SITE_OFFER_NOTICE_KIND = "site_offers_fit" as const;
@@ -110,7 +111,8 @@ export async function queueSiteOfferNotice(jobId: string, now: () => Date = () =
     if ((await tx.get(outboxRef)).exists) return { queued: false, reason: "already_queued" };
     const holds = await noticeHolds(tx, jobId);
     if (!holds.ok) return { queued: false, reason: holds.reason };
-    const { subject, body } = siteOfferNoticeCopy(captureUploadUrlFor(jobId, "owner", { via: "email" }));
+    // To the offers that fit (`#offers`; owner, 2026-11-30; X-8).
+    const { subject, body } = siteOfferNoticeCopy(toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }), SITE_OFFERS_SECTION));
     const queuedAtIso = now().toISOString();
     // Its text twin, to a site whose texts are on (owner, 2026-11-28; `textOutbox.ts`). Read before any write.
     const { planTextAlert } = await import("./textOutbox");
