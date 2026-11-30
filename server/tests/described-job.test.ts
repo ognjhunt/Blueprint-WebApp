@@ -293,6 +293,53 @@ describe("the listing rule for a described job", () => {
     expect((await page()).status).toBe(404);
   });
 
+  // Owner decision 3 (2026-11-29; stress test lanes A and B): a precise place (coordinates, degrees, a plus code), a street
+  // address in lower case and a phone extension on its own hold the sentence too. Only the hold reads them: the shared
+  // redaction other surfaces show is unchanged.
+  it.each([
+    ["coordinates with a comma", "Stack cartons at the dock at 39.7817, -89.6501"],
+    ["coordinates with a space", "Stack cartons at the dock at 39.7817 -89.6501"],
+    ["coordinates in degrees", "Stack cartons at 39°46'54\"N 89°39'00\"W"],
+    ["coordinates in decimal degrees", "Stack cartons at 39.7817° N, 89.6501° W"],
+    ["a full plus code", "Stack cartons at the yard, 86HJQ8HV+2X"],
+    ["a short plus code", "Stack cartons at Q8HV+2X near the gate"],
+    ["a street address in lower case", "Unload trucks at 15 mill road every morning"],
+    ["a street address in lower case with a direction", "Pick totes at 1200 n main st and load the van"],
+    ["a phone extension", "Stack cartons onto the pallet, ring the desk on ext 4471"],
+    ["a phone extension written x", "Stack cartons onto the pallet; questions x4471"],
+    ["a phone extension in full", "Stack cartons onto the pallet. Extension 4471 has the details"],
+  ])("holds a sentence with %s (not listed, nothing sent)", async (_name, sentence) => {
+    expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: sentence, confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
+    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "not_listed" });
+  });
+
+  it.each([
+    "Pick up full totes from the returns cart and put them into rack bay 4, about 300 a day",
+    "Stack 12 kg cartons 2 m high, 1,200/hr",
+    "Move totes along Line 4 to the dock",
+    "Take 2 pallets down the main road to dock 4",
+    "Move 3 cartons the same way each time",
+    "Rotate each part 90° and place it on the tray",
+    "Heat the trays to 180°C, then stack them",
+    "Cut sheets to 1200 x 800 mm and stack them",
+    "Load the X400 press with 2 blanks at a time",
+    "Move 3 carts down the road to the loading dock",
+    "Pick from lane 12 and put 2 boxes in place",
+    "Place spacers of 1.250, 2.500 mm between the layers",
+    "Fill 4 bins on the main road side of the hall",
+    "Plug the press into the extension cord 3 m away",
+    "Set the gripper over the bin at (0.277, -0.182, 0.539) m",
+  ])("keeps listing a clean sentence: %s", async sentence => {
+    expect(describedJobSentenceHold(sentence)).toBeNull();
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: sentence, confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
+  });
+
   it("is never listed for a site outside the United States", async () => {
     state.docs.set(`inboundRequests/${ID}`, describedJob(proven(), { capture_region: "non_us" }));
     expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "older_statement" });
@@ -661,7 +708,7 @@ describe("the job link email of a described job", () => {
     for (const proven of [true, false]) {
       const held = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
         companiesCanSee: true, described: { proven, held: true } });
-      expect(held.body).toContain("Take out phone numbers, emails, links and street addresses. Then companies can see it.");
+      expect(held.body).toContain("Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.");
       // The held job is saved, not posted (this branch's held-job email, lane B): never "posted" or "one step left".
       expect(held.body).not.toMatch(/Your job is posted|put it in front of approved deployment companies/);
     }
