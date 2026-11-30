@@ -51,7 +51,7 @@ const aliasOf = async (request: APIRequestContext, site: Site, company: QaCompan
  * or at once), the company sent first, or the site accepted its application under Applicants.
  */
 const companySubjectFor = (label: string) => ["send-accept", "concurrent accepts"].includes(label) ? "A site accepted your deployment offer"
-  : ["re-applied after not a fit", "asked, applied by form, accepted under Applicants"].includes(label) ? "A site accepted your application"
+  : ["asked, applied by form, accepted under Applicants"].includes(label) ? "A site accepted your application"
   : "You're introduced to a site that asked for your offer";
 /** What every introduction must hold, once its emails went: one event, one each side, the booking link only to the site. */
 async function introductionHolds(request: APIRequestContext, site: Site, company: QaCompany, label: string, sentNow: SentMail[]) {
@@ -351,14 +351,16 @@ test("Not a fit after Confirm, before the email: cancelled, void, the company ge
   await log("introductions", { case: "press again while declined", body: again.body });
   record = await jobRecord(request, site.requestId);
   expect(live(record.billable.filter(row => row.companyId === companyIdOf(willow.email)))).toEqual([]);
-  // The company applies again through its form. The card says the introduction could not be made and points to
-  // Applicants ("See Applicants"), where the site presses Accept: a new attempt with its own event.
+  // The company applies again through its form. Both agreements then exist, so the card's press is the introduction, a
+  // new attempt with its own event (finding E-9, owner 2026-11-30: it used to wait for the company's Confirm, and the site
+  // met the company by Accept under Applicants), and Accept under Applicants then finds it made.
   expect((await companyAnswer(request, willow, site.requestId, "interested", "")).status).toBe(200);
   const third = await sitePress(site, ref);
   await log("introductions", { case: "card press after re-apply", body: third.body });
+  expect(third.body).toMatchObject({ ok: true, introduced: true });
   const accepted = await accept(site, willow, request);
   await log("introductions", { case: "Applicants Accept after re-apply", status: accepted.status, body: accepted.body });
-  expect(accepted.status).toBe(200);
+  expect(accepted).toMatchObject({ status: 409, body: { reason: "already_introduced" } });
   const events = (await jobRecord(request, site.requestId)).billable.filter(row => row.companyId === companyIdOf(willow.email));
   await log("introductions", { case: "events after re-apply", events });
   expect(live(events)).toHaveLength(1);
@@ -420,11 +422,14 @@ test("a withdrawn job and an unlisted job cannot ask for an offer or be confirme
   const site = await job(browser, request, "withdrawn");
   const ref = (await offerFor(site, yew))!.offerRef;
   expect((await sitePress(site, ref)).status).toBe(200);
+  // The page as the site read it before withdrawing: its sentence and the offer's terms (a stale page sends them).
+  const pageBefore = (await siteOffers(site))!;
+  const shownBefore = pageBefore.offers.find(offer => offer.offerRef === ref)!;
   const withdrew = await site.context.request.post(`${ORIGIN}/api/self-capture/uploads/${encodeURIComponent(site.token)}/withdrawal`, {
     headers: await csrf(site.context.request), data: { confirm: "withdraw_recording_permission" } });
   expect(withdrew.status(), await withdrew.text()).toBe(202);
   const confirm = await companyPilotPress(request, yew, site.requestId, "confirm");
-  const press = await sitePress(site, ref);
+  const press = await sitePress(site, ref, pageBefore.introductionStatementVersion, shownBefore.revision);
   const send = await companyPilotPress(request, yew, site.requestId, "offer");
   const sentNow = await deliver(request);
   const record = await jobRecord(request, site.requestId);
@@ -446,8 +451,10 @@ test("a withdrawn job and an unlisted job cannot ask for an offer or be confirme
   expect(offers?.waitingForListing).toBe(true);
   const unlistedRef = offers!.offers.find(offer => offer.company.name === yew.name)!.offerRef;
   const unlistedPress = await sitePress(unproven, unlistedRef);
-  expect(unlistedPress.status).toBe(409);
-  expect(unlistedPress.body?.reason).toBe("not_listed");
+  // Its browser never opened the emailed link, so it cannot press at all (finding I-2, owner 2026-11-30), before anything is
+  // read or recorded; once it has, the press is refused as not listed.
+  expect(unlistedPress).toEqual({ status: 403, body: { ok: false, code: "site_proof_required",
+    error: "Open the link we emailed to you to meet this company." } });
   expect((await companyJob(request, yew, unproven.requestId)).status).toBe(404);
   const unlistedSend = await companyPilotPress(request, yew, unproven.requestId, "offer");
   expect(unlistedSend.status).toBe(409);
