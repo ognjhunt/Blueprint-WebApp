@@ -51,6 +51,18 @@ const LOCAL_HOST_SUFFIX = /(?:^|\.)(?:localhost|local|localdomain|internal|intra
 const notPublicHost = (host: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.startsWith("[") || host.includes(":")
   || !host.includes(".") || LOCAL_HOST_SUFFIX.test(host);
 
+/**
+ * A website typed without its scheme ("acme.example", "www.acme.example/robots") read as https (owner, 2026-11-30;
+ * friction audit C-6): the form and the apply route take it, and store it with https://. An address with a scheme of its
+ * own ("ftp://…", "mailto:…", "javascript:…") is left as typed, for `applicantWebsiteProblem` to refuse; a host with a port
+ * ("acme.example:8080") is a host, not a scheme. The public-host rule (I-15) is unchanged.
+ */
+export function applicantWebsiteWithScheme(website: string): string {
+  const typed = website.trim();
+  if (!typed || /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(typed)) return typed;
+  return `https://${typed.replace(/^\/+/, "")}`;
+}
+
 /** Why a website address is not one a site may read as the company's own, or null when it is. */
 export function applicantWebsiteProblem(website: unknown): "not_a_website" | "not_public" | "contact_or_shortener" | "phone_in_address" | null {
   if (typeof website !== "string") return "not_a_website";

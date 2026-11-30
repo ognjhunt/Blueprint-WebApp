@@ -45,10 +45,31 @@ describe("the one company application", () => {
     expect(screen.getByRole("status").textContent).not.toMatch(/contact you when|when a job and what you do fit/i);
   });
 
-  it("states the published approval rule on the form", () => {
+  // Owner, 2026-11-30 (friction audit C-6): before Apply the form says how approval works, as the automatic check does it
+  // (`server/utils/companyCheck.ts`): at once for a work email at the website's domain and a website that shows the
+  // company deploys robots; otherwise Blueprint looks and answers within three working days.
+  it("says how approval works before Apply, as the automatic check does it", () => {
     render(<PartnerApplication />);
-    expect(screen.getByRole("form", { name: "Deployment company application" })).toHaveTextContent(
-      "We approve a company at once when its work email is at its website's domain and the website shows it deploys robots. Otherwise we look ourselves.");
+    const form = screen.getByRole("form", { name: "Deployment company application" });
+    const rule = screen.getByText(/^How approval works:/);
+    expect(rule).toHaveTextContent("How approval works: with a work email at your website's domain, and a website that shows you deploy "
+      + "robots, you're usually approved within minutes. Otherwise we look ourselves and email you our answer within three working days.");
+    expect(form).toContainElement(rule);
+    expect(rule.compareDocumentPosition(screen.getByRole("button", { name: "Apply" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // C-6: a website typed without https:// was refused by the browser ("Please enter a URL."), though the server reads it.
+  it("takes a website typed without https:// and sends it with https://", async () => {
+    application.save.mockResolvedValue({ status: "applied", notificationStatus: "queued" });
+    render(<PartnerApplication />);
+    completeRequiredFields();
+    const website = screen.getByLabelText("Company website");
+    expect(website).not.toHaveAttribute("type", "url");
+    expect(website).not.toHaveAttribute("pattern");
+    expect(website).toHaveAttribute("inputmode", "url");
+    fireEvent.change(website, { target: { value: "example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(application.save).toHaveBeenCalledWith(expect.objectContaining({ website: "https://example.com" })));
   });
 
   it("keeps the entries when saving fails, and permits a retry", async () => {

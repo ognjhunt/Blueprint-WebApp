@@ -4,6 +4,7 @@ import { PRIVACY_URL } from "@/lib/legalAcceptance";
 import { applyForEarlyAccess, EarlyAccessApplicationError } from "@/lib/robotTeamAccess";
 import { companyJobReturnPath } from "@/lib/authReturnPath";
 import { COMPANY_CHECK_RULE_SENTENCE } from "@/lib/companyCheck";
+import { applicantWebsiteWithScheme } from "@/lib/companyApplicant";
 
 /** The saved application, while the automatic check runs (owner direction 2026-11-23). */
 export const APPLICATION_SAVED_LINES = "We're checking your company against that rule now. If it meets the rule, you'll get your approval email shortly. "
@@ -40,7 +41,8 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
         name: read("name"),
         email: read("email"),
         company: read("company"),
-        website: read("website"),
+        // Typed without https:// ("example.com"), sent with it, as the server reads it too (C-6).
+        website: applicantWebsiteWithScheme(read("website")),
         ...(returnToJob ? { returnToJob } : {}),
       });
       setState("saved");
@@ -70,7 +72,9 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
           <label>Work email<input name="email" type="email" autoComplete="email" maxLength={320} required /></label>
         </div>
         <label>Company<input name="company" autoComplete="organization" maxLength={160} required /></label>
-        <label>Company website<input name="website" type="url" pattern="https?://.+" autoComplete="url" maxLength={300} required placeholder="https://example.com" title="Enter a website beginning with https:// or http://" /></label>
+        {/* A plain text field read as a website (C-6): "example.com" is taken, never refused by the browser for its missing https://. */}
+        <label>Company website<input name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false}
+          maxLength={300} required placeholder="example.com" /></label>
       </fieldset>
       {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
       <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : "Apply"}<ArrowRight size={18} aria-hidden="true" /></button>

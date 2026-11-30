@@ -25,7 +25,8 @@ import { notifyOwnerOfApplication } from "../utils/ownerApplicationNotice";
 import { checkNewCompanyApplication } from "../utils/companyCheck";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
 import { clientIp } from "../utils/clientIp";
-import { APPLICATION_NAME_HOLDS_CONTACT, APPLICATION_WEBSITE_NOT_OWN, applicantNameHoldsContactDetails, applicantWebsiteProblem }
+import { APPLICATION_NAME_HOLDS_CONTACT, APPLICATION_WEBSITE_NOT_OWN, applicantNameHoldsContactDetails, applicantWebsiteProblem,
+  applicantWebsiteWithScheme }
   from "../../client/src/lib/companyApplicant";
 
 const router = Router();
@@ -61,8 +62,10 @@ export const applicationSchema = z
     name: text(120),
     email: z.string().trim().email().max(320),
     company: text(160),
-    website: text(300).refine(value => /^https?:\/\//i.test(value) && URL.canParse(value), {
-      message: "Use a full http:// or https:// website address.",
+    // Typed without https:// ("acme.example"), it is read and stored as https (owner, 2026-11-30; C-6), then held to the
+    // same public-host rule (I-15).
+    website: text(300).transform(applicantWebsiteWithScheme).refine(value => /^https?:\/\//i.test(value) && URL.canParse(value), {
+      message: "Check your company website's address, such as example.com.",
     }).refine(value => applicantWebsiteProblem(value) === null, { message: APPLICATION_WEBSITE_NOT_OWN }),
     partnerRole: z.enum(["deployment", "technology"]).optional(),
     returnToJob: z.string().max(130).transform(path => companyJobReturnPath(path) ?? undefined).optional(),
@@ -78,7 +81,7 @@ export const applicationSchema = z
 /** What the application form is told when it cannot be recorded as sent: the field that failed, plainly. */
 export function applicationRefusal(issues: ReadonlyArray<{ code: string; path: ReadonlyArray<PropertyKey>; message: string }>): string {
   const own = issues.find(issue => issue.message === APPLICATION_NAME_HOLDS_CONTACT || issue.message === APPLICATION_WEBSITE_NOT_OWN);
-  return own?.message ?? "Check the form. Every field is needed, and the website must start with https:// or http://.";
+  return own?.message ?? "Check the form. Every field is needed, and the website is your company's own, such as example.com.";
 }
 
 /**
