@@ -11,6 +11,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload, { LAST_STATUS_HOLD_MS, SCENE_LINK_KEEP_MS, STATUS_POLL_TIMEOUT_MS, STATUS_READ_FAILED, STATUS_READ_RETRY, applicantsAsOf } from "@/pages/SelfCaptureUpload";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legalAcceptance";
+
+/**
+ * The agreement line in a filming step: exactly the recorded sentence, with "Terms" and "Privacy Policy" linked as on the
+ * start form (stress test 2026-11-30, STMT-2). Its text is read whole, since the links split it into several nodes.
+ */
+function expectAgreementLine(permission: HTMLElement, sentence: string) {
+  const line = permission.querySelector<HTMLElement>("[data-consent-line]")!;
+  expect(line).toBeVisible();
+  expect(line.textContent).toBe(sentence);
+  const links = within(line).getAllByRole("link");
+  expect(links.map(link => [link.textContent, link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]))
+    .toEqual([["Terms", TERMS_URL, "_blank", "noreferrer"], ["Privacy Policy", PRIVACY_URL, "_blank", "noreferrer"]]);
+}
 import { READING_LINE } from "@/lib/jobOutlook";
 import { processingFailure } from "../../../server/utils/taskPreparationOutcome";
 import { allZeroEvaluation, cannotAssessAnswer, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
@@ -504,7 +518,7 @@ describe("video first owner return", () => {
     // Nothing to withdraw yet: no recording permission given and no video, so "Stop using my video" is not offered.
     expect(screen.queryByText("Stop using my video")).toBeNull();
     expect(screen.queryByText("Withdraw recording permission")).toBeNull();
-    expect(within(permission).getByText(RECORDING_RIGHTS_STATEMENT_V6)).toBeVisible();
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V6);
     expect(within(permission).queryByRole("checkbox")).toBeNull();
     expect(permission).not.toHaveTextContent(/robot teams/i);
     fireEvent.click(button);
@@ -1819,7 +1833,7 @@ describe("a described job's page", () => {
     // "Add a video" opens today's filming step, with its own agreement (v6) beside its own button.
     fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
-    expect(within(permission).getByText(RECORDING_RIGHTS_STATEMENT_V6)).toBeVisible();
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V6);
     expect(within(permission).getByRole("button", { name: "Agree and continue" })).toBeVisible();
     expect(window.location.search).toContain("step=video");
   });
@@ -1834,7 +1848,7 @@ describe("a described job's page", () => {
     const card = await screen.findByTestId("add-video-card");
     fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
-    expect(within(permission).getByText(RECORDING_RIGHTS_STATEMENT_V8)).toBeVisible();
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V8);
     expect(permission).not.toHaveTextContent(RECORDING_RIGHTS_STATEMENT_V6);
     expect(permission).not.toHaveTextContent(/By sending/);
     fireEvent.click(within(permission).getByRole("button", { name: "Agree and continue" }));

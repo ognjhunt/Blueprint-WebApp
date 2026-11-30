@@ -23,6 +23,7 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/DescribedJob";
+import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
 import { BareCheck, BareField, BareFile, BareInput, BareProgress, BareSelect, BareSubmit, BareTextarea, describedBy } from "@/components/bare/BareForm";
@@ -849,11 +850,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // The country select shows once asked (above), while the address has given no country or the person chose one.
   const showCountry = countryAsked && (!region || regionManuallySet);
   const busyLabel = "Posting…";
-  const consentWithLinks = (line: string) => {
-    const [before, afterTerms] = line.split("Terms");
-    const [middle, after] = afterTerms.split("Privacy Policy");
-    return <>{before}<a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a>{middle}<a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a>{after}</>;
-  };
 
   return (
     <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Start a job">
@@ -1007,7 +1003,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           <BareSubmit busy={state.status === "working"} busyLabel={busyLabel}
             disabled={!interactive || loading}
             helper={START_FORM_SHORT_CONSENT ? <>
-              <p data-consent-line>{consentWithLinks(consentLine)}</p>
+              <p data-consent-line><ConsentWithLinks line={consentLine} /></p>
               {/* The rest of what pressing agrees to opens in place, under the line it adds to (owner, 2026-11-12).
                   The line itself is the recorded statement, so it is not repeated inside. */}
               <details className="bare-disclosure" data-agreeing>

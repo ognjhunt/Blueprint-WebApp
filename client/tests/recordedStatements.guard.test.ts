@@ -271,7 +271,9 @@ describe("recorded statements keep their exact text under their version", () => 
     // sentence: one value read once per press, so the line shown and the version sent cannot differ.
     const upload = sourceText("client/src/pages/SelfCaptureUpload.tsx");
     expect(upload).toMatch(/const addVideoStatement = addVideoRecordingStatement\(\);/);
-    expect(upload).toMatch(/data-consent-line>\{addVideoStatement\.text\}/);
+    // Its "Terms" and "Privacy Policy" linked as on the start form, which uses the same component (STMT-2).
+    expect(upload).toMatch(/data-consent-line><ConsentWithLinks line=\{addVideoStatement\.text\} \/>/);
+    expect(start).toMatch(/<p data-consent-line><ConsentWithLinks line=\{consentLine\} \/><\/p>/);
     expect(upload).toMatch(/statementVersion: addVideoStatement\.version/);
     expect(upload).not.toMatch(/RECORDING_RIGHTS_STATEMENT_V6\b/);
   });

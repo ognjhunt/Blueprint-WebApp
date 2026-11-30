@@ -54,6 +54,7 @@ import { FilmLinkHandoff } from "@/components/site/FilmLinkHandoff";
 import { OwnerRecordingWithdrawal } from "@/components/site/OwnerRecordingWithdrawal";
 import { FILM_AROUND_THE_JOB, FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE, FOOTAGE_UPLOAD_NOTICE_BESIDE_FILMING } from "@/lib/footageNotice";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
+import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { withCsrfHeader } from "@/lib/csrf";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { readSimulationContents, type SimulationContents } from "@/lib/simulationContents";
@@ -1172,8 +1173,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               <h2>Film the job</h2>
               <p className="ms-field-hint">One full round of the job, about 30 seconds on your phone.</p>
               <p className="ms-field-hint">{FILMING_NOTICE}</p>
-              {/* The recording statement, the one sentence a site agrees to with its video; pressing the button is the act. */}
-              <p className="bare-helper" data-consent-line>{addVideoStatement.text}</p>
+              {/* The recording statement, the one sentence a site agrees to with its video; pressing the button is the act.
+                  Its "Terms" and "Privacy Policy" are linked as on the start form; the text is the recorded sentence. */}
+              <p className="bare-helper" data-consent-line><ConsentWithLinks line={addVideoStatement.text} /></p>
               <button type="button" className="ms-button" disabled={savingConsent} onClick={() => void confirmRecordingConsent()}>
                 {savingConsent ? "Saving permission…" : RECORDING_CONSENT_AGREE}
               </button>
