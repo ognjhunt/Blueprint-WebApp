@@ -9,6 +9,7 @@
  * passes through the site's known identity and the model pass first (`server/utils/companyJobPage.ts`).
  */
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
+import { isJobSummaryFields, type JobSummaryFields } from "./jobSummaryLine";
 import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, withDecisionJobFactKeys, type JobFactKey, type JobReading,
   type ReaderJobKind } from "./jobFacts";
 
@@ -68,6 +69,18 @@ export function jobHeadline({ kind, object, actions, taskFamily, fallback }: Hea
     default:
       return withObject(fallback);
   }
+}
+
+/**
+ * The title of a described job (owner, 2026-11-29) the keyword reading cannot place ("Other"): its summary line's action
+ * and item ("Water plants"), the words a company already reads beside the site's sentence, picked from exactly that
+ * sentence and kept by the code check (`client/src/lib/jobSummaryLine.ts`). C-6, stress test 2026-11-29: every such job was
+ * titled "Automation job". The category title (`fallback`) for every other kind, and while there is no summary: before
+ * one is picked, with the summary line off, or once the site has removed it.
+ */
+export function describedJobHeadline(taskFamily: string, fallback: string, summaryLine: JobSummaryFields | null | undefined): string {
+  if (taskFamily !== "Other" || !isJobSummaryFields(summaryLine)) return fallback;
+  return capitalized(`${summaryLine.action} ${summaryLine.item}`.replace(/\s+/g, " ").trim());
 }
 
 /** The public label for each kind the video reading can give: a category, never the site's words or its object. */

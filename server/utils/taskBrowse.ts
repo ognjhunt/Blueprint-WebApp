@@ -8,7 +8,7 @@ import { loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceO
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
-import { publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
+import { describedJobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
 import { KINDS_OF_JOB_TYPE } from "../../client/src/lib/jobFacts";
 import { jobReadingOf } from "./siteRobotFit";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
@@ -97,7 +97,8 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
     const summaryLine = await summaryLineForCompany(card.id, sentence, known, siteSentenceSource(brief));
     return { ...card, region: card.region || country || "", sentence, ...(summaryLine ? { summaryLine } : {}),
       simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
-      headline: jobTitleForDisplay(card.title), headlineFacts: rateInWords(readJobFacts(record)) };
+      // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
+      headline: describedJobHeadline(card.taskFamily, jobTitleForDisplay(card.title), summaryLine), headlineFacts: rateInWords(readJobFacts(record)) };
   }
   const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
   const [country, simulationStage, known, screenings] = await Promise.all([

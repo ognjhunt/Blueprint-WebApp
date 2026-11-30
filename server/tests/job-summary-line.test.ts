@@ -431,3 +431,38 @@ describe("the site's remove press", () => {
     expect((await page()).item.summaryLine).toEqual({ action: "Stack", item: "sealed cartons", from: "conveyor", to: "cart" });
   });
 });
+
+// C-6 (stress test 2026-11-29, owner-approved): every described job the keyword reading cannot place was titled "Automation
+// job" on its card, its page and the PDF. It is titled by its own summary line's action and item, the words a company
+// already reads beside the sentence; the category title before a summary exists, when it is removed, and for every other kind.
+describe("the title of a described job the reading cannot place", () => {
+  const WATER = "Water the plants along the front windows every morning.";
+  const WATER_PICK = { action: "Water", item: "plants", from: null, to: "front windows" };
+  it("is its summary's action and item on its page, its card and the PDF, else the category title", async () => {
+    setSentence(WATER);
+    patchJob({ public_task_listing: buildJobSharedListing({ taskStatement: WATER, atIso: AT, descriptionStatementVersion: V7 }) });
+    picker.answer = WATER_PICK;
+    const first = await page();
+    expect(first.item.taskFamily).toBe("Other");
+    expect(first.item.headline).toBe("Automation job");
+    await settled();
+    const opened = await page();
+    expect(opened.item.summaryLine).toEqual(WATER_PICK);
+    expect(opened.item.headline).toBe("Water plants");
+    expect((await list())[0].headline).toBe("Water plants");
+    const blocks = companyJobSummaryBlocks(opened.item as never, "https://example.test/jobs/x");
+    expect(blocks.find(block => block.kind === "title")).toMatchObject({ text: "Water plants" });
+    // Removed by the site: the category title again, everywhere.
+    expect(await removePress(summaryLineKey(WATER))).toBe(200);
+    expect((await page()).item.headline).toBe("Automation job");
+    expect((await list())[0].headline).toBe("Automation job");
+  });
+
+  it("stays the category title for a job of any other kind, summary or not", async () => {
+    await page(); await settled();
+    const opened = await page();
+    expect(opened.item.summaryLine).toEqual(GOOD);
+    expect(opened.item.headline).toBe("Palletize cartons");
+    expect((await list())[0].headline).toBe("Palletize cartons");
+  });
+});

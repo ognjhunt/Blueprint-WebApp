@@ -13,7 +13,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
 import { jobFactsInWords } from "../../client/src/lib/jobFacts";
-import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, fitObjectRow, fitSummary,
+import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, describedJobHeadline, fitObjectRow, fitSummary,
   jobHeadline, rateInWords, visitMustConfirm, type FitSummaryRow } from "../../client/src/lib/companyJobPage";
 import { jobBriefFitSummary, jobBriefWords, type JobBriefEstimates, type StoredJobBrief } from "../../client/src/lib/jobBrief";
 import { readJobFacts } from "./jobFacts";
@@ -629,7 +629,9 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     schemaVersion: "company_job_page.v1",
     id: requestId,
     title: details.title,
-    headline: jobHeadline({ kind: null, object: null, actions: [], taskFamily, fallback: jobTitleForDisplay(details.title) }),
+    // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
+    headline: describedJobHeadline(taskFamily, jobHeadline({ kind: null, object: null, actions: [], taskFamily,
+      fallback: jobTitleForDisplay(details.title) }), summaryLine),
     headlineFacts: rateInWords(facts),
     taskFamily,
     publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { VISIT_MUST_CONFIRM, answerSpeedInWords, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
+import { VISIT_MUST_CONFIRM, answerSpeedInWords, describedJobHeadline, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
   publicJobKind, rateInWords, sharedOnInWords, simulationDownloadLabel, visitMustConfirm, type FitSummaryRow } from "@/lib/companyJobPage";
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 
@@ -44,6 +44,16 @@ describe("the job's title", () => {
     expect(headline("pick_and_place", null, { fallback: "Move materials" })).toBe("Move materials");
     // An action outside the reader's closed list is not a verb.
     expect(headline("other", "towels", { actions: ["teleporting"] })).toBe("Automation job: towels");
+  });
+
+  // C-6 (owner-approved): a described job the reading cannot place is titled by its summary line's action and item.
+  it("titles a described job the reading cannot place by its summary's action and item, and only that kind", () => {
+    const summary = { action: "fold", item: "bath towels", from: null, to: "shelf" };
+    expect(describedJobHeadline("Other", "Automation job", summary)).toBe("Fold bath towels");
+    expect(describedJobHeadline("Other", "Automation job", null)).toBe("Automation job");
+    expect(describedJobHeadline("Other", "Automation job", { action: "", item: "towels", from: null, to: null })).toBe("Automation job");
+    expect(describedJobHeadline("Palletizing", "Palletize cartons", summary)).toBe("Palletize cartons");
+    expect(describedJobHeadline("Transport", "Move things between places", summary)).toBe("Move things between places");
   });
 });
 
