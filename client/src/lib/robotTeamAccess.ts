@@ -22,7 +22,12 @@ export interface LibraryAccess {
   staff: boolean;
   /** An approved deployment company that must agree to the current Terms and Privacy Policy first. */
   termsRequired?: boolean;
+  /** An approved account that is not a deployment company (a technology partner, Blueprint's internal test company). */
+  notDeploymentCompany?: true;
 }
+
+/** What an approved account that is not a deployment company reads instead of "Apply" or "no longer available" (C-7). */
+export const DEPLOYMENT_COMPANIES_ONLY_LINE = "Jobs are shown to approved deployment companies.";
 
 /** Approval is based on the verified company email, including for accounts without workspace setup. */
 export async function isApprovedDeploymentCompany(user: User): Promise<boolean> {

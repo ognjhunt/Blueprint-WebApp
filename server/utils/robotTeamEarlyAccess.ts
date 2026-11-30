@@ -93,6 +93,11 @@ export interface LibraryAccess {
   staff: boolean;
   /** An approved deployment company that must accept the current Terms and Privacy Policy before it sees any job. */
   termsRequired?: boolean;
+  /**
+   * An approved account that is not a deployment company: a technology partner, or Blueprint's internal test company.
+   * It sees no site's job; its pages say jobs are shown to approved deployment companies, not "Apply" (C-7).
+   */
+  notDeploymentCompany?: true;
 }
 
 
@@ -458,7 +463,8 @@ export async function resolveViewerAccess(viewer: ViewerIdentity): Promise<Libra
   // Blueprint's internal test company (`internalTestCompany.ts`), or any record carrying its marker: no library of real
   // jobs, no team bound, no Terms prompt. The test company opens an internal test job's own page only, where the job page
   // route checks the company itself (`loadCompanyJobPage`).
-  if (hasInternalTestCompanyMarker(record)) return { status, signedIn, emailVerified, allowed: false, staff };
+  if (hasInternalTestCompanyMarker(record)) return { status, signedIn, emailVerified, allowed: false, staff,
+    ...(status === "approved" ? { notDeploymentCompany: true as const } : {}) };
   let allowed = false;
   // Jobs are shared with approved DEPLOYMENT companies (the v4 statement): a technology partner sees no site job.
   let termsRequired = false;
@@ -480,7 +486,8 @@ export async function resolveViewerAccess(viewer: ViewerIdentity): Promise<Libra
       }
     }
   }
-  return { status, signedIn, emailVerified, allowed, staff, ...(termsRequired ? { termsRequired } : {}) };
+  return { status, signedIn, emailVerified, allowed, staff, ...(termsRequired ? { termsRequired } : {}),
+    ...(status === "approved" && record?.partnerRole === "technology" ? { notDeploymentCompany: true as const } : {}) };
 }
 
 /**

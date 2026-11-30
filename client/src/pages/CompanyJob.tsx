@@ -24,7 +24,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE,
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
-import { BROWSE_JOBS_PATH, type LibraryAccess } from "@/lib/robotTeamAccess";
+import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { CompanySignInLinkFailure, readSignInLinkFromAddress, SIGN_IN_LINK_ENDED, SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { COMPANY } from "@/data/company";
@@ -270,7 +270,10 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   if (state === "missing" && access && (access.status === "applied" || (access.status === "approved" && !access.emailVerified)))
     return <div className="bare-screen company-job"><RobotTeamEarlyAccess access={access} email={user?.email ?? null}
       returnTo={companyJobReturnPath(`/jobs/${jobId}`) ?? JOB_LIBRARY_URL} onVerified={() => setRetry(value => value + 1)} /></div>;
-  // The page knows the account's access, so it says which case this is instead of guessing.
+  // The page knows the account's access, so it says which case this is instead of guessing. An approved account that is
+  // not a deployment company sees no site's job, and is told why in one line (C-7).
+  if (state === "missing" && access?.notDeploymentCompany)
+    return <div className="bare-screen company-job"><h1>{DEPLOYMENT_COMPANIES_ONLY_LINE}</h1></div>;
   if (state === "missing" && (access?.status === "approved" || access?.staff))
     return <div className="bare-screen company-job"><h1>This job is no longer available</h1>
       <p><a href={backHref}>Back to jobs</a></p></div>;

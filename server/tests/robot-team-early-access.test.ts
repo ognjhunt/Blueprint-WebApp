@@ -188,6 +188,16 @@ describe("who sees the job library", () => {
     const body = await tasks("tech");
     expect(body.access).toMatchObject({ status: "approved", allowed: false });
     expect(body.items).toEqual([]);
+    // C-7 (owner, 2026-11-30): the page says jobs are shown to approved deployment companies, not "Apply".
+    expect(body.access).toMatchObject({ notDeploymentCompany: true });
+  });
+
+  // C-7: no other account is told it is not a deployment company.
+  it("marks no other account as not a deployment company", async () => {
+    approve("ada@arm.example");
+    tokens.set("approved", { uid: "u1", email: "ada@arm.example", email_verified: true });
+    tokens.set("unverified", { uid: "u2", email: "ada@arm.example", email_verified: false });
+    for (const token of [undefined, "approved", "unverified"]) expect((await tasks(token)).access).not.toHaveProperty("notDeploymentCompany");
   });
 
   it("refuses an approved email that is not verified, since anyone can type an address", async () => {

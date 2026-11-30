@@ -772,7 +772,7 @@ describe("a real company never reaches a test job, and the test company never re
     await both();
     const { resolveViewerAccess } = await import("../utils/robotTeamEarlyAccess");
     expect(await resolveViewerAccess({ uid: "uid-inbox", email: INBOX, emailVerified: true, isOps: false }))
-      .toEqual({ status: "approved", signedIn: true, emailVerified: true, allowed: false, staff: false });
+      .toEqual({ status: "approved", signedIn: true, emailVerified: true, allowed: false, staff: false, notDeploymentCompany: true });
     expect([...state.docs.keys()].filter(key => key.startsWith("robotTeams/"))).toEqual([]);
   });
 });
