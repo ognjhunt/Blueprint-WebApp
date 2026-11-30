@@ -41,6 +41,14 @@ describe("the questions page", () => {
     expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/Tested it|once the simulation can be downloaded/i);
   });
 
+  // Stress test 2026-11-29 (J-22; owner-approved words): the page named only Accept, not the deployment offer presses.
+  it("says how a site meets a company through its deployment offer", () => {
+    render(<Beta />);
+    expect(screen.getByRole("region", { name: "Deployment companies" })).toHaveTextContent(
+      /Offers\s*A company's offer that fits your job shows on your job page\. Press Request this deployment, or Accept this offer if the company sent it\./);
+    expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/pilot/i);
+  });
+
   it("says who sees the job and any video, what stays with us, how to stop, and who we are", () => {
     render(<Beta />);
     // A job is posted from its description (owner, 2026-11-29): the video is optional, and the row says so.

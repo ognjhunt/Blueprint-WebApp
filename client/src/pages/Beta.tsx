@@ -3,6 +3,7 @@ import { SEO } from "@/components/SEO";
 import { COMPANY } from "@/data/company";
 import { EVERYDAY_ANSWERS, FREE_FOR_SITES, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, QUESTIONS_SEO_DESCRIPTION, START_JOB } from "@/lib/publicCopy";
 import { breadcrumbJsonLd, webPageJsonLd } from "@/lib/seoStructuredData";
+import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
 
 /**
  * Questions, bare bones: the one details screen for the public pages, in short labelled rows: what a site pays (nothing),
@@ -32,6 +33,8 @@ export default function Beta() {
           <BareRows title="Deployment companies" rows={[
             { key: "responses", label: "Responses", value: `A company can choose ${EVERYDAY_ANSWERS}. We can't promise any will say yes.` },
             { key: "meet", label: "Applicants", value: `You see each company's name and website with its answer. To meet a company that ${INTRODUCIBLE_ANSWERS}, press Accept beside it. We email the company your email address and the place you gave us, and email you theirs.` },
+            // A deployment offer that fits, and its two presses (owner-approved words, stress test J-22).
+            { key: "offers", label: "Offers", value: `A company's offer that fits your job shows on your job page. Press ${REQUEST_PILOT_LABEL}, or ${ACCEPT_OFFER_LABEL} if the company sent it.` },
             { key: "company", label: "Setting it up", value: "You agree any work and its terms with the company directly." },
           ]} />
           <BareRows title="Your job and video" rows={[
