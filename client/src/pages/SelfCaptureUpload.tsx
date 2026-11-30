@@ -773,6 +773,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     && (status?.decision === "record" || status?.decision === "confirm_brief");
   // A withdrawn recording takes no new footage, edits or sharing: those controls are not offered once the withdrawal is known.
   const [withdrawn, setWithdrawn] = useState(false);
+  // What companies read of the site's sentence, shown under "What companies read" (2026-11-24): the sentence's one place.
+  const companiesReadSentenceShown = Boolean(companyStatus?.companiesRead?.sentence && "text" in companyStatus.companiesRead.sentence)
+    && !withdrawn && !(describedStep === "video" && !saved && Boolean(companyStatus?.described));
   // A job withdrawn before it ever had a video (owner-approved, stress test 2026-11-29, H-18): the status says it was
   // withdrawn, and nothing about recording permission, keeping the link or saving it to an account.
   const withdrawnWithoutVideo = currentStatusKnown && status?.withdrawnWithoutVideo === true;
@@ -1125,8 +1128,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || link.status === "checking" || saved ? "Your job"
           : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
       </h1>
-      {/* The site's own sentence as typed, its punctuation kept (stress test A-20); Blueprint's own reading ends in a full stop. */}
-      {jobSentence && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{answer?.job.drafted
+      {/* The site's own sentence as typed, its punctuation kept (stress test A-20); Blueprint's own reading ends in a full stop.
+          The sentence once (owner-approved, H-25): where companies read it below, it is shown there only, as on a
+          described job's page. */}
+      {jobSentence && !companiesReadSentenceShown && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{answer?.job.drafted
         ? `${jobSentence.trim().replace(/[.!?]+$/, "")}.` : jobSentence.trim()}”</p>}
       {/* Exactly what deployment companies read of those words, names and contact details taken out (2026-11-24). */}
       {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined}

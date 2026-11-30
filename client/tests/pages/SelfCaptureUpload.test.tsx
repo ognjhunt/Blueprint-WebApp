@@ -1475,6 +1475,25 @@ describe("the site's answer leads its job page", () => {
     expect(await screen.findByText("“Can a robot move the cartons?”")).toBeVisible();
   });
 
+  // Stress test 2026-11-29 (H-25; owner-approved): a job with a video showed the site's sentence under its title and again
+  // under "What companies read". It shows it once, as companies read it, as a described job's page does.
+  it("shows the sentence once on a job with a video, as companies read it", async () => {
+    setUserAgent(DESKTOP_UA);
+    const sentence = "Lift engine blocks from the cart onto the test stand.";
+    const base = answerFetch({ answer: { ...readyAnswer, job: { ...readyAnswer.job, sentence, drafted: false } } });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input) !== `/api/site-task-brief/${TOKEN}/status`) return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, companyStatus: { descriptionOnly: false,
+        sharing: { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z" }, companiesRead: { sentence: { text: sentence } } } }) };
+    }));
+    render(<SelfCaptureUpload />);
+    const read = await screen.findByRole("region", { name: "What companies read" });
+    expect(within(read).getByText(`“${sentence}”`)).toBeVisible();
+    expect(screen.getAllByText(`“${sentence}”`)).toHaveLength(1);
+  });
+
   it("says the simulation is being built while the job's preparation status says so, with the first look and nothing to share", async () => {
     setUserAgent(DESKTOP_UA);
     vi.stubGlobal("fetch", answerFetch({ answer: readyAnswer, decision: "assessing", headline: "We are preparing your job. Keep your original recording.",
