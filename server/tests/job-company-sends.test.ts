@@ -525,6 +525,28 @@ describe("the site's email is a durable intent of the activity", () => {
     expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(2);
   });
 
+  // Finding G-04 (owner, 2026-11-29): an application whose email was cancelled before it went (the company changed its
+  // answer first) and that the company then makes again is the application that stands now: the site is emailed about
+  // it, once. An email that already went is never sent again.
+  it("an application made again after its email was cancelled unsent is emailed once", async () => {
+    const accepts = () => sent().filter(message => (message.text ?? message.body ?? "").includes("To meet them, press Accept"));
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
+    expect(accepts()).toHaveLength(0);
+    await companyAnswers(NORTH, { state: "interested", inputs: `${WORDS.north} (again)` });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "sent" });
+    expect(accepts()).toHaveLength(1);
+    // Changed and made again once more: that email went already, so nothing more is sent.
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How tall is the pallet?" });
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await deliverOutbox();
+    expect(accepts()).toHaveLength(1);
+  });
+
   it("an answer queued while visible is cancelled at dispatch once the job is held, and once it is withdrawn", async () => {
     await sendToCompanies();
     await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });

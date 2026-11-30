@@ -213,7 +213,12 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
   const key = build({ requestId, to: "", captureUrl, ...params }).idempotencyKey;
   const ref = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key);
   const existing = await tx.get(ref);
-  if (existing.exists) return null;
+  // An email cancelled before it ever went (the answer it named had changed by its dispatch, finding G-04, owner
+  // 2026-11-29) is queued again when the same answer is given again: that answer stands now, and the site has not heard of
+  // it. Its one row is re-armed, so it goes at most once; one that was sent, or handed to the provider, never goes again.
+  const unsent = existing.data();
+  const rearm = existing.exists && unsent?.status === "cancelled" && Number(unsent?.attempts ?? 0) === 0;
+  if (existing.exists && !rearm) return null;
   // An internal test job is visible to Blueprint's internal test company only (the one company that can answer it).
   if (projectWebsiteCaptureRights(record).consent_revoked || !teamJobAccess(record, internalTestJobAccessOptions(record)).listed) return null;
   // A test job has no site contact: its site-side email goes to the internal test inbox and to no one else
@@ -232,7 +237,7 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
     ? await import("./textOutbox").then(({ planTextAlert }) => planTextAlert(tx, { kind: "site_company_applied", requestId,
       recipientId: requestId, recipientRecord: record, emailKey: key }))
     : null;
-  return () => { tx.create(ref, buildOutboxEntry(notice)); text?.(); };
+  return () => { if (rearm) tx.set(ref, buildOutboxEntry(notice)); else tx.create(ref, buildOutboxEntry(notice)); text?.(); };
 }
 
 /**
