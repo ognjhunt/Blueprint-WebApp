@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ProtectedRoute from '@/components/ProtectedRoute';
 
 const useAuthMock = vi.hoisted(() => vi.fn());
@@ -104,6 +104,44 @@ describe('ProtectedRoute', () => {
     view.rerender(<ProtectedRoute><div>Protected content</div></ProtectedRoute>);
     expect(screen.queryByText("Protected content")).not.toBeInTheDocument();
     void kind;
+  });
+
+  // Stress test 2026-11-30 (M-2): a signed-in account whose account record never arrived waited on a spinner for ever.
+  // After a bounded wait the page says so, with a way forward; nothing private is shown.
+  describe("an account record that never arrives", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("waits quietly first, then says so with Reload and Sign out", () => {
+      vi.useFakeTimers();
+      const logout = vi.fn().mockResolvedValue(undefined);
+      route.pathname = "/settings/deployment-offer";
+      useAuthMock.mockReturnValue({ currentUser: { uid: "company-1" }, userData: null, loading: false, logout });
+      render(<ProtectedRoute><div>Offer form</div></ProtectedRoute>);
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(14_000); });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1_000); });
+      const alert = screen.getByRole("alert");
+      expect(alert).toHaveTextContent("We could not load your account.");
+      expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+      expect(screen.queryByText("Offer form")).not.toBeInTheDocument();
+      expect(setLocationMock).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+      expect(logout).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the page as soon as the record arrives, even after the message", () => {
+      vi.useFakeTimers();
+      route.pathname = "/settings/deployment-offer";
+      useAuthMock.mockReturnValue({ currentUser: { uid: "company-1" }, userData: null, loading: false, logout: vi.fn() });
+      const view = render(<ProtectedRoute><div>Offer form</div></ProtectedRoute>);
+      act(() => { vi.advanceTimersByTime(15_000); });
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      useAuthMock.mockReturnValue({ currentUser: { uid: "company-1" }, userData: { role: "buyer" }, loading: false, logout: vi.fn() });
+      view.rerender(<ProtectedRoute><div>Offer form</div></ProtectedRoute>);
+      expect(screen.getByText("Offer form")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 
   it.each(["/admin/jobs", "/settings"])("never waives an admin role requirement with privacy=1 on %s", pathname => {
