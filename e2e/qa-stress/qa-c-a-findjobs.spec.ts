@@ -50,10 +50,10 @@ const ROWS: Row[] = [
     region: "Idaho, United States", taps: 2 },
   { key: "cleaning", task: "Mop the hard floors in the lobby every evening.", family: "Cleaning", place: "Tampa, FL",
     region: "Florida, United States", taps: 3 },
-  // READER_JOB_KINDS "transport": no keyword category carries it; recorded as what the reading gives.
-  { key: "transport", task: "Carry linen carts between the laundry room and each floor.", family: "Other", place: "Tampa, FL",
+  // READER_JOB_KINDS "transport": the keyword category "Transport" carries it (C-5, owner-approved).
+  { key: "transport", task: "Carry linen carts between the laundry room and each floor.", family: "Transport", place: "Tampa, FL",
     region: "Florida, United States", taps: 2 },
-  { key: "transport-move", task: "Move totes from receiving to the stockroom on the second floor.", family: "Material handling",
+  { key: "transport-move", task: "Move totes from receiving to the stockroom on the second floor.", family: "Transport",
     place: "Omaha, NE", region: "Nebraska, United States" },
   // READER_JOB_KINDS "other".
   { key: "other-fold", task: "Fold towels into thirds and stack them on the shelf.", family: "Other", place: "Omaha, NE",

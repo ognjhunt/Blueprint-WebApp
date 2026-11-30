@@ -80,6 +80,7 @@ const CATEGORY_KINDS: Readonly<Record<string, ReaderJobKind>> = {
   Palletizing: "palletizing", Depalletizing: "palletizing", "Pallet handling": "palletizing", "Machine tending": "machine_tending",
   "Material handling": "pick_and_place", "Case packing": "pick_and_place", Packaging: "pick_and_place",
   "Dish handling": "pick_and_place", "Quality inspection": "pick_and_place", Cleaning: "other", Unloading: "pick_and_place",
+  Transport: "transport",
 };
 
 /**
@@ -251,7 +252,7 @@ const KIND_OF_JOB_TYPE: Readonly<Record<string, ReaderJobKind>> = {
   Palletizing: "palletizing", Depalletizing: "palletizing", "Pallet handling": "palletizing",
   "Machine tending": "machine_tending", "Material handling": "pick_and_place", "Case packing": "pick_and_place",
   Packaging: "pick_and_place", "Dish handling": "pick_and_place", "Quality inspection": "pick_and_place",
-  Cleaning: "other", Unloading: "pick_and_place",
+  Cleaning: "other", Unloading: "pick_and_place", Transport: "transport",
 };
 
 /**

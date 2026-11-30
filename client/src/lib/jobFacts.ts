@@ -210,6 +210,8 @@ const QUESTIONS_BY_JOB_TYPE: Readonly<Partial<Record<string, readonly JobFactKey
   "Quality inspection": ["inspectionTarget", "peakPerMinute", "hours", "timing"],
   // Work done to a surface is asked what the "other" kind is asked: how it varies and whether its area can change.
   Cleaning: ["variation", "areaChange", "perHour", "hours", "timing"],
+  // Carrying things between places is asked what the transport kind is asked: where it goes and what is on the way (C-5).
+  Transport: ["route", "routeObstacles", "weight", "perHour", "hours", "timing"],
 };
 
 /** The questions for a job type the keyword match gave (`anonymizedOpportunityDraft`); the general five otherwise. */
@@ -233,7 +235,7 @@ const QUESTIONS_BY_KIND: Readonly<Record<ReaderJobKind, readonly JobFactKey[]>> 
   pick_and_place: GENERAL_JOB_FACT_KEYS,
   palletizing: QUESTIONS_BY_JOB_TYPE.Palletizing!,
   machine_tending: QUESTIONS_BY_JOB_TYPE["Machine tending"]!,
-  transport: ["route", "routeObstacles", "weight", "perHour", "hours", "timing"],
+  transport: QUESTIONS_BY_JOB_TYPE.Transport!,
   other: ["variation", "areaChange", "perHour", "hours", "timing"],
 };
 
@@ -254,6 +256,7 @@ export const KINDS_OF_JOB_TYPE: Readonly<Partial<Record<string, readonly ReaderJ
   Cleaning: ["other"],
   // Goods taken out of a vehicle: a reading may call it picking, palletizing or carrying; the general questions stay.
   Unloading: ["pick_and_place", "palletizing", "transport"],
+  Transport: ["transport"],
 };
 
 /**

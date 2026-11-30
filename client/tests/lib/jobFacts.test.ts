@@ -416,4 +416,44 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       ["Place the cases onto the outgoing pallet", "Palletizing"], ["Unload the dishwasher and put the plates away.", "Dish handling"]] as const)
       expect(family(sentence), sentence).toBe(kind);
   });
+
+  // C-5, A-11, E-4 (owner-approved): no keyword category carried the transport kind, so a described job that moves things
+  // between places ("Carry linen carts from the laundry to each floor using the lift") was Other or Material handling,
+  // asked a weight and a size or where the robot picks up the load, and never fitted an offer that takes moving things
+  // between places. Carrying words, and moving words with another room, floor, building or area or a route, are transport.
+  it("reads carrying things between places as transport, asked where it goes and what is on the way", () => {
+    for (const sentence of ["Carry linen carts from the laundry to each floor using the lift", "Deliver trays from the kitchen to the wards",
+      "Carry linen carts between the laundry room and each floor.", "Move totes from receiving to the stockroom on the second floor.",
+      "Move totes between the receiving area and the shipping dock.", "Bring the parts bins to the assembly area",
+      "Tow the parts carts from the warehouse to the production building", "Take the dirty linen to the laundry room every morning",
+      "Deliver medication to each ward", "Move boxes upstairs", "Return the empty totes to the receiving area.",
+      "Carry clean towels to every floor", "Move the boxes from room to room", "Take the trays\nto the kitchen"])
+      expect(family(sentence), JSON.stringify(sentence)).toBe("Transport");
+    const transport = anonymizedOpportunityDraft("Deliver trays from the kitchen to the wards");
+    expect(jobTitleForDisplay(transport.title)).toBe("Move things between places");
+    expect(storedAnonymizedOpportunityDraft(transport.title).taskFamily).toBe("Transport");
+    expect(jobFactKeysFor("Transport", null)).toEqual(["route", "routeObstacles", "weight", "perHour", "hours", "timing"]);
+    expect(siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor("Transport", null)), key => key).slice(0, 2)).toEqual(["route", "weight"]);
+    // A reading of the same kind keeps these questions; a reading of another kind wins.
+    expect(jobFactKeysFor("Transport", { kind: "transport", object: "linen cart" })).toEqual(jobFactKeysForType("Transport"));
+    expect(jobFactKeysFor("Transport", { kind: "pick_and_place", object: "tray" })).toEqual(["weight", "size", "perHour", "hours", "timing"]);
+    expect(jobFactsInWords({ route: "floors", routeObstacles: "lifts", updatedAtIso: "" }, "Transport"))
+      .toEqual(["Where it goes: Between floors", "On the way: Lifts or elevators"]);
+    // Moving one thing a short distance at a station keeps its kind, as do the more specific kinds.
+    for (const [sentence, kind] of [["Move the boxes to the shelf.", "Material handling"],
+      ["Move clean towels from the laundry to the shelves.", "Material handling"], ["Move the wafers into the cleanroom.", "Material handling"],
+      ["Move the wafers into the clean room.", "Material handling"], ["Move 2.5 m steel bars from the rack to the saw", "Material handling"],
+      ["Move the bins to the storage rack", "Material handling"], ["Move the boxes to the shelf in the storeroom", "Material handling"],
+      ["Move each box from the shelf to the floor", "Material handling"], ["Move the press to bay 2", "Material handling"],
+      ["Move parts between conveyor A and conveyor B", "Material handling"], ["Move cartons from the conveyor onto the cart.", "Material handling"],
+      ["Pick up full totes from the returns cart and put them into rack bay 4, about 300 a day", "Material handling"],
+      ["Move empty pallets from the dock to the wrapping station", "Pallet handling"], ["Move pallets off the truck to the dock.", "Pallet handling"],
+      ["Unload the cartons from the back of the truck at the loading bay", "Unloading"], ["Check every room before the move-in.", "Other"],
+      ["Mop the hard floors in the packing hall every night after the last shift", "Cleaning"],
+      ["Mop the floors, then carry the bucket to the next floor", "Cleaning"], ["Load parcels onto the truck", "Other"],
+      ["Carry out a visual check of each weld", "Quality inspection"], ["Fold towels", "Other"],
+      ["Water the plants along the front windows every morning", "Other"], ["Stack each sealed carton from the conveyor onto the pallet", "Palletizing"],
+      ["Load blanks into the press and take finished parts out", "Machine tending"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
 });

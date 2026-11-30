@@ -166,6 +166,7 @@ const generatedJobTitles: ReadonlyMap<string, string> = new Map([
   ["Material handling opportunity", "Move materials"],
   ["Cleaning opportunity", "Clean surfaces"],
   ["Unloading opportunity", "Unload items"],
+  ["Transport opportunity", "Move things between places"],
   ["Job opportunity", "Automation job"],
 ]);
 
@@ -187,6 +188,7 @@ const opportunityCategories = {
   materialHandling: ["Material handling opportunity", "Material handling", ""],
   cleaning: ["Cleaning opportunity", "Cleaning", ""],
   unloading: ["Unloading opportunity", "Unloading", ""],
+  transport: ["Transport opportunity", "Transport", ""],
 } as const;
 
 type OpportunityCategory = typeof opportunityCategories[keyof typeof opportunityCategories];
@@ -273,6 +275,38 @@ const CHECKING_WORDS = new RegExp(String.raw`\b(?:check(?:s|ed|ing)?|look(?:s|ed
 const MOVING_WORDS = /\b(?:pick|place|transfer|move)\w*\b(?!-(?:ins?|outs?)\b)/;
 
 /**
+ * Moving things between places (C-5, A-11, E-4, stress test 2026-11-29: "Carry linen carts from the laundry to each floor
+ * using the lift" was Other and "Move totes from receiving to the stockroom on the second floor." was moving materials, so
+ * neither was asked where it goes or what is on the way). The transport kind, from a closed list of words:
+ * - a carrying word: carry, deliver, bring, tow, haul, ferry, shuttle, fetch, transport ("carry on" and "carry out a task"
+ *   are not one);
+ * - a moving word (move, take, transfer, push, wheel, roll, drive, send, return, relocate) with another place: to or into
+ *   another room, floor, building or area ("to the stockroom", "to each floor", "into the kitchen"), between two places of
+ *   which one is such a place, or a route ("from room to room", "upstairs", "around the building").
+ * A place is the end of its phrase ("to the storage rack" is a rack), a floor only with a word that makes it another one
+ * ("to the floor" is the ground), and a cleanroom is a place moved into at a station. So moving one thing a short distance
+ * at a station keeps its kind ("Move the boxes to the shelf.", "Move clean towels from the laundry to the shelves.").
+ */
+const CARRY_WORDS = /\b(?:carr(?:y|ies|ied|ying)(?! (?:on|out)\b(?! of\b))|deliver(?:s|ed|ing)?|bring(?:s|ing)?|brought|tow(?:s|ed|ing)?|haul(?:s|ed|ing)?|ferr(?:y|ies|ied|ying)|shuttl(?:e|es|ed|ing)|fetch(?:es|ed|ing)?|transport(?:s|ed|ing)?)\b/;
+const MOVE_VERB = String.raw`\b(?:mov(?:e|es|ed|ing)|tak(?:e|es|en|ing)|took|transfer(?:s|red|ring)?|push(?:es|ed|ing)?|wheel(?:s|ed|ing)?|roll(?:s|ed|ing)?|driv(?:e|es|en|ing)|drove|send(?:s|ing)?|sent|return(?:s|ed|ing)?|relocat(?:e|es|ed|ing))\b(?!-(?:ins?|outs?)\b)`;
+const ANOTHER = String.raw`(?:each|every|another|other|next|upper|lower|top|ground|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)?|all|different|both|several)`;
+const PLACE = String.raw`(?:(?<!\bclean )(?:stock|store|mail|back|wash|bath|show)?rooms?|${ANOTHER} (?:\w+ )?(?:floors?|levels?|stor(?:e)?ys|storey|stories)|(?:floor|level) \d+|floors|areas?|buildings?|wards?|wings?|departments?|units?|halls?|hallways?|corridors?|kitchens?|laundr(?:y|ies)|lobb(?:y|ies)|receptions?|offices?|warehouses?|storage|docks?|yards?|sites?|campus(?:es)?|zones?|suites?|apartments?|flats?|labs?|laborator(?:y|ies)|pharmac(?:y|ies)|clinics?|theat(?:re|er)s?|cafeterias?|canteens?|restaurants?|receiving|shipping|dispatch)`;
+/** The end of a place's phrase: the sentence goes on with a joining word, a number or nothing. */
+const PLACE_END = String.raw`(?=\s*(?:$|[.,;:!?)]|(?:on|in|at|of|and|or|then|to|from|for|by|with|using|via|every|each|before|after|when|while|so|until|through|across|along|near|next|where|which|that|twice|once|daily|\d+)\b))`;
+const DETERMINER = String.raw`(?:(?:the|a|an|each|every|another|other|our|their|its|all|both|different|any) )?`;
+const PHRASE_WORDS = String.raw`(?:(?!(?:in|on|at|of|by|near|beside|behind|under|above|inside|from|with|and|or)\b)[\w'-]+ ){0,3}?`;
+const PLACE_PHRASE = String.raw`${DETERMINER}${PHRASE_WORDS}\b${PLACE}\b${PLACE_END}`;
+const ELSEWHERE = new RegExp([
+  String.raw`\b(?:to|into|towards?) ${PLACE_PHRASE}`,
+  String.raw`\bbetween ${PLACE_PHRASE}`,
+  String.raw`\bbetween\b[^.;]{0,60}?\band ${PLACE_PHRASE}`,
+  String.raw`\b(?:upstairs|downstairs)\b`,
+  String.raw`\b(?:room|floor|door|ward|bed|unit|building|desk) to (?:room|floor|door|ward|bed|unit|building|desk)\b`,
+  String.raw`\b(?:around|across|through(?:out)?) ${DETERMINER}(?:\w+ )?(?:building|site|campus|warehouse|hospital|hotel|facility|plant|factory|office|ward)s?\b`,
+].join("|"));
+const MOVES_ELSEWHERE = new RegExp(MOVE_VERB);
+
+/**
  * "Packed" or "packaged" saying what the item is ("each packed carton", "the packed boxes", "12 packed cases",
  * "pre-packed trays"), not the work (J-26, stress test 2026-11-29: "Move each packed carton from the end of the table onto
  * the cart." was filed as packaging). Only after a word that names or counts the item; "it is packed" stays packing.
@@ -308,6 +342,8 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   // Checking things, after a cleaning action: "Mop the floors and check for spills" is the mopping.
   if (CHECKING_WORDS.test(text)) return categoryDraft(categories.inspection);
   if (/\bpallets?\b/.test(text)) return categoryDraft(categories.palletHandling);
+  // Carrying things between places, before packing: "Deliver packages to each floor" is delivering them.
+  if (CARRY_WORDS.test(text) || (MOVES_ELSEWHERE.test(text) && ELSEWHERE.test(text))) return categoryDraft(categories.transport);
   if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(packingText)) return categoryDraft(categories.packaging);
   if (!moving && CLEANING_WORDS.test(cleaningText)) return categoryDraft(categories.cleaning);
   if (moving) return categoryDraft(categories.materialHandling);

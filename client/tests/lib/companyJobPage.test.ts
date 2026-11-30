@@ -139,6 +139,8 @@ describe("what a visit must confirm", () => {
     expect(visitMustConfirm("palletizing", "Unloading")).toBe(VISIT_MUST_CONFIRM.pick_and_place);
     // The reading's kind wins over the keyword match.
     expect(visitMustConfirm("transport", "Palletizing")).toBe(VISIT_MUST_CONFIRM.transport);
+    // C-5 (owner-approved): a described job read as moving things between places gets the route list.
+    expect(visitMustConfirm(null, "Transport")).toBe(VISIT_MUST_CONFIRM.transport);
   });
 });
 
@@ -154,6 +156,8 @@ describe("a public live job's kind", () => {
       .toEqual({ kind: "Load or unload a machine", kindKey: "machine_tending" });
     expect(publicJobKind({ taskFamily: "Other", categoryTitle: "Automation job", readerKind: null }))
       .toEqual({ kind: "Automation job", kindKey: "other" });
+    expect(publicJobKind({ taskFamily: "Transport", categoryTitle: "Move things between places", readerKind: null }))
+      .toEqual({ kind: "Move things between places", kindKey: "transport" });
   });
 });
 

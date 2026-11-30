@@ -137,7 +137,9 @@ test("the fit on paper against the site's answers; an unanswered question never 
     { job: "mop, TX", task: MOP, place: "Houston, TX", taps: [["size", "under_30cm"]], expect: { dogwood: "out" } },
     { job: "unload, TX", task: UNLOAD, place: "El Paso, TX", taps: [], expect: { gum: [], alder: "out", birch: "out" } },
     { job: "other kind, OH", task: OTHER, place: "Toledo, Ohio", taps: [], expect: { alder: ["job_type"], gum: ["job_type"], dogwood: ["job_type", "size"], birch: "out", cedar: ["job_type", "hours"] } },
-    { job: "totes between places, TX", task: TOTES, place: "Austin, TX", taps: [], expect: { gum: "shown", alder: [] } },
+    // E-4, fixed (owner-approved): the sentence reads as moving things between places (the transport kind), so an offer
+    // that takes that fits it and one that takes only picking and placing does not.
+    { job: "totes between places, TX", task: TOTES, place: "Austin, TX", taps: [], expect: { gum: [], alder: "out", birch: "out" } },
   ];
   const outcomes: Array<Record<string, unknown>> = [];
   for (const row of matrix) {
@@ -324,11 +326,11 @@ test("the public companies list and pages: `.2` only, no contact detail, opaque 
 
 /* The findings this driver records (findings.json, lane E), each asserting the right behaviour: marked to fail until fixed. */
 const KNOWN: Array<[string, string]> = [
-  ["transport-never-fits-described", "E-4: a transport offer never fits a described job about moving things between places"],
 ];
 /* Findings fixed since: each now a passing check of the right behaviour. */
 const FIXED: Array<[string, string]> = [
   ["past-work-lowercase-name", "E-3 (fixed): a past-work line naming customers in lower case is refused at save, with the rule-based sentence"],
+  ["transport-never-fits-described", "E-4 (fixed): a transport offer fits a described job about moving things between places"],
 ];
 for (const [id, title] of FIXED) test(title, async () => {
   expect(gapHolds(id).length, `the driver recorded ${id}`).toBeGreaterThan(0);
