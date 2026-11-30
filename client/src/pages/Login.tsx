@@ -7,11 +7,11 @@ import { AuthLayout } from "@/components/auth/AuthLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { authReturnPath } from "@/lib/authReturnPath";
 import { friendlyAuthError } from "@/lib/siteClaim";
-import { askForCompanySignInLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, EMAIL_LINK_LABEL, LINK_ASK_FAILED, OTHER_SIGN_IN_HEADING,
+import { askForEmailedLink, CompanySignInLinkFailure, CREDENTIALS_DO_NOT_MATCH, LINK_ASK_FAILED, OTHER_SIGN_IN_HEADING,
   PASSWORD_REFUSED_LINK_LABEL, PASSWORD_REFUSED_LINK_LINE, readSignInLinkFromAddress, SIGN_IN_TRY_AGAIN, signInWithCompanyLink,
   stripSignInLinkFromAddress } from "@/lib/companySignInLink";
+import { EMAIL_ME_A_LINK_LABEL, LOST_JOB_LINK_LEAD, LOST_JOB_LINK_TO_THE_BOX, YOUR_EMAIL_LABEL } from "@/lib/emailMeALink";
 import { Helmet } from "@/lib/helmet";
-import { LostJobLinkForm } from "@/components/auth/LostJobLinkForm";
 
 interface ValidationErrors {
   email?: string;
@@ -48,6 +48,7 @@ export default function Login() {
   const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const redirectChecked = useRef(false);
+  const emailField = useRef<HTMLInputElement>(null);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [linkStatus, setLinkStatus] = useState<string | null>(null);
@@ -117,8 +118,10 @@ export default function Login() {
     if (from === "top") setAuthError(null);
     setLinkStatus(null);
     try {
-      // The page this sign-in returns to goes with the ask: a job's page is the job the link opens, on any device (C-3).
-      setLinkStatus(await askForCompanySignInLink({ email: formData.email.trim() }, returnPath) || null);
+      // One ask for any address (S2-4, X2-5): the server emails a company's address its sign-in link and an address with
+      // jobs its "Your jobs" email, and answers the same for every address. The page this sign-in returns to goes with the
+      // ask: a job's page is the job a company's link opens, on any device (C-3).
+      setLinkStatus(await askForEmailedLink(formData.email.trim(), returnPath) || null);
     } catch (error) {
       setLinkError(error instanceof Error ? error.message : LINK_ASK_FAILED);
     } finally {
@@ -236,13 +239,14 @@ export default function Login() {
           ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" />Signing in…</>
           : <>Sign in with this link<ArrowRight size={18} aria-hidden="true" /></>}</button>
       </div>}
-      {/* The emailed link leads (owner-approved, C-1, 2026-11-30): a deployment company's account has no password. The link
-          goes only to an approved company's address, and the answer is the same for any address. */}
+      {/* The emailed link leads (owner-approved, C-1, 2026-11-30), in one box for any address (S2-4, X2-5): a deployment
+          company's account has no password, and a site that lost its job link types the address it posted with. The
+          server sends what the address holds, and the answer is the same for any address. */}
       <form method="post" onSubmit={(event) => { event.preventDefault(); void requestSignInLink("top"); }} className="auth-form auth-link-form"
-        noValidate aria-label={EMAIL_LINK_LABEL}>
+        noValidate aria-label={EMAIL_ME_A_LINK_LABEL}>
         {linkError && linkFrom === "top" && <p className="auth-error" role="alert">{linkError}</p>}
-        <div><label htmlFor="email">Email</label><input id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@company.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
-        <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_LINK_LABEL}<ArrowRight size={18} aria-hidden="true" /></button>
+        <div><label htmlFor="email">{YOUR_EMAIL_LABEL}</label><input ref={emailField} id="email" name="email" type="email" autoComplete="email" autoCapitalize="none" inputMode="email" value={formData.email} onChange={handleInputChange} onBlur={handleBlur} placeholder="you@example.com" disabled={isLoading} aria-invalid={Boolean(errors.email && touched.email)} aria-describedby={errors.email && touched.email ? "email-error" : undefined} />{errors.email && touched.email && <p id="email-error" className="auth-field-error">{errors.email}</p>}</div>
+        <button type="submit" className="auth-primary" disabled={isLoading}>{EMAIL_ME_A_LINK_LABEL}<ArrowRight size={18} aria-hidden="true" /></button>
         {linkStatus && linkFrom === "top" && <p role="status" className="auth-account-link">{linkStatus}</p>}
       </form>
       {/* For the accounts that have a password or use Google: below, under a quiet line. */}
@@ -274,7 +278,9 @@ export default function Login() {
         ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Apply to see jobs</a></p>
         : <>
           <p className="auth-account-link">New to Blueprint? <a href="/contact/site-operator?source=sign-in">Start a job</a></p>
-          <LostJobLinkForm />
+          {/* The one box at the top serves a lost job link too (S2-4, X2-5): a quiet line points there, no second box. */}
+          <p className="auth-account-link">{LOST_JOB_LINK_LEAD} <a href="#email" onClick={(event) => { event.preventDefault();
+            emailField.current?.scrollIntoView?.({ block: "center" }); emailField.current?.focus(); }}>{LOST_JOB_LINK_TO_THE_BOX}</a></p>
         </>}
     </AuthLayout>
   );

@@ -6,8 +6,10 @@ export const SIGN_IN_LINK_ENDED = "This sign-in link no longer works. Ask for a 
 export const SIGN_IN_TRY_AGAIN = "Sign-in is temporarily unavailable. Try again shortly.";
 
 /**
- * The sign-in page leads with the emailed link (owner-approved, C-1, 2026-11-30): a deployment company's account has no
- * password. The password and Google sit below, under this quiet line, for the accounts that have one.
+ * A deployment company's own pages ask for its sign-in link with this press (a job page's sign-in). The sign-in page leads
+ * with the emailed link (owner-approved, C-1, 2026-11-30): a deployment company's account has no password. Its one box
+ * there is "Email me a link", for any address (S2-4, X2-5: `@/lib/emailMeALink`). The password and Google sit below,
+ * under this quiet line, for the accounts that have one.
  */
 export const EMAIL_LINK_LABEL = "Email me a sign-in link";
 export const OTHER_SIGN_IN_HEADING = "Sign in with a password or Google";
@@ -73,6 +75,20 @@ export function emailedLinkShape(link: string, nowMs = Date.now()): { expired: b
 export async function askForCompanySignInLink(ask: { email: string } | { link: string }, next?: string | null): Promise<string> {
   const response = await fetch("/api/robot-team-access/sign-in-link", { method: "POST", credentials: "include",
     headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: JSON.stringify({ ...ask, ...(next ? { next } : {}) }) });
+  const data = await response.json().catch(() => ({})) as { message?: string; error?: string };
+  if (!response.ok) throw new Error(data.error || LINK_ASK_FAILED);
+  return data.message || "";
+}
+
+/**
+ * "Email me a link", the sign-in page's one box (owner-approved 2026-11-30; S2-4, X2-5; `@/lib/emailMeALink`): for any
+ * address, the server emails an approved company's address its sign-in link and an address with jobs its "Your jobs"
+ * email (`/api/robot-team-access/email-link`). `next`, a job's page, is the job a company's link opens. Returns the
+ * server's one answer, the same for every address; throws with its words when the ask was refused (a limit).
+ */
+export async function askForEmailedLink(email: string, next?: string | null): Promise<string> {
+  const response = await fetch("/api/robot-team-access/email-link", { method: "POST", credentials: "include",
+    headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: JSON.stringify({ email, ...(next ? { next } : {}) }) });
   const data = await response.json().catch(() => ({})) as { message?: string; error?: string };
   if (!response.ok) throw new Error(data.error || LINK_ASK_FAILED);
   return data.message || "";

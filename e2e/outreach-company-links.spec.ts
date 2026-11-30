@@ -157,7 +157,7 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; the
   await out.page.waitForTimeout(2_000);
   observed.findJobsSignedOut = await mainText(out.page);
   await expect(out.page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
-  await expect(out.page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+  await expect(out.page.getByRole("button", { name: "Email me a link" })).toBeVisible();
   await out.context.close();
 });
 
@@ -167,9 +167,13 @@ test("3. the sign-in link asked for at /sign-in, in a real browser: it signs in 
   const { context, page } = await freshPage(browser, A.ip);
   await page.goto("/sign-in");
   await page.locator("#email").fill(A.email);
-  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await expect(page.getByRole("status")).toContainText("If that address belongs to an approved deployment company", { timeout: 15_000 });
+  // The sign-in page's one box (S2-4, X2-5): the same answer for any address; an approved company's gets its sign-in link.
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  await expect(page.getByRole("status")).toContainText("If that address has a Blueprint account or jobs, we've emailed it a link.", { timeout: 15_000 });
   await context.close();
+  // The answer goes before the work (the same time for any address), so the row is waited for.
+  await expect.poll(async () => (await outboxTo(request, A.email)).some(item => item.kind === "robot_team_sign_in_link"),
+    { timeout: 15_000 }).toBe(true);
   const row = (await outboxTo(request, A.email)).find(item => item.kind === "robot_team_sign_in_link");
   expect(row, "a sign-in link row in the outbox").toBeTruthy();
   observed.signInEmail = { subject: row!.subject, lines: row!.body.split("\n").filter(line => !/@|link=/.test(line)) };

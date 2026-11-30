@@ -1,6 +1,7 @@
 /**
  * "Your jobs" for a site without an account (owner, 2026-11-28): the list behind the sealed link we email to the
- * poster's own address (`posterJobsToken.ts`), from a job page or from the sign-in page's "Email me links to my jobs". The link is the credential, as the job link is for one job; it never comes
+ * poster's own address (`posterJobsToken.ts`), from a job page or from the sign-in page's one box, "Email me a link"
+ * (`utils/emailMeALink.ts`, owner-approved 2026-11-30). The link is the credential, as the job link is for one job; it never comes
  * from a job's link alone. Three reads, all checked on every request: the list, a job's picture, and "Open", which makes
  * a fresh owner link to that one job for that press (`captureUploadUrlFor`, marked as reached through the email).
  */
@@ -13,8 +14,6 @@ import { verifyPosterJobsToken } from "../utils/posterJobsToken";
 import { listPosterJobs, posterOwnsJob } from "../utils/posterJobsList";
 import { JOB_THUMBNAIL_VERSION } from "../utils/jobThumbnail";
 import { logger } from "../logger";
-import { csrfProtection } from "../middleware/csrf";
-import { emailYourJobsSoon } from "../utils/yourJobsByEmail";
 
 const router = Router();
 const ENDED = { error: "This link has expired or does not work.", code: "poster_jobs_link_invalid" };
@@ -24,17 +23,6 @@ router.use((_req, res, next) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Referrer-Policy", "no-referrer");
   next();
-});
-
-/**
- * "Email me links to my jobs" (the sign-in page; stress test S-3, owner-approved 2026-11-30): the address typed gets the
- * "Your jobs" email when it has jobs, within its limits and the network's (`yourJobsByEmail.ts`). The answer is the same
- * whatever the address, and comes before any of that work, so it tells nobody whether an address has jobs.
- */
-router.post("/by-email", csrfProtection, (req, res) => {
-  const body = z.object({ email: z.string().max(320) }).strict().safeParse(req.body ?? {});
-  res.status(202).json({ ok: true });
-  emailYourJobsSoon({ email: body.success ? body.data.email : null, network: String(req.ip ?? "") });
 });
 
 const thumbnailPath = (token: string) => (jobId: string) =>
