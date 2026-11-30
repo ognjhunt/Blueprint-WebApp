@@ -264,11 +264,11 @@ const CASE_PACKING_WORDS = new RegExp([
 
 /**
  * Inspection words beyond "inspect" (A-12): checking or looking over things ("Check each label is straight", "Spot-check
- * the fill level", "Look over each weld"). Checking in or out, and checking a room or another part of a building (a walk
- * round, not items checked as they arrive: "Check every room before the move-in."), are not.
+ * the fill level", "Look over each weld"). Checking in or out, a check weigher (a machine), and checking a room or another
+ * part of a building (a walk round, not items checked as they arrive: "Check every room before the move-in."), are not.
  */
 const CHECKED_PLACE = String.raw`(?:rooms?|units?|floors?|areas?|buildings?|halls?|hallways?|corridors?|doors?|windows?|apartments?|flats?|offices?|lobb(?:y|ies)|aisles?|sites?|premises|toilets?|bathrooms?|kitchens?)`;
-const CHECKING_WORDS = new RegExp(String.raw`\b(?:check(?:s|ed|ing)?|look(?:s|ed|ing)? over)\b(?![ -](?:in|out|off|up|ins|outs)\b)`
+const CHECKING_WORDS = new RegExp(String.raw`\b(?:check(?:s|ed|ing)?|look(?:s|ed|ing)? over)\b(?![ -](?:in|out|off|up|ins|outs|weigh\w*)\b)`
   + String.raw`(?!\s+(?:(?:the|a|an|each|every|all|our|its|their|any)\s+)?(?:\w+\s+)?${CHECKED_PLACE}\b)`);
 
 /** A move-out or a move-in (a tenant leaving or arriving) is a noun, not moving things. */

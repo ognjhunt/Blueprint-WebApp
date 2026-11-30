@@ -410,6 +410,7 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
     // Moving words stay the owner's earlier choice; checking a room, checking in or out, and a cleaning job are not inspection.
     for (const [sentence, kind] of [["Take bottles out of the crate and put them on the conveyor", "Other"],
       ["Check every room before the move-in.", "Other"], ["Check in guests at the front desk", "Other"],
+      ["Place each box on the check weigher", "Material handling"],
       ["Move the totes to the checkout", "Material handling"], ["Mop the floors and check for spills", "Cleaning"],
       ["Pack each order into a padded mailer", "Packaging"], ["Pack the clean towels into bags", "Packaging"],
       ["Put the hoses into the pressure washer bay", "Other"], ["Put blanks into the injection molding machine", "Machine tending"],
