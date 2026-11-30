@@ -255,7 +255,12 @@ const LETTER_O_RUN = /(?<![\p{L}\p{N}])(?=[\dOoIl]*\d)(?=[\dOoIl]*[OoIl])[\dOoIl
  * letter l or I only after a word that calls (`CALLED_BEFORE`): alone after a number "l" is a litre ("Fill 500 l 1000 l
  * tanks", a review of PR #1489).
  */
-const LOOK_ALIKE_DIGIT_ALONE = /(?<=[\dOoIl][^\S\n]?[.\-]?[^\S\n]?)(?<![\p{L}\p{N}])[OoIl](?![\p{L}\p{N}])(?=[^\S\n]?[.\-]?[^\S\n]?[\dOoIl](?![\p{L}]))/gu;
+// Between the letter and the digits beside it, any separator the phone detector reads (`WIDE_PHONE_SEPARATOR`: a comma,
+// spaces, or one to three marks such as "-", ".", "/" or "·"; a review of PR #1490).
+const LOOK_ALIKE_DIGIT_ALONE = new RegExp(String.raw`(?<=[\dOoIl]${WIDE_PHONE_SEPARATOR})(?<![\p{L}\p{N}])[OoIl](?![\p{L}\p{N}])`
+  + String.raw`(?=${WIDE_PHONE_SEPARATOR}[\dOoIl](?![\p{L}]))`, "gu");
+/** One character the phone detector reads between groups of digits (`WIDE_PHONE_SEPARATOR`), or a phone number's lead. */
+const PHONE_JOIN_CHARACTER = new RegExp(String.raw`^(?:[\s,+(]|${PHONE_SEPARATOR_MARK})$`, "u");
 /**
  * The text with each such run's letter O read as a zero, and the letter l or I as a one where a digit follows it in the
  * run ("5125550l47", "OI47"; F-11, owner 2026-11-30: never at a run's end, where "10l" is ten litres); and each look-alike
@@ -264,8 +269,9 @@ const LOOK_ALIKE_DIGIT_ALONE = /(?<=[\dOoIl][^\S\n]?[.\-]?[^\S\n]?)(?<![\p{L}\p{
 /** Whether a word that calls comes just before the run of digits, separators and look-alike letters around `offset`. */
 function calledBeforeNumber(text: string, offset: number): boolean {
   let start = offset;
-  // Digits, separators and look-alike letters standing alone (never the end of a word: "Call" ends in "ll").
-  while (start > 0 && (/[\d\s.\-()+]/.test(text[start - 1])
+  // Digits, the phone detector's separators and look-alike letters standing alone (never the end of a word: "Call" ends
+  // in "ll").
+  while (start > 0 && (/\d/.test(text[start - 1]) || PHONE_JOIN_CHARACTER.test(text[start - 1])
     || (/[OoIl]/.test(text[start - 1]) && !/\p{L}/u.test(text[start - 2] ?? "")))) start -= 1;
   return CALLED_BEFORE.test(text.slice(Math.max(0, start - 32), start));
 }
