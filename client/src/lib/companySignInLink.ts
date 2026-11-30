@@ -6,6 +6,21 @@ export const SIGN_IN_LINK_ENDED = "This sign-in link no longer works. Ask for a 
 export const SIGN_IN_TRY_AGAIN = "Sign-in is temporarily unavailable. Try again shortly.";
 
 /**
+ * The sign-in page leads with the emailed link (owner-approved, C-1, 2026-11-30): a deployment company's account has no
+ * password. The password and Google sit below, under this quiet line, for the accounts that have one.
+ */
+export const EMAIL_LINK_LABEL = "Email me a sign-in link";
+export const OTHER_SIGN_IN_HEADING = "Sign in with a password or Google";
+/** The account layer's one sentence for every refused password (`AuthContext`), whatever was wrong. */
+export const CREDENTIALS_DO_NOT_MATCH = "That email and password do not match an account.";
+/**
+ * Said under every refused password, for any address (C-1): a deployment company's account has no password, and the page
+ * never tells whether an address has an account or a password.
+ */
+export const PASSWORD_REFUSED_LINK_LINE = "A deployment company signs in with an emailed link, not a password.";
+export const PASSWORD_REFUSED_LINK_LABEL = "Email me a sign-in link instead";
+
+/**
  * A failed press of "Sign in with this link". `ended` only when the server said the link itself no longer works
  * (`sign_in_link_invalid`: used, expired, its approval changed, or not a link at all); then the page lets the link go.
  * Anything else (a 503 that says "Try again shortly", the network) keeps the link, so the company can press again

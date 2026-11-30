@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import Login from "@/pages/Login";
 
 const signIn = vi.hoisted(() => vi.fn());
@@ -255,6 +255,47 @@ describe("Minimal sign in", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("/jobs/job-1"));
     expect(fetchMock.mock.calls.every(([, init]) => (init as RequestInit).body === JSON.stringify({ link: "signed-link" }))).toBe(true);
     fetchMock.mockRestore(); assign.mockRestore();
+  });
+  // C-1 (owner-approved, 2026-11-30): a deployment company's account has no password, so the page leads with the
+  // emailed link: one Email field and "Email me a sign-in link" first, the password and Google below, under a quiet line.
+  it("leads with one Email field and the emailed link; the password and Google sit below under a quiet line", async () => {
+    render(<Login />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
+    const emailField = screen.getByLabelText("Email");
+    const linkButton = screen.getByRole("button", { name: "Email me a sign-in link" });
+    const other = screen.getByRole("heading", { name: "Sign in with a password or Google" });
+    // Tree order, read from the page's own elements.
+    const order = Array.from(document.body.querySelectorAll("*"));
+    const after = (first: Element, second: Element) => order.indexOf(first) >= 0 && order.indexOf(first) < order.indexOf(second);
+    expect(linkButton).toHaveClass("auth-primary");
+    expect(after(emailField, linkButton)).toBe(true);
+    expect(after(linkButton, other)).toBe(true);
+    for (const below of [screen.getByRole("button", { name: "Continue with Google" }), screen.getByLabelText("Password"),
+      screen.getByRole("button", { name: /^sign in$/i })]) expect(after(other, below)).toBe(true);
+    // One Email field for both ways: the password form reads the same address.
+    expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /^sign in$/i })).not.toHaveClass("auth-primary");
+    expect(screen.queryByText("Deployment company? Enter your email above.")).toBeNull();
+  });
+  it("after a refused password, points to the emailed link in the same words for any address, and sends it in one press", async () => {
+    const message = "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes.";
+    signIn.mockRejectedValue(new Error("That email and password do not match an account."));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message }), { status: 202 }));
+    render(<Login />); fillCredentials();
+    fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("That email and password do not match an account.");
+    expect(alert).toHaveTextContent("A deployment company signs in with an emailed link, not a password.");
+    fireEvent.click(within(alert).getByRole("button", { name: "Email me a sign-in link instead" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/sign-in-link", expect.objectContaining({ method: "POST",
+      body: JSON.stringify({ email: "person@example.com" }) }));
+    // Another address, the same words: nothing tells whether an account exists or has a password.
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nobody@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("alert")).toHaveTextContent("A deployment company signs in with an emailed link, not a password.");
+    fetchMock.mockRestore();
   });
   // Outreach gap 1 (2026-11-27): the approval email's "Find jobs" link goes through sign-in.
   it("sends a company already signed in straight to Find jobs from the emailed link, and shows the form otherwise", async () => {
