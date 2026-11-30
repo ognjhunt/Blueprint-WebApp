@@ -163,6 +163,16 @@ export const NEW_JOB_EMAIL_SUBJECT = "New job on Blueprint";
 // are on the job's page.
 export const NEW_JOB_EMAIL_BODY = "A site has posted a new job. Open it to see the job packet and respond.";
 const NEW_JOB_ALERTS_LINE = "You get an email like this for each new job. Turn them off in Settings or unsubscribe below.";
+/**
+ * The line under a new-job email, by the company's choice in Settings (owner-approved, 2026-11-30; finding C-18): only jobs
+ * that fit its deployment offer, or that choice with no published offer, so every job, and why.
+ */
+export const NEW_JOB_FITS_LINE = "You get an email like this for each new job that fits your deployment offer. Change this in Settings or unsubscribe below.";
+export const NEW_JOB_FITS_NO_OFFER_LINE = "You chose jobs that fit your deployment offer, but you have no published offer, so you get one for each new job. "
+  + "Publish your offer, or change this in Settings, or unsubscribe below.";
+export type NewJobEmailScope = "every" | "fits" | "fits_no_offer";
+const NEW_JOB_SCOPE_LINES: Readonly<Record<NewJobEmailScope, string>> = { every: NEW_JOB_ALERTS_LINE, fits: NEW_JOB_FITS_LINE,
+  fits_no_offer: NEW_JOB_FITS_NO_OFFER_LINE };
 /** The category titles that say nothing about the job: never a subject line on their own. */
 const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
 
@@ -171,7 +181,17 @@ const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
  * company in on the way when it is not signed in already (`jobEmailUrl`), so the email leads straight to the job.
  */
 export function newJobEmail(params: { to: string; jobUrl: string; kind?: string | null; country?: string | null;
-  title?: string | null; facts?: readonly string[] }) {
+  title?: string | null; facts?: readonly string[]; scope?: NewJobEmailScope }) {
+  const { facts, headline } = newJobFacts(params);
+  return {
+    subject: headline ? `${NEW_JOB_EMAIL_SUBJECT}: ${headline}` : NEW_JOB_EMAIL_SUBJECT,
+    body: appendCommercialEmailFooter({ text: [NEW_JOB_EMAIL_BODY, ...(facts.length ? ["", ...facts] : []), "", "Open the job:",
+      params.jobUrl, "", NEW_JOB_SCOPE_LINES[params.scope ?? "every"]].join("\n"), email: params.to, scope: "optional_updates" }),
+  };
+}
+
+/** One job's lines, as its new-job email says them: its title (else its kind), how often, and the country. */
+function newJobFacts(params: { kind?: string | null; country?: string | null; title?: string | null; facts?: readonly string[] }) {
   const kind = params.kind?.trim() && params.kind.trim() !== "Other" ? params.kind.trim() : null;
   const title = params.title?.trim() && !GENERIC_TITLES.has(params.title.trim()) ? params.title.trim() : null;
   const country = params.country?.trim() || null;
@@ -179,11 +199,28 @@ export function newJobEmail(params: { to: string; jobUrl: string; kind?: string 
   // The title says the kind of job too; the kind alone only when there is no title.
   const facts = [...(title ? [`Job: ${title}`] : kind ? [`Kind of job: ${kind}`] : []),
     ...(often.length ? [`How often: ${often.join(", ")}`] : []), ...(country ? [`Country: ${country}`] : [])];
-  const headline = title ?? kind;
+  return { facts, headline: title ?? kind };
+}
+
+/**
+ * The daily digest (owner-approved, 2026-11-30; finding C-18; `jobDigest.ts`): for a company that chose one email a day,
+ * the day's new jobs, each in its new-job email's own lines with its own one-use sign-in link to the job, at most
+ * `OPEN_JOBS_ALERT_MAX_JOBS` of them, then Find jobs for the rest. Never the site's name, place, contact or sentence.
+ */
+export const JOB_DIGEST_SUBJECT = "New jobs on Blueprint";
+export const JOB_DIGEST_LINE = "You get one email a day listing the day's new jobs. Change this in Settings or unsubscribe below.";
+export const JOB_DIGEST_FITS_LINE = "You get one email a day listing the day's new jobs that fit your deployment offer. Change this in Settings or unsubscribe below.";
+export function jobDigestEmail(params: { to: string; day: string; jobs: ReadonlyArray<{ jobUrl: string; kind?: string | null;
+  country?: string | null; title?: string | null; facts?: readonly string[] }>; more: number; findJobsUrl: string; fits?: boolean }) {
+  const count = params.jobs.length + params.more;
+  const day = new Date(`${params.day}T12:00:00.000Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+  const lead = `Sites posted ${count} new ${count === 1 ? "job" : "jobs"} on Blueprint on ${day}. Open one to see its job packet and respond.`;
+  const blocks = params.jobs.map(job => [...newJobFacts(job).facts, "Open the job:", job.jobUrl].join("\n"));
   return {
-    subject: headline ? `${NEW_JOB_EMAIL_SUBJECT}: ${headline}` : NEW_JOB_EMAIL_SUBJECT,
-    body: appendCommercialEmailFooter({ text: [NEW_JOB_EMAIL_BODY, ...(facts.length ? ["", ...facts] : []), "", "Open the job:",
-      params.jobUrl, "", NEW_JOB_ALERTS_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
+    subject: `${JOB_DIGEST_SUBJECT}: ${count} on ${day}`,
+    body: appendCommercialEmailFooter({ text: [lead, "", blocks.join("\n\n"),
+      ...(params.more > 0 ? ["", `And ${params.more} more on Find jobs:`, params.findJobsUrl] : []),
+      "", params.fits ? JOB_DIGEST_FITS_LINE : JOB_DIGEST_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
   };
 }
 

@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { UpdatePreferencesForm } from "@/components/workspace/UpdatePreferencesForm";
+import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { PILOT_OFFER_FORM_LEAD, PILOT_OFFER_SETTINGS_LINK } from "@/lib/pilotOffers";
 import AccountDeletion from "@/components/AccountDeletion";
 import { CompanyTextAlerts } from "@/components/site/TextAlertsRow";
@@ -13,11 +15,31 @@ import {
   Feedback,
   useAction,
 } from "@/components/workspace/WorkspaceUI";
+/**
+ * Whether a deployment company has a published deployment offer, read with its own sign-in as its offer form reads it;
+ * null until known. Its job-email choice says, without one, that it gets every new job (owner-approved, 2026-11-30).
+ */
+function useOfferPublished(enabled: boolean): boolean | null {
+  const { currentUser } = useAuth();
+  const [published, setPublished] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!enabled || !currentUser) return;
+    let active = true;
+    withFirebaseAuthHeaders(currentUser).then(headers => fetch("/api/site-worlds/pilot-offer", { headers }))
+      .then(response => response.ok ? response.json() : null)
+      .then(body => { if (active) setPublished(body ? body.offer?.published === true : null); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [enabled, currentUser?.uid]);
+  return published;
+}
+
 function WorkspaceSettings() {
   const query = useWorkspace(),
     action = useAction(query),
     { currentUser } = useAuth();
   const robot = query.data?.role === "robot_team";
+  const offerPublished = useOfferPublished(robot);
   return (
     <Frame query={query} active="settings" title="Settings">
       <Feedback error={action.error} notice={action.notice} />
@@ -72,7 +94,8 @@ function WorkspaceSettings() {
               </button>
             </div>
           </form>
-          <UpdatePreferencesForm preferences={query.data?.profile.updatePreferences} pending={action.pending} jobEmails={robot} save={input => { void action.perform("/update-preferences", input, undefined, "PATCH"); }} />
+          <UpdatePreferencesForm preferences={query.data?.profile.updatePreferences} pending={action.pending} jobEmails={robot}
+            offerPublished={offerPublished} save={input => { void action.perform("/update-preferences", input, undefined, "PATCH"); }} />
           {robot && <section className="ws-section">
             <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
             <p className="ws-note">{PILOT_OFFER_FORM_LEAD}</p>

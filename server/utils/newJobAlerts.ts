@@ -18,7 +18,12 @@ export const NEW_JOB_ALERT_SCHEMA = 'job-alert-2026-11-12';
  * `jobIds`: the open-jobs email only (`emailOpenJobsToCompany`), every job open to the company when it was queued; it
  * stands while any of them is still listed for it (finding G-08, owner 2026-11-29). `jobId` is the first of them.
  */
-export type JobAlertContext = { schema: typeof NEW_JOB_ALERT_SCHEMA; jobId: string; companyId: string; jobIds?: string[] };
+export type JobAlertContext = { schema: typeof NEW_JOB_ALERT_SCHEMA; jobId: string; companyId: string; jobIds?: string[];
+  /**
+   * The daily digest (`jobDigest.ts`, owner-approved 2026-11-30): it names each job, so it stands only while every job it
+   * names is still listed for the company (a withdrawn job's title is never emailed after its withdrawal).
+   */
+  digest?: true };
 /** The most jobs an open-jobs email names on its row, and so reads at dispatch. */
 export const OPEN_JOBS_ALERT_MAX_JOBS = 25;
 
@@ -43,6 +48,19 @@ export function companyWantsJobEmails(record: { preferencesAccountUid?: string |
   userPreferences?: unknown): boolean {
   const saved = savedUpdatePreferences(record.preferencesAccountUid ? userPreferences : record.updatePreferences);
   return saved?.source === 'settings' ? saved.newJobAlerts === true : true;
+}
+
+/**
+ * Which new jobs, and how (owner-approved, 2026-11-30; finding C-18): only a choice saved in Settings counts, as for
+ * `companyWantsJobEmails`. `jobs`: every new job (the default) or only jobs that fit the company's published deployment
+ * offer on paper; `digest`: one email a day listing the day's new jobs (`jobDigest.ts`) instead of one per job.
+ */
+export type JobEmailChoice = { jobs: 'every' | 'fits_offer'; digest: boolean };
+export function companyJobEmailChoice(record: { preferencesAccountUid?: string | null; updatePreferences?: unknown },
+  userPreferences?: unknown): JobEmailChoice {
+  const saved = savedUpdatePreferences(record.preferencesAccountUid ? userPreferences : record.updatePreferences);
+  if (saved?.source !== 'settings') return { jobs: 'every', digest: false };
+  return { jobs: saved.jobEmailJobs === 'fits_offer' ? 'fits_offer' : 'every', digest: saved.jobEmailDigest === true };
 }
 
 /** The suppression scopes that stop an optional job email. */
@@ -80,7 +98,8 @@ export async function jobAlertIsCurrent(entry: Pick<OutboxEntry, 'kind' | 'to' |
     ? [...new Set(alert.jobIds)].slice(0, OPEN_JOBS_ALERT_MAX_JOBS) : [alert.jobId];
   for (const jobId of jobIds) {
     const { access } = await loadCompanyJobAccess(jobId, undefined, tx, internalTestCompany ? { internalTestCompany } : undefined);
-    if (access.listed) return true;
+    if (access.listed && alert.digest !== true) return true;
+    if (!access.listed && alert.digest === true) return false;
   }
-  return false;
+  return alert.digest === true;
 }

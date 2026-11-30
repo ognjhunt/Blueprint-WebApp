@@ -209,6 +209,16 @@ export function companyMayOffer(companyId: string, company: Data | undefined): b
     && !isInternalTestCompanyRow(companyId, company);
 }
 
+/**
+ * A company's published offers, from its stored offer record: none unless it may offer (`companyMayOffer`). Read where a
+ * job is matched to the company's own offers (its new-job emails, `jobAutoSend.ts`).
+ */
+export function companyPublishedOffers(stored: Data | undefined, companyId: string, company: Data | undefined): PilotOfferBody[] {
+  if (!companyMayOffer(companyId, company)) return [];
+  const offer = sanitizePilotOfferBody(stored);
+  return offer && stored?.published === true ? [offer] : [];
+}
+
 export async function readPilotOffer(companyId: string): Promise<PilotOfferView | null> {
   const store = requireDb();
   return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data());

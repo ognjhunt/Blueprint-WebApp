@@ -111,7 +111,10 @@ The account is on Resend's free plan, which caps sending (100 emails/day and
 new site sends roughly one task-received/confirmation email plus one link-only
 ops notice at intake, then 3–6 lifecycle and status emails over the following
 weeks; robot-team result and new-task emails add to that. Expect the daily cap
-at about 15–20 new sites per day.
+at about 15–20 new sites per day. A deployment company may narrow its new-job
+emails in Settings (owner-approved, 2026-11-30; finding C-18): only jobs that fit
+its deployment offer, and one digest a day (`server/utils/jobDigest.ts`) instead
+of one email per job, at most 25 jobs named in it.
 
 - A quota rejection is logged as `email_quota_exhausted` at `error` and posts a
   rate-limited Slack alert (`server/utils/email.ts`).
