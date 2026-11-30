@@ -421,7 +421,7 @@ describe("description-only owner can explicitly authorize future footage", () =>
   }
   it("a described job agreeing to v8 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
     const { after, posted } = await describedJobAgrees("req-v8-described", "2026-11-30.v8");
-    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: NO_TESTED_ANSWER_VERSION, privacy_version: NO_TESTED_ANSWER_VERSION,
+    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: DESCRIBE_FIRST_VERSION, privacy_version: DESCRIBE_FIRST_VERSION,
       terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
     expect(after.terms_acceptance_earlier).toEqual([posted]);
   });

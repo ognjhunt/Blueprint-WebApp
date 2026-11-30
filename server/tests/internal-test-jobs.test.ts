@@ -406,8 +406,11 @@ describe("the door (W4)", () => {
       const key = posterEmailKey("capped@example.test");
       state.docs.set("inboundRequests/capped-earlier", { requestId: "capped-earlier", request: { buyerType: "site_operator" },
         poster_email_key: key, poster_email_proof: { key, proven_at_iso: "2026-11-29T10:00:00.000Z" } });
+      // ...from the browser that opened it (the address mark, `siteProof.addressProofCookieFor`).
+      const { addressProofCookieFor } = await import("../utils/siteProof");
+      const mark = addressProofCookieFor("capped@example.test")!;
       const post = (ip: string) => fetch(`${base}/api/inbound-request`, { method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": ip },
+        headers: { "content-type": "application/json", "x-forwarded-for": ip, cookie: `${mark.name}=${mark.value}` },
         body: JSON.stringify(siteCaptureStartSubmission({ requestId: `site-capped-${++sequence}`, retryToken: "c".repeat(64),
           sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: "capped@example.test" })) });
       expect((await post("198.51.100.201")).status).toBe(201);

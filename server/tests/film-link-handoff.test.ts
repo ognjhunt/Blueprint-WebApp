@@ -57,6 +57,8 @@ let baseUrl: string;
 
 beforeEach(async () => {
   sharedFakeFirestoreState.docs.clear();
+  // Each case starts with no address's hourly link emails used (`siteLinkEmailLimit.ts`, B-3): the store is in-process.
+  (await import("../utils/siteLinkEmailLimit")).resetSiteLinkEmailLimitForTests();
   sendEmailMock.mockClear();
   sendSmsMock.mockClear();
   sendSmsMock.mockResolvedValue({ sent: false, provider: null, messageId: null, reason: "not_configured" });

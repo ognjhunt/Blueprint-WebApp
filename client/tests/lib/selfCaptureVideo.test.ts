@@ -248,7 +248,8 @@ describe("a file the server does not take as a video (job-workflow stress test, 
     xhrOutcome.status = 415;
     xhrOutcome.body = body;
     vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: false }) } as Response);
-    expect(await uploadSelfCaptureVideo(token, new File(["notes"], "notes.mp4"))).toEqual({ status: "failed", message: body.error });
+    // Final: the same file is not offered again (this branch's D-2), another file is.
+    expect(await uploadSelfCaptureVideo(token, new File(["notes"], "notes.mp4"))).toEqual({ status: "failed", message: body.error, final: true });
   });
 
   it("an earlier video the server already holds still wins over the refusal", async () => {

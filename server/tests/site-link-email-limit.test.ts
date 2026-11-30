@@ -101,6 +101,10 @@ describe("one address gets at most three of these emails an hour, across jobs an
   });
 
   it("the filming link counts with them: a stranger's job cannot send it to the address a fourth time, and answers as if it had", async () => {
+    // The filming link also takes the intake's daily message caps (main, 2026-11-29: `admitIntakeMessage`, kind
+    // filmer_handoff); they are raised here so this case reads the hourly limit alone.
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_PER_RECIPIENT_DAILY_LIMIT", "1000");
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT", "1000");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-30T10:01:00.000Z"));
     const sent = await film("job-stranger", "floor@elsewhere.example.com");
@@ -127,10 +131,12 @@ describe("one address gets at most three of these emails an hour, across jobs an
   });
 
   it("is not counted against the intake's daily email limits, and keeps no address", async () => {
+    // "Your jobs" and a new link: never against the intake's daily caps, so a site held back by them can always get its
+    // link. (The filming link to someone else's address takes them as well: main, 2026-11-29.)
     await press("job-a", "your-jobs");
     await press("job-a", "fresh-link");
-    await film("job-stranger", VICTIM);
     expect([...state.docs.keys()].filter(key => key.startsWith("durableDailyCap"))).toEqual([]);
+    await film("job-stranger", VICTIM);
     expect(JSON.stringify([...state.docs.entries()].filter(([key]) => !key.startsWith("inboundRequests/") && !key.startsWith("captureOutbox/")
       && !key.startsWith("siteTaskBriefs/")))).not.toContain("harborfresh");
   });

@@ -150,6 +150,6 @@ describe("the withdrawal's deletion notice to companies", () => {
     await recordWebsiteCaptureWithdrawal({ requestId: ID, requestedBy: "signed_owner_link", authorize: () => undefined });
     const notices = rows().filter(row => row.kind === "job_withdrawn_company");
     expect(notices.map(row => row.to)).toEqual(expect.arrayContaining(["north@co.example", "late@co.example"]));
-    for (const row of notices) expect(row.body).toMatch(/ If you saved its job summary, its video or its simulation, delete your copy now\.$/);
+    for (const row of notices) expect(row.body).toMatch(/ If you saved any copy of it, such as its job summary, its video or its simulation, delete your copy now\.$/);
   });
 });

@@ -260,7 +260,7 @@ describe("delivery sends what is pending, once", () => {
     const { outboxEmailParts } = await import("../utils/captureOutbox");
     for (const kind of ["introduction_made_company", "introduction_made_site"]) {
       const { html, text } = outboxEmailParts({ kind, replyTo: "ops@north.example", subject: "Meet North", body: "Email: ops@north.example" });
-      expect(html, kind).not.toMatch(/Reply to this email/i);
+      expect(html, kind).not.toMatch(/Questions\? Reply to this email/i);
       expect(html, kind).toContain("A reply to this email goes to the other side of this introduction, not to Blueprint. Questions for Blueprint: write to hello@tryblueprint.io.");
       expect(text, kind).not.toMatch(/Reply to this email/i);
     }

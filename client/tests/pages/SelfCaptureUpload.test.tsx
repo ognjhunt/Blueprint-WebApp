@@ -495,7 +495,12 @@ describe("video first owner return", () => {
   });
   // Stress test, 2026-11-29: the job page had a header and no main landmark, so a screen reader could not jump to the job.
   it("holds the job page in one main landmark, under its header", async () => {
-    vi.stubGlobal("fetch", ownerFetch(true));
+    // A no-video job waits for its status before any filming step (lane H): a video-first job's status, read.
+    const owner = ownerFetch(true);
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === `/api/site-task-brief/${TOKEN}/status`
+      ? Promise.resolve({ ok: true, json: async () => ({ scope: "owner", captureReceived: false, status: { decision: "confirm_brief",
+        headline: "Check your job brief.", operatorAction: null, missingViews: [], nextUpdateIso: null } }) })
+      : owner(input, init)));
     render(<SelfCaptureUpload />);
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
     const main = screen.getByRole("main");
@@ -1983,7 +1988,8 @@ describe("a described job's page", () => {
     expect(await screen.findByRole("progressbar")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
     expect(await screen.findByRole("heading", { name: "Your job is posted." })).toBeVisible();
-    expect(screen.getByText("No approved company can see jobs yet. Your job shows here when one can.")).toBeVisible();
+    // The owner-approved words of H-23 (this branch): the job goes to companies once one is approved.
+    expect(screen.getByText("Your job goes to companies as soon as one is approved.")).toBeVisible();
     expect(screen.queryByText("Approved companies can see it. Offers that fit show on your page.")).toBeNull();
   });
 });

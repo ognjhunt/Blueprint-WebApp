@@ -286,8 +286,9 @@ describe("what a company reads of a site's own words", () => {
     expect(removalsOf("Move [removed] cartons.", ["removed"])).toEqual({ text: "Move [removed] cartons.", unmatched: [] });
     // A piece that runs out of a placeholder takes the placeholder whole, never leaving half a bracket.
     expect(removalsOf("Ask [removed] Garcia.", ["[removed] Garcia"])).toEqual({ text: "Ask [removed].", unmatched: [] });
-    // A piece the text holds nowhere, placeholder or not, is still reported.
-    expect(removalsOf("Move cartons.", ["removed"])).toEqual({ text: "Move cartons.", unmatched: ["removed"] });
+    // A name the text holds nowhere is still reported (the redaction's own words, such as "removed", are ignored instead:
+    // main's rule, 2026-11-29, under which such an answer is an empty one).
+    expect(removalsOf("Move cartons.", ["Garcia"])).toEqual({ text: "Move cartons.", unmatched: ["Garcia"] });
   });
 
   // Stress test 2026-11-29 (lane F): an answer that takes nothing out but is not an empty list ("[removed]", "the site", a
