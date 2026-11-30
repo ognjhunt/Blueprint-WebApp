@@ -56,7 +56,10 @@ error.
 The job's summary line (owner, 2026-11-29): each listed job is also shown in
 one standard shape, as four chips (action, item, from, to) labelled "Summary
 by Blueprint, from the site's words", beside the site's own sentence, never in
-its place, on the company's job page, its Find jobs card and the PDF. It is
+its place, on the company's job page, its Find jobs card and the PDF; the
+new-job email names the job by its action and item ("New job on Blueprint:
+Stack sealed cartons"), else by its title as before (owner-approved
+2026-11-30). It is
 picked, not written: the `job_summary_line` lane reads only the sentence
 exactly as companies already read it (after the name check), and plain code
 keeps the four phrases only when every word is a word of that text

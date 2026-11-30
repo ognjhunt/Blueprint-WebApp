@@ -454,6 +454,40 @@ describe("the site's remove press", () => {
   });
 });
 
+// X-10 (owner-approved 2026-11-30): every new-job email read "New job on Blueprint: Move materials" whatever the job. Its
+// subject names the job by its own summary line, the name-checked words a company already reads, never the sentence.
+describe("the new-job email's subject (X-10)", () => {
+  const newJobRows = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/robot_team_new_task:"))
+    .map(([, value]) => value as Record<string, any>);
+
+  it("names the job by its summary line's action and item, read from the screened sentence, never the sentence itself", async () => {
+    const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
+    expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true, emailed: 1 });
+    expect(picker.texts).toEqual([SCREENED]);
+    const [row] = newJobRows();
+    expect(row.subject).toBe("New job on Blueprint: Stack sealed cartons");
+    expect(row.body).toContain("\nJob: Stack sealed cartons\n");
+    for (const words of [SENTENCE, SCREENED, LOWER_CASE_NAME, "conveyor", "pallet", SITE.name, "QUOKKA", SITE.email])
+      expect(`${row.subject}\n${row.body}`.toLowerCase()).not.toContain(words.toLowerCase());
+  });
+
+  it("keeps the job's title when there is no summary line: the feature off, or the pick refused", async () => {
+    const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
+    vi.stubEnv("BLUEPRINT_JOB_SUMMARY_LINE", "off");
+    expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
+    expect(newJobRows()[0].subject).toBe("New job on Blueprint: Palletize cartons");
+    expect(picker.texts).toEqual([]);
+    state.docs.clear();
+    setSentence(SENTENCE);
+    state.docs.set(`inboundRequests/${ID}`, describedJob(proven()));
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    vi.stubEnv("BLUEPRINT_JOB_SUMMARY_LINE", "");
+    picker.answer = { action: "Stack", item: "sealed cartons", from: "harbor fresh", to: "pallet" };
+    expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true });
+    expect(newJobRows()[0].subject).toBe("New job on Blueprint: Palletize cartons");
+  });
+});
+
 // C-6 (stress test 2026-11-29, owner-approved): every described job the keyword reading cannot place was titled "Automation
 // job" on its card, its page and the PDF. It is titled by its own summary line's action and item, the words a company
 // already reads beside the sentence; the category title before a summary exists, when it is removed, and for every other kind.

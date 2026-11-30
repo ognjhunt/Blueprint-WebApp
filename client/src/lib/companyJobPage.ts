@@ -80,6 +80,11 @@ export function jobHeadline({ kind, object, actions, taskFamily, fallback }: Hea
  */
 export function describedJobHeadline(taskFamily: string, fallback: string, summaryLine: JobSummaryFields | null | undefined): string {
   if (taskFamily !== "Other" || !isJobSummaryFields(summaryLine)) return fallback;
+  return summaryLineTitle(summaryLine);
+}
+
+/** A job named by its summary line's action and item ("Stack sealed cartons"): only words a company already reads. */
+export function summaryLineTitle(summaryLine: JobSummaryFields): string {
   return capitalized(`${summaryLine.action} ${summaryLine.item}`.replace(/\s+/g, " ").trim());
 }
 

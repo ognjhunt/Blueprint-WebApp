@@ -22,10 +22,10 @@ import { companyMaySeeJobs } from "./companyTerms";
 import { newJobEmail, openJobsEmail } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { companyJobHeadline, countryOf, knownSiteIdentity } from "./companyJobPage";
+import { companyJobHeadline, countryOf, knownSiteIdentity, siteSentenceForCompany } from "./companyJobPage";
 import { loadScreenings, screenAndWait } from "./freeTextScreening";
 import { readJobFacts } from "./jobFacts";
-import { rateInWords } from "../../client/src/lib/companyJobPage";
+import { rateInWords, summaryLineTitle } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS, suppressedForJobAlerts } from "./newJobAlerts";
@@ -34,6 +34,7 @@ import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./reque
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 import { COMPANY_RESPONSE_SECTION, toSection } from "../../client/src/lib/jobPageSections";
+import { summaryLineForNewJob } from "./jobSummaryLine";
 
 export const AUTO_SEND_FIELD = "company_auto_send";
 
@@ -76,10 +77,19 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
   // title names the kind of job only.
   let screenings = await loadScreenings(requestId);
   const before = await loadCompanyJobAccess(requestId).catch(() => null);
+  let summary: Awaited<ReturnType<typeof summaryLineForNewJob>> = null;
   if (before?.record && before.access.listed) {
     const known = await knownSiteIdentity(before.record).catch(() => null);
     companyJobHeadline(before.record, before.access.details.taskFamily, jobTitleForDisplay(before.access.details.title), known, screenings);
+    // The site's sentence as companies read it too, for its summary line (below): its name check runs now, as at the first
+    // company's read. Not for a described job whose name check is off: it is read through the deterministic passes alone.
+    const { describedJobModelScreening } = await import("./describedJob");
+    if (!("described" in before.access && before.access.described === true) || describedJobModelScreening())
+      siteSentenceForCompany(before.brief, known, screenings);
     if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 5_000)) screenings = await loadScreenings(requestId);
+    // The job named by its own summary line in the email's subject (owner-approved 2026-11-30, X-10): the name-checked words a
+    // company already reads on its page, never the sentence; the title as before when there is none.
+    summary = await summaryLineForNewJob(requestId, 5_000);
   }
   const result = await store.runTransaction(async (tx): Promise<AutoSendResult> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
@@ -111,7 +121,8 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     // The job's title and how often it runs, as its page leads with them (`companyJobHeadline`, `rateInWords`); the
     // reading's object name only when the site's identity can be read and the model pass over it has succeeded.
     const known = await knownSiteIdentity(record).catch(() => null);
-    const title = companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
+    const title = summary ? summaryLineTitle(summary)
+      : companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
     const often = rateInWords(readJobFacts(record));
     for (const company of companies) {
       tx.set(jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,

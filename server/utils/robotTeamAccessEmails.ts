@@ -152,9 +152,10 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
 }
 
 /**
- * The new-job email (package E, E4), like a load alert: the job's title (`jobHeadline`: what is done to what, from the
- * video reading, else the kind of job), how often and how long when the site said, and the country. Never the site's
- * name, place, contact or sentence. A job without a kind ("Other") or a country leaves that line out.
+ * The new-job email (package E, E4), like a load alert: the job's title (its summary line's action and item when it has one,
+ * `summaryLineForNewJob`, owner-approved 2026-11-30, X-10; else `jobHeadline`: what is done to what, from the video
+ * reading, else the kind of job), how often and how long when the site said, and the country. Never the site's name,
+ * place, contact or sentence. A job without a kind ("Other") or a country leaves that line out.
  */
 export const NEW_JOB_EMAIL_SUBJECT = "New job on Blueprint";
 // True of a job sent with its description only as of a filmed one (statement v5 lists both). The answers themselves
