@@ -1211,7 +1211,8 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
       kind: "your_jobs",
       to: request.contactEmail,
       subject: YOUR_JOBS_EMAIL_SUBJECT,
-      body: [YOUR_JOBS_EMAIL_LINE, posterJobsUrlFor(key)].join("\n\n"),
+      // The link labelled, so the email's button says it opens all the site's jobs, not "your job page" (finding J-27).
+      body: [YOUR_JOBS_EMAIL_LINE, `Open all your jobs:\n${posterJobsUrlFor(key)}`].join("\n\n"),
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
     });
     if (!enqueued) await giveBack();
