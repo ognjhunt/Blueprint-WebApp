@@ -8,7 +8,9 @@
  *   job, that it goes to approved deployment companies once its video is in (or, when it is in by the time the email
  *   goes, that we have it). The separate "Your job is posted" email
  *   (`job_sent`) is no longer sent (ledger AL38, 2026-11-23);
- * - `company_answered`: a deployment company answered, once per company and answer, never the company's name;
+ * - `company_answered`: a deployment company answered, once per company and answer, never the company's name; the
+ *   subject says what the answer is. The first goes at once; the answers given in the 15 minutes after it go as one email
+ *   at the end of that window ("3 more companies answered your job", `siteAnswerDigest.ts`; owner-approved 2026-11-30, X-2);
  * - `introduction_made_site`: it asked to meet a company, with that company's details;
  * - `site_reply_reminder`: a company's question is still unanswered at its reply date, once per question
  *   (`siteReplyReminders.ts`);
@@ -119,6 +121,56 @@ const videoIn = (companiesCanSee: CompaniesCanSee) => `We have your video. Next,
 const answered = (label: string) => label === SITE_RESPONSE_LABELS.interested ? "A deployment company applied to your job."
   : `A deployment company answered "${label}" about your job.`;
 
+/**
+ * The subject of the site's email about one company's answer: what the answer is (owner-approved 2026-11-30, X-2), never
+ * the company's name.
+ */
+export function companyAnsweredSubject(state: CompanyResponseState): string {
+  return state === "interested" ? "A deployment company applied to your job"
+    : state === "needs_something" ? "A deployment company asked a question about your job"
+    : state === "declined" ? "A deployment company said your job is not a fit"
+    : `A deployment company answered "${SITE_RESPONSE_LABELS[state]}" about your job`;
+}
+
+/** One company's answer as the site's email about it says it: its state, and what the job page offers beside it. */
+export type AnsweredCompany = { state: CompanyResponseState; introductionOffered: boolean; questionOnPage: boolean };
+
+/** The body of the site's email about one company's answer (the `company_answered` email). */
+function companyAnsweredBody(url: string, { state, introductionOffered, questionOnPage }: AnsweredCompany): string {
+  const offered = introductionOffered && INTRODUCIBLE_RESPONSE_STATES.includes(state);
+  return `${state === "needs_something"
+    ? `A deployment company needs more details about your job. ${questionOnPage
+      ? "Read their question and answer it on your job page." : "Your job page has the details."}`
+    : `${answered(SITE_RESPONSE_LABELS[state])} ${offered ? "To meet them, press Accept on your job page." : "Your job page has the details."}`
+  }\n\n${PRIVATE_LINK}\n\nOpen your job:\n${url}`;
+}
+
+/**
+ * The one email for the answers given in the 15 minutes after the site's last answer email (owner-approved 2026-11-30,
+ * X-2; `siteAnswerDigest.ts`): one answer reads as its own email; more say how many companies answered and what, by kind
+ * of answer, never a company's name.
+ */
+export function companyAnswersDigestCopy(url: string, answers: readonly AnsweredCompany[]): { subject: string; body: string } {
+  if (answers.length === 1) return { subject: companyAnsweredSubject(answers[0].state), body: finePrintLast(companyAnsweredBody(url, answers[0])) };
+  const count = (states: readonly CompanyResponseState[]) => answers.filter(answer => states.includes(answer.state));
+  const applied = count(["interested"]), asked = count(["needs_something"]), notAFit = count(["declined"]);
+  const lines = [
+    ...(applied.length ? [`- ${applied.length} applied.${applied.some(answer => answer.introductionOffered)
+      ? " To meet them, press Accept on your job page." : ""}`] : []),
+    ...(asked.length ? [`- ${asked.length} asked a question.${asked.some(answer => answer.questionOnPage)
+      ? ` Read ${asked.length === 1 ? "it" : "them"} and answer on your job page.` : ""}`] : []),
+    ...(notAFit.length ? [`- ${notAFit.length} said your job is not a fit.`] : []),
+    ...(["tested_can_do", "tested_cannot_yet"] as const).flatMap(state => {
+      const tested = count([state]).length;
+      return tested ? [`- ${tested} answered "${SITE_RESPONSE_LABELS[state]}".${state === "tested_can_do"
+        && count([state]).some(answer => answer.introductionOffered) ? " To meet them, press Accept on your job page." : ""}`] : [];
+    }),
+  ];
+  return { subject: `${answers.length} more companies answered your job`,
+    body: finePrintLast(`Since our last email, ${answers.length} more deployment companies answered your job:\n${lines.join("\n")}\n\n`
+      + `${PRIVATE_LINK}\n\nOpen your job:\n${url}`) };
+}
+
 // Bare bones (2026-11-11): each notice says one thing in at most three short lines, then one button ("Label:\nURL").
 const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string, detail: string, context: CopyContext) => string }> = {
   task_received: {
@@ -134,14 +186,13 @@ const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string
   },
   // Only the response label is included. The question and answer stay on the job page. The next step is named only
   // when the job page offers it for this answer: "Introduce us", or the box to answer the company's question.
+  // The subject says what the answer is (`companyAnsweredSubject`); this one is only its fallback.
   company_answered: {
     subject: "A deployment company answered",
-    body: (url, detail, { introductionOffered, questionOnPage }) => `${
-      detail === SITE_RESPONSE_LABELS.needs_something
-        ? `A deployment company needs more details about your job. ${questionOnPage
-          ? "Read their question and answer it on your job page." : "Your job page has the details."}`
-        : `${answered(detail)} ${introductionOffered ? "To meet them, press Accept on your job page." : "Your job page has the details."}`
-    }\n\n${PRIVATE_LINK}\n\nOpen your job:\n${url}`,
+    body: (url, detail, { introductionOffered, questionOnPage }) => {
+      const state = (Object.keys(SITE_RESPONSE_LABELS) as CompanyResponseState[]).find(key => SITE_RESPONSE_LABELS[key] === detail);
+      return state ? companyAnsweredBody(url, { state, introductionOffered, questionOnPage }) : `Your job page has the details.\n\n${PRIVATE_LINK}\n\nOpen your job:\n${url}`;
+    },
   },
   // The site asked for an introduction (PACKAGE_E E6). Built only by `buildIntroductionMadeSiteNotification`, whose
   // body is the introduced company's details; this entry is its fallback and never names anyone. After an
@@ -295,7 +346,8 @@ export function buildTaskLifecycleNotification(params: {
     requestId,
     kind: params.milestone,
     to: params.to,
-    subject: params.milestone === "task_received" && describedWaiting(context) ? DESCRIBED_WAITING_SUBJECT : message.subject,
+    subject: params.milestone === "task_received" && describedWaiting(context) ? DESCRIBED_WAITING_SUBJECT
+      : params.milestone === "company_answered" ? companyAnsweredSubject(params.companyAnswerState!) : message.subject,
     body: finePrintLast(withPosterCode(message.body(url, detail, context), url,
       params.milestone === "task_received" && !context.outsideApprovedRegion ? params.posterCode : null)),
     replyTo: "hello@tryblueprint.io",

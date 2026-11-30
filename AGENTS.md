@@ -164,7 +164,10 @@ question or "not a fit") gets one reminder email to the company 3 days after the
 request, with its one-use sign-in link to the job; still unanswered 14 days
 after the request, the request ends: the site's card says the company did not
 answer and that it can ask another company, and the company is told nothing
-more (`server/utils/pilotRequestWaits.ts`).
+more (`server/utils/pilotRequestWaits.ts`). The site's email about a company's
+answer says in its subject what the answer is; the first goes at once, and the
+answers given in the 15 minutes after it go as one email at the end of that
+window (`server/utils/siteAnswerDigest.ts`).
 
 A site with many jobs (owner, 2026-11-28; `server/utils/sitePoster.ts`). Two jobs
 are the same site's only when they have the same proven poster: the same

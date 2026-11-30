@@ -852,6 +852,79 @@ describe("the company's page for one job (E3)", () => {
     expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
   });
 
+  // X-2 (owner-approved 2026-11-30): the first answer email goes as before, with a subject that says what the answer is;
+  // the answers given in the next 15 minutes go as one email at the end of that window, built from what is true then.
+  describe("fewer, clearer answer emails to the site (X-2)", () => {
+    const answerRows = () => outbox().filter(row => row.kind === "company_answered");
+    const sentSubjects = () => seams.sendEmail.mock.calls.map(([message]) => String(message.subject));
+    const windowEnds = () => Number((state.docs.get(`siteAnswerDigests/${ID}`) as Record<string, any>).windowEndsAtMs);
+
+    it("names the answer in the subject, sends the first at once, and the next answers as one email at the window's end", async () => {
+      expect((await answer(NORTH)).status).toBe(200);
+      const [first] = answerRows();
+      expect(first).toMatchObject({ key: `${ID}:company_answered:A-interested`, status: "pending", subject: "A deployment company applied to your job" });
+      expect(first.body).toContain("A deployment company applied to your job. To meet them, press Accept on your job page.");
+      const ends = windowEnds();
+      expect(ends - Date.parse(first.createdAtIso)).toBeLessThanOrEqual(15 * 60 * 1000);
+      expect(ends - Date.parse(first.createdAtIso)).toBeGreaterThan(14 * 60 * 1000);
+      expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      expect((await answer(EAST, { state: "declined", inputs: "Too heavy for us." })).status).toBe(200);
+      expect((await answer(WEST)).status).toBe(200);
+      // Each later answer keeps its own row only for its key: nothing in it is sent, and it holds no address or words.
+      for (const alias of ["B-needs_something", "C-declined", "D-interested"]) {
+        expect(answerRows().find(row => row.key === `${ID}:company_answered:${alias}`)).toMatchObject({ status: "combined", to: "", subject: "", body: "" });
+      }
+      const digest = () => answerRows().find(row => /:digest-\d+$/.test(row.key))!;
+      expect(digest()).toMatchObject({ status: "pending", nextAttemptAtMs: ends, to: SITE.email, subject: "3 more companies answered your job" });
+      expect(digest().body).toContain("Since our last email, 3 more deployment companies answered your job:\n- 1 applied. To meet them, press "
+        + "Accept on your job page.\n- 1 asked a question. Read it and answer on your job page.\n- 1 said your job is not a fit.");
+      expect(digest().body).not.toMatch(/North|South|East|West|contact@/);
+      await deliverOutbox({ limit: 50 });
+      expect(sentSubjects()).toEqual(["A deployment company applied to your job"]);
+      expect(digest().status).toBe("pending");
+      // South applies instead of asking: one line per company, its latest answer.
+      expect((await answer(SOUTH)).status).toBe(200);
+      expect(digest()).toMatchObject({ subject: "3 more companies answered your job" });
+      expect(digest().body).toContain("- 2 applied. To meet them, press Accept on your job page.\n- 1 said your job is not a fit.");
+      // Before the window ends the site accepts West: the digest says what is true when it goes.
+      expect(await requestIntroduction({ requestId: ID, alias: "D", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+        { siteEmail: () => ({ subject: "s", body: "b" }) })).toMatchObject({ ok: true });
+      state.docs.set(`captureOutbox/${digest().key}`, { ...digest(), nextAttemptAtMs: Date.now() - 1 });
+      await deliverOutbox({ limit: 50 });
+      await deliverOutbox({ limit: 50 });
+      const sent = seams.sendEmail.mock.calls.map(([message]) => message as Record<string, any>).filter(message => /answered your job|your job$/.test(String(message.subject)));
+      expect(sent.map(message => message.subject)).toEqual(["A deployment company applied to your job", "2 more companies answered your job"]);
+      expect(String(sent[1].text)).toContain("Since our last email, 2 more deployment companies answered your job:\n- 1 applied. To meet them, "
+        + "press Accept on your job page.\n- 1 said your job is not a fit.");
+      expect(digest()).toMatchObject({ status: "sent", answersShown: ["C-declined", "B-interested"] });
+      // The window has ended: the next answer is its own email again, at once, and opens a new window.
+      state.docs.set(`siteAnswerDigests/${ID}`, { ...(state.docs.get(`siteAnswerDigests/${ID}`) as object), windowEndsAtMs: Date.now() - 1 });
+      expect((await answer(NORTH, { state: "declined", inputs: "Too heavy after all." })).status).toBe(200);
+      expect(answerRows().find(row => row.key === `${ID}:company_answered:A-declined`))
+        .toMatchObject({ status: "pending", subject: "A deployment company said your job is not a fit" });
+    });
+
+    it("cancels the digest when nothing it carries is still true, and tells an answer given again", async () => {
+      expect((await answer(NORTH)).status).toBe(200);
+      expect((await answer(SOUTH)).status).toBe(200);
+      const digestKey = answerRows().find(row => /:digest-\d+$/.test(row.key))!.key;
+      expect(answerRows().find(row => row.key === digestKey)).toMatchObject({ subject: "A deployment company applied to your job" });
+      // South says not a fit after all: its latest answer takes the place of the first; then it changes again.
+      expect((await answer(SOUTH, { state: "declined", inputs: "No." })).status).toBe(200);
+      expect(answerRows().find(row => row.key === digestKey)).toMatchObject({ subject: "A deployment company said your job is not a fit" });
+      state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`, { ...(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as object),
+        state: "needs_something", inputs: "Changed again." });
+      state.docs.set(`captureOutbox/${digestKey}`, { ...(state.docs.get(`captureOutbox/${digestKey}`) as object), nextAttemptAtMs: Date.now() - 1 });
+      await deliverOutbox({ limit: 50 });
+      expect(state.docs.get(`captureOutbox/${digestKey}`)).toMatchObject({ status: "cancelled" });
+      // Its answers were never told: given again in a new window, the same answer goes.
+      state.docs.set(`siteAnswerDigests/${ID}`, { ...(state.docs.get(`siteAnswerDigests/${ID}`) as object), windowEndsAtMs: Date.now() - 1 });
+      expect((await answer(SOUTH, { state: "declined", inputs: "No, final." })).status).toBe(200);
+      expect(answerRows().find(row => row.key === `${ID}:company_answered:B-declined`)).toMatchObject({ status: "pending",
+        subject: "A deployment company said your job is not a fit" });
+    });
+  });
+
   // X-6 (owner-approved 2026-11-30): an application the site has not acted on three days on gets one reminder to the
   // site, naming how many companies wait, once per job per waiting set; none for a job held, withdrawn or a test job, or
   // once the site acted.
@@ -1168,7 +1241,7 @@ describe("the company's page for one job (E3)", () => {
     // The site is queued one email by alias and fixed label only; no person at Blueprint is rung.
     const queued = outbox();
     expect(queued.map(row => row.key)).toEqual([`${ID}:company_answered:A-interested`]);
-    expect(queued[0]).toMatchObject({ to: SITE.email, subject: "A deployment company answered" });
+    expect(queued[0]).toMatchObject({ to: SITE.email, subject: "A deployment company applied to your job" });
     expect(JSON.stringify(queued)).not.toMatch(/North|contact@north|We do this every day/);
     expect((await answer(NORTH, { state: "needs_something" })).status).toBe(200);
     expect(state.docs.get(responsePath)).toMatchObject({ state: "needs_something", firstAnsweredAtIso: firstResponse?.firstAnsweredAtIso,

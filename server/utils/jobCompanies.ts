@@ -216,8 +216,11 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
   // An email cancelled before it ever went (the answer it named had changed by its dispatch, finding G-04, owner
   // 2026-11-29) is queued again when the same answer is given again: that answer stands now, and the site has not heard of
   // it. Its one row is re-armed, so it goes at most once; one that was sent, or handed to the provider, never goes again.
+  // An answer combined into a digest that ended without telling it is the same (`siteAnswerDigest.ts`, X-2).
   const unsent = existing.data();
-  const rearm = existing.exists && unsent?.status === "cancelled" && Number(unsent?.attempts ?? 0) === 0;
+  const { combinedAnswerUntold, planSiteAnswerEmail } = await import("./siteAnswerDigest");
+  const rearm = existing.exists && ((unsent?.status === "cancelled" && Number(unsent?.attempts ?? 0) === 0)
+    || (unsent?.status === "combined" && await combinedAnswerUntold(tx, unsent, params.eventId)));
   if (existing.exists && !rearm) return null;
   // An internal test job is visible to Blueprint's internal test company only (the one company that can answer it).
   if (projectWebsiteCaptureRights(record).consent_revoked || !teamJobAccess(record, internalTestJobAccessOptions(record)).listed) return null;
@@ -237,7 +240,11 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
     ? await import("./textOutbox").then(({ planTextAlert }) => planTextAlert(tx, { kind: "site_company_applied", requestId,
       recipientId: requestId, recipientRecord: record, emailKey: key }))
     : null;
-  return () => { if (rearm) tx.set(ref, buildOutboxEntry(notice)); else tx.create(ref, buildOutboxEntry(notice)); text?.(); };
+  // The first answer email on the job goes at once; answers in the 15 minutes after it go as one email at its end (X-2).
+  const email = params.companyAnswerState ? await planSiteAnswerEmail(tx, { requestId, eventId: params.eventId, notice, rearm,
+    answer: { state: params.companyAnswerState, introductionOffered: params.introductionOffered === true, questionOnPage: params.questionOnPage === true },
+    url: captureUrl }) : () => { if (rearm) tx.set(ref, buildOutboxEntry(notice)); else tx.create(ref, buildOutboxEntry(notice)); };
+  return () => { email(); text?.(); };
 }
 
 /**
@@ -251,6 +258,8 @@ export async function companyNoticeStillTrue(requestId: string, kind: "job_sent"
   if (!idempotencyKey.startsWith(prefix)) return false;
   const eventId = idempotencyKey.slice(prefix.length);
   const jobRef = store.collection(JOBS).doc(requestId);
+  // The answers' digest (`siteAnswerDigest.ts`, X-2): each answer it carries is read again by `answersDigestCheck`.
+  if (kind === "company_answered" && /^digest-\d+$/.test(eventId)) return true;
   if (kind === "job_sent" && eventId === AUTO_SEND_EVENT_ID) {
     // The automatic send's one email: true while at least one system send stands.
     const query = jobRef.collection(COMPANY_SENDS_COLLECTION).where("sentBy", "==", "system");

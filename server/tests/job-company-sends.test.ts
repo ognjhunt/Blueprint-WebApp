@@ -123,13 +123,22 @@ const adminPost = async (path: string, body: unknown, headers: Record<string, st
   return { status: response.status, body: await response.json() as Record<string, any> };
 };
 const panel = async () => (await fetch(`${base}/api/admin/jobs/${ID}/companies`, { headers: admin })).json() as Promise<Record<string, any>>;
+/**
+ * A company's answer through its route. The answers here come more than 15 minutes apart, so each is its own email: the
+ * window that gathers the answers after the first into one email (X-2, owner-approved 2026-11-30) is pinned in
+ * `company-job-automation.test.ts`.
+ */
 async function companyAnswers(record: typeof NORTH, body: Record<string, unknown>) {
   seams.company = { uid: `uid-${record.email}`, email: record.email, email_verified: true };
   const response = await fetch(`${base}/api/site-worlds/tasks/${ID}/interest`, { method: "POST",
     body: JSON.stringify({ statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, ...body }),
     headers: { "content-type": "application/json", cookie: "csrf_token=c1-test", "x-csrf-token": "c1-test" } });
+  const window = state.docs.get(`siteAnswerDigests/${ID}`);
+  if (window) state.docs.set(`siteAnswerDigests/${ID}`, { ...window, windowEndsAtMs: 0 });
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
+/** The site's email about one company's answer: its subject says what the answer is (X-2). */
+const ANSWERED = /^A deployment company (applied to|asked a question about|said) your job/;
 /** The owner's status read, exactly as the site's job page receives it. */
 async function siteStatus(): Promise<{ raw: string; body: Record<string, any> }> {
   const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
@@ -256,7 +265,7 @@ describe("what the site receives", () => {
     // The emails: one per company and answer, each by the fixed words. The send itself emails the site nothing: its job
     // link email already said where the job goes (ledger AL38).
     const subjects = sent().map(message => message.subject);
-    expect(subjects.sort()).toEqual(["A deployment company answered", "A deployment company answered"]);
+    expect(subjects.sort()).toEqual(["A deployment company applied to your job", "A deployment company asked a question about your job"]);
     const rows = outbox().filter(row => row.kind === "job_sent" || row.kind === "company_answered");
     expect(entries[0].question).toMatchObject({ id: expect.stringMatching(/^[a-f0-9]{64}$/), text: SOUTH_REASON });
     const questionEvent = "company_answered:A-needs_something";
@@ -281,10 +290,10 @@ describe("what the site receives", () => {
     expect((await companyAnswers(SOUTH, { state: "declined", inputs: WORDS.south })).status).toBe(200);
     await deliverOutbox();
     expect(outbox().filter(row => row.kind === "company_answered").map(row => row.key)).toContain(`captureOutbox/${ID}:company_answered:A-declined`);
-    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(3);
+    expect(sent().filter(message => ANSWERED.test(message.subject))).toHaveLength(3);
     expect((await companyAnswers(SOUTH, { state: "needs_something", inputs: `${WORDS.south} again` })).status).toBe(200);
     await deliverOutbox();
-    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(3);
+    expect(sent().filter(message => ANSWERED.test(message.subject))).toHaveLength(3);
     expect((await siteStatus()).body.answer.companies.entries).toContainEqual(expect.objectContaining({ alias: "Company A", state: "needs_something" }));
     expectNoCompanyIn("the site's emails", siteEmailText());
     expectNoContactIn("the site's status payload", (await siteStatus()).raw);
@@ -450,7 +459,7 @@ describe("a withdrawn job", () => {
     await deliverOutbox();
     expect(outbox().filter(row => row.kind === "job_sent" || row.kind === "company_answered")).toEqual([]);
     expect(sent().map(message => message.subject)).not.toEqual(expect.arrayContaining(["Your job is posted"]));
-    expect(sent().map(message => message.subject)).not.toContain("A deployment company answered");
+    expect(sent().filter(message => ANSWERED.test(message.subject))).toEqual([]);
     expect([...state.docs.keys()].filter(key => key.includes("/companySends/") || key.includes("/robotTeamInterest/"))).toEqual([]);
   });
 
@@ -522,7 +531,7 @@ describe("the site's email is a durable intent of the activity", () => {
     expect(outbox().filter(row => row.kind === "company_answered").map(row => row.key).sort())
       .toEqual([`captureOutbox/${ID}:company_answered:A-interested`, `captureOutbox/${ID}:company_answered:B-declined`]);
     await deliverOutbox();
-    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(2);
+    expect(sent().filter(message => ANSWERED.test(message.subject))).toHaveLength(2);
   });
 
   // Finding G-04 (owner, 2026-11-29): an application whose email was cancelled before it went (the company changed its
@@ -599,7 +608,7 @@ describe("the site's email is a durable intent of the activity", () => {
     patchJob({ consent_revoked: true });
     await deliverOutbox();
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-interested`)).toMatchObject({ status: "cancelled" });
-    expect(sent().map(message => message.subject)).not.toContain("A deployment company answered");
+    expect(sent().filter(message => ANSWERED.test(message.subject))).toEqual([]);
   });
 
   it("an application's email is cancelled at dispatch once the site and that company are being introduced: one email, not two", async () => {
@@ -617,7 +626,7 @@ describe("the site's email is a durable intent of the activity", () => {
     // "To meet them, press Accept" is no longer true of the company being introduced; it stays true of the other.
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-interested`)).not.toMatchObject({ status: "cancelled" });
-    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(1);
+    expect(sent().filter(message => ANSWERED.test(message.subject))).toHaveLength(1);
   });
 
   // Stress test lane G, 2026-11-29 (G-1): "To meet them, press Accept" and "answer it on your job page" are untrue once
@@ -630,7 +639,7 @@ describe("the site's email is a durable intent of the activity", () => {
     await deliverOutbox();
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
     expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:B-needs_something`)).toMatchObject({ status: "cancelled" });
-    expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(0);
+    expect(sent().filter(message => ANSWERED.test(message.subject))).toHaveLength(0);
     // The page agrees: the application is said to be not approved now, with no Accept.
     const activity = (await siteStatus()).body;
     expect(JSON.stringify(activity)).toMatch(/notApprovedNow"?:true/);

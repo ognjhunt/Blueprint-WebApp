@@ -88,10 +88,14 @@ describe("the site's emails", () => {
     expect(outside.body).not.toContain("approved deployment companies");
   });
 
-  it("names a company's answer by its label only, never the company", () => {
-    const message = buildTaskLifecycleNotification({ requestId: "req-1", milestone: "company_answered", to: "owner@example.com",
-      eventId: "c1-interested", companyAnswerState: "interested" });
-    expect(message.subject).toBe("A deployment company answered");
+  // X-2 (owner-approved 2026-11-30): the subject says what the answer is, still never the company.
+  it("names a company's answer by what it is, never the company", () => {
+    const subjectOf = (state: "interested" | "needs_something" | "declined" | "tested_can_do") => buildTaskLifecycleNotification({
+      requestId: "req-1", milestone: "company_answered", to: "owner@example.com", eventId: `c1-${state}`, companyAnswerState: state }).subject;
+    expect(subjectOf("interested")).toBe("A deployment company applied to your job");
+    expect(subjectOf("needs_something")).toBe("A deployment company asked a question about your job");
+    expect(subjectOf("declined")).toBe("A deployment company said your job is not a fit");
+    expect(subjectOf("tested_can_do")).toBe('A deployment company answered "Tested it: can do" about your job');
     expect(() => buildTaskLifecycleNotification({ requestId: "req-1", milestone: "company_answered", to: "x@example.com",
       companyAnswerState: "bogus" as never })).toThrow("company_answer_state_invalid");
   });
