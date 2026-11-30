@@ -140,7 +140,8 @@ for (const mobile of [false, true]) {
     // The site's own first-stage price is stored but never shown (owner-approved, stress test 2026-11-29, K-2).
     await expect(selected.getByText("Site's proposed deployment price")).toHaveCount(0);
     await expect(selected.getByText("Four weeks including setup and provider support")).toBeVisible();
-    await expect(selected.getByText("$5,000 per month")).toHaveCount(0);
+    await expect(selected.getByText("$20,000")).toHaveCount(0);
+    await expect(selected.getByText("$5,000 per month")).toBeVisible();
     await expect(page.getByRole("button", { name: /Private evaluation|See what we would run|Queue these runs/ })).toHaveCount(0);
     expect(mutations).toEqual([]);
     expect(errors).toEqual([]); await context.close();
