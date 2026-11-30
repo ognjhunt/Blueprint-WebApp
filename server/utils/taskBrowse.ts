@@ -15,6 +15,7 @@ import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { storedCompanySimulation } from "./websiteCompanySimulation";
 import { loadScreenings, screenAndWait, screenInBackground } from "./freeTextScreening";
 import { siteGroupsForList } from "./sitePoster";
+import { companyValidatedFacts } from "./jobValidated";
 
 /**
  * The job card approved deployment companies see in the library: category title and stage (the site's sentence is added
@@ -97,6 +98,8 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
     const summaryLine = await summaryLineForCompany(card.id, sentence, known, siteSentenceSource(brief));
     return { ...card, region: card.region || country || "", sentence, ...(summaryLine ? { summaryLine } : {}),
       simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
+      // The "Validated" line (owner-approved, 2026-11-30): only what the job's page shows, or its listing says.
+      validated: companyValidatedFacts(record, { described: true, taskFamily: card.taskFamily, reading: null, video: false }),
       // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
       headline: describedJobHeadline(card.taskFamily, jobTitleForDisplay(card.title), summaryLine), headlineFacts: rateInWords(readJobFacts(record)) };
   }
@@ -121,7 +124,8 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   const summaryLine = await summaryLineForCompany(card.id, words.sentence, known, siteSentenceSource(brief));
   return { ...card, region: card.region || country || "", sentence: words.sentence, ...(summaryLine ? { summaryLine } : {}), simulationStage,
     simulationDownloadAvailable, hasVideo: true, headline: words.headline,
-    headlineFacts: rateInWords(readJobFacts(record)) };
+    headlineFacts: rateInWords(readJobFacts(record)),
+    validated: companyValidatedFacts(record, { described: false, taskFamily: card.taskFamily, reading: jobReadingOf(record), video: true }) };
 }
 
 /**

@@ -25,6 +25,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE,
   sharedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
+import { ValidatedLine } from "@/components/site/ValidatedLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { askForCompanySignInLink, CompanySignInLinkFailure, EMAIL_LINK_LABEL, emailedLinkShape, LINK_ASK_FAILED, LINK_EXPIRED_HEADING,
@@ -377,6 +378,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {page.headlineFacts.map(fact => <span key={fact}>{fact}</span>)}
       {sharedOnInWords(page.publishedAtIso) && <span>{sharedOnInWords(page.publishedAtIso)}</span>}
     </div>
+    {/* What makes the job real, in one line, as on its Find jobs card (owner-approved, 2026-11-30). */}
+    <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} />
     {/* The job in one standard shape, Blueprint's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
     {isJobSummaryFields(page.summaryLine) && page.sentence && <SummaryLine fields={page.summaryLine} label={SUMMARY_LINE_LABEL} />}
     {page.aboutSite.length > 0 && <ul className="company-job-about" aria-label="About the site">

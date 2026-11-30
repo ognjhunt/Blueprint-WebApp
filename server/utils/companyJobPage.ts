@@ -46,6 +46,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionL
 import { simulationContentsOf } from "../../client/src/lib/simulationContents";
 import { usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { companySimulationStatus } from "./simulationRequest";
+import { companyValidatedFacts } from "./jobValidated";
 
 /**
  * The company still stands approved as a deployment company (never a technology partner: the site agreed to share its
@@ -581,6 +582,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),
     ...(moreFromSite ? { moreFromSite } : {}),
+    // The "Validated" line, as on the job's Find jobs card (owner-approved, 2026-11-30).
+    validated: companyValidatedFacts(record, { described: false, taskFamily, reading, video: true }),
   };
 }
 
@@ -696,5 +699,6 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),
     ...(moreFromSite ? { moreFromSite } : {}),
+    validated: companyValidatedFacts(record, { described: true, taskFamily, reading: null, video: videoSaved }),
   };
 }

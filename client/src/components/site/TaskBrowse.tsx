@@ -15,6 +15,7 @@ import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } 
 import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "./SummaryLine";
+import { ValidatedLine } from "./ValidatedLine";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
 
 /**
@@ -188,6 +189,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
           <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
           <div className="opportunity-content">
             <h2 id={`job-title-${item.id}`}>{title}</h2>
+            {/* What makes the job real, in one line (owner-approved, 2026-11-30). */}
+            <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} />
             {/* A sentence still in the name check says so, in the job page's words, instead of nothing (C-8). */}
             {item.sentence ? <p className="opportunity-sentence">{item.sentence}</p>
               : <p className="opportunity-sentence opportunity-sentence-pending">{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}

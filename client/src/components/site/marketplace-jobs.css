@@ -826,3 +826,20 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
   .your-jobs-row .your-jobs-open { grid-column: 2; justify-self: start; min-height: 40px; padding: 6px 12px; }
   .your-jobs-sentence { font-size: 15px; }
 }
+
+/* The "Validated" line (owner-approved, 2026-11-30): one line of short parts, separated by a dot, that wraps on a phone. */
+.job-validated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin: 2px 0 8px;
+  padding: 0;
+  list-style: none;
+  color: var(--ms-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.job-validated li { display: inline-flex; align-items: center; gap: 4px; }
+.job-validated li + li::before { content: "·"; margin: 0 7px; }
+.job-validated svg { flex: none; color: #1f6b43; }
+.company-job .job-validated { margin: 6px 0 10px; font-size: 14px; }
