@@ -264,7 +264,8 @@ export const THEIR_WORK_CLAIM = "The company's own claim. Blueprint has not chec
 export const THEIR_WORK_NONE = "No past work added yet.";
 export const PAST_WORK_LINK_LABEL = "On their website";
 export const ON_BLUEPRINT_HEADING = "On Blueprint";
-export const ON_BLUEPRINT_NOTE = "Counted by Blueprint from what sites marked.";
+/** Introductions are read from Blueprint's records; visits and deployments are what sites marked (owner-approved, J-20). */
+export const ON_BLUEPRINT_NOTE = "Introductions from Blueprint's records; site visits and deployments as sites marked them.";
 export const ON_BLUEPRINT_NONE = "No introductions on Blueprint yet.";
 export const introductionsLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} to a site`;
 export const visitsLine = (count: number) => `${count} ${count === 1 ? "site visit" : "site visits"}`;

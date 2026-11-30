@@ -53,7 +53,9 @@ describe("the company's page for a site whose job fits", () => {
     expect(dialog).toHaveTextContent("3 introductions to a site");
     expect(dialog).toHaveTextContent("1 deployment agreed");
     expect(dialog).not.toHaveTextContent(/\d+ site visits?/);
-    expect(dialog).toHaveTextContent("Counted by Blueprint from what sites marked.");
+    // Stress test 2026-11-29 (J-20; owner-approved words): the introductions are Blueprint's own records, not sites' marks.
+    expect(dialog).toHaveTextContent("Introductions from Blueprint's records; site visits and deployments as sites marked them.");
+    expect(dialog).not.toHaveTextContent("Counted by Blueprint from what sites marked.");
     expect(dialog.textContent).not.toMatch(/pilot|verified|certified/i);
     for (const icon of dialog.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     const press = within(dialog).getByRole("button", { name: "Request this deployment" });
