@@ -217,12 +217,37 @@ export function lookAlikesAsLatin(text: string): string {
     ? run.replace(LOOK_ALIKE, letter => LOOK_ALIKES[letter] ?? letter) : run);
 }
 
-/** Whether the text holds a contact detail `removeContactDetails` would remove, written plainly or with look-alike letters. */
+/**
+ * A run of digits written with the letter O for a zero ("O199", "4o5"): a word of digits and the letter O only, holding
+ * both (stress test lane F, F-11: "415 555 O199" read as six digits and a word, so no phone number).
+ */
+const LETTER_O_RUN = /(?<![\p{L}\p{N}])(?=[\dOo]*\d)(?=[\dOo]*[Oo])[\dOo]+(?![\p{L}\p{N}])/gu;
+/** The text with each such run's letter O read as a zero. For reading whether a detail is there only. */
+export function letterOAsZero(text: string): string {
+  return text.replace(LETTER_O_RUN, run => run.replace(/[Oo]/g, "0"));
+}
+
+/**
+ * Whether the text holds a contact detail `removeContactDetails` would remove, written plainly, with look-alike letters,
+ * or with the letter O for a zero in a run of digits (F-11, owner 2026-11-29).
+ */
 export function containsContactDetails(text: string): boolean {
   const holds = (form: string) => removeContactDetails(form) !== patternForm(form, CURRENT_REDACTION_RULES);
   if (holds(text)) return true;
   const plain = lookAlikesAsLatin(text);
-  return plain !== text && holds(plain);
+  if (plain !== text && holds(plain)) return true;
+  const zeros = letterOAsZero(plain);
+  return zeros !== plain && holds(zeros);
+}
+
+/**
+ * The runs of digits written with the letter O ("O199") in a text that holds a contact detail only once they are read
+ * as zeros: the words a name check is asked to judge one by one (F-11). None when the text needs no such reading.
+ */
+export function letterOContactRuns(text: string): string[] {
+  const plain = lookAlikesAsLatin(text), zeros = letterOAsZero(plain);
+  if (zeros === plain || !containsContactDetails(zeros)) return [];
+  return [...new Set(plain.match(LETTER_O_RUN) ?? [])];
 }
 
 /* ------------------------------------------------------------------ the site's own identity and street addresses */

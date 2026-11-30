@@ -274,11 +274,31 @@ describe("names, the name check on: a company never reads a name the model point
     expect(needsScreening("🇲🇦🇷🇮🇦")).toBe(true);
   });
 
-  // F-11: a phone number with a letter in place of a digit ("O" for zero) is no contact detail to the hold, and a first
-  // empty answer from the name check is trusted for it (no capitalised word after the first, all Latin).
-  it.fails("F-11: a phone number with a letter O for a zero holds the job, as one written plainly does", async () => {
+  // F-11 (fixed, owner 2026-11-29): a phone number with a letter in place of a digit ("O" for zero) was no contact
+  // detail to the hold, and a first empty answer from the name check was trusted for it (no capitalised word after the
+  // first, all Latin). It now holds the job as a plain one does, and one empty answer is not trusted for it.
+  it("F-11: a phone number with a letter O for a zero holds the job, as one written plainly does", async () => {
     const { describedJobSentenceHold } = await import("../utils/describedJob");
     expect(describedJobSentenceHold("Stack cartons. Call 415 555 O199 for the dock.")).toBe("contact_detail");
+    expect(describedJobSentenceHold("Stack cartons. Call 415-555-o199 for the dock.")).toBe("contact_detail");
+    expect(describedJobSentenceHold("Stack cartons. Call 4O5 555 0199 for the dock.")).toBe("contact_detail");
+    // Not a phone number: a room, a count.
+    expect(describedJobSentenceHold("Stack 12 cartons in room 4O2 by 10 each morning.")).toBeNull();
+    expect(describedJobSentenceHold("Stack cartons onto the pallet at the end of the line.")).toBeNull();
+  });
+
+  it("F-11: one empty name-check answer is not trusted for words that hold such a number; the confirming pass names it", async () => {
+    const { emptyAnswerDistrust, wordsToConfirm } = await import("../utils/freeTextScreening");
+    expect(emptyAnswerDistrust("call 415 555 O199 for boxes.")).toBe("unconfirmed");
+    expect(wordsToConfirm("call 415 555 O199 for boxes.")).toContain("O199");
+    expect(emptyAnswerDistrust("stack cartons onto the pallet.")).toBeNull();
+    // A success rule holding one: the first empty answer is followed by a pass that names the number for the model.
+    setSentence("Stack cartons off the conveyor onto the pallet.", { successCriteria: { successDefinition: "done when dispatch at 415 555 O199 says so.",
+      successRate: null, cycleTimeSeconds: null, unknown: false } });
+    script.redactor = ({ text, check }) => text.includes("O199") && check?.includes("O199") ? ["415 555 O199"] : [];
+    const opened = await page();
+    expect(opened.item.successRule).toBe("done when dispatch at [removed] says so.");
+    expect(script.redactorInputs.filter(input => input.text.includes("O199")).map(input => input.check)).toEqual([undefined, ["O199"]]);
   });
 
   // F-3 (fixed, owner 2026-11-29): a piece of one character was ignored, so a one-character name the model pointed at

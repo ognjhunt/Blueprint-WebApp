@@ -31,7 +31,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, removeIdentifyingDetails, removeNamesNotHeld,
+import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, letterOContactRuns, removeIdentifyingDetails, removeNamesNotHeld,
   type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
 
@@ -246,21 +246,23 @@ const NON_LATIN_WORD = /(?![\p{Script=Latin}])\p{L}/u;
 const distrustForm = (text: string) => foldedForPatterns(text).split(REMOVED).join(" ").replace(/\b[Tt]he (?:site|company)\b/g, "the");
 
 /**
- * The words of a text that may still name someone and that only the model pass can judge (stress test round 2,
- * 2026-11-24): a capitalised word after the first (`capitalisedWordsAfterFirst`) and a word in a script other than
- * Latin. At most twenty, each once.
+ * The words of a text that may still name someone or reach them and that only the model pass can judge (stress test
+ * round 2, 2026-11-24): a capitalised word after the first (`capitalisedWordsAfterFirst`), a word in a script other than
+ * Latin, and a run of digits written with the letter O for a zero that reads as a phone number (`letterOContactRuns`,
+ * F-11). At most twenty, each once.
  */
 export function wordsToConfirm(text: string): string[] {
   const plain = distrustForm(text);
   const nonLatin = plain.match(/[^\s\p{P}\p{S}\p{N}]*(?![\p{Script=Latin}])\p{L}[^\s\p{P}\p{S}\p{N}]*/gu) ?? [];
-  return [...new Set([...capitalisedWordsAfterFirst(plain), ...nonLatin])].slice(0, 20);
+  return [...new Set([...letterOContactRuns(text), ...capitalisedWordsAfterFirst(plain), ...nonLatin])].slice(0, 20);
 }
 
 /**
  * Whether an empty answer may be trusted for this text, and if not why:
  * - `instruction`: words aimed at a model or its answer (`INSTRUCTION_TO_A_MODEL`), or what is left of an address or a
  *   handle spelled out. An empty answer is never trusted: the pass fails closed and is tried again on its back-off.
- * - `unconfirmed`: a word that may still name someone (`wordsToConfirm`). The first empty answer fails closed and the
+ * - `unconfirmed`: a word that may still name someone, or a phone number written with the letter O for a zero
+ *   (`wordsToConfirm`). The first empty answer fails closed and the
  *   pass is tried again at once with those words named for the model to judge one by one; an empty answer to that
  *   pass is trusted (an ordinary sentence such as "Overflow goes to the dock." still reaches the other side).
  */
@@ -270,7 +272,9 @@ export function emptyAnswerDistrust(text: string): "instruction" | "unconfirmed"
   // second review of PR #1467).
   if (INSTRUCTION_TO_A_MODEL.some(pattern => pattern.test(plain) || pattern.test(text.normalize("NFC"))) || /@/.test(plain)
     || /\b(?:at|@)\s+[\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,3}\s+(?:dot|\.)\s+[\p{L}]{2,}\b/iu.test(plain)) return "instruction";
-  return capitalisedWordsAfterFirst(plain).length > 0 || NON_LATIN_WORD.test(plain) ? "unconfirmed" : null;
+  // A phone number written with the letter O for a zero (F-11, owner 2026-11-29) is a word to confirm too.
+  return capitalisedWordsAfterFirst(plain).length > 0 || NON_LATIN_WORD.test(plain) || letterOContactRuns(text).length > 0
+    ? "unconfirmed" : null;
 }
 
 /** Whether a first empty answer is distrusted for this text (`emptyAnswerDistrust`). */
