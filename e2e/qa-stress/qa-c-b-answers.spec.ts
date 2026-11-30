@@ -82,7 +82,8 @@ test("each answer's words reach the site with names, a lower-case business and c
     const rows = (await outbox(request, answer.job.requestId)).filter(row => row.to === answer.job.email);
     const answered = rows.filter(row => row.kind === "company_answered");
     expect.soft(answered.length, `${answer.state}: one email to the site`).toBe(1);
-    const mail = answered.map(row => `${row.subject}\n${row.body}`).join("\n");
+    // The link's signed token is random letters and digits, read without it ("giBmH" in one read as "IBM", 2026-11-30).
+    const mail = answered.map(row => `${row.subject}\n${row.body}`).join("\n").replace(/\/capture-upload\/[^\s?#]+/g, "/capture-upload/<token>");
     expect.soft(leaksOf(mail, [...secrets, company.name, answer.keep]), `${answer.state}: the email names nothing`).toEqual([]);
     log("answers", { step: "site-email", state: answer.state, subject: answered[0]?.subject, body: answered[0]?.body });
   }
