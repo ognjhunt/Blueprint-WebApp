@@ -966,7 +966,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The site's quick questions, and whether the page has an action waiting on the site first (an older job's agreement,
   // a step the status card names, or the job's sentence): then they sit below that action.
   // Only for a shared job: a job under an older statement has no company to answer yet, and its page asks for v4 first.
-  const taskFamily = status?.companyStatus?.taskFamily ?? anonymizedOpportunityDraft(jobSentence ?? "").taskFamily;
+  // No sentence is not a sentence the reading cannot place ("Other", asked how the work varies: A-10): a job with no
+  // sentence yet keeps the general questions until its video reading gives a kind.
+  const taskFamily = status?.companyStatus?.taskFamily ?? (jobSentence?.trim() ? anonymizedOpportunityDraft(jobSentence).taskFamily : undefined);
   // A draft saved without its video (owner, 2026-11-28): its quick questions and the offers that fit are shown before it
   // has filmed; asking a company waits for the video.
   const draftNeedsVideo = scope === "owner" && !withdrawn && !saved && !answer && (companyStatus?.pilotOffers?.needsVideo === true

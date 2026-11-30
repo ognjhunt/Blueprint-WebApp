@@ -212,9 +212,15 @@ const QUESTIONS_BY_JOB_TYPE: Readonly<Partial<Record<string, readonly JobFactKey
   Cleaning: ["variation", "areaChange", "perHour", "hours", "timing"],
   // Carrying things between places is asked what the transport kind is asked: where it goes and what is on the way (C-5).
   Transport: ["route", "routeObstacles", "weight", "perHour", "hours", "timing"],
+  // A sentence the keyword match cannot place (A-10, owner-approved: watering plants was asked the heaviest item's weight
+  // and size) is asked what the reading's "other" kind is asked: how it varies and whether its area can change.
+  Other: ["variation", "areaChange", "perHour", "hours", "timing"],
 };
 
-/** The questions for a job type the keyword match gave (`anonymizedOpportunityDraft`); the general five otherwise. */
+/**
+ * The questions for a job type the keyword match gave (`anonymizedOpportunityDraft`), "Other" included; the general five
+ * for no type or an unknown one.
+ */
 export function jobFactKeysForType(taskFamily: string | undefined): readonly JobFactKey[] {
   return taskFamily && Object.hasOwn(QUESTIONS_BY_JOB_TYPE, taskFamily) ? QUESTIONS_BY_JOB_TYPE[taskFamily]! : GENERAL_JOB_FACT_KEYS;
 }
@@ -236,7 +242,7 @@ const QUESTIONS_BY_KIND: Readonly<Record<ReaderJobKind, readonly JobFactKey[]>> 
   palletizing: QUESTIONS_BY_JOB_TYPE.Palletizing!,
   machine_tending: QUESTIONS_BY_JOB_TYPE["Machine tending"]!,
   transport: QUESTIONS_BY_JOB_TYPE.Transport!,
-  other: ["variation", "areaChange", "perHour", "hours", "timing"],
+  other: QUESTIONS_BY_JOB_TYPE.Other!,
 };
 
 /**

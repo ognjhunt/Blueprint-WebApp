@@ -101,10 +101,17 @@ describe("At a glance as the page and the job summary show it", () => {
   // Owner, 2026-11-28: the three every job is asked sit with the site's other answers; a skipped one is named.
   it("shows the three a company's first call asks with the other answers, and names a skipped one on the Not stated yet line", () => {
     const facts = { weight: "under_5kg", funding: "approved", deciderRole: "unsure", updatedAtIso: "" };
-    const { shown, skipped } = fitRowsShown(fitSummary(facts, "Other", null));
+    const { shown, skipped } = fitRowsShown(fitSummary(facts, "", null));
     expect(shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Weight: Under 5 kg (11 lb)", "Approval: Yes, approved",
       "Who you're talking to: Not sure"]);
     expect(skipped.map(row => row.label)).toEqual(["Size, longest side", "Times an hour", "Hours a day", "When", "People on the job"]);
+    // A-10 (owner-approved): a job the reading cannot place ("Other") was asked how the work varies, not a weight; a weight
+    // the site gave anyway is still shown, after the job's own rows.
+    const other = fitRowsShown(fitSummary(facts, "Other", null));
+    expect(other.shown.map(row => `${row.label}: ${fitRowValue(row)}`)).toEqual(["Approval: Yes, approved",
+      "Who you're talking to: Not sure", "Weight: Under 5 kg (11 lb)"]);
+    expect(other.skipped.map(row => row.label)).toEqual(["How much it varies", "Work area can change", "Times an hour", "Hours a day",
+      "When", "People on the job"]);
   });
 });
 

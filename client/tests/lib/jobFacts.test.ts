@@ -456,4 +456,28 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       ["Load blanks into the press and take finished parts out", "Machine tending"]] as const)
       expect(family(sentence), sentence).toBe(kind);
   });
+
+  // A-10 (owner-approved): a sentence the reading cannot place ("Water the plants along the front windows every morning",
+  // "Fold towels", a German mopping sentence) was asked the heaviest item's weight and size, and companies read "Weight:
+  // Under 5 kg" for watering plants. It is asked what the "other" kind is asked: how the work varies, whether its area can
+  // change, how often, the hours and when.
+  it("asks a job the reading cannot place how the work varies and whether its area can change, never a weight or a size", () => {
+    const other = ["variation", "areaChange", "perHour", "hours", "timing"];
+    for (const sentence of ["Water the plants along the front windows every morning", "Fold towels",
+      "Die Böden in der Packhalle jede Nacht nach der letzten Schicht wischen", "Scrape cake batter from the mixing bowl into the baking pans."]) {
+      expect(family(sentence), sentence).toBe("Other");
+      expect(jobFactKeysFor(family(sentence), null), sentence).toEqual(other);
+    }
+    expect(jobFactKeysForType("Other")).toEqual(other);
+    // No keyword type at all, or an unknown one, keeps the general five; a reading's kind still wins over "Other".
+    expect(jobFactKeysForType(undefined)).toEqual(["weight", "size", "perHour", "hours", "timing"]);
+    expect(jobFactKeysForType("constructor")).toEqual(jobFactKeysForType(undefined));
+    expect(jobFactKeysFor("Other", { kind: "pick_and_place", object: "tote" })).toEqual(["weight", "size", "perHour", "hours", "timing"]);
+    expect(jobFactKeysFor("Other", { kind: "transport", object: null })).toEqual(["route", "routeObstacles", "perHour", "hours", "timing"]);
+    // A weight the site already gave is still said to a company.
+    expect(jobFactsInWords({ weight: "under_5kg", variation: "same", updatedAtIso: "" }, "Other"))
+      .toEqual(["How much it varies: Same every time", "Weight: Under 5 kg (11 lb)"]);
+    expect(siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor("Other", null)), key => key))
+      .toEqual(["variation", "perHour", "timing", "funding", "deciderRole", "peopleOnJob", "areaChange", "hours"]);
+  });
 });
