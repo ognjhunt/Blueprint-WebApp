@@ -130,6 +130,22 @@ describe("the company's page for one job", () => {
     expect(Object.keys(window.sessionStorage).filter(key => key.includes("job-1"))).toEqual([]);
   });
 
+  // A review of PR #1481: the unsent note was kept under the job alone, so another company signing in on the same tab
+  // was shown, and could send, the first company's note. A draft belongs to the account that typed it.
+  it("never shows one account's unsent note to another account signed in on the same tab", async () => {
+    window.sessionStorage.clear();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    const first = render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Note to the site" }), { target: { value: "Our private note." } });
+    first.unmount();
+    auth.currentUser = { uid: "u2", email: "other-team@example.test" };
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    const other = await screen.findByRole("form", { name: "Your response" });
+    expect(within(other).getByRole("textbox", { name: "Note to the site" })).toHaveValue("");
+  });
+
   // A review of PR #1437: a rule the site gave that is not shown yet is never said as "the site has not said".
   it("says the site's rule for done can't be shown yet, and that a reply held at a limit can't be shown", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ successRulePending: true,
