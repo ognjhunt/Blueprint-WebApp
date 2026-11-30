@@ -18,7 +18,8 @@ import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, ty
 import { RobotFit, isRobotFit, type RobotFitView } from "@/components/site/RobotFit";
 import { RobotFitHold, isRobotFitHold, type RobotFitHoldView } from "@/components/site/RobotFitHold";
 import { SuccessThresholds, isSuccessThresholds, type SuccessThresholdsView } from "@/components/site/SuccessThresholds";
-import { CompaniesReadYourWords, JobCompanyResponses, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, type DetailScreen } from "@/components/site/SiteAnswer";
+import { CompaniesReadYourWords, JobCompanyResponses, SiteAnswer, SiteAnswerDetail, SiteAnswerDetails, EDIT_JOB_LABEL, NEW_VIDEO_LABEL, VIEW_SIMULATION_LABEL, endedBySiteOf, type DetailScreen } from "@/components/site/SiteAnswer";
+import { offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
 import { isCompaniesReadSiteWords, type CompaniesReadSiteWords } from "@/lib/companiesRead";
 import { STOP_USING_VIDEO_LABEL, WITHDRAW_JOB_LABEL, type JobOutlook } from "@/lib/jobOutlook";
 import { BareBack, BareLinks, BareMenu, BareNotice, BareScreen } from "@/components/bare/Bare";
@@ -1048,7 +1049,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   </>;
 
   // A described job (owner, 2026-11-29; spec 12), before any video: its own page, top to bottom the status, the offers
-  // that fit, Applicants, the quick questions while any are unanswered, and one "Add a video" card. The focused steps
+  // that fit, Applicants, the quick questions while any are unanswered, and one "Add a video" card; Applicants and the
+  // offers move above the status when something there waits on the site (owner, 2026-11-30; S-11). The focused steps
   // (the taps after posting, their end, the filming step) replace it while open.
   const described = scope === "owner" && currentStatusKnown && !withdrawn && !saved ? companyStatus?.described ?? null : null;
   // A job with no video waiting for its recording agreement is, since 2026-11-29, almost always a described job, whose
@@ -1064,8 +1066,25 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
+  const describedResponses = described && companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed
+    ? <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh} /> : null;
+  // What waits on the site comes first (owner, 2026-11-30; S-11): an application to accept or a question to answer
+  // (Applicants), then the offers it can ask for; or the offers first when only they wait. With nothing waiting, the
+  // order stays: the sentence, the status, the offers, Applicants.
+  const describedRespondFirst = Boolean(describedResponses) && responsesToActOn(companyStatus?.companies);
+  const describedActFirst = describedRespondFirst || (Boolean(describedOffers) && offersToActOn(companyStatus?.pilotOffers));
   // The filming step "Add a video" opens: only the job's sentence, how to film and the recording agreement (one action).
   const addingVideo = describedStep === "video" && !saved && Boolean(companyStatus?.described);
+  // The same on a job with a video (owner, 2026-11-30; S-11): what waits on the site under Applicants or among the
+  // offers comes right under the title, before what companies read, the first look and the quick questions.
+  const responsesSection = answer ? <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies}
+      onChanged={refresh} ended={endedBySiteOf(answer, status?.outlook ?? null)} />
+    : !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" ? <JobCompanyResponses token={token}
+      sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh}
+      ended={status?.outlook?.phase === "ended_by_site" ? "closed" : null} /> : null;
+  const respondFirst = !withdrawn && Boolean(responsesSection) && responsesToActOn(answer ? answer.companies : companyStatus?.companies);
+  const actFirst = respondFirst || (!withdrawn && Boolean(pilotOffers) && offersToActOn(companyStatus?.pilotOffers));
+  const actionsFirst = !actFirst ? null : respondFirst ? <>{responsesSection}{pilotOffers}</> : <>{pilotOffers}{responsesSection}</>;
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
@@ -1074,15 +1093,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     : <div className="dj-page" data-testid="described-job">
       <StartProgress step={described.listed ? 2 : 1} />
       <h1 tabIndex={-1}>Your job</h1>
+      {describedActFirst && (describedRespondFirst ? <>{describedResponses}{describedOffers}</> : <>{describedOffers}{describedResponses}</>)}
       {/* The sentence once: as companies read it when they can, else as the site wrote it. */}
       {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />
         : brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
       <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
         sentence={brief?.summary ?? null} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} />
-      {describedOffers}
-      {companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed && (
-        <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh} />
-      )}
+      {!describedActFirst && describedOffers}
+      {!describedActFirst && describedResponses}
       {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described`} token={token} facts={status?.jobFacts as never}
         taskFamily={taskFamily} reading={null} brief={null} onSaved={refresh} />}
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
@@ -1139,13 +1157,15 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           described job's page. */}
       {jobSentence && !companiesReadSentenceShown && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{answer?.job.drafted
         ? `${jobSentence.trim().replace(/[.!?]+$/, "")}.` : jobSentence.trim()}”</p>}
+      {/* What waits on the site, first; a step of its own that the status card names stays above it. */}
+      {actFirst && <>{staleStatusNotice}{answer && statusCard}{actionsFirst}</>}
       {/* Exactly what deployment companies read of those words, names and contact details taken out (2026-11-24). */}
       {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined}
         onChanged={() => setStatusRefresh(value => value + 1)} />}
       {/* The status shown is the last good read's while newer reads fail: said, with its time. */}
-      {staleStatusNotice}
+      {!actFirst && staleStatusNotice}
       {/* A step the site must take comes first; the answer's own button then stays, quiet. */}
-      {answer && statusCard}
+      {!actFirst && answer && statusCard}
       {answer && <SiteAnswer token={token} answer={answer} onIntroductionRequested={() => setStatusRefresh(value => value + 1)}
         onEditJob={brief && scope === "owner" && !withdrawn ? openBriefEditor : undefined}
         onUpdateVideo={scope === "owner" && link.status === "valid" && !withdrawn ? () => void updateVideo() : undefined}
@@ -1153,13 +1173,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
         successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
         simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting ? null : jobFacts}
-        pilotOffers={pilotOffers} yourJobs={yourJobs} textAlerts={textAlerts} />}
+        pilotOffers={actFirst ? null : pilotOffers} companiesAbove={actFirst} yourJobs={yourJobs} textAlerts={textAlerts} />}
       {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
-      {!answer && !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" && (
-        <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies}
-          onChanged={() => setStatusRefresh(value => value + 1)}
-          ended={status?.outlook?.phase === "ended_by_site" ? "closed" : null} />
-      )}
+      {!answer && !actFirst && responsesSection}
       {!answer && !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" && textAlerts}
       {/* The answer asks for the job's sentence: the form to give it sits right under it, not in the settings. */}
       {answer && taskStatementForm}

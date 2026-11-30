@@ -18,6 +18,7 @@ import { websiteHost } from "@/lib/companyMark";
 import { CompanyProfile } from "@/components/site/CompanyProfile";
 import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, type CompanyProfileView } from "@/lib/companyProfiles";
 import { onOpenCompanyProfile } from "@/lib/companyProfileOpener";
+import { SITE_OFFERS_SECTION } from "@/lib/jobPageSections";
 
 /** The mark beside where a request stands. Decoration: the line says it in words. */
 const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
@@ -210,8 +211,9 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
   }
   // "Approved companies can still see your job" is not true of a draft: with nothing that fits, the section is not shown.
   if (waiting && pilot.offers.length === 0) return null;
-  return <section className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
-    <h2 id="site-job-pilot-offers">{PILOT_OFFERS_HEADING}</h2>
+  // `offers`: the stable id an email about an offer links to (owner, 2026-11-30; X-8).
+  return <section id={SITE_OFFERS_SECTION} className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
+    <h2 id="site-job-pilot-offers" tabIndex={-1}>{PILOT_OFFERS_HEADING}</h2>
     {pilot.offers.length === 0 ? <p className="bare-helper">{noCompanyCanSee ? PILOT_OFFERS_NONE_NO_COMPANY : PILOT_OFFERS_NONE}</p> : <>
       <p className="bare-helper">{PILOT_OFFERS_LEAD}</p>
       <ul className="site-job-company-entries" aria-label="Deployment offers">

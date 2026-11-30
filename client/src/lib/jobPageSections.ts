@@ -1,0 +1,35 @@
+import type { SiteCompanyActivity } from "@/lib/companyResponses";
+import type { SitePilotOffers } from "@/lib/pilotOffers";
+
+/**
+ * The sections of a job page that a press waits in, by stable id (owner, 2026-11-30; friction audit S-11, X-8).
+ *
+ * - The site's job page: `responses` (Applicants: an application to accept, a company's question to answer) and `offers`
+ *   (the deployment offers that fit its job).
+ * - The company's job page: `your-response` (its response to the job).
+ */
+export const SITE_RESPONSES_SECTION = "responses";
+export const SITE_OFFERS_SECTION = "offers";
+export const COMPANY_RESPONSE_SECTION = "your-response";
+export type JobPageSection = typeof SITE_RESPONSES_SECTION | typeof SITE_OFFERS_SECTION | typeof COMPANY_RESPONSE_SECTION;
+
+/**
+ * Something under Applicants waits on the site: an application it can accept (`canIntroduce`, not yet asked), or a
+ * company's question with no reply sent.
+ */
+export function responsesToActOn(activity: SiteCompanyActivity | null | undefined): boolean {
+  return Boolean(activity?.entries?.some(entry => entry.kind === "answered" && !entry.company && (
+    (entry.canIntroduce === true && entry.introductionPending !== true)
+    || (entry.question && !entry.question.answer && entry.question.answerPending !== true && entry.question.answerLimit !== true))));
+}
+
+/**
+ * An offer that fits has a press for the site: "Request this deployment" on an offer it has not asked for, or "Accept this
+ * offer" on one a company sent (or on one whose introduction may be made again). The same buttons `PilotOffers` shows;
+ * none while the job waits for its listing.
+ */
+export function offersToActOn(pilot: SitePilotOffers | null | undefined): boolean {
+  if (!pilot || pilot.waitingForListing) return false;
+  return pilot.offers.some(offer => !offer.request || offer.request.state === "offered"
+    || (offer.request.state === "refused" && offer.request.retry === true));
+}
