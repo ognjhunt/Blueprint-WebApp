@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PilotOffers } from "@/components/site/PilotOffers";
 import type { SitePilotOffer, SitePilotOffers } from "@/lib/pilotOffers";
 import { PILOT_SHEET_FOOTER } from "@/lib/pilotOffers";
+import { EMAIL_ME_A_NEW_LINK, INTRODUCTION_NEEDS_EMAILED_LINK } from "@/lib/emailedLinkNeeded";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
@@ -43,6 +44,20 @@ describe("the site's pilot offers", () => {
     // Spec 10: the company's name opens its page; the card has no press button left.
     expect(within(north).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  // Owner, 2026-11-29: only a link emailed to the job's address, or the job's own verified account, may press the offer's
+  // button. Any other link sees one sentence and "Email me a new link" in its place, and nothing is requested.
+  it("on a link that may not ask, shows the sentence in place of Request this deployment and Accept this offer", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PilotOffers token="tok" pilot={{ ...pilot([offer(), offer({ offerRef: `p-${"c".repeat(32)}`, company: { name: "South Robotics", website: null },
+      request: { state: "offered", origin: "company", offeredAtIso: "2026-11-28T10:00:00.000Z" } })]), linkMayIntroduce: false }} />);
+    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept this offer" })).toBeNull();
+    expect(screen.getAllByText(INTRODUCTION_NEEDS_EMAILED_LINK).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: EMAIL_ME_A_NEW_LINK }).length).toBeGreaterThan(0);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   // Owner, 2026-11-28 (Part F): a draft saved without its video sees the offers, and asks once its video is in.

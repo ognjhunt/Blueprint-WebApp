@@ -235,6 +235,10 @@ import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../clie
 
 const router = Router();
 
+/** The job's own verified account posting from the signed-in start form (owner, 2026-11-29; `captureLinkMayIntroduce`). */
+const verifiedPosterVia = (res: Response): "account" | undefined =>
+  res.locals.workspaceIntake?.account_owner_uid && res.locals.workspaceIntake?.poster_account_verified === true ? "account" : undefined;
+
 /**
  * A site's link to its own submission, or null.
  *
@@ -263,8 +267,9 @@ function siteCaptureUrl(
   requestId: string,
   captureRegion: CaptureRegion | null,
   descriptionAuthorized = false,
-  /** Only for the link written into an email to the poster's address: opening it proves that address (`sitePoster.ts`). */
-  via?: "email",
+  /** `email` only for the link written into an email to the poster's address: opening it proves that address
+   * (`sitePoster.ts`). `account` only for the link handed to the job's own verified account as it posts. */
+  via?: "email" | "account",
 ): string | null {
   if (buyerType !== "site_operator") return null;
   if (!isApprovedCaptureRegion(captureRegion) && !descriptionAuthorized) return null;
@@ -1658,7 +1663,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
         // The dev fallback rehearses the production contract, and production
         // hands the capture link back in this response. Omitting it here let
         // the local path drift from the one real sites take.
-        captureUrl: siteCaptureUrl(buyerType, payload.requestId, captureRegion, hasCurrentDescriptionAuthority(descriptionAuthority)),
+        captureUrl: siteCaptureUrl(buyerType, payload.requestId, captureRegion, hasCurrentDescriptionAuthority(descriptionAuthority),
+        verifiedPosterVia(res)),
       } satisfies SubmitInboundRequestResponse);
     }
 
@@ -2236,7 +2242,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       siteSubmissionId: payload.requestId,
       status: "submitted",
       claimUrl: siteClaimUrl(buyerType, payload.requestId, Boolean(res.locals.workspaceIntake?.account_owner_uid)),
-      captureUrl: siteCaptureUrl(buyerType, payload.requestId, captureRegion, hasCurrentDescriptionAuthority(descriptionAuthority)),
+      captureUrl: siteCaptureUrl(buyerType, payload.requestId, captureRegion, hasCurrentDescriptionAuthority(descriptionAuthority),
+        verifiedPosterVia(res)),
     } satisfies SubmitInboundRequestResponse);
   } catch (error) {
     // Pino renders some thrown values as `{}` — an error with no own

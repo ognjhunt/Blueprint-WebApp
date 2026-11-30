@@ -552,7 +552,13 @@ describe("a site finds its way back to its own task", () => {
     state.records.set("inboundRequests/task-1", task());
     const response = await api("/tasks/task-1/task-link", "site-1", {});
     expect(response.status).toBe(200);
-    expect((await response.json()).url).toMatch(/\/capture-upload\//);
+    const url = String((await response.json()).url);
+    expect(url).toMatch(/\/capture-upload\//);
+    // The job's own verified account: its link may ask for an introduction (owner, 2026-11-29).
+    const { captureLinkMayIntroduce, verifyCaptureUploadToken } = await import("../utils/captureUploadToken");
+    const minted = verifyCaptureUploadToken(url.split("/capture-upload/")[1]);
+    expect(minted).toMatchObject({ requestId: "task-1", scope: "owner", via: "account" });
+    expect(captureLinkMayIntroduce(minted)).toBe(true);
     expect((await api("/tasks/task-1/task-link", "site-2", {})).status).toBe(404);
   });
 

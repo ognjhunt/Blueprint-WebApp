@@ -44,7 +44,8 @@ import { z } from "zod";
 import { csrfProtection } from "../middleware/csrf";
 
 import { logger } from "../logger";
-import { captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { captureLinkMayIntroduce, captureUploadUrlFor, requestIdFromExpiredCaptureUploadToken, verifyCaptureUploadToken } from "../utils/captureUploadToken";
+import { INTRODUCTION_NEEDS_EMAILED_LINK } from "../../client/src/lib/emailedLinkNeeded";
 import {
   BriefSummaryRequiredError,
   BriefPilotScopeLockedError,
@@ -272,6 +273,17 @@ router.post("/:token/clarifications", csrfProtection, async (req, res) => {
   }
 });
 
+/**
+ * Who may press what shares contact details or bills on a site's job (owner, 2026-11-29): the owner's link that was
+ * emailed to the job's address, or the one minted for the job's own verified account (`captureLinkMayIntroduce`). The
+ * link the start form hands the browser keeps everything else. Blueprint's own test jobs have no address to email.
+ */
+async function mayIntroduceFromLink(verified: { requestId: string; scope?: "owner" | "film"; via?: "email" | "account" }) {
+  return captureLinkMayIntroduce(verified) || await loadIsInternalTestJob(db, verified.requestId).catch(() => false);
+}
+const emailedLinkNeeded = (res: Response) =>
+  res.status(403).json({ ok: false, code: "introduction_needs_emailed_link", error: INTRODUCTION_NEEDS_EMAILED_LINK });
+
 /** Introduce the site to one eligible company by alias. The signed owner link is required. */
 router.post("/:token/introductions", csrfProtection, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -279,6 +291,7 @@ router.post("/:token/introductions", csrfProtection, async (req, res) => {
   if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
   if (verified.scope !== "owner") return res.status(403).json({ code: "introduction_owner_required",
     error: "Open the owner's job link to ask for this." });
+  if (!await mayIntroduceFromLink(verified)) return emailedLinkNeeded(res);
   const body = z.object({ alias: z.string().trim().regex(/^Company [A-Z]{1,3}$|^[A-Z]{1,3}$/),
     statementVersion: z.string().trim().max(100).optional(),
     // The time of the company's answer shown beside the button (`requestIntroduction`).
@@ -326,6 +339,7 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
   if (!verified) return res.status(404).json({ code: "capture_token_invalid", error: "That link is not valid any more." });
   if (verified.scope !== "owner") return res.status(403).json({ code: "pilot_request_owner_required",
     error: "Open the owner's job link to ask for this." });
+  if (!await mayIntroduceFromLink(verified)) return emailedLinkNeeded(res);
   const { PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES } = await import("../../client/src/lib/pilotOffers");
   const body = z.object({ offerRef: z.string().regex(/^p-[a-f0-9]{32}$/), statementVersion: z.string().trim().max(100) })
     .strict().safeParse(req.body ?? {});
@@ -335,7 +349,8 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
       error: PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current });
   try {
     const { requestPilot } = await import("../utils/pilotOffers");
-    const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
+    const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion,
+      ...(verified.via ? { siteLink: verified.via } : {}) });
     // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
     // was made now, or the sentence says why not.
     // A refusal with no sentence of its own (an introduction the gate cancelled, for its reason) carries none: the card
@@ -1722,6 +1737,12 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         ? loadOwnerSuccessView(payload.requestId, payload.captureId) : null,
       bareAnswerWork, companyStatusWork,
     ]);
+    // Whether this link may press what shares contact details or bills (owner, 2026-11-29), beside the buttons it governs.
+    const linkMayIntroduce = payload.scope === "owner" && (captureLinkMayIntroduce(verifiedPayload)
+      || Boolean(request && isInternalTestJob(request.answerSource)));
+    const shownCompanyStatus = companyStatus ? { ...companyStatus,
+      ...(companyStatus.companies ? { companies: { ...companyStatus.companies, linkMayIntroduce } } : {}),
+      ...(companyStatus.pilotOffers ? { pilotOffers: { ...companyStatus.pilotOffers, linkMayIntroduce } } : {}) } : companyStatus;
     // The site's answer to the optional question about the guessed object to move, bound to this exact source.
     const targetChoiceAnswer = payload.scope === "owner" && preparationStatus
       ? currentTaskTargetChoiceAnswer(captureSession?.data(), preparationStatus) : null;
@@ -1849,8 +1870,10 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       // How the robots are scored, for the owner only: confirm, or say it is wrong. Never a number to edit.
       successThresholds: payload.scope === "owner" && !request?.captureRights.consent_revoked ? successThresholds : null,
       // Which robot most likely fits the job, for the owner only: a fit check against published specifications.
-      answer: ownerAnswer && companyStatus ? { ...ownerAnswer, sharing: companyStatus.sharing, companies: companyStatus.companies } : ownerAnswer,
-      companyStatus,
+      answer: ownerAnswer && shownCompanyStatus ? { ...ownerAnswer, sharing: shownCompanyStatus.sharing, companies: shownCompanyStatus.companies } : ownerAnswer,
+      companyStatus: shownCompanyStatus,
+      // Whether this link may press "Introduce us", "Request this deployment" or "Accept this offer" (owner, 2026-11-29).
+      linkMayIntroduce,
       // The site's tap answers to the few quick questions (PACKAGE_E E1), for the owner only.
       jobFacts: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? readJobFacts(request.answerSource) : null,
       // What the video reading says the job is and handles: the quick questions choose themselves by its kind and name
