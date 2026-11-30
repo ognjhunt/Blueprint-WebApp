@@ -74,8 +74,8 @@ const KIND_SAMPLE: JobCase[] = [
   ["kind-other", "Water the plants along the front windows every morning", "Other"],
   ["kind-german", "Jeden versiegelten Karton vom Förderband auf die Palette stapeln", "Other"],
   ["kind-capitals", "STACK EACH SEALED CARTON FROM THE CONVEYOR ONTO THE PALLET", "Palletizing"],
-  // A sentence with no word in it (finding A-13): recorded, not asserted on, beyond what a company is shown.
-  ["kind-no-words", "...!!!???", "Other"],
+  // A sentence with no word in it (A-13, fixed) is asked for on the form, so it cannot be posted from it: qa-a-text-edges
+  // shows the form's ask, and that both routes keep it as no sentence and never list it.
 ].map(([id, task, family]) => job(id, { task, expectFamily: family, place: { kind: "typed", text: "Reno, NV", country: "us" } }));
 
 const PROOFS = path.join(EVIDENCE, "proofs-places-posters");

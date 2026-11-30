@@ -252,7 +252,7 @@ import type {
 import { TASK_CONTEXT_AS_WRITTEN_FIELD, TASK_CONTEXT_IDENTITY_FIELD } from "../utils/websiteTaskContext";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
 import { withTypedUsState } from "../utils/typedPlaceState";
-import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
+import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 
 const router = Router();
@@ -1145,7 +1145,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // ends with, and nothing else from the text (`withTypedUsState`).
     const siteLocationMetadata = withTypedUsState(
       normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation, payload.captureRegion);
-    const taskStatement = payload.taskStatement?.trim() || "";
+    // A sentence with no letter in it ("...!!!???", emoji only) is no sentence, as the start form treats it (A-13).
+    const taskStatement = jobDescriptionWords(payload.taskStatement);
     // Sharing is the service (2026-11-12): there is no share box. A `publicTaskListing` sent by a page opened before
     // the change is ignored; the job is shared only when its recording statement is v4 or later (below).
     const targetSiteType = payload.targetSiteType?.trim() || "";
@@ -1677,7 +1678,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
           has_existing_footage:
             buyerType === "robot_team" ? null : Boolean(payload.hasExistingFootage),
           siteTaskSpec: normalizeGateAnswers(payload.siteTaskSpec) as Record<string, string> | null,
-          taskDescription: payload.taskDescription?.trim() || null,
+          taskDescription: jobDescriptionWords(payload.taskDescription) || null,
           whatGoesWrong: payload.whatGoesWrong?.trim() || null,
           taskVideoUrls: normalizeTaskVideoUrls(payload.taskVideoUrls),
           // Already past the refusal check above, so this is Record | null.
@@ -1849,7 +1850,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
         has_existing_footage:
           buyerType === "robot_team" ? null : Boolean(payload.hasExistingFootage),
         siteTaskSpec: normalizeGateAnswers(payload.siteTaskSpec) as Record<string, string> | null,
-        taskDescription: payload.taskDescription?.trim() || null,
+        taskDescription: jobDescriptionWords(payload.taskDescription) || null,
         whatGoesWrong: payload.whatGoesWrong?.trim() || null,
         // Every link the visitor pasted, and the first one mirrored into
         // `taskVideoUrl` so every existing consumer keeps reading the same

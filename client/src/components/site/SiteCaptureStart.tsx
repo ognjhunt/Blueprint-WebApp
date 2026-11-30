@@ -27,7 +27,7 @@ import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
 import { BareCheck, BareField, BareFile, BareInput, BareProgress, BareSelect, BareSubmit, BareTextarea, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
-import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
+import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import {
   CAPTURE_VIDEO_ACCEPT,
   captureTokenFromUrl,
@@ -462,7 +462,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // goes to the first field to fix, in page order: the sentence, the country, the email.
     const videoMissing = false;
     const typedTask = String(new FormData(formRef.current!).get("startTask") ?? "").trim();
-    const taskMissing = !retained && !typedTask;
+    // A sentence with no letter in it ("...!!!???", emoji only) says nothing: asked for like an empty one (A-13).
+    const taskMissing = !retained && !jobDescriptionHasWords(typedTask);
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
     const taskTooLong = !retained && typedTask.length > JOB_DESCRIPTION_MAX_LENGTH;
     if (!retained && (!region || emailRefusal || videoMissing || taskMissing || taskTooLong)) {

@@ -37,7 +37,7 @@ import { emailOpenJobsToCompany } from "../utils/jobAutoSend";
 import { accountHasAdmission } from "../utils/accountInvitations";
 import { resolveAccessContext } from "../utils/access-control";
 import { projectWebsiteCaptureWithdrawal, recordWebsiteCaptureWithdrawal } from "../utils/websiteCaptureWithdrawal";
-import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
+import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 
 const router = Router();
 const id = z
@@ -593,8 +593,9 @@ router.post(
         state: z.string().trim().max(100).optional(),
         country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),
       }).optional(),
-      // The one limit's sentence, as the public route says it (stress test A-17), not zod's own words.
-      taskStatement: z.string().trim().max(JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG).default(""),
+      // The one limit's sentence, as the public route says it (stress test A-17), not zod's own words; a sentence with no
+      // letter in it is no sentence, as the start form and the intake treat it (A-13).
+      taskStatement: z.string().trim().max(JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG).default("").transform(jobDescriptionWords),
       siteTaskSpec: z.object({
         jobFrequency: z.string().trim().max(120).optional(),
         purchaseReadiness: z.enum(["exploring", "planning", "ready_for_proposals", "unsure"]).optional(),

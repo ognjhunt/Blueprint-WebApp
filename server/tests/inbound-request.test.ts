@@ -63,6 +63,25 @@ describe("description authority independent from recording", () => {
     } finally { await stopServer(server); }
   });
 
+  // A-13 (stress test 2026-11-29, owner-approved): a sentence with no letter in it ("...!!!???", emoji only) was saved as the
+  // job's sentence and listed. The route treats it like an empty one: the job is saved with no sentence, and its page asks
+  // for one, as for a job sent with none.
+  it.each(["...!!!???", "🧹🧽✨", "   "])("saves a sentence with no letter in it as no sentence (%j)", async (words) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `no-words-${Buffer.from(words).toString("hex").slice(0, 12)}-${Date.now()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...descriptionPayload(requestId), taskStatement: words, taskDescription: words }) });
+      expect(response.status).toBe(201);
+      const row = fs.readFileSync(devLogPath, "utf8").trim().split("\n").map(line => JSON.parse(line)).find(row => row.requestId === requestId);
+      expect(row.request.taskStatement).toBe("");
+      expect(row.request.taskDescription ?? null).toBeNull();
+      expect(JSON.stringify(row)).not.toContain(words.trim() || "\u0000");
+    } finally { await stopServer(server); }
+  });
+
   it("accepts a site submission without a name", async () => {
     process.env.NODE_ENV = "development";
     vi.resetModules();

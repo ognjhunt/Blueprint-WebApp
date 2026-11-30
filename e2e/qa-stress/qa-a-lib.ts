@@ -85,7 +85,9 @@ export type JobCase = { id: string; task: string; place: Place; poster: Poster; 
   /** The keyword job type this sentence should get, by reading it (the code's answer is recorded beside it). */
   expectFamily?: string; note?: string;
   /** Answer the job page's first typed-number question with this (after the taps), e.g. "50 lb". */
-  numberAnswer?: { value: string; unit?: "lb" | "kg" } };
+  numberAnswer?: { value: string; unit?: "lb" | "kg" };
+  /** The form refuses the sentence and says this under the box, sending nothing (A-13: a sentence with no letter in it). */
+  refusedWith?: string };
 
 /** Copy on any screen the site sees that the guides rule out (`AGENTS.md`, `client/src/AGENTS.md`). */
 export const BANNED_COPY: ReadonlyArray<[string, RegExp]> = [
@@ -233,6 +235,21 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
     const error = page.locator("#start-task-error, .bare-field-error").first();
     await expect(page.getByText(/^Your description is [\d,]+ characters\. Shorten it to 2,000 characters or fewer\.$/)).toBeVisible();
     result.refusedOnForm = await error.innerText().catch(() => null);
+    await page.waitForTimeout(500);
+    expect(sent).toBe(0);
+    await shot("refused");
+    await writeResult(run, result);
+    return { result, context, page };
+  }
+
+  // A sentence the form asks for again (A-13): it says so under the box and sends nothing.
+  if (job.refusedWith) {
+    let sent = 0;
+    page.on("request", req => { if (req.method() === "POST" && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(req.url()).pathname)) sent++; });
+    await button.click();
+    await expect(page.locator("#start-task-error")).toHaveText(job.refusedWith);
+    await expect(page.locator("#start-task")).toHaveAttribute("aria-invalid", "true");
+    result.refusedOnForm = await page.locator("#start-task-error").innerText().catch(() => null);
     await page.waitForTimeout(500);
     expect(sent).toBe(0);
     await shot("refused");

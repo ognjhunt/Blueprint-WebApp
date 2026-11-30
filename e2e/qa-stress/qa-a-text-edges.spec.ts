@@ -1,7 +1,7 @@
 /**
  * Lane A, stress test 2026-11-29: the posting matrix, part 2 (how the sentence is written). Each case is one job posted as
  * a guest through the real start form: all lower case, ALL CAPITALS, typos, Spanish, German (capitalised nouns), emoji,
- * leading and trailing whitespace, a newline, only punctuation, one word, and the description's one length limit (2,000
+ * leading and trailing whitespace, a newline, only punctuation or emoji (asked for on the form, A-13), one word, and the description's one length limit (2,000
  * characters, `JOB_DESCRIPTION_MAX_LENGTH`) exactly at it and one over, on the form and on both routes. No company is
  * approved in this run.
  *
@@ -14,8 +14,8 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { ORIGIN, csrf } from "../helpers/journey";
-import { EVIDENCE, postJob, readResults, siteAccount, signIn, type JobCase } from "./qa-a-lib";
+import { ORIGIN, csrf, firestoreDoc, jobRecord, outbox } from "../helpers/journey";
+import { EVIDENCE, accessAfterProof, decryptField, openEmailedLink, postJob, readResults, siteAccount, signIn, type JobCase } from "./qa-a-lib";
 
 const RUN = "text-edges";
 let n = 200;
@@ -45,15 +45,18 @@ const CASES = [
   guest("german-palletize", "Jeden versiegelten Karton vom Förderband auf die Palette stapeln", "Other", { gapFamily: "Palletizing", taps: "first" }),
   guest("german-mop", "Die Böden in der Packhalle jede Nacht nach der letzten Schicht wischen", "Other", { gapFamily: "Cleaning" }),
   guest("emoji-palletize", "📦 Stack each sealed carton from the conveyor onto the pallet 📦", "Palletizing", { taps: "first" }),
-  guest("emoji-only", "🧹🧽✨", "Other"),
   guest("whitespace", "   \t Stack each sealed carton from the conveyor onto the pallet   \n", "Palletizing"),
   guest("newline-palletize", "Stack each sealed carton from the conveyor\nonto the pallet", "Palletizing", { taps: "first" }),
   guest("newline-mop", "Mop the hard floors\nin the packing hall every night", "Cleaning"),
-  guest("punctuation-only", "...!!!???", "Other"),
   guest("one-word", "Palletize", "Palletizing"),
   guest("limit-exact", sentenceOf(2000), "Palletizing", { taps: "skip" }),
   guest("limit-exact-padded", `   ${sentenceOf(2000)}   `, "Palletizing", { taps: "skip" }),
   guest("limit-emoji", `${sentenceOf(1998)}📦`, "Palletizing", { taps: "skip", note: "1,998 letters and one emoji: 2,000 by JavaScript's count" }),
+];
+/** A-13, fixed (owner-approved): a sentence with no letter in it is asked for on the form like an empty one. */
+const NO_WORDS = [
+  guest("emoji-only", "🧹🧽✨", "Other", { refusedWith: "Say what the robot should do in one sentence." }),
+  guest("punctuation-only", "...!!!???", "Other", { refusedWith: "Say what the robot should do in one sentence." }),
 ];
 const OVER = [
   guest("limit-over", sentenceOf(2001), "Palletizing"),
@@ -122,6 +125,61 @@ test("posting matrix: one over the limit is refused on the form, and by both rou
   expect(missing).toEqual([]);
 });
 
+// A-13, fixed: a sentence with no letter in it is asked for on the form, and both posting routes keep it as no sentence: the
+// job is saved with none and is not listed, even once its poster opens the emailed link.
+test("posting matrix: a sentence with no letter in it is asked for on the form, and kept as no sentence by both routes",
+  async ({ browser, request }) => {
+    const missing: string[] = [];
+    for (const job of NO_WORDS) {
+      const { result, context } = await postJob(browser, request, job, RUN, missing);
+      await context.close();
+      expect.soft(result.posted, `${job.id}: not posted`).toBe(false);
+      expect.soft(result.refusedOnForm, `${job.id}: asked for the sentence`).toBe("Say what the robot should do in one sentence.");
+    }
+    const headers = { ...(await csrf(request)), "Content-Type": "application/json", "X-Forwarded-For": "10.1.2.251" };
+    const requestId = `qa-a-no-words-${Date.now()}`;
+    const email = "site-a-296@example.test";
+    const publicPost = await request.post(`${ORIGIN}/api/inbound-request`, { headers, data: { requestId,
+      retryToken: `${requestId}-retry-token-0123456789abcdef`, firstName: "", lastName: "", email, roleTitle: "Site operator",
+      buyerType: "site_operator", accountSignup: false, acceptedTerms: true, requestedLanes: [], siteName: "Austin, TX",
+      siteLocation: "Austin, TX", taskStatement: "...!!!???", taskDescription: "...!!!???", siteTaskGates: {}, siteTaskSpec: {},
+      captureMode: "self_capture", captureRegion: "us", hasExistingFootage: false, descriptionOnly: true,
+      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
+      context: { sourcePageUrl: `${ORIGIN}/contact/site-operator` } } });
+    expect(publicPost.status()).toBeLessThan(300);
+    const stored = await firestoreDoc(request, `inboundRequests/${requestId}`) as Record<string, any>;
+    const brief = await firestoreDoc(request, `siteTaskBriefs/${requestId}`) as Record<string, any> | null;
+    const link = (await outbox(request, requestId)).find(row => row.kind === "task_received")?.body
+      .match(/https?:\/\/\S+\/capture-upload\/[A-Za-z0-9_.-]+(?:\?\S*)?/)?.[0] ?? null;
+    let proven: { listed: boolean; reason: string | null } | null = null;
+    if (link) {
+      const { context } = await openEmailedLink(browser, link, "10.1.2.251", missing);
+      await context.close();
+      proven = await accessAfterProof(request, requestId, false);
+    }
+    // The signed-in route, from a verified site account.
+    await siteAccount(request, "site-a-295@example.test", "lane-a-site-pass", true);
+    const idToken = await signIn(request, "site-a-295@example.test", "lane-a-site-pass");
+    const workspaceId = `qa-a-ws-no-words-${Date.now()}`;
+    const workspacePost = await request.post(`${ORIGIN}/api/workspace/capture-start`, { headers: { ...headers, Authorization: `Bearer ${idToken}` },
+      data: { requestId: workspaceId, siteLocation: "Austin, TX", taskStatement: "🧹🧽✨", captureMode: "self_capture", captureRegion: "us",
+        hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true, consentAttestation: null,
+        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } } });
+    const workspaceStored = workspacePost.ok() ? await firestoreDoc(request, `inboundRequests/${workspaceId}`) as Record<string, any> : null;
+    const evidence = { public: { status: publicPost.status(), taskStatement: decryptField(stored?.request?.taskStatement),
+      briefSummary: brief?.summary ?? null, emailLink: Boolean(link), afterProof: proven },
+      workspace: { status: workspacePost.status(), taskStatement: decryptField(workspaceStored?.request?.taskStatement),
+        access: workspacePost.ok() ? (await jobRecord(request, workspaceId)).access : null } };
+    await fs.writeFile(path.join(EVIDENCE, "no-words-routes.json"), JSON.stringify(evidence, null, 2));
+    expect.soft(evidence.public.taskStatement || "", "public route: no sentence kept").toBe("");
+    expect.soft(String(evidence.public.briefSummary ?? ""), "public route: the brief holds no such sentence").not.toContain("!!!");
+    expect.soft(proven?.listed, "public route: not listed once the poster is proven").toBe(false);
+    expect.soft(workspacePost.status(), "workspace route: taken like an empty one").toBeLessThan(300);
+    expect.soft(evidence.workspace.taskStatement || "", "workspace route: no sentence kept").toBe("");
+    expect.soft(evidence.workspace.access?.listed, "workspace route: not listed").toBe(false);
+    expect(missing).toEqual([]);
+  });
+
 // The hidden bot field (`#start-hp`): a filled one is answered with a pretend success and nothing is saved. What the screen
 // then says is recorded (only a script, or an autofill that ignores the field's markers, ever sees it).
 test("posting matrix: the honeypot field saves nothing", async ({ browser, request }) => {
@@ -157,7 +215,8 @@ test("posting matrix: the honeypot field saves nothing", async ({ browser, reque
 });
 
 // Findings A-8 (typos) and A-9 (Spanish and German): the rule-based reading is English keywords only, so these sentences are
-// filed as "Other" and asked the general questions. Expected to fail until the owner decides (needs-owner).
+// filed as "Other" (asked how the work varies since A-10, never a weight). Left for later by the owner ("languages later",
+// 2026-11-30): expected to fail until then.
 test("known gap A-8/A-9: a misspelt, Spanish or German sentence is read as the kind it names", async () => {
   test.fail();
   const { anonymizedOpportunityDraft } = await import("../../client/src/types/taskBrowse");
@@ -166,7 +225,7 @@ test("known gap A-8/A-9: a misspelt, Spanish or German sentence is read as the k
 
 test.afterAll(async () => {
   const results = await readResults(RUN);
-  await fs.writeFile(path.join(EVIDENCE, `matrix-${RUN}.json`), JSON.stringify({ planned: CASES.length + OVER.length,
+  await fs.writeFile(path.join(EVIDENCE, `matrix-${RUN}.json`), JSON.stringify({ planned: CASES.length + NO_WORDS.length + OVER.length,
     posted: results.filter(r => r.posted).length, results: results.map(r => ({ id: r.id, task: r.task.length > 120 ? `${r.task.slice(0, 120)}… (${r.task.length})` : r.task,
       expectFamily: r.expectFamily, family: r.family, tapsAsked: r.tapsAsked, answered: r.answered, refusedOnForm: r.refusedOnForm,
       stored: r.stored ? { ...r.stored, taskStatement: r.stored.taskStatement && r.stored.taskStatement.length > 120

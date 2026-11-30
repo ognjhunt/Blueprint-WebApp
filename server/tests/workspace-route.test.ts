@@ -993,6 +993,18 @@ describe("capture-first workspace intake", () => {
       consentAttestation: null, acceptedTerms: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" } })).status).toBe(201);
     expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "", consentAttestation: null })).status).toBe(400);
   });
+  // A-13 (stress test 2026-11-29, owner-approved): a sentence with no letter in it is passed on like an empty one.
+  it("passes a sentence with no letter in it to the intake as no sentence", async () => {
+    for (const words of ["...!!!???", "🧹🧽✨"]) {
+      expect((await api("/capture-start", "site-1", { ...capture, taskStatement: words, descriptionOnly: true,
+        consentAttestation: null, acceptedTerms: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } })).status).toBe(201);
+      expect(state.intakes.at(-1).body).toMatchObject({ taskStatement: "", taskDescription: "" });
+    }
+    // Refused like an empty one where an empty one is refused: no recording grant and no description authority.
+    expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "...!!!???", consentAttestation: null })).status).toBe(400);
+    expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "Stack cartons 📦" })).status).toBe(201);
+    expect(state.intakes.at(-1).body).toMatchObject({ taskStatement: "Stack cartons 📦" });
+  });
   it("accepts a recording grant under the v1 or v2 rights sentence and refuses any other version", async () => {
     // v1 is what a page opened before the v2 sentence still sends; v2 is the sentence shown now.
     for (const statementVersion of ["2026-09-18.v1", "2026-11-02.v2"]) {

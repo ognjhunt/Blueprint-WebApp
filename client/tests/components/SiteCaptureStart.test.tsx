@@ -591,6 +591,29 @@ it("asks for the sentence under its field and sends nothing until it is given", 
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock");
 });
 
+// A-13 (stress test 2026-11-29, owner-approved): "...!!!???" and "🧹🧽✨" were posted and, once proven, listed to every
+// approved company with no word saying what the robot should do. A sentence with no letter in it is asked for like an empty one.
+it("asks for the sentence when it has no letter in it, and sends nothing until it has", async () => {
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+    json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
+  await renderReady(<SiteCaptureStart />);
+  fireEvent.change(askCountry(), { target: { value: "us" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
+  for (const words of ["...!!!???", "🧹🧽✨", "  12 / 34  "]) {
+    describeTask(words);
+    fireEvent.submit(screen.getByRole("form"));
+    expect(await screen.findByText("Say what the robot should do in one sentence.")).toHaveAttribute("id", "start-task-error");
+    expect(task).toHaveAttribute("aria-invalid", "true");
+  }
+  expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  // A letter in any script is a sentence: it is sent as typed.
+  describeTask("📦 Стопку коробок на поддон");
+  fireEvent.submit(screen.getByRole("form"));
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("📦 Стопку коробок на поддон");
+});
+
 // Stress test, 2026-11-24: one limit everywhere (`JOB_DESCRIPTION_MAX_LENGTH`), said under the box, never a silent cut.
 it("says a description over 2,000 characters is too long, keeps it whole and sends nothing until it is shorter", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
