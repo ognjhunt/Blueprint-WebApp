@@ -17,6 +17,8 @@ const SITE = { email: "owner-plant@site-plant.example", place: "12 Testfield Roa
   name: "ZEBRAPLANT Foods", contact: "Pat Plantsubmitter" };
 const COMPANY = { company: "North PLANT Robotics", name: "Riley Northplant", email: "ops@north-plant.example", website: "https://north-plant.example" };
 const JOB = "capture-lane-g-0001";
+/** The job's one title for companies (`companyJobTitle.ts`): words already cleared for companies, never the site's sentence. */
+const JOB_TITLE = "Stack sealed cartons";
 const COMPANY_ID = "a".repeat(64);
 
 type Email = { kind: string; to: "site" | "company"; afterIntroduction?: boolean; subject: string; body: string };
@@ -74,8 +76,10 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("job_clarification", { subject: CLARIFICATION_SUBJECT, body: clarificationEmailBody(jobUrl) });
   toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyBody("November 29, 2026", "Move materials") });
   toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyOpenedBody("November 29, 2026", "Move materials") });
-  toCompany("pilot_requested_company", pilotRequestEmail({ jobUrl }));
-  toCompany("pilot_request_reminder", pilotRequestReminderEmail({ jobUrl, requestedAtIso: "2026-11-27T10:00:00.000Z" }));
+  // The job's one title for companies and the offer the site asked for (C2-8; `companyJobTitle.ts`).
+  toCompany("pilot_requested_company", pilotRequestEmail({ jobUrl, title: JOB_TITLE, kinds: ["palletizing", "pick_and_place"] }));
+  toCompany("pilot_request_reminder", pilotRequestReminderEmail({ jobUrl, requestedAtIso: "2026-11-27T10:00:00.000Z", title: JOB_TITLE,
+    kinds: ["palletizing", "pick_and_place"] }));
   toCompany("robot_team_access_approved", accessApprovedEmail(company));
   toCompany("robot_team_access_declined", accessDeclinedEmail(company));
   toCompany("robot_team_new_task", newJobEmail({ to: COMPANY.email, jobUrl, kind: "Move materials", country: "United States", title: "Move materials" }));
@@ -83,7 +87,8 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("company_simulation_ready", simulationReadyEmail({ to: COMPANY.email, jobUrl, title: "Move materials" }));
   toCompany("robot_team_sign_in_link", signInLinkEmail(company, "token-fixture"));
   toCompany("introduction_made_company", introductionCompanyEmail({ site: { name: SITE.place, contactName: null, email: SITE.email, phone: null,
-    location: SITE.place }, jobUrl: jobEmailUrl(jobUrl, JOB, signInFor), contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place" }), true);
+    location: SITE.place }, jobUrl: jobEmailUrl(jobUrl, JOB, signInFor), contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place",
+    title: JOB_TITLE }), true);
   site("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "site", otherSideName: COMPANY.company }), true);
   site("job_outcome_question", buildSiteOutcomeRoundEmail({ requestId: JOB, companies: [{ companyId: COMPANY_ID, name: COMPANY.company },
     { companyId: "b".repeat(64), name: "Second Robotics" }] }), true);
@@ -155,6 +160,24 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
         new RegExp(`^${ORIGIN}/sign-in\\?next=%2Fcontact%2Frobot-team&link=[^\\s&]+$`))]);
     expect(linkOf("robot_team_sign_in_link")[0]).toMatch(/\/sign-in\?link=/);
     for (const url of linkOf("job_outcome_question")) expect(url).toMatch(/\/api\/job-outcomes\/[^/?]+$/);
+  });
+
+  // C2-8 (owner-approved, 2026-11-30): every request read "A site asked for your deployment offer" and its reminder "A site
+  // is waiting to hear from you", with no job and no offer. Each now names the job by its one title for companies, and its
+  // first line the job and the offer; a subject names the job, never a company, and no email adds the site's city or state.
+  it("C2-8: the request and its reminder name the job and the offer, never a company or the site's place", async () => {
+    const emails = await everyEmail();
+    const of = (kind: string) => emails.find(email => email.kind === kind)!;
+    expect(of("pilot_requested_company").subject).toBe(`A site asked for your offer: ${JOB_TITLE}`);
+    expect(of("pilot_request_reminder").subject).toBe(`A site is waiting to hear from you: ${JOB_TITLE}`);
+    for (const kind of ["pilot_requested_company", "pilot_request_reminder"]) {
+      expect(of(kind).body.split("\n")[0], kind).toBe(`Job: ${JOB_TITLE}. Your offer: Palletizing, Pick and place.`);
+      expect(`${of(kind).subject}\n${of(kind).body}`, kind).not.toMatch(/austin|texas|\bTX\b/i);
+    }
+    // No subject sent before an introduction names a company.
+    for (const email of emails.filter(item => item.to === "company" && !item.afterIntroduction))
+      for (const name of [COMPANY.company, "north plant", "north-plant"]) expect(email.subject.toLowerCase(), email.kind).not.toContain(name.toLowerCase());
+    expect(of("introduction_made_company").body).toContain(`\n\nJob: ${JOB_TITLE}\n`);
   });
 
   // G-7 (owner, 2026-11-30): the company emails built in `robotTeamAccessEmails.ts` and `companySignInLink.ts` read only

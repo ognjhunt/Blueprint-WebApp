@@ -2,10 +2,11 @@
  * The wait on a site's "Request this deployment" (owner-approved 2026-11-30, finding X-5). A request the company has not
  * answered (it still reads `requested`: no Confirm, no question, no "not a fit") gets one reminder email to the company
  * `PILOT_REQUEST_REMINDER_AFTER_DAYS` (3) days after it, with the company's one-use sign-in link to the job (`jobEmailUrl`,
- * G-6). Still unanswered `PILOT_REQUEST_ENDS_AFTER_DAYS` (14) days after the request, the request ends: it is stored as
- * `ended`, the site's card says the company did not answer and the site can ask another company
- * (`pilotNoAnswerLine`), and the company is told nothing more: no email, and its page reads no request (its Confirm finds
- * none). Nothing is shared and nothing billable is written by either step.
+ * G-6), naming the job by its one title for companies and the offer the site asked for (C2-8, `companyJobTitle.ts`).
+ * Still unanswered `PILOT_REQUEST_ENDS_AFTER_DAYS` (14) days after the request, the request ends: it is stored as `ended`,
+ * the site's card says the company did not answer and the site can ask another company (`pilotNoAnswerLine`), and the
+ * company is told nothing more: no email, and its page reads no request (its Confirm finds none). Nothing is shared and
+ * nothing billable is written by either step.
  *
  * The site is told once, by email, in the transaction that ends the request (owner-approved 2026-11-30, finding X2-8):
  * "<Company> did not answer your request", with its owner link to the offers on its job page (`#offers`), only when
@@ -22,8 +23,8 @@
  */
 import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import { PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_ENDS_AFTER_DAYS, PILOT_REQUEST_REMINDER_AFTER_DAYS, PILOT_REQUEST_REMINDER_SUBJECT,
-  pilotRequestReminderBody } from "../../client/src/lib/pilotOffers";
+import { PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_ENDS_AFTER_DAYS, PILOT_REQUEST_REMINDER_AFTER_DAYS, pilotRequestAboutLine,
+  pilotRequestReminderBody, pilotRequestReminderSubject, sanitizePilotOfferBody, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { logger } from "../logger";
 import { SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 
@@ -128,11 +129,17 @@ function parseReminderKey(jobId: string, key: string | undefined): { companyId: 
   return match ? { companyId: match[1], digest: match[2] } : null;
 }
 
-/** The reminder to the company: no figure, no site detail, the job's one-use link. */
-export function pilotRequestReminderEmail(params: { jobUrl: string; requestedAtIso: string }): { subject: string; body: string } {
+/**
+ * The reminder to the company: no figure, no site detail, the job's one-use link. As the request's own email (C2-8): its
+ * subject names the job by its one title for companies, and its first line says which job and which offer.
+ */
+export function pilotRequestReminderEmail(params: { jobUrl: string; requestedAtIso: string; title?: string | null;
+  kinds?: readonly OfferJobType[] }): { subject: string; body: string } {
   const endsAtIso = new Date(Date.parse(params.requestedAtIso) + PILOT_REQUEST_ENDS_AFTER_MS).toISOString();
-  return { subject: PILOT_REQUEST_REMINDER_SUBJECT,
-    body: [pilotRequestReminderBody(params.requestedAtIso, endsAtIso), "", "Open the job:", params.jobUrl, "", PILOT_REQUEST_EMAIL_LINE].join("\n") };
+  const about = pilotRequestAboutLine(params.title, params.kinds ?? []);
+  return { subject: pilotRequestReminderSubject(params.title),
+    body: [...(about ? [about, ""] : []), pilotRequestReminderBody(params.requestedAtIso, endsAtIso), "", "Open the job:", params.jobUrl, "",
+      PILOT_REQUEST_EMAIL_LINE].join("\n") };
 }
 
 /** The wait for a request just written: in `requestPilot`'s transaction, after its reads. */
@@ -154,7 +161,7 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
   const summary = { reminded: 0, ended: 0 };
   if (!db) return summary;
   const store = db;
-  const due: Array<{ id: string; atIso: string }> = [];
+  const due: Array<{ id: string; atIso: string; jobId: string; remind: boolean }> = [];
   for (const state of ["open", "reminded"] as const) {
     let after: string | null = null;
     for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -164,7 +171,7 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
       for (const doc of docs) {
         const wait = doc.data();
         const next = state === "open" ? String(wait.remindAtIso ?? "") : String(wait.endAtIso ?? "");
-        if (Date.parse(next) <= nowMs) due.push({ id: doc.id, atIso: next });
+        if (Date.parse(next) <= nowMs) due.push({ id: doc.id, atIso: next, jobId: String(wait.jobId ?? ""), remind: state === "open" });
       }
       if (docs.length < PAGE_SIZE) break;
       after = docs[docs.length - 1].id;
@@ -172,12 +179,14 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
   }
   const [{ buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION }, { jobEmailUrl }, { companyJobUrl }, { CUSTOMER_JOB_EMAIL_IDENTITY },
     { PILOT_REQUESTS_COLLECTION, companyMayOffer, pilotRequestStillWaits, requestEmailRecipient }, { ROBOT_TEAM_ACCESS_COLLECTION },
-    { captureUploadUrlFor }, { SITE_OFFERS_SECTION, toSection }]
-    = await Promise.all([
+    { captureUploadUrlFor }, { SITE_OFFERS_SECTION, toSection }, { companyJobTitleFor }] = await Promise.all([
     import("./captureOutbox"), import("./jobAutoSend"), import("./jobCompanies"), import("./emailLayout"), import("./pilotOffers"),
-    import("./robotTeamEarlyAccess"), import("./captureUploadToken"), import("../../client/src/lib/jobPageSections")]);
-  for (const { id } of due.sort((a, b) => a.atIso.localeCompare(b.atIso)).slice(0, PER_PASS)) {
+    import("./robotTeamEarlyAccess"), import("./captureUploadToken"), import("../../client/src/lib/jobPageSections"),
+    import("./companyJobTitle")]);
+  for (const { id, jobId: dueJobId, remind } of due.sort((a, b) => a.atIso.localeCompare(b.atIso)).slice(0, PER_PASS)) {
     try {
+      // The job's one title for companies, for a reminder (C2-8; `companyJobTitle.ts`): read before the transaction.
+      const title = remind && dueJobId ? await companyJobTitleFor(dueJobId) : null;
       const done = await store.runTransaction(async (tx): Promise<"reminded" | "ended" | null> => {
         const waitRef = store.collection(PILOT_REQUEST_WAITS).doc(id);
         const wait = (await tx.get(waitRef)).data();
@@ -196,6 +205,9 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
         // Ending: the site is told once, when another company's offer fits its job (X2-8).
         const endedRef = waiting && ends ? store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEndedSiteKey(jobId, companyId, requestedAtIso)) : null;
         const endedNotice = endedRef && !(await tx.get(endedRef)).exists ? await endedNoticeHolds(tx, jobId, companyId) : null;
+        // The offer the site asked for, as its request holds it: its kinds name it in the reminder's first line.
+        const request = recipient && !already
+          ? (await tx.get(store.collection("inboundRequests").doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId))).data() : undefined;
         // Every read is above; the writes follow.
         if (!waiting) {
           tx.set(waitRef, { state: "closed", closedAtIso: atIso }, { merge: true });
@@ -215,7 +227,8 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
         }
         if (!reminds) return null;
         if (recipient && !already) {
-          const message = pilotRequestReminderEmail({ requestedAtIso, jobUrl: jobEmailUrl(companyJobUrl(jobId), jobId,
+          const message = pilotRequestReminderEmail({ requestedAtIso, title: dueJobId === jobId ? title : null,
+            kinds: sanitizePilotOfferBody(request?.offerSnapshot)?.kinds ?? [], jobUrl: jobEmailUrl(companyJobUrl(jobId), jobId,
             { id: companyId, email: recipient, revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null }) });
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: jobId, kind: PILOT_REQUEST_REMINDER_KIND,
             to: recipient, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));

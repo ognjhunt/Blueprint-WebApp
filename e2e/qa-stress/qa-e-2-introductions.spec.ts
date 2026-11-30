@@ -444,7 +444,7 @@ test("a withdrawn job and an unlisted job cannot ask for an offer or be confirme
   // none, and the card fell back to "Try again shortly").
   expect(press.body).toMatchObject({ ok: false, reason: "withdrawn", error: "You withdrew this job, so you cannot request a deployment offer." });
   await log("withdrawn", { case: "site press after withdrawal", body: press.body });
-  expect(sentNow.filter(mail => mail.to.includes(yew.email.toLowerCase()) && mail.subject === "A site asked for your deployment offer")).toEqual([]);
+  expect(sentNow.filter(mail => mail.to.includes(yew.email.toLowerCase()) && /^A site asked for your (deployment )?offer\b/.test(mail.subject))).toEqual([]);
 
   // Not listed yet (the poster has not opened the emailed link): offers shown, no request possible.
   const unproven = await job(browser, request, "unlisted", { unproven: true });

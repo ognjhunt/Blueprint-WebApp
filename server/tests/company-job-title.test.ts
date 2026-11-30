@@ -293,3 +293,63 @@ describe("the one order", () => {
     expect(settledCompanyJobTitle(record, { summary: "Move the totes." }, known, false)).toBeNull();
   });
 });
+
+// C2-8 (owner-approved 2026-11-30): every request arrived as "A site asked for your deployment offer" and its reminder as
+// "A site is waiting to hear from you", with no job and no offer, so a company with several requests and up to three
+// offers could not tell them apart from its inbox. Each now names the job by its one title, and its first line says
+// which job and which of the company's offers; still nothing of the site, no city or state, and no company's name.
+describe("the request and its reminder say which job and which offer (C2-8)", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const offerBody = (kinds: string[]) => ({ kinds, limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+    terms: { weeks: 4, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" } });
+  const published = { published: true, statementVersion: "deployment-offer-2026-11-28.2" };
+
+  async function siteAsks() {
+    const [{ requestPilot, pilotOfferRef, pilotOfferRevision }, { sanitizePilotOfferBody }, { introductionStatementVersionOf },
+      { offerChosenForJob }, { pilotFitJobOf }] = await Promise.all([import("../utils/pilotOffers"), import("../../client/src/lib/pilotOffers"),
+      import("../utils/jobIntroductions"), import("../utils/companyOffers"), import("../utils/pilotOffers")]);
+    const stored = state.docs.get(`pilotOffers/${sha(NORTH.email)}`) as Record<string, any>;
+    const chosen = offerChosenForJob(stored, await pilotFitJobOf(jobDoc(), "Palletizing"));
+    expect(chosen).not.toBeNull();
+    const pressed = await requestPilot({ requestId: ID, offerRef: pilotOfferRef(ID, sha(NORTH.email)),
+      statementVersion: await introductionStatementVersionOf(jobDoc()), offerRevision: pilotOfferRevision(sanitizePilotOfferBody(chosen!.offer.data)!),
+      siteProofHeld: true });
+    expect(pressed).toMatchObject({ ok: true });
+    return pressed as { requestedAtIso: string };
+  }
+  const rowOf = (kind: string) => outbox().find(row => row.kind === kind)!;
+  const SITE_DETAILS = /austin|texas|quokka|zebraplant|wilhelmina|harbor fresh|owner@|north robotics|person north/i;
+
+  it("the request names the job by its title, and its first line the job and the offer", async () => {
+    await ensureJobBrief(ID);
+    await sendJobToApprovedCompanies(ID);
+    state.docs.set(`pilotOffers/${sha(NORTH.email)}`, { ...offerBody(["palletizing", "pick_and_place"]), ...published });
+    const pressed = await siteAsks();
+    const request = rowOf("pilot_requested_company");
+    expect(request.subject).toBe(`A site asked for your offer: ${BRIEF_TITLE}`);
+    expect(request.body.split("\n")[0]).toBe(`Job: ${BRIEF_TITLE}. Your offer: Palletizing, Pick and place.`);
+    expect(`${request.subject}\n${request.body}`).not.toMatch(SITE_DETAILS);
+    // The same title the job's page and card lead with.
+    expect((await titlesRead()).page).toBe(BRIEF_TITLE);
+    // Its one reminder, 3 days after the request, the same way; the end date is still said.
+    const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
+    expect(await sweepPilotRequestWaits(Date.parse(pressed.requestedAtIso) + 3 * DAY_MS)).toEqual({ reminded: 1, ended: 0 });
+    const reminder = rowOf("pilot_request_reminder");
+    expect(reminder.subject).toBe(`A site is waiting to hear from you: ${BRIEF_TITLE}`);
+    expect(reminder.body.split("\n")[0]).toBe(`Job: ${BRIEF_TITLE}. Your offer: Palletizing, Pick and place.`);
+    expect(reminder.body).toMatch(/If you do not answer by \w+ \d+, the request ends\./);
+    expect(`${reminder.subject}\n${reminder.body}`).not.toMatch(SITE_DETAILS);
+  });
+
+  it("with several offers, names the one that fits this job", async () => {
+    writer.on = false;
+    await sendJobToApprovedCompanies(ID);
+    // Offer 1 takes moving things only; offer 2 takes palletizing, the job's kind.
+    state.docs.set(`pilotOffers/${sha(NORTH.email)}`, { ...offerBody(["transport"]), ...published, morePublished: true,
+      moreOffers: [{ ...offerBody(["palletizing"]), ...published }] });
+    await siteAsks();
+    const request = rowOf("pilot_requested_company");
+    expect(request.subject).toBe(`A site asked for your offer: ${SUMMARY_TITLE}`);
+    expect(request.body.split("\n")[0]).toBe(`Job: ${SUMMARY_TITLE}. Your offer: Palletizing.`);
+  });
+});

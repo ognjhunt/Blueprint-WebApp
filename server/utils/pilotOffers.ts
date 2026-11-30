@@ -42,9 +42,9 @@ import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOW
 import {
   PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
   pilotOfferStatementLists,
-  PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
-  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
-  type CompanyPilotRequest, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
+  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
+  pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
@@ -675,10 +675,15 @@ export async function requestEmailRecipient(tx: Tx, companyId: string, company: 
     ? null : email;
 }
 
-/** The email to the company: the job's one-use link (`jobEmailUrl`, as the new-job email), and no figure. */
-export function pilotRequestEmail(params: { jobUrl: string }): { subject: string; body: string } {
-  return { subject: PILOT_REQUEST_EMAIL_SUBJECT,
-    body: [PILOT_REQUEST_EMAIL_BODY, "", "Open the job:", params.jobUrl, "", PILOT_REQUEST_EMAIL_LINE].join("\n") };
+/**
+ * The email to the company: the job's one-use link (`jobEmailUrl`, as the new-job email), and no figure. Its subject names
+ * the job by its one title for companies, and its first line says which job and which of the company's offers, the one
+ * the site asked for (owner-approved 2026-11-30, C2-8; `pilotRequestAboutLine`).
+ */
+export function pilotRequestEmail(params: { jobUrl: string; title?: string | null; kinds?: readonly OfferJobType[] }): { subject: string; body: string } {
+  const about = pilotRequestAboutLine(params.title, params.kinds ?? []);
+  return { subject: pilotRequestEmailSubject(params.title),
+    body: [...(about ? [about, ""] : []), PILOT_REQUEST_EMAIL_BODY, "", "Open the job:", params.jobUrl, "", PILOT_REQUEST_EMAIL_LINE].join("\n") };
 }
 
 /**
@@ -710,8 +715,11 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
       : { ok: true, requestedAtIso: String(sent.requestedAtIso ?? ""), introduced: false, refusal: outcome.reason };
   }
   const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights },
-    { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
-    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies")]);
+    { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }, { companyJobTitleFor }] = await Promise.all([
+    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies"),
+    import("./companyJobTitle")]);
+  // The job's one title for companies, for the company's email about the request (C2-8; `companyJobTitle.ts`).
+  const title = await companyJobTitleFor(input.requestId);
   type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } }
     | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string; terms: PilotOfferTerms } }
     | { sentMeanwhile: Data };
@@ -768,7 +776,7 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? ""),
       terms: offer.terms } };
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
-    if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
+    if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef, { title, kinds: offer.kinds }); text?.(); }
     return { ok: true, requestedAtIso };
   });
   if ("sentMeanwhile" in pressed) return acceptSentOffer({ ...input, companyId, sent: pressed.sentMeanwhile }, now);
@@ -788,13 +796,14 @@ async function planRequestText(tx: Tx, requestId: string, companyId: string, com
 
 /**
  * The company's email about the site's request, written in the caller's transaction to the address
- * `requestEmailRecipient` read in it (before any write, as a transaction requires).
+ * `requestEmailRecipient` read in it (before any write, as a transaction requires): the job's title, read before the
+ * transaction, and the kinds of the offer the site asked for (C2-8).
  */
 async function queueRequestEmail(tx: Tx, requestId: string, companyId: string, company: Data | undefined, recipient: string,
-  outboxRef: FirebaseFirestore.DocumentReference): Promise<void> {
+  outboxRef: FirebaseFirestore.DocumentReference, about: { title: string | null; kinds: readonly OfferJobType[] }): Promise<void> {
   const [{ buildOutboxEntry }, { jobEmailUrl }, { companyJobUrl }, { CUSTOMER_JOB_EMAIL_IDENTITY }] = await Promise.all([
     import("./captureOutbox"), import("./jobAutoSend"), import("./jobCompanies"), import("./emailLayout")]);
-  const message = pilotRequestEmail({ jobUrl: jobEmailUrl(companyJobUrl(requestId), requestId,
+  const message = pilotRequestEmail({ ...about, jobUrl: jobEmailUrl(companyJobUrl(requestId), requestId,
     { id: companyId, email: recipient, revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null }) });
   tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId, kind: PILOT_REQUEST_EMAIL_KIND,
     to: recipient, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));
@@ -892,7 +901,8 @@ async function waitForCompany(input: { requestId: string; companyId: string; req
   Promise<PilotRequestResult> {
   const store = requireDb();
   const requestRef = store.collection(JOBS).doc(input.requestId).collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
-  const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  const [{ CAPTURE_OUTBOX_COLLECTION }, { companyJobTitleFor }] = await Promise.all([import("./captureOutbox"), import("./companyJobTitle")]);
+  const title = await companyJobTitleFor(input.requestId);
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
     const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEmailKey(input.requestId, input.companyId));
@@ -902,7 +912,8 @@ async function waitForCompany(input: { requestId: string; companyId: string; req
     const recipient = queued ? null : await requestEmailRecipient(tx, input.companyId, company);
     const text = recipient ? await planRequestText(tx, input.requestId, input.companyId, company, outboxRef) : null;
     tx.set(requestRef, why, { merge: true });
-    if (recipient) { await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef); text?.(); }
+    if (recipient) { await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef,
+      { title, kinds: sanitizePilotOfferBody(current.offerSnapshot)?.kinds ?? [] }); text?.(); }
   });
   // The site's card reads as any request that waits for the company.
   return { ok: true, requestedAtIso: input.requestedAtIso };

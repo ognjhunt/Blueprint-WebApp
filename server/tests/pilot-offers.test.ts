@@ -400,8 +400,11 @@ describe("the site's request", () => {
     await putOffer(NORTH);
     await requestPilot((await sitePilot())!.offers[0].offerRef);
     const [row] = docsUnder("captureOutbox/").filter(entry => entry.kind === "pilot_requested_company");
-    expect(row).toMatchObject({ to: NORTH.email, subject: "A site asked for your deployment offer", status: "pending",
+    // C2-8 (owner-approved 2026-11-30): the subject names the job by its one title for companies, and the first line says
+    // which job and which offer; nothing of the site.
+    expect(row).toMatchObject({ to: NORTH.email, subject: "A site asked for your offer: Palletize cartons", status: "pending",
       idempotencyKey: pilotRequestEmailKey(ID, sha(NORTH.email)) });
+    expect(row.body.split("\n")[0]).toBe("Job: Palletize cartons. Your offer: Palletizing, Pick and place.");
     expect(row.body).toContain(`/jobs/${ID}?link=`);
     // It lands on the company's response, where Confirm is (owner, 2026-11-30; X-8).
     expect(row.body).toMatch(new RegExp(`/jobs/${ID}\\?link=[^\\s#]+#your-response$`, "m"));
@@ -439,7 +442,8 @@ describe("a request the company does not answer (X-5)", () => {
     expect(await sweepPilotRequestWaits(asked + 4 * DAY_MS)).toEqual({ reminded: 0, ended: 0 });
     expect(reminders()).toHaveLength(1);
     const [row] = reminders();
-    expect(row).toMatchObject({ to: NORTH.email, subject: "A site is waiting to hear from you", status: "pending" });
+    expect(row).toMatchObject({ to: NORTH.email, subject: "A site is waiting to hear from you: Palletize cartons", status: "pending" });
+    expect(row.body.split("\n")[0]).toBe("Job: Palletize cartons. Your offer: Palletizing, Pick and place.");
     expect(row.body).toContain("A site asked for your deployment offer on ");
     expect(row.body).toContain("Open the job to confirm, ask a question or say it is not a fit.");
     expect(row.body).toMatch(new RegExp(`Open the job:\\nhttps?://\\S+/jobs/${ID}\\?link=\\S+`));

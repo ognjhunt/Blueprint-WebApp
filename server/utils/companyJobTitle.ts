@@ -13,8 +13,9 @@
  * for a brief still being written and for the name check over its words, the title is stored on the job
  * (`company_job_title = { schemaVersion: 1, title, source, descriptionKey, nameCheck, settledAtIso }`). Every reader then
  * reads that title (`companyJobTitle`, `companyJobTitleFor`): the new-job email and the daily digest, the Find jobs card,
- * the job page's heading and its PDF summary, the introduction email, the simulation-ready email and "More from this
- * site". A title stored for another description is not read: the description changed, and the next
+ * the job page's heading and its PDF summary, the introduction email, the site's request to a company and its reminder
+ * (C2-8: their subjects name the job, their first line the job and the offer), the simulation-ready email and "More
+ * from this site". A title stored for another description is not read: the description changed, and the next
  * send settles the new one (the site's "Change my job description" calls it). The site's "Remove it" on the summary line
  * settles a title again when the stored one came from it (`jobSummaryLine.ts`). Until one is settled (a job listed and
  * not sent yet, or sent before this rule), readers pick in the same order from what is cleared at that read.
@@ -199,9 +200,9 @@ export async function settleCompanyJobTitle(requestId: string,
 }
 
 /**
- * The job's title as a company reads it, for an email about one job (the introduction and simulation-ready emails, the
- * daily digest as it goes, "More from this site"): the settled title, else the one order over what is cleared now,
- * starting nothing. Null for a job no company can read. Never throws.
+ * The job's title as a company reads it, for an email about one job (the request, reminder, introduction and
+ * simulation-ready emails, the daily digest as it goes, "More from this site"): the settled title, else the one order
+ * over what is cleared now, starting nothing. Null for a job no company can read. Never throws.
  */
 export async function companyJobTitleFor(requestId: string): Promise<string | null> {
   try {

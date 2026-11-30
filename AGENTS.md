@@ -200,10 +200,14 @@ brief's title once cleared by the name check, else the summary line's action
 and item, else the category title, settled when the job is sent (the send
 waits a few seconds for a brief still being written) and stored, so the
 new-job email and the daily digest, the Find jobs card, the job's page and its
-PDF, and the introduction email all name it the same way; it changes only when
-the description changes, or when the site removes the summary line it came
-from. The site is asked when it wants the job first (no model needed), then the
-brief's questions, then the three above (`adaptiveTapSequence` in
+PDF, the introduction email, and the site's request to a company and its
+reminder all name it the same way (the request's and the reminder's subject
+name the job, never a company, and their first line names the job and the
+offer the site asked for: "Job: <title>. Your offer: <its kinds>."; neither
+gives the site's city or state); it changes only when the description
+changes, or when the site removes the summary line it came from. The site is
+asked when it wants the job first (no model needed), then the brief's
+questions, then the three above (`adaptiveTapSequence` in
 `client/src/lib/adaptiveTaps.ts`); a brief not ready a few seconds after that
 first question leaves today's questions for the visit, and the job page asks the
 brief's once it lands. Choices only, never free text. Each run is held against

@@ -625,8 +625,25 @@ export interface CompanyPilotRequest {
   decidedAtIso?: string;
 }
 
-/** The email to the company: no figure, no site detail, the job's one-use link. */
+/**
+ * The email to the company: no figure, no site detail, the job's one-use link. Its subject names the job by its one title
+ * for companies (`server/utils/companyJobTitle.ts`; owner-approved 2026-11-30, C2-8), never a company and never the
+ * site's city or state; `PILOT_REQUEST_EMAIL_SUBJECT` alone only when the job has no title to give.
+ */
 export const PILOT_REQUEST_EMAIL_SUBJECT = "A site asked for your deployment offer";
+export const pilotRequestEmailSubject = (title: string | null | undefined) =>
+  title?.trim() ? `A site asked for your offer: ${title.trim()}` : PILOT_REQUEST_EMAIL_SUBJECT;
+/** The kinds an offer takes, as its company's Settings lists them ("Palletizing, Pick and place"). */
+export const offerKindsInWords = (kinds: readonly OfferJobType[]) => kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind]).join(", ");
+/**
+ * The first line of the request and of its reminder (C2-8): which job, by its title, and which of the company's offers
+ * (up to three), the one the site asked for, by its kinds. "Job: Stack sealed cartons. Your offer: Palletizing."
+ */
+export function pilotRequestAboutLine(title: string | null | undefined, kinds: readonly OfferJobType[]): string | null {
+  const job = title?.trim().replace(/[.]+$/u, "");
+  const parts = [...(job ? [`Job: ${job}.`] : []), ...(kinds.length ? [`Your offer: ${offerKindsInWords(kinds)}.`] : [])];
+  return parts.length ? parts.join(" ") : null;
+}
 export const PILOT_REQUEST_EMAIL_BODY = "A site asked for the deployment offer you publish on Blueprint. Open the job to confirm, ask a "
   + "question or say it is not a fit. The terms are on the job's page.";
 export const PILOT_REQUEST_EMAIL_LINE = "You get this email because you published a deployment offer. You can pause your offer in Settings.";
@@ -636,8 +653,10 @@ export const PILOT_REQUEST_EMAIL_LINE = "You get this email because you publishe
  */
 export const PILOT_REQUEST_REMINDER_AFTER_DAYS = 3;
 export const PILOT_REQUEST_ENDS_AFTER_DAYS = 14;
-/** The one reminder to the company: no figure, no site detail, the job's one-use link. */
+/** The one reminder to the company: no figure, no site detail, the job's one-use link; its subject names the job (C2-8). */
 export const PILOT_REQUEST_REMINDER_SUBJECT = "A site is waiting to hear from you";
+export const pilotRequestReminderSubject = (title: string | null | undefined) =>
+  title?.trim() ? `${PILOT_REQUEST_REMINDER_SUBJECT}: ${title.trim()}` : PILOT_REQUEST_REMINDER_SUBJECT;
 const emailDay = (atIso: string) => new Date(atIso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
 export const pilotRequestReminderBody = (requestedAtIso: string, endsAtIso: string) => `A site asked for your deployment offer on `
   + `${emailDay(requestedAtIso)} and is waiting to hear from you. Open the job to confirm, ask a question or say it is not a fit. `
