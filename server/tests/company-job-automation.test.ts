@@ -964,7 +964,8 @@ describe("the company's page for one job (E3)", () => {
       const [row] = reminders();
       expect(row).toMatchObject({ to: SITE.email, subject: "2 deployment companies are waiting to hear from you" });
       expect(row.body).toContain("2 deployment companies applied to your job and are waiting to hear from you. To meet them, press Accept on your job page.");
-      expect(row.body).toMatch(/Open your job:\nhttps?:\/\/\S+\/capture-upload\/\S+$/);
+      // It lands on Applicants, as every email asking the site to act on its page does (6b, integration 2026-11-30).
+      expect(row.body).toMatch(/Open your job:\nhttps?:\/\/\S+\/capture-upload\/\S+#responses$/);
       expect(row.body).not.toMatch(/North|South|contact@/);
       for (const record of [NORTH, SOUTH]) expect(state.docs.get(waitKey(record))).toMatchObject({ state: "reminded", reminderKey: row.key });
       const entry = { kind: "site_application_reminder" as const, requestId: ID, idempotencyKey: row.key };

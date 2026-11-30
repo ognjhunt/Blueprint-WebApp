@@ -135,6 +135,7 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
   // Read at call time: the outbox imports this module for its dispatch check.
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   const { captureUploadUrlFor } = await import("./captureUploadToken");
+  const { SITE_RESPONSES_SECTION, toSection } = await import("../../client/src/lib/jobPageSections");
   const { decryptFieldValue } = await import("./field-encryption");
   let queued = 0;
   for (const [jobId] of [...due].sort((a, b) => a[1].localeCompare(b[1])).slice(0, PER_PASS)) {
@@ -167,7 +168,8 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
         if (!remind) return false;
         const queue = !already && EMAIL.test(to);
         if (queue) {
-          const { subject, body } = applicationReminderCopy(captureUploadUrlFor(jobId, "owner", { via: "email" }), members.length);
+          const { subject, body } = applicationReminderCopy(toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }), SITE_RESPONSES_SECTION),
+            members.length);
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: key, requestId: jobId, kind: SITE_APPLICATION_REMINDER_KIND, to, subject, body }));
         } else if (!already) {
           logger.warn({ requestId: jobId }, "The site has no usable email; its application reminder is not queued");
