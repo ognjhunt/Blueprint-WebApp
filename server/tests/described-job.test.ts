@@ -588,7 +588,7 @@ describe("Ask for a video", () => {
     expect(jobDoc().video_ask).toMatchObject({ askers: 2, video_added_notice_owed: true });
     const toSite = outbox().filter(row => row.kind === "site_video_asked");
     expect(toSite).toHaveLength(1);
-    expect(toSite[0]).toMatchObject({ key: `${ID}:site_video_asked`, to: SITE.email, subject: "A company asked to see your job" });
+    expect(toSite[0]).toMatchObject({ key: `${ID}:site_video_asked`, to: SITE.email, subject: "A company asked for a video of your job" });
     expect(toSite[0].body).toContain("?step=video");
     for (const name of [NORTH.company, SOUTH.company, "North", "South"]) expect(toSite[0].body).not.toContain(name);
     expect(await videoAskNoticeIsCurrent({ kind: "site_video_asked", requestId: ID, idempotencyKey: toSite[0].key })).toBe(true);
@@ -629,7 +629,7 @@ describe("Ask for a video", () => {
     vi.mocked(sendEmail).mockClear();
     const { deliverOutbox } = await import("../utils/captureOutbox");
     await deliverOutbox({ limit: 50 });
-    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).not.toContain("A company asked to see your job");
+    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).not.toContain("A company asked for a video of your job");
     expect(outbox().find(row => row.key === toSite[0].key)?.status).toBe("cancelled");
   });
 
@@ -640,7 +640,7 @@ describe("Ask for a video", () => {
     vi.mocked(sendEmail).mockClear();
     const { deliverOutbox } = await import("../utils/captureOutbox");
     await deliverOutbox({ limit: 50 });
-    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).toContain("A company asked to see your job");
+    expect(vi.mocked(sendEmail).mock.calls.map(call => call[0].subject)).toContain("A company asked for a video of your job");
   });
 
   it("is refused before the job is listed", async () => {
