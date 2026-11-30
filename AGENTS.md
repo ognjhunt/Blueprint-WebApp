@@ -205,7 +205,10 @@ reminder all name it the same way (the request's and the reminder's subject
 name the job, never a company, and their first line names the job and the
 offer the site asked for: "Job: <title>. Your offer: <its kinds>."; neither
 gives the site's city or state); it changes only when the description
-changes, or when the site removes the summary line it came from. The site is
+changes, when the site removes the summary line it came from, or once, when a
+title settled from the summary line or the category title (the brief was later
+than the send's wait) gives way to the brief's title cleared since, the same
+rule in every reader. The site is
 asked when it wants the job first (no model needed), then the brief's
 questions, then the three above (`adaptiveTapSequence` in
 `client/src/lib/adaptiveTaps.ts`); a brief not ready a few seconds after that

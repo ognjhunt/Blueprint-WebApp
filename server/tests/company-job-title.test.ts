@@ -203,18 +203,24 @@ describe("one title for a job, wherever a company reads it (C2-2, X2-6)", () => 
     expect(JSON.stringify(outbox()).toLowerCase()).not.toMatch(/harbor fresh|zebraplant|quokka|wilhelmina/);
   });
 
-  it("a card's title does not change between visits: a brief that lands after the send leaves the title the email gave", async () => {
-    // No brief when the job is sent: the summary line names it.
+  // A review of PR #1491 (its core journey): a brief later than the send's wait left the fallback as the job's title for
+  // good. A settled fallback now gives way once to the brief's title when that is cleared, the same rule in every reader.
+  it("a card's title is the same between visits, and a brief that lands after the send replaces a fallback title once, everywhere", async () => {
+    // No brief when the job is sent: the summary line names it, the same on every visit.
     writer.on = false;
     await sendJobToApprovedCompanies(ID);
     expect(newJobSubjects()).toEqual([`New job on Blueprint: ${SUMMARY_TITLE}`]);
     expect(await titlesRead()).toEqual({ card: SUMMARY_TITLE, page: SUMMARY_TITLE, pdf: SUMMARY_TITLE });
-    // The brief lands later and its words are screened: the job keeps the title its email gave.
+    expect(await titlesRead()).toEqual({ card: SUMMARY_TITLE, page: SUMMARY_TITLE, pdf: SUMMARY_TITLE });
+    const { companyJobTitleFor } = await import("../utils/companyJobTitle");
+    expect(await companyJobTitleFor(ID)).toBe(SUMMARY_TITLE);
+    // The brief lands later and its words are screened: every reader takes its title, the emails about the job too.
     writer.on = true;
     patchJob({ job_brief_run: null });
     expect((await ensureJobBrief(ID))?.title).toBe(BRIEF_TITLE);
     await titlesRead(); await settled();
-    expect(await titlesRead()).toEqual({ card: SUMMARY_TITLE, page: SUMMARY_TITLE, pdf: SUMMARY_TITLE });
+    expect(await titlesRead()).toEqual({ card: BRIEF_TITLE, page: BRIEF_TITLE, pdf: BRIEF_TITLE });
+    expect(await companyJobTitleFor(ID)).toBe(BRIEF_TITLE);
   });
 
   it("a changed description gets its own title, and the old one is not read again", async () => {

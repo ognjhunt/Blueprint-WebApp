@@ -18,7 +18,9 @@
  * from this site". A title stored for another description is not read: the description changed, and the next
  * send settles the new one (the site's "Change my job description" calls it). The site's "Remove it" on the summary line
  * settles a title again when the stored one came from it (`jobSummaryLine.ts`). Until one is settled (a job listed and
- * not sent yet, or sent before this rule), readers pick in the same order from what is cleared at that read.
+ * not sent yet, or sent before this rule), readers pick in the same order from what is cleared at that read. A title
+ * settled from a fallback, because the brief or its name check took longer than the send waits, gives way once to the
+ * brief's title when that is cleared (`settledGivesWay`): every reader applies the same rule, so they agree at each read.
  *
  * Privacy (a hard stop), kept as it was: a stored title is read only while the site's identity is readable and leaves it
  * whole (`identifyingDetailsRemoved`), as every other word of the site is read again on each read; one cleared by the
@@ -77,10 +79,22 @@ export function settledCompanyJobTitle(record: Record<string, any> | null | unde
   return title.includes(REMOVED) || identifyingDetailsRemoved(title, known) ? null : title;
 }
 
-/** The title a company reads: the settled one, else the one order over what this read has cleared. */
+/**
+ * Whether a settled title gives way to the job brief's title cleared since (a review of PR #1491, core journey): a title
+ * settled from a fallback (the summary line or the category title, when the brief or its name check took longer than the
+ * send waits) is not final. Once the brief's title is cleared for companies every reader takes it, the same rule in each,
+ * so the title changes at most once, from the fallback to the brief's, and all of them agree at every read.
+ */
+function settledGivesWay(record: Record<string, any> | null | undefined, briefTitle: string | null | undefined): boolean {
+  return storedOf(record)?.source !== "brief" && Boolean(briefTitle?.trim());
+}
+
+/** The title a company reads: the settled one (or the brief's cleared since a fallback), else the one order now. */
 export function companyJobTitle(record: Record<string, any> | null | undefined, brief: { summary?: unknown } | null | undefined,
   known: KnownSiteIdentity | null, nameCheck: boolean, words: CompanyJobTitleWords): string {
-  return settledCompanyJobTitle(record, brief, known, nameCheck) ?? companyJobTitleOf(words).title;
+  const settled = settledCompanyJobTitle(record, brief, known, nameCheck);
+  if (settled && settledGivesWay(record, words.briefTitle)) return words.briefTitle!.trim();
+  return settled ?? companyJobTitleOf(words).title;
 }
 
 type Loaded = { record: Record<string, any>; brief: Record<string, any> | undefined; known: KnownSiteIdentity | null;
@@ -160,8 +174,11 @@ export async function companyJobTitleToSettle(requestId: string,
     const stored = storedOf(loaded.record);
     const seen = stored?.settledAtIso ?? null;
     const current = settledCompanyJobTitle(loaded.record, loaded.brief, loaded.known, loaded.nameCheck);
-    if (current && stored?.source !== options.replace) return { title: current, entry: null, seen };
+    if (current && stored?.source !== options.replace && stored?.source === "brief") return { title: current, entry: null, seen };
     const picked = await titleNow(requestId, loaded, options.waitMs ?? TITLE_SETTLE_WAIT_MS);
+    // A settled fallback stays as it is unless the brief's title is cleared now (`settledGivesWay`): it never moves
+    // between the summary line and the category title.
+    if (current && stored?.source !== options.replace && picked.source !== "brief") return { title: current, entry: null, seen };
     return { title: picked.title, seen, entry: { schemaVersion: 1, ...picked, descriptionKey: jobDescriptionKey(loaded.brief),
       nameCheck: loaded.nameCheck, settledAtIso: new Date().toISOString() } };
   } catch (error) {
@@ -208,8 +225,10 @@ export async function companyJobTitleFor(requestId: string): Promise<string | nu
   try {
     const loaded = await loadForTitle(requestId);
     if (!loaded) return null;
-    return settledCompanyJobTitle(loaded.record, loaded.brief, loaded.known, loaded.nameCheck)
-      ?? (await titleNow(requestId, loaded, 0)).title;
+    const settled = settledCompanyJobTitle(loaded.record, loaded.brief, loaded.known, loaded.nameCheck);
+    if (settled && storedOf(loaded.record)?.source === "brief") return settled;
+    const now = await titleNow(requestId, loaded, 0);
+    return settled && now.source !== "brief" ? settled : now.title;
   } catch (error) {
     logger.warn({ err: error, requestId }, "Could not read the job's title for companies");
     return null;
