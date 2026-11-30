@@ -4,6 +4,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, introduceSentence,
   isIntroductionStatementVersion } from "@/lib/siteIntroductions";
+import { ProofRefusal } from "@/components/site/ProofCode";
 import {
   ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
@@ -190,7 +191,8 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
     const action = <>
       {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
       {button && actionOf(offer)}
-      {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
+      {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+        : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
     </>;
     return <div className="cp-overlay" onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <div className="cp-drawer" role="dialog" aria-modal="true" aria-labelledby="cp-name">
@@ -237,7 +239,9 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
               <StateIcon size={15} aria-hidden="true" />{line}</p>}
             {button && actionOf(offer)}
             {sheet && <PilotSheet sheet={sheet} />}
-            {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
+            {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+            {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+              : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
           </li>;
         })}
       </ul>

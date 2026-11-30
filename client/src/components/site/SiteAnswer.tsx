@@ -15,6 +15,7 @@ import {
   INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionPath, isIntroductionStatementVersion,
   isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE,
 } from "@/lib/siteIntroductions";
+import { ProofRefusal } from "@/components/site/ProofCode";
 import type { SimulationProof as SimulationProofView } from "@/lib/simulationProof";
 import {
   BareBack, BareButton, BareDone, BareFine, BareGroup, BareLabel, BareLead, BareLinks, BareMenu, BareNotice, BareRows, BareSureness, BareTicks,
@@ -650,7 +651,9 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
             {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
           </BareButton>)}
         {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
-        {entry.kind === "answered" && errorFor(entry) && <p role="alert">{errorFor(entry)}</p>}
+        {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+        {entry.kind === "answered" && errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
+          : <p role="alert">{errorFor(entry)}</p>)}
       </li>)}
     </ul>}
   </>;

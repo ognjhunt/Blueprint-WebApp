@@ -34,3 +34,33 @@ export const CHANGE_EMAIL_REFUSALS = {
   contact_email_too_many: CHANGE_EMAIL_TOO_MANY,
 } as const;
 export type ChangeEmailRefusal = keyof typeof CHANGE_EMAIL_REFUSALS;
+
+/*
+ * The 6-digit code (stress test S-2, owner-approved 2026-11-30). The job's link email (the first one, "Send it again"
+ * and the reminder) also carries a code. Typed on the job page, it proves the poster exactly as opening the emailed link
+ * does, and marks this browser for the job's presses (`server/utils/posterEmailCode.ts`), so a site that read the email on
+ * its phone can press Accept on the laptop it posted from.
+ */
+/** On the job page, while this browser has not proven the job's address: one field. */
+export const PROOF_CODE_PROMPT = "Got the email on another device? Enter the 6-digit code";
+export const PROOF_CODE_BUTTON = "Use code";
+/** The field's label beside a refused press, where the sentence above it already says what it is for. */
+export const PROOF_CODE_FIELD = "6-digit code from the email";
+/** After a correct code: the page reads the job again. */
+export const PROOF_CODE_DONE = "Code accepted.";
+/** After a correct code typed beside a refused press. */
+export const PROOF_CODE_PRESS_AGAIN = "Code accepted. Press the button again.";
+export const PROOF_CODE_WRONG = "That code is not right. Check the newest email from us, or open its link.";
+export const PROOF_CODE_TOO_MANY = "Too many tries. Use the link in the email, or try again in an hour.";
+export const PROOF_CODE_FAILED = "We could not check that code just now. Try again.";
+/** Beside a press refused for lack of proof, on a page that can take a code, next to the code field. */
+export const PROOF_CODE_ASK = "Enter the 6-digit code from the email, or open its link.";
+/** The line in the email, with the code: a code works once, for at most 24 hours. */
+export const proofCodeEmailLine = (code: string) =>
+  `Got this email on another device? On the page where you posted your job, enter this code: ${code}. It works once, within 24 hours.`;
+
+/** The code's refusals the page shows as they come, by code. */
+export const PROOF_CODE_REFUSALS = {
+  poster_code_wrong: PROOF_CODE_WRONG,
+  poster_code_too_many: PROOF_CODE_TOO_MANY,
+} as const;

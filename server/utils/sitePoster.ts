@@ -10,7 +10,8 @@
  * - the same contact email, but only once the poster has PROVEN that address on that job: it opened the job through a
  *   link that went only to that address (an owner link minted with `via: "email"`: the fresh-link email, the "Your jobs"
  *   list's Open, a job email). The start form hands the private link to the browser before any email is read, so a typed
- *   address proves nothing by itself; the proof is recorded on the job as `poster_email_proof` (`recordPosterEmailProof`).
+ *   address proves nothing by itself; the proof is recorded on the job as `poster_email_proof` (`recordPosterEmailProof`,
+ *   or the 6-digit code that went with the link, typed on the job page: `posterEmailCode.ts`).
  * Never a place, a video, a name or a guess.
  *
  * The keys are keyed hashes made on the server (`posterEmailKey`) or the stored account id; they are compared on the
@@ -82,6 +83,14 @@ export function addressProofCookieValue(emailKey: string | null): string | null 
 /** The cookie's value for this job and its current poster email key (`posterEmailKey`), or null for no address. */
 export function siteProofCookieValue(requestId: string, emailKey: string | null): string | null {
   return emailKey && EMAIL_KEY.test(emailKey) ? keyed("blueprint-site-proof.v1", `${requestId}\n${emailKey}`).slice(0, 32) : null;
+}
+
+/**
+ * A 6-digit code emailed with the job's link (stress test S-2, owner-approved 2026-11-30; `posterEmailCode.ts`), as the job
+ * stores it: a keyed hash of the job, the address it went to (its key) and the code. Never the code itself.
+ */
+export function posterEmailCodeHash(requestId: string, emailKey: string, code: string): string {
+  return keyed("blueprint-poster-email-code.v1", `${requestId}\n${emailKey}\n${code}`);
 }
 
 /**

@@ -44,6 +44,7 @@ import { incrementInboundRequestStats } from "../utils/inboundRequestStats";
 import { isLocalLaunchSmokeProfile } from "../utils/launch-readiness";
 import { admitIntake, admitIntakeMessage, intakeMessageSuppression, intakeRefusal } from "../utils/betaAbuseCaps";
 import { jobLinkReminderFields } from "../utils/jobLinkReminder";
+import { newPosterEmailCode, POSTER_EMAIL_CODES_FIELD, posterEmailCodeEntry } from "../utils/posterEmailCode";
 import { inviteeDecision } from "../utils/inviteeAllowlist";
 import {
   COMMERCIAL_REQUEST_PATH_LABELS,
@@ -2045,8 +2046,15 @@ export async function submitInboundRequest(req: Request, res: Response) {
     if (messageSuppression) {
       logger.warn({ requestId: payload.requestId, reason: messageSuppression.reason }, "Intake confirmation email withheld by daily cap");
     }
+    // The first email's 6-digit code (stress test S-2, owner-approved 2026-11-30; `posterEmailCode.ts`): typed on the job
+    // page, it proves the poster as the email's link does. Stored with the job as a keyed hash only; none for a poster
+    // whose verified account proves it, or a site outside the approved region (never listed).
+    const firstCode = !internalTest && receiptUrl && messageAdmission.send && isApprovedCaptureRegion(captureRegion)
+      && res.locals.workspaceIntake?.poster_account_verified !== true ? newPosterEmailCode() : null;
+    const firstCodeEntry = firstCode ? posterEmailCodeEntry(payload.requestId, emailLower, firstCode) : null;
     // A test job gets no first email: it has no address, and nothing about it is sent to anyone.
     const firstReceipt = !internalTest && receiptUrl && messageAdmission.send ? buildTaskLifecycleNotification({ requestId: payload.requestId,
+      posterCode: firstCodeEntry ? firstCode : null,
       // The region, so a site outside the US is not asked for a video its saved screen told it not to send (v-B-005).
       // The email's own link, marked as emailed: the browser is handed `receiptUrl`, which proves nothing (found in
       // review: a poster who opened only its first email was never proven, so its jobs were never shown together).
@@ -2080,6 +2088,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
         // `simulationRequest.ts`). Set here, once, in the create; never on or off an existing job.
         [SIMULATION_ON_REQUEST_FIELD]: true,
         ...(messageSuppression ? { intake_message_suppression: messageSuppression } : {}),
+        ...(firstCodeEntry ? { [POSTER_EMAIL_CODES_FIELD]: [firstCodeEntry] } : {}),
         // A guest's described job is listed once its poster opens the emailed link: if it has not 24 hours after posting,
         // one reminder goes (stress test X-1, owner-approved 2026-11-30; `jobLinkReminder.ts`).
         ...(describedPost && receiptUrl && res.locals.workspaceIntake?.poster_account_verified !== true

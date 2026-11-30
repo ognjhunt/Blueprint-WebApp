@@ -114,6 +114,8 @@ type TaskStatus = {
   textAlerts?: TextAlertsView | null;
   /** The job was withdrawn before it had a video (owner-approved, H-18): the page says only that it was withdrawn. */
   withdrawnWithoutVideo?: boolean;
+  /** This browser has not proven the job's address, and the page can take the 6-digit code from its email (S-2). */
+  proofCodeEntry?: boolean;
 };
 
 /** Decisions that ask something of the site, or end the job: the status card stays for them under any answer. */
@@ -147,6 +149,7 @@ import { useRoute, useLocation } from "wouter";
 
 import { Helmet } from "@/lib/helmet";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
+import { SiteProofCodeContext } from "@/components/site/ProofCode";
 
 type LinkState =
   | { status: "checking" }
@@ -685,6 +688,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               pilotOffers: sanitizeSitePilotOffers(data.companyStatus.pilotOffers) ?? undefined,
             } : null,
             textAlerts: data.scope === "owner" ? sanitizeTextAlertsView(data.textAlerts) : null,
+            proofCodeEntry: data.scope === "owner" && data.proofCodeEntry === true,
           });
         } else if (alive) readFailed(false);
       } catch { if (alive) readFailed(false); }
@@ -1054,6 +1058,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
     && link.holdReason === "recording_consent_required" && describedStep !== "video";
   const refresh = () => setStatusRefresh(value => value + 1);
+  // A press refused for lack of the emailed link's proof offers the 6-digit code beside it while the page can take one (S-2).
+  const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh };
   const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts) : false;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
@@ -1072,7 +1078,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />
         : brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
       <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
-        sentence={brief?.summary ?? null} onChanged={refresh} />
+        sentence={brief?.summary ?? null} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} />
       {describedOffers}
       {companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed && (
         <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh} />
@@ -1105,6 +1111,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         <meta name="robots" content="noindex,nofollow" />
       </Helmet>
 
+      {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
+      <SiteProofCodeContext.Provider value={proofCode}>
       <BareScreen className={saved && view === "main" ? "site-job-status" : undefined}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
@@ -1496,6 +1504,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {!answer && yourJobs}
       </>}
       </BareScreen>
+      </SiteProofCodeContext.Provider>
       </main>
     </div>
   );

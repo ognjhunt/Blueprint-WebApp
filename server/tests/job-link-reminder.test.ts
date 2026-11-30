@@ -109,6 +109,12 @@ describe("the first email of a guest's described job", () => {
     expect(first.subject).toBe("One step left: put your job in front of companies");
     expect(String(first.body).split("\n")[0]).toBe("Your job is not in front of deployment companies until you open the link below.");
     expect(first.body).toMatch(/\/capture-upload\//);
+    // It carries a 6-digit code just before the link (S-2); the job holds only its keyed hash.
+    const code = /enter this code: (\d{6})\./.exec(first.body)?.[1] ?? "";
+    expect(code).toMatch(/^\d{6}$/);
+    expect(first.body).toMatch(/enter this code: \d{6}\. It works once, within 24 hours\.\n\nOpen your job:\n/);
+    expect(job("first-guest").poster_email_codes).toEqual([{ h: expect.stringMatching(/^[a-f0-9]{64}$/), exp_ms: expect.any(Number) }]);
+    expect(JSON.stringify(job("first-guest"))).not.toContain(code);
     // The job carries its reminder's clock: 24 hours after posting.
     const due = job("first-guest").job_link_reminder_due_at_ms;
     expect(typeof due).toBe("number");
@@ -119,6 +125,9 @@ describe("the first email of a guest's described job", () => {
     const post = await start();
     expect((await post(described("first-verified", "first-verified@site.test"), true)).status).toBe(201);
     expect(row("first-verified:task_received")!.subject).toBe("Your Blueprint job link");
+    // A job proven by its verified account needs no code.
+    expect(row("first-verified:task_received")!.body).not.toMatch(/enter this code/);
+    expect(job("first-verified")).not.toHaveProperty("poster_email_codes");
     expect(job("first-verified")).not.toHaveProperty("job_link_reminder_due_at_ms");
   });
 });
@@ -134,6 +143,9 @@ describe("one reminder, 24 hours after posting, while the poster has not opened 
     expect(reminder).toMatchObject({ key: `${id}:job_link_reminder`, to: `${id}@site.test`, kind: "job_link_reminder",
       subject: "Your job is not in front of companies yet" });
     expect(reminder.body).toContain("Open your job from the link below to put it in front of approved deployment companies. Nothing is shared until you do.");
+    // With its own 6-digit code (S-2); the first email's ended 24 hours after posting, so only the new one is kept.
+    expect(reminder.body).toMatch(/enter this code: \d{6}\./);
+    expect(job(id).poster_email_codes).toEqual([{ h: expect.stringMatching(/^[a-f0-9]{64}$/), exp_ms: due + 1 + 24 * HOUR }]);
     const token = /\/capture-upload\/([A-Za-z0-9_-]+)\./.exec(reminder.body)?.[1] ?? "";
     expect(JSON.parse(Buffer.from(token, "base64url").toString("utf8"))).toMatchObject({ requestId: id, scope: "owner", via: "email" });
     expect(job(id)).not.toHaveProperty("job_link_reminder_due_at_ms");

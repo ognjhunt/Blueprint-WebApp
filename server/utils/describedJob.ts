@@ -62,8 +62,8 @@ export function posterProvenByAccount(record: unknown): boolean {
 /**
  * The poster is proven: a real address stands behind the job. Either the job is saved to an account whose email was
  * verified (at posting, `POSTER_ACCOUNT_VERIFIED_FIELD`, or at the claim, which refuses an unverified one), or the
- * poster opened the job from a link that went only to its email and the job still carries that address
- * (`sitePoster.provenPosterKeys`). Never a typed address alone, and never an account that has not verified its email:
+ * poster opened the job from a link that went only to its email, or typed the 6-digit code that went with it
+ * (`posterEmailCode.ts`), and the job still carries that address (`sitePoster.provenPosterKeys`). Never a typed address alone, and never an account that has not verified its email:
  * that account opens the emailed link like anyone else.
  */
 export function posterProven(record: unknown): boolean {

@@ -25,6 +25,7 @@ import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJ
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
+import { PROOF_CODE_TOO_MANY, PROOF_CODE_WRONG } from "../../client/src/lib/jobLinkEmail";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -208,6 +209,7 @@ beforeEach(async () => {
   base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
 });
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
 });
@@ -373,6 +375,107 @@ describe("Request this deployment and Accept this offer", () => {
     expect(recorded()).toEqual(NOTHING);
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "uid-site", poster_account_verified: true });
     expect((await requestOffer()).status).toBe(200);
+  });
+});
+
+/* ---------------------------------------------- the 6-digit code from the email (stress test S-2, owner-approved 2026-11-30) */
+
+const typeCode = (code: string, headers: Record<string, string> = {}, token = browserToken()) =>
+  call("POST", `/api/site-task-brief/${token}/email-code`, { code }, headers);
+/** A code as the job's link email carries it: made now, its hash stored on the job. */
+async function emailedCode(email = SITE.email): Promise<string> {
+  const { issuePosterEmailCode } = await import("../utils/posterEmailCode");
+  const code = await issuePosterEmailCode(ID, email);
+  expect(code).toMatch(/^\d{6}$/);
+  return code!;
+}
+const cookiesOf = (result: { setCookies: string[] }) => result.setCookies.filter(line => line.startsWith("bp_site_") || line.startsWith("bp_addr_"))
+  .map(line => line.split(";")[0]).join("; ");
+
+describe("the 6-digit code from the email", () => {
+  beforeEach(async () => { await northApplies(); });
+
+  it("is offered on the page the job was posted from while this browser holds no proof, never on an emailed link", async () => {
+    expect((await statusRead(browserToken())).body.proofCodeEntry).toBe(true);
+    const emailed = await statusRead(emailedToken());
+    expect(emailed.body).not.toHaveProperty("proofCodeEntry");
+    // The browser that holds the mark is not offered it; a job proven by its account needs none.
+    expect((await statusRead(browserToken(), `${CSRF_COOKIE}; ${await cookieFromEmailedLink()}`)).body).not.toHaveProperty("proofCodeEntry");
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "uid-site", poster_account_verified: true });
+    expect((await statusRead(browserToken())).body).not.toHaveProperty("proofCodeEntry");
+  });
+
+  it("proves the poster as the emailed link does: the posting tab, refused before, then presses Accept once", async () => {
+    const code = await emailedCode();
+    // The job holds only a keyed hash of it.
+    expect(JSON.stringify(jobDoc())).not.toContain(code);
+    expect(jobDoc().poster_email_codes).toEqual([{ h: expect.stringMatching(/^[a-f0-9]{64}$/), exp_ms: expect.any(Number) }]);
+    expectRefused(await accept());
+    const typed = await typeCode(` ${code.slice(0, 3)} ${code.slice(3)} `);
+    expect(typed.status, typed.raw).toBe(200);
+    expect(typed.body).toEqual({ ok: true });
+    // The same marks the emailed link's status read sets, and the same proof on the job.
+    const viaLink = (await statusRead(emailedToken())).setCookies.filter(line => line.startsWith("bp_site_") || line.startsWith("bp_addr_"))
+      .map(line => line.split(";")[0]).join("; ");
+    expect(cookiesOf(typed)).toBe(viaLink);
+    expect(typed.setCookies.find(line => line.startsWith("bp_site_"))).toMatch(/Path=\/api\/site-task-brief; .*HttpOnly; SameSite=Lax/);
+    expect(jobDoc().poster_email_proof).toMatchObject({ key: expect.stringMatching(/^e1-[a-f0-9]{64}$/) });
+    expect(jobDoc().poster_email_codes).toEqual([]);
+    const made = await accept({ cookie: `${CSRF_COOKIE}; ${cookiesOf(typed)}` });
+    expect(made.body, made.raw).toMatchObject({ ok: true, introducedAtIso: expect.any(String) });
+    expect(recorded()).toMatchObject({ introductions: 1, billable: 1 });
+    // Nothing logs the code.
+    expect(JSON.stringify(logged.lines)).not.toContain(code);
+  });
+
+  it("works once, ends after 24 hours, and does not prove a job whose address changed", async () => {
+    const code = await emailedCode();
+    expect((await typeCode(code)).status).toBe(200);
+    const again = await typeCode(code);
+    expect(again.status).toBe(400);
+    expect(again.body).toEqual({ ok: false, code: "poster_code_wrong", error: PROOF_CODE_WRONG });
+    expect(again.setCookies).toEqual([]);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T09:00:00.000Z"));
+    const ended = await emailedCode();
+    vi.setSystemTime(new Date("2026-12-01T09:00:01.000Z"));
+    expect((await typeCode(ended)).body.code).toBe("poster_code_wrong");
+    vi.useRealTimers();
+
+    const old = await emailedCode();
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), contact: { email: "encrypted:new-owner@site-proof.example" } });
+    expect((await typeCode(old)).body.code).toBe("poster_code_wrong");
+  });
+
+  it("allows five wrong tries per job per hour, then refuses every try, the right one too, until the hour ends", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
+    const code = await emailedCode();
+    const wrong = code === "000000" ? "000001" : "000000";
+    for (let n = 1; n <= 4; n += 1) expect((await typeCode(wrong)).body.code).toBe("poster_code_wrong");
+    const fifth = await typeCode(wrong);
+    expect(fifth.status).toBe(429);
+    expect(fifth.body).toEqual({ ok: false, code: "poster_code_too_many", error: PROOF_CODE_TOO_MANY });
+    expect(PROOF_CODE_TOO_MANY).toBe("Too many tries. Use the link in the email, or try again in an hour.");
+    expect((await typeCode(code)).status).toBe(429);
+    expect(jobDoc().poster_email_proof).toBeUndefined();
+    vi.setSystemTime(new Date("2026-11-30T11:00:01.000Z"));
+    expect((await typeCode(code)).status).toBe(200);
+    vi.useRealTimers();
+  });
+
+  it("refuses a film link and an internal test job, and is not a way past a withdrawal", async () => {
+    const code = await emailedCode();
+    expect((await typeCode(code, {}, browserToken(ID, "film"))).status).toBe(403);
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), internal_test: { label: "test", footage_id: "f", created_by: "pipeline",
+      created_at_iso: "2026-11-28T00:00:00.000Z" } });
+    expect((await typeCode(code)).setCookies).toEqual([]);
+    expect(jobDoc().poster_email_proof).toBeUndefined();
+    state.docs.set(`inboundRequests/${ID}`, { ...job(ID), poster_email_codes: jobDoc().poster_email_codes,
+      capture_withdrawal: { atIso: "2026-11-28T00:00:00.000Z" } });
+    expect((await typeCode(code)).setCookies).toEqual([]);
+    expect(jobDoc().poster_email_proof).toBeUndefined();
   });
 });
 

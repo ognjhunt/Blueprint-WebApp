@@ -30,6 +30,7 @@ import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } from "@/lib/siteSubmission
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
+import { ProofCodeForm } from "@/components/site/ProofCode";
 import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_BUTTON,
   SEND_AGAIN_FAILED, changedTo, mailSentTo, sendAgainAsked } from "@/lib/jobLinkEmail";
 
@@ -339,8 +340,10 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
 }
 
 /** The status: one chip and one line, and the one press it may owe. */
-export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged }: { token: string; view: DescribedView;
-  noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void }) {
+export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged, codeEntry = false }: { token: string;
+  view: DescribedView; noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void;
+  /** This page can take the 6-digit code from the job's link email (S-2): offered while the job waits for its proof. */
+  codeEntry?: boolean }) {
   // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
   const reworded = useFocusAfterPress<HTMLDivElement>(view.listed ? "listed" : view.waiting ?? "mail");
   if (view.agreementAvailable) return <DescribedAgreement token={token} onChanged={onChanged} />;
@@ -361,11 +364,13 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     <MailLine held />
     <FreshLinkPress token={token} />
     {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} held onChanged={onChanged} />}
+    {codeEntry && <ProofCodeForm token={token} onProven={onChanged} />}
   </div>;
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
     <MailLine />
     {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} onChanged={onChanged} />}
+    {codeEntry && <ProofCodeForm token={token} onProven={onChanged} />}
   </div>;
 }
 

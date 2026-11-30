@@ -31,6 +31,8 @@ import { isInternalTestJob } from "./internalTestJob";
 import { takeSiteLinkEmail } from "./siteLinkEmailLimit";
 import { emailProvenOnAJob } from "./sitePoster";
 import { SITE_PRIVATE_LINK_LINE } from "./emailLayout";
+import { newPosterEmailCode, POSTER_EMAIL_CODES_FIELD, posterEmailCodeEntry, withPosterEmailCode } from "./posterEmailCode";
+import { withPosterCode } from "./taskLifecycleNotifications";
 
 export const JOB_LINK_REMINDER_KIND = "job_link_reminder" as const;
 export const jobLinkReminderKey = (jobId: string) => `${jobId}:${JOB_LINK_REMINDER_KIND}`;
@@ -54,11 +56,14 @@ export function jobLinkReminderFields(nowMs: number): Record<string, number> {
     [JOB_LINK_REMINDER_UNTIL_FIELD]: nowMs + JOB_LINK_REMINDER_AFTER_MS + JOB_LINK_REMINDER_WINDOW_MS };
 }
 
-/** The reminder's words: that the job is not in front of companies yet, the one thing to do, and the private link. */
-export function jobLinkReminderCopy(url: string): { subject: string; body: string } {
+/**
+ * The reminder's words: that the job is not in front of companies yet, the one thing to do, and the private link, with the
+ * 6-digit code it carries (S-2) just before it.
+ */
+export function jobLinkReminderCopy(url: string, code?: string | null): { subject: string; body: string } {
   return { subject: "Your job is not in front of companies yet",
-    body: "Your job is not in front of deployment companies yet. Open your job from the link below to put it in front of approved "
-      + `deployment companies. Nothing is shared until you do.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
+    body: withPosterCode("Your job is not in front of deployment companies yet. Open your job from the link below to put it in front of "
+      + `approved deployment companies. Nothing is shared until you do.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}`, url, code) };
 }
 
 /** Whether the job still waits for its poster's link, as the reminder says: a guest's described job, unproven, not withdrawn. */
@@ -109,10 +114,16 @@ export async function sweepJobLinkReminders(nowMs = Date.now()): Promise<{ exami
           tx.set(doc.ref, fields, { merge: true });
           return false;
         }
-        const { subject, body } = jobLinkReminderCopy(captureUploadUrlFor(doc.id, "owner", { via: "email" }));
+        // With a fresh 6-digit code (S-2), stored as its hash beside the job's other codes.
+        const code = newPosterEmailCode();
+        const entry = posterEmailCodeEntry(doc.id, to, code, nowMs);
+        const url = captureUploadUrlFor(doc.id, "owner", { via: "email" });
+        const { subject, body } = jobLinkReminderCopy(url, entry ? code : null);
         tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: doc.id, kind: JOB_LINK_REMINDER_KIND, to,
           subject, body }));
-        tx.set(doc.ref, { ...fields, [JOB_LINK_REMINDER_FIELD]: { queued_at_iso: new Date(nowMs).toISOString() } }, { merge: true });
+        tx.set(doc.ref, { ...fields, [JOB_LINK_REMINDER_FIELD]: { queued_at_iso: new Date(nowMs).toISOString() },
+          ...(entry ? { [POSTER_EMAIL_CODES_FIELD]: withPosterEmailCode(current[POSTER_EMAIL_CODES_FIELD], entry, nowMs) } : {}) },
+        { merge: true });
         return true;
       });
       if (queued) summary.queued += 1;

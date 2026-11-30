@@ -151,6 +151,9 @@ describe("Send it again", () => {
     expect(linkRows()).toHaveLength(1);
     expect(linkRows()[0]).toMatchObject({ to: TYPO, kind: "task_received" });
     expect(linkRows()[0].key).toMatch(new RegExp(`^${ID}:task_received:again-`));
+    // It carries a fresh 6-digit code (S-2), stored on the job as a keyed hash only.
+    expect(linkRows()[0].body).toMatch(/enter this code: \d{6}\./);
+    expect(jobDoc().poster_email_codes).toHaveLength(1);
     // A second press in the same minute is the same email.
     expect((await sendAgain()).body).toEqual(first.body);
     expect(linkRows()).toHaveLength(1);

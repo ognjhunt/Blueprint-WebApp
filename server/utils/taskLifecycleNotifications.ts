@@ -24,10 +24,11 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { captureUploadUrlFor } from "./captureUploadToken";
-import { enqueueOutbox, type OutboxKind } from "./captureOutbox";
+import { CAPTURE_OUTBOX_COLLECTION, enqueueOutbox, type OutboxKind } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
+import { proofCodeEmailLine } from "../../client/src/lib/jobLinkEmail";
 import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { INTRODUCIBLE_RESPONSE_STATES, SITE_RESPONSE_LABELS, isCompanyResponseState,
@@ -163,11 +164,18 @@ export async function enqueueTaskLifecycleNotification(params: { requestId: stri
   if (!(await taskLifecycleNotificationIsCurrent({ requestId, kind: params.milestone }))) return { enqueued: false, reason: "consent_withdrawn" };
   const to = String(await decryptFieldValue(snapshot.data()?.contact?.email ?? "")).trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return { enqueued: false, reason: "contact_missing" };
-  return enqueueOutbox(buildTaskLifecycleNotification({ ...params, requestId, to,
-    captureRegion: snapshot.data()?.request?.capture_region,
-    videoIn: params.milestone === "task_received" && await jobVideoIsIn(requestId, snapshot.data()),
-    companiesCanSee: params.milestone === "task_received" ? await companiesCanSeeJobs() : undefined,
-    described: params.milestone === "task_received" ? await describedJobOf(requestId, snapshot.data()) : null }));
+  const videoIn = params.milestone === "task_received" && await jobVideoIsIn(requestId, snapshot.data());
+  const companiesCanSee = params.milestone === "task_received" ? await companiesCanSeeJobs() : undefined;
+  const described = params.milestone === "task_received" ? await describedJobOf(requestId, snapshot.data()) : null;
+  const build = (posterCode: string | null) => buildTaskLifecycleNotification({ ...params, requestId, to,
+    captureRegion: snapshot.data()?.request?.capture_region, videoIn, companiesCanSee, described, posterCode });
+  // The job's link email carries a 6-digit code (S-2), made only for a row not queued yet, so no code is stored for an
+  // email that never goes; never for a job proven by its signed-in account, which needs none.
+  const posterCode = params.milestone === "task_received" && isApprovedCaptureRegion(snapshot.data()?.request?.capture_region)
+    && !(await import("./describedJob")).posterProvenByAccount(snapshot.data())
+    && !(await db.collection(CAPTURE_OUTBOX_COLLECTION).doc(build(null).idempotencyKey).get()).exists
+    ? await import("./posterEmailCode").then(({ issuePosterEmailCode }) => issuePosterEmailCode(requestId, to.toLowerCase())) : null;
+  return enqueueOutbox(build(posterCode));
 }
 
 /**
@@ -255,6 +263,11 @@ export function buildTaskLifecycleNotification(params: {
   introductionOffered?: boolean;
   /** `company_answered` only, for "Need more details": the job page shows the company's question with a box to answer it. */
   questionOnPage?: boolean;
+  /**
+   * `task_received` only: the 6-digit code this email carries (S-2, `posterEmailCode.ts`), whose hash the job holds. Said
+   * once, before the link; never for a site outside the approved region (its job is never listed).
+   */
+  posterCode?: string | null;
 }): Parameters<typeof enqueueOutbox>[0] {
   const requestId = params.requestId.trim();
   if (params.milestone === "company_answered" && !isCompanyResponseState(params.companyAnswerState)) {
@@ -281,9 +294,17 @@ export function buildTaskLifecycleNotification(params: {
     kind: params.milestone,
     to: params.to,
     subject: params.milestone === "task_received" && describedWaiting(context) ? DESCRIBED_WAITING_SUBJECT : message.subject,
-    body: finePrintLast(message.body(url, detail, context)),
+    body: finePrintLast(withPosterCode(message.body(url, detail, context), url,
+      params.milestone === "task_received" && !context.outsideApprovedRegion ? params.posterCode : null)),
     replyTo: "hello@tryblueprint.io",
   };
+}
+
+/** The code's line (S-2), as its own paragraph just before the link; the body as it was without a code. */
+export function withPosterCode(body: string, url: string, code: string | null | undefined): string {
+  const link = `\n\nOpen your job:\n${url}`;
+  return code && /^\d{6}$/.test(code) && body.endsWith(link)
+    ? `${body.slice(0, -link.length)}\n\n${proofCodeEmailLine(code)}${link}` : body;
 }
 
 /** One line of a company's details for an email: no line breaks, bounded. */
