@@ -12,7 +12,7 @@
  *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
  *
  * Harness: real handlers on the Firebase emulators (`scripts/qa/answer-journey-local-app.ts`). Synthetic data only.
- * Screenshots: `QA_EVIDENCE_DIR` (default the supply worker's evidence folder).
+ * Screenshots: `QA_EVIDENCE_DIR` when a run sets it, else Playwright's own results folder (CI has no other).
  */
 import { test, expect, type Page } from "@playwright/test";
 import path from "node:path";
@@ -20,7 +20,7 @@ import { ORIGIN, companyBrowser, csrf } from "./helpers/journey";
 import { approvedCompany, postDescribed, proveByEmail, qaCompany, tap } from "./qa-stress/qa-e-helpers";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../client/src/lib/legalAcceptance";
 
-const SHOTS = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-30-fix/supply";
+const SHOTS = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "supply");
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 
