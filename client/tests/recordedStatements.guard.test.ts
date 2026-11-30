@@ -24,7 +24,7 @@ import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
 import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
-import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const sourceText = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8").replace(/\s+/g, " ");
@@ -61,6 +61,11 @@ const CONSTANT_STATEMENTS = [
   // site in the United States, and on a job's page for a job started without a video under an older statement.
   { name: "start form, described job, shares the job with its answers and city and state", version: "2026-11-29.v7", actual: SITE_START_CONSENT_DESCRIBED_V7, text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
   { name: "description authority", version: "2026-11-29.v7", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-29.v7"], text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
+  // A site outside the United States saves its job (owner, 2026-11-30; stress-test finding A-15): the v3 line under
+  // "Save my job", saying "By saving" for the press it records. Its job is saved and never listed, as under v3, which
+  // stays above for the jobs saved under it.
+  { name: "start form, outside the United States, saves the job", version: "2026-11-30.v9", actual: SITE_START_CONSENT_SAVED_V9, text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
+  { name: "description authority", version: "2026-11-30.v9", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-30.v9"], text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
   // A deployment company's answer (PACKAGE_E E5), recorded on every answer.
   { name: "company response", version: "company-response-2026-11-12", actual: COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION === "company-response-2026-11-12" ? COMPANY_RESPONSE_STATEMENT_2026_11_12 : "", text: "The site is told your answer. If you answer Interested or Tested it: can do and the site asks for an introduction, we give the site your company's name and your contact details, and give you theirs." },
   // Owner, 2026-11-23: a company applies, and the site sees its name and website with the answer and accepts.
@@ -222,7 +227,7 @@ describe("recorded statements keep their exact text under their version", () => 
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     // The closed sets themselves: a new version must be added here, and to the rows above, on purpose.
     expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8"]);
-    expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7"]);
+    expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9"]);
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2"]);
@@ -243,11 +248,13 @@ describe("recorded statements keep their exact text under their version", () => 
   });
 
   it("shows the sharing statement word for word on every surface that records it", () => {
-    // The start form (owner, 2026-11-29) shows the described-job statement v7 to a site in the United States, and the v3
-    // saved-job terms to one outside it, and records the same version. The job page shows and records v6 with a video.
+    // The start form (owner, 2026-11-29) shows the described-job statement v7 to a site in the United States, and to one
+    // outside it the saved-job line v9 under "Save my job" (owner, 2026-11-30; v3 before), and records the same version.
+    // The job page shows and records the add-video statement with a video.
     const start = sourceText("client/src/components/site/SiteCaptureStart.tsx");
-    expect(start).toMatch(/region === "non_us" \? SITE_START_CONSENT_NO_VIDEO : SITE_START_CONSENT_DESCRIBED_V7\b/);
-    expect(start).toMatch(/region === "us" \? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION\s*: DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION\b/);
+    expect(start).toMatch(/region === "non_us" \? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V7\b/);
+    expect(start).toMatch(/region === "us" \? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION\s*: DESCRIPTION_AUTHORITY_SAVED_V9_VERSION\b/);
+    expect(start).toMatch(/const submitLabel = region === "non_us" \? "Save my job" : "Post my job";/);
     // The page's v7 agreement for an older no-video job: the sentence beside the button, and its version sent.
     const described = sourceText("client/src/components/site/DescribedJob.tsx");
     expect(described).toMatch(/\{SITE_START_CONSENT_DESCRIBED_V7\}/);

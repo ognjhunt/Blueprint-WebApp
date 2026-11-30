@@ -130,7 +130,8 @@ test("places: picked, typed, non-US, my location and none; a non-US job is saved
     expect.soft(result.posted, `${item.id}: saved`).toBe(true);
     expect.soft(result.sentenceStoredAsTyped, `${item.id}: sentence stored as typed`).toBe(true);
     expect.soft(result.stored?.region, `${item.id}: region`).toBe(nonUs ? "non_us" : "us");
-    expect.soft(result.stored?.statementVersion, `${item.id}: statement`).toBe(nonUs ? "2026-11-11.v3" : "2026-11-29.v7");
+    // Outside the United States the line under "Save my job" is v9, "By saving" (owner, 2026-11-30; finding A-15).
+    expect.soft(result.stored?.statementVersion, `${item.id}: statement`).toBe(nonUs ? "2026-11-30.v9" : "2026-11-29.v7");
     expect.soft(result.stored?.listingRecord, `${item.id}: listing record`).toBe(!nonUs);
     expect.soft(result.copyProblems, `${item.id}: what the site is told`).toEqual([]);
     if (item.place.kind === "picked" || item.place.kind === "geo") expect.soft(result.body?.siteLocationMetadata, `${item.id}: picked parts sent`).toBeTruthy();

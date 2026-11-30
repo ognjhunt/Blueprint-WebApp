@@ -18,10 +18,10 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { withAppCheckHeader } from "@/lib/appCheck";
 import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/legalAcceptance";
 import { FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
 import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_VERSION } from "@/lib/recordingRightsStatement";
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
-import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
+import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/DescribedJob";
 import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
@@ -109,12 +109,13 @@ export const STATEMENTS_CHANGED = "The wording on this form has changed since yo
 
 /**
  * The description authority this form records for a site's region (owner, 2026-11-29): a site in the United States posts
- * its job by describing it, under v7 (`SITE_START_CONSENT_DESCRIBED_V7`); a site outside it saves its job under v3, as
- * before. `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
+ * its job by describing it, under v7 (`SITE_START_CONSENT_DESCRIBED_V7`); a site outside it saves its job under v9
+ * (`SITE_START_CONSENT_SAVED_V9`, owner 2026-11-30: "By saving" under "Save my job"; v3 before, which keeps its jobs).
+ * `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
  */
 export function startDescriptionVersion(region: unknown, shortConsent: boolean = START_FORM_SHORT_CONSENT): string {
   return !shortConsent ? DESCRIPTION_AUTHORITY_VERSION : region === "us" ? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION
-    : DESCRIPTION_AUTHORITY_NO_VIDEO_VERSION;
+    : DESCRIPTION_AUTHORITY_SAVED_V9_VERSION;
 }
 
 /**
@@ -538,7 +539,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // button, like the Terms, and recorded with its version.
           // Granted by starting, under the one line the site reads under the button
           // (SITE_START_CONSENT_*); the full statements are one tap away, word for word.
-          // A site in the United States posts under v7; a site outside it saves under v3 (`startDescriptionVersion`).
+          // A site in the United States posts under v7; a site outside it saves under v9 (`startDescriptionVersion`).
           descriptionAuthority: {
             granted: true,
             statementVersion: startDescriptionVersion(region),
@@ -842,8 +843,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   }
 
   // A video is added on the job page (owner, 2026-11-29). A site in the United States posts its job here, under v7; a
-  // site outside it saves its job, under v3, as before.
-  const consentLine = region === "non_us" ? SITE_START_CONSENT_NO_VIDEO : SITE_START_CONSENT_DESCRIBED_V7;
+  // site outside it saves its job, under v9, whose line names its press, "Save my job" (owner, 2026-11-30).
+  const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V7;
   const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
   // The country select shows once asked (above), while the address has given no country or the person chose one.
   const showCountry = countryAsked && (!region || regionManuallySet);

@@ -13,7 +13,7 @@ import { resetClientEnvCacheForTests } from "@/lib/client-env";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
-import { SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
+import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 /** The share box the start form had until 2026-11-12: sharing is now the service, said in the line under the button. */
@@ -862,14 +862,17 @@ describe("SiteCaptureStart and a video that already exists", () => {
     expect(upload.send).not.toHaveBeenCalled();
     expect(screen.queryByText(/Upload the video|We have your video/)).toBeNull();
   });
-  it("saves a site outside the US under v3, with the hold notice and no video field", async () => {
+  // The line under "Save my job" names that press (owner, 2026-11-30; finding A-15): v9, "By saving". v3 ("By continuing")
+  // stays the record of the jobs saved under it.
+  it("saves a site outside the US under v9, with the hold notice and no video field", async () => {
     await renderReady(<SiteCaptureStart />);
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "London" } });
     chooseCountry("non_us");
     expectInferredOutsideUnitedStates();
     expect(document.querySelector("#start-footage")).toBeNull();
     expect(screen.getByRole("button", { name: "Save my job" })).toBeVisible();
-    expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
+    expect(document.querySelector("[data-consent-line]")!.textContent).toBe(SITE_START_CONSENT_SAVED_V9);
+    expect(document.querySelector("[data-consent-line]")).not.toHaveTextContent(/By continuing/);
   });
 });
 
@@ -1167,7 +1170,7 @@ it("tells a site outside the US once that companies can't see its saved job, and
 
 // Sharing is the service (owner, 2026-11-12): no share box. A site in the United States posts under description
 // authority v7 (owner, 2026-11-29), which shares the described job; one outside it saves under v3; never a card grant.
-it("submits under v7 in the United States and v3 outside it, with no share box and no card grant", async () => {
+it("submits under v7 in the United States and v9 outside it, with no share box and no card grant", async () => {
   fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => init?.method === "POST"
     ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/tok.signed" }) }
     : String(url).includes("/status") ? { ok: true, json: async () => ({ captureReceived: false, uploadState: "not_received" }) } : photon([]));
@@ -1194,11 +1197,11 @@ it("submits under v7 in the United States and v3 outside it, with no share box a
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
   chooseCountry("non_us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_NO_VIDEO);
+  expect(document.querySelector("[data-consent-line]")!.textContent).toBe(SITE_START_CONSENT_SAVED_V9);
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
   const saved = JSON.parse(postsTo("/api/inbound-request")[1][1].body);
-  expect(saved).toMatchObject({ descriptionOnly: true, captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" },
+  expect(saved).toMatchObject({ descriptionOnly: true, captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" },
     consentAttestation: null });
   expect(saved).not.toHaveProperty("publicTaskListing");
 });
