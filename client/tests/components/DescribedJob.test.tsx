@@ -95,11 +95,21 @@ describe("a described job's own pieces", () => {
   it("ends the taps with the job page's own line when no approved company can see jobs yet", () => {
     const { unmount } = render(<PostedState view={{ posted: true, listed: true, askers: 0 }} noCompanyCanSee onContinue={() => undefined} />);
     expect(screen.getByRole("heading", { name: "Your job is posted." })).toBeVisible();
-    expect(screen.getByText("No approved company can see jobs yet. Your job shows here when one can.")).toBeVisible();
+    expect(screen.getByText("Your job goes to companies as soon as one is approved.")).toBeVisible();
     expect(screen.queryByText(/Approved companies can see it/)).toBeNull();
     unmount();
     render(<PostedState view={{ posted: true, listed: true, askers: 0 }} onContinue={() => undefined} />);
     expect(screen.getByText("Approved companies can see it. Offers that fit show on your page.")).toBeVisible();
+  });
+
+  // Stress test 2026-11-29 (H-23; owner-approved words): while no approved company can see jobs, the chip said "Live"
+  // beside a line saying no company can see the job, and "shows here" read as this page.
+  it("does not say Live while no approved company can see jobs, and says the job goes to companies once one is approved", () => {
+    render(<DescribedJobStatus token="tok" view={{ posted: true, listed: true, askers: 0 }} noCompanyCanSee onChanged={() => undefined} />);
+    const status = screen.getByTestId("described-status");
+    expect(status).not.toHaveTextContent(/Live/);
+    expect(status).toHaveTextContent("Your job goes to companies as soon as one is approved.");
+    expect(status).not.toHaveTextContent(/shows here/);
   });
 
   it("says where the job stands in one chip and one line", () => {

@@ -106,7 +106,9 @@ test("posters before any company is approved: a verified account is proven at po
       if (verified) {
         expect.soft(result.postedTitle, `${item.id}: end of the taps`).toBe("Your job is posted.");
         expect.soft(result.postedLine, `${item.id}: no company can see it yet`).not.toMatch(/^Approved companies can see it\./);
-        expect.soft(result.pageStatus, `${item.id}: the job page's status`).toMatch(/No approved company can see jobs yet/);
+        // The owner-approved words while no company is approved (stress test H-23): no "Live", and where the job goes.
+        expect.soft(result.pageStatus, `${item.id}: the job page's status`).toMatch(/Your job goes to companies as soon as one is approved\./);
+        expect.soft(result.pageStatus, `${item.id}: no Live chip`).not.toMatch(/Live/);
       }
       if (!verified && result.emailLink) {
         const { context: proof, page } = await openEmailedLink(browser, result.emailLink, item.ip, missing);

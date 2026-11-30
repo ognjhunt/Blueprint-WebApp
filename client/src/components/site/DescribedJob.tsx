@@ -53,7 +53,9 @@ export const FRESH_LINK_FAILED = "We could not send that just now. Try again sho
 export const SEE_MY_JOB = "See my job";
 export const STATUS_LIVE = "Live";
 export const STATUS_LIVE_LINE = "Approved companies can see your job.";
-export const STATUS_NO_COMPANY_LINE = "No approved company can see jobs yet. Your job shows here when one can.";
+/** While no approved company can see jobs (owner-approved, stress test H-23): the chip is not "Live", and the line says so. */
+export const STATUS_POSTED = "Posted";
+export const STATUS_NO_COMPANY_LINE = "Your job goes to companies as soon as one is approved.";
 export const STATUS_CHECK_EMAIL = "Check your email";
 export const STATUS_REWORD = "Reword your job";
 export const REWORD_LINE = "Take out phone numbers, emails, links and street addresses. Then companies can see it.";
@@ -263,7 +265,8 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
   const chip = (tone: "live" | "wait", icon: ReactNode, label: string) =>
     <span className={`dj-chip-status dj-chip-${tone}`}>{icon}{label}</span>;
   if (view.listed) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
-    {chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
+    {noCompanyCanSee ? chip("wait", <Clock size={15} aria-hidden="true" />, STATUS_POSTED)
+      : chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
     <p className="dj-status-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : STATUS_LIVE_LINE}</p>
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
