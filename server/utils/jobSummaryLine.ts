@@ -264,14 +264,18 @@ export async function readSummaryLine(jobId: string, text: string,
 /**
  * The site's one press (owner link only; `POST /api/site-task-brief/:token/summary-line/remove`): the summary picked from
  * this exact text is removed for every reader at once and the removal is stored, so no new pass reads that text. A
- * pass under way for it ends without writing. False when there is no store or the key is not a digest.
+ * pass under way for it ends without writing. Only for the job's own current summary: the key of the text a company
+ * reads of the job now (stress test I-11, owner-approved 2026-11-30: any 64-hex key wrote a record); any other key is
+ * `not_current` and nothing is written. `unavailable` when there is no store or the key is not a digest.
  */
-export async function removeSummaryLineBySite(jobId: string, key: string): Promise<boolean> {
-  if (!db || !JOB_ID.test(jobId) || !SUMMARY_LINE_KEY.test(key)) return false;
+export async function removeSummaryLineBySite(jobId: string, key: string): Promise<"removed" | "not_current" | "unavailable"> {
+  if (!db || !JOB_ID.test(jobId) || !SUMMARY_LINE_KEY.test(key)) return "unavailable";
+  const now = await companyReadSentenceNow(jobId);
+  if (!now || summaryLineKey(now.text) !== key) return "not_current";
   const atIso = new Date().toISOString();
   await db.collection("inboundRequests").doc(jobId).collection(SUMMARY_LINE_COLLECTION).doc(key)
     .set({ schemaVersion: SUMMARY_LINE_SCHEMA, status: "removed_by_site", fields: null, removedAtIso: atIso, claimToken: null }, { merge: true });
-  return true;
+  return "removed";
 }
 
 /** Tests only: every pass under way in this process, ended. */

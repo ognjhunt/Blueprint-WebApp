@@ -371,6 +371,25 @@ describe("money: held against the job's one cap, and limited", () => {
 });
 
 describe("the site's remove press", () => {
+  // Stress test I-11 (owner-approved, 2026-11-30): the press wrote a removal record for any 64-hex key it was sent (60
+  // presses, 60 records). It now removes only the job's own current summary: any other key is refused, and nothing is written.
+  it("writes a removal only for the job's own current summary key", async () => {
+    await page(); await settled();
+    const rows = () => [...state.docs.keys()].filter(key => key.startsWith(`inboundRequests/${ID}/jobSummaryLines/`)).sort();
+    const before = rows();
+    for (const other of ["a".repeat(64), "0".repeat(64), summaryLineKey("Some other sentence entirely.")]) {
+      const response = await realFetch(`${base}/api/site-task-brief/${token()}/summary-line/remove`, { method: "POST", headers: csrf,
+        body: JSON.stringify({ key: other }) });
+      expect(response.status, other).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "summary_line_unknown" });
+    }
+    expect(rows()).toEqual(before);
+    expect((await page()).item.summaryLine).toEqual(GOOD);
+    expect(await removePress(summaryLineKey(SCREENED))).toBe(200);
+    expect(rows()).toEqual(before);
+    expect((await page()).item.summaryLine).toBeUndefined();
+  });
+
   it("is the owner link's only; it removes the summary everywhere at once, for good; a changed sentence gets a new one", async () => {
     await page(); await settled();
     const key = summaryLineKey(SCREENED);

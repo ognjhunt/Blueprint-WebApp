@@ -1228,7 +1228,10 @@ router.post("/:token/summary-line/remove", csrfProtection, async (req: Request, 
   if (!body.success) return res.status(400).json({ error: "Reload the page and press the button again.", code: "summary_line_unknown" });
   try {
     const { removeSummaryLineBySite } = await import("../utils/jobSummaryLine");
-    if (!await removeSummaryLineBySite(payload.requestId, body.data.key)) return res.status(503).json({ error: "We could not remove it just now. Try again." });
+    const removed = await removeSummaryLineBySite(payload.requestId, body.data.key);
+    // A key that is not the job's own current summary writes nothing (I-11): the page is out of date.
+    if (removed === "not_current") return res.status(409).json({ error: "Reload the page and press the button again.", code: "summary_line_unknown" });
+    if (removed !== "removed") return res.status(503).json({ error: "We could not remove it just now. Try again." });
     return res.json({ ok: true });
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not remove the job's summary line");
