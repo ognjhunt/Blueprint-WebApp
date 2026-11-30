@@ -303,9 +303,14 @@ describe("saved intake first-email recovery", () => {
       });
       expect(response.status).toBe(200);
       expect((await response.json()).captureUrl).toContain("/capture-upload/");
-      expect(sharedFakeFirestoreState.docs.get("captureOutbox/recover-first-email:task_received"))
-        .toMatchObject({ to: body.email, status: "pending", attempts: 0 });
-      expect(sharedFakeFirestoreState.docs.get("inboundRequests/recover-first-email")).toEqual(saved);
+      const repaired = sharedFakeFirestoreState.docs.get("captureOutbox/recover-first-email:task_received") as Record<string, string>;
+      expect(repaired).toMatchObject({ to: body.email, status: "pending", attempts: 0 });
+      // The repaired email carries its own 6-digit code (S-2, owner-approved 2026-11-30): the job gains only that code's
+      // keyed hash, and nothing the retry's changed answers say.
+      expect(repaired.body).toMatch(/enter this code: \d{6}\./);
+      expect(sharedFakeFirestoreState.docs.get("inboundRequests/recover-first-email")).toEqual({ ...saved,
+        poster_email_codes: [...(saved as Record<string, any>).poster_email_codes ?? [],
+          { h: expect.stringMatching(/^[a-f0-9]{64}$/), exp_ms: expect.any(Number) }] });
       expect(vi.mocked(sendEmail).mock.calls).toHaveLength(sendsBeforeRetry);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   });

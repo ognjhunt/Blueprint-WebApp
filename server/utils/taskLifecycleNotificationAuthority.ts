@@ -7,7 +7,7 @@ import type {OutboxKind} from './captureOutbox';
  * The job's link (`task_received`) goes while the job is on record and not withdrawn; the company emails go only while
  * the job is visible to companies and what they say still stands. A read failure stays recoverable. */
 export async function taskLifecycleNotificationIsCurrent(
- entry:{kind:OutboxKind;requestId:string;idempotencyKey?:string;to?:string},
+ entry:{kind:OutboxKind;requestId:string;idempotencyKey?:string;to?:string;status?:string},
  transaction?:FirebaseFirestore.Transaction,
 ):Promise<boolean>{
  // "Meet {company}" (PACKAGE_E E6; planner 20:35Z, H2): one commit point. It may go only once the company's email is
@@ -38,9 +38,10 @@ export async function taskLifecycleNotificationIsCurrent(
  if(!snapshot.exists||projectWebsiteCaptureRights(snapshot.data()).consent_revoked)return false;
  // The job's link goes only to the address the job holds now (stress test S-1, owner-approved 2026-11-30): a row queued to
  // an address the site has since corrected (`siteLinkEmail.ts`) is cancelled, never sent. A row with no address, or a job
- // whose address cannot be read as one, is read as before.
+ // whose address cannot be read as one, is read as before; so is a row whose earlier dispatch may have reached its address
+ // (`unknown`): it is only ever re-sent under that dispatch's provider key, which sends nothing new.
  if(entry.kind==='task_received'){
-  if(typeof entry.to!=='string')return true;
+  if(typeof entry.to!=='string'||entry.status==='unknown')return true;
   const {decryptFieldValue}=await import('./field-encryption');
   const current=String(await decryptFieldValue(snapshot.data()?.contact?.email??'').catch(()=>'')??'').trim().toLowerCase();
   return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(current)||current===entry.to.trim().toLowerCase();
