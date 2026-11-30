@@ -171,12 +171,13 @@ test("posting matrix: a sentence with no letter in it is asked for on the form, 
       workspace: { status: workspacePost.status(), taskStatement: decryptField(workspaceStored?.request?.taskStatement),
         access: workspacePost.ok() ? (await jobRecord(request, workspaceId)).access : null } };
     await fs.writeFile(path.join(EVIDENCE, "no-words-routes.json"), JSON.stringify(evidence, null, 2));
-    expect.soft(evidence.public.taskStatement || "", "public route: no sentence kept").toBe("");
+    // Kept as an empty one is: the intake's placeholders ("Task statement pending", "Your site task"), never the typed text.
+    expect.soft(String(evidence.public.taskStatement ?? ""), "public route: no sentence kept").not.toContain("!!!");
     expect.soft(String(evidence.public.briefSummary ?? ""), "public route: the brief holds no such sentence").not.toContain("!!!");
-    expect.soft(proven?.listed, "public route: not listed once the poster is proven").toBe(false);
+    expect.soft(proven, "public route: not listed once the poster is proven").toEqual({ listed: false, reason: "no_job_sentence" });
     expect.soft(workspacePost.status(), "workspace route: taken like an empty one").toBeLessThan(300);
-    expect.soft(evidence.workspace.taskStatement || "", "workspace route: no sentence kept").toBe("");
-    expect.soft(evidence.workspace.access?.listed, "workspace route: not listed").toBe(false);
+    expect.soft(String(evidence.workspace.taskStatement ?? ""), "workspace route: no sentence kept").not.toContain("🧹");
+    expect.soft(evidence.workspace.access, "workspace route: not listed").toEqual({ listed: false, reason: "no_job_sentence" });
     expect(missing).toEqual([]);
   });
 
