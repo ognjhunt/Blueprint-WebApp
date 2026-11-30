@@ -1479,23 +1479,24 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
 }
 
 /**
- * What companies read of a described job's sentence (`describedJobWordsForCompany`): no model pass, nothing spent. With
- * the name check on (`describedJobModelScreening`, the default), what a video job's page shows (`companiesReadSiteWords`):
- * the words once the model pass has succeeded, else "being prepared" or the limit. The sentence only, in both
- * positions: a described job's company page shows no success rule (`loadDescribedCompanyJobPage`), so the site is not
- * told companies read one, and no pass is spent on it (stress test lane F, 2026-11-29).
+ * What companies read of a described job's sentence and success rule (`describedJobWordsForCompany`): no model pass,
+ * nothing spent. With the name check on (`describedJobModelScreening`, the default), what a video job's page shows
+ * (`companiesReadSiteWords`): the words once the model pass has succeeded, else "being prepared" or the limit. In both
+ * positions exactly what a described job's company page shows (`loadDescribedCompanyJobPage`), the success rule
+ * included since companies read it (owner, 2026-11-29, C-2; stress test lane F's F-7: never more than they read).
  */
 async function describedCompaniesRead(params: StatusAnswerParams) {
-  const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource, withSummaryLine }] =
-    await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
+  const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource,
+    siteSuccessRuleSource, withSummaryLine }] = await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
   if (describedJobModelScreening())
-    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>,
-      { summary: (params.brief as { summary?: unknown } | null | undefined)?.summary });
+    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);
+  const rule = describedJobWordsForCompany(siteSuccessRuleSource(params.brief as never), known);
+  const view = { ...(text ? { sentence: { text } } : {}), ...(rule ? { successRule: { text: rule } } : {}) };
   // The job's summary line beside the words, as a company's page shows it (`jobSummaryLine.ts`).
-  return text ? withSummaryLine(params.requestId, { sentence: { text } }, known) : {};
+  return text ? withSummaryLine(params.requestId, view, known) : view;
 }
 
 /**

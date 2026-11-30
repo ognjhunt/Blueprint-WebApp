@@ -551,13 +551,15 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
 
 /**
  * The company's page for a described job (owner, 2026-11-29; spec 12): listed with no video yet. A company reads the
- * site's sentence after the deterministic screening (`describedJobWordsForCompany`: the site's known identity, contact
- * details and name-shaped words out; no model pass, so nothing is spent; with the name check on,
- * `describedJobModelScreening`, the video job's screening instead), the site's tapped answers, the kind of job and
- * the city and state. Never the site's name, street address, email or anything else of it, and no success rule, packet
- * facts, video reading, brief or simulation: none exists, and none is started from here. Where the video would be, the
- * page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details, Send my offer and Confirm work as on
- * any listed job.
+ * site's sentence and, when the site typed one under "Add details", its success rule, each after the deterministic
+ * screening (`describedJobWordsForCompany`: the site's known identity, contact details and name-shaped words out; no
+ * model pass, so nothing is spent; with the name check on, `describedJobModelScreening`, the video job's screening
+ * instead: one pass for each exact text, under the job's one cap, nothing of it shown until that pass succeeds), the
+ * site's tapped answers, the kind of job and the city and state. The success rule is shown where and as a video job's
+ * is (`successRule`, `successRulePending`; owner, 2026-11-29, C-2). Never the site's name, street address, email or
+ * anything else of it, and no packet facts, video reading, brief or simulation: none exists, and none is started from
+ * here. Where the video would be, the page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details,
+ * Send my offer and Confirm work as on any listed job.
  */
 async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyId: string }, record: Record<string, any>,
   details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined): Promise<CompanyJobPage> {
@@ -575,28 +577,35 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
   // The name check off: the deterministic screening alone, nothing spent. On (`describedJobModelScreening`, the default):
-  // the sentence and the reply as a video job's page reads them (`siteSentenceForCompany`, `siteReplyStateForCompany`),
-  // empty or not ready until the model pass has succeeded for the exact text, which is started here, waiting a little.
-  let sentence: string, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
+  // the sentence, the success rule and the reply as a video job's page reads them (`siteSentenceForCompany`,
+  // `siteWordsStateForCompany`, `siteReplyStateForCompany`), empty or not ready until the model pass has succeeded for
+  // the exact text, which is started here, waiting a little.
+  let sentence: string, successRead: ReturnType<typeof siteWordsStateForCompany>, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
   if (!describedJobModelScreening()) {
     sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    successRead = known ? { state: "shown", text: describedJobWordsForCompany(siteSuccessRuleSource(brief), known) } : { state: "pending" };
     const text = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
     replyRead = text === null ? null : { state: "shown", text };
   } else {
     const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+      successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
       reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results) });
     const screenings = await loadScreenings(requestId);
     let words = read(screenings);
     if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000)) words = read(await loadScreenings(requestId));
     sentence = words.sentence;
+    successRead = words.successRule;
     replyRead = words.reply;
   }
   const reply = replyRead?.state === "shown" ? replyRead.text : null;
+  // As on a video job's page: the rule once shown; while the site gave one that is not shown yet, said so, never its words.
+  const successRule = successRead.state === "shown" ? successRead.text : "";
+  const successRulePending = successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
   const summaryLine = await summaryLineForCompany(requestId, sentence, known);
   const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
     .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
   const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
-    pilotSheetOf(pilot.stored, { sentence, done: null })) : null;
+    pilotSheetOf(pilot.stored, { sentence, done: successRule || null })) : null;
   const pilotOfferFit = pilot || isInternalTestJob(record) ? null
     : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
@@ -614,6 +623,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),
     sentence,
     ...(summaryLine ? { summaryLine } : {}),
+    ...(successRule ? { successRule } : {}),
+    ...(successRulePending ? { successRulePending: true as const } : {}),
     jobFacts: jobFactsInWords(facts, taskFamily, null),
     fitSummary: fitSummary(facts, taskFamily, null, new Set()),
     country,

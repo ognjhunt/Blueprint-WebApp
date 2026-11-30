@@ -715,15 +715,21 @@ describe("the company's words go through the same check before the site reads th
 
 describe("what the site is told companies read", () => {
   // F-7 (fixed): with the name check on, a described job's page told the site companies read its success rule ("What
-  // counts as done"), and spent a pass on it, while a described job's company page shows no success rule at all.
-  it("F-7: a described job's site page does not say companies read a success rule they never see", async () => {
-    setSentence("Stack cartons off the conveyor onto the pallet.", { successCriteria: { successDefinition: "All cartons on the pallet by noon.",
+  // counts as done"), while a described job's company page showed none. The owner approved showing it to companies
+  // after the name check (C-2, F-8): the site is told it exactly as their page shows it, never more.
+  it("F-7: a described job's site page says companies read its success rule exactly as their page shows it", async () => {
+    setSentence("Stack cartons off the conveyor onto the pallet.", { successCriteria: { successDefinition: "All cartons on the pallet by noon, ask dave.",
       successRate: null, cycleTimeSeconds: null, unknown: false } });
+    script.redactor = copiesNames(["dave"]);
     const opened = await page();
-    expect(opened.raw).not.toContain("All cartons on the pallet by noon");
+    expect(opened.item.successRule).toBe("All cartons on the pallet by noon, ask [removed].");
+    expect(opened.raw).not.toContain("dave");
     const site = await siteRead();
-    expect(site.read?.successRule).toBeUndefined();
-    expect(script.redactorInputs.some(input => input.text.includes("All cartons on the pallet by noon"))).toBe(false);
+    expect(site.read?.successRule).toEqual({ text: opened.item.successRule });
+    expect(site.raw).not.toContain("dave");
+    // One pass for the rule's exact text, as the site's words.
+    expect(script.redactorInputs.filter(input => input.text.includes("All cartons on the pallet by noon"))
+      .map(input => ({ writer: input.writer, text: input.text }))).toEqual([{ writer: "site", text: "All cartons on the pallet by noon, ask dave." }]);
   });
 });
 

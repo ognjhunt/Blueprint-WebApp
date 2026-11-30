@@ -15,6 +15,9 @@ import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/company
 // The fixture's site holds a person's name, so its page shows the sentence of 2026-11-12, true for it.
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
+import { JOB_PAGE_HEADINGS } from "../../client/src/lib/companyJobPage";
+import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
+import { pdfText } from "./helpers/pdfText";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -488,6 +491,17 @@ const screeningRows = () => [...state.docs.entries()].filter(([key]) => key.star
 /** A failed pass may be tried again at once (its back-off is a minute; the test does not wait it out). */
 const forgetBackOff = () => { for (const row of screeningRows()) if (row.status === "failed")
   state.docs.set(`inboundRequests/${ID}/freeTextScreenings/${row.key}`, { ...row, key: undefined, endedAtMs: 0 }); };
+/** The job summary PDF as a company downloads it, as plain text with its spacing folded. */
+async function summaryPdf(record = NORTH) {
+  const response = await realFetch(`${base}/api/site-worlds/jobs/${ID}/summary.pdf`, { headers: signIn(record) });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, text: response.ok ? pdfText(bytes).replace(/\s+/g, " ") : "" };
+}
+/** A success rule typed under "Add details" on the start form, naming a business in lower case (the harness plants it). */
+const RULE = "All cartons on the pallet by noon, checked by harbor fresh.";
+const RULE_AS_READ = "All cartons on the pallet by noon, checked by [removed].";
+const withRule = (successDefinition = RULE) => state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE,
+  confirmedAtIso: AT, successCriteria: { successDefinition, successRate: null, cycleTimeSeconds: null, unknown: false } });
 
 describe("the name check for a described job: the switch", () => {
   it("is on by default (owner, 2026-11-29), and off only for exactly \"off\", read at each call", async () => {
@@ -517,6 +531,30 @@ describe("the name check for a described job: the switch", () => {
     const site = await siteStatus();
     expect(site.status).toBe(200);
     expect(site.body.companyStatus.companiesRead.sentence.text).toContain("Stack 12 kg cartons");
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(seams.redactorCalls).toBe(0);
+    expect(screeningRows()).toEqual([]);
+  });
+
+  it("off: a success rule reads the deterministic screening the sentence gets, on the page, in the PDF and on the site's page", async () => {
+    patchJob(proven());
+    const rule = "Every carton square on the pallet, as Wilhelmina and Dana Whitfield check it.";
+    withRule(rule);
+    const { knownSiteIdentity } = await import("../utils/siteIdentity");
+    const { describedJobWordsForCompany } = await import("../utils/describedJob");
+    const expected = describedJobWordsForCompany(rule, await knownSiteIdentity(jobDoc()));
+    expect(expected).toContain("Every carton square on the pallet");
+    expect(expected).not.toMatch(/Wilhelmina|Whitfield/);
+    const opened = await page();
+    expect(opened.body.item.successRule).toBe(expected);
+    expect(opened.raw).not.toMatch(/Wilhelmina|Whitfield/);
+    expect((await summaryPdf()).text).toContain(`${JOB_PAGE_HEADINGS.done} ${expected}`);
+    expect((await siteStatus()).body.companyStatus.companiesRead.successRule).toEqual({ text: expected });
+    // A job with no rule: no section on either page.
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT });
+    expect((await page()).body.item).not.toHaveProperty("successRule");
+    expect((await summaryPdf()).text).not.toContain(JOB_PAGE_HEADINGS.done);
+    expect((await siteStatus()).body.companyStatus.companiesRead).not.toHaveProperty("successRule");
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(seams.redactorCalls).toBe(0);
     expect(screeningRows()).toEqual([]);
@@ -572,19 +610,118 @@ describe("the name check for a described job, switched on", () => {
     expect([...state.docs.keys()].some(key => key.includes("job_brief_lesson") || key.includes("jobBriefLessonRuns"))).toBe(false);
   });
 
-  // Stress test lane F (2026-11-29): a success rule typed under "Add details" was shown on the site's page as what
-  // companies read, and a pass was spent on it, while a described job's company page shows no success rule.
-  it("the site's page says companies read only what a described job's company page shows, and spends nothing on the rest", async () => {
+  // Stress test lane F (F-7, 2026-11-29): the site's page said companies read its success rule while a described job's
+  // company page showed none. The owner approved showing it (C-2, F-8): the site is still told exactly what companies
+  // read, now that they read it.
+  it("a success rule the site typed reaches an approved company only as the name check leaves it, on the page and in the PDF", async () => {
     patchJob(proven());
-    const rule = "All cartons on the pallet by noon, ask harbor fresh.";
-    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT,
-      successCriteria: { successDefinition: rule, successRate: null, cycleTimeSeconds: null, unknown: false } });
+    withRule();
     const opened = await page();
-    expect(opened.raw).not.toContain("All cartons on the pallet by noon");
+    expect(opened.body.item.successRule).toBe(RULE_AS_READ);
+    expect(opened.body.item).not.toHaveProperty("successRulePending");
+    expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+    const pdf = await summaryPdf();
+    expect(pdf.status).toBe(200);
+    expect(pdf.text).toContain(`${JOB_PAGE_HEADINGS.done} ${RULE_AS_READ}`);
+    expect(pdf.text.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+    // The site's "What companies read" is what the company's page shows, word for word.
     const read = (await siteStatus()).body.companyStatus.companiesRead;
     expect(read.sentence).toEqual({ text: opened.body.item.sentence });
-    expect(read.successRule).toBeUndefined();
-    expect(script.texts.some(item => item.text.includes("All cartons on the pallet by noon"))).toBe(false);
+    expect(read.successRule).toEqual({ text: opened.body.item.successRule });
+    // Read as the site's words, by the one lane, once for its exact text: the PDF and the site's page start no pass.
+    expect(script.texts.filter(item => item.text.includes("All cartons on the pallet by noon"))).toEqual([{ writer: "site", text: RULE }]);
+  });
+
+  it("before the name check has read the success rule, a company reads none of it, and the site is told so", async () => {
+    patchJob(proven());
+    withRule();
+    script.answering = false;
+    const before = await page();
+    expect(before.body.item).not.toHaveProperty("successRule");
+    expect(before.body.item.successRulePending).toBe(true);
+    expect(before.raw).not.toContain("All cartons on the pallet by noon");
+    const pdf = await summaryPdf();
+    expect(pdf.text).toContain(`${JOB_PAGE_HEADINGS.done} ${SUCCESS_RULE_CANT_BE_SHOWN}`);
+    expect(pdf.text).not.toContain("All cartons on the pallet by noon");
+    expect((await siteStatus()).body.companyStatus.companiesRead.successRule).toEqual({ pending: true });
+    script.answering = true;
+    forgetBackOff();
+    const after = await page();
+    expect(after.body.item.successRule).toBe(RULE_AS_READ);
+    expect(after.body.item).not.toHaveProperty("successRulePending");
+  });
+
+  it("a job with no success rule shows no success rule section anywhere, and spends nothing on one", async () => {
+    patchJob(proven());
+    for (const criteria of [undefined, { successDefinition: null, successRate: null, cycleTimeSeconds: null, unknown: true },
+      { successDefinition: "Every carton square on the pallet.", successRate: null, cycleTimeSeconds: null, unknown: true },
+      { successDefinition: "   ", successRate: null, cycleTimeSeconds: null, unknown: false }]) {
+      state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: NAMED_SENTENCE, confirmedAtIso: AT,
+        ...(criteria ? { successCriteria: criteria } : {}) });
+      const opened = await page();
+      expect(opened.body.item, JSON.stringify(criteria)).not.toHaveProperty("successRule");
+      expect(opened.body.item, JSON.stringify(criteria)).not.toHaveProperty("successRulePending");
+      expect((await summaryPdf()).text, JSON.stringify(criteria)).not.toContain(JOB_PAGE_HEADINGS.done);
+      expect((await siteStatus()).body.companyStatus.companiesRead, JSON.stringify(criteria)).not.toHaveProperty("successRule");
+    }
+    expect(script.texts.map(item => item.text)).toEqual([NAMED_SENTENCE]);
+  });
+
+  it("the success rule is one more pass on the job's one cap: counted, held, and read once", async () => {
+    patchJob(proven());
+    withRule();
+    await page(); await summaryPdf(); await siteStatus(); await page();
+    const budget = (name: string) => (state.docs.get(`inboundRequests/${ID}/freeTextScreenings/${name}`) as Record<string, any>)?.passes;
+    // The sentence's pass and the rule's: two in all, each counted against the site's budget and the job's total.
+    expect(budget("budget")).toBe(2);
+    expect(budget("budget-site")).toBe(2);
+    expect(screeningRows().filter(row => row.status === "done")).toHaveLength(2);
+    const lanes = [...state.docs.entries()].filter(([key]) => key.startsWith(`inboundRequests/${ID}/modelLaneReservations/`))
+      .map(([, value]) => value as Record<string, any>);
+    expect(lanes).toHaveLength(2);
+    expect(lanes.every(row => row.lane === "free_text_redaction")).toBe(true);
+    expect(seams.redactorCalls).toBe(2);
+  });
+
+  it("at the job's spending cap the success rule is not shown either, and the limit is said", async () => {
+    patchJob({ ...proven(), website_preparation_reservations: { a: { admission: { maximum_cost_usd: 40 } } } });
+    withRule();
+    const opened = await page();
+    expect(opened.body.item).not.toHaveProperty("successRule");
+    expect(opened.body.item.successRulePending).toBe(true);
+    expect(opened.raw).not.toContain("All cartons on the pallet by noon");
+    expect((await siteStatus()).body.companyStatus.companiesRead).toEqual({ sentence: { limit: true }, successRule: { limit: true } });
+    expect(seams.redactorCalls).toBe(0);
+  });
+
+  it("the deployment sheet after an introduction says what counts as done exactly as the company's page does", async () => {
+    patchJob(proven());
+    withRule();
+    expect((await answer(NORTH)).status).toBe(200);
+    // A request the site made and the company confirmed, as the offer presses store it (`pilotOffers.ts`).
+    state.docs.set(`inboundRequests/${ID}/pilotRequests/${NORTH_ID}`, { state: "confirmed", requestedAtIso: AT, offerSnapshot: {
+      kinds: ["palletizing", "pick_and_place"], limits: { maxKg: 25, maxSide: null, minHours: null, states: ["TX"] },
+      terms: { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: ["floor_space"], earliestStart: "within_month", afterPilot: "per_task" } } });
+    const made = await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail: () => ({ subject: "Meet the company", body: "company details" }), now: () => new Date("2026-11-29T15:00:00.000Z") });
+    expect(made.ok).toBe(true);
+    const sent = outbox().find(row => row.kind === "introduction_made_company")!;
+    const { key, ...row } = sent;
+    state.docs.set(`captureOutbox/${key}`, { ...row, status: "sent", sentAtIso: "2026-11-29T15:01:00.000Z" });
+    const opened = await page();
+    expect(opened.body.item.successRule).toBe(RULE_AS_READ);
+    expect(opened.body.item.pilotSheet).toMatchObject({ done: RULE_AS_READ });
+    expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+  });
+
+  it("a withdrawn job's success rule is read by nobody, and starts no pass", async () => {
+    patchJob({ ...proven(), capture_withdrawal: { requested_at_iso: AT } });
+    withRule();
+    expect((await page()).status).toBe(404);
+    expect((await summaryPdf()).status).toBe(404);
+    expect((await siteStatus()).body.companyStatus?.companiesRead).toBeUndefined();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(seams.redactorCalls).toBe(0);
   });
 
   it("a reply not yet screened is said so on the company's page, never shown", async () => {
@@ -600,7 +737,9 @@ describe("the name check for a described job, switched on", () => {
   });
 
   it("a job no company can see starts no pass: not proven, or its sentence held", async () => {
+    withRule();
     expect((await page()).status).toBe(404);
+    expect((await summaryPdf()).status).toBe(404);
     expect((await list()).body.items).toEqual([]);
     await siteStatus();
     // A company's answer stored while the job was listed, then the sentence held for rewording.
@@ -608,8 +747,10 @@ describe("the name check for a described job, switched on", () => {
     state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${NORTH_ID}`, { state: "needs_something", recordedBy: "company",
       inputs: `Ask ${COMPANY_NAMED} dispatch about pallets.`, statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, updatedAtIso: AT,
       email: NORTH.email, company: NORTH.company });
-    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons. Call 512-555-0199.", confirmedAtIso: AT });
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons. Call 512-555-0199.", confirmedAtIso: AT,
+      successCriteria: { successDefinition: RULE, successRate: null, cycleTimeSeconds: null, unknown: false } });
     expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
     const { loadSiteCompanyActivity } = await import("../utils/jobCompanies");
     const entry = (await loadSiteCompanyActivity(ID)).entries.find(row => row.kind === "answered") as Record<string, any>;
     expect(entry).toMatchObject({ wordsPending: true });

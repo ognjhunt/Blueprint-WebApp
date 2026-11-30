@@ -295,6 +295,19 @@ describe("privacy: the pass reads only what a company already reads", () => {
     expect(picker.texts).toEqual([]);
   });
 
+  // C-2 (owner, 2026-11-29): a described job's success rule now reaches companies, after the name check; the four chips
+  // stay picked from the sentence alone.
+  it("reads the sentence only, never the success rule companies also read", async () => {
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: SENTENCE, confirmedAtIso: AT,
+      successCriteria: { successDefinition: "Lift every carton up from harbor fresh into the bin.", successRate: null, cycleTimeSeconds: null, unknown: false } });
+    await page(); await settled();
+    const opened = await page();
+    expect(opened.item.successRule).toBe("Lift every carton up from [removed] into the bin.");
+    expect(opened.item.summaryLine).toEqual(GOOD);
+    expect(picker.texts).toEqual([SCREENED]);
+    expect((await siteRead())?.summary).toEqual({ ...GOOD, key: summaryLineKey(SCREENED) });
+  });
+
   it("with the name check off, the pass reads the deterministic reading companies read", async () => {
     vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
     setSentence("Stack sealed cartons off the conveyor onto the pallet.");
