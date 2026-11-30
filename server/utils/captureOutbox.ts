@@ -180,6 +180,16 @@ export function outboxSendIdentity(entry: { kind: string; replyTo?: string | nul
     ? entry.replyTo : CUSTOMER_JOB_EMAIL_IDENTITY.replyTo;
   return { ...CUSTOMER_JOB_EMAIL_IDENTITY, replyTo };
 }
+
+/**
+ * The HTML footer's line about replies. An introduction's reply goes to the other side (`outboxSendIdentity`), so its
+ * footer must not say a reply reaches Blueprint (stress test 2026-11-29, J-02); every other email keeps the default line.
+ */
+export function outboxFooterNote(entry: { kind: string; replyTo?: string | null }): string | undefined {
+  const { replyTo } = outboxSendIdentity(entry);
+  return replyTo === CUSTOMER_JOB_EMAIL_IDENTITY.replyTo ? undefined
+    : `A reply to this email goes to the other side of this introduction, not to Blueprint. Questions for Blueprint: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
+}
 /** The digest a sent or cancelled row keeps in place of its recipient, so an identity check can still match it. */
 export function outboxRecipientDigest(to: string): string {
   return createHash("sha256").update(`captureOutbox.to:${to}`).digest("hex");
@@ -474,7 +484,8 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
   const claimedStatus = uncertain ? "unknown" : "claimed";
   const idempotencyKey = providerIdempotencyKey(doc.id);
   // A commercial footer (the new-job email's) stays in the text part; the HTML part shows its link as "Unsubscribe".
-  const message = brandedEmail({ subject: entry.subject, text: entry.body, unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
+  const message = brandedEmail({ subject: entry.subject, text: entry.body, footerNote: outboxFooterNote(entry),
+    unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
   let dispatched: boolean;
   try {
     dispatched = await store.runTransaction(async tx => {
