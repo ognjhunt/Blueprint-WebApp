@@ -78,6 +78,9 @@ export const SITE_ACCOUNT_REQUIRED_DETAIL = "Save this job to your account befor
 /** The hold for a job whose video arrived before it was saved to an account. */
 export const FOOTAGE_BEFORE_ACCOUNT = "footage_before_account";
 export const FOOTAGE_BEFORE_ACCOUNT_DETAIL = FOOTAGE_BEFORE_ACCOUNT_SENTENCE;
+/** The hold for a job its site withdrew: nothing is recorded on it again. The job page has its own view for it. */
+export const RECORDING_CONSENT_WITHDRAWN = "recording_consent_withdrawn";
+export const RECORDING_CONSENT_WITHDRAWN_DETAIL = "Recording permission was withdrawn. This link no longer accepts footage.";
 /** The read-only hold for a stored site job that still has to be converted to self-capture. */
 export const CAPTURE_MODE_NOT_CONVERTED = "capture_mode_not_converted";
 export const CAPTURE_MODE_NOT_CONVERTED_DETAIL = "This job still asks for a filming visit, which is retired. It is switched to "
@@ -151,6 +154,11 @@ export async function authorizeCaptureUpload(
       );
     }
   }
+
+  // The site's own withdrawal (`recordWebsiteCaptureWithdrawal`) is said as a withdrawal, the job page's
+  // `recording_consent_withdrawn` view, never as a permission its owner could still give: the withdrawal also revokes the
+  // grant, which read as "The site owner must confirm the current recording permission" (stress test, 2026-11-29).
+  if ((request as Record<string, any>).capture_withdrawal) return held(RECORDING_CONSENT_WITHDRAWN, RECORDING_CONSENT_WITHDRAWN_DETAIL, request);
 
   if (!hasCurrentRecordingConsent(request.request?.consent_attestation)) {
     // Outside the approved region no recording agreement is offered: the page says plainly the video cannot be taken.

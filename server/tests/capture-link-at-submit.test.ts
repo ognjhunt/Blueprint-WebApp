@@ -2302,3 +2302,55 @@ describe("uploaded bytes must open a video container", () => {
     });
   });
 });
+
+describe("a withdrawn job's link (job-workflow stress test, 2026-11-29)", () => {
+  const WITHDRAWN = "Recording permission was withdrawn. This link no longer accepts footage.";
+  // What `recordWebsiteCaptureWithdrawal` writes on the job.
+  function withdraw(requestId: string) {
+    const record = sharedFakeFirestoreState.docs.get(`inboundRequests/${requestId}`) as Record<string, any>;
+    Object.assign(record, { consent_revoked: true, future_processing_allowed: false,
+      capture_withdrawal: { state: "uploads_stopped_cleanup_pending", requestedAtIso: "2026-11-29T12:00:00.000Z", requestedBy: "signed_owner_link" } });
+    record.request.consent_attestation = { ...(record.request.consent_attestation ?? {}), granted: false, revoked_at_iso: "2026-11-29T12:00:00.000Z" };
+  }
+
+  it.each([["with a recording grant", false], ["posted from its description, with no video", true]])(
+    "%s: the link says it was withdrawn, offers no permission and takes no footage", async (_name, described) => {
+      const requestId = described ? "req-withdrawn-described" : "req-withdrawn-video";
+      seedRequest(requestId, { disposition: "qualified" });
+      if (described) {
+        const record = sharedFakeFirestoreState.docs.get(`inboundRequests/${requestId}`) as Record<string, any>;
+        record.request.consent_attestation = null;
+        record.request.description_authority = { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: "2026-11-29T10:00:00.000Z" };
+      }
+      withdraw(requestId);
+      await withRoutes(async baseUrl => {
+        // Not "The site owner must confirm the current recording permission": nobody can give it on a withdrawn job.
+        expect((await uploadStatus(baseUrl, requestId)).body).toMatchObject({ state: "held", holdReason: "recording_consent_withdrawn",
+          detail: WITHDRAWN, recordingConsentAvailable: false });
+        const refused = await uploadFor(baseUrl, requestId);
+        expect(refused.status).toBe(409);
+        expect(refused.body.code).toBe("recording_consent_withdrawn");
+        expect(written.size).toBe(0);
+        expect(storedVersions.size).toBe(0);
+      });
+    });
+
+  it("a withdrawal during the video's write still removes the exact new generation", async () => {
+    seedRequest("req-withdrawn-during-write", { disposition: "qualified" });
+    let entered!: () => void, resume!: () => void;
+    const writing = new Promise<void>(resolve => { entered = resolve; });
+    const wait = new Promise<void>(resolve => { resume = resolve; });
+    writeGate.current = { entered, wait };
+    await withRoutes(async base => {
+      const upload = uploadFor(base, "req-withdrawn-during-write");
+      await writing;
+      withdraw("req-withdrawn-during-write");
+      resume();
+      const result = await upload;
+      expect(result.status).toBe(409);
+      expect(storedVersions.size).toBe(0);
+      expect(screenCaptureForPrivacy).not.toHaveBeenCalled();
+      expect([...written.keys()].some(key => key.endsWith("capture_upload_complete.json"))).toBe(false);
+    });
+  });
+});
