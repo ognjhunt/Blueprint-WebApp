@@ -27,8 +27,13 @@ test("no cookie banner on a first visit, and cookie settings say only essential 
   await expect(panel).toHaveCount(0);
 
   await page.goto("/privacy");
-  await page.getByRole("button", { name: "open cookie settings", exact: true }).click();
-  await expect(panel).toBeVisible();
+  // The page is prerendered: its button is on screen before the page's own script has wired it, so a press before then
+  // does nothing (CI lost that race once the Privacy page's script grew, 2026-11-29). Press until the panel opens, as a
+  // person would.
+  await expect(async () => {
+    await page.getByRole("button", { name: "open cookie settings", exact: true }).click();
+    await expect(panel).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
 });
 
 test("no analytics request is made", async ({ page }) => {
