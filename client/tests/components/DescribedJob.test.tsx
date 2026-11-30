@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AddVideoCard, DescribedAgreement, DescribedJobStatus, MAIL_LINE, POSTED_LINE, PostedState, QuickTaps, STATUS_NO_COMPANY_LINE, StartProgress,
-  TAPS_MAX, quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
+import { AddVideoCard, DescribedAgreement, DescribedJobStatus, EMAIL_MY_LINK, LINK_HELD_LINE, LINK_SENT_LINE, MAIL_LINE, POSTED_LINE, PostedState,
+  QuickTaps, STATUS_NO_COMPANY_LINE, StartProgress, TAPS_MAX, linkTryAgain, quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DECISION_JOB_FACT_KEYS } from "@/lib/jobFacts";
 
@@ -128,5 +128,31 @@ describe("a described job's own pieces", () => {
     expect(sanitizeDescribedView(null)).toBeNull();
     expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "elsewhere", askers: -1 })).toEqual({ posted: true, listed: false, askers: 0,
       videoReceived: false });
+  });
+
+  it("a job whose link was not emailed says so plainly and offers Email me my link, which respects the daily limit (decision 7)", async () => {
+    const view = sanitizeDescribedView({ posted: true, listed: false, waiting: "proof", askers: 0, linkEmailHeld: true })!;
+    expect(view.linkEmailHeld).toBe(true);
+    const answers = [new Response(JSON.stringify({ ok: false, code: "link_email_daily_limit", retryAfterSeconds: 7200 }), { status: 429 }),
+      new Response(JSON.stringify({ ok: true }), { status: 202 })];
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => { urls.push(url); return answers.shift()!; }));
+    const onChanged = vi.fn();
+    const { unmount } = render(<DescribedJobStatus token="tok" view={view} onChanged={onChanged} />);
+    expect(screen.getByText(LINK_HELD_LINE)).toBeVisible();
+    expect(screen.queryByText(MAIL_LINE)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: EMAIL_MY_LINK }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(linkTryAgain(7200)));
+    fireEvent.click(screen.getByRole("button", { name: EMAIL_MY_LINK }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(LINK_SENT_LINE));
+    expect(urls).toEqual(["/api/site-task-brief/tok/fresh-link", "/api/site-task-brief/tok/fresh-link"]);
+    expect(onChanged).toHaveBeenCalled();
+    unmount();
+    // The end of the quick taps says the same, with the same button: never "Open the link we emailed you".
+    render(<PostedState token="tok" view={view} onContinue={vi.fn()} />);
+    expect(screen.getByText(LINK_HELD_LINE)).toBeVisible();
+    expect(screen.queryByText(MAIL_LINE)).toBeNull();
+    expect(screen.getByRole("button", { name: EMAIL_MY_LINK })).toBeVisible();
+    expect(linkTryAgain(30)).toMatch(/Try again/);
   });
 });

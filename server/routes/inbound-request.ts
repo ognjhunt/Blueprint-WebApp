@@ -41,7 +41,7 @@ import {
 } from "../utils/filmLinkHandoff";
 import { incrementInboundRequestStats } from "../utils/inboundRequestStats";
 import { isLocalLaunchSmokeProfile } from "../utils/launch-readiness";
-import { admitIntake, admitIntakeMessage, intakeMessageSuppression, intakeRefusal } from "../utils/betaAbuseCaps";
+import { admitIntake, admitIntakeMessage, intakeMessageSuppression, intakeRefusal, siteAddressProven } from "../utils/betaAbuseCaps";
 import { inviteeDecision } from "../utils/inviteeAllowlist";
 import {
   COMMERCIAL_REQUEST_PATH_LABELS,
@@ -1931,7 +1931,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // mailbox and per day so a stranger's inbox cannot be flooded through this
     // form; when withheld, the record says why and the response below still
     // hands over the private link. Ops notices are not affected.
-    const messageAdmission = capExempt || internalTest ? { send: true as const }
+    // Owner decision 7: an address already proven on another job, or the poster's verified account, is not a stranger's.
+    const provenAddress = buyerType === "site_operator" && !capExempt && !internalTest && await siteAddressProven(emailLower,
+      { verifiedAccount: res.locals.workspaceIntake?.poster_account_verified === true }).catch(() => false);
+    const messageAdmission = capExempt || internalTest || provenAddress ? { send: true as const }
       : await admitIntakeMessage({ requestId: payload.requestId, recipient: emailLower, kind: "confirmation" });
     const messageSuppression = messageAdmission.send ? null
       : intakeMessageSuppression(receiptUrl ? "task_received" : "confirmation", messageAdmission);
