@@ -224,7 +224,10 @@ answer and that it can ask another company, and the company is told nothing
 more (`server/utils/pilotRequestWaits.ts`). The site's email about a company's
 answer says in its subject what the answer is; the first goes at once, and the
 answers given in the 15 minutes after it go as one email at the end of that
-window (`server/utils/siteAnswerDigest.ts`).
+window (`server/utils/siteAnswerDigest.ts`). That email carries the answers
+that are ready then: a question whose name check has not succeeded leaves it
+and goes as its own email once the site's page shows it, at most three days
+after it was asked, never sent unread (owner-approved 2026-11-30, X2-4).
 
 A site with many jobs (owner, 2026-11-28; `server/utils/sitePoster.ts`). Two jobs
 are the same site's only when they have the same proven poster: the same

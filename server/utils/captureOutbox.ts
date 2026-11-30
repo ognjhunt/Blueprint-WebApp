@@ -580,15 +580,20 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
       }
       // The answers' digest says exactly what is true when it goes (X-2; `answersDigestCheck`): built again on the next pass
-      // when an answer changed, waiting while a question it carries is not on the site's page yet, cancelled when none is left.
+      // when an answer changed, cancelled when none is left. A question it carries that is not on the site's page yet
+      // leaves it, with this write, and is its own email again, which waits below as before (X2-4): the ready answers go.
+      let digestLeaves = () => undefined as void;
       if (!uncertain) {
         const digest = await answersDigestCheck(entry, tx);
-        if (digest === "none") return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
-        if (digest === "wait" || digest === "changed") {
-          tx.set(doc.ref, { status: "pending", lastError: digest === "wait" ? "waiting_for_question_check" : "answers_changed_since_built",
-            nextAttemptAtMs: Date.now() + (digest === "wait" ? 60_000 : 0) }, { merge: true });
+        if (digest.check === "none") {
+          digest.leave();
+          return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
+        }
+        if (digest.check === "changed") {
+          tx.set(doc.ref, { status: "pending", lastError: "answers_changed_since_built", nextAttemptAtMs: Date.now() }, { merge: true });
           return false;
         }
+        digestLeaves = digest.leave;
       }
       // The site's question email waits until its page shows the company's question (G-03; `siteQuestionNoticeWaits`):
       // not an attempt, not a cancellation, checked again in a minute; past its longest wait it is cancelled, never sent.
@@ -601,6 +606,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         return stop({ status: "cancelled", lastError: "question_never_shown" }, "question_never_shown");
       }
       const nowMs = Date.now();
+      digestLeaves();
       tx.set(doc.ref, { status: "dispatching", attempts: entry.attempts + 1,
         deliveryRuntime: runtime, requestedSender: CUSTOMER_JOB_EMAIL_IDENTITY,
         deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS,
