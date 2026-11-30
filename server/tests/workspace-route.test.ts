@@ -969,6 +969,15 @@ describe("capture-first workspace intake", () => {
     expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-typed" })).status).toBe(201);
     expect(state.intakes.at(-1).body.siteLocationMetadata).toBeUndefined();
   });
+  // Stress test A-17 (owner-approved, 2026-11-30): a description over the limit was refused with zod's raw "Too big:
+  // expected string to have <=2000 characters"; the public route says the one limit's sentence.
+  it("refuses an over-limit description with the public route's sentence", async () => {
+    const response = await api("/capture-start", "site-1", { ...capture, taskStatement: "x".repeat(2001) });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Shorten the description to 2,000 characters or fewer." });
+    expect(state.intakes).toHaveLength(0);
+    expect((await api("/capture-start", "site-1", { ...capture, taskStatement: "x".repeat(2000) })).status).toBe(201);
+  });
   it("requires the address only for a Blueprint filming visit", async () => {
     expect((await api("/capture-start", "site-1", { ...capture, siteLocation: "", captureMode: "site_visit" })).status).toBe(400);
     expect(state.intakes).toHaveLength(0);
