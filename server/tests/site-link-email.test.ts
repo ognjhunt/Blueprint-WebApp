@@ -290,7 +290,7 @@ describe("proving an address releases the held first emails of its other jobs", 
     await statusRead(emailedToken());
     await vi.waitFor(() => expect(rowsFor(OTHER)).toHaveLength(1));
     expect(rowsFor(OTHER)[0]).toMatchObject({ key: `${OTHER}:task_received`, to: TYPO, kind: "task_received" });
-    expect(rowsFor(OTHER)[0].body).toMatch(/enter this code: \d{6}\./);
+    expect(rowsFor(OTHER)[0].body).toMatch(/^Your code: \d{3} \d{3}\. Enter it where you posted your job/);
     expect(tokenIn(rowsFor(OTHER)[0].body)).toBeTruthy();
     expect(docOf(OTHER).poster_email_codes).toHaveLength(1);
     expect(docOf(OTHER)).not.toHaveProperty("intake_message_suppression");
