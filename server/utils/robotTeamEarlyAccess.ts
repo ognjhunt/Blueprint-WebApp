@@ -31,6 +31,7 @@ import { ROBOT_TEAMS_COLLECTION, type RobotTeamRecord } from "../types/robot-tea
 import type { AccessEmailNotification } from "./robotTeamAccessEmails";
 import type { CompanyCheck } from "../../client/src/lib/companyCheck";
 import { hasInternalTestCompanyMarker } from "./internalTestCompany";
+import { appOrigin } from "./appOrigin";
 
 export const ROBOT_TEAM_ACCESS_COLLECTION = "robotTeamAccess";
 
@@ -94,14 +95,13 @@ export interface LibraryAccess {
   termsRequired?: boolean;
 }
 
-const APP_URL = () => (process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "");
 
 export const EARLY_ACCESS_REQUIRED = {
   error:
     "Blueprint is in early access for robot teams. Site tasks are shown to approved teams only; register interest for manual review when a real task fits.",
   code: "early_access_required",
   get apply() {
-    return `${APP_URL()}/contact/robot-team`;
+    return `${appOrigin()}/contact/robot-team`;
   },
 } as const;
 

@@ -58,6 +58,7 @@ import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../
 import { isIntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_JOB_VIEWS_COLLECTION } from "./companyJobViews";
 import { clarificationOnReply, questionOnReply, queueClarificationNoticesShown } from "./jobClarifications";
+import { appOrigin } from "./appOrigin";
 import { DETERMINISTIC_ONLY, NOTHING_SCREENED, budgetFor, loadScreenings, screenAndWait, screenInBackground, siteReplyStateForCompany,
   type Screenings } from "./freeTextScreening";
 
@@ -130,8 +131,7 @@ export function isApprovedDeploymentCompany(record: Partial<RobotTeamAccessRecor
 
 /** The company's page for the job (`/jobs/:jobId`): the page an approved, signed-in company opens and answers it on. */
 export function companyJobUrl(requestId: string): string {
-  const origin = (process.env.VITE_PUBLIC_APP_URL?.trim() || process.env.APP_URL?.trim() || "https://tryblueprint.io").replace(/\/+$/, "");
-  return `${origin}/jobs/${encodeURIComponent(requestId)}`;
+  return `${appOrigin()}/jobs/${encodeURIComponent(requestId)}`;
 }
 /**
  * Sign-in with the job's page as its next step (G-6, owner, 2026-11-30), for an email that carries the site's contact

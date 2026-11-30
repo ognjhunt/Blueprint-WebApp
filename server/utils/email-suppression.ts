@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin.js";
 import { COMPANY_POSTAL_LINE } from "../../client/src/data/company.js";
+import { appOrigin } from "./appOrigin";
 
 export type EmailSuppressionScope =
   | "all"
@@ -24,11 +25,7 @@ function normalizeScope(value: unknown): EmailSuppressionScope {
 }
 
 function publicAppOrigin() {
-  return (
-    process.env.VITE_PUBLIC_APP_URL?.trim()
-    || process.env.APP_URL?.trim()
-    || "https://tryblueprint.io"
-  ).replace(/\/+$/, "");
+  return appOrigin();
 }
 
 /** The same secret resolution as the project's other signed links (`jobOutcomeToken.ts`). */

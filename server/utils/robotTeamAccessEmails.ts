@@ -7,8 +7,8 @@ import { EMAIL_SIGN_OFF, emailGreeting } from "./emailLayout";
 import { appendCommercialEmailFooter } from "./email-suppression";
 import { robotTeamAccountInvitation } from "./accountInvitations";
 import type { RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { appOrigin } from "./appOrigin";
 
-const APP_URL = () => (process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "");
 
 function firstName(name: string): string | null {
   return name.trim().split(/\s+/)[0] || null;
@@ -32,7 +32,7 @@ export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
 }
 
 export function accessApprovedEmail(record: RobotTeamAccessRecord) {
-  const base = APP_URL();
+  const base = appOrigin();
   const invited = record.source === "invite";
   return {
     // The doctrine's words (journey audit, 2026-11-20): an approved deployment company, not a team invited to a beta.
@@ -212,7 +212,7 @@ export function openJobsEmail(params: { to: string }) {
   return {
     subject: OPEN_JOBS_EMAIL_SUBJECT,
     // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Apply to see jobs".
-    body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:", `${APP_URL()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
+    body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:", `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
       NEW_JOB_ALERTS_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
   };
 }

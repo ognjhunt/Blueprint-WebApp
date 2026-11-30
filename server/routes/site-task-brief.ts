@@ -1,4 +1,5 @@
 import { destinationPictureUrl } from "../utils/websiteDestinationPicture";
+import { appOrigin } from "../utils/appOrigin";
 import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
@@ -469,7 +470,7 @@ function scenePreviewViewUrl(requestId: string, captureId: string): string | nul
   const viewer = websiteScenePreviewViewerUrl(requestId, captureId);
   if (!viewer) return null;
   try {
-    return safeSceneViewUrl(new URL(viewer, `${(process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "")}/`));
+    return safeSceneViewUrl(new URL(viewer, `${appOrigin()}/`));
   } catch {
     return null;
   }
@@ -1812,7 +1813,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     // owner link offers the claim from the start, not from brief confirmation
     // onward. A film-only link never receives one.
     const claimUrl = request && payload.scope !== "film" && !request.account_owner_uid
-      ? `${(process.env.APP_URL || "https://tryblueprint.io").replace(/\/+$/, "")}/claim/${createSiteClaimToken(payload.requestId)}`
+      ? `${appOrigin()}/claim/${createSiteClaimToken(payload.requestId)}`
       : null;
 
     // The optional parts: whatever is ready by the deadline; the rest is null and the status goes out without it.

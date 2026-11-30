@@ -36,6 +36,7 @@ import { isInternalTestJob } from "./internalTestJob";
 import { createJobOutcomeToken, verifyJobOutcomeToken, type OutcomeSide } from "./jobOutcomeToken";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
+import { appOrigin } from "./appOrigin";
 
 export { outcomeQuestionIsCurrent, OUTCOME_QUESTION_DAYS, type OutcomeRecord } from "./jobOutcomeGate";
 export { OUTCOME_STATE_LABELS, OUTCOME_STATES, outcomeLabel, type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
@@ -62,9 +63,6 @@ export function latestOutcome(introduction: IntroductionLike | null | undefined)
 
 /* ------------------------------------------------------------------ emails */
 
-function appOrigin(): string {
-  return (process.env.VITE_PUBLIC_APP_URL?.trim() || process.env.APP_URL?.trim() || "https://tryblueprint.io").replace(/\/+$/, "");
-}
 
 export const outcomeQuestionSubject = (otherSide: string) => `How did it go with ${otherSide}?`;
 /** Two presses, not one: the link opens a page whose button records it (review S2). */

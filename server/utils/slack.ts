@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { logger } from "../logger";
+import { appOrigin } from "./appOrigin";
 // New-intake notices are link-only and live in ./intakeOpsNotice.ts. The old
 // block-kit notifier that copied name, email, company, site and task text
 // into Slack was removed: contact details stay behind admin auth.
@@ -72,7 +73,7 @@ export async function notifySlackCapturePrivacyEscalation(options: {
     return { sent: false };
   }
 
-  const adminUrl = `${process.env.APP_URL || "https://tryblueprint.io"}/admin/jobs?job=${encodeURIComponent(options.requestId)}`;
+  const adminUrl = `${appOrigin()}/admin/jobs?job=${encodeURIComponent(options.requestId)}`;
   const attemptsPart =
     options.attempts !== undefined ? ` after ${options.attempts} attempts` : "";
   const text =
@@ -101,7 +102,7 @@ export async function notifySlackRobotTeamAccessApplication(options: {
   }
   // The same id as accessRecordId(): the application's record id, not the email.
   const id = createHash("sha256").update(options.email.trim().toLowerCase()).digest("hex");
-  const pageUrl = `${process.env.APP_URL || "https://tryblueprint.io"}/admin/robot-team-access?application=${id}`;
+  const pageUrl = `${appOrigin()}/admin/robot-team-access?application=${id}`;
   const { companyCheckReasonWords } = await import("../../client/src/lib/companyCheck");
   const why = options.check?.reasons.length ? ` ${options.check.reasons.map(companyCheckReasonWords).join(" ")}` : "";
   const text = options.check?.outcome === "approved"
@@ -123,7 +124,7 @@ export async function notifySlackCompanyRecheck(options: { email: string; reason
     return { sent: false };
   }
   const id = createHash("sha256").update(options.email.trim().toLowerCase()).digest("hex");
-  const pageUrl = `${process.env.APP_URL || "https://tryblueprint.io"}/admin/robot-team-access?application=${id}`;
+  const pageUrl = `${appOrigin()}/admin/robot-team-access?application=${id}`;
   const { companyCheckReasonWords } = await import("../../client/src/lib/companyCheck");
   const why = options.reasons.length ? ` ${options.reasons.map(companyCheckReasonWords).join(" ")}` : "";
   return sendSlackMessage(`:warning: *An approved deployment company no longer passes the published rule on its re-check.*${why} `

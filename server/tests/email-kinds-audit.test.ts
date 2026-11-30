@@ -129,10 +129,10 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     for (const url of linkOf("job_outcome_question")) expect(url).toMatch(/\/api\/job-outcomes\/[^/?]+$/);
   });
 
-  // G-7 (P3, not fixed): the company emails built in `robotTeamAccessEmails.ts` and `companySignInLink.ts` read only
-  // APP_URL, every other email VITE_PUBLIC_APP_URL first (DEPLOYMENT.md: the canonical origin for generated links). When
-  // the two differ, one company gets links on two origins. Marked as failing until the owner says which origin is right.
-  it.fails("G-7: every email links to one origin when VITE_PUBLIC_APP_URL and APP_URL differ", async () => {
+  // G-7 (owner, 2026-11-30): the company emails built in `robotTeamAccessEmails.ts` and `companySignInLink.ts` read only
+  // APP_URL, every other email VITE_PUBLIC_APP_URL first (DEPLOYMENT.md: the canonical origin for generated links), so
+  // when the two differed one company got links on two origins. Every generated link now reads `appOrigin()`.
+  it("G-7: every email links to one origin when VITE_PUBLIC_APP_URL and APP_URL differ", async () => {
     vi.stubEnv("APP_URL", "https://other-origin.lane-g.example");
     for (const email of await everyEmail())
       for (const url of `${email.subject}\n${email.body}`.match(URLS) ?? [])

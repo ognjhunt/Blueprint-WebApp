@@ -18,6 +18,7 @@
  */
 
 import crypto from "node:crypto";
+import { appOrigin } from "./appOrigin";
 
 /**
  * What a capture link is allowed to do.
@@ -105,11 +106,7 @@ export function captureUploadUrlFor(
   scope: CaptureTokenScope = "owner",
   options: { via?: "email" } = {},
 ): string {
-  const origin = (
-    process.env.VITE_PUBLIC_APP_URL?.trim()
-    || process.env.APP_URL?.trim()
-    || "https://tryblueprint.io"
-  ).replace(/\/+$/, "");
+  const origin = appOrigin();
 
   const token = createCaptureUploadToken({
     requestId,
