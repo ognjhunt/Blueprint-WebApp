@@ -852,6 +852,87 @@ describe("the company's page for one job (E3)", () => {
     expect(outbox().filter(row => row.kind === "site_reply_reminder")).toHaveLength(0);
   });
 
+  // X-6 (owner-approved 2026-11-30): an application the site has not acted on three days on gets one reminder to the
+  // site, naming how many companies wait, once per job per waiting set; none for a job held, withdrawn or a test job, or
+  // once the site acted.
+  describe("an application waiting on the site's press (X-6)", () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const waitKey = (record: { email: string }) => `siteApplicationWaits/${ID}__${sha(record.email)}`;
+    const reminders = () => outbox().filter(row => row.kind === "site_application_reminder");
+
+    it("reminds the site once after three days, counting every company still waiting, and the outbox checks it again", async () => {
+      const { remindWaitingApplications, applicationReminderIsCurrent } = await import("../utils/siteApplicationReminders");
+      const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+      expect((await answer(NORTH)).status).toBe(200);
+      expect((await answer(SOUTH)).status).toBe(200);
+      const north = state.docs.get(waitKey(NORTH)) as Record<string, any>;
+      expect(north).toMatchObject({ state: "open", jobId: ID, companyId: sha(NORTH.email) });
+      const due = Date.parse(north.remindAtIso);
+      expect(due - Date.parse(north.sinceIso)).toBe(3 * DAY_MS);
+      // An edit of the application keeps its date.
+      expect((await answer(NORTH, { inputs: "We do this every day, two shifts." })).status).toBe(200);
+      expect((state.docs.get(waitKey(NORTH)) as Record<string, any>).sinceIso).toBe(north.sinceIso);
+      expect(await remindWaitingApplications(due - 1)).toBe(0);
+      const southDue = Date.parse((state.docs.get(waitKey(SOUTH)) as Record<string, any>).remindAtIso);
+      expect(await remindWaitingApplications(Math.max(due, southDue))).toBe(1);
+      expect(await remindWaitingApplications(Math.max(due, southDue) + DAY_MS)).toBe(0);
+      expect(reminders()).toHaveLength(1);
+      const [row] = reminders();
+      expect(row).toMatchObject({ to: SITE.email, subject: "2 deployment companies are waiting for your answer" });
+      expect(row.body).toContain("2 deployment companies applied to your job and are waiting for your answer. To meet them, press Accept on your job page.");
+      expect(row.body).toMatch(/Open your job:\nhttps?:\/\/\S+\/capture-upload\/\S+$/);
+      expect(row.body).not.toMatch(/North|South|contact@/);
+      for (const record of [NORTH, SOUTH]) expect(state.docs.get(waitKey(record))).toMatchObject({ state: "reminded", reminderKey: row.key });
+      const entry = { kind: "site_application_reminder" as const, requestId: ID, idempotencyKey: row.key };
+      const current = () => sharedFakeFirestore.runTransaction((tx: FirebaseFirestore.Transaction) => applicationReminderIsCurrent(entry as never, tx));
+      expect(await current()).toBe(true);
+      // The site accepts one of them before the email goes: the count is no longer true, and the reminder is not sent.
+      expect(await requestIntroduction({ requestId: ID, alias: "A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+        { siteEmail: () => ({ subject: "s", body: "b" }) })).toMatchObject({ ok: true });
+      expect(await current()).toBe(false);
+    });
+
+    it("says one company, and sends nothing for a job held, withdrawn or an internal test job, or an answer that changed", async () => {
+      const { remindWaitingApplications } = await import("../utils/siteApplicationReminders");
+      expect((await answer(NORTH)).status).toBe(200);
+      const due = Date.parse((state.docs.get(waitKey(NORTH)) as Record<string, any>).remindAtIso);
+      const original = jobDoc();
+      for (const [label, stop] of [
+        ["held", () => patchJob({ operator_listing_hold: { held: true, atIso: "2026-11-12T12:00:00.000Z", by: "ops" } })],
+        ["withdrawn", () => patchJob({ capture_withdrawal: { requestedAtIso: "2026-11-12T12:00:00.000Z" } })],
+        ["an internal test job", () => patchJob({ internal_test: INTERNAL_TEST })],
+        ["not a fit now", async () => { expect((await answer(NORTH, { state: "declined", inputs: "Too heavy." })).status).toBe(200); }],
+      ] as const) {
+        state.docs.set(waitKey(NORTH), { ...(state.docs.get(waitKey(NORTH)) as object), state: "open" });
+        await stop();
+        expect(await remindWaitingApplications(due), label).toBe(0);
+        expect(state.docs.get(waitKey(NORTH)), label).toMatchObject({ state: "closed" });
+        state.docs.set(`inboundRequests/${ID}`, original);
+      }
+      expect(reminders()).toHaveLength(0);
+      // Applied again: a new wait, and at its date one reminder naming one company.
+      expect((await answer(NORTH)).status).toBe(200);
+      const again = Date.parse((state.docs.get(waitKey(NORTH)) as Record<string, any>).remindAtIso);
+      expect(await remindWaitingApplications(again)).toBe(1);
+      expect(reminders()[0]).toMatchObject({ subject: "A deployment company is waiting for your answer" });
+      expect(reminders()[0].body).toContain("A deployment company applied to your job and is waiting for your answer.");
+    });
+
+    it("sends nothing about an application the site saw when it acted on the job after it", async () => {
+      const { remindWaitingApplications } = await import("../utils/siteApplicationReminders");
+      expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      expect((await answer(NORTH)).status).toBe(200);
+      const due = Date.parse((state.docs.get(waitKey(NORTH)) as Record<string, any>).remindAtIso);
+      // The site answers South's question after North applied: it was on its page, where North's Accept is.
+      const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as Record<string, any>;
+      state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`, { ...reply,
+        siteClarification: { questionId: reply.questionId, text: "About 12.", answeredAtIso: new Date(due - DAY_MS).toISOString() } });
+      expect(await remindWaitingApplications(due)).toBe(0);
+      expect(state.docs.get(waitKey(NORTH))).toMatchObject({ state: "closed" });
+      expect(reminders()).toHaveLength(0);
+    });
+  });
+
   // Owner, 2026-11-23 ("yes build it this way"): an application at a glance, with an optional estimate before a visit.
   it("shows the site an application's charging, estimate, similar jobs and visit note, and never in an email", async () => {
     const glance = { chargeModel: "subscription", estimate: { lowUsd: 12000, highUsd: 18000 }, similarJobs: "6_20",

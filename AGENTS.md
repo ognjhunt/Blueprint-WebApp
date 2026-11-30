@@ -154,6 +154,12 @@ and served from Blueprint beside that company's offer (`server/utils/companyMark
 a site's browser never calls a company's server, and the initials show whenever
 there is no clean copy.
 
+Waits on the other side's press (owner-approved, 2026-11-30). An application
+(or a sent offer) the site has not acted on 3 days after it was given gets one
+reminder email to the site, naming how many companies wait, once per job per
+waiting set; none for a job withdrawn, held or an internal test job, or once
+the site acted on the job (`server/utils/siteApplicationReminders.ts`).
+
 A site with many jobs (owner, 2026-11-28; `server/utils/sitePoster.ts`). Two jobs
 are the same site's only when they have the same proven poster: the same
 account, or the same contact email once the poster has opened that job from a

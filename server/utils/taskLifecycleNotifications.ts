@@ -14,6 +14,8 @@
  *   (`siteReplyReminders.ts`);
  * - `job_link_reminder`: one reminder, 24 hours after posting, while a guest's described job still waits for its link to
  *   be opened (`jobLinkReminder.ts`);
+ * - `site_application_reminder`: companies' applications have waited three days on its press, once per job and waiting
+ *   set, naming how many (`siteApplicationReminders.ts`);
  * - `fresh_link`: a fresh private link, only when it asks for one from an expired link;
  * - `site_action_needed`: its job cannot continue without it (a new video, the job's sentence), once per distinct ask;
  * - `site_offers_fit`: a deployment offer first fits its job, once per job, naming no company (owner, 2026-11-28;

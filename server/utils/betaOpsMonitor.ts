@@ -425,6 +425,8 @@ export async function runBetaOpsMonitorPass() {
     import("./withdrawalNoticeAlerts").then(({ scanUnacknowledgedWithdrawals }) => scanUnacknowledgedWithdrawals()),
     // 13. an account deletion request at 25 and at 30 days: the owner is told once at each, by Slack and email.
     import("./accountDeletionAgeAlerts").then(({ scanAgingAccountDeletionRequests }) => scanAgingAccountDeletionRequests()),
+    // 14. companies' applications waiting three days on the site's press: one reminder to the site per waiting set.
+    import("./siteApplicationReminders").then(({ remindWaitingApplications }) => remindWaitingApplications()),
   ]);
   for (const [index, result] of results.entries()) {
     if (result.status === "rejected") {
@@ -432,7 +434,7 @@ export async function runBetaOpsMonitorPass() {
         { err: result.reason, step: ["intake_notice_sweep", "outbox_failure_scan", "readiness_check", "outbox_backlog_scan",
           "worker_heartbeat_check", "website_preparation_scan", "outbox_unknown_scan", "access_application_reminder",
           "company_check_sweep", "job_thumbnail_sweep", "company_recheck", "site_reply_reminder",
-          "withdrawal_notice_scan", "account_deletion_age_scan"][index] },
+          "withdrawal_notice_scan", "account_deletion_age_scan", "site_application_reminder"][index] },
         "Beta ops monitor step failed",
       );
     }

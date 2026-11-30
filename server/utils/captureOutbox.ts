@@ -45,6 +45,7 @@ import { automationBatch } from "./automationBatch";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { clarificationNoticeIsCurrent } from "./jobClarifications";
 import { replyReminderIsCurrent, SITE_QUESTION_WAIT_MAX_MS, siteQuestionNoticeWaits } from "./siteReplyReminders";
+import { applicationReminderIsCurrent } from "./siteApplicationReminders";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { sendEmail } from "./email";
@@ -99,6 +100,9 @@ export type OutboxKind =
   | "job_clarification"
   /** Site: a company's question is still unanswered at its reply date; once per question (`siteReplyReminders.ts`). */
   | "site_reply_reminder"
+  /** Site: companies' applications have waited three days on its press; once per job and waiting set
+   * (`siteApplicationReminders.ts`). */
+  | "site_application_reminder"
   /** Company: the site asked to meet it; the site's details (E6): once per introduction. */
   | "introduction_made_company"
   /** Both sides, at 14, 45 and 90 days after an introduction: what happened (E8). */
@@ -536,7 +540,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentCaptureNotice = await taskLifecycleNotificationIsCurrent(entry, tx);
       const currentJobAlert = await jobAlertIsCurrent(entry, tx);
       const currentClarification = await clarificationNoticeIsCurrent(entry, tx);
-      const currentReplyReminder = await replyReminderIsCurrent(entry, tx);
+      const currentReplyReminder = await replyReminderIsCurrent(entry, tx) && await applicationReminderIsCurrent(entry, tx);
       const introduction = await introductionEmailCheck(entry, tx);
       const currentIntroduction = introduction.current;
       // The site's "Meet {company}" waits for the company's email to be sent (H2). Not an attempt, not a cancellation.

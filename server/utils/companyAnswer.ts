@@ -24,6 +24,7 @@ import { firstAnswerTimestamp, firstApplicationFields, prepareCompanyAnswerInTra
 import { captureUploadUrlFor } from "./captureUploadToken";
 import { SITE_RESPONSES_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { recordReplyWindow } from "./siteReplyReminders";
+import { recordApplicationWait } from "./siteApplicationReminders";
 import { questionOnReply } from "./jobClarifications";
 
 /** An answer's details, as the job page's form sends them. */
@@ -126,6 +127,10 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     // A new question opens its reply window (`siteReplyReminders.ts`): a date for the site, and one reminder at it.
     if (question && !sameQuestion && typeof next.questionId === "string")
       recordReplyWindow(tx, { jobId: taskId, companyId, questionId: next.questionId, askedAtIso: row.updatedAtIso });
+    // An answer that has just become an application waits on the site's press: one reminder to the site after three days
+    // (`siteApplicationReminders.ts`, X-6). An edit of an application already waiting keeps its date.
+    if (INTRODUCIBLE_RESPONSE_STATES.includes(input.state) && !INTRODUCIBLE_RESPONSE_STATES.includes(prior?.state))
+      recordApplicationWait(tx, { jobId: taskId, companyId, sinceIso: row.updatedAtIso });
   });
   // With the name check off, a described job spends nothing (`describedJob.ts`): no model pass over the answer's words (the site
   // reads them through the deterministic passes alone) and no lesson run, both paid from the job's cap.
