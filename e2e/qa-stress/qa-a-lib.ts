@@ -101,9 +101,12 @@ export function bannedCopy(text: string): string[] {
   return BANNED_COPY.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
 }
 
-/** The quick taps the job page should ask for a keyword type, as the code chooses them (`quickTapQuestions`). */
+/**
+ * The quick taps the job page should ask for a keyword type, as the code chooses them (`quickTapQuestions`): the job page's
+ * own list, a typed-number question included (J-25), at most eight.
+ */
 export function expectedTaps(family: string): JobFactKey[] {
-  return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(family, null)), key => key).filter(key => !JOB_FACT_NUMBERS[key]).slice(0, 8);
+  return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(family, null)), key => key).slice(0, 8);
 }
 const KEY_OF_QUESTION = new Map(Object.entries(JOB_FACT_QUESTIONS).map(([key, question]) => [question, key as JobFactKey]));
 
@@ -321,12 +324,24 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
         continue;
       }
       const choices = JOB_FACT_CHOICES[key] as ReadonlyArray<{ code: string; label: string }>;
-      const pick = job.taps === "not-sure" || (job.taps === "mixed" && step % 2 === 1) ? choices.find(choice => choice.label === NOT_SURE_LABEL)!
-        : choices.find(choice => choice.label !== NOT_SURE_LABEL)!;
       const saved = page.waitForResponse(res => res.request().method() === "POST" && new URL(res.url()).pathname === `/api/job-facts/${token}`);
-      await page.locator(".dj-chips").getByRole("button", { name: pick.label, exact: true }).click();
-      expect((await saved).status()).toBe(200);
-      chose[key] = pick.code;
+      const unsure = job.taps === "not-sure" || (job.taps === "mixed" && step % 2 === 1);
+      if (JOB_FACT_NUMBERS[key] && !unsure && key === "maxLoadedWeightKg" && job.numberAnswer) {
+        // A typed number is asked in the taps with its own box (J-25): the case's number, as typed.
+        const box = page.locator(".dj-taps-number");
+        await box.locator('input[name="value"]').fill(job.numberAnswer.value);
+        if (job.numberAnswer.unit) await box.locator('select[name="unit"]').selectOption(job.numberAnswer.unit);
+        await box.getByRole("button", { name: "Save", exact: true }).click();
+        expect((await saved).status()).toBe(200);
+        chose[key] = job.numberAnswer.unit === "lb" ? `${job.numberAnswer.value}lb` : job.numberAnswer.value;
+      } else {
+        // A typed-number question with no number for the case is answered "Not sure", its one choice.
+        const pick = unsure || JOB_FACT_NUMBERS[key] ? choices.find(choice => choice.label === NOT_SURE_LABEL)!
+          : choices.find(choice => choice.label !== NOT_SURE_LABEL)!;
+        await page.locator(".dj-chips").getByRole("button", { name: pick.label, exact: true }).click();
+        expect((await saved).status()).toBe(200);
+        chose[key] = pick.code;
+      }
       await expect(heading.filter({ hasText: question })).toHaveCount(0, { timeout: 15_000 }).catch(() => undefined);
     }
     result.tapsAsked = asked;
@@ -339,7 +354,8 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
     await page.getByRole("button", { name: "See my job", exact: true }).click();
     await expect(page.getByTestId("described-job")).toBeVisible({ timeout: 30_000 });
     result.pageStatus = (await page.getByTestId("described-status").innerText().catch(() => "")).trim();
-    if (job.numberAnswer) {
+    // The number, when the taps did not already take it (the case skipped them, or its kind asks no weight there).
+    if (job.numberAnswer && chose.maxLoadedWeightKg === undefined) {
       const facts = page.getByTestId("job-facts");
       await expect(facts).toBeVisible();
       await facts.locator('input[name="value"]').fill(job.numberAnswer.value);

@@ -4,8 +4,9 @@
  * - `StartProgress`: the slim three-dot line on the start form and after it: Describe, A few taps, Live.
  * - `QuickTaps`: the quick questions as one focused step, straight after posting: one question per screen, large
  *   chips with an icon where one fits, a progress bar, "Not sure", and "Skip for now" to leave at any time. At most
- *   eight: the kind's own (chosen from the sentence, in `siteAskOrder`) and the three decision questions. It saves each
- *   tap through the same route as the job page's questions (`/api/job-facts`).
+ *   eight: the kind's own (chosen from the sentence, in `siteAskOrder`) and the three decision questions, each numbered by
+ *   its place in the job page's own list (`describedJobQuestions`). It saves each tap through the same route as the job
+ *   page's questions (`/api/job-facts`).
  * - `PostedState`: the one clear state at the end of the taps, with a tick.
  * - `DescribedJobStatus`: the status, one chip and one line, with the one press the site may owe (the emailed link, a
  *   reworded sentence, or the v7 agreement for a job started under an older statement).
@@ -89,13 +90,20 @@ export function StartProgress({ step }: { step: 0 | 1 | 2 }) {
 /* ------------------------------------------------------------------------------------------------ the taps */
 
 /**
- * The questions the focused step asks, in the site's order, at most `TAPS_MAX`, none already answered. Taps only: a
- * question answered with a typed number (`JOB_FACT_NUMBERS`) stays with the job page's questions, where it is asked in place.
+ * Every question the job page asks a described job, in the site's order (`siteAskOrder`): the one list the focused step
+ * and the job page's quick questions both walk and count by (J-25, stress test 2026-11-29: the taps left out the question
+ * answered with a typed number and said "1 of 7" where the page said "1 of 8").
+ */
+export function describedJobQuestions(taskFamily: string | undefined): JobFactKey[] {
+  return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(taskFamily, null)), key => key);
+}
+/**
+ * The questions the focused step asks: the first `TAPS_MAX` of that list, none already answered. A question answered with
+ * a typed number (`JOB_FACT_NUMBERS`) is asked here with its own box, as on the job page.
  */
 export function quickTapQuestions(taskFamily: string | undefined, facts: unknown): JobFactKey[] {
   const answered = sanitizeJobFacts(facts) ?? {};
-  const all = siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(taskFamily, null)), key => key).filter(key => !JOB_FACT_NUMBERS[key]);
-  return all.slice(0, TAPS_MAX).filter(key => !(answered as Record<string, unknown>)[key]);
+  return describedJobQuestions(taskFamily).slice(0, TAPS_MAX).filter(key => !(answered as Record<string, unknown>)[key]);
 }
 /** Whether the job page still has a question the site has not answered (a typed number included). */
 export function questionsLeft(taskFamily: string | undefined, facts: unknown): boolean {
@@ -110,6 +118,8 @@ export function questionsLeft(taskFamily: string | undefined, facts: unknown): b
 export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string; taskFamily: string | undefined; facts: unknown;
   onDone: (answered: JobFactsValue | null) => void }) {
   const [questions] = useState(() => quickTapQuestions(taskFamily, facts));
+  // Each question is numbered by its place in the job page's list, out of that list (`describedJobQuestions`).
+  const [all] = useState(() => describedJobQuestions(taskFamily));
   const [index, setIndex] = useState(0);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -149,18 +159,19 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
   const Icon = QUESTION_ICONS[key];
   const numeric = JOB_FACT_NUMBERS[key];
   const choices = JOB_FACT_CHOICES[key] as ReadonlyArray<{ code: string; label: string }>;
+  const place = all.indexOf(key) + 1;
   return <section className="dj-taps" aria-labelledby="dj-taps-question">
     <StartProgress step={1} />
-    <div className="dj-taps-bar" role="progressbar" aria-valuemin={1} aria-valuemax={total} aria-valuenow={index + 1}
-      aria-label={tapsStep(index + 1, total)}>
-      <span style={{ width: `${Math.round(((index + 1) / total) * 100)}%` }} />
+    <div className="dj-taps-bar" role="progressbar" aria-valuemin={1} aria-valuemax={all.length} aria-valuenow={place}
+      aria-label={tapsStep(place, all.length)}>
+      <span style={{ width: `${Math.round((place / all.length) * 100)}%` }} />
     </div>
-    <p className="dj-taps-count">{tapsStep(index + 1, total)}</p>
+    <p className="dj-taps-count">{tapsStep(place, all.length)}</p>
     <div className="dj-taps-head" key={key}>
       {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={28} /></span>}
       <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{JOB_FACT_QUESTIONS[key]}</h1>
     </div>
-    {numeric && <form className="dj-taps-number" onSubmit={submitNumber}>
+    {numeric && <form className="dj-taps-number" key={`${key}-number`} onSubmit={submitNumber}>
       <label><span className="dj-visually-hidden">{key === "maxLoadedWeightKg" ? "Weight" : numeric.unit}</span>
         <input name="value" type="number" required min={numeric.min} step={numeric.whole ? 1 : "any"}
           max={key === "maxLoadedWeightKg" ? Math.floor(numeric.max / KG_PER_LB) : numeric.max} inputMode={numeric.whole ? "numeric" : "decimal"}

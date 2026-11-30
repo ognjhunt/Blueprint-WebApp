@@ -4,6 +4,7 @@ import { AddVideoCard, DescribedAgreement, DescribedJobStatus, EMAIL_HELD_LINE, 
   StartProgress, TAPS_MAX, quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DECISION_JOB_FACT_KEYS } from "@/lib/jobFacts";
+import { JobFacts } from "@/components/site/JobFacts";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
@@ -46,6 +47,35 @@ describe("a described job's own pieces", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  // J-25 (stress test 2026-11-29, owner-approved): the taps said "1 of 7" and the job page right after said "1 of 8" for the
+  // same question, because the taps left out the question answered with a typed number. Both walk one list now, and number
+  // each question by its place in it.
+  it("counts the same questions the same way as the job page's quick questions", async () => {
+    const counter = () => screen.getByText(/^\d+ of \d+$/).textContent;
+    for (const family of ["Packaging", "Palletizing", "Case packing", "Machine tending", "Transport", "Other", "Cleaning"]) {
+      for (const facts of [null, { funding: "approved", updatedAtIso: "2026-11-29T10:00:00.000Z" }]) {
+        const taps = render(<QuickTaps token="tok" taskFamily={family} facts={facts} onDone={() => undefined} />);
+        const tapped = { question: screen.getByRole("heading", { level: 1 }).textContent, count: counter() };
+        taps.unmount();
+        const jobPage = render(<JobFacts token="tok" taskFamily={family} facts={facts as never} reading={null} brief={null} />);
+        const asked = { question: screen.getByTestId("job-facts").querySelector(".site-job-fact-question")?.textContent, count: counter() };
+        jobPage.unmount();
+        expect(tapped, `${family} ${facts ? "after an answer" : "at first"}`).toEqual(asked);
+      }
+    }
+    // A typed number is asked in the taps too, with its own box, and the next one's box starts empty.
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true,
+      jobFacts: { maxLoadedWeightKg: "50lb", updatedAtIso: "2026-11-29T10:00:00.000Z" } }), { status: 200 })));
+    render(<QuickTaps token="tok" taskFamily="Palletizing" facts={null} onDone={() => undefined} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("How heavy is the heaviest loaded item?");
+    expect(counter()).toBe("1 of 8");
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "50" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("How many items arrive per minute at the busiest time?"));
+    expect(counter()).toBe("2 of 8");
+    expect(screen.getByRole("spinbutton")).toHaveValue(null);
   });
 
   it("ends in one clear state with a tick when posted, or the mail line while the emailed link is unopened", () => {
