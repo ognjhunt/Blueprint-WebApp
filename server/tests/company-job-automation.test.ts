@@ -1607,7 +1607,7 @@ describe("introductions (E6) and money (E7)", () => {
     const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
     expect(toCompany).toMatchObject({ key: `${ID}:introduction_made_company:${companyId}`, to: NORTH.email,
       subject: "A site accepted your application", replyTo: SITE.email });
-    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/sign-in?next=${encodeURIComponent(`/jobs/${ID}`)}`])
+    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/jobs/${ID}?link=`])
       expect(toCompany.body).toContain(detail);
     // The company's email goes first (H2), so it says the site's email is on its way, not that it has gone (J2).
     // A reply reaches Blueprint (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
@@ -1644,20 +1644,23 @@ describe("introductions (E6) and money (E7)", () => {
     expect(activity.entries[0]).not.toHaveProperty("introductionPending");
   });
 
-  // G-6 (owner, 2026-11-30): the company's introduction email holds the site's contact details and may be forwarded, so
-  // its job link carries no credential: sign-in, with the job as the next step, on the app's own origin.
-  it("links the company's introduction email to sign-in with the job next, and no credential", async () => {
+  // X-9 (owner-approved, 2026-11-30): the introduction email linked to the password sign-in page while every other company
+  // job email carries its one-use sign-in link for the job. It now carries the same link (`jobEmailUrl`): bound to this
+  // company's approved record and its decision, and to this job, for a week, spent on the company's press.
+  it("links the company's introduction email with its own one-use sign-in link for the job, as the new-job email does", async () => {
     await interested(NORTH);
     expect(await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
       { siteEmail, now: () => new Date("2026-11-12T15:00:00.000Z") })).toMatchObject({ ok: true });
     const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
     const link = new URL(/\nOpen the job:\n(\S+)\n/.exec(toCompany.body)![1]);
     const { companyJobUrl } = await import("../utils/jobCompanies");
-    expect(link.origin).toBe(new URL(companyJobUrl(ID)).origin);
-    expect(link.pathname).toBe("/sign-in");
-    expect([...link.searchParams.keys()]).toEqual(["next"]);
-    expect(link.searchParams.get("next")).toBe(`/jobs/${ID}`);
-    expect(toCompany.body).not.toMatch(/[?&](link|token|invitation)=/);
+    expect(`${link.origin}${link.pathname}`).toBe(companyJobUrl(ID));
+    expect([...link.searchParams.keys()]).toEqual(["link"]);
+    const { verifyAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } = await import("../utils/request-review-auth");
+    const payload = verifyAccountSignInToken(link.searchParams.get("link")!)!;
+    expect(payload).toMatchObject({ kind: "account_sign_in", email: NORTH.email, sourceId: sha(NORTH.email), revision: NORTH.decidedAtIso, job: ID });
+    expect(payload.exp - Math.floor(Date.now() / 1000)).toBeGreaterThan(JOB_EMAIL_SIGN_IN_TTL_SECONDS - 60);
+    expect(toCompany.body).not.toContain("/sign-in?next=");
   });
 
   // Owner, 2026-11-23: an answer under the current line shows the site the company's name and website, never its
@@ -2633,7 +2636,15 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ kind: "robot_team_new_task", to: NORTH.email, subject: "Jobs on Blueprint you can open now",
       jobAlert: { jobId: ID, companyId: sha(NORTH.email) } });
-    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/sign-in\?next=%2Fcontact%2Frobot-team\n/);
+    expect(open[0].body).toMatch(/^Sites posted jobs before you could see them\. Open Find jobs to see each job packet and respond\.\n\nFind jobs:\nhttps:\/\/\S+\/sign-in\?next=%2Fcontact%2Frobot-team&link=\S+\n/);
+    // X-9 (owner-approved, 2026-11-30): Find jobs signs the company in on the way, as its job emails do: its own one-use
+    // link, bound to its approved record and its decision, for a week; Find jobs is the page it returns to.
+    const findJobs = new URL(/\nFind jobs:\n(\S+)\n/.exec(open[0].body)![1]);
+    const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
+    expect(verifyAccountSignInToken(findJobs.searchParams.get("link")!)).toMatchObject({ kind: "account_sign_in", email: NORTH.email,
+      sourceId: sha(NORTH.email), revision: NORTH.decidedAtIso });
+    expect(verifyAccountSignInToken(findJobs.searchParams.get("link")!)).not.toHaveProperty("job");
+    expect(findJobs.searchParams.get("next")).toBe("/contact/robot-team");
     expectNoSiteIn("the open-jobs email", JSON.stringify(open));
     const { jobAlertIsCurrent } = await import("../utils/newJobAlerts");
     const { sharedFakeFirestore } = await import("./helpers/fake-firestore");

@@ -26,15 +26,17 @@ async function everyEmail(): Promise<Email[]> {
     { siteOfferNoticeCopy }, { siteReplyReminderCopy }, { clarificationEmailBody, CLARIFICATION_SUBJECT },
     { withdrawalCompanyBody, withdrawalCompanyOpenedBody, WITHDRAWAL_COMPANY_SUBJECT }, { pilotRequestEmail },
     { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, introductionCompanyEmail },
-    { signInLinkEmail }, { buildOutcomeQuestionEmail, buildSiteOutcomeRoundEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl, companyJobSignInUrl },
-    { applicationReminderCopy }, { pilotRequestReminderEmail }] = await Promise.all([
+    { signInLinkEmail }, { buildOutcomeQuestionEmail, buildSiteOutcomeRoundEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl },
+    { applicationReminderCopy }, { pilotRequestReminderEmail }, { jobEmailUrl, findJobsEmailUrl }] = await Promise.all([
     import("../utils/taskLifecycleNotifications"), import("../utils/videoAsks"), import("../utils/siteOfferNotice"),
     import("../utils/siteReplyReminders"), import("../utils/jobClarifications"), import("../utils/withdrawalCompanyNotice"),
     import("../utils/pilotOffers"), import("../utils/robotTeamAccessEmails"), import("../utils/companySignInLink"),
     import("../utils/jobOutcomes"), import("../utils/siteActionNeeded"), import("../utils/captureUploadToken"), import("../utils/jobCompanies"),
-    import("../utils/siteApplicationReminders"), import("../utils/pilotRequestWaits")]);
+    import("../utils/siteApplicationReminders"), import("../utils/pilotRequestWaits"), import("../utils/jobAutoSend")]);
   const ownerUrl = captureUploadUrlFor(JOB, "owner", { via: "email" });
   const jobUrl = companyJobUrl(JOB);
+  // The company's one-use sign-in link, as the server mints it for its job emails (G-6, X-9).
+  const signInFor = { id: COMPANY_ID, email: COMPANY.email, revision: "2026-11-29T00:00:00.000Z" };
   const company = { name: COMPANY.name, email: COMPANY.email, company: COMPANY.company, website: COMPANY.website, status: "approved",
     decidedAtIso: "2026-11-29T00:00:00.000Z", source: "application" } as never;
   const emails: Email[] = [];
@@ -69,11 +71,11 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("robot_team_access_approved", accessApprovedEmail(company));
   toCompany("robot_team_access_declined", accessDeclinedEmail(company));
   toCompany("robot_team_new_task", newJobEmail({ to: COMPANY.email, jobUrl, kind: "Move materials", country: "United States", title: "Move materials" }));
-  toCompany("robot_team_new_task", openJobsEmail({ to: COMPANY.email }));
+  toCompany("robot_team_new_task", openJobsEmail({ to: COMPANY.email, findJobsUrl: findJobsEmailUrl(signInFor) }));
   toCompany("company_simulation_ready", simulationReadyEmail({ to: COMPANY.email, jobUrl, title: "Move materials" }));
   toCompany("robot_team_sign_in_link", signInLinkEmail(company, "token-fixture"));
   toCompany("introduction_made_company", introductionCompanyEmail({ site: { name: SITE.place, contactName: null, email: SITE.email, phone: null,
-    location: SITE.place }, jobUrl: companyJobSignInUrl(JOB), contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place" }), true);
+    location: SITE.place }, jobUrl: jobEmailUrl(jobUrl, JOB, signInFor), contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place" }), true);
   site("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "site", otherSideName: COMPANY.company }), true);
   site("job_outcome_question", buildSiteOutcomeRoundEmail({ requestId: JOB, companies: [{ companyId: COMPANY_ID, name: COMPANY.company },
     { companyId: "b".repeat(64), name: "Second Robotics" }] }), true);
@@ -126,11 +128,13 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
       expect(linkOf(kind).find(url => url.includes("/capture-upload/")), kind).toMatch(/\/capture-upload\/[^/?\s]+$/);
     for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_simulation_ready"])
       expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
-    // G-6: the introduction email carries the site's details and may be forwarded: sign-in with the job next, no credential.
-    expect(linkOf("introduction_made_company")[0]).toBe(`${ORIGIN}/sign-in?next=${encodeURIComponent(`/jobs/${JOB}`)}`);
-    // Find jobs, from an email a company reads signed out, goes through sign-in (G-3).
+    // X-9 (owner-approved, 2026-11-30): the introduction email carries the company's one-use sign-in link for the job, as
+    // its other job emails do.
+    expect(linkOf("introduction_made_company")[0]).toMatch(new RegExp(`^${ORIGIN}/jobs/${JOB}\\?link=[^\\s&]+$`));
+    // Find jobs, from an email a company reads signed out, goes through sign-in (G-3) with its one-use link (X-9).
     expect(emails.filter(email => email.kind === "robot_team_new_task" && /Find jobs:/.test(email.body))
-      .map(email => email.body.match(/Find jobs:\n(\S+)/)![1])).toEqual([`${ORIGIN}/sign-in?next=%2Fcontact%2Frobot-team`]);
+      .map(email => email.body.match(/Find jobs:\n(\S+)/)![1])).toEqual([expect.stringMatching(
+        new RegExp(`^${ORIGIN}/sign-in\\?next=%2Fcontact%2Frobot-team&link=[^\\s&]+$`))]);
     expect(linkOf("robot_team_sign_in_link")[0]).toMatch(/\/sign-in\?link=/);
     for (const url of linkOf("job_outcome_question")) expect(url).toMatch(/\/api\/job-outcomes\/[^/?]+$/);
   });

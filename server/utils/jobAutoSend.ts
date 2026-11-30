@@ -35,6 +35,7 @@ import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 import { COMPANY_RESPONSE_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { summaryLineForNewJob } from "./jobSummaryLine";
+import { appOrigin } from "./appOrigin";
 
 export const AUTO_SEND_FIELD = "company_auto_send";
 
@@ -218,6 +219,19 @@ export function jobEmailUrl(jobUrl: string, jobId: string, company: { id: string
   return toSection(`${jobUrl}?link=${encodeURIComponent(token)}`, COMPANY_RESPONSE_SECTION);
 }
 
+/**
+ * Find jobs with this company's one-use sign-in link (owner-approved, X-9, 2026-11-30), for its email about every job open
+ * to it: bound to its approved record and its decision as `jobEmailUrl`'s link is, with no job, so the sign-in page returns
+ * it to Find jobs (`next`). Plain sign-in with Find jobs next when the record has no decision to bind to.
+ */
+export function findJobsEmailUrl(company: { id: string; email: string; revision: string | null }): string {
+  const findJobs = `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`;
+  if (!company.revision) return findJobs;
+  const token = createAccountSignInToken({ email: company.email, sourceId: company.id, revision: company.revision },
+    JOB_EMAIL_SIGN_IN_TTL_SECONDS);
+  return `${findJobs}&link=${encodeURIComponent(token)}`;
+}
+
 /** Best effort, for a caller at the moment a job may have become listed: never throws. */
 export async function sendJobToCompaniesIfListed(requestId: string): Promise<AutoSendResult | null> {
   if (isPullRequestPreview()) return null;
@@ -269,7 +283,8 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
     }
     const jobId = jobIds[0];
     if (!jobId) return false;
-    const message = openJobsEmail({ to: email });
+    const message = openJobsEmail({ to: email, findJobsUrl: findJobsEmailUrl({ id: companyId, email,
+      revision: typeof company.decidedAtIso === "string" ? company.decidedAtIso : null }) });
     await ref.create(buildOutboxEntry({ idempotencyKey: ref.id, requestId: jobId, kind: "robot_team_new_task", to: email,
       subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
       jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId, companyId, jobIds } }));

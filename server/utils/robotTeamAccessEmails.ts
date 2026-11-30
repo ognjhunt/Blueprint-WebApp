@@ -208,12 +208,16 @@ export function simulationReadyEmail(params: { to: string; jobUrl: string; title
 export const OPEN_JOBS_EMAIL_SUBJECT = "Jobs on Blueprint you can open now";
 export const OPEN_JOBS_EMAIL_BODY = "Sites posted jobs before you could see them. Open Find jobs to see each job packet and respond.";
 
-/** Sent once per company (`emailOpenJobsToCompany`), with the Find jobs link only. */
-export function openJobsEmail(params: { to: string }) {
+/**
+ * Sent once per company (`emailOpenJobsToCompany`), with the Find jobs link only: the company's one-use sign-in link with
+ * Find jobs next (`findJobsEmailUrl`, X-9), else plain sign-in with Find jobs next.
+ */
+export function openJobsEmail(params: { to: string; findJobsUrl?: string }) {
   return {
     subject: OPEN_JOBS_EMAIL_SUBJECT,
     // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Apply to see jobs".
-    body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:", `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
+    body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:",
+      params.findJobsUrl ?? `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
       NEW_JOB_ALERTS_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
   };
 }
