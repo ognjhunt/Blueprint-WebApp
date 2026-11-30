@@ -23,6 +23,7 @@ import {
 } from "../../client/src/lib/legalAcceptance";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { decryptInboundRequestForAdmin } from "../utils/field-encryption";
+import { givenSitePlace } from "../utils/sitePlace";
 import { submitInboundRequest } from "./inbound-request";
 import { verifySiteClaimToken } from "../utils/request-review-auth";
 import { object, text, iso } from "../utils/workspace-projection";
@@ -429,7 +430,8 @@ function listedJob(requestId: string, record: Record<string, any>) {
     id: requestId,
     title: text(request.taskStatement) || "Untitled job",
     siteName: text(request.siteName) || "Your site",
-    location: text(request.siteLocation),
+    // An older job posted with no place was stored with a placeholder: no place is shown for it (A-19).
+    location: givenSitePlace(text(request.siteLocation)),
     archived: object(record.workspace_task).archived === true,
     recordingPermissionWithdrawn: projectWebsiteCaptureRights(record).consent_revoked,
     createdAt: iso(record.createdAt),

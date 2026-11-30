@@ -15,6 +15,7 @@ import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
 import { OUTLOOK_HOLDS, READING_LINE, SIMULATION_BUILDING, SIMULATION_READY } from "../../client/src/lib/jobOutlook";
 import { projectWebsiteCaptureWithdrawal } from "./websiteCaptureWithdrawal";
 import { decryptInboundRequestForAdmin } from "./field-encryption";
+import { givenSitePlace } from "./sitePlace";
 import { iso, object, text } from "./workspace-projection";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { adminCompanySimulation, companySimulationFileName, storedCompanySimulation, type WebsiteCompanySimulation } from "./websiteCompanySimulation";
@@ -377,7 +378,7 @@ async function costOf(requestId: string, record: Data): Promise<AdminJobDetail["
 async function siteOf(record: Data): Promise<{ name: string | null; place: string | null }> {
   try {
     const decrypted = await decryptInboundRequestForAdmin(record as never) as unknown as Data;
-    return { name: text(object(decrypted.request).siteName) || null, place: text(object(decrypted.request).siteLocation) || null };
+    return { name: text(object(decrypted.request).siteName) || null, place: givenSitePlace(text(object(decrypted.request).siteLocation)) || null };
   } catch {
     return { name: null, place: null };
   }

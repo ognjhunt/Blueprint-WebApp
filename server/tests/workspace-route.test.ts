@@ -472,6 +472,17 @@ describe("workspace access and projections", () => {
     } finally { clock.mockRestore(); }
   });
 
+  // Stress test 2026-11-29 (A-19; owner-approved): an older job posted with no place was stored as "Location pending" and
+  // the account's job list showed it. The place is simply absent there.
+  it("lists an older job stored with the no-place placeholder with no place", async () => {
+    state.records.set("inboundRequests/task-1", { ...task(), request: { ...task().request, siteLocation: "Location pending" } });
+    const response = await api("/", "site-1");
+    expect(response.status).toBe(200);
+    const viewed = (await response.json()).tasks.find((item: any) => item.id === "task-1");
+    expect(viewed.location).toBe("");
+    expect(JSON.stringify(viewed)).not.toContain("Location pending");
+  });
+
   it("withholds persisted capture derivatives on the owner's return after withdrawal", async () => {
     state.records.set("inboundRequests/task-1", { ...task(), consent_revoked: true,
       site_task_brief_confirmed_at: "2026-09-18T00:00:00Z", capture_coverage: { covers_scene: true } });
