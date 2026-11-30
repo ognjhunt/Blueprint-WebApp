@@ -192,7 +192,9 @@ export function companySimulationStatus(record: Record<string, any> | null | und
   const state = simulationRequestState(record, requestId, nowEpoch);
   const settled = stage === "simulation_built" || stage === "no_simulation";
   if (state === "not_on_request" || settled) return { simulationStatus: SIMULATION_STATUS[stage ?? "unknown"] };
-  if (state === "asked") return { simulationStatus: simulationAskedLine(storedSimulationRequest(record)!.first_requested_at_iso),
+  // "Being built" only once the request reached the Pipeline (its push delivered; finding D-06): until then, when it was asked.
+  if (state === "asked") return { simulationStatus: simulationAskedLine(storedSimulationRequest(record)!.first_requested_at_iso,
+    storedSimulationRequestPush(record)?.state === "delivered"),
     simulationRequest: { state: "asked", askedAtIso: storedSimulationRequest(record)!.first_requested_at_iso } };
   if (state === "can_ask") return { simulationStatus: SIMULATION_ON_REQUEST_COMPANY, simulationRequest: { state: "can_ask" } };
   return { simulationStatus: SIMULATION_STATUS.no_simulation };

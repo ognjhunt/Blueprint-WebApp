@@ -33,9 +33,13 @@ export function simulationAskedOn(iso: string | null | undefined): string {
     ? date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }) : "";
 }
 
-/** The company's page after the first request: when it was made, and what is happening. */
-export function simulationAskedLine(iso: string | null | undefined): string {
+/**
+ * The company's page after the first request: when it was made, and what is happening. Until the request has reached the
+ * Pipeline (`reached` false) nothing is being built yet, so it says only when it was asked (finding D-06, owner 2026-11-29).
+ */
+export function simulationAskedLine(iso: string | null | undefined, reached = true): string {
   const day = simulationAskedOn(iso);
+  if (!reached) return day ? `Asked ${day}.` : "A simulation was asked for.";
   return day ? `Asked ${day}. The simulation is being built from the site's video.`
     : "The simulation is being built from the site's video.";
 }
