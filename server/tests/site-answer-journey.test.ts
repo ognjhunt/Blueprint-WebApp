@@ -257,7 +257,13 @@ describe("a site's answer, from an email and a video to a deployment company", (
     expect(await status(token)).toMatchObject({ captureReceived: false, answer: null, companyStatus: {
       sharing: { state: "not_shared" }, descriptionOnly: false,
     } });
-    const introduction = await post(`/api/site-task-brief/${token}/introductions`,
+    // Pressed from the link emailed to the job's address, the only link (with the job's verified account) that may ask
+    // (owner, 2026-11-29); the link the start form handed the browser is refused before anything else.
+    expect((await post(`/api/site-task-brief/${token}/introductions`,
+      { alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION })).status).toBe(403);
+    const emailed = /\/capture-upload\/([^\s?]+)/.exec(notices(jobId).find(row => row.kind === "task_received")?.body ?? "")?.[1];
+    expect(emailed).toBeTruthy();
+    const introduction = await post(`/api/site-task-brief/${emailed}/introductions`,
       { alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
     expect(introduction.status).toBe(409);
     expect((await loadCompanyJobAccess(jobId)).access).toMatchObject({ listed: false });

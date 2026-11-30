@@ -109,7 +109,10 @@ function seed(job = sharedJob()) {
 
 let server: Server;
 let base = "";
-const token = (scope: "owner" | "film" = "owner") => createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope });
+const token = (scope: "owner" | "film" = "owner") => createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope,
+  // The site presses from the link emailed to the job's address (owner, 2026-11-29: only that link, or the job's verified
+  // account, may ask for an introduction).
+  ...(scope === "owner" ? { via: "email" as const } : {}) });
 async function siteStatus() {
   const response = await fetch(`${base}/api/site-task-brief/${token()}/status`);
   const raw = await response.text();

@@ -124,7 +124,10 @@ async function call(method: string, url: string, body?: unknown, headers: Record
   try { parsed = JSON.parse(raw); } catch { /* not JSON */ }
   return { status: response.status, raw, body: parsed };
 }
-const token = (scope: "owner" | "film" = "owner") => createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope });
+const token = (scope: "owner" | "film" = "owner") => createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope,
+  // The site presses from the link emailed to the job's address (owner, 2026-11-29: only that link, or the job's verified
+  // account, may ask for an introduction).
+  ...(scope === "owner" ? { via: "email" as const } : {}) });
 const siteTexts = (path = "", method = "POST", body?: unknown, scope: "owner" | "film" = "owner") =>
   call(method, `/api/site-task-brief/${token(scope)}/text-alerts${path}`, body);
 const docsUnder = (prefix: string) => [...state.docs.entries()].filter(([key]) => key.startsWith(prefix))

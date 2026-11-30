@@ -245,7 +245,8 @@ describe("a described job's whole life", () => {
     // 5. North asks a question; the site replies from its page.
     expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "needs_something",
       inputs: "Which pallet size do you use?", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
-    const owner = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+    // The emailed link: only it, or the job's verified account, may ask (owner, 2026-11-29).
+    const owner = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner", via: "email" });
     const row = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
     const alias = (job().company_aliases ?? {})[sha(NORTH.email)] ?? "A";
     expect((await call("POST", `/api/site-task-brief/${owner}/clarifications`, { alias, questionId: row.questionId,
