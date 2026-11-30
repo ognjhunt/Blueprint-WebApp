@@ -38,7 +38,7 @@ test("a site corrects one word of a description longer than 300 characters, by k
   if (!await editor.evaluate((node: HTMLDetailsElement) => node.open)) await editor.locator("summary").first().click();
   // A job posted from its description, its video added since: the one sentence box, saved with "Save", no name asked
   // (owner, 2026-11-30; S-4).
-  const summary = editor.getByRole("textbox", { name: "The job in one sentence" });
+  const summary = editor.getByRole("textbox", { name: "Describe the job" });
   await expect(summary).toHaveValue(LONG);
   // A person fixes one word: the cursor after "three", five Backspaces, then "four".
   await summary.click();
