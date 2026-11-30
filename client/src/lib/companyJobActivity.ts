@@ -53,6 +53,20 @@ export function jobCardTagOf(input: { introduced: boolean; answer?: { state: str
 }
 
 /**
+ * An application the site has not decided on (owner-approved 2026-11-30, C2-10): it stayed "Applied" for ever. From this
+ * many days after the company's Apply, with no introduction, its Find jobs card and its job page say so, with no promise.
+ * The same days a site's request waits on a company before it ends (`PILOT_REQUEST_ENDS_AFTER_DAYS`).
+ */
+export const APPLICATION_NO_ANSWER_AFTER_DAYS = 14;
+export const NO_SITE_ANSWER_YET = "No answer from the site yet.";
+/** The tag is an application given at least `APPLICATION_NO_ANSWER_AFTER_DAYS` days before `nowMs` (an introduction reads `introduced`). */
+export function noSiteAnswerYet(tagged: { tag: JobCardTag; atIso: string | null } | null | undefined, nowMs = Date.now()): boolean {
+  if (tagged?.tag !== "applied" || !tagged.atIso) return false;
+  const atMs = Date.parse(tagged.atIso);
+  return Number.isFinite(atMs) && nowMs - atMs >= APPLICATION_NO_ANSWER_AFTER_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
  * The company's deployment offer on a job as its page holds it (`CompanyJobPage.pilotRequest`), for the tag: the offer it
  * sent and the site has not answered, or the site's request it has not confirmed. Its list reads the same from the stored
  * request (`companyListMarks`).

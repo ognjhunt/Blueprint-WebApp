@@ -306,8 +306,10 @@ router.post("/jobs/:taskId/pilot-request", csrfProtection, verifyFirebaseToken, 
 
 /** After an answer, one sentence saying what happens next. */
 function answerNextStep(state: CompanyResponseState): string {
+  // Who acts next, roughly when, and how the company is told (C2-10, owner-approved 2026-11-30): the site's one reminder
+  // three days after an application (`siteApplicationReminders.ts`) and the introduction email when it accepts.
   if (INTRODUCIBLE_RESPONSE_STATES.includes(state))
-    return "Saved. If the site accepts your application, we email you each other's contact details.";
+    return "Saved. The site decides. We remind it after three days and email you if it accepts.";
   if (state === "needs_something") return "Saved. If the site answers your question, its answer shows on this page.";
   return "Saved. The site sees this answer with your company's name, and you can change it on this page.";
 }
@@ -425,10 +427,14 @@ router.get("/tasks", async (req, res) => {
     const { companyListOffers } = await import("../utils/pilotOffers");
     // Up to three offers, each matched on its own (owner, 2026-11-30): a card fits when any of them fits.
     const offers = viewer?.companyId && db ? await companyListOffers(viewer.companyId).catch(() => []) : [];
-    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offers },
-      siteGroups: { companyId: viewer.companyId } } : {});
+    const marked = Boolean(viewer?.companyId && db);
+    const items = await listTaskBrowseCards(marked ? { offerMarks: { companyId: viewer!.companyId!, offers },
+      siteGroups: { companyId: viewer!.companyId! } } : {});
+    // The company's home counts from these very cards (owner-approved, C2-5, 2026-11-30): what waits on it, the jobs that
+    // fit and are not answered, the introductions; each count is what Find jobs filtered by `standing` shows.
+    const { companyHomeCounts } = await import("../../client/src/lib/companyHome");
     return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
-      ...(offers.length ? { offerPublished: true } : {}) });
+      ...(offers.length ? { offerPublished: true } : {}), ...(marked ? { home: companyHomeCounts(items) } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }
 });
 

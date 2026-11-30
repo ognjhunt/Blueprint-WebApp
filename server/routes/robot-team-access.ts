@@ -19,6 +19,8 @@ import {
 import { recordCompanyTermsAcceptance } from "../utils/companyTerms";
 import { CompanySignInLinkError, redeemCompanySignInLink, requestCompanySignInLink, requestCompanySignInLinkAgain, signInLinkJobOf }
   from "../utils/companySignInLink";
+import { emailMeALinkSoon } from "../utils/emailMeALink";
+import { EMAIL_ME_A_LINK_ANSWER } from "../../client/src/lib/emailMeALink";
 import { shownVersionsCount } from "../../client/src/lib/legalAcceptance";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
 import { libraryAccessForRequest } from "../utils/robotTeamLibraryAccess";
@@ -195,6 +197,25 @@ router.post("/sign-in-link", applyLimiter, async (req: Request, res: Response) =
     return res.status(503).json({ error: "The link could not be sent. Try again shortly.", code: "sign_in_link_unavailable" });
   }
   return res.status(202).json(SIGN_IN_LINK_ANSWER);
+});
+
+/**
+ * "Email me a link", the one email box at the top of the sign-in page (owner-approved 2026-11-30; friction audit S2-4,
+ * X2-5): for any address. The answer goes first, the same for every address, and the work after it
+ * (`utils/emailMeALink.ts`): an approved deployment company's address gets its sign-in link (as `/sign-in-link` sends it,
+ * opening the job `next` names), an address with jobs its "Your jobs" email, both when both, any other nothing. The same
+ * client limit as the company link (`applyLimiter`); each email keeps its own per-address and per-network limits.
+ * `/sign-in-link` stays for a company's own pages (a job page's "Email me a new sign-in link").
+ */
+export const EMAIL_ME_A_LINK_ANSWER_BODY = { ok: true, message: EMAIL_ME_A_LINK_ANSWER };
+export const emailMeALinkSchema = z.object({ email: z.string().trim().email().max(320), next: z.string().max(130).optional() }).strict();
+router.post("/email-link", applyLimiter, (req: Request, res: Response) => {
+  res.set("Cache-Control", "no-store");
+  const parsed = emailMeALinkSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter a valid email address.", code: "email_link_request_invalid" });
+  res.status(202).json(EMAIL_ME_A_LINK_ANSWER_BODY);
+  // The network the "Your jobs" email has always been counted by (`routes/your-jobs.ts` read `req.ip`).
+  emailMeALinkSoon({ email: parsed.data.email, network: String(req.ip ?? ""), job: signInLinkJobOf(parsed.data.next) });
 });
 
 const signInLinkRedeemSchema = z.object({ link: z.string().min(1).max(2000) }).strict();

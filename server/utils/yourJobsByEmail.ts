@@ -1,10 +1,11 @@
 /**
- * "Email me links to my jobs" on the sign-in page (stress test S-3, owner-approved 2026-11-30). A site that lost both its
- * tab and its emails had no way back but to write to a person. Now it types its email, and Blueprint sends that address
- * the existing "Your jobs" email (`posterJobsToken.ts`: one line and the sealed link to the list of the address's jobs,
- * each with its own fresh private link), only to that address, never to the asker's browser.
+ * The "Your jobs" email for an address typed on the sign-in page (stress test S-3, owner-approved 2026-11-30). A site that
+ * lost both its tab and its emails had no way back but to write to a person. Now it types its email in the page's one box,
+ * "Email me a link" (`emailMeALink.ts`; S2-4 and X2-5, owner-approved 2026-11-30), and Blueprint sends that address the
+ * existing "Your jobs" email (`posterJobsToken.ts`: one line and the sealed link to the list of the address's jobs, each
+ * with its own fresh private link), only to that address, never to the asker's browser.
  *
- * The asker is answered first, the same words whatever happens (`LOST_JOB_LINK_ANSWER`), so the page tells nobody whether
+ * The asker is answered first, the same words whatever happens (`EMAIL_ME_A_LINK_ANSWER`), so the page tells nobody whether
  * an address has jobs; the work below runs after the answer. It is bounded by a network's asks an hour (durable, keyed by
  * a keyed hash of the network address, never stored in the clear) and by the three emails an hour one address may get from
  * any job page (`siteLinkEmailLimit.ts`). A job counts only as the list shows it (`posterOwnsJob`: the address's keyed
@@ -21,7 +22,6 @@ import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 
 /** Asks one network may make an hour, whatever address each carries. */
 export const YOUR_JOBS_ASKS_PER_NETWORK_PER_HOUR = 5;
-/** Jobs read for one address to find one the list would show. */
 
 const inFlight = new Set<Promise<void>>();
 /** Tests only: wait for the asks answered so far to finish their work. */

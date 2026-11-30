@@ -34,10 +34,15 @@ test("the laptop the job was posted from presses Accept after typing the code fr
   const { requestId, token } = jobOf(jobUrl);
   await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
 
-  // S-1: the posted state shows the address the link went to, in full, with its two presses.
+  // S-1: the posted state shows the address the link went to, in full, with its two presses. S2-1 (owner, 2026-11-30):
+  // under it the code field, "Use code" its one solid press; the presses after it are quiet links.
   await expect(page.getByText(mailSentTo(email), { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel(PROOF_CODE_PROMPT)).toBeVisible();
+  await expect(page.getByRole("button", { name: PROOF_CODE_BUTTON })).toHaveClass(/bare-button/);
   await expect(page.getByRole("button", { name: SEND_AGAIN_BUTTON })).toBeVisible();
   await expect(page.getByRole("button", { name: CHANGE_EMAIL_BUTTON })).toBeVisible();
+  for (const quiet of [SEND_AGAIN_BUTTON, CHANGE_EMAIL_BUTTON, "See my job"])
+    await expect(page.getByRole("button", { name: quiet, exact: true })).toHaveClass(/dj-skip/);
   await page.screenshot({ path: test.info().outputPath("posted-state-address.png") });
   await page.getByRole("button", { name: "See my job", exact: true }).click();
   // S-2: while the job waits for its proof, the job page takes the code in one field.
@@ -76,7 +81,8 @@ test("the laptop the job was posted from presses Accept after typing the code fr
 
   // The code from the job's first email, as the site reads it on its phone.
   const first = (await outbox(request, requestId)).find(row => row.kind === "task_received");
-  const code = /enter this code: (\d{6})\./.exec(first?.body ?? "")?.[1];
+  // The code leads the email, with the link (owner, 2026-11-30; S2-2, X2-9).
+  const code = (/^Your code: (\d{3}) (\d{3})\. Enter it where you posted your job/.exec(first?.body ?? "") ?? []).slice(1).join("");
   expect(code, first?.body).toMatch(/^\d{6}$/);
   await field.fill(code!);
   const typed = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(token)}/email-code`));

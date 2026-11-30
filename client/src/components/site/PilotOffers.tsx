@@ -9,7 +9,7 @@ import {
   ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
   companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotNoAnswerLine, pilotOfferedLine, pilotRequestedLine,
-  pilotUnknownLine,
+  pilotSaidNotAFitLine, pilotUnknownLine,
   type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
@@ -29,7 +29,8 @@ const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested
 /** Where one request stands, in one line. */
 function requestLine(offer: SitePilotOffer): string | null {
   const request = offer.request;
-  if (!request) return null;
+  // Not asked for, and the company said Not a fit on the job (S2-5): this line in place of the button.
+  if (!request) return offer.notAFit ? pilotSaidNotAFitLine(offer.notAFit.reason) : null;
   const sent = request.origin === "company";
   switch (request.state) {
     case "requested": return request.requestedAtIso ? pilotRequestedLine(request.requestedAtIso) : null;
@@ -56,7 +57,8 @@ function requestLine(offer: SitePilotOffer): string | null {
  * the same press, under the same sentence, and the introduction is made at once.
  *
  * A video is optional (owner, 2026-11-29): nothing here asks for one before asking a company (stress test J-24). A job not
- * listed yet (`waitingForListing`) shows the offers that fit with no button until companies can see it.
+ * listed yet (`waitingForListing`) shows the offers that fit with no button until companies can see it. An offer whose
+ * company said Not a fit on the job (`notAFit`, S2-5) has no button: "Said not a fit", with its cleared reason, instead.
  */
 export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }: { token: string; pilot: SitePilotOffers;
   onChanged?: () => void;
@@ -166,7 +168,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
       .filter((text): text is string => Boolean(text));
     const sheet = offer.request?.sheet;
     const state: PilotRequestState | null = pressed ? pressed.state
-      : offer.request?.state ?? (requested[offer.offerRef] ? "requested" : null);
+      : offer.request?.state ?? (offer.notAFit ? "declined" : requested[offer.offerRef] ? "requested" : null);
     const StateIcon = state ? STATE_ICONS[state] : null;
     // A sent offer that still waits: its line, and the button to accept it.
     const offered = state === "offered";
@@ -230,7 +232,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
                 {/* Spec 10: the company's name opens its page; the card is otherwise as it was. */}
                 <h3><button type="button" className="pilot-offer-profile-link" onClick={() => openRef.current(offer.offerRef)}
                   aria-haspopup="dialog">{offer.company.name}<ChevronRight size={15} aria-hidden="true" /></button></h3>
-                {offer.introducesAtOnce && !offer.request && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
+                {offer.introducesAtOnce && !offer.request && !offer.notAFit && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
               </div>
               {offer.company.website && <a className="pilot-offer-website" href={offer.company.website} target="_blank"
                 rel="noreferrer noopener">{websiteHost(offer.company.website)}<ExternalLink size={12} aria-hidden="true" /></a>}

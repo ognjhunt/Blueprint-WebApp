@@ -28,12 +28,18 @@ The site's answer is the responses of deployment companies: who will take the
 job, who will not, and why. Until responses exist the site sees the first look
 and the deployment offers that fit its job on paper, and is told plainly where the
 job stands: not yet sent, sent and waiting, or no response yet. Nothing promises a response
-that has not been given. A job is posted from its description (owner,
+that has not been given. Inside Applicants, what waits on the site comes first
+(an application to Accept, a company that sent its offer included, and a
+question to Reply to), above the stepper, the comparison table and the
+companies already met (owner, 2026-11-30). A job is posted from its description (owner,
 2026-11-29): a description, as detailed as the site likes (owner, 2026-11-30),
 the place, an email and a few taps. The start form asks the site to "Describe
-the job" in a box that grows with the text, says what helps (what the robot
+the job" in a box that grows with the text (from three lines, with the short
+placeholder "What should the robot do?"), says what helps (what the robot
 handles, where it picks up and puts down, how often and for how long, anything
-unusual; never required) and shows a counter only near the 5,000-character
+unusual; never required) and a worked example behind one quiet line under the
+box, "What helps ›", which opens them in place, so "Post my job" is above the
+fold on a phone (owner, 2026-11-30), and shows a counter only near the 5,000-character
 limit; nothing a site or a company reads asks for one sentence
 (`client/tests/jobDescriptionWords.guard.test.ts`). A company reads the
 description whole on the job's page under "The job, in the site's words",
@@ -47,13 +53,21 @@ A job reaches companies once its site agreed to share it, its poster is proven
 6-digit code that email carries on the job page) and its description passes the
 screening (`server/utils/describedJob.ts`); a video, when added, joins the job
 sound-free. While its poster is unproven, the page the job was posted from shows
-the address the link went to, in full, with "Send it again" and "Wrong address?
-Change it", each within the limits one address has; a link proves only for the
+the address the link went to, in full, with the 6-digit code field under it
+("Use code" its one solid press) and the quiet links "Didn't get it? Send it
+again" and "Wrong address? Change it", each within the limits one address has
+(owner, 2026-11-30); a link proves only for the
 address the job holds, and once the poster is proven the address cannot change
 there (owner, 2026-11-30; `server/utils/siteLinkEmail.ts`). The first email's
-subject says the job is not in front of companies until its link is opened;
+subject says the job is not in front of companies until its link is opened, and
+its first lines are the code and the link (owner, 2026-11-30);
 if it is still unopened a day after posting, one reminder goes, within the
-same limits (`server/utils/jobLinkReminder.ts`). A listed described job's words get the name check a video job's words get
+same limits (`server/utils/jobLinkReminder.ts`). A first email that the daily
+limit for an unproven address held back goes as soon as that address is proven
+on another of its jobs, by its link or its code, within the same limits; each
+job is still proven on its own, and a page whose first email was held offers no
+6-digit code, since none was sent (owner-approved 2026-11-30, X2-2;
+`releaseHeldFirstEmails` in `server/utils/siteLinkEmail.ts`). A listed described job's words get the name check a video job's words get
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It and the job brief
 (below, with the lesson a company's answer on the job teaches the next brief)
@@ -75,10 +89,9 @@ error.
 The job's summary line (owner, 2026-11-29): each listed job is also shown in
 one standard shape, as four chips (action, item, from, to) labelled "Summary
 by Blueprint, from the site's words", beside the site's own sentence, never in
-its place, on the company's job page, its Find jobs card and the PDF; the
-new-job email names the job by its action and item ("New job on Blueprint:
-Stack sealed cartons"), else by its title as before (owner-approved
-2026-11-30). It is
+its place, on the company's job page, its Find jobs card and the PDF; its
+action and item ("Stack sealed cartons") are the job's title for companies
+when the brief's title is not cleared (below). It is
 picked, not written: the `job_summary_line` lane reads only the sentence
 exactly as companies already read it (after the name check), and plain code
 keeps the four phrases only when every word is a word of that text
@@ -136,7 +149,10 @@ site sees the one offer of a company that fits (if two fit, the one whose kinds
 match the job's kind, else the first). A site's job page shows the offers that fit its
 job on paper (`client/src/lib/pilotOfferFit.ts`: only what the site said and
 what the company says it takes; an answer the site has not given never rules an
-offer out). An introduction needs two agreements: the site's press under the
+offer out). An offer whose company's answer on the job is "Not a fit" cannot be
+requested: its card says "Said not a fit", with the company's reason once it is
+cleared for the site, in place of the button, and the server refuses the press;
+a changed answer brings the button back (owner, 2026-11-30). An introduction needs two agreements: the site's press under the
 introduction sentence, and the company's Apply under its response line. The
 site presses "Request this deployment" and the company presses Confirm; or the
 company presses "Send my offer" on a job that fits and the site presses "Accept
@@ -177,10 +193,24 @@ when it lands, wins and the brief is written again), chooses two to five
 questions (a catalog question wherever one fits, since offers are matched on
 those answers; its own where none does; nothing the description already says),
 each of its own with one line on why companies ask it, at most two follow-ups
-asked only after the choice that asks them, and a concise title that a company
-reads on its Find jobs card and the job's page once screened like the brief's
-other words. The site is asked when it wants the job first (no model needed),
-then the brief's questions, then the three above (`adaptiveTapSequence` in
+asked only after the choice that asks them, and a concise title for companies,
+screened like the brief's other words. A job has one title wherever a company
+reads it (owner-approved 2026-11-30; `server/utils/companyJobTitle.ts`): the
+brief's title once cleared by the name check, else the summary line's action
+and item, else the category title, settled when the job is sent (the send
+waits a few seconds for a brief still being written) and stored, so the
+new-job email and the daily digest, the Find jobs card, the job's page and its
+PDF, the introduction email, and the site's request to a company and its
+reminder all name it the same way (the request's and the reminder's subject
+name the job, never a company, and their first line names the job and the
+offer the site asked for: "Job: <title>. Your offer: <its kinds>."; neither
+gives the site's city or state); it changes only when the description
+changes, when the site removes the summary line it came from, or once, when a
+title settled from the summary line or the category title (the brief was later
+than the send's wait) gives way to the brief's title cleared since, the same
+rule in every reader. The site is
+asked when it wants the job first (no model needed), then the brief's
+questions, then the three above (`adaptiveTapSequence` in
 `client/src/lib/adaptiveTaps.ts`); a brief not ready a few seconds after that
 first question leaves today's questions for the visit, and the job page asks the
 brief's once it lands. Choices only, never free text. Each run is held against
@@ -218,10 +248,22 @@ question or "not a fit") gets one reminder email to the company 3 days after the
 request, with its one-use sign-in link to the job; still unanswered 14 days
 after the request, the request ends: the site's card says the company did not
 answer and that it can ask another company, and the company is told nothing
-more (`server/utils/pilotRequestWaits.ts`). The site's email about a company's
+more (`server/utils/pilotRequestWaits.ts`). When another company's offer fits
+the job and the site has not asked it, the site gets one email then, "A company
+did not answer your request" (naming no company, as no site email does before an
+introduction), linking to the offers on its job page; none when
+no other offer fits, and none once the job is withdrawn (owner-approved
+2026-11-30, X2-8). A company that applies is told the site decides, that the
+site is reminded after three days and that it is emailed if the site accepts;
+fourteen days after its Apply with no introduction, its Find jobs card and job
+page say "No answer from the site yet." (owner-approved 2026-11-30, C2-10;
+`noSiteAnswerYet`). The site's email about a company's
 answer says in its subject what the answer is; the first goes at once, and the
 answers given in the 15 minutes after it go as one email at the end of that
-window (`server/utils/siteAnswerDigest.ts`).
+window (`server/utils/siteAnswerDigest.ts`). That email carries the answers
+that are ready then: a question whose name check has not succeeded leaves it
+and goes as its own email once the site's page shows it, at most three days
+after it was asked, never sent unread (owner-approved 2026-11-30, X2-4).
 
 A site with many jobs (owner, 2026-11-28; `server/utils/sitePoster.ts`). Two jobs
 are the same site's only when they have the same proven poster: the same
@@ -235,10 +277,13 @@ reference; only jobs that company could open itself are ever counted, never
 the site's name or address, and internal test jobs are never linked. A site's
 job page says once that companies see its listed jobs side by side. A site
 without an account presses "Your jobs" on any of its job pages, or types its
-email under "Email me links to my jobs" on the sign-in page (the same answer
-whether or not the address has jobs, within the address's and the network's
-limits; owner, 2026-11-30, `yourJobsByEmail.ts`), and we email its own address a
-sealed 30-day link to the list of all its jobs
+email in the sign-in page's one box, "Your email" and "Email me a link", at the
+top for any address (owner-approved 2026-11-30, `emailMeALink.ts`): an approved
+deployment company's address gets its sign-in link, an address with jobs its
+"Your jobs" email, both when both, and any other address nothing; the answer's
+words, status and time are the same for every address, and each email keeps its
+own per-address and per-network limits (`yourJobsByEmail.ts`). We email its own
+address a sealed 30-day link to the list of all its jobs
 (`posterJobsToken.ts`, `posterJobsList.ts`, `/your-jobs/:token`); one job's link
 never opens the list, and each "Open" makes a fresh link to that one job.
 

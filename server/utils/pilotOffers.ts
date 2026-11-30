@@ -42,15 +42,16 @@ import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOW
 import {
   PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
   pilotOfferStatementLists,
-  PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
-  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
-  type CompanyPilotRequest, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
+  PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
+  pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, publishedOfferRecords, publishedOffersOf, storedOffersOf,
   type OfferIndex } from "./companyOffers";
-import { jobCardTagOf, type JobCardTag } from "../../client/src/lib/companyJobActivity";
+import { jobCardTagOf, noSiteAnswerYet, type JobCardTag } from "../../client/src/lib/companyJobActivity";
+import type { CompanyJobStanding } from "../../client/src/lib/companyHome";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
 import {
@@ -70,7 +71,8 @@ import { jobReadingOf } from "./siteRobotFit";
 import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
 import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
-import { pilotRequestWaitIsCurrent, PILOT_REQUEST_REMINDER_KIND, recordPilotRequestWait } from "./pilotRequestWaits";
+import { PILOT_REQUEST_ENDED_SITE_KIND, pilotRequestEndedNoticeIsCurrent, pilotRequestWaitIsCurrent, PILOT_REQUEST_REMINDER_KIND,
+  recordPilotRequestWait } from "./pilotRequestWaits";
 
 export const PILOT_OFFERS_COLLECTION = "pilotOffers";
 export const PILOT_REQUESTS_COLLECTION = "pilotRequests";
@@ -473,6 +475,16 @@ export function pilotRequestStateOf(request: Data, answer: Data | undefined, int
 }
 
 /**
+ * The company's answer on this job now is "Not a fit" (`declined`; owner, 2026-11-30, friction audit S2-5): its offer is
+ * not requestable. The site's card says so in place of "Request this deployment" (`pilotOffersForSite`) and the press is
+ * refused (`requestPilot`), so a page read before the answer emails no one. A changed answer brings the button back. An
+ * offer the company sent is read as before: its own state says where it stands.
+ */
+export function answerSaysNotAFit(answer: Data | null | undefined): boolean {
+  return answer?.state === "declined";
+}
+
+/**
  * The job's introduction to this company as it is now: none on record, standing (asked for and not cancelled), or
  * cancelled by the gate (`jobIntroductionGate.ts`) with its reason, and whether `requestIntroduction` may make it again
  * for that reason (`RETRYABLE_CANCEL_REASONS`). Read from the introduction record each time, never copied.
@@ -594,10 +606,17 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const chosen = offerChosenForJob(offers.get(companyId), fitJob);
     if (!chosen) continue;
     const { offer: { body: offer, data: own }, fit } = chosen;
+    // The company said Not a fit on this job (S2-5): the card stays, with no request, and its reason only as Applicants
+    // shows it (cleared for the site, `companyWordsForSite`), else none.
+    const notAFit = answerSaysNotAFit((await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId).get()).data());
+    const alias = notAFit && aliases[companyId] ? `Company ${aliases[companyId]}` : null;
+    const entry = alias ? input.activity?.entries.find(row => row.kind === "answered" && row.alias === alias) : undefined;
+    const reason = entry?.kind === "answered" && entry.state === "declined" ? entry.reason : undefined;
     // Only a boolean of the company's switch for that offer, for the tag: nothing else of it.
     shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
-      ...(autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
+      ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
+      ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
       ...await markOf(companyId, company) });
   }
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
@@ -656,10 +675,15 @@ export async function requestEmailRecipient(tx: Tx, companyId: string, company: 
     ? null : email;
 }
 
-/** The email to the company: the job's one-use link (`jobEmailUrl`, as the new-job email), and no figure. */
-export function pilotRequestEmail(params: { jobUrl: string }): { subject: string; body: string } {
-  return { subject: PILOT_REQUEST_EMAIL_SUBJECT,
-    body: [PILOT_REQUEST_EMAIL_BODY, "", "Open the job:", params.jobUrl, "", PILOT_REQUEST_EMAIL_LINE].join("\n") };
+/**
+ * The email to the company: the job's one-use link (`jobEmailUrl`, as the new-job email), and no figure. Its subject names
+ * the job by its one title for companies, and its first line says which job and which of the company's offers, the one
+ * the site asked for (owner-approved 2026-11-30, C2-8; `pilotRequestAboutLine`).
+ */
+export function pilotRequestEmail(params: { jobUrl: string; title?: string | null; kinds?: readonly OfferJobType[] }): { subject: string; body: string } {
+  const about = pilotRequestAboutLine(params.title, params.kinds ?? []);
+  return { subject: pilotRequestEmailSubject(params.title),
+    body: [...(about ? [about, ""] : []), PILOT_REQUEST_EMAIL_BODY, "", "Open the job:", params.jobUrl, "", PILOT_REQUEST_EMAIL_LINE].join("\n") };
 }
 
 /**
@@ -691,8 +715,11 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
       : { ok: true, requestedAtIso: String(sent.requestedAtIso ?? ""), introduced: false, refusal: outcome.reason };
   }
   const [{ introductionStatementVersionOf }, { CAPTURE_OUTBOX_COLLECTION }, { projectWebsiteCaptureRights },
-    { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
-    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies")]);
+    { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }, { companyJobTitleFor }] = await Promise.all([
+    import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies"),
+    import("./companyJobTitle")]);
+  // The job's one title for companies, for the company's email about the request (C2-8; `companyJobTitle.ts`).
+  const title = await companyJobTitleFor(input.requestId);
   type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } }
     | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string; terms: PilotOfferTerms } }
     | { sentMeanwhile: Data };
@@ -718,6 +745,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (prior && prior.state !== "refused" && instant(prior.requestedAtIso) && !unproven)
       return { ok: true, requestedAtIso: String(prior.requestedAtIso), already: true };
     if (intro && typeof intro.cancelledAtIso !== "string") return { ok: false, reason: "already_introduced" };
+    // The company's answer now is Not a fit (S2-5): a press from a page read before it records nothing and emails no one.
+    if (answerSaysNotAFit(answer)) return { ok: false, reason: "not_a_fit" };
     if (!anyOfferPublished(offerStored) || !companyMayOffer(companyId, company) || !offerCompanyShownToSite(company))
       return { ok: false, reason: "offer_unavailable" };
     // The one offer of the company that fits this job, as the site's page chose it (owner, 2026-11-30; `offerChosenForJob`).
@@ -747,7 +776,7 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? ""),
       terms: offer.terms } };
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
-    if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
+    if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef, { title, kinds: offer.kinds }); text?.(); }
     return { ok: true, requestedAtIso };
   });
   if ("sentMeanwhile" in pressed) return acceptSentOffer({ ...input, companyId, sent: pressed.sentMeanwhile }, now);
@@ -767,13 +796,14 @@ async function planRequestText(tx: Tx, requestId: string, companyId: string, com
 
 /**
  * The company's email about the site's request, written in the caller's transaction to the address
- * `requestEmailRecipient` read in it (before any write, as a transaction requires).
+ * `requestEmailRecipient` read in it (before any write, as a transaction requires): the job's title, read before the
+ * transaction, and the kinds of the offer the site asked for (C2-8).
  */
 async function queueRequestEmail(tx: Tx, requestId: string, companyId: string, company: Data | undefined, recipient: string,
-  outboxRef: FirebaseFirestore.DocumentReference): Promise<void> {
+  outboxRef: FirebaseFirestore.DocumentReference, about: { title: string | null; kinds: readonly OfferJobType[] }): Promise<void> {
   const [{ buildOutboxEntry }, { jobEmailUrl }, { companyJobUrl }, { CUSTOMER_JOB_EMAIL_IDENTITY }] = await Promise.all([
     import("./captureOutbox"), import("./jobAutoSend"), import("./jobCompanies"), import("./emailLayout")]);
-  const message = pilotRequestEmail({ jobUrl: jobEmailUrl(companyJobUrl(requestId), requestId,
+  const message = pilotRequestEmail({ ...about, jobUrl: jobEmailUrl(companyJobUrl(requestId), requestId,
     { id: companyId, email: recipient, revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null }) });
   tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId, kind: PILOT_REQUEST_EMAIL_KIND,
     to: recipient, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));
@@ -871,7 +901,8 @@ async function waitForCompany(input: { requestId: string; companyId: string; req
   Promise<PilotRequestResult> {
   const store = requireDb();
   const requestRef = store.collection(JOBS).doc(input.requestId).collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
-  const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  const [{ CAPTURE_OUTBOX_COLLECTION }, { companyJobTitleFor }] = await Promise.all([import("./captureOutbox"), import("./companyJobTitle")]);
+  const title = await companyJobTitleFor(input.requestId);
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
     const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(pilotRequestEmailKey(input.requestId, input.companyId));
@@ -881,7 +912,8 @@ async function waitForCompany(input: { requestId: string; companyId: string; req
     const recipient = queued ? null : await requestEmailRecipient(tx, input.companyId, company);
     const text = recipient ? await planRequestText(tx, input.requestId, input.companyId, company, outboxRef) : null;
     tx.set(requestRef, why, { merge: true });
-    if (recipient) { await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef); text?.(); }
+    if (recipient) { await queueRequestEmail(tx, input.requestId, input.companyId, company, recipient, outboxRef,
+      { title, kinds: sanitizePilotOfferBody(current.offerSnapshot)?.kinds ?? [] }); text?.(); }
   });
   // The site's card reads as any request that waits for the company.
   return { ok: true, requestedAtIso: input.requestedAtIso };
@@ -959,6 +991,8 @@ export async function pilotRequestEmailIsCurrent(entry: { kind: string; requestI
   tx: Tx): Promise<boolean> {
   // The reminder about the same request (`pilotRequestWaits.ts`): the same check, and it must still be that request.
   if (entry.kind === PILOT_REQUEST_REMINDER_KIND) return pilotRequestWaitIsCurrent(entry, tx);
+  // The site's email that its request ended unanswered (X2-8): that request still ended, and the email still holds.
+  if (entry.kind === PILOT_REQUEST_ENDED_SITE_KIND) return pilotRequestEndedNoticeIsCurrent(entry, tx);
   if (entry.kind !== PILOT_REQUEST_EMAIL_KIND) return true;
   const companyId = parsePilotRequestEmailKey(entry.requestId, entry.idempotencyKey);
   if (!companyId || !db) return false;
@@ -1214,10 +1248,14 @@ export async function companyListOffers(companyId: string): Promise<PilotOfferBo
  * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, what has
  * passed between them on it, from its own request record and the job's introduction to it, and the one tag for what the
  * company already did on the job (owner-approved, C-13, 2026-11-30: `jobCardTagOf`, from its own answer, its "Ask for a
- * video", its offer and the introduction). Nothing of the site.
+ * video", its offer and the introduction). And the company's standing on it, for its home's rows and Find jobs' filter
+ * (owner-approved, C2-5, 2026-11-30; `client/src/lib/companyHome.ts`): `waiting` while the site's request waits on its
+ * Confirm (as the request's own email reads it, `pilotRequestStateOf`), `new` for the "Fits your offer" tag (nothing
+ * passed), `introduced` for the "Introduced" tag. Nothing of the site.
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly PilotOfferBody[]):
-  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag }> {
+  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; standing?: CompanyJobStanding;
+    noSiteAnswer?: true }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1244,5 +1282,15 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     videoAskedAtIso: instant(videoAsk?.askedAtIso),
     offer: offerState === "sent" ? { state: "sent", atIso: instant(request?.offeredAtIso) }
       : offerState === "asked" ? { state: "asked", atIso: instant(request?.requestedAtIso) } : null, fits });
-  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}) };
+  // The site asked and the company has not answered (no Confirm, Need more details or Not a fit); a request from before
+  // the emailed-link rule waits for the site to ask again, not on the company (`confirmPilotRequest` refuses it).
+  const waiting = tagged?.tag !== "introduced" && Boolean(request) && request!.origin !== "company"
+    && pilotRequestStateOf(request!, answer, outcome.kind === "stands", cancelReasonOf(outcome)) === "requested"
+    && !pressedBeforeEmailedLinkRule(request, record);
+  const standing: CompanyJobStanding | null = tagged?.tag === "introduced" ? "introduced" : waiting ? "waiting"
+    : tagged?.tag === "fits" ? "new" : null;
+  // An application the site has not decided on for fourteen days, and no introduction under way (C2-10).
+  const noSiteAnswer = outcome.kind !== "stands" && noSiteAnswerYet(tagged);
+  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
+    ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}) };
 }

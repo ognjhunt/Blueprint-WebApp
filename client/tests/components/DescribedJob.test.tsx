@@ -9,6 +9,9 @@ import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
+/** Every element under `root`, in document order (a tree walk: the test DOM's `compareDocumentPosition` is not relied on). */
+const inDocumentOrder = (root: Element): Element[] => [...root.querySelectorAll("*")];
+
 /**
  * A job posted by describing it (owner, 2026-11-29; spec 12): the three-dot progress, the quick taps as one focused step,
  * the posted state, the status chip with the one press it may owe, and "Add a video". No word says a video is required.
@@ -228,6 +231,67 @@ describe("a described job's own pieces", () => {
     render(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, waiting: "proof", askers: 0 }} onChanged={() => undefined} />);
     expect(screen.queryByRole("button", { name: SEND_AGAIN_BUTTON })).toBeNull();
     expect(screen.queryByRole("button", { name: CHANGE_EMAIL_BUTTON })).toBeNull();
+  });
+
+  // Owner, 2026-11-30 (friction audit S2-1): "Your job is saved." had no code field and two solid presses, "Send it again"
+  // and "See my job". Under the address now: the code field, "Use code" the one solid press, and quiet links after it.
+  it("takes the 6-digit code under the address on the posted state, with Use code its one solid press", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init?.body ?? "null")) });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }));
+    const onChanged = vi.fn();
+    const view = { posted: true, listed: false, waiting: "proof" as const, askers: 0, sentTo: "site.owner@example.test" };
+    render(<PostedState token="tok" view={view} codeEntry onContinue={() => undefined} onChanged={onChanged} />);
+    const state = screen.getByRole("heading", { level: 1, name: "Your job is saved." }).closest("section")!;
+    const address = within(state).getByText(mailSentTo("site.owner@example.test"));
+    const field = within(state).getByLabelText("Enter the 6-digit code from the email");
+    const useCode = within(state).getByRole("button", { name: "Use code" });
+    const quiet = ["Didn't get it? Send it again", "Wrong address? Change it", "See my job"]
+      .map(name => within(state).getByRole("button", { name }));
+    // In this order: the address, the field and its press, then the three quiet links.
+    const order = [address, field, useCode, ...quiet].map(element => inDocumentOrder(state).indexOf(element));
+    expect(order.every(at => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // "Use code" is the one solid press; the others are quiet links.
+    expect([...state.querySelectorAll(".bare-button")]).toEqual([useCode]);
+    for (const link of quiet) expect(link).toHaveClass("dj-skip");
+    expect(SEND_AGAIN_BUTTON).toBe("Didn't get it? Send it again");
+    fireEvent.change(field, { target: { value: "482 913" } });
+    fireEvent.click(useCode);
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(calls).toEqual([{ url: "/api/site-task-brief/tok/email-code", body: { code: "482913" } }]);
+  });
+
+  it("keeps See my job the one solid press where there is no code to type", () => {
+    const solid = () => screen.getByRole("button", { name: "See my job" });
+    const { unmount } = render(<PostedState token="tok" view={{ posted: true, listed: true, askers: 0 }} codeEntry onContinue={() => undefined} />);
+    expect(solid()).toHaveClass("bare-button");
+    unmount();
+    // The first email was held back by the limits: no code went, so none is asked for.
+    const held = render(<PostedState token="tok" view={{ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0,
+      sentTo: "site.owner@example.test" }} codeEntry onContinue={() => undefined} />);
+    expect(screen.queryByLabelText("Enter the 6-digit code from the email")).toBeNull();
+    expect(solid()).toHaveClass("bare-button");
+    held.unmount();
+    render(<PostedState token="tok" view={{ posted: true, listed: false, waiting: "words", askers: 0 }} codeEntry onContinue={() => undefined} />);
+    expect(solid()).toHaveClass("bare-button");
+  });
+
+  it("puts the code field under the address on the job page too, before the quiet links", () => {
+    render(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, waiting: "proof", askers: 0, sentTo: "site.owner@example.test" }}
+      onChanged={() => undefined} codeEntry />);
+    const status = screen.getByTestId("described-status");
+    const address = within(status).getByText(mailSentTo("site.owner@example.test"));
+    const field = within(status).getByLabelText("Enter the 6-digit code from the email");
+    const again = within(status).getByRole("button", { name: "Didn't get it? Send it again" });
+    const at = (element: Element) => inDocumentOrder(status).indexOf(element);
+    expect(at(address)).toBeLessThan(at(field));
+    expect(at(field)).toBeLessThan(at(again));
+    expect([...status.querySelectorAll(".bare-button")].map(button => button.textContent)).toEqual(["Use code"]);
+    expect(again).toHaveClass("dj-skip");
+    expect(within(status).getAllByLabelText(/6-digit code/)).toHaveLength(1);
   });
 
   // The describe box's probes (2026-11-30): on a long held description the page did not say where the detail is.

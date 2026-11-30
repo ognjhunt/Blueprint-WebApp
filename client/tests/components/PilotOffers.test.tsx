@@ -194,6 +194,29 @@ describe("the site's pilot offers", () => {
     expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
   });
 
+  // Owner, 2026-11-30 (friction audit S2-5): a company whose answer on the job is Not a fit keeps its card, with one line in
+  // place of the button, and its reason only when the server cleared one; nothing on the card can be pressed but its name.
+  it("says Said not a fit, with the company's cleared reason, in place of Request this deployment", () => {
+    const { unmount } = render(<PilotOffers token="tok" pilot={pilot([offer({ introducesAtOnce: true,
+      notAFit: { reason: "We do not work in Texas this year." } })])} />);
+    const card = screen.getAllByRole("listitem").find(item => item.classList.contains("pilot-offer"))!;
+    expect(within(card).getByRole("status")).toHaveTextContent("Said not a fit: “We do not work in Texas this year.”");
+    expect(within(card).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
+    expect(within(card).queryByText("Introduces at once")).toBeNull();
+    expect(card.textContent).not.toMatch(/We give North Robotics/);
+    unmount();
+    render(<PilotOffers token="tok" pilot={pilot([offer({ notAFit: {} })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Said not a fit\.$/);
+    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+  });
+
+  it("keeps Accept this offer on an offer the company sent", () => {
+    render(<PilotOffers token="tok" pilot={pilot([offer({ notAFit: {}, request: { state: "offered", origin: "company",
+      offeredAtIso: "2026-11-28T10:00:00.000Z" } })])} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Offered to you Nov 28, 2026.");
+    expect(screen.getByRole("button", { name: "Accept this offer" })).toBeVisible();
+  });
+
   it("shows an offer the company sent as offered, with Accept this offer under the introduction sentence", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, introduced: true, requestedAtIso: "2026-11-28T11:00:00.000Z" }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);

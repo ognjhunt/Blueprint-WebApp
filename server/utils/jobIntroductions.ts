@@ -177,6 +177,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
   const letter = aliasLetterOf(input.alias);
   const path: IntroductionPath = isIntroductionPath(input.path) ? input.path : "accepted";
   const jobRef = store.collection("inboundRequests").doc(input.requestId);
+  const { companyJobTitleFor } = await import("./companyJobTitle");
   return store.runTransaction(async (tx): Promise<IntroductionResult> => {
     // An internal test job is read for Blueprint's internal test company when that is the company asked for, the one
     // company it may introduce (`internalTestCompany.ts`); every other job and company exactly as before.
@@ -226,6 +227,9 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     const companyShared = { company: text(company.company) ?? "", contactName: text(company.name) ?? "", email: companyEmail,
       ...(text(company.website) ? { website: text(company.website)! } : {}), ...(bookingUrl ? { bookingUrl } : {}) };
     const site = await siteDetailsOf(record, decrypt);
+    // The job's one title for companies, as its new-job email and its page name it (`companyJobTitle.ts`; C2-2, C-17):
+    // read once the site's details are, so a press whose details cannot be read fails as before.
+    const title = await companyJobTitleFor(input.requestId);
     // The sentence the site agreed to must be the one true for what this job gives (`introductionStatementVersionFor`):
     // a page showing another (an old tab, or a record that changed) is refused before anything is recorded.
     const statementVersion = introductionStatementVersionFor(site);
@@ -265,7 +269,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
       const message = introductionCompanyEmail({ site, jobUrl, contactName: companyShared.contactName,
         answerLabel: COMPANY_RESPONSE_LABELS[answer!.state as CompanyResponseState],
         // The word of the sentence the site agreed to: "the place you gave us", or the older "address".
-        placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address", path });
+        placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address", path, title });
       tx.create(companyRowRef, buildOutboxEntry({ idempotencyKey: companyRowRef.id, requestId: input.requestId,
         kind: INTRODUCTION_COMPANY_KIND, to: companyEmail, subject: message.subject, body: message.body,
         replyTo: EMAIL.test(site.email) ? site.email : "hello@tryblueprint.io" }));

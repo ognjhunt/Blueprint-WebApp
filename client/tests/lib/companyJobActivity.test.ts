@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JOB_CARD_TAG_LABELS, jobCardTagOf } from "@/lib/companyJobActivity";
+import { APPLICATION_NO_ANSWER_AFTER_DAYS, JOB_CARD_TAG_LABELS, NO_SITE_ANSWER_YET, jobCardTagOf, noSiteAnswerYet } from "@/lib/companyJobActivity";
 
 /**
  * C-13 (owner-approved, 2026-11-30): one tag for what a company already did on a job, the latest, on its Find jobs card and
@@ -35,5 +35,29 @@ describe("what a company already did on a job, in one tag", () => {
       .toBe("sent");
     expect(jobCardTagOf({ introduced: false, fits: true })).toEqual({ tag: "fits", atIso: null });
     expect(jobCardTagOf({ introduced: false })).toBeNull();
+  });
+});
+
+/**
+ * C2-10 (owner-approved, 2026-11-30): an application the site never acted on stayed "Applied" for ever. Fourteen days after
+ * it, with no decision from the site, the company's card and job page say so, with no promise.
+ */
+describe("an application the site has not decided on", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const now = Date.parse("2026-11-30T12:00:00.000Z");
+  const daysAgo = (days: number) => new Date(now - days * DAY_MS).toISOString();
+
+  it("reads as not answered yet from fourteen days after Apply, and only then", () => {
+    expect(APPLICATION_NO_ANSWER_AFTER_DAYS).toBe(14);
+    expect(NO_SITE_ANSWER_YET).toBe("No answer from the site yet.");
+    expect(noSiteAnswerYet({ tag: "applied", atIso: daysAgo(14) }, now)).toBe(true);
+    expect(noSiteAnswerYet({ tag: "applied", atIso: daysAgo(30) }, now)).toBe(true);
+    expect(noSiteAnswerYet({ tag: "applied", atIso: new Date(now - 14 * DAY_MS + 60_000).toISOString() }, now)).toBe(false);
+    // Only an application: never another tag, an introduction, or an application with no date.
+    for (const tag of ["not_a_fit", "asked_question", "asked_video", "introduced", "sent", "asked", "fits"] as const)
+      expect(noSiteAnswerYet({ tag, atIso: daysAgo(20) }, now)).toBe(false);
+    expect(noSiteAnswerYet({ tag: "applied", atIso: null }, now)).toBe(false);
+    expect(noSiteAnswerYet(null, now)).toBe(false);
+    expect(NO_SITE_ANSWER_YET).not.toMatch(/will|soon|expect|promise/i);
   });
 });

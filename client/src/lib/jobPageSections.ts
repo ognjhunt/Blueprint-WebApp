@@ -21,22 +21,28 @@ export function toSection(url: string, section: JobPageSection): string {
 }
 
 /**
- * Something under Applicants waits on the site: an application it can accept (`canIntroduce`, not yet asked), or a
- * company's question with no reply sent.
+ * One entry under Applicants waits on the site: an application it can accept (`canIntroduce`, not yet asked; a company
+ * that sent its offer applied too), or a company's question with no reply sent. Inside Applicants these come first, above
+ * the stepper, the comparison table and the companies already met (owner, 2026-11-30; friction audit S2-6).
  */
-export function responsesToActOn(activity: SiteCompanyActivity | null | undefined): boolean {
-  return Boolean(activity?.entries?.some(entry => entry.kind === "answered" && !entry.company && (
+export function entryWaitsOnSite(entry: SiteCompanyActivity["entries"][number]): boolean {
+  return entry.kind === "answered" && !entry.company && (
     (entry.canIntroduce === true && entry.introductionPending !== true)
-    || (entry.question && !entry.question.answer && entry.question.answerPending !== true && entry.question.answerLimit !== true))));
+    || Boolean(entry.question && !entry.question.answer && entry.question.answerPending !== true && entry.question.answerLimit !== true));
+}
+
+/** Something under Applicants waits on the site (`entryWaitsOnSite`). */
+export function responsesToActOn(activity: SiteCompanyActivity | null | undefined): boolean {
+  return Boolean(activity?.entries?.some(entryWaitsOnSite));
 }
 
 /**
- * An offer that fits has a press for the site: "Request this deployment" on an offer it has not asked for, or "Accept this
- * offer" on one a company sent (or on one whose introduction may be made again). The same buttons `PilotOffers` shows;
- * none while the job waits for its listing.
+ * An offer that fits has a press for the site: "Request this deployment" on an offer it has not asked for (unless its
+ * company said Not a fit, S2-5), or "Accept this offer" on one a company sent (or on one whose introduction may be made
+ * again). The same buttons `PilotOffers` shows; none while the job waits for its listing.
  */
 export function offersToActOn(pilot: SitePilotOffers | null | undefined): boolean {
   if (!pilot || pilot.waitingForListing) return false;
-  return pilot.offers.some(offer => !offer.request || offer.request.state === "offered"
-    || (offer.request.state === "refused" && offer.request.retry === true));
+  return pilot.offers.some(offer => (!offer.request && !offer.notAFit) || offer.request?.state === "offered"
+    || (offer.request?.state === "refused" && offer.request.retry === true));
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskBrowseCard } from "@/types/taskBrowse";
 
@@ -71,6 +71,60 @@ describe("the job list and the company's offer", () => {
     // The fit filter still reads the fit, whatever the tag says.
     fireEvent.click(screen.getByRole("checkbox", { name: "Fits my offer" }));
     expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Job A", "Job E", "Job F"]);
+  });
+
+  // C2-5 (owner-approved, 2026-11-30): each row of the company's home opens Find jobs filtered to exactly the jobs it counts.
+  it("filters to a home row's jobs by the company's standing on them, with a chip that clears it", async () => {
+    const items = [
+      card({ id: "a", headline: "Job A", offerFit: "fits", tag: "fits", standing: "new" }),
+      card({ id: "b", headline: "Job B", offerFit: "fits", offerState: "asked", tag: "asked", standing: "waiting" }),
+      card({ id: "c", headline: "Job C", offerState: "asked", tag: "asked", standing: "waiting" }),
+      card({ id: "d", headline: "Job D", offerFit: "fits", tag: "introduced", standing: "introduced" }),
+      card({ id: "e", headline: "Job E", offerFit: "fits", tag: "asked_question" }),
+    ];
+    const headings = () => screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent);
+    for (const [query, expected] of [["standing=waiting", ["Job B", "Job C"]], ["standing=new", ["Job A"]],
+      ["standing=introduced", ["Job D"]], ["fits=1&standing=unanswered", ["Job A", "Job B"]]] as const) {
+      window.history.replaceState({}, "", `/contact/robot-team?${query}`);
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items }) });
+      const view = render(<TaskBrowse />);
+      await screen.findByRole("heading", { name: expected[0] });
+      expect(headings()).toEqual(expected);
+      view.unmount();
+    }
+    window.history.replaceState({}, "", "/contact/robot-team?standing=waiting");
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items }) });
+    render(<TaskBrowse />);
+    const chip = await screen.findByRole("button", { name: /^Waiting for you/ });
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("2 jobs");
+    fireEvent.click(chip);
+    expect(headings()).toHaveLength(5);
+    expect(window.location.search).toBe("");
+    // A value that is not one of the filters is ignored.
+    window.history.replaceState({}, "", "/contact/robot-team?standing=everything");
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items }) });
+    cleanup();
+    render(<TaskBrowse />);
+    await screen.findByRole("heading", { name: "Job A" });
+    expect(headings()).toHaveLength(5);
+    window.history.replaceState({}, "", "/");
+  });
+
+  // C2-10 (owner-approved, 2026-11-30): an application the site has not decided on fourteen days after it says so, beside
+  // its tag, with no promise.
+  it("says there is no answer from the site yet beside an application the server marks so, and nowhere else", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [
+      card({ id: "a", headline: "Job A", tag: "applied", noSiteAnswer: true }),
+      card({ id: "b", headline: "Job B", tag: "applied" }),
+      card({ id: "c", headline: "Job C", tag: "introduced", noSiteAnswer: true }),
+    ] }) });
+    render(<TaskBrowse />);
+    const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
+    expect(await row("Job A")).toHaveTextContent("No answer from the site yet.");
+    expect(Array.from((await row("Job A")).querySelectorAll(".opportunity-label-offer")).map(tag => tag.textContent)).toEqual(["Applied"]);
+    expect(await row("Job B")).not.toHaveTextContent("No answer from the site yet.");
+    expect(await row("Job C")).not.toHaveTextContent("No answer from the site yet.");
   });
 
   it("offers no filter to a company with no published offer", async () => {

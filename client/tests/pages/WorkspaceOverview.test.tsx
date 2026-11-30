@@ -22,7 +22,7 @@ vi.mock("@/contexts/AuthContext", () => ({
 }));
 vi.mock("@/components/workspace/WorkspaceUI", async (original) => ({
   ...await original<typeof import("@/components/workspace/WorkspaceUI")>(),
-  Frame: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  Frame: ({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) => <main><header>{action}</header>{children}</main>,
 }));
 
 beforeEach(() => {
@@ -101,8 +101,10 @@ describe("what the account page says when there is no job to list", () => {
     account.role = "robot_team";
     account.tasks = [];
     render(<Overview />);
-    expect(screen.getByRole("heading", { name: "Jobs from sites" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Find jobs" })[0]).toHaveAttribute("href", "/contact/robot-team");
+    // C2-4 (owner-approved, 2026-11-30): no "Jobs from sites" block beside the page's own Find jobs press.
+    expect(screen.queryByRole("heading", { name: "Jobs from sites" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Find jobs" })).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/contact/robot-team");
     expect(screen.queryByText(/opportunit/i)).toBeNull();
   });
 });

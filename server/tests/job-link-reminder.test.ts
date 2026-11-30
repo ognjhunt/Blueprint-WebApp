@@ -107,12 +107,14 @@ describe("the first email of a guest's described job", () => {
     await postGuest("first-guest");
     const first = row("first-guest:task_received")!;
     expect(first.subject).toBe("One step left: put your job in front of companies");
-    expect(String(first.body).split("\n")[0]).toBe("Your job is not in front of deployment companies until you open the link below.");
-    expect(first.body).toMatch(/\/capture-upload\//);
-    // It carries a 6-digit code just before the link (S-2); the job holds only its keyed hash.
-    const code = /enter this code: (\d{6})\./.exec(first.body)?.[1] ?? "";
+    // It opens with its 6-digit code (S-2) and the link (owner, 2026-11-30; S2-2, X2-9), then says the job is not in front
+    // of companies until the link is opened; the job holds only the code's keyed hash.
+    const [codeLine, , link, , waitingLine] = String(first.body).split("\n");
+    expect(codeLine).toMatch(/^Your code: \d{3} \d{3}\. Enter it where you posted your job, or open your job from this link:$/);
+    expect(link).toMatch(/\/capture-upload\//);
+    expect(waitingLine).toBe("Your job is not in front of deployment companies until you open the link above.");
+    const code = (/^Your code: (\d{3}) (\d{3})\./.exec(first.body) ?? []).slice(1).join("");
     expect(code).toMatch(/^\d{6}$/);
-    expect(first.body).toMatch(/enter this code: \d{6}\. It works once, within 24 hours\.\n\nOpen your job:\n/);
     expect(job("first-guest").poster_email_codes).toEqual([{ h: expect.stringMatching(/^[a-f0-9]{64}$/), exp_ms: expect.any(Number) }]);
     expect(JSON.stringify(job("first-guest"))).not.toContain(code);
     // The job carries its reminder's clock: 24 hours after posting.
@@ -126,7 +128,7 @@ describe("the first email of a guest's described job", () => {
     expect((await post(described("first-verified", "first-verified@site.test"), true)).status).toBe(201);
     expect(row("first-verified:task_received")!.subject).toBe("Your Blueprint job link");
     // A job proven by its verified account needs no code.
-    expect(row("first-verified:task_received")!.body).not.toMatch(/enter this code/);
+    expect(row("first-verified:task_received")!.body).not.toMatch(/enter this code|Your code/);
     expect(job("first-verified")).not.toHaveProperty("poster_email_codes");
     expect(job("first-verified")).not.toHaveProperty("job_link_reminder_due_at_ms");
   });
@@ -180,6 +182,23 @@ describe("one reminder, 24 hours after posting, while the poster has not opened 
     expect(job(id).job_link_reminder_due_at_ms).toBeGreaterThan(due);
     resetSiteLinkEmailLimitForTests();
     expect((await sweep(job(id).job_link_reminder_due_at_ms + 1)).queued).toBe(1);
+  });
+
+  // X2-2 (owner-approved 2026-11-30): the tab of a job whose first email was held offers no 6-digit code, since none was
+  // sent; the reminder carries one, so once it is queued the job no longer reads as held.
+  it("a third job of the day, whose first email was held, no longer reads as held once its reminder is queued", async () => {
+    const email = "three-jobs@site.test";
+    for (const id of ["day-one", "day-two", "day-three"]) await postGuest(id, email);
+    expect(row("day-three:task_received")).toBeUndefined();
+    expect(job("day-three").intake_message_suppression).toMatchObject({ kind: "task_received", reason: "recipient_daily_limit" });
+    expect(job("day-three")).not.toHaveProperty("poster_email_codes");
+    // The next day the address may get an email again.
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_PER_RECIPIENT_DAILY_LIMIT", "20");
+    await sweep((job("day-three").job_link_reminder_due_at_ms as number) + 1);
+    expect(reminders().map(entry => entry.key)).toContain("day-three:job_link_reminder");
+    expect(job("day-three")).not.toHaveProperty("intake_message_suppression");
+    expect(job("day-three").poster_email_codes).toHaveLength(1);
+    vi.unstubAllEnvs();
   });
 
   it("a reminder still queued when the poster opens the link is cancelled when it would go", async () => {

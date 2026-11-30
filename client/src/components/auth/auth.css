@@ -120,7 +120,3 @@
 .auth-signup-actions .auth-back { margin: 0; white-space: nowrap; min-height: 48px; }
 .auth-signup-actions .auth-primary { flex: 1; }
 .auth-simple-signup ~ .auth-google { margin-top: 0; }
-/* "Email me links to my jobs" (LostJobLinkForm, S-3) */
-.auth-lost-link { margin-top: 26px; gap: 12px; }
-.auth-lost-link .auth-google { margin-top: 0; }
-.auth-lost-link .auth-account-link { margin-top: 0; }

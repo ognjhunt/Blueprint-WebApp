@@ -287,6 +287,24 @@ describe("the company's page for one job", () => {
     expect(screen.queryByText(/Asked a question on/)).toBeNull();
   });
 
+  // C2-10 (owner-approved, 2026-11-30): an application the site has not decided on fourteen days after it said "Applied" for
+  // ever. The page now says there is no answer from the site yet, with no promise; not before, and not once introduced.
+  it("says there is no answer from the site yet fourteen days after Apply, and not before", async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+    const applied = (updatedAtIso: string) => ({ state: "interested", inputs: "We do this every day.", updatedAtIso,
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: applied(daysAgo(15)) }) }) });
+    const { unmount } = render(<CompanyJob />);
+    expect(await responseLine()).toHaveTextContent(/^Applied on /);
+    const respond = screen.getByRole("region", { name: "Your response" });
+    expect(within(respond).getByText("No answer from the site yet.")).toBeVisible();
+    unmount();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: applied(daysAgo(13)) }) }) });
+    render(<CompanyJob />);
+    expect(await responseLine()).toHaveTextContent(/^Applied on /);
+    expect(screen.queryByText("No answer from the site yet.")).toBeNull();
+  });
+
   it("keeps the answer on record when a new one is refused", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: { state: "needs_something",
       inputs: "A second gripper.", updatedAtIso: "2026-11-12T10:00:00.000Z", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }) }) });

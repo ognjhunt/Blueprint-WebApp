@@ -74,12 +74,16 @@ test("a 3,000-character description posts, is held for a phone number in its las
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
   const box = page.getByLabel("Describe the job");
   await expect(box).toBeVisible();
+  // What helps opens in place from one quiet line under the box (owner, 2026-11-30; S2-8), and the empty box is three
+  // lines (it grows with the text), so "Post my job" is above the fold (e2e/site-journey-fold-390.spec.ts).
+  await expect(page.getByRole("list", { name: "What helps" })).toBeHidden();
+  await page.getByText("What helps", { exact: true }).click();
   await expect(page.getByText("The more you tell companies, the better they can answer.")).toBeVisible();
   await expect(page.getByRole("list", { name: "What helps" }).getByRole("listitem")).toHaveCount(4);
   await expect(page.locator("form")).not.toContainText(/sentence/i);
   const empty = await boxLines(box);
-  expect(empty.lines).toBeGreaterThanOrEqual(4.9);
-  expect(empty.lines).toBeLessThan(5.5);
+  expect(empty.lines).toBeGreaterThanOrEqual(2.9);
+  expect(empty.lines).toBeLessThan(3.5);
   await shot(page, "start-empty-390");
   await page.setViewportSize({ width: 1280, height: 900 });
   await shot(page, "start-empty-1280");

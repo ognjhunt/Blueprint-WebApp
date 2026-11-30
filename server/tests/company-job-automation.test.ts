@@ -904,6 +904,64 @@ describe("the company's page for one job (E3)", () => {
         .toMatchObject({ status: "pending", subject: "A deployment company said your job is not a fit" });
     });
 
+    // X2-4 (owner-approved 2026-11-30): one question waiting for its name check no longer holds back the window's email.
+    it("sends the answers that are ready at the window's end; a question still waiting goes later as its own email", async () => {
+      const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+      let release!: () => void;
+      const gate = new Promise<string[]>(resolve => { release = () => resolve([]); });
+      resetFreeTextScreeningForTests();
+      // Only the question's name check is slow; every other text passes at once.
+      useFreeTextRedactor(async ({ text }) => text.includes("cartons arrive") ? gate : []);
+      const questionKey = `${ID}:company_answered:C-needs_something`;
+      expect((await answer(NORTH, { state: "declined", inputs: "Too heavy for us." })).status).toBe(200);
+      expect((await answer(SOUTH)).status).toBe(200);
+      expect((await answer(EAST, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      const digest = () => answerRows().find(row => /:digest-\d+$/.test(row.key))!;
+      expect(digest()).toMatchObject({ subject: "2 more companies answered your job" });
+      const answeredAtIso = answerRows().find(row => row.key === questionKey)!.createdAtIso;
+      // The window ends while the question's name check has not succeeded.
+      state.docs.set(`captureOutbox/${digest().key}`, { ...digest(), nextAttemptAtMs: Date.now() - 1 });
+      await deliverOutbox({ limit: 50 });
+      await deliverOutbox({ limit: 50 });
+      // The application goes now, as its own words; the question left that email.
+      expect(sentSubjects()).toEqual(["A deployment company said your job is not a fit", "A deployment company applied to your job"]);
+      expect(digest()).toMatchObject({ status: "sent", answersShown: ["B-interested"] });
+      expect(digest().answerEvents.map((item: { eventId: string }) => item.eventId)).toEqual(["B-interested"]);
+      // The question is its own email again, waiting as before X-2: the same three days from when it was asked.
+      const question = () => answerRows().find(row => row.key === questionKey)!;
+      expect(question()).toMatchObject({ status: "pending", lastError: "waiting_for_question_check", to: SITE.email,
+        subject: "A deployment company asked a question about your job", createdAtIso: answeredAtIso });
+      expect(question().body).toContain("A deployment company needs more details about your job. Read their question and answer it on your job page.");
+      expect(question().combinedInto).toBeUndefined();
+      // Readable now: at its next turn it goes, once.
+      release();
+      await vi.waitFor(() => expect([...state.docs.entries()].some(([doc, row]) => doc.startsWith(`inboundRequests/${ID}/freeTextScreenings/`)
+        && (row as Record<string, unknown>).status === "done" && JSON.stringify(row).includes("cartons arrive"))).toBe(true));
+      state.docs.set(`captureOutbox/${questionKey}`, { ...question(), nextAttemptAtMs: 0 });
+      await deliverOutbox({ limit: 50 });
+      await deliverOutbox({ limit: 50 });
+      expect(question()).toMatchObject({ status: "sent" });
+      expect(sentSubjects()).toEqual(["A deployment company said your job is not a fit", "A deployment company applied to your job",
+        "A deployment company asked a question about your job"]);
+    });
+
+    it("cancels a digest whose only answers are questions still waiting, and keeps each question as its own email", async () => {
+      const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+      resetFreeTextScreeningForTests();
+      useFreeTextRedactor(async ({ text }) => text.includes("cartons arrive") ? new Promise<string[]>(() => undefined) : []);
+      expect((await answer(NORTH)).status).toBe(200);
+      expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      const digestKey = answerRows().find(row => /:digest-\d+$/.test(row.key))!.key;
+      state.docs.set(`captureOutbox/${digestKey}`, { ...(state.docs.get(`captureOutbox/${digestKey}`) as object), nextAttemptAtMs: Date.now() - 1 });
+      await deliverOutbox({ limit: 50 });
+      await deliverOutbox({ limit: 50 });
+      // Nothing in the digest is ready: it is cancelled, and its question waits as its own email (never sent unread).
+      expect(state.docs.get(`captureOutbox/${digestKey}`)).toMatchObject({ status: "cancelled" });
+      expect(answerRows().find(row => row.key === `${ID}:company_answered:B-needs_something`))
+        .toMatchObject({ status: "pending", lastError: "waiting_for_question_check", subject: "A deployment company asked a question about your job" });
+      expect(sentSubjects()).toEqual(["A deployment company applied to your job"]);
+    });
+
     it("carries a company's latest answer when it goes back to an earlier one in the window", async () => {
       expect((await answer(NORTH)).status).toBe(200);
       expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
@@ -1661,6 +1719,31 @@ describe("introductions (E6) and money (E7)", () => {
     expect((await cardFor(NORTH))?.tag).toBe("introduced");
     expect((await cardFor(SOUTH))?.tag).toBe("not_a_fit");
     expectNoSiteIn("the introduced company's list", (await list(NORTH)).raw);
+  });
+
+  // C2-10 (owner-approved, 2026-11-30): an application the site never acted on stayed "Applied" for ever. Fourteen days after
+  // it, with no decision from the site, its card says so (`noSiteAnswer`), with no promise; never once introduced.
+  it("marks a company's card when its application has had no decision from the site for fourteen days", async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const cardFor = async (record: { email: string }) => ((await list(record)).body.items as Array<Record<string, any>>).find(card => card.id === ID);
+    const appliedDaysAgo = (record: { email: string }, days: number) => {
+      const key = `inboundRequests/${ID}/robotTeamInterest/${sha(record.email)}`;
+      state.docs.set(key, { ...(state.docs.get(key) as object), updatedAtIso: new Date(Date.now() - days * DAY_MS).toISOString() });
+    };
+    await interested(NORTH, SOUTH);
+    expect(await cardFor(NORTH)).not.toHaveProperty("noSiteAnswer");
+    appliedDaysAgo(NORTH, 13);
+    expect(await cardFor(NORTH)).not.toHaveProperty("noSiteAnswer");
+    appliedDaysAgo(NORTH, 15);
+    appliedDaysAgo(SOUTH, 15);
+    expect(await cardFor(NORTH)).toMatchObject({ tag: "applied", noSiteAnswer: true });
+    // The site accepts South: being introduced, then introduced, its card no longer says so.
+    expect(await requestIntroduction({ requestId: ID, alias: "Company B", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail })).toMatchObject({ ok: true });
+    expect(await cardFor(SOUTH)).not.toHaveProperty("noSiteAnswer");
+    await deliverOutbox({ limit: 50 });
+    expect(await cardFor(SOUTH)).toMatchObject({ tag: "introduced" });
+    expect(await cardFor(SOUTH)).not.toHaveProperty("noSiteAnswer");
   });
 
   // C-2 (owner-approved, 2026-11-30): an introduction made from Apply was invisible on the company's own job page. The page

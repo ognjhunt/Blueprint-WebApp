@@ -1111,7 +1111,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
-      onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
+      onContinue={() => leaveDescribedStep(null)} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} />
     : <div className="dj-page" data-testid="described-job">
       <StartProgress step={described.listed ? 2 : 1} />
       <h1 tabIndex={-1}>Your job</h1>

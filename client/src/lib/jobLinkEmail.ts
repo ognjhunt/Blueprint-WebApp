@@ -3,14 +3,16 @@
  *
  * Straight after posting, and on the job page while its poster has not opened the emailed link, the site's own page (the
  * link the start form handed to the posting browser) shows the address the link went to, in full: the site typed it in
- * this browser. Beside it, "Send it again" (the same link email, within the limits one address has) and "Wrong address?
+ * this browser. Under it, the 6-digit code field (`PROOF_CODE_PROMPT`, "Use code" its one solid press), then two quiet
+ * links: "Didn't get it? Send it again" (the same link email, within the limits one address has) and "Wrong address?
  * Change it" (only while the poster is unproven, only from that page; `server/utils/siteLinkEmail.ts`). Each answer is
  * the same whether an email went or the limits held it back, so a press tells nobody anything about an address.
  */
 
 /** The address the job's link goes to, shown in full on the site's own page. */
 export const mailSentTo = (email: string) => `The link goes to ${email}.`;
-export const SEND_AGAIN_BUTTON = "Send it again";
+/** A quiet link under the code field (owner, 2026-11-30; friction audit S2-1): the code is the one solid press there. */
+export const SEND_AGAIN_BUTTON = "Didn't get it? Send it again";
 /** After "Send it again": true whether or not an email went this time (the route answers the same either way). */
 export const sendAgainAsked = (email: string) => `We send the link only to ${email}, a few times an hour at most. Check your spam folder too.`;
 export const SEND_AGAIN_FAILED = "We could not send that just now. Try again shortly.";
@@ -41,8 +43,11 @@ export type ChangeEmailRefusal = keyof typeof CHANGE_EMAIL_REFUSALS;
  * does, and marks this browser for the job's presses (`server/utils/posterEmailCode.ts`), so a site that read the email on
  * its phone can press Accept on the laptop it posted from.
  */
-/** On the job page, while this browser has not proven the job's address: one field. */
-export const PROOF_CODE_PROMPT = "Got the email on another device? Enter the 6-digit code";
+/**
+ * On the page the job was posted from (its posted state and its job page), while this browser has not proven the job's
+ * address: one field under the address, "Use code" its one solid press (owner, 2026-11-30; friction audit S2-1).
+ */
+export const PROOF_CODE_PROMPT = "Enter the 6-digit code from the email";
 export const PROOF_CODE_BUTTON = "Use code";
 /** The field's label beside a refused press, where the sentence above it already says what it is for. */
 export const PROOF_CODE_FIELD = "6-digit code from the email";
@@ -55,7 +60,13 @@ export const PROOF_CODE_TOO_MANY = "Too many tries. Use the link in the email, o
 export const PROOF_CODE_FAILED = "We could not check that code just now. Try again.";
 /** Beside a press refused for lack of proof, on a page that can take a code, next to the code field. */
 export const PROOF_CODE_ASK = "Enter the 6-digit code from the email, or open its link.";
-/** The line in the email, with the code: a code works once, for at most 24 hours. */
+/**
+ * The job link email's first line (owner, 2026-11-30; friction audits S2-2, X2-9): the code, in two groups of three, and
+ * where it goes, then the link on its own. The rest of the email follows, with neither said again.
+ */
+export const proofCodeFirstLine = (code: string) =>
+  `Your code: ${code.slice(0, 3)} ${code.slice(3)}. Enter it where you posted your job, or open your job from this link:`;
+/** The line in the reminder email, with the code: a code works once, for at most 24 hours. */
 export const proofCodeEmailLine = (code: string) =>
   `Got this email on another device? On the page where you posted your job, enter this code: ${code}. It works once, within 24 hours.`;
 

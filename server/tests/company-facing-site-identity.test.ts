@@ -406,8 +406,9 @@ describe("before the site asks for an introduction, nothing a company receives n
     const reply = await answer(NORTH);
     expect(reply.status).toBe(200);
     expectNothingOfTheSite("the answer route's reply", reply.text);
-    // One sentence saying what happens next.
-    expect(JSON.parse(reply.text).nextAction).toBe("Saved. If the site accepts your application, we email you each other's contact details.");
+    // What happens next, who acts and roughly when (C2-10, owner-approved 2026-11-30): each claim true in the code (the
+    // site's three-day reminder, `siteApplicationReminders.ts`; the introduction email, `introduction_made_company`).
+    expect(JSON.parse(reply.text).nextAction).toBe("Saved. The site decides. We remind it after three days and email you if it accepts.");
     const { rows } = emailsToCompanies();
     expect(rows).toEqual([]);
   });

@@ -6,8 +6,10 @@
  *   no sideways scroll on a phone).
  * - Settings' new-job email choice: "Only jobs that fit my deployment offer" says, with no published offer, that every job
  *   still comes; "Daily digest instead of one email per job"; both kept after a reload.
- * - The company's home before and after its offer: "Publish your deployment offer to see the jobs that fit it", then "1 live
- *   job fits your deployment offer", which opens Find jobs filtered to it.
+ * - The company's home before and after its offer: "Publish your offer" with its reason under it (C2-4: it ran 450 px wide
+ *   on a 390 px phone), then "1 live job fits your deployment offer", which opens Find jobs filtered to it; once the site
+ *   asks for the offer, "Waiting for you: 1 site asked for your offer" with Confirm, which opens the job at its response
+ *   (C2-5), and the row itself opens Find jobs filtered to it.
  * - The offer form's two optional fields (the smallest job, "The site pays only once it runs at the agreed rate"), and the
  *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
  *
@@ -17,7 +19,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import path from "node:path";
 import { ORIGIN, companyBrowser, csrf } from "./helpers/journey";
-import { approvedCompany, postDescribed, proveByEmail, qaCompany, tap } from "./qa-stress/qa-e-helpers";
+import { approvedCompany, offerFor, postDescribed, proveByEmail, qaCompany, sitePress, tap } from "./qa-stress/qa-e-helpers";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../client/src/lib/legalAcceptance";
 
 const SHOTS = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "supply");
@@ -81,11 +83,18 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(page.getByRole("checkbox", { name: "Daily digest instead of one email per job" })).toBeChecked();
   expect(await noSidewaysScroll(page)).toBe(true);
 
-  // 3. Home, with no offer: publishing one is the one primary action.
+  // 3. Home, with no offer: publishing one is the one primary action, short enough for a phone, its reason under it, once.
   await page.goto("/app");
-  const publish = page.getByRole("link", { name: "Publish your deployment offer to see the jobs that fit it" });
+  const publish = page.getByRole("link", { name: "Publish your offer" });
   await expect(publish).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Once it is published, you see the jobs that fit it.")).toBeVisible();
   await expect(page.locator("a.ws-primary")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Your deployment offer" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Publish one/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Jobs from sites" })).toHaveCount(0);
+  const publishBox = await publish.boundingBox();
+  expect(publishBox!.x + publishBox!.width).toBeLessThanOrEqual(390);
+  expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-no-offer-390");
 
   // 4. The offer form's two optional fields, then Publish.
@@ -114,8 +123,9 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(fits).toBeVisible({ timeout: 30_000 });
   await shot(page, "supply-home-fits-390");
   await fits.click();
-  await expect(page).toHaveURL(/\/contact\/robot-team\?fits=1/);
+  await expect(page).toHaveURL(/\/contact\/robot-team\?fits=1&standing=unanswered/);
   await expect(page.getByRole("checkbox", { name: "Fits my offer" })).toBeChecked({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: /^Not answered yet/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(`#job-${site.requestId}`)).toBeVisible();
 
   // 6. The site reads the term on its offer card, in its own words.
@@ -126,6 +136,31 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await term.scrollIntoViewIfNeeded();
   await shot(site.page, "supply-site-offer-card-term-390");
   expect(await noSidewaysScroll(site.page)).toBe(true);
+
+  // 7. The site asks for the offer: the home says it waits on the company, and Confirm opens the job at its response.
+  const asked = await sitePress(site, (await offerFor(site, company))!.offerRef);
+  expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+  await page.goto("/app");
+  const waiting = page.getByRole("link", { name: "Waiting for you: 1 site asked for your offer" });
+  await expect(waiting).toBeVisible({ timeout: 30_000 });
+  // Not answered yet, so still counted as a job that fits; nothing new, nothing introduced for this company.
+  await expect(page.getByRole("link", { name: /^\d+ live jobs? fits? your deployment offer$/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Introduced: / })).toHaveCount(0);
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await shot(page, "supply-home-waiting-390");
+  await page.getByRole("list", { name: "What waits on you" }).getByRole("link", { name: /^Confirm/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/jobs/${site.requestId}#your-response$`), { timeout: 30_000 });
+  // `#your-response` lands on the press the site waits on (`useLandOnSection`): the offer's Confirm.
+  const confirmPress = page.locator(".company-pilot-request[data-awaits-confirm]").getByRole("button", { name: "Confirm" });
+  await expect(confirmPress).toBeVisible({ timeout: 30_000 });
+  await expect(confirmPress).toBeInViewport();
+  await shot(page, "supply-confirm-from-home-390");
+  await page.goto("/app");
+  await page.getByRole("link", { name: "Waiting for you: 1 site asked for your offer" }).click();
+  await expect(page).toHaveURL(/\/contact\/robot-team\?standing=waiting/);
+  await expect(page.getByRole("button", { name: /^Waiting for you/ })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
+  await expect(page.locator(".opportunity-card")).toHaveCount(1);
+  await expect(page.locator(`#job-${site.requestId}`)).toBeVisible();
 
   await context.close();
   await site.context.close();

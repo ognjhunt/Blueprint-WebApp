@@ -13,10 +13,14 @@
  *   one). One answer reads as its own email; more read "3 more companies answered your job" with how many applied, asked a
  *   question or said not a fit (`companyAnswersDigestCopy`), never a name;
  * - at the end of the window the outbox builds the digest again from the answers still true then, as each answer's own
- *   email is read again at dispatch (`companyNoticeStillTrue`): an answer changed or introduced since is left out, a
- *   question waits until the site's page shows it (as its own email would, `siteQuestionNoticeWaits`, at most three days,
- *   then it is left out), and a digest with nothing left is cancelled (`answersDigestCheck`). An answer the digest did not
- *   carry is told again if it is given again (`combinedAnswerUntold`), as a cancelled answer email is (G-04).
+ *   email is read again at dispatch (`companyNoticeStillTrue`): an answer changed or introduced since is left out, and a
+ *   digest with nothing left is cancelled (`answersDigestCheck`). An answer the digest did not carry is told again if it
+ *   is given again (`combinedAnswerUntold`), as a cancelled answer email is (G-04);
+ * - the answers that are ready go at the window's end: a question whose name check has not succeeded by then (the site's
+ *   page does not show it yet, `siteQuestionNoticeWaits`) leaves the digest and is its own email again, its combined row
+ *   re-armed with its own words and the time it was asked, so it waits as it did before X-2 and goes once the site's page
+ *   shows it, at most three days after it was asked, else it is cancelled, never sent unread (owner-approved 2026-11-30,
+ *   X2-4). One question no longer holds back the window's other answers.
  * The answer emails are not new emails: no answer is told twice, and the window only ever merges them.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
@@ -111,23 +115,24 @@ export async function planSiteAnswerEmail(tx: Tx, input: { requestId: string; ev
   };
 }
 
-/** The answers a digest carries that are true now, as their own emails would be read at dispatch; and whether one waits. */
-async function digestAnswersNow(requestId: string, row: Data, tx: Tx): Promise<{ answers: DigestAnswer[]; waiting: boolean }> {
+/**
+ * The answers a digest carries that are true now, as their own emails would be read at dispatch; and its questions whose
+ * name check has not succeeded yet (the site's page does not show them), which leave it to go as their own emails (X2-4).
+ */
+async function digestAnswersNow(requestId: string, row: Data, tx: Tx): Promise<{ answers: DigestAnswer[]; waiting: DigestAnswer[] }> {
   const store = db!;
   const jobRef = store.collection(JOBS).doc(requestId);
   const record = (await tx.get(jobRef)).data() ?? {};
-  const [{ companyNoticeStillTrue, storedAliases }, { SITE_QUESTION_WAIT_MAX_MS, siteQuestionNoticeWaits }] = await Promise.all([
+  const [{ companyNoticeStillTrue, storedAliases }, { siteQuestionNoticeWaits }] = await Promise.all([
     import("./jobCompanies"), import("./siteReplyReminders")]);
   const aliases = storedAliases(record);
-  const createdMs = Date.parse(String(row.createdAtIso ?? ""));
   const answers: DigestAnswer[] = [];
-  let waiting = false;
+  const waiting: DigestAnswer[] = [];
   for (const answer of answersOf(row)) {
     const key = `${requestId}:company_answered:${answer.eventId}`;
     if (!await companyNoticeStillTrue(requestId, "company_answered", key, record, tx)) continue;
     if (answer.state === "needs_something" && await siteQuestionNoticeWaits({ kind: "company_answered", requestId, idempotencyKey: key }, tx)) {
-      // As its own email: it waits while the site's page does not show the question yet, at most three days; then left out.
-      if (Number.isFinite(createdMs) && Date.now() - createdMs < SITE_QUESTION_WAIT_MAX_MS) waiting = true;
+      waiting.push(answer);
       continue;
     }
     const letter = EVENT.exec(answer.eventId)![1];
@@ -153,28 +158,55 @@ export async function answersDigestNow(entry: OutboxEntry): Promise<{ subject: s
   const url = linkOf(entry);
   if (!url) return null;
   const { companyAnswersDigestCopy } = await import("./taskLifecycleNotifications");
-  const { answers, waiting } = await db.runTransaction(tx => digestAnswersNow(entry.requestId, entry as never, tx));
-  if (waiting || !answers.length) return null;
+  // A question still waiting is not in it: it leaves the digest at dispatch (`answersDigestCheck`) and goes on its own.
+  const { answers } = await db.runTransaction(tx => digestAnswersNow(entry.requestId, entry as never, tx));
+  if (!answers.length) return null;
   const { subject, body } = companyAnswersDigestCopy(url, answers);
   return subject === entry.subject && body === entry.body ? null
     : { subject, body, extra: { answersShown: answers.map(answer => answer.eventId) } };
 }
 
 /**
- * At dispatch, inside the outbox's transaction: for a digest row, `current` when its words are exactly what is true now,
- * `changed` when they must be built again first (the next pass does), `wait` while one of its questions is not on the
- * site's page yet, and `none` when nothing it carries is still true (it is cancelled). Every other row: `not_digest`.
+ * At dispatch, inside the outbox's transaction: for a digest row, `current` when its words are exactly what is true now
+ * (it goes), `changed` when they must be built again first (the next pass does), and `none` when nothing it carries is
+ * ready and true (it is cancelled). Every other row: `not_digest`. Reads only; `leave` writes, with the row's own write
+ * when it is `current` or `none` (never for `changed`): each question still waiting for its name check leaves the digest
+ * and its combined row is its own email again (X2-4), with its own words, the digest's address and link, and the time it
+ * was asked, so the outbox holds it as before X-2 (`siteQuestionNoticeWaits`, at most three days, never sent unread).
  */
 export async function answersDigestCheck(entry: Pick<OutboxEntry, "kind" | "requestId" | "idempotencyKey" | "subject" | "body">
-  & { createdAtIso?: string }, tx: Tx): Promise<"current" | "changed" | "wait" | "none" | "not_digest"> {
-  if (!db || entry.kind !== "company_answered" || !isAnswersDigestKey(entry.requestId, entry.idempotencyKey)) return "not_digest";
-  const row = (await tx.get(db.collection((await import("./captureOutbox")).CAPTURE_OUTBOX_COLLECTION).doc(entry.idempotencyKey))).data();
+  & { createdAtIso?: string }, tx: Tx): Promise<{ check: "current" | "changed" | "none" | "not_digest"; leave: () => void }> {
+  const nothing = () => undefined;
+  if (!db || entry.kind !== "company_answered" || !isAnswersDigestKey(entry.requestId, entry.idempotencyKey)) return { check: "not_digest", leave: nothing };
+  const { CAPTURE_OUTBOX_COLLECTION, buildOutboxEntry } = await import("./captureOutbox");
+  const outbox = db.collection(CAPTURE_OUTBOX_COLLECTION);
+  const digestRef = outbox.doc(entry.idempotencyKey);
+  const row = (await tx.get(digestRef)).data();
   const { answers, waiting } = await digestAnswersNow(entry.requestId, { ...row, createdAtIso: row?.createdAtIso ?? entry.createdAtIso }, tx);
-  if (waiting) return "wait";
-  if (!answers.length) return "none";
   const url = linkOf(entry);
-  if (!url) return "none";
-  const { companyAnswersDigestCopy } = await import("./taskLifecycleNotifications");
+  // Each waiting question's own row, still combined into this digest (a row told elsewhere since is not this one's).
+  const questions = (await Promise.all(waiting.map(async answer => {
+    const ref = outbox.doc(`${entry.requestId}:company_answered:${answer.eventId}`);
+    const own = (await tx.get(ref)).data();
+    return own?.status === "combined" && own.combinedInto === entry.idempotencyKey ? { answer, ref, own } : null;
+  }))).filter((item): item is NonNullable<typeof item> => item !== null);
+  const { buildTaskLifecycleNotification, companyAnswersDigestCopy } = await import("./taskLifecycleNotifications");
+  const leave = () => {
+    if (!waiting.length) return;
+    const left = new Set(waiting.map(answer => answer.eventId));
+    tx.set(digestRef, { answerEvents: answersOf(row).filter(answer => !left.has(answer.eventId)) }, { merge: true });
+    if (!url || typeof row?.to !== "string") return;
+    for (const { answer, ref, own } of questions) {
+      const notice = buildTaskLifecycleNotification({ requestId: entry.requestId, milestone: "company_answered", to: row.to,
+        eventId: answer.eventId, captureUrl: url, companyAnswerState: answer.state, introductionOffered: answer.introductionOffered,
+        questionOnPage: answer.questionOnPage });
+      const queued = buildOutboxEntry(notice);
+      // Its wait runs from when the question was asked, as its own email's did before X-2.
+      tx.set(ref, { ...queued, createdAtIso: typeof own.createdAtIso === "string" ? own.createdAtIso : queued.createdAtIso,
+        createdAt: own.createdAt ?? queued.createdAt });
+    }
+  };
+  if (!answers.length || !url) return { check: "none", leave };
   const { subject, body } = companyAnswersDigestCopy(url, answers);
-  return subject === entry.subject && body === entry.body ? "current" : "changed";
+  return subject === entry.subject && body === entry.body ? { check: "current", leave } : { check: "changed", leave: nothing };
 }

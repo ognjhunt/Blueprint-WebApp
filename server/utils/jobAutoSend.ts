@@ -15,7 +15,8 @@
  * was sent sees it in its library and gets ONE email about the jobs open to it (`emailOpenJobsToCompany`, audit B-03).
  * A worker sweep catches any moment that was missed.
  *
- * Nothing identifying the site is written here: the email carries the kind of job, the country and the job's link.
+ * Nothing identifying the site is written here: the email carries the job's one title for companies (`companyJobTitle.ts`),
+ * the kind of job, the country and the job's link.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -25,10 +26,10 @@ import { companyMaySeeJobs } from "./companyTerms";
 import { newJobEmail, openJobsEmail, type NewJobEmailScope } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { companyJobHeadline, countryOf, knownSiteIdentity, siteSentenceForCompany } from "./companyJobPage";
-import { loadScreenings, screenAndWait } from "./freeTextScreening";
+import { companyJobHeadline, countryOf } from "./companyJobPage";
+import { companyJobTitleToSettle, storeSettledCompanyJobTitle } from "./companyJobTitle";
 import { readJobFacts } from "./jobFacts";
-import { rateInWords, summaryLineTitle } from "../../client/src/lib/companyJobPage";
+import { rateInWords } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS,
@@ -41,7 +42,6 @@ import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./reque
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 import { COMPANY_RESPONSE_SECTION, toSection } from "../../client/src/lib/jobPageSections";
-import { summaryLineForNewJob } from "./jobSummaryLine";
 import { appOrigin } from "./appOrigin";
 
 export const AUTO_SEND_FIELD = "company_auto_send";
@@ -80,29 +80,19 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
   if (!db) return { sent: false, reason: "store_unavailable" };
   const store = db;
   const jobRef = store.collection("inboundRequests").doc(requestId);
-  // What the model pass over free text has read for this job: the title's object name only once it has
-  // (`companyJobHeadline`). An object name it has not read yet is read now, waiting a few seconds; without it the
-  // title names the kind of job only.
-  let screenings = await loadScreenings(requestId);
+  // The job's one title for companies (owner-approved 2026-11-30, C2-2, X2-6; `companyJobTitle.ts`): the brief's title once
+  // its words are cleared by the name check, else the summary line, else the category title, settled now and stored with
+  // the send, so the email, the digest, the card, the page and every later email name the job the same way. A brief
+  // still being written, the name check and the summary line are waited for a few seconds each. Already settled for this
+  // description: nothing is waited for (a changed description is settled here again, as the site's change calls the send).
   const before = await loadCompanyJobAccess(requestId).catch(() => null);
-  let summary: Awaited<ReturnType<typeof summaryLineForNewJob>> = null;
-  if (before?.record && before.access.listed) {
-    const known = await knownSiteIdentity(before.record).catch(() => null);
-    companyJobHeadline(before.record, before.access.details.taskFamily, jobTitleForDisplay(before.access.details.title), known, screenings);
-    // The site's sentence as companies read it too, for its summary line (below): its name check runs now, as at the first
-    // company's read. Not for a described job whose name check is off: it is read through the deterministic passes alone.
-    const { describedJobModelScreening } = await import("./describedJob");
-    if (!("described" in before.access && before.access.described === true) || describedJobModelScreening())
-      siteSentenceForCompany(before.brief, known, screenings);
-    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 5_000)) screenings = await loadScreenings(requestId);
-    // The job named by its own summary line in the email's subject (owner-approved 2026-11-30, X-10): the name-checked words a
-    // company already reads on its page, never the sentence; the title as before when there is none.
-    summary = await summaryLineForNewJob(requestId, 5_000);
-  }
+  const settling = before?.record && before.access.listed ? await companyJobTitleToSettle(requestId) : null;
   const result = await store.runTransaction(async (tx): Promise<AutoSendResult> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
     if (!record || !access.listed) return { sent: false, reason: "not_listed" };
-    if (record[AUTO_SEND_FIELD]?.sentAtIso) return { sent: false, reason: "already_sent" };
+    // Sent before, or no company to send to yet: the title is stored all the same (a changed description's new one).
+    const storeTitle = () => settling ? storeSettledCompanyJobTitle(tx, jobRef, record, settling) : null;
+    if (record[AUTO_SEND_FIELD]?.sentAtIso) { storeTitle(); return { sent: false, reason: "already_sent" }; }
     const approved = await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved"));
     const companies = approved.docs
       .map(doc => ({ id: doc.id, data: (doc.data() ?? {}) as RobotTeamAccessRecord }))
@@ -110,7 +100,7 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       // accepted gets no row, no email and is not counted; once it accepts, the job is in its library like any other.
       .filter(companyRowMaySeeJobs)
       .sort((a, b) => a.id.localeCompare(b.id));
-    if (!companies.length) return { sent: false, reason: "no_companies" };
+    if (!companies.length) { storeTitle(); return { sent: false, reason: "no_companies" }; }
     // Reads first: each company's saved preference and suppression, its own offer when it chose only jobs that fit it, and
     // its digest of the day when it chose one email a day (owner-approved, 2026-11-30; finding C-18).
     const sentAtIso = now().toISOString();
@@ -141,11 +131,9 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     }
     const jobUrl = companyJobUrl(requestId);
     const country = await countryOf(record);
-    // The job's title and how often it runs, as its page leads with them (`companyJobHeadline`, `rateInWords`); the
-    // reading's object name only when the site's identity can be read and the model pass over it has succeeded.
-    const known = await knownSiteIdentity(record).catch(() => null);
-    const title = summary ? summaryLineTitle(summary)
-      : companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
+    // The job's title as settled above, stored with the send (after every read), and how often it runs, as its page leads
+    // with them (`rateInWords`); the category title when none could be settled (the site's identity could not be read).
+    const title = storeTitle() ?? companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null);
     const often = rateInWords(readJobFacts(record));
     for (const company of companies) {
       tx.set(jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
@@ -194,14 +182,9 @@ export async function sendJobToInternalTestCompany(requestId: string, now: () =>
   const { isInternalTestJob } = await import("./internalTestJob");
   const { loadInternalTestCompany } = await import("./internalTestCompany");
   const jobRef = store.collection("inboundRequests").doc(requestId);
-  // The title's object name only once the model pass has read it, as for the automatic send.
-  let screenings = await loadScreenings(requestId);
+  // The job's one title for companies, settled as for the automatic send (`companyJobTitle.ts`).
   const before = await loadCompanyJobAccess(requestId, undefined, undefined, { internalTestCompany: true }).catch(() => null);
-  if (before?.record && before.access.listed) {
-    const known = await knownSiteIdentity(before.record).catch(() => null);
-    companyJobHeadline(before.record, before.access.details.taskFamily, jobTitleForDisplay(before.access.details.title), known, screenings);
-    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 5_000)) screenings = await loadScreenings(requestId);
-  }
+  const settling = before?.record && before.access.listed ? await companyJobTitleToSettle(requestId) : null;
   return store.runTransaction(async (tx): Promise<InternalTestSendResult> => {
     const company = await loadInternalTestCompany(store, tx);
     if (!company) return { sent: false, reason: "no_test_company" };
@@ -220,8 +203,8 @@ export async function sendJobToInternalTestCompany(requestId: string, now: () =>
     const emailed = !alert.exists && companyWantsJobEmails(company.record, user) && !suppressedForJobAlerts(suppression);
     const sentAtIso = now().toISOString();
     const country = await countryOf(record);
-    const known = await knownSiteIdentity(record).catch(() => null);
-    const title = companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
+    const title = (settling ? storeSettledCompanyJobTitle(tx, jobRef, record, settling) : null)
+      ?? companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null);
     tx.set(sendRef, { schemaVersion: 1, companyId: company.id, sentAtIso, sentBy: "system", sentByEmail: null });
     if (emailed) {
       const revision = typeof company.record.decidedAtIso === "string" ? company.record.decidedAtIso : null;

@@ -774,6 +774,44 @@ describe("the job link email of a described job", () => {
   });
 });
 
+// Owner, 2026-11-30 (friction audits S2-2, X2-9): the code and the link were last, after about 110 words. With a code,
+// the email opens with it and the link; the rest follows as before, with neither said again. The subject is unchanged.
+describe("the job link email with its 6-digit code", () => {
+  const URL = "https://tryblueprint.io/capture-upload/owner-token.signed";
+  const FIRST = "Your code: 123 456. Enter it where you posted your job, or open your job from this link:";
+  const build = (posterCode: string | null, described: { proven: boolean; held?: boolean } | null = { proven: false }) =>
+    buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us", captureUrl: URL,
+      companiesCanSee: true, described, posterCode });
+
+  it("leads with the code and the link, then the rest as before, with neither said again", () => {
+    const without = build(null), withCode = build("123456");
+    expect(withCode.subject).toBe(without.subject);
+    expect(withCode.body.startsWith(`${FIRST}\n\n${URL}\n\n`)).toBe(true);
+    expect(withCode.body.split(URL)).toHaveLength(2);
+    expect(withCode.body.match(/123 ?456/g)).toEqual(["123 456"]);
+    expect(withCode.body).not.toMatch(/another device|enter this code|Open your job:\n/);
+    // The rest, as the email without a code said it, but for its link (now above it).
+    const rest = without.body.replace(`\n\nOpen your job:\n${URL}`, "").replace("the link below", "the link above");
+    expect(withCode.body).toBe(`${FIRST}\n\n${URL}\n\n${rest}`);
+    expect(withCode.body).toContain("Your job is not in front of deployment companies until you open the link above.");
+    expect(withCode.body).not.toMatch(/link below/);
+  });
+
+  it("does the same for a job with or without a video, and leaves an email with no code as it was", () => {
+    for (const described of [null, { proven: false }, { proven: false, held: true }]) {
+      const body = build("123456", described).body;
+      expect(body.startsWith(`${FIRST}\n\n${URL}\n\n`), JSON.stringify(described)).toBe(true);
+      expect(body.split(URL), JSON.stringify(described)).toHaveLength(2);
+      expect(body).not.toMatch(/link below/);
+    }
+    expect(build(null).body.endsWith(`\n\nOpen your job:\n${URL}`)).toBe(true);
+    expect(build(null).body.split("\n")[0]).toBe("Your job is not in front of deployment companies until you open the link below.");
+    // A code is never said for a site outside the approved region (its job is never listed).
+    expect(buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "non_us",
+      captureUrl: URL, posterCode: "123456" }).body).not.toMatch(/123 ?456|Your code/);
+  });
+});
+
 /* ------------------------------------------------- the name check for a described job: on by default (owner, 2026-11-29) */
 
 const NAME_CHECK = "BLUEPRINT_DESCRIBED_JOB_NAME_CHECK";

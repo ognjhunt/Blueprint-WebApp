@@ -4,7 +4,8 @@
  * A site hears from us rarely, each time when something happens that it acts on or must know:
  * - `task_received`: we have its job, with the private link to its job page (the way back to it), and how to stop. A
  *   described job (owner, 2026-11-29) is told it is posted, or the one step that remains (opening this link: its subject
- *   says so, and its first line that the job is not in front of companies until then; X-1, 2026-11-30); any other
+ *   says so, and its first line that the job is not in front of companies until then; X-1, 2026-11-30; with its 6-digit
+ *   code, the code and the link come first, S2-2 and X2-9, `withPosterCodeFirst`); any other
  *   job, that it goes to approved deployment companies once its video is in (or, when it is in by the time the email
  *   goes, that we have it). The separate "Your job is posted" email
  *   (`job_sent`) is no longer sent (ledger AL38, 2026-11-23);
@@ -32,7 +33,7 @@ import { CAPTURE_OUTBOX_COLLECTION, enqueueOutbox, type OutboxKind } from "./cap
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
-import { proofCodeEmailLine } from "../../client/src/lib/jobLinkEmail";
+import { proofCodeEmailLine, proofCodeFirstLine } from "../../client/src/lib/jobLinkEmail";
 import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { INTRODUCIBLE_RESPONSE_STATES, SITE_RESPONSE_LABELS, isCompanyResponseState,
@@ -97,6 +98,8 @@ const DESCRIBED_OPEN_TO_POST = "Open your job from this link to put it in front 
  */
 export const DESCRIBED_WAITING_SUBJECT = "One step left: put your job in front of companies";
 export const DESCRIBED_WAITING_FIRST_LINE = "Your job is not in front of deployment companies until you open the link below.";
+/** The same line in an email that leads with its code and link (`withPosterCodeFirst`): the link is above it. */
+export const DESCRIBED_WAITING_LINE_LINK_ABOVE = "Your job is not in front of deployment companies until you open the link above.";
 /** The job link email of a described job (no video yet, in the approved region) whose poster must still open its link. */
 const describedWaiting = ({ outsideApprovedRegion, videoIn: hasVideo, described }: CopyContext) =>
   !outsideApprovedRegion && !hasVideo && Boolean(described) && !described!.proven && !described!.held;
@@ -318,7 +321,8 @@ export function buildTaskLifecycleNotification(params: {
   questionOnPage?: boolean;
   /**
    * `task_received` only: the 6-digit code this email carries (S-2, `posterEmailCode.ts`), whose hash the job holds. Said
-   * once, before the link; never for a site outside the approved region (its job is never listed).
+   * once, first, with the link (`withPosterCodeFirst`); never for a site outside the approved region (its job is never
+   * listed).
    */
   posterCode?: string | null;
 }): Parameters<typeof enqueueOutbox>[0] {
@@ -348,13 +352,25 @@ export function buildTaskLifecycleNotification(params: {
     to: params.to,
     subject: params.milestone === "task_received" && describedWaiting(context) ? DESCRIBED_WAITING_SUBJECT
       : params.milestone === "company_answered" ? companyAnsweredSubject(params.companyAnswerState!) : message.subject,
-    body: finePrintLast(withPosterCode(message.body(url, detail, context), url,
+    body: finePrintLast(withPosterCodeFirst(message.body(url, detail, context), url,
       params.milestone === "task_received" && !context.outsideApprovedRegion ? params.posterCode : null)),
     replyTo: "hello@tryblueprint.io",
   };
 }
 
-/** The code's line (S-2), as its own paragraph just before the link; the body as it was without a code. */
+/**
+ * The job link email with its code (S-2): the code and the link first, as one line and the link under it (owner,
+ * 2026-11-30; friction audits S2-2, X2-9: they came last, after about 110 words), then the rest as without a code, with
+ * neither said again; a line that pointed to "the link below" points above. The body as it was without a code.
+ */
+export function withPosterCodeFirst(body: string, url: string, code: string | null | undefined): string {
+  const link = `\n\nOpen your job:\n${url}`;
+  if (!code || !/^\d{6}$/.test(code) || !body.endsWith(link)) return body;
+  const rest = body.slice(0, -link.length).replace(DESCRIBED_WAITING_FIRST_LINE, DESCRIBED_WAITING_LINE_LINK_ABOVE);
+  return `${proofCodeFirstLine(code)}\n\n${url}\n\n${rest}`;
+}
+
+/** The reminder's code line (S-2), as its own paragraph just before the link; the body as it was without a code. */
 export function withPosterCode(body: string, url: string, code: string | null | undefined): string {
   const link = `\n\nOpen your job:\n${url}`;
   return code && /^\d{6}$/.test(code) && body.endsWith(link)

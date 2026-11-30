@@ -152,7 +152,7 @@ describe("Send it again", () => {
     expect(linkRows()[0]).toMatchObject({ to: TYPO, kind: "task_received" });
     expect(linkRows()[0].key).toMatch(new RegExp(`^${ID}:task_received:again-`));
     // It carries a fresh 6-digit code (S-2), stored on the job as a keyed hash only.
-    expect(linkRows()[0].body).toMatch(/enter this code: \d{6}\./);
+    expect(linkRows()[0].body).toMatch(/^Your code: \d{3} \d{3}\./);
     expect(jobDoc().poster_email_codes).toHaveLength(1);
     // A second press in the same minute is the same email.
     expect((await sendAgain()).body).toEqual(first.body);
@@ -248,5 +248,107 @@ describe("Wrong address? Change it", () => {
     const fourth = await changeTo("site4@example.test");
     expect(fourth.status).toBe(409);
     expect(fourth.body).toMatchObject({ code: "contact_email_too_many", error: CHANGE_EMAIL_TOO_MANY });
+  });
+});
+
+// Stress test X2-2 (owner-approved 2026-11-30): a site that posted several jobs the same day before its address was proven
+// had a later job's first email held by the daily first-touch limit (two a day to an unproven address), and proving the
+// address did not release it. Now the proof queues at once the held first emails of the address's other unproven jobs,
+// within every limit one address has; each job still needs its own proof, and nothing reaches another address.
+describe("proving an address releases the held first emails of its other jobs", () => {
+  const OTHER = "req-link-email-other";
+  const ELSEWHERE = "req-link-email-elsewhere";
+  const GONE = "req-link-email-gone";
+  const SOMEONE = "someone.else@example.test";
+  const HELD = { schema_version: "intake_message_suppression.v1", kind: "task_received", reason: "recipient_daily_limit",
+    day: AT.slice(0, 10), recorded_at_iso: AT };
+  const tokenFor = (requestId: string, via?: "email") =>
+    createCaptureUploadToken({ requestId, captureId: `walkthrough-${requestId}`, sceneId: `site-${requestId}`, scope: "owner", ...(via ? { via } : {}) });
+  const docOf = (requestId: string) => state.docs.get(`inboundRequests/${requestId}`) as Record<string, any>;
+  const rowsFor = (requestId: string) => linkRows().filter(row => row.requestId === requestId);
+  const settle = () => new Promise(resolve => setTimeout(resolve, 60));
+
+  beforeEach(async () => {
+    const { admitIntakeMessage } = await import("../utils/betaAbuseCaps");
+    // The day's two first-touch emails to this unproven address already went (this job's and another's).
+    for (const requestId of [ID, "req-link-email-second"])
+      expect(await admitIntakeMessage({ requestId, recipient: TYPO, kind: "confirmation" })).toEqual({ send: true });
+    const job = (requestId: string, extra: Record<string, unknown>) => ({ ...describedJob(extra), requestId });
+    state.docs.set(`inboundRequests/${OTHER}`, job(OTHER, { intake_message_suppression: HELD }));
+    state.docs.set(`inboundRequests/${ELSEWHERE}`, job(ELSEWHERE, { contact: { email: `encrypted:${SOMEONE}` },
+      poster_email_key: posterEmailKey(SOMEONE), intake_message_suppression: HELD }));
+    state.docs.set(`inboundRequests/${GONE}`, job(GONE, { intake_message_suppression: HELD, capture_withdrawal: { withdrawn_at_iso: AT } }));
+    for (const requestId of [OTHER, ELSEWHERE, GONE])
+      state.docs.set(`siteTaskBriefs/${requestId}`, { requestId, summary: "Stack cartons onto the pallet", confirmedAtIso: AT });
+  });
+
+  // A review of PR #1491: the release read only the address's first ten jobs, so a held email on a later one never went.
+  it("reads every job of the address, past a first page of jobs with nothing held", async () => {
+    const job = (requestId: string, extra: Record<string, unknown>) => ({ ...describedJob(extra), requestId });
+    // Twelve jobs that sort before the held one and hold nothing (proven or never held).
+    for (let n = 0; n < 12; n += 1) state.docs.set(`inboundRequests/req-link-email-a${String(n).padStart(2, "0")}`,
+      job(`req-link-email-a${String(n).padStart(2, "0")}`, {}));
+    const LATE = "req-link-email-zz-late";
+    state.docs.set(`inboundRequests/${LATE}`, job(LATE, { intake_message_suppression: HELD }));
+    state.docs.set(`siteTaskBriefs/${LATE}`, { requestId: LATE, summary: "Stack cartons onto the pallet", confirmedAtIso: AT });
+    // The address is proven on its own job by the emailed link: the held email of the late job goes.
+    await statusRead(emailedToken());
+    await vi.waitFor(() => expect(rowsFor(LATE)).toHaveLength(1));
+    expect(docOf(LATE)).not.toHaveProperty("intake_message_suppression");
+  });
+
+  it("by the emailed link: the other job's first email goes at once with its code, and its tab offers the code only then", async () => {
+    // Held: the other job's tab says so, and offers no 6-digit code, since none was sent.
+    const held = await statusRead(tokenFor(OTHER));
+    expect(held.body.companyStatus.described).toMatchObject({ waiting: "proof", emailHeld: true });
+    expect(held.body).not.toHaveProperty("proofCodeEntry");
+    await statusRead(emailedToken());
+    await vi.waitFor(() => expect(rowsFor(OTHER)).toHaveLength(1));
+    expect(rowsFor(OTHER)[0]).toMatchObject({ key: `${OTHER}:task_received`, to: TYPO, kind: "task_received" });
+    expect(rowsFor(OTHER)[0].body).toMatch(/^Your code: \d{3} \d{3}\. Enter it where you posted your job/);
+    expect(tokenIn(rowsFor(OTHER)[0].body)).toBeTruthy();
+    expect(docOf(OTHER).poster_email_codes).toHaveLength(1);
+    expect(docOf(OTHER)).not.toHaveProperty("intake_message_suppression");
+    // Each job still needs its own proof (X2-3 is not approved).
+    expect(docOf(OTHER)).not.toHaveProperty("poster_email_proof");
+    const released = await statusRead(tokenFor(OTHER));
+    expect(released.body.companyStatus.described).toMatchObject({ waiting: "proof" });
+    expect(released.body.companyStatus.described).not.toHaveProperty("emailHeld");
+    expect(released.body.proofCodeEntry).toBe(true);
+    // Nothing for another address's job, nor for a withdrawn job; nothing logs an address.
+    expect(rowsFor(ELSEWHERE)).toEqual([]);
+    expect(docOf(ELSEWHERE).intake_message_suppression).toEqual(HELD);
+    expect(rowsFor(GONE)).toEqual([]);
+    expect(JSON.stringify(logged.lines)).not.toMatch(/example\.test|exmaple\.test/);
+  });
+
+  it("by the 6-digit code: the same", async () => {
+    const { posterEmailCodeEntry } = await import("../utils/posterEmailCode");
+    state.docs.set(`inboundRequests/${ID}`, describedJob({ poster_email_codes: [posterEmailCodeEntry(ID, TYPO, "246810")] }));
+    const typed = await call("POST", `/api/site-task-brief/${postingToken()}/email-code`, { code: "246810" });
+    expect(typed.status, typed.raw).toBe(200);
+    await vi.waitFor(() => expect(rowsFor(OTHER)).toHaveLength(1));
+    expect(docOf(OTHER)).not.toHaveProperty("intake_message_suppression");
+    expect(rowsFor(ELSEWHERE)).toEqual([]);
+  });
+
+  it("stays within three emails an hour to the address: held then, the job stays as it was", async () => {
+    const { takeSiteLinkEmail } = await import("../utils/siteLinkEmailLimit");
+    for (let n = 0; n < 3; n += 1) expect(await takeSiteLinkEmail(TYPO)).not.toBeNull();
+    await statusRead(emailedToken());
+    await vi.waitFor(() => expect(jobDoc().poster_email_proof).toBeTruthy());
+    await settle();
+    expect(rowsFor(OTHER)).toEqual([]);
+    expect(docOf(OTHER).intake_message_suppression).toEqual(HELD);
+    expect(docOf(OTHER)).not.toHaveProperty("poster_email_codes");
+  });
+
+  it("stays within the day's limit across addresses, which a proven address does not pass", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT", "2");
+    await statusRead(emailedToken());
+    await vi.waitFor(() => expect(jobDoc().poster_email_proof).toBeTruthy());
+    await settle();
+    expect(rowsFor(OTHER)).toEqual([]);
+    expect(docOf(OTHER).intake_message_suppression).toEqual(HELD);
   });
 });

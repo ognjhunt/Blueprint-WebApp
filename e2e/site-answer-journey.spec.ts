@@ -328,7 +328,7 @@ test.describe("desktop", () => {
     const sent = companyPage.waitForResponse(response => response.url().endsWith(`/api/site-worlds/tasks/${requestId}/interest`));
     await form.getByRole("button", { name: "Send" }).click();
     expect((await sent).status()).toBe(200);
-    await expect(form.getByRole("status")).toHaveText("Saved. If the site accepts your application, we email you each other's contact details.");
+    await expect(form.getByRole("status")).toHaveText("Saved. The site decides. We remind it after three days and email you if it accepts.");
 
     // Privacy hard stop: nothing the company was sent or shown names the site, its address or its contact.
     const companyPageText = await companyPage.locator("body").innerText();

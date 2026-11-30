@@ -356,11 +356,16 @@ function FreshLinkPress({ token }: { token: string }) {
 /**
  * The address the link went to, in full, with "Send it again" and "Wrong address? Change it" (stress test S-1, owner-approved
  * 2026-11-30): only on the page the job was posted from, while its poster is unproven (the server sends `sentTo` only
- * then). Each answer is the same whether an email went or the limits held it back. With the first email held back, the
+ * then). Both are quiet links under the 6-digit code field (`code`), whose "Use code" is the one solid press (S2-1). Each answer is the same whether an email went or the limits held it back. With the first email held back, the
  * new-link press beside it stands in for "Send it again".
  */
-export function LinkEmailControls({ token, email, held = false, onChanged }: { token: string; email: string; held?: boolean;
-  onChanged?: () => void }) {
+export function LinkEmailControls({ token, email, held = false, onChanged, code }: { token: string; email: string; held?: boolean;
+  onChanged?: () => void;
+  /**
+   * The 6-digit code field (owner, 2026-11-30; friction audit S2-1), right under the address and before the quiet links:
+   * on the page the job was posted from, while the first email went and this browser may type its code.
+   */
+  code?: ReactNode }) {
   const [again, setAgain] = useState<"idle" | "sending" | "asked" | "failed">("idle");
   const [changing, setChanging] = useState(false);
   const [draft, setDraft] = useState("");
@@ -406,8 +411,10 @@ export function LinkEmailControls({ token, email, held = false, onChanged }: { t
   const shown = changed ?? email;
   return <div className="dj-mail-to" data-testid="link-email">
     <p className="dj-status-line">{changed ? changedTo(changed) : mailSentTo(shown)}</p>
+    {code}
+    {/* A quiet link: the code is the one solid press here (S2-1). */}
     {!held && (again === "asked" ? <p className="dj-status-line" role="status">{sendAgainAsked(shown)}</p>
-      : <button type="button" className="bare-button" disabled={again === "sending"} onClick={() => void sendAgain()}>
+      : <button type="button" className="dj-skip" disabled={again === "sending"} onClick={() => void sendAgain()}>
         {again === "sending" ? "Sending…" : SEND_AGAIN_BUTTON}</button>)}
     {again === "failed" && <p className="dj-error" role="alert">{SEND_AGAIN_FAILED}</p>}
     {changing ? <form className="dj-change-email" onSubmit={change} noValidate aria-label={CHANGE_EMAIL_BUTTON}>
@@ -425,10 +432,20 @@ export function LinkEmailControls({ token, email, held = false, onChanged }: { t
 /**
  * The end of the taps: one clear state with a tick, then the page below. A posted job that no approved company can see
  * yet (none is approved) says so in the status line's own words, never that companies can see it.
+ *
+ * Saved and waiting for its poster's proof, on the page it was posted from (owner, 2026-11-30; friction audit S2-1): under
+ * the address, the 6-digit code field with "Use code" the one solid press, then quiet links: "Didn't get it? Send it
+ * again", "Wrong address? Change it" and "See my job". With no code to type (the first email held back, or no address
+ * shown), "See my job" stays the one solid press.
  */
-export function PostedState({ token, view, noCompanyCanSee, onContinue, onChanged }: { token?: string; view: DescribedView;
-  noCompanyCanSee?: boolean; onContinue: () => void; onChanged?: () => void }) {
+export function PostedState({ token, view, noCompanyCanSee, onContinue, onChanged, codeEntry = false }: { token?: string;
+  view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void; onChanged?: () => void;
+  /** This page can take the 6-digit code from the job's link email (the status read's `proofCodeEntry`). */
+  codeEntry?: boolean }) {
   const posted = view.listed;
+  const address = !posted && view.waiting === "proof" && view.sentTo && token ? view.sentTo : null;
+  const code = address && token && codeEntry && view.emailHeld !== true
+    ? <ProofCodeForm token={token} onProven={() => onChanged?.()} /> : null;
   // The end of the taps replaces the chip the keyboard was on: focus goes to the state's heading.
   const heading = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => { heading.current?.focus(); }, []);
@@ -439,9 +456,9 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
       ? <><p className="dj-posted-line">{REWORD_LINE}</p>{view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}</> : <p className="dj-posted-line">{view.emailHeld ? EMAIL_HELD_LINE : MAIL_LINE}</p>}
-    {!posted && view.waiting === "proof" && view.sentTo && token
-      ? <LinkEmailControls token={token} email={view.sentTo} held={view.emailHeld === true} onChanged={onChanged} /> : null}
-    <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
+    {address && token ? <LinkEmailControls token={token} email={address} held={view.emailHeld === true} onChanged={onChanged}
+      code={code} /> : null}
+    <button type="button" className={code ? "dj-skip dj-posted-quiet" : "bare-button dj-wide"} onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
 }
 
@@ -477,18 +494,19 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
     <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
+  // The first email was held back: no code was sent, so none is asked for (X2-2).
   if (view.emailHeld) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
     <MailLine held />
     <FreshLinkPress token={token} />
     {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} held onChanged={onChanged} />}
-    {codeEntry && <ProofCodeForm token={token} onProven={onChanged} />}
   </div>;
+  // The code field under the address, before its quiet links (S2-1); alone where the address is not shown.
+  const code = codeEntry ? <ProofCodeForm token={token} onProven={onChanged} /> : null;
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
     <MailLine />
-    {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} onChanged={onChanged} />}
-    {codeEntry && <ProofCodeForm token={token} onProven={onChanged} />}
+    {view.sentTo ? <LinkEmailControls token={token} email={view.sentTo} onChanged={onChanged} code={code} /> : code}
   </div>;
 }
 

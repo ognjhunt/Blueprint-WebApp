@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 
 function fillCredentials() {
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "person@example.com" } });
+  fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "person@example.com" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "test-password" } });
 }
 
@@ -43,9 +43,12 @@ describe("Minimal sign in", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
     expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator?source=sign-in");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
-    // A site that lost its link gets the "Your jobs" email by typing its address, not by writing to a person (S-3).
-    expect(screen.getByRole("form", { name: "Email me links to my jobs" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Lost your job link? Enter the email you posted with.")).toHaveAttribute("type", "email");
+    // A site that lost its link types its address in the one box at the top (S-3, S2-4, X2-5): no second box further down,
+    // only a quiet line that points at the one box.
+    expect(screen.queryByRole("form", { name: "Email me links to my jobs" })).toBeNull();
+    expect(screen.queryByLabelText(/Lost your job link\? Enter the email/)).toBeNull();
+    expect(screen.getByText(/^Lost your job link\?/)).toHaveClass("auth-account-link");
+    expect(screen.getByRole("link", { name: "Enter your email at the top" })).toHaveAttribute("href", "#email");
     expect(screen.queryByText(/Lost your job link\? Email/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Capture app access" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Secure Access Portal|Scope before signup/)).not.toBeInTheDocument();
@@ -143,7 +146,7 @@ describe("Minimal sign in", () => {
     render(<Login />); fillCredentials();
     fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent("That email and password do not match an account.");
-    expect(screen.getByLabelText("Email")).toHaveValue("person@example.com");
+    expect(screen.getByLabelText("Your email")).toHaveValue("person@example.com");
     expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled();
   });
   it.each(["auth/user-not-found", "Firebase: Error (auth/internal-error)."])("never shows a raw sign-in error (%s)", async (raw) => {
@@ -163,20 +166,38 @@ describe("Minimal sign in", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /^sign in$/i })).toBeEnabled());
   });
 
-  it("emails a deployment company a sign-in link, with the same answer for any address", async () => {
-    const message = "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes.";
+  // S2-4, X2-5 (owner-approved, 2026-11-30): one box for any address. The server sends an approved company's address its
+  // sign-in link and an address with jobs its "Your jobs" email (both when both); the page shows the server's one answer.
+  it("emails a link for any address through one ask, and shows the server's one answer", async () => {
+    const message = "If that address has a Blueprint account or jobs, we've emailed it a link. Check your inbox.";
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message }), { status: 202 }));
     render(<Login />);
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
     expect(screen.getByText("Enter your email.")).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "team@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/sign-in-link", expect.objectContaining({ method: "POST",
-      body: JSON.stringify({ email: "team@example.com" }) }));
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: " site.owner@example.com " } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(message);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/email-link", expect.objectContaining({ method: "POST",
+      body: JSON.stringify({ email: "site.owner@example.com" }) }));
     expect(signIn).not.toHaveBeenCalled();
     fetchMock.mockRestore();
+  });
+  it("says the server's limit in its own words, the same for any address", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ code: "rate_limited",
+      error: "Too many tries in a short time. Wait a minute and try again." }), { status: 429 }));
+    render(<Login />);
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "team@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries in a short time. Wait a minute and try again.");
+    fetchMock.mockRestore();
+  });
+  it("points the quiet line at the one box: its link focuses the email field", async () => {
+    render(<Login />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("link", { name: "Enter your email at the top" }));
+    expect(screen.getByLabelText("Your email")).toHaveFocus();
   });
   // Outreach gap 1 (2026-11-27): a mail scanner loads the page and runs its scripts but presses nothing.
   it("takes an emailed sign-in link out of the address bar on load and spends nothing until the press", async () => {
@@ -257,12 +278,16 @@ describe("Minimal sign in", () => {
     fetchMock.mockRestore(); assign.mockRestore();
   });
   // C-1 (owner-approved, 2026-11-30): a deployment company's account has no password, so the page leads with the
-  // emailed link: one Email field and "Email me a sign-in link" first, the password and Google below, under a quiet line.
-  it("leads with one Email field and the emailed link; the password and Google sit below under a quiet line", async () => {
+  // emailed link; S2-4 and X2-5 (owner-approved, 2026-11-30): for any address, "Your email" and "Email me a link" first,
+  // the password and Google below, under a quiet line.
+  it("leads with one box, Your email and Email me a link; the password and Google sit below under a quiet line", async () => {
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
-    const emailField = screen.getByLabelText("Email");
-    const linkButton = screen.getByRole("button", { name: "Email me a sign-in link" });
+    const emailField = screen.getByLabelText("Your email");
+    const linkButton = screen.getByRole("button", { name: "Email me a link" });
+    // The one box is the page's first form.
+    expect(document.querySelector("form")).toBe(screen.getByRole("form", { name: "Email me a link" }));
+    expect(screen.queryByRole("button", { name: "Email me a sign-in link" })).toBeNull();
     const other = screen.getByRole("heading", { name: "Sign in with a password or Google" });
     // Tree order, read from the page's own elements.
     const order = Array.from(document.body.querySelectorAll("*"));
@@ -272,13 +297,14 @@ describe("Minimal sign in", () => {
     expect(after(linkButton, other)).toBe(true);
     for (const below of [screen.getByRole("button", { name: "Continue with Google" }), screen.getByLabelText("Password"),
       screen.getByRole("button", { name: /^sign in$/i })]) expect(after(other, below)).toBe(true);
-    // One Email field for both ways: the password form reads the same address.
-    expect(screen.getAllByLabelText("Email")).toHaveLength(1);
+    // One email field for both ways: the password form reads the same address.
+    expect(screen.getAllByLabelText("Your email")).toHaveLength(1);
+    expect(document.querySelectorAll('input[type="email"]:not([hidden])')).toHaveLength(1);
     expect(screen.getByRole("button", { name: /^sign in$/i })).not.toHaveClass("auth-primary");
     expect(screen.queryByText("Deployment company? Enter your email above.")).toBeNull();
   });
   it("after a refused password, points to the emailed link in the same words for any address, and sends it in one press", async () => {
-    const message = "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes.";
+    const message = "If that address has a Blueprint account or jobs, we've emailed it a link. Check your inbox.";
     signIn.mockRejectedValue(new Error("That email and password do not match an account."));
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message }), { status: 202 }));
     render(<Login />); fillCredentials();
@@ -286,12 +312,13 @@ describe("Minimal sign in", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("That email and password do not match an account.");
     expect(alert).toHaveTextContent("A deployment company signs in with an emailed link, not a password.");
+    // The same one ask as the box at the top (S2-4): a site that tried a password gets its "Your jobs" email too.
     fireEvent.click(within(alert).getByRole("button", { name: "Email me a sign-in link instead" }));
     expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/sign-in-link", expect.objectContaining({ method: "POST",
+    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/email-link", expect.objectContaining({ method: "POST",
       body: JSON.stringify({ email: "person@example.com" }) }));
     // Another address, the same words: nothing tells whether an account exists or has a password.
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "nobody@example.com" } });
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "nobody@example.com" } });
     fireEvent.click(screen.getByRole("button", { name: /^sign in$/i }));
     await waitFor(() => expect(signIn).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole("alert")).toHaveTextContent("A deployment company signs in with an emailed link, not a password.");
@@ -302,10 +329,10 @@ describe("Minimal sign in", () => {
     window.history.replaceState({}, "", "/sign-in?next=%2Fjobs%2Fjob-1");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message: "Sent." }), { status: 202 }));
     render(<Login />);
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "team@example.com" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in link" }));
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "team@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
     expect(await screen.findByText("Sent.")).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/sign-in-link", expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith("/api/robot-team-access/email-link", expect.objectContaining({
       body: JSON.stringify({ email: "team@example.com", next: "/jobs/job-1" }) }));
     fetchMock.mockRestore();
   });
