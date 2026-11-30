@@ -1496,7 +1496,7 @@ async function describedCompaniesRead(params: StatusAnswerParams) {
   const rule = describedJobWordsForCompany(siteSuccessRuleSource(params.brief as never), known);
   const view = { ...(text ? { sentence: { text } } : {}), ...(rule ? { successRule: { text: rule } } : {}) };
   // The job's summary line beside the words, as a company's page shows it (`jobSummaryLine.ts`).
-  return text ? withSummaryLine(params.requestId, view, known) : view;
+  return text ? withSummaryLine(params.requestId, view, known, siteSentenceSource(params.brief as never)) : view;
 }
 
 /**

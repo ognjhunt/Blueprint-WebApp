@@ -370,27 +370,31 @@ export async function companiesReadSiteWords(requestId: string, record: Record<s
   const firstView = read(first);
   if (first.missing.length) await screenAndWait(requestId, first.missing, waitMs);
   const view = first.missing.length ? read(await loadScreenings(requestId)) : firstView;
-  return withSummaryLine(requestId, view, known);
+  return withSummaryLine(requestId, view, known, siteSentenceSource(brief));
 }
 
 /**
  * The site's view with the job's summary line beside the sentence when there is one (`jobSummaryLine.ts`), read for
- * exactly the sentence a company reads; one is started in the background when none is stored.
+ * exactly the sentence a company reads; one is started in the background when none is stored. `siteSentence`: the
+ * site's own sentence (`siteSentenceSource`), whose removal by the site holds however it is screened (F-6).
  */
-export async function withSummaryLine(requestId: string, view: CompaniesReadSiteWords, known: KnownSiteIdentity):
-  Promise<CompaniesReadSiteWords> {
+export async function withSummaryLine(requestId: string, view: CompaniesReadSiteWords, known: KnownSiteIdentity,
+  siteSentence: string): Promise<CompaniesReadSiteWords> {
   const text = view.sentence && "text" in view.sentence ? view.sentence.text : "";
   if (!text) return view;
   const { readSummaryLine } = await import("./jobSummaryLine");
-  const summary = await readSummaryLine(requestId, text, { known });
+  const summary = await readSummaryLine(requestId, text, { known, siteSentence });
   return summary ? { ...view, summary: { ...summary.fields, key: summary.key } } : view;
 }
 
-/** The job's summary line for a company's page or card, for exactly the sentence it shows (`jobSummaryLine.ts`). */
-export async function summaryLineForCompany(requestId: string, sentence: string, known: KnownSiteIdentity | null) {
+/**
+ * The job's summary line for a company's page or card, for exactly the sentence it shows (`jobSummaryLine.ts`), read
+ * from the site's own sentence `siteSentence` (`siteSentenceSource`).
+ */
+export async function summaryLineForCompany(requestId: string, sentence: string, known: KnownSiteIdentity | null, siteSentence: string) {
   if (!sentence || !known) return null;
   const { readSummaryLine } = await import("./jobSummaryLine");
-  return (await readSummaryLine(requestId, sentence, { known }))?.fields ?? null;
+  return (await readSummaryLine(requestId, sentence, { known, siteSentence }))?.fields ?? null;
 }
 
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
@@ -461,7 +465,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     words = siteWords(await loadScreenings(requestId));
   const { sentence, successRule: successRead, clarification: clarificationRead, packet, headline, fit } = words;
   // The job's summary line, picked from exactly this sentence, shown above it (`jobSummaryLine.ts`); none: nothing.
-  const summaryLine = await summaryLineForCompany(requestId, sentence, known);
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
   const successRule = successRead.state === "shown" ? successRead.text : "";
   // A rule the site gave that is not shown yet is said so, never as "The site has not said what counts as done yet"
   // (a review of PR #1437).
@@ -605,7 +609,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   // As on a video job's page: the rule once shown; while the site gave one that is not shown yet, said so, never its words.
   const successRule = successRead.state === "shown" ? successRead.text : "";
   const successRulePending = successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
-  const summaryLine = await summaryLineForCompany(requestId, sentence, known);
+  const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
   const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
     .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
   const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>

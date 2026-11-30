@@ -571,9 +571,10 @@ describe("the site's remove press", () => {
     expect((await page()).item.summaryLine).toBeUndefined();
   });
 
-  // F-6: the summary is keyed by the text a company reads, not by the site's own sentence. Switching the name check
-  // off (or on) changes that text, so a summary the site removed comes back for the same sentence.
-  it("F-6 as it stands: the name check switched off brings a removed summary back for the same sentence", async () => {
+  // F-6 (fixed, owner 2026-11-29): the summary was keyed by the text a company reads only, so switching the name check
+  // off (or on) changed that text and brought a summary the site removed back for the same sentence. The removal is now
+  // stored against the site's own sentence too: it holds however that sentence is screened, and no new pass reads it.
+  it("F-6: a summary the site removed stays removed for that sentence however the text companies read is screened", async () => {
     const A = "Stack cartons for maria off the conveyor onto the pallet.";
     setSentence(A);
     script.redactor = copiesNames(["maria"]);
@@ -582,7 +583,22 @@ describe("the site's remove press", () => {
     expect(read.summary).toEqual({ ...GOOD, key: summaryLineKey("Stack cartons for [removed] off the conveyor onto the pallet.") });
     expect(await removePress(read.summary.key)).toBe(200);
     expect((await page()).item.summaryLine).toBeUndefined();
+    const passes = script.pickerInputs.length;
     vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
+    await page(); await settled();
+    expect((await page()).item.summaryLine).toBeUndefined();
+    expect((await list()).items[0].summaryLine).toBeUndefined();
+    expect((await siteRead()).read?.summary).toBeUndefined();
+    expect(script.pickerInputs).toHaveLength(passes);
+    // A summary stored for the other reading before the removal is not shown either.
+    vi.unstubAllEnvs();
+    vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+    vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+    state.docs.set(`inboundRequests/${ID}/jobSummaryLines/${summaryLineKey(A)}`, { status: "done", fields: GOOD });
+    vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
+    expect((await page()).item.summaryLine).toBeUndefined();
+    // A changed sentence is a new one, and gets a new summary.
+    setSentence("Stack cartons off the conveyor onto the pallet.");
     await page(); await settled();
     expect((await page()).item.summaryLine).toEqual(GOOD);
   });

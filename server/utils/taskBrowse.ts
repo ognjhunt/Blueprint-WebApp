@@ -6,7 +6,7 @@ export type { PublicLiveJob } from "../../client/src/types/taskBrowse";
 import { jobCardAnswerShared, loadJobCardAnswerHeadline } from "./jobCardAnswer";
 import { loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceOf, type TeamJobAccess, type TeamJobAccessContext } from "./teamJobAccess";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, summaryLineForCompany } from "./companyJobPage";
+import { companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
 import { KINDS_OF_JOB_TYPE } from "../../client/src/lib/jobFacts";
@@ -94,7 +94,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
           sentence = siteSentenceForCompany(brief, known, await loadScreenings(card.id));
       } else screenInBackground(card.id, screenings.missing);
     }
-    const summaryLine = await summaryLineForCompany(card.id, sentence, known);
+    const summaryLine = await summaryLineForCompany(card.id, sentence, known, siteSentenceSource(brief));
     return { ...card, region: card.region || country || "", sentence, ...(summaryLine ? { summaryLine } : {}),
       simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
       headline: jobTitleForDisplay(card.title), headlineFacts: rateInWords(readJobFacts(record)) };
@@ -117,7 +117,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   // The country, with the state or city only as the accepted statement allows (`companyPlaceOf`): never the site's name or address.
   // The title and how often the job runs, as its page leads with them, like a load post.
   // The job's summary line, picked from exactly the sentence the card shows (`jobSummaryLine.ts`); none: nothing.
-  const summaryLine = await summaryLineForCompany(card.id, words.sentence, known);
+  const summaryLine = await summaryLineForCompany(card.id, words.sentence, known, siteSentenceSource(brief));
   return { ...card, region: card.region || country || "", sentence: words.sentence, ...(summaryLine ? { summaryLine } : {}), simulationStage,
     simulationDownloadAvailable, hasVideo: true, headline: words.headline,
     headlineFacts: rateInWords(readJobFacts(record)) };
