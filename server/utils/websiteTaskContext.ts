@@ -43,7 +43,8 @@ export const TASK_CONTEXT_AS_WRITTEN_FIELD = "task_context_as_written";
  */
 export async function taskContextSiteIdentity(record: Record<string, any> | null | undefined): Promise<TaskContextIdentity | null> {
   if (record?.[TASK_CONTEXT_IDENTITY_FIELD] !== true) return null;
-  const identity = await knownSiteIdentity(record);
+  // The identity as its digests were sealed with, the start form's stand-in names included (`siteIdentity.ts`).
+  const identity = await knownSiteIdentity(record, { placeholderNames: "keep" });
   return { ...identity, ...(record?.[TASK_CONTEXT_AS_WRITTEN_FIELD] === true ? { asWritten: true as const } : {}),
     ...(record?.[SIMULATION_ON_REQUEST_FIELD] === true ? { simulationOnRequest: true as const } : {}) };
 }
