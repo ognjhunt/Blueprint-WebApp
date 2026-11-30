@@ -15,15 +15,13 @@ import { checkEmail } from "../../client/src/lib/emailAddress";
 import { logger } from "../logger";
 import { consumeDailyCaps } from "./durableDailyCaps";
 import { posterJobsUrlFor, YOUR_JOBS_EMAIL_LINE, YOUR_JOBS_EMAIL_SUBJECT } from "./posterJobsToken";
-import { posterOwnsJob } from "./posterJobsList";
 import { takeSiteLinkEmail } from "./siteLinkEmailLimit";
-import { POSTER_EMAIL_KEY_FIELD, posterEmailKey } from "./sitePoster";
+import { posterEmailKey } from "./sitePoster";
 import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
 
 /** Asks one network may make an hour, whatever address each carries. */
 export const YOUR_JOBS_ASKS_PER_NETWORK_PER_HOUR = 5;
 /** Jobs read for one address to find one the list would show. */
-const READ_LIMIT = 20;
 
 const inFlight = new Set<Promise<void>>();
 /** Tests only: wait for the asks answered so far to finish their work. */
@@ -38,12 +36,6 @@ export function emailYourJobsSoon(input: { email: unknown; network: string }, no
   void work.finally(() => inFlight.delete(work));
 }
 
-const createdMs = (record: Record<string, any>) => {
-  const created = record.createdAt;
-  const ms = typeof created?.toMillis === "function" ? created.toMillis() : Date.parse(String(created ?? ""));
-  return Number.isFinite(ms) ? ms : 0;
-};
-
 async function emailYourJobs(input: { email: unknown; network: string }, now: () => Date): Promise<void> {
   if (!db) return;
   const at = now();
@@ -55,11 +47,10 @@ async function emailYourJobs(input: { email: unknown; network: string }, now: ()
   const checked = checkEmail(typeof input.email === "string" ? input.email : "");
   const key = checked.ok ? posterEmailKey(checked.email) : null;
   if (!checked.ok || !key) return;
-  const snapshot = await db.collection("inboundRequests").where(POSTER_EMAIL_KEY_FIELD, "==", key).limit(READ_LIMIT).get();
-  const jobs = snapshot.docs.map(doc => ({ id: doc.id, record: doc.data() as Record<string, any> }))
-    .filter(job => posterOwnsJob(job.record, key))
-    .sort((a, b) => createdMs(b.record) - createdMs(a.record) || a.id.localeCompare(b.id));
-  const newest = jobs[0];
+  // Every record of the address, paged, before withdrawn ones are left out (review of #1484: a limit of 20 taken first let
+  // withdrawn jobs hide a live one).
+  const { posterOwnedJobs } = await import("./posterJobsList");
+  const newest = (await posterOwnedJobs(key))[0];
   if (!newest) return;
   const giveBack = await takeSiteLinkEmail(checked.email);
   if (!giveBack) return;

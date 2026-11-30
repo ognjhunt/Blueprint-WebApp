@@ -87,6 +87,16 @@ describe("Email me links to my jobs", () => {
     expect(JSON.stringify(logged.lines)).not.toMatch(/example\.test/);
   });
 
+  // Review of #1484: a limit taken before leaving out withdrawn jobs let 20 of them hide the site's live one.
+  it("finds a live job behind more than a page of withdrawn ones", async () => {
+    const MANY = "many.withdrawn@example.test";
+    for (let n = 0; n < 25; n++) job(`a-withdrawn-${String(n).padStart(2, "0")}`, MANY,
+      { capture_withdrawal: { withdrawn_at_iso: "2026-11-29T11:00:00.000Z" } });
+    job("z-live", MANY);
+    await ask(MANY, "10.3.0.9");
+    expect(listEmails()).toEqual([expect.objectContaining({ to: MANY, requestId: "z-live" })]);
+  });
+
   it("is bounded by the three emails an hour one address may get", async () => {
     for (let n = 0; n < SITE_LINK_EMAILS_PER_HOUR; n += 1) expect(await takeSiteLinkEmail(WITH_JOBS)).not.toBeNull();
     expect((await ask(WITH_JOBS)).status).toBe(202);
