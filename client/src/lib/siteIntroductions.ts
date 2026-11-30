@@ -42,6 +42,14 @@ export const introduceSentence = (alias: string, version: string = INTRODUCTION_
 /** A page showing another wording (an old tab) is refused before anything is recorded. */
 export const INTRODUCTION_STATEMENT_CHANGED = "The wording on this page has changed. Reload the page, read it, then press Accept again.";
 export const INTRODUCTION_FAILED = "We could not accept this company just now. Try again shortly.";
+/**
+ * A press from a browser that has not opened a link we emailed to the job's address (owner, 2026-11-30; finding I-2):
+ * Accept, "Request this deployment" and "Accept this offer" are refused before anything is recorded, and this sentence
+ * is shown beside that company's button. Opening any emailed link to the job in the same browser lets the page press
+ * again. A job proven by its signed-in account, and an internal test job, need no such proof (`server/utils/siteProof.ts`).
+ */
+export const SITE_PROOF_REQUIRED_CODE = "site_proof_required";
+export const SITE_PROOF_REQUIRED = "Open the link we emailed to you to meet this company.";
 /** Beside an introduction cancelled before the company's email went: true by construction (H2). */
 export const INTRODUCTION_CANCELLED = "This could not go ahead. We did not give them your details.";
 /** Right after Accept is pressed: one plain sentence that both sides are being emailed (ledger EL19). */

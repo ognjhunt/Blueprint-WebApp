@@ -13,7 +13,7 @@ import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, t
 export { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY };
 import {
   INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionPath, isIntroductionStatementVersion,
-  isIntroductionRefusalReason,
+  isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE,
 } from "@/lib/siteIntroductions";
 import type { SimulationProof as SimulationProofView } from "@/lib/simulationProof";
 import {
@@ -570,6 +570,12 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
         body: JSON.stringify({ alias: alias.replace(/^Company /, ""), statementVersion, answerAtIso: atIso }),
       });
       const result = await response.json().catch(() => null);
+      // This browser has not opened a link we emailed for the job (owner, 2026-11-30): said beside this company's button,
+      // nothing recorded, so the page is not read again and the button stays.
+      if (result?.code === SITE_PROOF_REQUIRED_CODE) {
+        setErrors(current => ({ ...current, [alias]: { atIso, message: SITE_PROOF_REQUIRED } }));
+        return;
+      }
       if (response.status === 409 || response.status === 400) {
         setErrors(current => ({ ...current, [alias]: { atIso, changed: result?.reason === "answer_changed",
           message: isIntroductionRefusalReason(result?.reason)

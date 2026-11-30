@@ -9,7 +9,8 @@ import { jobBriefOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobB
 import { siteJobBriefPayload } from "../../client/src/lib/jobBrief";
 import { loadFirstLookWords } from "../utils/firstLookTable";
 import { INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, INTRODUCTION_STATEMENT_CHANGED, isIntroductionStatementVersion,
-  isIntroductionRefusalReason, type IntroductionRefusalReason } from "../../client/src/lib/siteIntroductions";
+  isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, type IntroductionRefusalReason } from "../../client/src/lib/siteIntroductions";
+import { siteProofCookieFor, siteProofCookieOptions, siteProofHolds } from "../utils/siteProof";
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { isWebsiteCaptureId } from "../utils/websiteCaptureIdentity";
 import { loadCurrentSiteAdvisory } from "../utils/siteAssessmentPublic";
@@ -302,6 +303,9 @@ router.post("/:token/introductions", csrfProtection, async (req, res) => {
     return res.status(409).json({ ok: false, code: "introduction_statement_changed", error: INTRODUCTION_STATEMENT_CHANGED });
   const alias = body.data.alias.replace(/^Company /, "");
   try {
+    // Only the browser that opened a link we emailed to the job's address presses for it (owner, 2026-11-30; `siteProof.ts`).
+    if (!await siteProofHolds(req, verified.requestId))
+      return res.status(403).json({ ok: false, code: SITE_PROOF_REQUIRED_CODE, error: SITE_PROOF_REQUIRED });
     const { requestIntroduction } = await import("../utils/jobIntroductions");
     const result = await requestIntroduction({ requestId: verified.requestId, alias, actor: "site",
       statementVersion: body.data.statementVersion, answerAtIso: body.data.answerAtIso });
@@ -345,6 +349,9 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
     return res.status(409).json({ ok: false, code: "pilot_request_refused", reason: "statement_not_current",
       error: PILOT_REQUEST_REFUSAL_SENTENCES.statement_not_current });
   try {
+    // As for Accept: only the browser that opened a link we emailed to the job's address (`siteProof.ts`).
+    if (!await siteProofHolds(req, verified.requestId))
+      return res.status(403).json({ ok: false, code: SITE_PROOF_REQUIRED_CODE, error: SITE_PROOF_REQUIRED });
     const { requestPilot } = await import("../utils/pilotOffers");
     const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion });
     // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
@@ -1626,6 +1633,9 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     if (payload.scope === "owner" && verifiedPayload.via === "email" && request?.contactEmail && !request.captureRights.consent_revoked
       && !isInternalTestJob(request.answerSource)) {
       const email = request.contactEmail, stored = request.answerSource as Record<string, any>;
+      // And this browser is the one that opened it: its presses for the job are the site's own (`siteProof.ts`).
+      const proof = siteProofCookieFor(payload.requestId, email);
+      if (proof) res.cookie(proof.name, proof.value, siteProofCookieOptions());
       // A described job is listed once its poster is proven (owner, 2026-11-29; `describedJob.ts`): the first proof sends it
       // to the approved companies at once, not at the sweep's next turn.
       const firstProof = !stored.poster_email_proof;

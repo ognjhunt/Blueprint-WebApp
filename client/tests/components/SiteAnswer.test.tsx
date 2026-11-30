@@ -1,4 +1,4 @@
-import { INTRODUCTION_CANCELLED } from "@/lib/siteIntroductions";
+import { INTRODUCTION_CANCELLED, SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CompaniesReadYourWords, NOTHING_IS_SHARED, NOT_SHARED_YET, NO_COMPANY_CAN_SEE_LINE, NOT_VISIBLE_LINE, OLDER_JOB_AGREE, OLDER_JOB_LINES, PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer as SiteAnswerScreen, SiteAnswerDetail, SiteAnswerDetails, detailScreens, evidenceTick, sureReason, ticksOf, type DetailScreen } from "@/components/site/SiteAnswer";
@@ -715,6 +715,26 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(reload).toHaveBeenCalledTimes(1);
     rerender(page({ ...activity, entries: [activity.entries[0], { ...activity.entries[1], atIso: "2026-11-13T10:00:00.000Z" }] }));
     expect(within(companies()).getByText(line)).toBeVisible();
+  });
+
+  // Owner, 2026-11-30 (finding I-2): a browser that never opened a link we emailed for the job is refused before anything
+  // is recorded. The page says so beside that company's button, keeps the button, and does not read the job again.
+  it("says to open the emailed link, beside that company's button, when the browser has not opened it", async () => {
+    fetchMock.mockResolvedValue(response({ ok: false, code: "site_proof_required",
+      error: "Open the link we emailed to you to meet this company." }, 403));
+    const reload = vi.fn();
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: activity }} onIntroductionRequested={reload} />);
+    fireEvent.click(within(companies()).getByRole("button", { name: "Accept" }));
+    const alert = await within(companies()).findByRole("alert");
+    expect(alert).toHaveTextContent(SITE_PROOF_REQUIRED);
+    expect(SITE_PROOF_REQUIRED).toBe("Open the link we emailed to you to meet this company.");
+    // Beside Company A's button, in its own row; nothing marked as pressed, nothing read again.
+    const row = alert.closest("li")!;
+    expect(within(row).getByRole("button", { name: "Accept" })).toBeEnabled();
+    expect(within(row).getByText("Company A")).toBeVisible();
+    expect(within(companies()).queryByText("We are emailing you and Company A each other's contact details.")).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   // A review of PR #1437: a page that could not tell which sentence is true for the job shows the one the server names

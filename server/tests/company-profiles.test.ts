@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestore, sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { siteCookies } from "./helpers/siteProof";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
@@ -137,9 +138,11 @@ async function siteStatus() {
   return result;
 }
 const sitePilot = async () => (await siteStatus()).body.companyStatus?.pilotOffers as { offers: Array<Record<string, any>>; introductionStatementVersion: string } | undefined;
+/** The site's own browser, which opened a link we emailed for the job (`siteProof.ts`): its presses carry the proof. */
+const siteBrowser = async () => ({ cookie: await siteCookies(CSRF.cookie, ID, SITE.email) });
 async function requestPilot(offerRef: string, options: { scope?: "owner" | "film"; statementVersion?: string } = {}) {
   return call("POST", `/api/site-task-brief/${token(options.scope)}/pilot-requests`, { offerRef,
-    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION }, await siteBrowser());
 }
 const confirm = (record: { email: string }) => call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`,
   { decision: "confirm", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(record));

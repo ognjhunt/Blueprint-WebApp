@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
-import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence, isIntroductionStatementVersion } from "@/lib/siteIntroductions";
+import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, introduceSentence,
+  isIntroductionStatementVersion } from "@/lib/siteIntroductions";
 import {
   ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
@@ -126,6 +127,12 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
         body: JSON.stringify({ offerRef, statementVersion }),
       });
       const result = await response.json().catch(() => null);
+      // This browser has not opened a link we emailed for the job (owner, 2026-11-30): said under this card's button,
+      // nothing recorded, so the job is not read again and the button stays.
+      if (result?.code === SITE_PROOF_REQUIRED_CODE) {
+        setErrors(current => ({ ...current, [offerRef]: SITE_PROOF_REQUIRED }));
+        return;
+      }
       if (!response.ok || result?.ok !== true) {
         setErrors(current => ({ ...current, [offerRef]: isPilotRequestRefusal(result?.reason)
           ? PILOT_REQUEST_REFUSAL_SENTENCES[result.reason as keyof typeof PILOT_REQUEST_REFUSAL_SENTENCES] : PILOT_REQUEST_FAILED }));

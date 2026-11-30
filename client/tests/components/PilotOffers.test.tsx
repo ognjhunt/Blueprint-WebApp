@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PilotOffers } from "@/components/site/PilotOffers";
 import type { SitePilotOffer, SitePilotOffers } from "@/lib/pilotOffers";
 import { PILOT_SHEET_FOOTER } from "@/lib/pilotOffers";
+import { SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
@@ -125,6 +126,31 @@ describe("the site's pilot offers", () => {
     expect(url).toBe("/api/site-task-brief/tok%2F1/pilot-requests");
     expect(JSON.parse(String(init.body))).toEqual({ offerRef: REF, statementVersion: "introduction-request-2026-11-12" });
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  // Owner, 2026-11-30 (finding I-2): a browser that never opened a link we emailed for the job is refused before anything
+  // is recorded, for "Request this deployment" and "Accept this offer" alike. The card says so under its button, keeps
+  // the button, marks nothing as requested and does not read the job again.
+  it.each([
+    [undefined, "Request this deployment"],
+    [{ state: "offered" as const, offeredAtIso: "2026-11-28T09:00:00.000Z", origin: "company" as const }, "Accept this offer"],
+  ])("says to open the emailed link when the browser has not opened it: %o", async (request, label) => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, code: "site_proof_required",
+      error: "Open the link we emailed to you to meet this company." }), { status: 403 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const onChanged = vi.fn();
+    const other = offer({ offerRef: `p-${"c".repeat(32)}`, company: { name: "South Robotics", website: null } });
+    render(<PilotOffers token="tok" pilot={pilot([offer(request ? { request } : {}), other])} onChanged={onChanged} />);
+    const cards = screen.getAllByRole("listitem").filter(item => item.classList.contains("pilot-offer"));
+    fireEvent.click(within(cards[0]).getByRole("button", { name: label }));
+    const alert = await within(cards[0]).findByRole("alert");
+    expect(alert).toHaveTextContent(SITE_PROOF_REQUIRED);
+    expect(SITE_PROOF_REQUIRED).toBe("Open the link we emailed to you to meet this company.");
+    expect(within(cards[0]).getByRole("button", { name: label })).toBeEnabled();
+    expect(within(cards[1]).queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(/^Requested /)).toBeNull();
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("says a refusal in its own sentence, and takes the job's sentence the server names", async () => {

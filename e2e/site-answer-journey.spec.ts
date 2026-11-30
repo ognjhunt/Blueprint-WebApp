@@ -23,6 +23,7 @@
  */
 import { test, expect, devices, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test";
 import { postThenAddVideo } from "./helpers/describedStart";
+import { openEmailedLink } from "./site-answer-journey-helpers";
 import path from "node:path";
 
 const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
@@ -362,6 +363,9 @@ test.describe("desktop", () => {
     }
     expect(await jobRecord(request, requestId)).toMatchObject({ introductions: [], billable: [] });
 
+    // The site opens the link we emailed for the job, in this browser (owner, 2026-11-30): only a browser that did may
+    // press. The press below comes from the original tab, with the link the start form gave it.
+    await openEmailedLink(page.context(), request, requestId);
     // The press: exactly then, each side is emailed the other's name and contact details, and one billable event
     // is recorded with no price.
     const introduced = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(token)}/introductions`)

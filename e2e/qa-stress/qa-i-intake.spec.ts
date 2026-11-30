@@ -4,7 +4,8 @@
  */
 import { test, expect } from "@playwright/test";
 import crypto from "node:crypto";
-import { ORIGIN, autoSend, firestoreDoc, jobRecord, outbox, outboxTo } from "../helpers/journey";
+import { ORIGIN, autoSend, csrf, firestoreDoc, jobRecord, outbox, outboxTo } from "../helpers/journey";
+import { SITE_PROOF_REQUIRED } from "../../client/src/lib/siteIntroductions";
 import { approvedCompany, applyTo, companyI, describedBody, dumpOutbox, introduce, nextIp, payloadOf, postJob, posterKeyOf, proveFromEmail, record,
   tokenOf } from "./qa-i-lib";
 
@@ -166,11 +167,12 @@ test("I-bot: the bot trap saves and emails nothing; other bot shapes are refused
   }
 });
 
-// Records finding I-2 (after the address's owner opens the job from an emailed link, the stranger's own browser link
-// gives that address to a company with one press). I-4 (a stranger's job sent the real address several emails an hour) is
-// fixed (owner-approved, 2026-11-30): its rule, three such emails an hour to one address, is checked here and in "I-4/B-3".
-test("I-stranger: a stranger posting with someone else's email reaches nothing of theirs", async ({ request }) => {
-  test.fail();
+// Records findings I-2 and I-4, both fixed (owner, 2026-11-30). I-2: once the address's owner opens the job from an
+// emailed link, the stranger's own browser link gave that address to a company with one press; now only the browser that
+// opened the emailed link presses (pinned by "I-2" below): here the victim opens its list in its own browser, and the
+// stranger's press is refused. I-4: a stranger's job sent the real address several emails an hour; now at most three such
+// emails an hour reach one address (also checked in "I-4/B-3").
+test("I-stranger: a stranger posting with someone else's email reaches nothing of theirs", async ({ request, playwright }) => {
   test.setTimeout(300_000);
   const victimEmail = siteEmail(20);
   const victim = await postJob(request, { email: victimEmail, task: "Pick up each bin from the shelf and place it on the conveyor." });
@@ -214,9 +216,12 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   // The victim presses Open on the stranger's job in its list, and opens what it is given.
   let afterVictimOpens: unknown = null;
   if (listLink && (list?.jobs ?? []).some((job: { id: string }) => job.id === stranger.requestId)) {
-    const opened = await request.post(`${ORIGIN}/api/your-jobs/${listLink}/open`, { data: { jobId: stranger.requestId } });
+    // The victim's own browser, not the stranger's.
+    const victimBrowser = await playwright.request.newContext();
+    const opened = await victimBrowser.post(`${ORIGIN}/api/your-jobs/${listLink}/open`, { data: { jobId: stranger.requestId } });
     const url = (await opened.json()).url as string;
-    await request.get(`${ORIGIN}/api/site-task-brief/${tokenOf(url)}/status`);
+    await victimBrowser.get(`${ORIGIN}/api/site-task-brief/${tokenOf(url)}/status`);
+    await victimBrowser.dispose();
     await expect.poll(async () => Boolean((await firestoreDoc(request, `inboundRequests/${stranger.requestId}`))?.poster_email_proof), { timeout: 20_000 })
       .toBe(true);
     // The stranger's own browser link still holds the job: may it now give the victim's address to a company?
@@ -245,7 +250,54 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   expect.soft(fromStranger.filter(row => row.kind === "your_jobs" || row.kind === "fresh_link").length,
     "the stranger's presses send the real owner's address at most three emails an hour (siteLinkEmailLimit.ts)").toBeLessThanOrEqual(3);
   expect.soft(afterVictimOpens, "a link that never reached the address cannot give that address to a company")
-    .not.toMatchObject({ strangerPressedAccept: { status: 200 } });
+    .toMatchObject({ strangerPressedAccept: { status: 403, body: { code: "site_proof_required" } }, introductions: 0 });
+});
+
+// Finding I-2, fixed (owner, 2026-11-30): "when the emailed link is opened, mark that browser as proven for the job, so the
+// real site presses as today and only the stranger's original link is refused". Each side in its own browser (its own
+// cookie jar): the stranger's (`request`) posts typing the real site's address; the real site's opens "Open your job" in
+// the job-received email, which proves the poster and lists the job; a company applies.
+test("I-2: once the real site opens its emailed link, the stranger's own link cannot press Accept; the real site's browser can", async ({ request, playwright }) => {
+  test.setTimeout(240_000);
+  const victimEmail = siteEmail(21);
+  const stranger = await postJob(request, { email: victimEmail, task: "Pick up each crate from the dock and place it on the pallet." });
+  expect(stranger.status).toBe(201);
+  const strangerToken = stranger.token!;
+  expect(payloadOf(strangerToken).via, "the posting browser's link is not an emailed one").toBeUndefined();
+  const site = await playwright.request.newContext();
+  try {
+    const emailed = await proveFromEmail(site, stranger.requestId);
+    await expect.poll(async () => (await jobRecord(request, stranger.requestId)).access.listed, { timeout: 30_000 }).toBe(true);
+    const east = await approvedCompany(request, companyI("easttwo", stamp, 4));
+    await autoSend(request);
+    expect((await applyTo(request, east, stranger.requestId)).status).toBe(200);
+    const alias = (((await firestoreDoc(request, `inboundRequests/${stranger.requestId}`))?.company_aliases ?? {}) as Record<string, string>)[east.companyId];
+    expect(alias).toBeTruthy();
+
+    // The stranger presses Accept with the link its own browser got at posting: refused in one sentence, nothing recorded.
+    const refused = await introduce(request, strangerToken, alias);
+    expect(refused).toEqual({ status: 403, body: { ok: false, code: "site_proof_required", error: SITE_PROOF_REQUIRED } });
+    // "Request this deployment" from the same link is refused the same way, before anything is recorded.
+    const asked = await request.post(`${ORIGIN}/api/site-task-brief/${strangerToken}/pilot-requests`, { headers: await csrf(request),
+      data: { offerRef: `p-${"d".repeat(32)}`, statementVersion: "introduction-request-2026-11-24" } });
+    expect({ status: asked.status(), body: await asked.json() }).toEqual({ status: 403,
+      body: { ok: false, code: "site_proof_required", error: SITE_PROOF_REQUIRED } });
+    const before = await jobRecord(request, stranger.requestId);
+    expect({ introductions: before.introductions, billable: before.billable }).toEqual({ introductions: [], billable: [] });
+    expect((await outbox(request, stranger.requestId)).filter(row => row.kind.startsWith("introduction_"))).toEqual([]);
+
+    // The real site presses from its own browser, which opened the emailed link: the introduction is made, as today.
+    const made = await introduce(site, emailed, alias);
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const after = await jobRecord(request, stranger.requestId);
+    expect(after.introductions.map(row => row.id)).toEqual([east.companyId]);
+    expect(after.billable).toHaveLength(1);
+    expect((await outbox(request, stranger.requestId)).filter(row => row.kind.startsWith("introduction_")).map(row => [row.kind, row.to]).sort())
+      .toEqual([["introduction_made_company", east.email.toLowerCase()], ["introduction_made_site", victimEmail.toLowerCase()]]);
+    record("I-2", { job: stranger.requestId, strangerPress: refused, sitePress: made.status, introductions: after.introductions.length });
+  } finally {
+    await site.dispose();
+  }
 });
 
 // Finding I-5, fixed (owner-approved, 2026-11-30): a stranger who typed a site's address three times locked that site out

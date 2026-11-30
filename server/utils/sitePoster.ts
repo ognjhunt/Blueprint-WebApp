@@ -59,6 +59,21 @@ export function posterEmailKey(email: unknown): string | null {
 }
 
 /**
+ * The browser that opened this job's emailed owner link (owner, 2026-11-30; finding I-2). The poster's proof is recorded
+ * per job, so without this every owner link of the job, including the one a stranger's browser got at posting, acted as
+ * the proven site. The status read of a `via: "email"` link sets a cookie (`siteProof.ts`): its name is a keyed hash of
+ * the job id (the id is not in the name) and its value a keyed hash of the job id and the job's poster email key, so a
+ * proof for another address, or from before the job's contact email changed, does not hold. Never the address itself.
+ */
+export const SITE_PROOF_COOKIE_PREFIX = "bp_site_";
+export const siteProofCookieName = (requestId: string) =>
+  `${SITE_PROOF_COOKIE_PREFIX}${keyed("blueprint-site-proof-name.v1", requestId).slice(0, 24)}`;
+/** The cookie's value for this job and its current poster email key (`posterEmailKey`), or null for no address. */
+export function siteProofCookieValue(requestId: string, emailKey: string | null): string | null {
+  return emailKey && EMAIL_KEY.test(emailKey) ? keyed("blueprint-site-proof.v1", `${requestId}\n${emailKey}`).slice(0, 32) : null;
+}
+
+/**
  * The job's proven poster keys, for comparing on the server only: its account, and its email once proven on this job
  * (a proof recorded for an address the job no longer carries does not count). Empty for an internal test job.
  */
