@@ -71,8 +71,10 @@ test("the name check and the summary line on a described job, both sides, and th
   expect(companyText).toContain("ask [removed]");
   await expect(companyPage.getByRole("group", { name: label })).toContainText("sealed cartons");
   await shot(companyPage, "f-company-job-summary");
+  // This job's own card on Find jobs: other listed jobs in the same run carry chips of their own (2026-11-30).
+  const card = companyPage.locator(`[id="job-${requestId}"]`);
   await companyPage.goto("/contact/robot-team");
-  await expect(companyPage.getByRole("group", { name: label }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(card.getByRole("group", { name: label })).toBeVisible({ timeout: 30_000 });
   expect(await companyPage.locator("body").innerText()).not.toContain("Maria");
   await shot(companyPage, "f-company-find-jobs-summary");
 
@@ -98,8 +100,8 @@ test("the name check and the summary line on a described job, both sides, and th
   await expect(companyPage.getByRole("group", { name: label })).toHaveCount(0);
   await shot(companyPage, "f-company-job-after-remove");
   await companyPage.goto("/contact/robot-team");
-  await expect(companyPage.getByText("ask [removed]", { exact: false }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(companyPage.getByRole("group", { name: label })).toHaveCount(0);
+  await expect(card.getByText("ask [removed]", { exact: false })).toBeVisible({ timeout: 30_000 });
+  await expect(card.getByRole("group", { name: label })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("region", { name: "What companies read" }).getByRole("group", { name: "Blueprint's summary" })).toHaveCount(0);
   const after = await health(page);
