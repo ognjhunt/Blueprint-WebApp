@@ -58,7 +58,10 @@ const RANGE_UNIT = /^\s+(?:boxes?|cartons?|cases?|totes?|items?|pieces?|units?|p
 /** A quantity written after a number grouped in threes with spaces or dots ("1 200 000 units", "612 345 678 kg"). */
 const QUANTITY_AFTER = /^\s*(?:boxes|box|cartons?|cases?|totes?|items?|pieces?|units?|pallets?|parts?|bins?|cycles?|picks?|orders?|bottles?|cans?|bags?|trays?|crates?|packages?|parcels?|mm|cm|km|m|kg|g|t|tons?|tonnes?|lbs?|oz|l|litres?|liters?|gallons?|seconds?|minutes?|hours?|days?|a\s+(?:year|month|week|day|shift)|per\b|each\b|every\b|in\s+total\b)(?![\p{L}\p{N}])/iu;
 
-function isPhone(candidate: string, following: string, wide = false): boolean {
+/** A word that calls just before a number ("Call ", "text me on ", "Phone: "): the number is one to reach someone at. */
+const CALLED_BEFORE = /\b(?:call|phone|ring|text|dial|tel|fax|reach|contact|whatsapp)\b(?:\s+(?:me|us|him|her|them|on|at))*\s*:?\s*$/i;
+
+function isPhone(candidate: string, following: string, wide = false, preceding = ""): boolean {
   const digits = candidate.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return false;
   const text = candidate.trim();
@@ -76,8 +79,9 @@ function isPhone(candidate: string, following: string, wide = false): boolean {
     if (/^[1-9]\d{0,2}(?:([ .])\d{3})(?:\1\d{3})*$/.test(text) && (/^\d{1,2}[ .]/.test(text) || QUANTITY_AFTER.test(following))) return false;
     // A range of two amounts with thousands or decimals ("4,000-6,000", "1.5-2.5").
     if (/^(?:[1-9]\d{0,2}(?:,\d{3})+|\d+\.\d+)\s*[-–—]\s*(?:[1-9]\d{0,2}(?:,\d{3})+|\d+\.\d+)$/.test(text)) return false;
-    // Two or more groups of one digit: a list or decimals ("0.5 1.5 2.5 3.5", "1.25,0.40,0.80"), never a phone number.
-    if ((text.match(/\d+/g) ?? []).filter(group => group.length === 1).length >= 2) return false;
+    // Two or more groups of one digit: a list or decimals ("0.5 1.5 2.5 3.5", "1.25,0.40,0.80"), never a phone number;
+    // unless a word that calls comes just before it ("Call 512 555 0 1 4 7"; F-11, owner 2026-11-30).
+    if ((text.match(/\d+/g) ?? []).filter(group => group.length === 1).length >= 2 && !CALLED_BEFORE.test(preceding)) return false;
   }
   if (/^\d+(?:\.\d+)?$/.test(text) && !/^0/.test(text) && digits.length < 10) return false; // one plain number under ten digits
   const range = /^(\d{1,4})\s*-\s*(\d{1,4})$/.exec(text); // a range, such as "1000-2000 boxes a week"
@@ -161,8 +165,9 @@ const VANITY_PHONE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:\+1[\s.-]?\(?[
   + String.raw`|(?:1[\s.-]?)?\(?[2-9]\d{2}\)?[\s.-]?(?=(?:[0-9-]*[A-Z]){3})[A-Z0-9]{3}-?[A-Z0-9]{4})(?![\p{L}\p{N}]|-[\p{L}\p{N}])`, "gu");
 
 /** A digit as a word, and a run of digits and digit words: a phone number may be spelled out ("four one five, five five
- * five, zero one nine nine"). */
-const DIGIT_WORD = "(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)";
+ * five, zero one nine nine"), with "o" for a zero as it is spoken ("five five five o one four seven"; F-11, owner
+ * 2026-11-30). A run needs three digit words and seven digits at least (`isSpelledPhone`): "five o'clock" is none. */
+const DIGIT_WORD = "(?:zero|oh|o|one|two|three|four|five|six|seven|eight|nine)";
 const SPELLED_PHONE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${DIGIT_WORD}|\\d{1,4})(?:[\\s,.\\-]+(?:${DIGIT_WORD}|\\d{1,4}))+(?![\\p{L}\\p{N}])`, "giu");
 const DIGIT_WORD_ALONE = new RegExp(`(?<![\\p{L}])${DIGIT_WORD}(?![\\p{L}])`, "giu");
 /** Seven to fifteen digits in the run, three of them as words at least: a phone number, not a count ("two shifts"). */
@@ -212,7 +217,8 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     .replace(wide ? WIDE_PHONE_CANDIDATE : PHONE_CANDIDATE, (match: string, offset: number, normalized: string) => {
       // Keep the separators the match swallowed at its edges.
       const lead = /^\s*/.exec(match)?.[0] ?? "";
-      return isPhone(match, normalized.slice(offset + match.length), wide) ? `${lead}${REMOVED}` : match;
+      return isPhone(match, normalized.slice(offset + match.length), wide, normalized.slice(Math.max(0, offset - 32), offset))
+        ? `${lead}${REMOVED}` : match;
     });
 }
 
@@ -241,10 +247,27 @@ export function lookAlikesAsLatin(text: string): string {
  * A run of digits written with the letter O for a zero ("O199", "4o5"): a word of digits and the letter O only, holding
  * both (stress test lane F, F-11: "415 555 O199" read as six digits and a word, so no phone number).
  */
-const LETTER_O_RUN = /(?<![\p{L}\p{N}])(?=[\dOo]*\d)(?=[\dOo]*[Oo])[\dOo]+(?![\p{L}\p{N}])/gu;
-/** The text with each such run's letter O read as a zero. For reading whether a detail is there only. */
+const LETTER_O_RUN = /(?<![\p{L}\p{N}])(?=[\dOoIl]*\d)(?=[\dOoIl]*[OoIl])[\dOoIl]+(?![\p{L}\p{N}])/gu;
+/**
+ * A look-alike letter standing alone between groups of digits ("512 555 O 1 4 7", "555 - I - 147"): a digit there too
+ * (F-11, owner 2026-11-30). A digit, or another such letter, on both sides, with at most a space, a hyphen or a full stop
+ * and a space between: "line 1 and line 2" and "I think 14" have a word beside the letter.
+ */
+const LOOK_ALIKE_DIGIT_ALONE = /(?<=[\dOoIl][^\S\n]?[.\-]?[^\S\n]?)(?<![\p{L}\p{N}])[OoIl](?![\p{L}\p{N}])(?=[^\S\n]?[.\-]?[^\S\n]?[\dOoIl](?![\p{L}]))/gu;
+/**
+ * The text with each such run's letter O read as a zero, and the letter l or I as a one where a digit follows it in the
+ * run ("5125550l47", "OI47"; F-11, owner 2026-11-30: never at a run's end, where "10l" is ten litres); and each look-alike
+ * letter alone between digits the same. For reading whether a detail is there only.
+ */
 export function letterOAsZero(text: string): string {
-  return text.replace(LETTER_O_RUN, run => run.replace(/[Oo]/g, "0"));
+  let out = text.replace(LETTER_O_RUN, run => run.replace(/[Oo]/g, "0").replace(/[Il](?=[\dOoIl]*\d)/g, "1"));
+  // Twice at most: a letter next to another that became a digit ("555 O O 147").
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = out.replace(LOOK_ALIKE_DIGIT_ALONE, letter => /[Oo]/.test(letter) ? "0" : "1");
+    if (next === out) break;
+    out = next;
+  }
+  return out;
 }
 
 /**
