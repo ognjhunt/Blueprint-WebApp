@@ -13,6 +13,8 @@ const { RECORDING_VERSIONS_THAT_SHARE, RECORDING_VERSION_PLACE_LEVEL, teamJobAcc
 const { buildJobSharedListing, jobIsShared, recordingConsentWrite, recordingStatementShares } = await import("../utils/jobSharedListing");
 const { projectWebsiteCaptureRights } = await import("../utils/websiteCaptureRights");
 const { hasCurrentRecordingConsent } = await import("../utils/recordingConsent");
+const { PRIVACY_VERSION, TERMS_VERSION } = await import("../../client/src/lib/legalAcceptance");
+const { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } = await import("../../client/src/lib/recordingRightsStatement");
 
 const V6 = "2026-11-23.v6";
 const V8 = "2026-11-30.v8";
@@ -82,5 +84,69 @@ describe("recording statement v8 shares exactly as v6", () => {
       const write = recordingConsentWrite({ ...base, record: sharedUnder(stored), statementVersion: pressed });
       expect(write, `${stored} then ${pressed}`).toEqual({ outcome: "existing", request: null, listing: null, unpause: false });
     }
+  });
+});
+
+/**
+ * Finding D-7 (owner, 2026-11-30): v8 begins "By agreeing, you agree to our Terms and Privacy Policy", so agreeing to it
+ * on a described job records the current Terms and Privacy versions on the job, with the recorder the start form and
+ * the described-job agreement use (`buildLegalAcceptanceRecord`), the earlier acceptance kept in
+ * `terms_acceptance_earlier`. A described job already has its listing record, which is why v6, which records the
+ * acceptance only with the listing record it writes, recorded none there. v6 keeps exactly what it records.
+ */
+describe("agreeing to v8 on a described job records the Terms and Privacy acceptance its sentence states", () => {
+  const POSTED = "2026-11-29T09:00:00.000Z";
+  const postedTerms = { accepted_terms: true, terms_version: "2026-11-23.4", privacy_version: "2026-11-23.2", terms_url: "/terms",
+    privacy_url: "/privacy", accepted_at: POSTED, accepted_from_ip_hash: "posted-ip-hash" };
+  const described = (extra: Record<string, unknown> = {}) => ({
+    request: { buyerType: "site_operator", capture_region: "us", consent_attestation: null,
+      description_authority: grant("2026-11-29.v7", { recorded_at_iso: POSTED }) },
+    public_task_listing: buildJobSharedListing({ taskStatement: "Move totes", atIso: POSTED, descriptionStatementVersion: "2026-11-29.v7" }),
+    terms_acceptance: postedTerms, ...extra });
+  const press = (record: Record<string, any>, statementVersion: string) => recordingConsentWrite({ record, statementVersion, atIso: AT,
+    taskStatement: "Move totes", hasCurrentGrant: false, canGrantInitial: true, revoked: false });
+
+  it("says so in its sentence, as v6's does", () => {
+    for (const sentence of [RECORDING_RIGHTS_STATEMENT_V8, RECORDING_RIGHTS_STATEMENT_V6]) expect(sentence).toMatch(/, you agree to our Terms and Privacy Policy /);
+  });
+
+  it("records the grant and the current acceptance, keeps the earlier one, and leaves the listing record alone", () => {
+    const write = press(described(), V8);
+    expect(write).toEqual({ outcome: "granted", unpause: false,
+      request: { consent_attestation: { granted: true, statement_version: V8, recorded_at_iso: AT, recorded_by: "signed_owner_link" } },
+      listing: { terms_acceptance: { accepted_terms: true, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, terms_url: "/terms",
+        privacy_url: "/privacy", accepted_at: AT, accepted_from_ip_hash: null }, terms_acceptance_earlier: [postedTerms] } });
+    // A job that held earlier acceptances keeps all of them, oldest first.
+    const older = { ...postedTerms, terms_version: "2026-11-12.2", privacy_version: "2026-11-12.2" };
+    expect(press(described({ terms_acceptance_earlier: [older] }), V8)).toMatchObject({ listing: { terms_acceptance_earlier: [older, postedTerms] } });
+    // With no acceptance on the job there is nothing earlier to keep.
+    const none = press(described({ terms_acceptance: undefined }), V8);
+    expect(none.outcome === "held" ? null : none.listing).toEqual({ terms_acceptance: expect.objectContaining({ terms_version: TERMS_VERSION, accepted_at: AT }) });
+  });
+
+  it("is what v6 records there, and the acceptance besides", () => {
+    const v8 = press(described(), V8);
+    const v6 = press(described(), V6);
+    expect(v6).toEqual({ outcome: "granted", unpause: false, listing: null,
+      request: { consent_attestation: { granted: true, statement_version: V6, recorded_at_iso: AT, recorded_by: "signed_owner_link" } } });
+    expect(v8.outcome === "held" ? null : asV6(v8.request)).toEqual(v6.outcome === "held" ? null : v6.request);
+  });
+
+  it("on a job with no listing record yet, records what v6 records: the listing record and the acceptance once", () => {
+    const fresh = described({ public_task_listing: undefined });
+    const v8 = press(fresh, V8);
+    expect(asV6(v8)).toEqual(press(fresh, V6));
+    expect(v8).toMatchObject({ listing: { public_task_listing: { recordingStatementVersion: V8 }, terms_acceptance: { accepted_at: AT },
+      terms_acceptance_earlier: [postedTerms] } });
+  });
+
+  it("records nothing when the press records no grant: a job already under a sharing statement, or one that cannot take it", () => {
+    const underV6 = described({ request: { ...described().request, consent_attestation: grant(V6) } });
+    expect(recordingConsentWrite({ record: underV6, statementVersion: V8, atIso: AT, taskStatement: null, hasCurrentGrant: true,
+      canGrantInitial: false, revoked: false })).toEqual({ outcome: "existing", request: null, listing: null, unpause: false });
+    expect(recordingConsentWrite({ record: described(), statementVersion: V8, atIso: AT, taskStatement: null, hasCurrentGrant: false,
+      canGrantInitial: false, revoked: false })).toEqual({ outcome: "held" });
+    expect(recordingConsentWrite({ record: described(), statementVersion: V8, atIso: AT, taskStatement: null, hasCurrentGrant: false,
+      canGrantInitial: true, revoked: true })).toEqual({ outcome: "held" });
   });
 });

@@ -9,7 +9,8 @@
  */
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { addVideoRecordingStatement } from "../../client/src/lib/recordingRightsStatement";
+import { RECORDING_RIGHTS_STATEMENT_V8_VERSION, addVideoRecordingStatement } from "../../client/src/lib/recordingRightsStatement";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { ORIGIN, firestoreDoc, jobRecord, localOnly } from "../helpers/journey";
 import { VIDEO, agreeToRecording, dumpOutbox, note, openAddVideo, pageText, postDescribed, proveByEmail, shot, siteFor,
   uploadStatus } from "./qa-d-helpers";
@@ -68,6 +69,15 @@ test("the agreement step: shown before any upload, declining leaves a listed des
   expect(recordedAt).toBeLessThanOrEqual(Date.now());
   expect(requestAfter.description_authority).toEqual(requestBefore.description_authority);
   expect(after!.public_task_listing).toEqual(before!.public_task_listing);
+  // v8's sentence says "you agree to our Terms and Privacy Policy" and records the current acceptance, keeping the one from
+  // posting (finding D-7, owner 2026-11-30); under v6 the acceptance from posting stays as it was.
+  if (ADD_VIDEO.version === RECORDING_RIGHTS_STATEMENT_V8_VERSION) {
+    expect(after!.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION,
+      accepted_at: requestAfter.consent_attestation.recorded_at_iso });
+    expect(after!.terms_acceptance_earlier).toEqual([before!.terms_acceptance]);
+  } else {
+    expect(after!.terms_acceptance).toEqual(before!.terms_acceptance);
+  }
   await expect(page.locator('input[type="file"]')).toHaveCount(1, { timeout: 30_000 });
   expect((await jobRecord(request, requestId)).access).toEqual({ listed: true, reason: "no_video_yet" });
   await shot(page, "agreement-after-agree-desktop");
