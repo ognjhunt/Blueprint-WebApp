@@ -690,6 +690,20 @@ function CompanyJobVideo({ url, poster, width, height, onTicketEnded }: { url: s
 }
 
 /**
+ * A note typed and not sent yet, kept for this tab (sessionStorage) so a reload does not lose it (finding H-15, owner
+ * 2026-11-29); dropped once the answer is saved. A browser that keeps nothing simply starts from the answer on record.
+ */
+const noteDraftKey = (jobId: string) => `company-answer-note:${jobId}`;
+function readNoteDraft(jobId: string): string | null {
+  try { const value = window.sessionStorage.getItem(noteDraftKey(jobId)); return typeof value === "string" ? value.slice(0, 2000) : null; }
+  catch { return null; }
+}
+function writeNoteDraft(jobId: string, value: string) {
+  try { if (value) window.sessionStorage.setItem(noteDraftKey(jobId), value); else window.sessionStorage.removeItem(noteDraftKey(jobId)); }
+  catch { /* the note is kept only on the page */ }
+}
+
+/**
  * The one answer form: Apply, Not a fit or Need more details and the company's words, with the recorded line under it
  * (E5). It offers no tested answer (owner, 2026-11-25). Nothing is chosen for the company: a first answer starts empty
  * and the browser asks for one; a later visit shows the answer it gave, and a stored tested answer, which the form no
@@ -700,7 +714,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   const [saving, setSaving] = useState(false);
   const prior = page.myAnswer;
   const [answer, setAnswer] = useState<CompanyResponseState | null>(prior && FIT_RESPONSE_STATES.includes(prior.state) ? prior.state : null);
-  const [inputs, setInputs] = useState(prior?.inputs ?? "");
+  const [inputs, setInputs] = useState(() => readNoteDraft(jobId) ?? prior?.inputs ?? "");
   const [details, setDetails] = useState<CompanyReplyDetails>(prior?.details ?? {});
   // The estimate's two ends as typed (dollars and cents; a dollar sign and thousands commas allowed), kept apart from the
   // stored numbers until sent.
@@ -760,7 +774,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       const body = await response.json();
       if (!response.ok) refuse(typeof body.field === "string" ? SERVER_FIELDS[body.field] ?? null : null, body.error || "Your answer was not saved.");
       else setMessage(body.nextAction);
-      if (response.ok) setMine({ state: answer, inputs, details: sent, updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version });
+      if (response.ok) { setMine({ state: answer, inputs, details: sent, updatedAtIso: new Date().toISOString(), statementVersion: page.responseStatement.version });
+        writeNoteDraft(jobId, ""); }
     } catch { setMessage("We could not reach Blueprint. Check your connection and try again."); }
     finally { setSaving(false); }
   }
@@ -786,7 +801,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       </fieldset>
       <label>{noteLabel}
         <textarea ref={fieldRefs.inputs} name="inputs" required={noteRequired} minLength={noteRequired ? 4 : undefined} maxLength={2000} value={inputs}
-          onChange={event => { setInputs(event.target.value); edited("inputs"); }}
+          onChange={event => { setInputs(event.target.value); writeNoteDraft(jobId, event.target.value); edited("inputs"); }}
           {...invalidProps("inputs", "company-answer-words-hint")} /></label>
       <p className="ms-field-hint" id="company-answer-words-hint">{WORDS_REACH_SITE}</p>
       {answer && INTRODUCIBLE_RESPONSE_STATES.includes(answer) && <fieldset className="company-application" aria-describedby="company-application-hint">
