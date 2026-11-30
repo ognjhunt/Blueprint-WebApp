@@ -48,7 +48,7 @@ vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOr
   savedWalkthrough: vi.fn(async () => ({ received: false, uploadState: "none", upload: { captureReceived: false, uploadState: "none" } })) }));
 
 const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
-const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker, requestSummaryLine, summaryLineKey, SUMMARY_LINE_PASSES_PER_JOB, jobSummaryLineOn } =
+const { resetSummaryLineForTests, summaryLinePassesSettledForTests, useSummaryLinePicker, requestSummaryLine, summaryLineKey, summaryLineSiteSentenceKey, SUMMARY_LINE_PASSES_PER_JOB, jobSummaryLineOn } =
   await import("../utils/jobSummaryLine");
 const { checkJobSummaryFields, jobSummaryPlainText, SUMMARY_LINE_LABEL } = await import("../../client/src/lib/jobSummaryLine");
 const { companyJobSummaryBlocks } = await import("../utils/companyJobSummary");
@@ -399,7 +399,8 @@ describe("the site's remove press", () => {
     expect(rows()).toEqual(before);
     expect((await page()).item.summaryLine).toEqual(GOOD);
     expect(await removePress(summaryLineKey(SCREENED))).toBe(200);
-    expect(rows()).toEqual(before);
+    // The job's own summary: its row is updated, and the removal is also stored against the site's own sentence (F-6).
+    expect(rows()).toEqual([...before, `inboundRequests/${ID}/jobSummaryLines/${summaryLineSiteSentenceKey(SENTENCE)}`].sort());
     expect((await page()).item.summaryLine).toBeUndefined();
   });
 
