@@ -9,7 +9,7 @@
 import { test, expect } from "@playwright/test";
 import { SCREENS, companyC, companyCall, dumpOutbox, leaksOf, log, makeCompany, postDescribed, postWithVideo, proveByEmail } from "./qa-c-lib";
 import { ORIGIN, companyBrowser, companyIdOf, csrf, deliverOutbox, firestoreDoc, outbox, signIn } from "../helpers/journey";
-import { VIDEO_ASK_EMAIL, VIDEO_ASK_NOT_SHARED, companiesAskedLine } from "../../client/src/lib/videoAsk";
+import { VIDEO_ASK_EMAIL, VIDEO_ASK_NOT_SHARED, VIDEO_ASK_VIDEO_IN, companiesAskedLine } from "../../client/src/lib/videoAsk";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 test.describe.configure({ timeout: 900_000 });
@@ -141,7 +141,9 @@ test("asking for a video is refused on a job with a video, a job not listed, a w
     const press = await companyCall(request, token, company, "POST", `/api/site-worlds/jobs/${id}/video-ask`, {});
     results[name] = { status: press.status, body: press.json };
     expect.soft(press.status, `${name} refused`).toBe(name === "bad-id" ? press.status : 409);
-    if (name !== "bad-id") expect.soft(press.json?.error, `${name} refusal`).toBe(VIDEO_ASK_NOT_SHARED);
+    // A job with its video is said so (finding D-10, owner 2026-11-30); every other refusal as before.
+    if (name === "video") expect.soft(press.json, `${name} refusal`).toEqual({ error: VIDEO_ASK_VIDEO_IN, code: "video_in" });
+    else if (name !== "bad-id") expect.soft(press.json?.error, `${name} refusal`).toBe(VIDEO_ASK_NOT_SHARED);
     if (name !== "missing" && name !== "bad-id") {
       expect.soft(await firestoreDoc(request, `inboundRequests/${id}/videoAsks/${companyIdOf(company.email)}`), `${name}: nothing written`).toBeNull();
       expect.soft((await outbox(request, id)).filter(row => row.kind === "site_video_asked"), `${name}: no email`).toHaveLength(0);
