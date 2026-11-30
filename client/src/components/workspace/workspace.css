@@ -1293,3 +1293,10 @@
 .ws-offer-list a[aria-current="page"] { border-color: #2b3127; box-shadow: inset 0 0 0 1px #2b3127; }
 .ws-offer-list a span { color: #6b7365; }
 .ws-offer-list .ws-offer-add { display: inline-flex; align-items: center; gap: 6px; min-width: 0; border-style: dashed; }
+/* The company's home (C2-4, C2-5, 2026-11-30): the publish press wraps rather than run off a phone, its reason sits right
+   under it, and the rows of what waits on the company read as one short list. */
+.ws-fits-row .ws-primary { white-space: normal; max-width: 100%; text-align: left; }
+.ws-fits-row .ws-primary + .ws-note { margin-top: 10px; }
+.ws-waits { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ws-waits li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.ws-waits .ws-link { overflow-wrap: anywhere; }

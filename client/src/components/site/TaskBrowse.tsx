@@ -12,6 +12,7 @@ import { jobTitleForDisplay, libraryStageLabels, type TaskBrowseCard } from "@/t
 import { OFFER_FIT_FILTER_LABEL } from "@/lib/pilotOffers";
 import { JOB_CARD_TAG_LABELS, type JobCardTag } from "@/lib/companyJobActivity";
 import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
+import { isStandingFilter, STANDING_FILTER_LABELS, STANDING_FILTER_PARAM, standingMatches, type StandingFilter } from "@/lib/companyHome";
 import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "./SummaryLine";
@@ -43,6 +44,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const [hasVideo, setHasVideo] = useState(() => browseParam("video") === "1");
   // One site's listed jobs (owner, 2026-11-28): the opaque reference a card's chip or a job page's "See all" sets.
   const [siteFilter, setSiteFilter] = useState(() => { const value = browseParam(SITE_FILTER_PARAM); return SITE_REF_PATTERN.test(value) ? value : ""; });
+  // The company's standing on each job (owner-approved, C2-5, 2026-11-30): its home's rows open the list filtered to them.
+  const [standing, setStanding] = useState<StandingFilter | "">(() => { const value = browseParam(STANDING_FILTER_PARAM);
+    return isStandingFilter(value) ? value : ""; });
   // Only a company with a published offer is offered the filter (`offerPublished`).
   const [offerPublished, setOfferPublished] = useState(false);
   const [access, setAccess] = useState<LibraryAccess | null>(null);
@@ -88,14 +92,15 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     if (state !== "loading") onLibrary?.(state === "ready" ? access === null || access.allowed : Boolean(currentUser), applied);
   }, [state, access, currentUser, onLibrary]);
   const fitsFilter = fitsOffer && offerPublished;
-  const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "", video: hasVideo ? "1" : "", [SITE_FILTER_PARAM]: siteFilter };
+  const filterParams = { q: search, test: readyToTest ? "1" : "", fits: fitsFilter ? "1" : "", video: hasVideo ? "1" : "", [SITE_FILTER_PARAM]: siteFilter,
+    [STANDING_FILTER_PARAM]: standing };
   const filtersQuery = new URLSearchParams(Object.entries(filterParams).filter(([, value]) => value !== "")).toString();
   useEffect(() => {
     if (state !== "ready" || access?.allowed === false || window.location.pathname !== BROWSE_JOBS_PATH) return;
     const url = new URL(window.location.href);
     const selected = new URLSearchParams(filtersQuery);
     // "view" was the open/past toggle, and "type" and "region" were filters; an old link's values are dropped.
-    for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM, STANDING_FILTER_PARAM]) {
       const value = selected.get(key);
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -108,13 +113,14 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     if (fitsFilter && item.offerFit !== "fits") return false;
     if (hasVideo && item.hasVideo === false) return false;
     if (siteFilter && item.siteRef !== siteFilter) return false;
+    if (standing && !standingMatches(item, standing)) return false;
     const listing = [item.headline, item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects,
       item.siteType].join(" ").toLowerCase();
     return terms.every(term => listing.includes(term));
   }).sort((left, right) => (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
-  const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || hasVideo || siteFilter);
+  const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || hasVideo || siteFilter || standing);
   function clearFilters() {
-    setSearch(""); setReadyToTest(false); setFitsOffer(false); setHasVideo(false); setSiteFilter("");
+    setSearch(""); setReadyToTest(false); setFitsOffer(false); setHasVideo(false); setSiteFilter(""); setStanding("");
     searchInput.current?.focus();
   }
   // Nothing library-shaped renders until the server has said who may see it,
@@ -162,6 +168,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
           </label>}
           {siteFilter && <button type="button" className="opportunities-ready opportunities-site-filter" aria-pressed="true"
             onClick={() => setSiteFilter("")}><Building2 size={16} aria-hidden="true" />{SITE_FILTER_LABEL}
+            <X size={15} aria-hidden="true" /><span className="sr-only">Remove this filter</span></button>}
+          {standing && <button type="button" className="opportunities-ready opportunities-site-filter" aria-pressed="true"
+            onClick={() => setStanding("")}>{STANDING_FILTER_LABELS[standing]}
             <X size={15} aria-hidden="true" /><span className="sr-only">Remove this filter</span></button>}
         </div>
       </div>

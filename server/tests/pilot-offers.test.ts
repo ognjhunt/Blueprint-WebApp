@@ -1174,7 +1174,7 @@ describe("the company's job list marks", () => {
     expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "introduced", tag: "introduced" });
     // Nothing of the site: the card carries what a company with no offer reads, and the three marks.
     const marked = (await library(NORTH)).items[0], plain = (await library(SOUTH)).items[0];
-    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState", "tag"].sort());
+    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState", "tag", "standing"].sort());
     expect(JSON.stringify(marked)).not.toMatch(/QUOKKA|owner@/);
   });
 
@@ -1182,6 +1182,49 @@ describe("the company's job list marks", () => {
     await putOffer(NORTH);
     await requestPilot((await sitePilot())!.offers[0].offerRef);
     expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "asked" });
+  });
+
+  // C2-5 and C2-4 (owner-approved, 2026-11-30): the home counted jobs already answered and never said what waits on the
+  // company. Each card now carries the company's standing on it, and the home's counts come from those same cards.
+  it("says where the company stands on each job, and counts the home's rows from the same cards", async () => {
+    const zero = { waiting: 0, firstWaitingJobId: null, newFits: 0, introduced: 0, fitsUnanswered: 0, fits: 0 };
+    expect(await library(NORTH)).toMatchObject({ home: zero });
+    expect((await library(NORTH)).items[0]).not.toHaveProperty("standing");
+    await putOffer(NORTH);
+    // Fits, nothing passed: new.
+    let listed = await library(NORTH);
+    expect(listed.items[0]).toMatchObject({ offerFit: "fits", tag: "fits", standing: "new" });
+    expect(listed.home).toEqual({ ...zero, newFits: 1, fitsUnanswered: 1, fits: 1 });
+    // The site asks for the offer: waiting on the company's Confirm, and still not answered.
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    listed = await library(NORTH);
+    expect(listed.items[0]).toMatchObject({ offerState: "asked", standing: "waiting" });
+    expect(listed.home).toEqual({ ...zero, waiting: 1, firstWaitingJobId: ID, fitsUnanswered: 1, fits: 1 });
+    // The company asks a question: it answered, so nothing waits on it and the job is not counted as unanswered.
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "needs_something", inputs: "Which pallet size?",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
+    listed = await library(NORTH);
+    expect(listed.items[0]).not.toHaveProperty("standing");
+    expect(listed.home).toEqual({ ...zero, fits: 1 });
+    // Confirm, and the introduction email has gone: introduced.
+    expect((await confirm(NORTH)).status).toBe(200);
+    markIntroductionSent(NORTH);
+    listed = await library(NORTH);
+    expect(listed.items[0]).toMatchObject({ tag: "introduced", standing: "introduced" });
+    expect(listed.home).toEqual({ ...zero, introduced: 1, fits: 1 });
+    // Another company with no offer: its own standing only, nothing of North's.
+    expect(await library(SOUTH)).toMatchObject({ home: zero });
+  });
+
+  it("counts a site's request as waiting only while the company may still confirm it", async () => {
+    await putOffer(NORTH);
+    await requestPilot((await sitePilot())!.offers[0].offerRef);
+    // Asked, and unanswered for 14 days: the request has ended and no longer waits on the company.
+    const key = `inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`;
+    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>), state: "ended", endedAtIso: "2026-11-30T00:00:00.000Z" });
+    const listed = await library(NORTH);
+    expect(listed.items[0].standing).not.toBe("waiting");
+    expect(listed.home.waiting).toBe(0);
   });
 });
 

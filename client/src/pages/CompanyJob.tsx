@@ -19,6 +19,7 @@ import { RobotTeamEarlyAccess } from "@/components/site/RobotTeamEarlyAccess";
 import { jobTitleForDisplay, type CompanyJobPage, type MoreFromSite } from "@/types/taskBrowse";
 import { TaskThumbnail } from "@/components/site/TaskThumbnail";
 import { MORE_FROM_SITE_LABEL, SITE_FILTER_PARAM, seeAllSiteJobs, siteHereElsewhereLine, siteOtherJobsLine } from "@/lib/siteJobs";
+import { STANDING_FILTER_PARAM } from "@/lib/companyHome";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
   PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT,
   SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
@@ -250,7 +251,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   if (from && from.length <= 1200) {
     const previous = new URLSearchParams(from);
     // Every filter Find jobs keeps in its address (`TaskBrowse`), "Has a video" (`video`) among them.
-    for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM, STANDING_FILTER_PARAM]) {
       const value = previous.get(key);
       if (value) browseQuery.set(key, value.slice(0, 100));
     }

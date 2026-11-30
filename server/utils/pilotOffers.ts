@@ -51,6 +51,7 @@ import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOffer
 import { anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, publishedOfferRecords, publishedOffersOf, storedOffersOf,
   type OfferIndex } from "./companyOffers";
 import { jobCardTagOf, type JobCardTag } from "../../client/src/lib/companyJobActivity";
+import type { CompanyJobStanding } from "../../client/src/lib/companyHome";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
 import {
@@ -1233,10 +1234,13 @@ export async function companyListOffers(companyId: string): Promise<PilotOfferBo
  * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, what has
  * passed between them on it, from its own request record and the job's introduction to it, and the one tag for what the
  * company already did on the job (owner-approved, C-13, 2026-11-30: `jobCardTagOf`, from its own answer, its "Ask for a
- * video", its offer and the introduction). Nothing of the site.
+ * video", its offer and the introduction). And the company's standing on it, for its home's rows and Find jobs' filter
+ * (owner-approved, C2-5, 2026-11-30; `client/src/lib/companyHome.ts`): `waiting` while the site's request waits on its
+ * Confirm (as the request's own email reads it, `pilotRequestStateOf`), `new` for the "Fits your offer" tag (nothing
+ * passed), `introduced` for the "Introduced" tag. Nothing of the site.
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly PilotOfferBody[]):
-  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag }> {
+  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; standing?: CompanyJobStanding }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1263,5 +1267,13 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     videoAskedAtIso: instant(videoAsk?.askedAtIso),
     offer: offerState === "sent" ? { state: "sent", atIso: instant(request?.offeredAtIso) }
       : offerState === "asked" ? { state: "asked", atIso: instant(request?.requestedAtIso) } : null, fits });
-  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}) };
+  // The site asked and the company has not answered (no Confirm, Need more details or Not a fit); a request from before
+  // the emailed-link rule waits for the site to ask again, not on the company (`confirmPilotRequest` refuses it).
+  const waiting = tagged?.tag !== "introduced" && Boolean(request) && request!.origin !== "company"
+    && pilotRequestStateOf(request!, answer, outcome.kind === "stands", cancelReasonOf(outcome)) === "requested"
+    && !pressedBeforeEmailedLinkRule(request, record);
+  const standing: CompanyJobStanding | null = tagged?.tag === "introduced" ? "introduced" : waiting ? "waiting"
+    : tagged?.tag === "fits" ? "new" : null;
+  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
+    ...(standing ? { standing } : {}) };
 }

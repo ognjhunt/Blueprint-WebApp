@@ -91,13 +91,16 @@ export function ActionLink({
   href,
   children,
   primary = false,
+  describedBy,
 }: {
   href: string;
   children: ReactNode;
   primary?: boolean;
+  /** The id of a line that says why to press (`aria-describedby`). */
+  describedBy?: string;
 }) {
   return (
-    <Link href={href} className={primary ? "ws-primary" : "ws-link"}>
+    <Link href={href} className={primary ? "ws-primary" : "ws-link"} aria-describedby={describedBy}>
       {children}
       <ArrowRight size={17} aria-hidden="true" />
     </Link>

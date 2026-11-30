@@ -65,6 +65,12 @@ export interface TaskBrowseCard extends TaskListingDetails {
    */
   tag?: import("../lib/companyJobActivity").JobCardTag;
   /**
+   * For a signed-in company: its standing on the job (owner-approved, C2-5, 2026-11-30; `companyHome.ts`): a site asked for
+   * its offer and waits on its Confirm, the job fits its offer with nothing passed, or they are introduced. Find jobs
+   * filters by it (`?standing=`) and the company's home counts it.
+   */
+  standing?: import("../lib/companyHome").CompanyJobStanding;
+  /**
    * The job's site has other listed jobs (`server/utils/sitePoster.ts`): an opaque reference for this company only (a
    * keyed hash made on the server, never the poster's id, email or email hash) and how many listed jobs it has, this one
    * included. Absent for a site with one listed job.
