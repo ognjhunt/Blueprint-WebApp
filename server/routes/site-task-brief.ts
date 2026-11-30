@@ -102,7 +102,6 @@ import { decryptFieldValue } from "../utils/field-encryption";
 import { taskBriefUnclear, UNCLEAR_BRIEF_ASK } from "../utils/siteTaskScope";
 import type { SiteTaskTriageSummary } from "../types/inbound-request";
 import { footageArrivedBeforeAccount, savedWalkthrough } from "../utils/siteWalkthrough";
-import { loadWebsiteCaptureRights } from "../utils/websiteTaskContext";
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
 import { handoffEmailValid, sendFilmLinkHandoff } from "../utils/filmLinkHandoff";
 import { takeSiteLinkEmail } from "../utils/siteLinkEmailLimit";
@@ -137,11 +136,20 @@ router.use("/:token", async (req, res, next) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return next(); // Existing handlers retain invalid/scope errors.
   try {
-    const rights = await loadWebsiteCaptureRights(payload.requestId);
+    // One read of the job: its rights, and whether it is there at all (below).
+    if (!db) throw new Error("website_capture_rights_store_unavailable");
+    const snapshot = await db.collection("inboundRequests").doc(payload.requestId).get();
+    const rights = projectWebsiteCaptureRights(snapshot.exists ? snapshot.data() : undefined);
     if (rights.consent_revoked) return res.status(409).json({
       code: "capture_processing_not_authorized",
       error: "You withdrew permission to use your video, so this job can't be changed. Email hello@tryblueprint.io if you need help.",
     });
+    // A genuine link to a job that is not there (its records deleted, or never made): nothing is read from it, written for
+    // it or sent, and the answer is 404 (stress test I-12, owner-approved 2026-11-30: follow-up answers, items and the
+    // filming link's counter were written again, and two routes answered 503). "Your jobs" answers the same whatever
+    // happens, so a press tells nobody whether a job is there; it writes nothing for a job that is not.
+    if (req.path !== "/your-jobs" && !snapshot.exists)
+      return res.status(404).json({ code: "request_missing", error: "We can't find a job for this link." });
     return next();
   } catch {
     return res.status(503).json({ code: "capture_authorization_unavailable",
