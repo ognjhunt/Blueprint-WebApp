@@ -190,8 +190,11 @@ export function MailLine() {
   return <p className="dj-mail"><Mail size={18} aria-hidden="true" />{MAIL_LINE}</p>;
 }
 
-/** The end of the taps: one clear state with a tick, then the page below. */
-export function PostedState({ view, onContinue }: { view: DescribedView; onContinue: () => void }) {
+/**
+ * The end of the taps: one clear state with a tick, then the page below. Posted, it says what the status below says: no
+ * approved company can see jobs yet, while none can (`noCompanyCanSee`, the automatic send's own rule).
+ */
+export function PostedState({ view, noCompanyCanSee, onContinue }: { view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void }) {
   const posted = view.listed;
   // It replaces the taps and the button that ended them: focus moves to its heading (stress test, 2026-11-29).
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -201,7 +204,7 @@ export function PostedState({ view, onContinue }: { view: DescribedView; onConti
     <span className={`dj-posted-tick${posted ? "" : " dj-posted-tick-wait"}`} aria-hidden="true">
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
     <h1 ref={heading} tabIndex={-1}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
-    {posted ? <p className="dj-posted-line">{POSTED_LINE}</p> : view.waiting === "words"
+    {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
       ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{MAIL_LINE}</p>}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;

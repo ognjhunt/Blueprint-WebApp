@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AddVideoCard, DescribedAgreement, DescribedJobStatus, MAIL_LINE, PostedState, QuickTaps, StartProgress, TAPS_MAX,
-  quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
+import { AddVideoCard, DescribedAgreement, DescribedJobStatus, MAIL_LINE, POSTED_LINE, PostedState, QuickTaps, STATUS_NO_COMPANY_LINE, StartProgress,
+  TAPS_MAX, quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DECISION_JOB_FACT_KEYS } from "@/lib/jobFacts";
 
@@ -75,6 +75,15 @@ describe("a described job's own pieces", () => {
     render(<PostedState view={{ posted: true, listed: false, waiting: "proof", askers: 0 }} onContinue={onContinue} />);
     expect(screen.getByRole("heading", { name: "Your job is saved." })).toBeVisible();
     expect(screen.getByText(MAIL_LINE)).toBeVisible();
+  });
+
+  // Stress test, 2026-11-29 (lane A): with no deployment company approved yet, the end of the taps said "Approved
+  // companies can see it." while the status under it said no approved company can see jobs yet.
+  it("says no approved company can see jobs yet at the end of the taps when none can", () => {
+    render(<PostedState view={{ posted: true, listed: true, askers: 0 }} noCompanyCanSee onContinue={() => undefined} />);
+    expect(screen.getByRole("heading", { name: "Your job is posted." })).toBeVisible();
+    expect(screen.getByText(STATUS_NO_COMPANY_LINE)).toBeVisible();
+    expect(screen.queryByText(POSTED_LINE)).toBeNull();
   });
 
   it("says where the job stands in one chip and one line", () => {
