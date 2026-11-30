@@ -429,7 +429,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     isLikelyPhone();
   const pageUrl = typeof window === "undefined" ? "" : window.location.href;
   const inputRef = useRef<HTMLInputElement>(null);
-  /** The film or upload step, which "Add your video to ask" opens on a draft saved without its video. */
+  /** The film or upload step, which takes focus once "Agree and continue" opens it. */
   const filmStepRef = useRef<HTMLDivElement>(null);
   /** One-tap copy on the desktop handoff, where the QR alone asks too much. */
   const [linkCopied, setLinkCopied] = useState(false);
@@ -992,10 +992,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // No sentence is not a sentence the reading cannot place ("Other", asked how the work varies: A-10): a job with no
   // sentence yet keeps the general questions until its video reading gives a kind.
   const taskFamily = status?.companyStatus?.taskFamily ?? (jobSentence?.trim() ? anonymizedOpportunityDraft(jobSentence).taskFamily : undefined);
-  // A draft saved without its video (owner, 2026-11-28): its quick questions and the offers that fit are shown before it
-  // has filmed; asking a company waits for the video.
-  const draftNeedsVideo = scope === "owner" && !withdrawn && !saved && !answer && (companyStatus?.pilotOffers?.needsVideo === true
-    || (companyStatus?.sharing.state === "preparing" && companyStatus.sharing.videoReceived === false));
+  // A draft saved without its video (owner, 2026-11-28): its quick questions are shown before it has filmed. A video is
+  // optional (owner, 2026-11-29): nothing asks for one before asking a company (stress test J-24; the server's offers for
+  // a draft wait for its listing, `waitingForListing`, never a video).
+  const draftNeedsVideo = scope === "owner" && !withdrawn && !saved && !answer
+    && companyStatus?.sharing.state === "preparing" && companyStatus.sharing.videoReceived === false;
   const jobFacts = (draftNeedsVideo || (answer && answer.sharing?.state !== "not_shared")) && scope === "owner" && !withdrawn
     // Keyed by what chooses the questions: a new reading, a new kind or a new brief starts the walk from its own first question.
     ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}`}
@@ -1008,14 +1009,6 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // Optional text alerts, one row below Applicants and offers, while the feature is on and the job is not withdrawn.
   const textAlerts = scope === "owner" && !withdrawn && currentStatusKnown && status?.textAlerts
     ? <SiteTextAlerts token={token} view={status.textAlerts} /> : null;
-  const openFilmStep = () => {
-    const step = filmStepRef.current;
-    step?.scrollIntoView?.({ behavior: "smooth", block: "start" });
-    step?.focus({ preventScroll: true });
-  };
-  const draftOffers = draftNeedsVideo && companyStatus?.pilotOffers?.needsVideo === true
-    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={() => setStatusRefresh(value => value + 1)}
-      onAddVideo={openFilmStep} /> : null;
   const siteActionWaiting = answer?.sharing?.olderStatement === true || !quietCard || Boolean(taskStatementForm);
   const settingsOpen = scope === "owner" && (link.status === "valid" || link.status === "held");
   // "Your jobs ›" (owner, 2026-11-28): on every owner page of a job that is not withdrawn, near Job settings.
@@ -1058,7 +1051,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const refresh = () => setStatusRefresh(value => value + 1);
   const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts) : false;
   const describedOffers = described && companyStatus?.pilotOffers
-    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh} onAddVideo={() => leaveDescribedStep("video")}
+    ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
   // The filming step "Add a video" opens: only the job's sentence, how to film and the recording agreement (one action).
   const addingVideo = describedStep === "video" && !saved && Boolean(companyStatus?.described);
@@ -1490,8 +1483,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         {withdrawal}
       </section>}
       {!answer && !saved && link.status === "held" && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
-      {/* A draft without its video: the offers that fit and the quick questions, under the film step that leads. */}
-      {draftNeedsVideo && link.status === "valid" && draftOffers}
+      {/* A draft without its video: the quick questions, under the film step. */}
       {draftNeedsVideo && link.status === "valid" && jobFacts}
       {/* Confirming the drafted job is a step the site takes, so it stays in view until it is done. */}
       {!answer && !saved && link.status === "valid" && brief && !briefConfirmed && briefSection}

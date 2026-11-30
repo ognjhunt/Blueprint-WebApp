@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Camera, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, introduceSentence, isIntroductionStatementVersion } from "@/lib/siteIntroductions";
 import {
-  ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_OFFERS_ADD_VIDEO_LABEL, PILOT_OFFERS_ADD_VIDEO_LINE, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
+  ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
   companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotOfferedLine, pilotRequestedLine, pilotUnknownLine,
   type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
@@ -49,14 +49,13 @@ function requestLine(offer: SitePilotOffer): string | null {
  * given. The press records its version. An offer the company sent first reads "Offered to you" with "Accept this offer":
  * the same press, under the same sentence, and the introduction is made at once.
  *
- * On a draft saved without its video (`needsVideo`), no card has a button: the section has one, "Add your video to ask",
- * which opens the page's own film or upload step (`onAddVideo`). The cards get their buttons once the job is listed.
+ * A video is optional (owner, 2026-11-29): nothing here asks for one before asking a company (stress test J-24). A job not
+ * listed yet (`waitingForListing`) shows the offers that fit with no button until companies can see it.
  */
-export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanSee = false }: { token: string; pilot: SitePilotOffers;
-  onChanged?: () => void; onAddVideo?: () => void;
+export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }: { token: string; pilot: SitePilotOffers;
+  onChanged?: () => void;
   /** Listed, but no approved company may see jobs yet (`sharing.noCompanyCanSee`): "companies can still see it" is not true. */
   noCompanyCanSee?: boolean }) {
-  const needsVideo = pilot.needsVideo === true;
   // A described job not listed yet (owner, 2026-11-29): the offers that fit, no button until companies can see the job.
   const waiting = pilot.waitingForListing === true;
   const [busy, setBusy] = useState<string | null>(null);
@@ -160,7 +159,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanS
     // An introduction cancelled for a reason it may be made again after: its line, and the same button again.
     const again = !pressed && state === "refused" && offer.request?.retry === true;
     const accepts = offered || (again && offer.request?.origin === "company");
-    const button = !needsVideo && !waiting && (!line || offered || again);
+    const button = !waiting && (!line || offered || again);
     return { pressed, line, unknown, sheet, state, StateIcon, button, accepts };
   }
   /** The card's one button with the introduction sentence under it, word for word: the card and the company's page share it. */
@@ -199,7 +198,7 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanS
     </div>;
   }
   // "Approved companies can still see your job" is not true of a draft: with nothing that fits, the section is not shown.
-  if ((needsVideo || waiting) && pilot.offers.length === 0) return null;
+  if (waiting && pilot.offers.length === 0) return null;
   return <section className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
     <h2 id="site-job-pilot-offers">{PILOT_OFFERS_HEADING}</h2>
     {pilot.offers.length === 0 ? <p className="bare-helper">{noCompanyCanSee ? PILOT_OFFERS_NONE_NO_COMPANY : PILOT_OFFERS_NONE}</p> : <>
@@ -233,10 +232,6 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo, noCompanyCanS
           </li>;
         })}
       </ul>
-      {needsVideo && <div className="pilot-add-video">
-        <button type="button" className="ms-button" onClick={onAddVideo}><Camera size={16} aria-hidden="true" />{PILOT_OFFERS_ADD_VIDEO_LABEL}</button>
-        <p className="bare-helper">{PILOT_OFFERS_ADD_VIDEO_LINE}</p>
-      </div>}
       <p className="bare-helper">{PILOT_OFFERS_NOT_CHECKED}</p>
     </>}
     {open && profilePanel(open)}

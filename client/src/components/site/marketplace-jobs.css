@@ -586,10 +586,6 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .opportunity-labels .opportunity-label-offer { display: inline-flex; align-items: center; gap: 5px; color: #24485c; background: #e3edf2; }
 .opportunity-labels .opportunity-label-offer-introduced { color: #1f4d36; background: #e4f1e4; }
 .opportunity-label-offer svg { flex: none; }
-/* A draft saved without its video (owner, 2026-11-28): one button for the section, which opens the film step. */
-.pilot-add-video { display: grid; justify-items: start; gap: 6px; margin-top: 14px; }
-.pilot-add-video .ms-button { display: inline-flex; align-items: center; gap: 8px; }
-.bare-screen .pilot-add-video .bare-helper { margin: 0; }
 .pilot-sheet { display: grid; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #dbe1d5; }
 .pilot-sheet > summary { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; font-weight: 670; cursor: pointer;
   list-style: none; }

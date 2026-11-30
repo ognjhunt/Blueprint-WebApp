@@ -727,7 +727,9 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
     <BareButton onClick={() => void agree()} disabled={busy} helper={agreement.text}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
     {error && <p role="alert">{error}</p>}
   </BareGroup>;
-  else body = <BareGroup><BareLead>{sharing.videoReceived === false ? "Send a video to post your job." : NOT_SHARED_YET}</BareLead></BareGroup>;
+  // Not shared, no older statement: reached by a site's job with no country recorded, which is offered no agreement. A job
+  // is posted from its description (owner, 2026-11-29), so it is never told a video would post it (stress test J-24).
+  else body = <BareGroup><BareLead>{NOT_SHARED_YET}</BareLead></BareGroup>;
   // The tracker, while the job is being posted or is posted; a withdrawn, closed or hidden job says so instead.
   const tracked = !ends && (sharing.state === "visible" || sharing.state === "preparing");
   return <section className="site-answer-section site-company-panel" aria-labelledby="site-job-companies">

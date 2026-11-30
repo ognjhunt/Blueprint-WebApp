@@ -42,11 +42,11 @@ export const OPEN_JOB_FAILED = "That job could not be opened. Try again shortly.
 export const SENTENCE_PENDING = "Job description not given yet";
 
 /** One status per job, as an employer's job list shows it: what the site would act on first. */
-export type PosterJobStatus = { kind: "needs_video" } | { kind: "posted" } | { kind: "not_posted" }
+/** A video is optional (owner, 2026-11-29): no status says a job needs one (stress test J-24). */
+export type PosterJobStatus = { kind: "posted" } | { kind: "not_posted" }
   | { kind: "responses"; count: number } | { kind: "introductions"; count: number };
 export function posterJobStatusLabel(status: PosterJobStatus): string {
   switch (status.kind) {
-    case "needs_video": return "Needs a video";
     case "posted": return "Posted";
     case "not_posted": return "Not posted yet";
     case "responses": return `${status.count} ${status.count === 1 ? "response" : "responses"}`;

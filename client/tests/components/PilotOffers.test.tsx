@@ -54,29 +54,18 @@ describe("the site's pilot offers", () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
-  // Owner, 2026-11-28 (Part F): a draft saved without its video sees the offers, and asks once its video is in.
-  it("on a draft without its video: no card button, one Add your video button that opens the film step, and its line", () => {
-    const onAddVideo = vi.fn();
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    render(<PilotOffers token="tok" pilot={{ ...pilot([offer({ unknown: ["job_type"] })]), needsVideo: true }} onAddVideo={onAddVideo} />);
+  // Stress test 2026-11-29 (J-24): "Add your video to ask" and "Companies need to see the job before you ask." showed
+  // only for a `needsVideo` flag the server no longer sends (a video is optional, owner 2026-11-29; it sends
+  // `waitingForListing`, pinned in server/tests/pilot-offers.test.ts). A stray flag asks for no video.
+  it("never asks for a video before asking a company, whatever the payload says", () => {
+    render(<PilotOffers token="tok" pilot={{ ...pilot([offer({ unknown: ["job_type"] })]), needsVideo: true } as never} />);
     const region = screen.getByRole("region", { name: "Deployment offers that fit your job" });
     expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
-    expect(within(region).queryByRole("button", { name: "Request this deployment" })).toBeNull();
-    // Spec 10: besides the company's name, which opens its page, the one button.
-    expect(within(region).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics", "Add your video to ask"]);
     // An unknown kind of job is said, and never rules the offer out.
     expect(within(region).getByText("Kind of job not read yet. Takes palletizing.")).toBeVisible();
-    expect(within(region).getByText("Companies need to see the job before you ask.")).toBeVisible();
+    expect(within(region).getByRole("button", { name: "Request this deployment" })).toBeVisible();
+    expect(region).not.toHaveTextContent(/video/i);
     for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
-    fireEvent.click(within(region).getByRole("button", { name: "Add your video to ask" }));
-    expect(onAddVideo).toHaveBeenCalledTimes(1);
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it("on a draft with nothing that fits, says nothing (no company can see the job yet)", () => {
-    const { container } = render(<PilotOffers token="tok" pilot={{ ...pilot([]), needsVideo: true }} />);
-    expect(container).toBeEmptyDOMElement();
   });
 
   it("shows the company's name, website and terms at a glance, each open fact, and the introduction sentence under the button", () => {

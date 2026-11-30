@@ -535,6 +535,15 @@ describe("an older job takes the current statement on its page", () => {
     expect(screen.getByRole("button", { name: OLDER_JOB_AGREE })).toBeEnabled();
   });
 
+  // Stress test 2026-11-29 (J-24): a job not shared, with no older statement and no video, read "Send a video to post
+  // your job." The server still sends that state (a site's job with no country recorded, which is offered no
+  // agreement), but a job is posted from its description (owner, 2026-11-29): it says the job is not shared yet.
+  it("never tells a job with no video that a video would post it", () => {
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, sharing: { state: "not_shared", sharedAtIso: null, videoReceived: false } }} />);
+    expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
+    expect(companies()).not.toHaveTextContent(/video/i);
+  });
+
   it("offers nothing to a job with no sharing statement and no older one (no video yet)", () => {
     render(<SiteAnswer token="owner-token" answer={readyAnswer} />);
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();

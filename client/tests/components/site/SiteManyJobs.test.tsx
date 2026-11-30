@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage, TaskBrowseCard } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
-import { SITE_ALSO_SEEN, YOUR_JOBS_SENT, type PosterJobRow } from "@/lib/siteJobs";
+import { SITE_ALSO_SEEN, YOUR_JOBS_SENT, posterJobStatusLabel, type PosterJobRow } from "@/lib/siteJobs";
 
 /**
  * A site with many jobs (owner, 2026-11-28): "More from this site" on a company's job page, the chip and its filter on
@@ -128,10 +128,18 @@ describe("the site's own job page", () => {
 describe("Your jobs, for a site without an account", () => {
   const rows: PosterJobRow[] = [
     { id: "j1", sentence: "Stack cartons onto the pallet", taskFamily: "Pallet handling", place: "Columbus, Ohio", thumbnailUrl: null, status: { kind: "posted" } },
-    { id: "j2", sentence: "", taskFamily: "Recurring work", place: null, thumbnailUrl: null, status: { kind: "needs_video" } },
+    { id: "j2", sentence: "", taskFamily: "Recurring work", place: null, thumbnailUrl: null, status: { kind: "not_posted" } },
     { id: "j3", sentence: "Load the lathe", taskFamily: "Machine tending", place: "Dayton, Ohio", thumbnailUrl: null, status: { kind: "responses", count: 2 } },
     { id: "j4", sentence: "Sweep the floor", taskFamily: "Cleaning", place: "Ohio", thumbnailUrl: null, status: { kind: "introductions", count: 1 } },
   ];
+  // Stress test 2026-11-29 (J-24): "Needs a video" was a status the server no longer gives (a video is optional, owner
+  // 2026-11-29: a job companies cannot see is "Not posted yet", `server/utils/posterJobsList.ts`). No status says a video
+  // is needed, even for a stray one.
+  it("never says a job needs a video", () => {
+    for (const status of [{ kind: "posted" }, { kind: "not_posted" }, { kind: "responses", count: 2 }, { kind: "introductions", count: 1 },
+      { kind: "needs_video" }] as const) expect(posterJobStatusLabel(status as never) ?? "").not.toMatch(/video/i);
+  });
+
   it("lists each job with one status and Open, which goes to that job's own page", async () => {
     const assign = vi.fn();
     vi.stubGlobal("location", { ...window.location, assign });
@@ -142,7 +150,7 @@ describe("Your jobs, for a site without an account", () => {
     expect(screen.getByRole("link", { name: "Post another job" })).toHaveAttribute("href", "/contact/site-operator");
     const list = screen.getByRole("list");
     const statuses = within(list).getAllByRole("listitem").map(entry => entry.querySelector(".your-jobs-status")!.textContent);
-    expect(statuses).toEqual(["Posted", "Needs a video", "2 responses", "1 introduction"]);
+    expect(statuses).toEqual(["Posted", "Not posted yet", "2 responses", "1 introduction"]);
     expect(within(list).getByText("Job description not given yet")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Open: Load the lathe" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://tryblueprint.io/capture-upload/owner-j3"));

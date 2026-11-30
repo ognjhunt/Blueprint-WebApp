@@ -209,9 +209,6 @@ export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
 export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
 export const REQUEST_PILOT_LABEL = "Request this deployment";
-/** On a draft saved without its video: the one button, which opens the page's film or upload step, and its line. */
-export const PILOT_OFFERS_ADD_VIDEO_LABEL = "Add your video to ask";
-export const PILOT_OFFERS_ADD_VIDEO_LINE = "Companies need to see the job before you ask.";
 /** Under a company's own dollar figure, wherever a site reads one. */
 export const COMPANY_OWN_FIGURE = "Company's figure, not a quote";
 
@@ -355,11 +352,6 @@ export interface SitePilotOffers {
   offers: SitePilotOffer[];
   /** The sentence beside the button, as the introduction sentence true for this job (`siteIntroductions.ts`). */
   introductionStatementVersion: string;
-  /**
-   * A draft saved without its video (owner, 2026-11-28): the offers that fit, from the site's own words and answers,
-   * with no request until the video is in and companies can see the job.
-   */
-  needsVideo?: true;
   /** A described job not listed yet (owner, 2026-11-29): the offers that fit, with no button until it is listed. */
   waitingForListing?: true;
 }
@@ -426,7 +418,7 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
-    ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}),
+    ? raw.introductionStatementVersion : "",
     ...((value as Record<string, unknown>).waitingForListing === true ? { waitingForListing: true as const } : {}) };
 }
 

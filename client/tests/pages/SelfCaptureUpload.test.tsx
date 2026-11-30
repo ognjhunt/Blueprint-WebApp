@@ -1184,9 +1184,10 @@ describe("SelfCaptureUpload keeps an existing job's confirmation one click away 
     expect(screen.getByRole("button", { name: "This is right — confirm it" })).toBeVisible();
   });
 
-  // Owner, 2026-11-28 (Part F): a draft saved without its video sees the offers that fit and its quick questions; asking
-  // a company waits for the video.
-  it("shows a draft without its video the offers that fit and its quick questions, and opens the film step to ask", async () => {
+  // Owner, 2026-11-28 (Part F): a draft saved without its video sees its quick questions. Stress test 2026-11-29 (J-24):
+  // its offers asked for a video first ("Add your video to ask") only on a `needsVideo` flag the server no longer sends
+  // (a video is optional, owner 2026-11-29); a stray flag asks for no video.
+  it("shows a draft without its video its quick questions, and never asks for a video before asking a company", async () => {
     setUserAgent(DESKTOP_UA);
     const base = ownerFetch({ captureReceived: false, confirmedAtIso: null });
     const pilotOffers = { introductionStatementVersion: "introduction-request-2026-11-24", needsVideo: true, offers: [{ offerRef: `p-${"a".repeat(32)}`,
@@ -1201,15 +1202,11 @@ describe("SelfCaptureUpload keeps an existing job's confirmation one click away 
         videoReceived: false }, descriptionOnly: false, taskFamily: "Palletizing", pilotOffers } }) };
     }));
     render(<SelfCaptureUpload />);
-    const pilot = await screen.findByRole("region", { name: "Deployment offers that fit your job" });
-    expect(within(pilot).getByText("North Robotics")).toBeVisible();
-    expect(within(pilot).queryByRole("button", { name: "Request this deployment" })).toBeNull();
-    expect(within(pilot).getByText("Companies need to see the job before you ask.")).toBeVisible();
     expect(within(await screen.findByTestId("job-facts")).getByText("How heavy is the heaviest loaded item?")).toBeVisible();
-    // The film or upload step the page already has leads; the button takes the site back to it.
+    // The film or upload step the page already has is there, as an option.
     expect(screen.getByRole("button", { name: "Upload a video file" })).toBeVisible();
-    fireEvent.click(within(pilot).getByRole("button", { name: "Add your video to ask" }));
-    expect(document.activeElement?.id).toBe("job-film-step");
+    expect(screen.queryByRole("button", { name: "Add your video to ask" })).toBeNull();
+    expect(screen.queryByText("Companies need to see the job before you ask.")).toBeNull();
   });
 
   it("says a brief confirmed at submission was confirmed then, and never shows the submitter's job identity as a name", async () => {
