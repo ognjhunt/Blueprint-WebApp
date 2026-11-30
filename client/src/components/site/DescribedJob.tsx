@@ -374,29 +374,43 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
   </div>;
 }
 
-/** The sentence, reworded in place (the brief's own confirm route, which keeps every other answer). */
-function RewordForm({ token, sentence, onSaved }: { token: string; sentence: string; onSaved: () => void }) {
+/** The settings' "Change my job description" on a job posted from its description: the same one box, saved with "Save". */
+export const REWORD_SAVE_CHANGE = "Save";
+export const REWORD_SAVED = "Saved.";
+
+/**
+ * The sentence, reworded in place (the brief's own confirm route, which keeps every other answer). It asks for nothing but
+ * the sentence: the emailed link already says who is changing it. The held sentence's fix ("Reword your job", "Save and
+ * post"), and "Change my job description" on any job posted from its description (owner, 2026-11-30; friction audit S-4).
+ */
+export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label = STATUS_REWORD, saveLabel = REWORD_SAVE, savedLine }: {
+  token: string; sentence: string; onSaved: (sentence: string) => void; id?: string; label?: string; saveLabel?: string;
+  /** Said under the box once saved, while the form stays on the page. */
+  savedLine?: string }) {
   const [text, setText] = useState(sentence);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || !text.trim()) return;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setSaved(false);
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/confirm`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({ confirmedBy: "site", summary: text.trim() }),
       });
       if (!response.ok) throw new Error();
-      onSaved();
+      setSaved(true);
+      onSaved(text.trim());
     } catch { setError(REWORD_FAILED); }
     finally { setBusy(false); }
   }
-  return <form className="dj-reword" onSubmit={save} aria-label={STATUS_REWORD}>
-    <label className="dj-visually-hidden" htmlFor="dj-reword">The job in one sentence</label>
-    <textarea id="dj-reword" rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => setText(event.target.value)} />
-    <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : REWORD_SAVE}</button>
+  return <form className="dj-reword" onSubmit={save} aria-label={label}>
+    <label className="dj-visually-hidden" htmlFor={id}>The job in one sentence</label>
+    <textarea id={id} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
+    <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : saveLabel}</button>
+    {saved && savedLine && <p className="dj-status-line" role="status">{savedLine}</p>}
     {error && <p className="dj-error" role="alert">{error}</p>}
   </form>;
 }

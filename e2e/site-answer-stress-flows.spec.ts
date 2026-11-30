@@ -36,7 +36,9 @@ test("a site corrects one word of a description longer than 300 characters, by k
   await page.getByRole("button", { name: /Job settings/ }).first().click();
   const editor = page.locator("#job-brief-editor");
   if (!await editor.evaluate((node: HTMLDetailsElement) => node.open)) await editor.locator("summary").first().click();
-  const summary = editor.locator("#brief-summary");
+  // A job posted from its description, its video added since: the one sentence box, saved with "Save", no name asked
+  // (owner, 2026-11-30; S-4).
+  const summary = editor.getByRole("textbox", { name: "The job in one sentence" });
   await expect(summary).toHaveValue(LONG);
   // A person fixes one word: the cursor after "three", five Backspaces, then "four".
   await summary.click();
@@ -44,11 +46,11 @@ test("a site corrects one word of a description longer than 300 characters, by k
   for (let i = 0; i < 5; i++) await page.keyboard.press("Backspace");
   await page.keyboard.type("four");
   await expect(summary).toHaveValue(LONG.replace("three sizes", "four sizes"));
-  const name = editor.locator("#confirm-name");
-  if (await name.count()) await name.fill("Site Lead");
+  await expect(editor.locator("#confirm-name")).toHaveCount(0);
   const confirmed = page.waitForResponse(response => response.url().endsWith("/confirm"));
-  await editor.getByRole("button", { name: /confirm it|confirm and save/ }).first().click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
   expect((await confirmed).status()).toBe(200);
+  await expect(editor.getByText("Saved.", { exact: true })).toBeVisible();
   const brief = await (await page.request.get(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}`)).json();
   expect(brief.brief.summary).toBe(LONG.replace("three sizes", "four sizes"));
   expect(missing).toEqual([]);

@@ -148,14 +148,22 @@ describe("confirming a brief is an attestation", () => {
     expect((body.answers as Record<string, string>).objectVariety).toBeUndefined();
   });
 
-  it("refuses to confirm without a name, because an attestation needs one", async () => {
+  // Owner, 2026-11-30 (friction audit S-4): the start form never asks a name, and the private link already says who
+  // confirms, so the name is optional here too; without one the confirmation is the site's, as the reword form records it.
+  it("confirms without a name, recorded as the site's, and says the name is optional", async () => {
     render(<TaskBriefReview token="tok" brief={brief()} />);
+    expect(screen.getByLabelText("Your name (optional)")).not.toBeRequired();
 
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/add your name/i);
-    // Nothing was sent.
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/confirm"))).toBe(false);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/confirm"))).toBe(true));
+    expect(lastConfirmBody().confirmedBy).toBe("site");
+    expect(screen.queryByText(/add your name/i)).toBeNull();
+  });
+
+  it("starts with no name when the last confirmation was the site's own", () => {
+    render(<TaskBriefReview token="tok" brief={brief({ confirmedBy: "site" })} />);
+    expect(screen.getByLabelText("Your name (optional)")).toHaveValue("");
   });
 
   it("surfaces the next action the verdict returns, not a raw disposition", async () => {

@@ -29,8 +29,8 @@ import { isSiteCompanyActivity, type SiteCompanyActivity } from "@/lib/companyRe
 import { anonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { robotCheckOf } from "@/lib/simulationProof";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
-import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, questionsLeft, sanitizeDescribedView, StartProgress,
-  type DescribedView } from "@/components/site/DescribedJob";
+import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, REWORD_SAVE_CHANGE, REWORD_SAVED, RewordForm, questionsLeft,
+  sanitizeDescribedView, StartProgress, type DescribedView } from "@/components/site/DescribedJob";
 /**
  * The page an operator or filmer opens from a private job link.
  *
@@ -867,11 +867,20 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // stop. It is never "optional": it is the step that lets Blueprint run the
   // job. A confirmed brief stays read-only while Blueprint's own step is open.
   const onBriefConfirmed = (confirmed: DraftedBrief) => { setBrief(confirmed); setBriefConfirmed(true); setEditingBrief(false); };
+  // A job posted from its description (owner, 2026-11-29), with or without a video since: "Change my job description" is
+  // the one box its page uses to reword the sentence, with "Save", and never asks a name (owner, 2026-11-30; S-4). Its
+  // other answers stay with the job page's quick questions. An older video job keeps the longer editor, its name optional.
+  const postedFromDescription = status?.companyStatus?.described?.posted === true;
+  const describedEditor = scope === "owner" && brief ? <RewordForm token={token} sentence={brief.summary} id="job-reword"
+    label={EDIT_JOB_LABEL} saveLabel={REWORD_SAVE_CHANGE} savedLine={REWORD_SAVED}
+    onSaved={summary => { setBrief(current => current ? { ...current, summary } : current); setStatusRefresh(value => value + 1); }} /> : null;
   const briefSection = scope !== "owner" || !brief || withdrawn ? null : editingBrief ? (
     <details open id="job-brief-editor" style={{ marginBottom: "8px" }}>
       <summary>{EDIT_JOB_LABEL}</summary>
-      <p className="ms-field-hint">If you change the job or what counts as done, confirm it again.</p>
-      <TaskBriefReview key={token} token={token} brief={brief} account={siteAccount} optionalAccount onConfirmed={onBriefConfirmed} />
+      {postedFromDescription ? describedEditor : <>
+        <p className="ms-field-hint">If you change the job or what counts as done, confirm it again.</p>
+        <TaskBriefReview key={token} token={token} brief={brief} account={siteAccount} optionalAccount onConfirmed={onBriefConfirmed} />
+      </>}
     </details>
   ) : briefConfirmed && blueprintActionPending ? (
     <details style={{ margin: "16px 0" }}>
@@ -1030,8 +1039,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const editJob = scope === "owner" && brief && !withdrawn ? <details id="job-brief-editor" open={editingBrief || undefined}
     onToggle={event => { if ((event.currentTarget as HTMLDetailsElement).open) setEditingBrief(true); }}>
     <summary>{EDIT_JOB_LABEL}</summary>
-    {taskStatementForm}
-    <TaskBriefReview key={token} token={token} brief={brief} account={siteAccount} optionalAccount onConfirmed={onBriefConfirmed} />
+    {postedFromDescription ? describedEditor : <>
+      {taskStatementForm}
+      <TaskBriefReview key={token} token={token} brief={brief} account={siteAccount} optionalAccount onConfirmed={onBriefConfirmed} />
+    </>}
   </details> : null;
   // Job settings: every optional control, one per row. "Stop using my video" is among them until there is an answer;
   // under an answer it sits on the job page itself, two taps from stopping (ledger AL43).
