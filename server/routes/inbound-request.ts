@@ -25,6 +25,7 @@ import {
 import { PLACEHOLDER_TASK_SUMMARY, TASK_BRIEFS_COLLECTION, briefConfirmedAtSubmission, draftBrief,
   projectConfirmationOntoJob, saveBrief, type SiteTaskSuccessCriteria } from "../utils/siteTaskBrief";
 import { deliverIntakeOpsNoticeAtIntake, initialIntakeOpsNotice } from "../utils/intakeOpsNotice";
+import { describedJobSentenceHold } from "../utils/describedJob";
 import { logger } from "../logger";
 import { isValidEmailAddress } from "../utils/validation";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES, type EmailRefusal } from "../../client/src/lib/emailAddress";
@@ -1941,7 +1942,9 @@ export async function submitInboundRequest(req: Request, res: Response) {
       // Whether any approved company can see jobs, so the email says truly where the job goes (outreach audit D6).
       companiesCanSee: await companiesCanSeeJobs(),
       // A described job (owner, 2026-11-29): posted when its signed-in poster's email is verified already; else this link posts it.
-      described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true } : null }) : null;
+      // A sentence that holds the job (a contact detail or a street address) is asked to be reworded instead (lane G, 2026-11-29).
+      described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true,
+        held: describedJobSentenceHold(taskStatement) !== null } : null }) : null;
     // Non-PII routing facts for the ops notice; committed with the request so
     // "ops has not been told yet" is durable from the first instant.
     const opsNoticeMeta = {
