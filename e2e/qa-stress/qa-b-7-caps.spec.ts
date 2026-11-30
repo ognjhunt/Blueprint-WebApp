@@ -10,7 +10,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { outboxTo, outbox, firestoreDoc } from "../helpers/journey";
-import { dumpOutbox, emailedLink, jobsFor, laneIp, note, noteJob, openOwnerLinkApi, shot, siteBrowser, siteEmail, tokenOfUrl } from "./qa-b-helpers";
+import { dumpOutbox, emailedLink, jobsFor, laneIp, note, noteJob, shot, siteBrowser, siteEmail } from "./qa-b-helpers";
 
 const GENERAL_DAILY_LIMIT = /reached today's limit for new jobs/;
 
@@ -102,24 +102,31 @@ test("the global, per-address and per-email daily caps: what the site reads, and
     await site.context.close();
   }
 
-  // B-1: the first address opens its emailed link (proven); it then passes the per-email cap of 1, and each of its jobs
-  // gets its first email past the per-recipient limit of 2. Its posts count toward the global cap (4), and the fifth is
-  // refused by it.
-  await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, first.requestId)));
+  // B-1: the first address opens its emailed link in a browser (proven, and that browser holds the address mark); from
+  // that browser it then passes the per-email cap of 1, and each of its jobs gets its first email past the per-recipient
+  // limit of 2. A browser that never opened the link is still held (the address mark, lead's review 2026-11-30). Its
+  // posts count toward the global cap (4), and the fifth is refused by it.
+  const owner = await siteBrowser(browser, laneIp(7, 40), missing);
+  await owner.page.goto(await emailedLink(request, first.requestId), { waitUntil: "networkidle" });
   await expect.poll(async () => Boolean((await firestoreDoc(request, `inboundRequests/${first.requestId}`))?.poster_email_proof),
     { timeout: 20_000 }).toBe(true);
+  const stranger = await siteBrowser(browser, laneIp(7, 39), missing);
+  const typed = await post(stranger.page, a);
+  await expectRefused(stranger.page, a, typed, "intake_email_daily_limit", GENERAL_DAILY_LIMIT, "per-email-unmarked-browser", request);
+  await stranger.context.close();
   const proven: string[] = [];
   for (let made = 0; made < 4; made++) {
-    const site = await siteBrowser(browser, laneIp(7, 40 + made), missing);
-    const ok = await post(site.page, a);
+    // The same browser from another network each time, so the per-network cap of 2 is not what is tested here.
+    await owner.context.setExtraHTTPHeaders({ "X-Forwarded-For": laneIp(7, 41 + made) });
+    const ok = await post(owner.page, a);
     note("7-caps", `proven ${made}: ${ok.status} ${ok.body?.code ?? ""}`);
     expect(ok.status, `proven post ${made}`).toBe(201);
     noteJob("7-caps", ok.requestId, "form:v7:us");
     proven.push(ok.requestId);
     expect((await outbox(request, ok.requestId)).map(row => row.kind), `proven post ${made}: its first email`).toContain("task_received");
-    await site.context.close();
   }
-  const site5 = await siteBrowser(browser, laneIp(7, 50), missing);
+  await owner.context.setExtraHTTPHeaders({ "X-Forwarded-For": laneIp(7, 50) });
+  const site5 = owner;
   const over = await post(site5.page, a);
   await expectRefused(site5.page, a, over, "intake_global_daily_limit", GENERAL_DAILY_LIMIT, "global", request);
   // An unproven guest still posts once the proven posts have spent the day's global cap.
