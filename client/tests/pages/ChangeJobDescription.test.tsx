@@ -38,7 +38,7 @@ beforeEach(() => { posts.length = 0; });
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
 describe("Change my job description on a job posted from its description", () => {
-  it("is the one sentence box, saved with Save, asking no name and none of the older editor's questions", async () => {
+  it("is the one description box, saved with Save, asking no name and none of the older editor's questions", async () => {
     vi.stubGlobal("fetch", describedFetch());
     render(<SelfCaptureUpload />);
     await screen.findByTestId("described-job");
@@ -46,7 +46,7 @@ describe("Change my job description on a job posted from its description", () =>
     const settings = await screen.findByRole("list", { name: "Job settings" });
     const editor = within(settings).getByText("Change my job description", { selector: "summary" }).closest("details")!;
     fireEvent.click(within(editor).getByText("Change my job description", { selector: "summary" }));
-    const box = within(editor).getByRole("textbox", { name: "The job in one sentence" });
+    const box = within(editor).getByRole("textbox", { name: "Describe the job" });
     expect(box).toHaveValue("Stack cartons onto the pallet");
     expect(within(editor).queryByLabelText(/Your name/)).toBeNull();
     expect(within(editor).queryByText(/minimum success rate|cycle time|Save to my account/i)).toBeNull();

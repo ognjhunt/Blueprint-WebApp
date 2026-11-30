@@ -1872,12 +1872,12 @@ describe("the place", () => {
     expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).toMatchObject({ siteLocation: "Austin, TX" });
   });
 
-  it("with no sentence either, focuses the sentence first and says both", async () => {
+  it("with no description either, focuses the description first and says both", async () => {
     await renderReady(<SiteCaptureStart />);
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.change(askCountry(), { target: { value: "us" } });
     fireEvent.submit(screen.getByRole("form"));
-    expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do in one sentence.");
+    expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do.");
     expectUnderPlace();
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
   });
