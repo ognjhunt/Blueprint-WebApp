@@ -294,7 +294,7 @@ describe("a code the website does not know never breaks the read", () => {
     await syncWebsitePreparationStatus(selector, h.deps);
     expect(h.stored!.notification).toBeNull();
     const projected = await loadCurrentWebsitePreparationStatus("r1", "walkthrough-r1", h.deps);
-    expect(projected).toMatchObject({ taskNotNamed: true, outcome: { title: "Tell us the job in one sentence", actionOwner: "site" } });
+    expect(projected).toMatchObject({ taskNotNamed: true, outcome: { title: "Tell us what the job is", actionOwner: "site" } });
     expect(JSON.stringify(projected)).not.toMatch(/review|nothing else is needed/i);
   });
 });

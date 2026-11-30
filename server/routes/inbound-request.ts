@@ -2192,6 +2192,13 @@ export async function submitInboundRequest(req: Request, res: Response) {
 
     }
 
+    // The job's brief, from the site's description and place, at once (owner, 2026-11-30: the site's quick questions adapt
+    // to its job from the moment it posts): any site's job, with or without a video. Fire and forget, after the job and its
+    // description are saved: the post never waits for it, and with the brief off, failed or out of room the site is asked
+    // today's questions (`server/utils/jobBrief.ts`).
+    if (buyerType === "site_operator" && !internalTest) void import("../utils/jobBrief")
+      .then(({ requestJobBrief }) => requestJobBrief(payload.requestId)).catch(() => undefined);
+
     // A test job is not a site's request: it is not counted in the intake figures.
     if (!internalTest) await incrementInboundRequestStats(db, {
       total: 1,

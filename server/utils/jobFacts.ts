@@ -90,10 +90,16 @@ export async function saveJobFactTap(requestId: string, tap: JobFactTap, now = n
   });
 }
 
+/** Whether the site's answer to a brief question (a choice's index) is one of the choices that ask its follow-up. */
+function followUpAsked(when: readonly string[], choices: readonly string[], answer: unknown): boolean {
+  return typeof answer === "number" && answer >= 0 && answer < choices.length && when.includes(choices[answer]);
+}
+
 /**
  * Write one tap on a question of the job's brief, in one transaction that re-reads the job and its sentence: refused
  * for a withdrawn site, and refused (nothing written) unless the brief the site's page shows now asks that question
- * (`siteJobBriefOf`: current, and used) and the choice is one of its choices. The catalog answers stay as they are.
+ * (`siteJobBriefOf`: current, and used) and the choice is one of its choices; a follow-up only once the site's stored
+ * answer to its question is a choice that asks it. The catalog answers stay as they are.
  * The tap names the version of the brief the site saw: a brief written again since (its choices may have moved, so the
  * same index may name another answer) refuses it as `brief_changed`, so the site's page reloads its questions rather
  * than record an answer the site did not give (Codex review, 2026-11-25).
@@ -112,9 +118,13 @@ export async function saveCustomJobFactTap(requestId: string, tap: CustomJobFact
     const shown = siteJobBriefOf(record, briefSnapshot.data() ?? null);
     if (shown && siteJobBriefPayload(shown).version !== tap.version) throw new JobFactsRefused("brief_changed");
     const row = shown?.rows.find(item => item.id === tap.id);
-    if (row?.evidence !== "ask_site") throw new JobFactsRefused("unknown_question");
-    if (tap.code !== "unsure" && tap.code >= row.choices.length) throw new JobFactsRefused("unknown_answer");
+    // A follow-up is asked only once the site tapped a choice of its question that asks it (`follow_up.when`).
+    const parent = shown?.rows.find(item => item.evidence === "ask_site" && item.follow_up?.id === tap.id);
     const current = readJobFacts(record);
+    const asked = row?.evidence === "ask_site" ? row : parent?.evidence === "ask_site" && parent.follow_up
+      && followUpAsked(parent.follow_up.when, parent.choices, current?.custom?.[parent.id]) ? parent.follow_up : null;
+    if (!asked) throw new JobFactsRefused("unknown_question");
+    if (tap.code !== "unsure" && tap.code >= asked.choices.length) throw new JobFactsRefused("unknown_answer");
     const next: Record<string, unknown> = {};
     for (const key of JOB_FACT_KEYS) if (current?.[key]) next[key] = current[key];
     const stored = { ...next, custom: { ...(current?.custom ?? {}), [tap.id]: tap.code }, updatedAtIso: now.toISOString() } as JobFacts;

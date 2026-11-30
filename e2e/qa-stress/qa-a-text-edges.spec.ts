@@ -1,8 +1,8 @@
 /**
  * Lane A, stress test 2026-11-29: the posting matrix, part 2 (how the sentence is written). Each case is one job posted as
  * a guest through the real start form: all lower case, ALL CAPITALS, typos, Spanish, German (capitalised nouns), emoji,
- * leading and trailing whitespace, a newline, only punctuation or emoji (asked for on the form, A-13), one word, and the description's one length limit (2,000
- * characters, `JOB_DESCRIPTION_MAX_LENGTH`) exactly at it and one over, on the form and on both routes. No company is
+ * leading and trailing whitespace, a newline, only punctuation or emoji (asked for on the form, A-13), one word, and the description's one length limit (5,000
+ * characters since 2026-11-30, `JOB_DESCRIPTION_MAX_LENGTH`) exactly at it and one over, on the form and on both routes. No company is
  * approved in this run.
  *
  * Cases whose kind the rule-based reading cannot give (typos, Spanish, German) are recorded with the kind a reader gives
@@ -15,6 +15,7 @@ import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ORIGIN, csrf, firestoreDoc, jobRecord, outbox } from "../helpers/journey";
+import { JOB_DESCRIPTION_MAX_LENGTH as MAX, jobDescriptionTooLong } from "../../client/src/lib/jobDescriptionLimit";
 import { EVIDENCE, accessAfterProof, decryptField, openEmailedLink, postJob, readResults, siteAccount, signIn, type JobCase } from "./qa-a-lib";
 
 const RUN = "text-edges";
@@ -49,18 +50,18 @@ const CASES = [
   guest("newline-palletize", "Stack each sealed carton from the conveyor\nonto the pallet", "Palletizing", { taps: "first" }),
   guest("newline-mop", "Mop the hard floors\nin the packing hall every night", "Cleaning"),
   guest("one-word", "Palletize", "Palletizing"),
-  guest("limit-exact", sentenceOf(2000), "Palletizing", { taps: "skip" }),
-  guest("limit-exact-padded", `   ${sentenceOf(2000)}   `, "Palletizing", { taps: "skip" }),
-  guest("limit-emoji", `${sentenceOf(1998)}📦`, "Palletizing", { taps: "skip", note: "1,998 letters and one emoji: 2,000 by JavaScript's count" }),
+  guest("limit-exact", sentenceOf(MAX), "Palletizing", { taps: "skip" }),
+  guest("limit-exact-padded", `   ${sentenceOf(MAX)}   `, "Palletizing", { taps: "skip" }),
+  guest("limit-emoji", `${sentenceOf(MAX - 2)}📦`, "Palletizing", { taps: "skip", note: "the limit less two letters and one emoji: the limit by JavaScript's count" }),
 ];
 /** A-13, fixed (owner-approved): a sentence with no letter in it is asked for on the form like an empty one. */
 const NO_WORDS = [
-  guest("emoji-only", "🧹🧽✨", "Other", { refusedWith: "Say what the robot should do in one sentence." }),
-  guest("punctuation-only", "...!!!???", "Other", { refusedWith: "Say what the robot should do in one sentence." }),
+  guest("emoji-only", "🧹🧽✨", "Other", { refusedWith: "Say what the robot should do." }),
+  guest("punctuation-only", "...!!!???", "Other", { refusedWith: "Say what the robot should do." }),
 ];
 const OVER = [
-  guest("limit-over", sentenceOf(2001), "Palletizing"),
-  guest("limit-over-emoji", `${sentenceOf(1999)}📦`, "Palletizing", { note: "1,999 letters and one emoji: 2,001 by JavaScript's count, 2,000 as a person counts" }),
+  guest("limit-over", sentenceOf(MAX + 1), "Palletizing"),
+  guest("limit-over-emoji", `${sentenceOf(MAX - 1)}📦`, "Palletizing", { note: "the limit less one letter and one emoji: one over by JavaScript's count, the limit as a person counts" }),
 ];
 
 
@@ -93,7 +94,7 @@ test("posting matrix: one over the limit is refused on the form, and by both rou
     const { result, context } = await postJob(browser, request, job, RUN, missing);
     await context.close();
     expect(result.posted).toBe(false);
-    expect(result.refusedOnForm).toMatch(/^Your description is 2,001 characters\. Shorten it to 2,000 characters or fewer\.$/);
+    expect(result.refusedOnForm).toBe(jobDescriptionTooLong(MAX + 1));
   }
   // The public route, sent by hand: one over is refused, exactly at it (padded) is taken.
   const headers = { ...(await csrf(request)), "Content-Type": "application/json", "X-Forwarded-For": "10.1.2.250" };
@@ -103,13 +104,13 @@ test("posting matrix: one over the limit is refused on the form, and by both rou
     taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" }, siteTaskGates: {}, siteTaskSpec: {}, captureMode: "self_capture",
     captureRegion: "us", hasExistingFootage: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" },
     consentAttestation: null, context: { sourcePageUrl: `${ORIGIN}/contact/site-operator` } });
-  const over = await request.post(`${ORIGIN}/api/inbound-request`, { headers, data: bodyFor(`qa-a-over-${Date.now()}`, sentenceOf(2001), "site-a-298@example.test") });
+  const over = await request.post(`${ORIGIN}/api/inbound-request`, { headers, data: bodyFor(`qa-a-over-${Date.now()}`, sentenceOf(MAX + 1), "site-a-298@example.test") });
   const overJson = await over.json();
-  const exact = await request.post(`${ORIGIN}/api/inbound-request`, { headers, data: bodyFor(`qa-a-exact-${Date.now()}`, `  ${sentenceOf(2000)}  `, "site-a-299@example.test") });
+  const exact = await request.post(`${ORIGIN}/api/inbound-request`, { headers, data: bodyFor(`qa-a-exact-${Date.now()}`, `  ${sentenceOf(MAX)}  `, "site-a-299@example.test") });
   // The signed-in route (`/api/workspace/capture-start`), one over, from a verified site account.
   await siteAccount(request, "site-a-297@example.test", "lane-a-site-pass", true);
   const idToken = await signIn(request, "site-a-297@example.test", "lane-a-site-pass");
-  const { requestId: _ignored, retryToken: _retry, ...workspaceBody } = bodyFor("unused", sentenceOf(2001), "unused@example.test");
+  const { requestId: _ignored, retryToken: _retry, ...workspaceBody } = bodyFor("unused", sentenceOf(MAX + 1), "unused@example.test");
   const workspaceOver = await request.post(`${ORIGIN}/api/workspace/capture-start`, { headers: { ...headers, Authorization: `Bearer ${idToken}` },
     data: { ...workspaceBody, requestId: `qa-a-ws-over-${Date.now()}`, firstName: undefined, lastName: undefined, email: undefined,
       roleTitle: undefined, buyerType: undefined, accountSignup: undefined, requestedLanes: undefined, siteName: undefined,
@@ -134,7 +135,7 @@ test("posting matrix: a sentence with no letter in it is asked for on the form, 
       const { result, context } = await postJob(browser, request, job, RUN, missing);
       await context.close();
       expect.soft(result.posted, `${job.id}: not posted`).toBe(false);
-      expect.soft(result.refusedOnForm, `${job.id}: asked for the sentence`).toBe("Say what the robot should do in one sentence.");
+      expect.soft(result.refusedOnForm, `${job.id}: asked for the description`).toBe("Say what the robot should do.");
     }
     const headers = { ...(await csrf(request)), "Content-Type": "application/json", "X-Forwarded-For": "10.1.2.251" };
     const requestId = `qa-a-no-words-${Date.now()}`;

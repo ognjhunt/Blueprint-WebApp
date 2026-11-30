@@ -1239,7 +1239,7 @@ describe("SelfCaptureUpload keeps an existing job's confirmation one click away 
     fireEvent.click(screen.getByRole("button", { name: "Change my job description" }));
     expect(screen.getByText("If you change the job or what counts as done, confirm it again.")).toBeVisible();
     expect(screen.getByLabelText(/Your name/)).toHaveValue("");
-    expect(screen.getByLabelText(/What is the job, in one sentence/)).toHaveValue("Cartons onto a pallet");
+    expect(screen.getByLabelText(/^Describe the job/)).toHaveValue("Cartons onto a pallet");
   });
 
   it("keeps a confirmed brief to one line with an edit link", async () => {
@@ -1274,7 +1274,7 @@ describe("SelfCaptureUpload for footage sent with no description", () => {
     }));
     render(<SelfCaptureUpload />);
     await screen.findByRole("button", { name: "Upload a video file" });
-    expect(screen.queryByText(/Describe the job in one sentence/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Describe the job, so we know/)).not.toBeInTheDocument();
     expect(screen.queryByText("Your site task")).not.toBeInTheDocument();
   });
 });

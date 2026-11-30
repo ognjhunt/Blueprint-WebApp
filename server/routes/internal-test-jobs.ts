@@ -28,6 +28,7 @@ import { createPipelineSyncRateLimiter, verifyPipelineSyncRequest } from "../uti
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmationStatement";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { getBrief, isPlaceholderSummary } from "../utils/siteTaskBrief";
 import { INTERNAL_TEST_BASIS, INTERNAL_TEST_INTAKE_LOCAL, INTERNAL_TEST_RECORDING_STATEMENT_VERSION,
   isInternalTestJob, type InternalTestIntake, type InternalTestMarker } from "../utils/internalTestJob";
@@ -50,8 +51,8 @@ function requirePipelineSignature(req: Request, res: Response, next: () => void)
 /** Where test footage is kept: `internal-test-footage/<footage_id>/walkthrough.(mp4|mov)` in the existing bucket. */
 const INTERNAL_TEST_FOOTAGE_PREFIX = "internal-test-footage";
 
-/** The start form's own limit on the job's sentence (`SiteCaptureStart.tsx`, `workspace.ts`: 2000). */
-const DESCRIPTION_MAX = 2000;
+/** The start form's own limit on the job's description (`JOB_DESCRIPTION_MAX_LENGTH`, 5,000 since 2026-11-30). */
+const DESCRIPTION_MAX = JOB_DESCRIPTION_MAX_LENGTH;
 
 export const internalTestJobSchema = z.object({
   idempotency_key: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/),

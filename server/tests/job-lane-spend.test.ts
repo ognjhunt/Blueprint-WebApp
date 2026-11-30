@@ -78,6 +78,32 @@ describe("the most a lane's call can cost", () => {
       .toBe(Math.ceil(anthropicWorstCaseRequestUsd("claude-haiku-5-5", 200_000 + 4_096, 600)! * 1e6) / 1e6);
   });
 
+  // Owner, 2026-11-30: a job's description may run to 5,000 characters (`JOB_DESCRIPTION_MAX_LENGTH`). Every lane that
+  // reads it holds a call at the adapters' input ceiling, which a 5,000-character description stays far below: the most a
+  // pass is held at, and so each lane's limit per job under the $40 cap, is the same as for a one-line description. Only
+  // what a pass is settled at grows with the text.
+  it("holds a pass over a 5,000-character description at the same most as over one line", async () => {
+    const { laneCallMaximumUsd } = await import("../utils/jobLaneSpend");
+    const { getAgentMaxInputTokens, getTaskModelByProvider } = await import("../agents/provider-config");
+    const { freeTextRedactionTask } = await import("../agents/tasks/free-text-redaction");
+    const { jobSummaryLineTask } = await import("../agents/tasks/job-summary-line");
+    const { JOB_DESCRIPTION_MAX_LENGTH } = await import("../../client/src/lib/jobDescriptionLimit");
+    const long = "Stack each 12 kg carton onto the pallet, labels out. ".repeat(100).slice(0, JOB_DESCRIPTION_MAX_LENGTH);
+    expect(long).toHaveLength(5000);
+    const held = (prompt: string, outputTokenCeiling: number) => laneCallMaximumUsd({ promptBytes: Buffer.byteLength(prompt, "utf8"),
+      outputTokenCeiling, inputTokenCeiling: getAgentMaxInputTokens(),
+      models: { openai_responses: getTaskModelByProvider("free_text_redaction").openai_responses } });
+    for (const text of ["Stack each carton onto the pallet.", long]) {
+      // The name check, on the lane's default model: $0.0129 at most, whatever the description's length.
+      expect(held(freeTextRedactionTask.build_prompt({ writer: "site", text }), 800)).toBe(0.0129);
+      expect(held(jobSummaryLineTask.build_prompt({ text }), jobSummaryLineTask.max_output_tokens_ceiling ?? 800))
+        .toBe(held(jobSummaryLineTask.build_prompt({ text: "Stack each carton onto the pallet." }), jobSummaryLineTask.max_output_tokens_ceiling ?? 800));
+    }
+    // Even a description whose every character is written out by the prompt's JSON (\u00XX) stays under the ceiling.
+    expect(Buffer.byteLength(freeTextRedactionTask.build_prompt({ writer: "site", text: "\u0001".repeat(JOB_DESCRIPTION_MAX_LENGTH) }), "utf8") + 4_096)
+      .toBeLessThan(getAgentMaxInputTokens());
+  });
+
   it("holds a one-request lane at one request's bound, and a lane with correction rounds at the per-run cap", async () => {
     const { laneCallMaximumUsd, laneModels, laneRunMaximumUsd } = await import("../utils/jobLaneSpend");
     const { getAgentMaxInputTokens } = await import("../agents/provider-config");

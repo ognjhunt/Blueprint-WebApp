@@ -148,14 +148,18 @@ describe("writing the brief", () => {
     expect(inputs).toHaveLength(1);
   });
 
-  it("writes nothing without a reading, for a site that withdrew, or with no model the policy permits", async () => {
+  // Owner, 2026-11-30: a job with no reading gets its brief from its description at posting (`job-brief-adaptive.test.ts`);
+  // with that switched off it still waits for a reading, as before.
+  it("writes nothing without a reading while that is switched off, for a site that withdrew, or with no model the policy permits", async () => {
     const { ensureJobBrief } = await import("../utils/jobBrief");
     // No provider configured and no scripted writer: nothing runs, nothing is held or written.
     expect(await ensureJobBrief(ID)).toBeNull();
     expect(record()).not.toHaveProperty("job_brief_run");
     await scripted();
+    vi.stubEnv("BLUEPRINT_JOB_BRIEF_AT_POSTING", "off");
     state.docs.set(`inboundRequests/${ID}`, job({ walkthrough_job_estimates: null }));
     expect(await ensureJobBrief(ID)).toBeNull();
+    vi.stubEnv("BLUEPRINT_JOB_BRIEF_AT_POSTING", "");
     state.docs.set(`inboundRequests/${ID}`, job({ capture_rights: { consent_revoked: true } }));
     expect(await ensureJobBrief(ID)).toBeNull();
     expect(inputs).toHaveLength(0);
@@ -166,11 +170,14 @@ describe("writing the brief", () => {
   // Stress test, 2026-11-27: "Mop the hard floors …" was filmed as a walkthrough of the empty flat; the reading named no
   // kind and no object, so the job never got a brief and At a glance stayed the catalog's rows. A reading that ran and
   // found nothing still lets the brief be written from the site's own words; before any reading it still waits.
-  it("writes the brief from the site's words when the reading ran and found nothing, and waits for a reading", async () => {
+  it("writes the brief from the site's words when the reading ran and found nothing, and, switched off, waits for a reading", async () => {
     const { ensureJobBrief, jobBriefOfRecord } = await import("../utils/jobBrief");
     const nothing = { object: null, job_kind: null, other_actions: [], other_items_likely: [], basis: "doorways" };
     const brief = () => state.docs.get(`siteTaskBriefs/${ID}`) as never;
     state.docs.set(`inboundRequests/${ID}`, job({ walkthrough_job_estimates: null }));
+    // Since 2026-11-30 (owner) a job with no reading is written from its description at posting; switched off, it waits.
+    expect(jobBriefOfRecord(record(), brief()).wanted).toBe(true);
+    vi.stubEnv("BLUEPRINT_JOB_BRIEF_AT_POSTING", "off");
     expect(jobBriefOfRecord(record(), brief()).wanted).toBe(false);
     state.docs.set(`inboundRequests/${ID}`, job({ walkthrough_job_estimates: { capture_id: `walkthrough-${ID}`,
       job_estimates: nothing, reviewed_at_iso: "2026-11-25T09:00:00.000Z" } }));

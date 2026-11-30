@@ -264,8 +264,8 @@ describe("the confirmation says what our screen decided", () => {
   it("asks a brief that gives no sentence about the job for one, in its reply (no email), and names no kind of job", async () => {
     await saveBrief(draftBrief({ requestId: "req-1", summary: "your site task", captureMode: "self_capture", proposed: [] }));
     const body = (await (await confirm(clearAnswers(), NO_SUCCESS)).json()) as { screening: any };
-    expect(body.screening).toEqual({ headline: "Tell us the job in one sentence.",
-      detail: "We couldn't tell what the job is from your description. Write it in one sentence in your job description and confirm it.",
+    expect(body.screening).toEqual({ headline: "Tell us what the job is.",
+      detail: "We couldn't tell what the job is from your description. Say what the robot should do in your job description and confirm it.",
       bookingUrl: null });
     expect(enqueueOutbox).not.toHaveBeenCalled();
   });

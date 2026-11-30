@@ -11,9 +11,13 @@
  * - privacy: a sentence holding a contact detail or a street address holds the job (`describedJobSentenceHold`: not
  *   listed; the site is told why and asked to reword it). A listed job's words then get the name check a video job's
  *   words get before the other side reads them (`describedJobModelScreening`, on: owner, 2026-11-29);
- * - money: the name check is the only thing a described job spends on, held against the job's one cap like a video
- *   job's (`freeTextScreening.ts`). No grant, no simulation, no Pipeline call. A described job's kind is the rule-based
- *   reading of its sentence (`anonymizedOpportunityDraft`), and its questions are the catalog's for that kind.
+ * - money: the name check and the job brief (with the lesson a company's answer teaches the next brief) are the only
+ *   things a described job spends on (owner, 2026-11-30), each held against the job's one cap like a video job's
+ *   (`freeTextScreening.ts`, `jobBrief.ts`, `jobBriefLessons.ts`; the brief also against a daily limit while its poster
+ *   is not proven). No grant, no simulation, no Pipeline call. A described job's category
+ *   is the rule-based reading of its sentence (`anonymizedOpportunityDraft`); its quick questions are its job brief's,
+ *   written at posting from its description, and the catalog's for that category while there is no brief
+ *   (`client/src/lib/adaptiveTaps.ts`).
  */
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { REMOVED, asWritten, containsContactDetails, foldDigits, identifyingDetailsRemoved, lookAlikesAsLatin, removeIdentifyingDetails,
@@ -146,9 +150,11 @@ function holdOnlyDetail(sentence: string): boolean {
  * the same "being prepared" and "limit" lines), paid from the job's one cap. On (owner, 2026-11-29: "yes to the paid
  * name check"): rule-based screening alone lets a name typed in lower case through (a review of PR #1473). Off only
  * when `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` is exactly "off", read at each call: then a described job's words pass the
- * deterministic screening alone (`describedJobWordsForCompany`, `DETERMINISTIC_ONLY`) and nothing is spent. In both
- * positions the deterministic hold (`describedJobSentenceHold`) comes first, a job no company can see starts no pass,
- * and no lesson run starts.
+ * deterministic screening alone (`describedJobWordsForCompany`, `DETERMINISTIC_ONLY`), its job brief's words too, and
+ * nothing is spent on them; no lesson run starts. In both positions the deterministic hold (`describedJobSentenceHold`)
+ * comes first and a job no company can see starts no pass. On, a company's answer on a described job teaches a lesson
+ * under the kind its brief read from the description (owner, 2026-11-30). The job brief has its own switch
+ * (`BLUEPRINT_JOB_BRIEF_AT_POSTING`, `jobBrief.ts`).
  */
 export function describedJobModelScreening(): boolean {
   return process.env.BLUEPRINT_DESCRIBED_JOB_NAME_CHECK !== "off";

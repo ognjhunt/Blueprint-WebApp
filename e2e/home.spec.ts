@@ -17,7 +17,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(steps).toHaveCount(3);
   // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.
   await expect(steps).toContainText(["Describe the job", "Companies look", "Choose who to meet"]);
-  await expect(steps.nth(0)).toContainText("A sentence, the place and a few taps.");
+  await expect(steps.nth(0)).toContainText("Your own words, the place and a few taps.");
   await expect(main).toContainText("Add a video any time.");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");

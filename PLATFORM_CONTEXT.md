@@ -2,8 +2,9 @@
 
 ## Read this before the shared block
 
-Owner directions, 2026-11-12 and 2026-11-29: a site posts a job by describing
-it: a sentence, the place and an email; a video is optional. Blueprint turns
+Owner directions, 2026-11-12, 2026-11-29 and 2026-11-30: a site posts a job by
+describing it: a description, as detailed as the site likes, the place and an
+email; a video is optional. Blueprint turns
 the job into a job packet that any robot deployment company can evaluate
 without visiting, sends it to deployment companies Blueprint has approved, and
 tells the site who will take the job and on what evidence. The simulation of
@@ -47,7 +48,8 @@ document disagrees with this block, this block is right and the other document
 is out of date.
 
 Owner direction, 2026-11-29. A job is posted from its description: a
-sentence, the place, an email and a few taps. A video is optional: the site
+description, as detailed as the site likes (owner, 2026-11-30), the place, an
+email and a few taps. A video is optional: the site
 can add one any time, and an approved deployment company can ask for one. The
 simulation of a site is built when a company asks for it and the job has a
 video.
@@ -92,7 +94,7 @@ Who it is for:
 
 The job packet has one format for every job:
 
-1. The site's own sentence for the job, its answers and its constraints.
+1. The site's own description of the job, its answers and its constraints.
 2. The video, when the site adds one, with the site's rights and permissions
    recorded.
 3. The first look on paper: which kinds of robot most likely fit, from

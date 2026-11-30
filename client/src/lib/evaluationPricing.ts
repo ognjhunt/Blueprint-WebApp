@@ -38,7 +38,7 @@ export const siteAssessment = {
   unit: "during the beta",
   summary: "One job packet for one recurring job at one site: a first look at which robots could fit and a simulation of the site.",
   covers: [
-    "Your sentence for the job, drafted from your video if you leave it empty.",
+    "Your description of the job, drafted from your video if you leave it empty.",
     "A first look on paper: the robot most likely to fit, from published specifications and where it has been used.",
     "A simulation of your site, built from your video, whatever the kind of job.",
     "With your permission, a summary of your job shared with deployment companies we approve; any work is agreed between you and the company.",

@@ -96,7 +96,7 @@ describe("confirming a brief is an attestation", () => {
     render(<TaskBriefReview token="tok" brief={brief()} />);
 
     // The summary is the site's to correct: it is what the job is screened as.
-    expect(screen.getByLabelText(/what is the job, in one sentence/i)).toHaveValue("Cartons from a conveyor onto a pallet");
+    expect(screen.getByLabelText(/^Describe the job/)).toHaveValue("Cartons from a conveyor onto a pallet");
     // The confirmable answer shows its basis.
     expect(screen.getByText(/seen in your video/i)).toBeInTheDocument();
     // The assumption is not pre-filled as an answer -- it is an open question,
@@ -308,16 +308,16 @@ describe("the same step saves the site to an account", () => {
 describe("the job in the site's own sentence", () => {
   const confirmed = { ok: true, status: 200, json: async () => ({ ok: true, disposition: "qualified", stage: "capture_needed", nextAction: "Done." }) };
 
-  it("requires one sentence when the brief has no description, and sends it", async () => {
+  it("requires a description when the brief has none, and sends it", async () => {
     fetchMock.mockResolvedValueOnce(confirmed);
     render(<TaskBriefReview token="tok" brief={brief({ summary: "Your site task" })} />);
 
-    const summary = screen.getByLabelText(/what is the job, in one sentence/i) as HTMLInputElement;
+    const summary = screen.getByLabelText(/^Describe the job/) as HTMLInputElement;
     expect(summary.value).toBe("");
     expect(summary).toBeRequired();
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/one sentence/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Describe the job, so we know what the robot should do.");
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/confirm"))).toBe(false);
 
     fireEvent.change(summary, { target: { value: "Pick up each carton and place it at the end of the table" } });
@@ -329,7 +329,7 @@ describe("the job in the site's own sentence", () => {
   it("starts from the drafted summary and sends it only when the site changes it", async () => {
     fetchMock.mockResolvedValue(confirmed);
     const { unmount } = render(<TaskBriefReview token="tok" brief={brief()} />);
-    expect(screen.getByLabelText(/what is the job, in one sentence/i)).toHaveValue("Cartons from a conveyor onto a pallet");
+    expect(screen.getByLabelText(/^Describe the job/)).toHaveValue("Cartons from a conveyor onto a pallet");
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
     await waitFor(() => expect(screen.getByText(/that is confirmed/i)).toBeInTheDocument());
@@ -338,7 +338,7 @@ describe("the job in the site's own sentence", () => {
 
     fetchMock.mockClear();
     render(<TaskBriefReview token="tok" brief={brief()} />);
-    fireEvent.change(screen.getByLabelText(/what is the job, in one sentence/i), { target: { value: "Pick each carton off the conveyor and set it on the table" } });
+    fireEvent.change(screen.getByLabelText(/^Describe the job/), { target: { value: "Pick each carton off the conveyor and set it on the table" } });
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
     await waitFor(() => expect(screen.getByText(/that is confirmed/i)).toBeInTheDocument());
@@ -353,7 +353,7 @@ describe("the job in the site's own sentence", () => {
       + "The cartons come in three sizes.";
     expect(long.length).toBeGreaterThan(300);
     render(<TaskBriefReview token="tok" brief={brief({ summary: long })} />);
-    const summary = screen.getByLabelText(/what is the job, in one sentence/i);
+    const summary = screen.getByLabelText(/^Describe the job/);
     expect(summary.tagName).toBe("TEXTAREA");
     expect(summary).toHaveValue(long);
     expect(summary).not.toHaveAttribute("maxlength");
@@ -364,11 +364,11 @@ describe("the job in the site's own sentence", () => {
     expect(lastConfirmBody().summary).toBe(long.replace("three sizes", "four sizes"));
   });
 
-  it("refuses a description over 2,000 characters in a plain sentence, and sends nothing", () => {
+  it("refuses a description over 5,000 characters in a plain sentence, and sends nothing", () => {
     render(<TaskBriefReview token="tok" brief={brief()} />);
-    const summary = screen.getByLabelText(/what is the job, in one sentence/i);
-    fireEvent.change(summary, { target: { value: "x".repeat(2001) } });
-    expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toBeVisible();
+    const summary = screen.getByLabelText(/^Describe the job/);
+    fireEvent.change(summary, { target: { value: "x".repeat(5001) } });
+    expect(screen.getByText("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.")).toBeVisible();
     expect(summary).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
@@ -377,10 +377,10 @@ describe("the job in the site's own sentence", () => {
 
   it("shows the server's field error when the sentence is still missing", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ code: "task_brief_summary_required",
-      error: "Describe the job in one sentence, for example “Pick up each carton and place it at the end of the table.”" }) });
+      error: "Describe the job, for example “Pick up each carton and place it at the end of the table.”" }) });
     render(<TaskBriefReview token="tok" brief={brief()} />);
     fireEvent.change(screen.getByLabelText(/your name/i), { target: { value: "Dana" } });
     fireEvent.click(screen.getByRole("button", { name: /confirm it/i }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Describe the job in one sentence/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Describe the job, for example/);
   });
 });

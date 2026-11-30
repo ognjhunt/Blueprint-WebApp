@@ -102,6 +102,28 @@ function describedJob(extra: Record<string, unknown> = {}, request: Record<strin
   };
 }
 const proven = () => ({ poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: AT } });
+/**
+ * A detailed description of exactly `length` characters, in paragraphs, as a site writes one when the start form invites
+ * detail (owner, 2026-11-30), ending with `last`. Nothing in it names the fixture's site.
+ */
+function longDescription(length: number, last: string): string {
+  const paragraphs = [
+    "Stack 12 kg cartons onto the pallet at the end of the line, five layers high, with the labels facing out.",
+    "Each carton is about 16 by 12 by 10 inches, closed with tape, and arrives on the roller conveyor every 20 seconds or so.",
+    "The pallet sits on the floor beside the conveyor; a full one is wrapped and taken away by a forklift twice a shift.",
+    "We run two 8 hour shifts, five days a week, and the line stops for half an hour in the middle of each shift.",
+  ];
+  let body = "";
+  for (let index = 0; ; index += 1) {
+    const next = `${body ? "\n\n" : ""}${paragraphs[index % paragraphs.length]}`;
+    if (body.length + next.length + last.length + 2 > length) break;
+    body += next;
+  }
+  const room = length - body.length - last.length;
+  return `${body}${room > 0 ? ` ${"and so on ".repeat(room).slice(0, room - 2).replace(/ $/, "n")}.` : ""}${last}`;
+}
+const PHONE_PARAGRAPH = "\n\nQuestions about the line: call 614 555 0134 before you visit.";
+const CLEAN_PARAGRAPH = "\n\nQuestions about the line can wait until we are introduced.";
 /** The video's own recording agreement, as the job page records it when the site adds a video. */
 const VIDEO_GRANT = { granted: true, statement_version: "2026-11-23.v6", recorded_at_iso: AT };
 /** A ready sound-free company clip for the job's capture. */
@@ -338,6 +360,33 @@ describe("the listing rule for a described job", () => {
     patchJob(proven());
     state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: sentence, confirmedAtIso: AT });
     expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
+  });
+
+  // Owner, 2026-11-30: "the site should be able to be as descriptive as possible". A description up to the one limit
+  // (5,000 characters) is held for a contact detail anywhere in it, its last paragraph included, before anyone reads it;
+  // reworded, a company reads all of it.
+  it("holds a 5,000-character description for a phone number in its last paragraph; reworded, a company reads every character", async () => {
+    const held = longDescription(5000, PHONE_PARAGRAPH);
+    expect(held).toHaveLength(5000);
+    expect(held.indexOf("614 555 0134")).toBeGreaterThan(4900);
+    expect(describedJobSentenceHold(held)).toBe("contact_detail");
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: held, confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
+    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "not_listed" });
+    const reworded = longDescription(5000, CLEAN_PARAGRAPH);
+    expect(reworded).toHaveLength(5000);
+    expect(describedJobSentenceHold(reworded)).toBeNull();
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: reworded, confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
+    // Every word, in its order; the screening reads a blank line between paragraphs as one space (a single line break stays).
+    const asRead = reworded.replace(/\n\n/g, " ");
+    const opened = await page();
+    expect(opened.body.item.sentence).toBe(asRead);
+    expect((await list()).body.items[0].sentence).toBe(asRead);
+    expect((await summaryPdf()).text).toContain(CLEAN_PARAGRAPH.trim());
+    expect((await siteStatus()).body.companyStatus.companiesRead.sentence).toEqual({ text: asRead });
   });
 
   it("is never listed for a site outside the United States", async () => {
@@ -870,6 +919,23 @@ describe("the name check for a described job, switched on", () => {
       .map(([, value]) => value as Record<string, any>);
     expect(lanes.length).toBeGreaterThan(0);
     expect(lanes.every(row => row.lane === "free_text_redaction")).toBe(true);
+  });
+
+  // Owner, 2026-11-30: a description up to 5,000 characters. The name check reads all of it, never a cut-down part: a name
+  // in its last paragraph is pointed at and taken out, and a company reads every other character.
+  it("reads a 5,000-character description whole: a name in its last paragraph is taken out, the rest reaches the company", async () => {
+    patchJob(proven());
+    const text = longDescription(5000, `\n\nThe cartons go out to ${LOWER_CASE_NAME} on the evening truck.`);
+    expect(text).toHaveLength(5000);
+    expect(text.lastIndexOf(LOWER_CASE_NAME)).toBeGreaterThan(4900);
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: text, confirmedAtIso: AT });
+    // The pass reads every word, in its order (the deterministic pass reads a blank line between paragraphs as one space).
+    const asRead = text.replace(/\n\n/g, " ");
+    const opened = await page();
+    expect(opened.body.item.sentence).toBe(asRead.replace(LOWER_CASE_NAME, "[removed]"));
+    expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
+    expect(script.texts.some(item => item.writer === "site" && item.text === asRead)).toBe(true);
+    expect((await siteStatus()).body.companyStatus.companiesRead.sentence).toEqual({ text: opened.body.item.sentence });
   });
 
   it("a site's reply and a company's words are screened the same way; no lesson run starts", async () => {

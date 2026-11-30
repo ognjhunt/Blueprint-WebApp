@@ -185,10 +185,10 @@ describe("the job page's sections, bare bones", () => {
   });
 
   // Review, 2026-11-12: a job waiting for its sentence asks for it, and offers nothing else.
-  it("asks for the job in one sentence while the job waits on the site, with no button", () => {
+  it("asks what the robot should do while the job waits on the site, with no button", () => {
     render(<SiteAnswer token="owner-token" answer={readyAnswer} proof={null}
-      outlook={{ phase: "waiting_on_site", reason: "task_not_named", sentence: "Tell us in one sentence what the robot should do, so we can build the simulation of your job." }} />);
-    expect(screen.getByText("Tell us in one sentence what the robot should do, so we can build the simulation of your job.")).toBeVisible();
+      outlook={{ phase: "waiting_on_site", reason: "task_not_named", sentence: "Tell us what the robot should do, so we can build the simulation of your job." }} />);
+    expect(screen.getByText("Tell us what the robot should do, so we can build the simulation of your job.")).toBeVisible();
     // Sharing is the service: no share step while the job waits for its sentence.
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
     expect(screen.queryByRole("button", { name: FIND })).toBeNull();
@@ -1036,6 +1036,22 @@ describe("the deployment companies section, with sends, answers and introduction
     cleanup();
     render(<CompaniesReadYourWords view={{ sentence: { pending: true } }} />);
     expect(screen.getByText(/^Companies do not see these words yet\./)).toBeVisible();
+  });
+
+  // Owner, 2026-11-30: a description may run to 5,000 characters. The site reads all of what companies read of it,
+  // folded after about six lines as the company's page folds it, with the same button.
+  it("folds a long description the way the company's page does, every word in the page", () => {
+    const long = Array.from({ length: 30 }, (_, index) => `Line ${index + 1}: stack each carton on the pallet, labels out.`).join("\n");
+    render(<CompaniesReadYourWords view={{ sentence: { text: long } }} />);
+    const read = screen.getByRole("region", { name: "What companies read" });
+    const words = read.querySelector(".company-job-description")!;
+    expect(words.textContent).toBe(`“${long}”`);
+    expect(words).toHaveClass("company-job-description-folded");
+    const toggle = within(read).getByRole("button", { name: "Show the whole description" });
+    expect(toggle).toHaveAttribute("aria-controls", words.id);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(words).not.toHaveClass("company-job-description-folded");
   });
 
   it("shows no comparison for a single applicant", () => {

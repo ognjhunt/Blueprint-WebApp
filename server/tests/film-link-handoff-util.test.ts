@@ -90,6 +90,19 @@ describe("sending composes a film-scoped link and reports honestly", () => {
     expect(text).toContain("\n\nWalk slowly in a half circle around where the job happens, keeping it in view.\n\n");
   });
 
+  // Owner, 2026-11-30: a description may run to 5,000 characters, in paragraphs. The film-link email names the job on one
+  // line, shortened for display with an ellipsis; the job keeps every word.
+  it("names a long description in several paragraphs on one shortened line", async () => {
+    const summary = `Stack each carton onto the pallet.\n\nEach one is about 16 by 12 by 10 inches.\n\n${"More detail. ".repeat(400)}`;
+    expect(summary.length).toBeGreaterThan(5000 - 200);
+    await sendFilmLinkHandoff({ requestId: "req-1", channel: "email", to: "maria@floor.example", taskSummary: summary });
+    const { text } = sendEmailMock.mock.calls[0][0] as { text: string };
+    const named = text.split("\n\n")[0];
+    expect(named).toMatch(/^Someone has asked you to film a job for "Stack each carton onto the pallet\. Each one is about 16 by 12 by 10 inches\. More detail\. .*…"\. Blueprint turns/);
+    // The first 117 characters and an ellipsis.
+    expect(named.match(/for "(.*)"\. Blueprint/)![1]).toHaveLength(118);
+  });
+
   it("refuses a bad email or number before sending", async () => {
     expect((await sendFilmLinkHandoff({ requestId: "r", channel: "email", to: "nope" })).code).toBe("invalid_email");
     expect((await sendFilmLinkHandoff({ requestId: "r", channel: "sms", to: "5551234" })).code).toBe("invalid_number");

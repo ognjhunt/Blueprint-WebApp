@@ -758,7 +758,7 @@ const CLOSED_WORDS: Partial<Record<TeamJobClosedReason, string>> = {
   no_job_sentence: "the site has not said what the job is yet",
   video_required: "the job's video is not available to companies yet",
   poster_not_proven: "the site has not opened the job from the link we emailed, or signed in",
-  described_words_held: "the job's sentence holds a contact detail or an address, and the site was asked to reword it",
+  described_words_held: "the job's description holds a contact detail or an address, and the site was asked to reword it",
   authority_ended: "Blueprint's authority to work on it ended",
   closed_by_site: "the site closed the job",
   job_ended: "the job ended because what was needed from the site never came",

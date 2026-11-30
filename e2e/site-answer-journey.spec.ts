@@ -92,7 +92,7 @@ async function csrf(request: APIRequestContext) {
 }
 
 /**
- * The start form (owner, 2026-11-29): the job in one sentence, a typed city or region, the country, an email, and "Post
+ * The start form (owner, 2026-11-29): the job described (as detailed as the site likes, 2026-11-30), a typed city or region, the country, an email, and "Post
  * my job"; the video is added on the job page under its own agreement (`postThenAddVideo`). No share step.
  */
 async function startWithVideo(page: Page, email: string, address: string) {

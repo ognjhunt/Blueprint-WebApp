@@ -2,8 +2,8 @@
 
 Read [`AGENTS.md`](AGENTS.md); it applies to every agent.
 
-In short: a sentence, the place and an email in; a video is optional (owner,
-2026-11-29). Blueprint turns the job into a job packet that approved
+In short: a description, as detailed as the site likes, the place and an email
+in (owner, 2026-11-30); a video is optional (owner, 2026-11-29). Blueprint turns the job into a job packet that approved
 deployment companies can evaluate without a visit and shares it with
 them: sharing is the service, agreed once when the site posts the job, with no
 share button, no share setting and no pause. The site sees their responses: who will

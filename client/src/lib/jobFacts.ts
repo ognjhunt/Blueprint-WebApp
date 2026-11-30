@@ -395,6 +395,36 @@ export function jobFactQuestionHint(key: JobFactKey, reading?: Pick<JobReading, 
   return looksPlural(name) ? `If they vary, answer for the ${most}.` : null;
 }
 
+/**
+ * One short line under each catalog question on the site's page, saying why deployment companies ask it (owner,
+ * 2026-11-30: the quick questions adapt to the job). Fixed words, never a figure or a promise; a question the job's brief
+ * writes itself carries its own line (`why` in `client/src/lib/jobBrief.ts`).
+ */
+export const JOB_FACT_WHY: Readonly<Record<JobFactKey, string>> = {
+  weight: "Every robot has a weight it can lift.",
+  size: "A robot's gripper and reach decide what size it can handle.",
+  perHour: "Companies match a robot to how often the job is done.",
+  hours: "Companies plan a deployment around the hours it runs.",
+  timing: "Companies plan their work around when you want it.",
+  peakPerMinute: "A robot has to keep up at the busiest time.",
+  maxLoadedWeightKg: "Every robot has a weight it can lift.",
+  palletPattern: "One stack pattern or many needs a different setup.",
+  incomingLoads: "Mixed or changing pallets need a robot that sees each item.",
+  pickupHandoff: "Where the load is picked up shapes the whole setup.",
+  packPresentation: "Items in the same position are simpler for a robot to pick.",
+  itemsPerCase: "It tells companies how many picks each case takes.",
+  machineAccess: "A robot may need to open the machine itself.",
+  machineCycleSeconds: "It tells companies how fast the robot has to work.",
+  inspectionTarget: "Different defects need a different setup to catch.",
+  route: "Where the robot goes decides which kinds of robot fit.",
+  routeObstacles: "Doors, lifts and slopes change which robots can go.",
+  variation: "Work that changes each time is harder for a robot.",
+  areaChange: "A small change to the area can make a robot fit.",
+  funding: "Companies answer approved jobs first.",
+  deciderRole: "It tells companies how the decision is made.",
+  peopleOnJob: "It shows companies the size of the job today.",
+};
+
 /** The same answer as a company reads it, one short label per line. */
 export const JOB_FACT_SHORT_LABELS: Readonly<Record<JobFactKey, string>> = {
   weight: "Weight",

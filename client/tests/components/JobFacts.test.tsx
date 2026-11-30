@@ -234,7 +234,8 @@ describe("JobFacts", () => {
     render(<JobFacts token="tok" facts={null} reading={{ kind: "pick_and_place", object: "cardboard boxes", others: ["larger cartons", "bags"] }} />);
     expect(screen.getByText("How heavy are the cardboard boxes?")).toBeTruthy();
     const group = screen.getByRole("group");
-    expect(group).toHaveAccessibleDescription("Your video suggests the job may also handle larger cartons and bags. Answer for the heaviest.");
+    // Why companies ask it (owner, 2026-11-30), then what to answer for.
+    expect(group).toHaveAccessibleDescription("Every robot has a weight it can lift. Your video suggests the job may also handle larger cartons and bags. Answer for the heaviest.");
   });
 
   it("asks a job the reading says works a material, not a weight, and names the object", () => {
@@ -325,29 +326,36 @@ describe("JobFacts", () => {
       const fetchMock = briefServer();
       vi.stubGlobal("fetch", fetchMock);
       render(<JobFacts token="tok" taskFamily="Material handling" reading={{ kind: "pick_and_place", object: "lamp", others: [] }} brief={brief} />);
-      expect(screen.getByText("How often is the lamp moved?")).toBeVisible();
-      // The brief's questions, with the three every job is asked after its own (owner, 2026-11-28).
-      expect(screen.getByText("1 of 5")).toBeVisible();
+      // When the site wants it first, then the brief's questions, then the three every job is asked (owner, 2026-11-28
+      // and 2026-11-30: the questions adapt to the job, `adaptiveTapSequence`).
+      expect(screen.getByText("When would you want this?")).toBeVisible();
+      expect(screen.getByText("1 of 6")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+      expect(await screen.findByText("How often is the lamp moved?")).toBeVisible();
+      expect(screen.getByText("2 of 6")).toBeVisible();
       expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Once a day", "A few times a day",
         "Once a week or less", "Not sure", "Skip"]);
       expect(screen.queryByText("Where does the robot pick up the load?")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "A few times a day" }));
-      expect(await screen.findByText("Is this job approved to go ahead?")).toBeVisible();
-      expect(bodyOf(fetchMock, 0)).toEqual({ custom: "how_often_moved", code: 1, version: "0123456789abcdef" });
-      for (let step = 0; step < 3; step += 1) fireEvent.click(screen.getByRole("button", { name: "Skip" }));
       expect(await screen.findByText("How many hours a day does this job run?")).toBeVisible();
+      expect(bodyOf(fetchMock, 0)).toEqual({ custom: "how_often_moved", code: 1, version: "0123456789abcdef" });
       fireEvent.click(screen.getByRole("button", { name: "Two shifts" }));
-      expect(await screen.findByText(/Thanks\. Your answers help companies decide\./)).toBeVisible();
+      expect(await screen.findByText("Is this job approved to go ahead?")).toBeVisible();
       expect(bodyOf(fetchMock, 1)).toEqual({ key: "hours", code: "two_shifts" });
+      for (let step = 0; step < 3; step += 1) fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+      expect(await screen.findByText(/Thanks\. Your answers help companies decide\./)).toBeVisible();
     });
 
     it("saves Not sure as unsure, and shows a stored answer when the walk is changed", async () => {
       const fetchMock = briefServer();
       vi.stubGlobal("fetch", fetchMock);
-      const facts = { hours: "one_shift", funding: "unsure", deciderRole: "unsure", peopleOnJob: "unsure", custom: { how_often_moved: 2 },
-        updatedAtIso: "2026-11-25T10:00:00.000Z" };
+      const facts = { timing: "asap", hours: "one_shift", funding: "unsure", deciderRole: "unsure", peopleOnJob: "unsure",
+        custom: { how_often_moved: 2 }, updatedAtIso: "2026-11-25T10:00:00.000Z" };
       render(<JobFacts token="tok" facts={facts as never} brief={brief} />);
       fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      // When the site wants it comes first; Skip keeps its answer and moves on.
+      expect(screen.getByRole("button", { name: "As soon as possible" })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
       expect(screen.getByRole("button", { name: "Once a week or less" })).toHaveAttribute("aria-pressed", "true");
       fireEvent.click(screen.getByRole("button", { name: "Not sure" }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

@@ -15,7 +15,7 @@ const definitions = [
   {
     term: "Site sign-up",
     definition:
-      "Sign-up is open for sites: anyone at a site in the United States can post a job with an email, one sentence and where the job is; approved companies see it once the site opens the link we email. A video is optional. Deployment companies apply, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
+      "Sign-up is open for sites: anyone at a site in the United States can post a job with an email, a description of the job and where it is; approved companies see it once the site opens the link we email. A video is optional. Deployment companies apply, and Blueprint approves each company before it sees jobs. Any work is agreed between the site and the company.",
   },
   {
     term: "Job packet",

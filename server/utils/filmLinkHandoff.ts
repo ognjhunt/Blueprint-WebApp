@@ -61,9 +61,12 @@ export function shouldSendFilmerHandoff(params: {
   );
 }
 
-/** `` for "the tote-to-pallet task"``, capped, or empty when we have no summary. */
+/**
+ * `` for "the tote-to-pallet task"``, on one line and capped, or empty when we have no summary. A description may run to
+ * 5,000 characters in paragraphs (owner, 2026-11-30): its line breaks read as spaces here, for display only.
+ */
 function taskClause(summary: string | null | undefined): string {
-  const task = String(summary ?? "").trim();
+  const task = String(summary ?? "").replace(/\s+/g, " ").trim();
   if (!task) return "";
   const trimmed = task.length > 120 ? `${task.slice(0, 117)}…` : task;
   return ` for "${trimmed}"`;

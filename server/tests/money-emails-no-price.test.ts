@@ -57,7 +57,7 @@ function everyEmail(): Email[] {
   emails.push(...lifecycleNotices());
   for (const ask of [{ key: "c.video_too_large", title: "We need a new video to build the simulation of your site",
     nextStep: "Please film a shorter clip, or record at 1080p. Then send us the new video." },
-  { key: "c.job_sentence", title: "Tell us the job in one sentence", nextStep: "Write it at the top of your job page." }]) {
+  { key: "c.job_sentence", title: "Tell us what the job is", nextStep: "Write it at the top of your job page." }]) {
     const notice = buildSiteActionNotification({ requestId: "req-1", to: SITE.email, ask, captureUrl: JOB_URL });
     add(`site action needed (${ask.key})`, "site", { subject: notice.subject, body: notice.body });
   }

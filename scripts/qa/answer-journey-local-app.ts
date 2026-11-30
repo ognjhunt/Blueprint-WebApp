@@ -34,6 +34,12 @@
  *  - THE SUMMARY LINE'S PASS (`server/utils/jobSummaryLine.ts`). A SCRIPTED, SYNTHETIC picker
  *    (`scriptedSummaryPicker` below) copies phrases out of the sentence by position; no model reads it. The
  *    claim, the per-job cap, the code check and the stored result around it are real.
+ *  - THE JOB BRIEF'S PASS (`server/utils/jobBrief.ts`), OFF BY DEFAULT: with it off no brief is written (no model is
+ *    configured), so every spec keeps today's quick questions. `POST /api/reliability/job-brief?on=1` turns on a
+ *    SCRIPTED, SYNTHETIC pass (`scriptedJobBrief` below) that reads the description's words by rule: a kind and an
+ *    object, two to four questions (at least one from the catalog and one of its own, with a follow-up) and a title.
+ *    No model reads the words; the claim, the per-job cap, the daily limit, the code checks and the stored brief around
+ *    it are real. `?on=0` turns it off; `&delayMs=` (up to 10 s) makes each pass take that long.
  */
 import http from 'node:http';
 import https from 'node:https';
@@ -104,6 +110,46 @@ async function scriptedSummaryPicker(input: { text: string }) {
   return { action, item, from, to: toAt >= 0 ? phrase(toAt + 1, 5) : null };
 }
 
+/**
+ * SYNTHETIC. The job brief's pass (`server/utils/jobBrief.ts`), scripted and deterministic: the kind from the description's
+ * words ("pallet" palletizing, "wipe", "clean" or "mop" other, "carry" or "deliver" transport, "machine" machine tending,
+ * else pick and place), the object as the first word after the first that is not an article, one catalog question for
+ * the kind, one question of its own naming the object with a follow-up on its first choice, the hours a day, and a title
+ * of the description's own first words (up to a place or a time). Nothing here watches a video or reads a model.
+ */
+const ARTICLES = new Set(['the', 'a', 'an', 'each', 'all', 'every', 'our', 'some']);
+const TITLE_STOPS = new Set(['onto', 'into', 'in', 'on', 'at', 'after', 'before', 'every', 'each', 'when']);
+function scriptedJobBrief(input: { sentence: string; reading: { kind: string | null; object: string | null } }) {
+  harness.jobBrief.calls++;
+  const text = input.sentence.toLowerCase();
+  const words = text.replace(/[^a-z\s-]+/g, ' ').split(/\s+/).filter(Boolean);
+  const kind = input.reading.kind ?? (/pallet/.test(text) ? 'palletizing' : /\b(wipe|clean|mop|scrub)/.test(text) ? 'other'
+    : /\b(carry|deliver)/.test(text) ? 'transport' : /machine/.test(text) ? 'machine_tending' : 'pick_and_place');
+  const object = input.reading.object ?? words.slice(1).find(word => !ARTICLES.has(word) && word.length > 2) ?? null;
+  const thing = object ?? 'items';
+  const own = kind === 'palletizing'
+    ? { id: 'facing_one_way', label: 'Which way they face', evidence: 'ask_site', question: `Do the ${thing} have to face one way on the pallet?`,
+      choices: ['Yes, labels out', 'No, any way'], why: 'Facing one way needs a robot that can find the label.',
+      follow_up: { id: 'label_sides', label: 'Sides with a label', when: ['Yes, labels out'], question: 'How many sides carry a label?',
+        choices: ['One side', 'Two sides', 'All sides'], why: 'More labelled sides give the robot more ways to place it.' } }
+    : { id: 'surface_kind', label: 'What the surface is', evidence: 'ask_site', question: `What are the ${thing} made of?`,
+      choices: ['Wood', 'Metal', 'Plastic or laminate', 'Glass'], why: 'Glass needs a gentler wipe than wood or metal.',
+      follow_up: { id: 'wood_finish', label: 'How the wood is finished', when: ['Wood'], question: 'Is the wood sealed or bare?',
+        choices: ['Sealed or varnished', 'Bare wood'], why: 'Bare wood cannot take much water.' } };
+  const catalog = kind === 'palletizing' ? 'maxLoadedWeightKg' : kind === 'other' ? 'variation' : kind === 'transport' ? 'route'
+    : kind === 'machine_tending' ? 'machineAccess' : 'weight';
+  const rows = [
+    { id: 'catalog_first', label: kind === 'palletizing' ? 'Heaviest carton' : 'How the work varies', evidence: 'site_answer', answer_key: catalog },
+    own,
+    { id: 'hours_a_day', label: 'Hours a day', evidence: 'site_answer', answer_key: 'hours' },
+  ];
+  // The title: the description's first words, up to the first word that starts a place or a time, at most seven.
+  const head = input.sentence.replace(/[.!?].*$/s, '').split(/\s+/).filter(Boolean);
+  const stop = head.findIndex((word, index) => index > 0 && TITLE_STOPS.has(word.toLowerCase()));
+  const title = head.slice(0, Math.min(stop > 0 ? stop : head.length, 7)).join(' ');
+  return { rows, kind, object, title: title ? title[0].toUpperCase() + title.slice(1) : null, costUsd: 0.0004 };
+}
+
 const harness = {
   videoModel: { generateCalls: 0, uploads: [] as Array<{ bytes: number; contentType: string | null }>, deletes: 0,
     /** How many of the next generation calls the scripted provider refuses as an account with no credit left (HTTP 429). */
@@ -113,6 +159,8 @@ const harness = {
   redactor: { calls: 0, refuseNext: 0, refused: 0 },
   /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
   summaryLine: { calls: 0 },
+  /** The scripted job brief pass, off unless a run turns it on (`/api/reliability/job-brief`): passes run, and its delay. */
+  jobBrief: { on: false, calls: 0, delayMs: 0 },
   /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
    * provider idempotency key (so a caller can tell a repeat of one row from a second email). */
   mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null }>,
@@ -259,6 +307,21 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   // The summary line's pass, scripted (see `scriptedSummaryPicker`).
   const { useSummaryLinePicker } = await import('../../server/utils/jobSummaryLine');
   useSummaryLinePicker(scriptedSummaryPicker);
+
+  // The job brief's pass: off by default, so every spec keeps today's questions (see `scriptedJobBrief`).
+  const { useJobBriefWriter } = await import('../../server/utils/jobBrief');
+  app.post('/api/reliability/job-brief', loopbackOnly, (req, res) => {
+    const on = req.query.on === '1';
+    const delayMs = req.query.delayMs === undefined ? 0 : Number(req.query.delayMs);
+    if (!Number.isSafeInteger(delayMs) || delayMs < 0 || delayMs > 10_000) return res.status(400).json({ error: 'delayMs 0..10000' });
+    harness.jobBrief.on = on;
+    harness.jobBrief.delayMs = on ? delayMs : 0;
+    useJobBriefWriter(on ? async input => {
+      if (harness.jobBrief.delayMs) await new Promise(resolve => setTimeout(resolve, harness.jobBrief.delayMs));
+      return scriptedJobBrief(input);
+    } : null);
+    res.json(harness.jobBrief);
+  });
 
   // The private job page's own reads (and the deployment-company step it can turn on).
   app.use('/api/job-workflow', csrfProtection, jobWorkflow);

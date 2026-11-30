@@ -13,6 +13,7 @@ import { test, expect, type APIRequestContext, type Browser, type BrowserContext
 import { ORIGIN, FIRESTORE_EMULATOR, localOnly, account, csrf, decide, outbox, jobRecord, tick, publishCompanyClip, autoSend, VIDEO,
   type Company } from "../helpers/journey";
 import fs from "node:fs";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { audit, sweep, focused, note, flush, evidenceShot, settle, EVIDENCE } from "./qa-h-audit";
 
 test.describe.configure({ mode: "serial", timeout: 1_800_000 });
@@ -107,7 +108,7 @@ test("site: the start form, its errors and long text", async ({ browser }) => {
   });
   await safely("start form long text", async () => {
     await page.goto("/contact/site-operator", { waitUntil: "load" });
-    const long = ("Pick up each sealed carton of frozen vegetables from the end of the spiral conveyor and place it squarely on the rolling cart beside the line. ").repeat(20).slice(0, 2000);
+    const long = ("Pick up each sealed carton of frozen vegetables from the end of the spiral conveyor and place it squarely on the rolling cart beside the line. ").repeat(40).slice(0, JOB_DESCRIPTION_MAX_LENGTH);
     await page.locator("#start-task").fill(long);
     await page.locator("#start-location").fill("Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch-on-the-Mississippi, Rancho Santa Margarita Unincorporated County, TX");
     await page.locator("#start-email").fill("site-h-long-address-for-a-very-long-mailbox-name@example.test");

@@ -80,3 +80,43 @@ describe("a described job on the company's page", () => {
     } finally { window.history.replaceState(null, "", "/"); }
   });
 });
+
+// Owner, 2026-11-30: a site describes its job as fully as it likes (up to 5,000 characters). A long description is shown
+// whole on the company's page under its heading, folded after about six lines with "Show the whole description", never cut
+// silently: every word is in the page (a screen reader and find in page read all of it), and the press is a real button
+// that says whether it is open and which text it opens.
+describe("a long description on the company's page", () => {
+  const LONG = Array.from({ length: 30 }, (_, index) =>
+    `Line ${index + 1}: pick up each sealed carton from the end of the conveyor and stack it on the pallet, labels out.`).join("\n");
+
+  it("is in the page whole, folded after about six lines, and opens and closes with one button", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ sentence: LONG }) }) });
+    render(<CompanyJob />);
+    const theJob = await screen.findByRole("region", { name: "The job" });
+    expect(within(theJob).getByRole("heading", { level: 2, name: "The job, in the site's words" })).toBeVisible();
+    const words = theJob.querySelector("blockquote")!;
+    // Every word, in its order, nothing cut.
+    expect(words.textContent).toBe(LONG);
+    expect(words).toHaveClass("company-job-description-folded");
+    const toggle = within(theJob).getByRole("button", { name: "Show the whole description" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAttribute("aria-controls", words.id);
+    expect(words.id).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(words).not.toHaveClass("company-job-description-folded");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveTextContent("Show less");
+    expect(words.textContent).toBe(LONG);
+    fireEvent.click(toggle);
+    expect(words).toHaveClass("company-job-description-folded");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows a short description as it is, with no button", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    const theJob = await screen.findByRole("region", { name: "The job" });
+    expect(theJob.querySelector("blockquote")!.textContent).toBe("Stack cartons onto the pallet.");
+    expect(within(theJob).queryByRole("button", { name: /Show the whole description|Show less/ })).toBeNull();
+  });
+});

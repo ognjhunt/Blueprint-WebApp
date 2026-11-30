@@ -11,7 +11,8 @@
  * What it pins: no fetch leaves this process except to the test's own server; no signed Pipeline request is made; no
  * grant is issued, re-issued or reserved against; nothing the Pipeline reads is written (a grant, a preparation
  * reservation, a scene intake, a simulation request); and the only paid lanes the job's ledger holds are the name check
- * (`free_text_redaction`) and the summary line (`job_summary_line`), no other model run starting at all.
+ * (`free_text_redaction`), the summary line (`job_summary_line`) and the job brief written at posting from its
+ * description (`job_brief`, owner 2026-11-30), no other model run starting at all.
  */
 import express from "express";
 import { createHash } from "node:crypto";
@@ -182,6 +183,12 @@ beforeAll(async () => {
   useFreeTextRedactor(async ({ text }) => text.toLowerCase().includes(LOWER_CASE_NAME) ? [LOWER_CASE_NAME] : []);
   const { useSummaryLinePicker } = await import("../utils/jobSummaryLine");
   useSummaryLinePicker(async () => ({ action: "stack", item: "cartons", from: "end of the line", to: "pallet" }));
+  // The job brief, written at posting from the description (owner, 2026-11-30), scripted.
+  const { useJobBriefWriter } = await import("../utils/jobBrief");
+  useJobBriefWriter(async () => ({ rows: [{ id: "heaviest_carton", label: "Heaviest carton", evidence: "site_answer", answer_key: "maxLoadedWeightKg" },
+    { id: "label_out", label: "Which way cartons face", evidence: "ask_site", question: "Do the cartons face one way?", choices: ["Yes", "No"] },
+    { id: "hours_a_day", label: "Hours a day", evidence: "site_answer", answer_key: "hours" }], kind: "palletizing", object: "cartons",
+    title: "Stack cartons on the pallet", costUsd: 0.0004 }));
   for (const record of [NORTH, SOUTH]) state.docs.set(`robotTeamAccess/${sha(record.email)}`, record);
   const [{ default: intake }, { default: brief }, { default: worlds }] = await Promise.all([
     import("../routes/inbound-request"), import("../routes/site-task-brief"), import("../routes/site-worlds")]);
@@ -202,7 +209,7 @@ afterAll(async () => {
 });
 
 describe("a described job's whole life", () => {
-  it("never calls the Pipeline, issues or reserves against no grant, and spends only on the name check and the summary", async () => {
+  it("never calls the Pipeline, issues or reserves against no grant, and spends only on the name check, the summary and its brief", async () => {
     // 1. Posted from the start form's body: a sentence, the place, an email; no video, description statement v7.
     const posted = await realFetch(`${base}/api/inbound-request`, { method: "POST",
       headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7" },
@@ -212,6 +219,9 @@ describe("a described job's whole life", () => {
       descriptionAuthority: { granted: true, statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } }) });
     expect(posted.status, await posted.clone().text()).toBe(201);
     expect(job().request.description_authority).toMatchObject({ statement_version: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION });
+    // Its brief is started at posting, without the post waiting for it, and held against the job's one cap.
+    await vi.waitFor(() => expect(job().job_brief).toMatchObject({ sentenceReading: { kind: "palletizing", object: "cartons" },
+      title: "Stack cartons on the pallet" }));
     // The job's place as the place picker gives it (the start form sends the provider's parts; this body has none).
     state.docs.set(`inboundRequests/${ID}`, { ...job(), request: { ...job().request, siteLocationMetadata: {
       formattedAddress: SITE.place, country: "US", state: "Texas", city: "Austin" } } });
@@ -297,7 +307,9 @@ describe("a described job's whole life", () => {
     // The job's paid lanes: the name check and the summary line, each held against the job's one cap; no other model run.
     const lanes = new Set(docsUnder(`inboundRequests/${ID}/modelLaneReservations/`).map(row => row.lane));
     expect(lanes.has("free_text_redaction")).toBe(true);
-    expect([...lanes].every(lane => lane === "free_text_redaction" || lane === "job_summary_line"), [...lanes].join(",")).toBe(true);
+    expect(lanes.has("job_brief")).toBe(true);
+    expect([...lanes].every(lane => lane === "free_text_redaction" || lane === "job_summary_line" || lane === "job_brief"),
+      [...lanes].join(",")).toBe(true);
     expect(trap.agentKinds).toEqual([]);
   });
 });

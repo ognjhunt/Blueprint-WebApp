@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, estimateInWords, jobBriefFitSummary, jobBriefQuestions, jobBriefShowable, jobBriefWords,
-  jobBriefWordsRefused, quoteInSentence, sanitizeJobBriefRow, sanitizeJobBriefRows, sanitizeSiteJobBrief, sanitizeStoredJobBrief,
-  siteJobBriefPayload,
+  jobBriefWordsRefused, quoteInSentence, sanitizeJobBriefRow, sanitizeJobBriefRows, sanitizeJobBriefTitle, sanitizeSentenceReading,
+  sanitizeSiteJobBrief, sanitizeStoredJobBrief, sanitizeWhyLine, siteJobBriefPayload,
   type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
 } from "../../src/lib/jobBrief";
 import { fitObjectRow } from "../../src/lib/companyJobPage";
@@ -104,9 +104,12 @@ describe("a job brief's rows, checked by code", () => {
   });
 
   it("keeps at most six rows, the first of a repeated id and the first row for each catalog question", () => {
-    const many = Array.from({ length: 9 }, (_, index) => ({ id: `row_${index}`, label: `Row ${"abcdefghi"[index]}`, evidence: "ask_site",
-      question: "How often?", choices: ["Daily", "Weekly"] }));
+    const many = Array.from({ length: 9 }, (_, index) => ({ id: `row_${index}`, label: `Row ${"abcdefghi"[index]}`, evidence: "site_sentence",
+      quote: "how often" }));
     expect(sanitizeJobBriefRows(many).map(item => item.id)).toEqual(["row_0", "row_1", "row_2", "row_3", "row_4", "row_5"]);
+    // Of them, at most five ask the site (owner, 2026-11-30: two to five quick questions).
+    const asks = many.map(item => ({ id: item.id, label: item.label, evidence: "ask_site", question: "How often?", choices: ["Daily", "Weekly"] }));
+    expect(sanitizeJobBriefRows(asks).map(item => item.id)).toEqual(["row_0", "row_1", "row_2", "row_3", "row_4"]);
     expect(sanitizeJobBriefRows([row({}), row({ label: "Again" }), row({ id: "other", label: "Size again" }),
       row({ id: "hours", label: "Hours", answer_key: "hours" })]).map(item => [item.id, item.label]))
       .toEqual([["lamp_size", "Lamp size"], ["hours", "Hours"]]);
@@ -231,5 +234,97 @@ describe("the brief's questions as the site's page receives them", () => {
         { kind: "custom", id: "often", question: "How often?", choices: ["Daily", "Weekly"] }] });
     expect(sanitizeSiteJobBrief({ version: "not hex!", questions: [] })).toBeNull();
     expect(sanitizeSiteJobBrief(null)).toBeNull();
+  });
+});
+
+// Owner, 2026-11-30: the site's quick questions adapt to its job from the moment it posts. The brief's rows are its
+// questions, each of its own with a why-line and at most two follow-ups in all; with no video reading it also reads a
+// kind and an object from the description; and it gives companies a concise title. Every word is checked by code.
+describe("the brief's questions, follow-ups, why-lines, kind, object and title, checked by code", () => {
+  const ask = (fields: Record<string, unknown> = {}) => ({ id: "facing_one_way", label: "Which way cartons face", evidence: "ask_site",
+    question: "Do the cartons have to face one way?", choices: ["Yes, labels out", "No, any way"], ...fields });
+  const follow = (fields: Record<string, unknown> = {}) => ({ id: "label_sides", label: "Sides with a label", when: ["Yes, labels out"],
+    question: "How many sides carry a label?", choices: ["One side", "Two sides"], ...fields });
+
+  it("keeps a why-line of at most ninety characters in sentence case, with no figure, money, identity or robot make", () => {
+    expect(sanitizeWhyLine("Facing one way needs a robot that can find the label.")).toBe("Facing one way needs a robot that can find the label.");
+    expect(sanitizeWhyLine("  Glass needs   a gentler grip.  ")).toBe("Glass needs a gentler grip.");
+    for (const refused of ["x".repeat(91), "Most robots lift 20 kg.", "It keeps the Price down.", "Call us on our phone.",
+      "A Fanuc arm can do it.", "Robots From Abroad handle this.", "Line one\nline two", 42, null, ""]) expect(sanitizeWhyLine(refused), String(refused)).toBeNull();
+    // A why-line that does not pass is left out; the question stays.
+    expect(sanitizeJobBriefRow(ask({ why: "It costs less." }))).toEqual({ id: "facing_one_way", label: "Which way cartons face",
+      evidence: "ask_site", question: "Do the cartons have to face one way?", choices: ["Yes, labels out", "No, any way"] });
+    expect(sanitizeJobBriefRow(ask({ why: "Facing one way needs a camera." }))).toMatchObject({ why: "Facing one way needs a camera." });
+  });
+
+  it("keeps a follow-up on one of its own questions, asked by some of its choices, in the question's own words", () => {
+    expect(sanitizeJobBriefRow(ask({ follow_up: follow({ when: ["yes,  LABELS out"], why: "More sides, more ways to place it." }) })))
+      .toMatchObject({ follow_up: { id: "label_sides", label: "Sides with a label", when: ["Yes, labels out"], question: "How many sides carry a label?",
+        choices: ["One side", "Two sides"], why: "More sides, more ways to place it." } });
+    // Each of these is left out, and the question stays: a choice it does not have, every choice, its question's own id,
+    // a figure in its label, money in its words, one choice only, an id that is not snake_case.
+    for (const bad of [follow({ when: ["Maybe"] }), follow({ when: ["Yes, labels out", "No, any way"] }), follow({ id: "facing_one_way" }),
+      follow({ label: "Labels on 2 sides" }), follow({ question: "What does a label cost?" }), follow({ choices: ["One side"] }),
+      follow({ id: "Label-Sides" }), "a follow-up"]) {
+      const row = sanitizeJobBriefRow(ask({ follow_up: bad }));
+      expect(row, JSON.stringify(bad)).toMatchObject({ id: "facing_one_way" });
+      expect(row, JSON.stringify(bad)).not.toHaveProperty("follow_up");
+    }
+  });
+
+  it("keeps at most five rows that ask the site and at most two follow-ups, each with an id no other row has", () => {
+    const rows = sanitizeJobBriefRows([
+      ask({ id: "a_one", follow_up: follow({ id: "f_one" }) }), ask({ id: "a_two", follow_up: follow({ id: "f_two" }) }),
+      ask({ id: "a_three", follow_up: follow({ id: "f_three" }) }), { id: "f_one", label: "Hours a day", evidence: "site_answer", answer_key: "hours" },
+      { id: "weight_row", label: "Weight", evidence: "site_answer", answer_key: "weight" }, ask({ id: "a_four" }), ask({ id: "a_five" }),
+      { id: "quote_row", label: "From the line", evidence: "site_sentence", quote: "from the line" },
+    ]);
+    expect(rows.map(row => row.id)).toEqual(["a_one", "a_two", "a_three", "weight_row", "a_four", "quote_row"]);
+    expect(rows.flatMap(row => row.evidence === "ask_site" && row.follow_up ? [row.follow_up.id] : [])).toEqual(["f_one", "f_two"]);
+  });
+
+  it("keeps the kind and the object read from the description only as the description holds the object, in lower case", () => {
+    const words = "Palletize the cartons from the packing line onto wooden pallets.";
+    expect(sanitizeSentenceReading({ kind: "palletizing", object: "cartons" }, words)).toEqual({ kind: "palletizing", object: "cartons" });
+    expect(sanitizeSentenceReading({ kind: "palletizing", object: "wooden  pallets" }, words)).toEqual({ kind: "palletizing", object: "wooden pallets" });
+    expect(sanitizeSentenceReading({ kind: "stacking", object: "boxes" }, words)).toBeNull();
+    expect(sanitizeSentenceReading({ kind: "other", object: "Cartons" }, words)).toEqual({ kind: "other", object: null });
+    for (const object of ["12 cartons", "glass shelves", "x".repeat(61), "c"]) expect(sanitizeSentenceReading({ object }, words), object).toBeNull();
+  });
+
+  it("keeps a concise title in sentence case, with no figure, no full stop and no refused word", () => {
+    expect(sanitizeJobBriefTitle("Move sealed cartons from conveyor to cart.")).toBe("Move sealed cartons from conveyor to cart");
+    for (const bad of ["move cartons", "Move 12 cartons", "Move cartons for Harbor Fresh", "x".repeat(65), "Pay per pallet stacked",
+      "Two lines\nhere", "Ab"]) expect(sanitizeJobBriefTitle(bad), bad).toBeNull();
+  });
+
+  it("stores and reads back its kind, object and title, and the site's page receives the follow-up by the choices that ask it", () => {
+    const stored = sanitizeStoredJobBrief({ ...brief([sanitizeJobBriefRow(ask({ why: "Facing one way needs a camera.", follow_up: follow() }))!,
+      LAMP_ROWS[4]]), sentenceReading: { kind: "palletizing", object: "cartons" }, title: "Stack cartons on pallets" });
+    expect(stored).toMatchObject({ sentenceReading: { kind: "palletizing", object: "cartons" }, title: "Stack cartons on pallets" });
+    const payload = siteJobBriefPayload(stored!);
+    expect(payload).toEqual({ version: "a".repeat(16), reading: { kind: "palletizing", object: "cartons", others: [] }, questions: [
+      { kind: "custom", id: "facing_one_way", question: "Do the cartons have to face one way?", choices: ["Yes, labels out", "No, any way"],
+        why: "Facing one way needs a camera.", followUp: { id: "label_sides", question: "How many sides carry a label?", choices: ["One side", "Two sides"], on: [0] } },
+      { kind: "catalog", key: "hours" }] });
+    expect(sanitizeSiteJobBrief(payload)).toEqual(payload);
+    // A follow-up asked by an index the question does not have, or by every choice, is not asked.
+    const followUp = (on: number[]) => ({ ...payload, questions: [{ ...payload.questions[0], followUp: { id: "label_sides",
+      question: "How many sides carry a label?", choices: ["One side", "Two sides"], on } }] });
+    expect(sanitizeSiteJobBrief(followUp([5]))!.questions[0]).not.toHaveProperty("followUp");
+    expect(sanitizeSiteJobBrief(followUp([0, 1]))!.questions[0]).not.toHaveProperty("followUp");
+    // The title and the follow-up's words go through the screening a company's words get.
+    expect(jobBriefWords(stored!)).toEqual(expect.arrayContaining(["Sides with a label", "One side", "Two sides", "Stack cartons on pallets"]));
+  });
+
+  it("shows a company the follow-up under its question only once the site tapped the choice that asks it", () => {
+    const rows: JobBriefRow[] = [sanitizeJobBriefRow(ask({ follow_up: follow() }))!, LAMP_ROWS[4],
+      { id: "weight_row", label: "Weight", evidence: "site_answer", answer_key: "weight" }];
+    const fit = (custom: Record<string, number | "unsure">) => jobBriefFitSummary(brief(rows), { facts: { custom, updatedAtIso: "" },
+      estimates: null, sentence: "", shown: () => true })!.map(row => [row.label, row.value]);
+    expect(fit({ facing_one_way: 1 }).slice(0, 2)).toEqual([["Which way cartons face", "No, any way"], ["Hours a day", null]]);
+    expect(fit({ facing_one_way: 0, label_sides: 1 }).slice(0, 3)).toEqual([["Which way cartons face", "Yes, labels out"],
+      ["Sides with a label", "Two sides"], ["Hours a day", null]]);
+    expect(fit({ facing_one_way: 0 }).slice(0, 2)).toEqual([["Which way cartons face", "Yes, labels out"], ["Sides with a label", null]]);
   });
 });

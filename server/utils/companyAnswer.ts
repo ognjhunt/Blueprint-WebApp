@@ -132,11 +132,12 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     if (INTRODUCIBLE_RESPONSE_STATES.includes(input.state) && !INTRODUCIBLE_RESPONSE_STATES.includes(prior?.state))
       recordApplicationWait(tx, { jobId: taskId, companyId, sinceIso: row.updatedAtIso });
   });
-  // With the name check off, a described job spends nothing (`describedJob.ts`): no model pass over the answer's words (the site
-  // reads them through the deterministic passes alone) and no lesson run, both paid from the job's cap.
+  // With the name check off, a described job spends nothing on its answers (`describedJob.ts`): no model pass over the answer's
+  // words (the site reads them through the deterministic passes alone) and no lesson run, both paid from the job's cap.
   const described = "described" in before.access && before.access.described === true;
   // With the name check on (`describedJobModelScreening`, the default), a described job's answer words get the model
-  // pass a video job's get; the lesson run stays off for it either way.
+  // pass a video job's get, and its answer teaches a lesson under the kind its brief read from the description (owner,
+  // 2026-11-30: jobs without a video feed the learning loop too; `jobBriefLessons.ts`).
   const { describedJobModelScreening } = await import("./describedJob");
   // The site reads the answer's words only once names and contact details are out of them (`companyWordsForSite`):
   // their model pass starts now, without waiting.
@@ -144,7 +145,7 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     screenCompanyWordsInBackground(taskId, companyId, row, input.company, row)).catch(() => undefined);
   // A "Need more details" question or a "Not a fit" reason is a lesson for the next job of this kind
   // (`jobBriefLessons.ts`), learnt from the answer as stored, without waiting. Never from the internal test company.
-  if ((input.state === "needs_something" || input.state === "declined") && !input.internalTestCompany && !described)
+  if ((input.state === "needs_something" || input.state === "declined") && !input.internalTestCompany && (!described || describedJobModelScreening()))
     void import("./jobBriefLessons").then(({ requestJobBriefLesson }) => requestJobBriefLesson(taskId, companyId)).catch(() => undefined);
   return { ok: true };
 }

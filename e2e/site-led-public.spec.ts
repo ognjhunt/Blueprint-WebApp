@@ -84,7 +84,7 @@ test("the public pages show how sites post video and companies review jobs", asy
   await page.goto("/");
   await expect(page.getByRole("list", { name: "How it works" })).toContainText("Describe the job");
   // A video is optional (owner, 2026-11-29).
-  await expect(page.getByRole("list", { name: "How it works" })).toContainText("A sentence, the place and a few taps.");
+  await expect(page.getByRole("list", { name: "How it works" })).toContainText("Your own words, the place and a few taps.");
   await expect(page.getByRole("list", { name: "How it works" })).toContainText("Open the link we email you, and approved companies see your job. Any offers that fit show on your page.");
 
   await page.goto("/how-it-works");

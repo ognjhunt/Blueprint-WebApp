@@ -3,10 +3,16 @@
  *
  * - `StartProgress`: the slim three-dot line on the start form and after it: Describe, A few taps, Live.
  * - `QuickTaps`: the quick questions as one focused step, straight after posting: one question per screen, large
- *   chips with an icon where one fits, a progress bar, "Not sure", and "Skip for now" to leave at any time. At most
- *   eight: the kind's own (chosen from the sentence, in `siteAskOrder`) and the three decision questions, each numbered by
- *   its place in the job page's own list (`describedJobQuestions`). It saves each tap through the same route as the job
- *   page's questions (`/api/job-facts`).
+ *   chips with an icon where one fits, one short line saying why companies ask it, a progress bar that never moves
+ *   back, "Not sure", and "Skip for now" to leave at any time. They adapt to the job (owner, 2026-11-30): when the site
+ *   wants it first (no model needed), then the questions the job's brief chose from the description (two to five, a
+ *   follow-up only after the choice that asks it), then the three decision questions (`adaptiveTapSequence`). While the
+ *   brief is still being written the first question hides its few seconds; past it, "Choosing questions for your job…"
+ *   for at most about three seconds, then today's questions for the job's kind for that visit (the job page asks the
+ *   brief's once it lands). With no brief coming (switched off, a limit, no model), today's questions at once: at most
+ *   eight, the kind's own (chosen from the sentence, in `siteAskOrder`) and the three, each numbered by its place in the
+ *   job page's own list (`describedJobQuestions`). It saves each tap through the same route as the job page's questions
+ *   (`/api/job-facts`).
  * - `PostedState`: the one clear state at the end of the taps, with a tick.
  * - `DescribedJobStatus`: the status, one chip and one line, with the one press the site may owe (the emailed link, a
  *   reworded sentence, or the v7 agreement for a job started under an older statement).
@@ -16,15 +22,17 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  BadgeCheck, Box, Calendar, Camera, Check, CircleCheck, Clock, DoorOpen, Gauge, Layers, Mail, MapPin, Move, PenLine, Ruler,
-  Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
+  BadgeCheck, Box, Calendar, Camera, Check, CircleCheck, CircleHelp, Clock, DoorOpen, Gauge, Layers, LoaderCircle, Mail, MapPin, Move, PenLine,
+  Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { busyButton, useFocusAfterPress } from "@/lib/keepFocus";
 import {
-  JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, KG_PER_LB, NOT_SURE_LABEL, isJobFactCode, jobFactKeysFor, sanitizeJobFacts,
-  siteAskOrder, withDecisionJobFactKeys, type JobFactKey, type JobFacts as JobFactsValue,
+  JOB_FACT_CHOICES, JOB_FACT_NUMBERS, KG_PER_LB, NOT_SURE_LABEL, isJobFactCode, jobFactKeysFor, sanitizeJobFacts,
+  siteAskOrder, withDecisionJobFactKeys, type JobFactKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
+import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
+import { BRIEF_WAIT_MS, adaptiveTapSequence, catalogTapQuestion, slotAnswersOf, tapQuestionText, type TapQuestion } from "@/lib/adaptiveTaps";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } from "@/lib/siteSubmissionAuthority";
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
@@ -33,6 +41,7 @@ import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { ProofCodeForm } from "@/components/site/ProofCode";
 import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_BUTTON,
   SEND_AGAIN_FAILED, changedTo, mailSentTo, sendAgainAsked } from "@/lib/jobLinkEmail";
+import { BareGrowingTextarea } from "@/components/bare/BareForm";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -40,6 +49,10 @@ export const START_STEPS = ["Describe", "A few taps", "Live"] as const;
 export const TAPS_SKIP = "Skip for now";
 export const TAPS_SAVE_FAILED = "That answer could not be saved. Try again.";
 export const tapsStep = (step: number, total: number) => `${step} of ${total}`;
+/** The count while the job's questions are still being chosen: honest, with no total yet. */
+export const tapsQuestionNumber = (step: number) => `Question ${step}`;
+/** While the job's brief is still being written, after the first question (at most about three seconds). */
+export const TAPS_CHOOSING = "Choosing questions for your job…";
 export const POSTED_TITLE = "Your job is posted.";
 export const POSTED_LINE = "Approved companies can see it. Offers that fit show on your page.";
 export const SAVED_TITLE = "Your job is saved.";
@@ -97,88 +110,177 @@ export function StartProgress({ step }: { step: 0 | 1 | 2 }) {
 /* ------------------------------------------------------------------------------------------------ the taps */
 
 /**
- * Every question the job page asks a described job, in the site's order (`siteAskOrder`): the one list the focused step
- * and the job page's quick questions both walk and count by (J-25, stress test 2026-11-29: the taps left out the question
- * answered with a typed number and said "1 of 7" where the page said "1 of 8").
+ * Every question the job page asks a described job with no brief, in the site's order (`siteAskOrder`): the one list the
+ * focused step and the job page's quick questions both walk and count by (J-25, stress test 2026-11-29: the taps left out
+ * the question answered with a typed number and said "1 of 7" where the page said "1 of 8").
  */
 export function describedJobQuestions(taskFamily: string | undefined): JobFactKey[] {
   return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(taskFamily, null)), key => key);
 }
 /**
- * The questions the focused step asks: the first `TAPS_MAX` of that list, none already answered. A question answered with
- * a typed number (`JOB_FACT_NUMBERS`) is asked here with its own box, as on the job page.
+ * The questions the focused step asks with no brief: the first `TAPS_MAX` of that list, none already answered. A question
+ * answered with a typed number (`JOB_FACT_NUMBERS`) is asked here with its own box, as on the job page.
  */
 export function quickTapQuestions(taskFamily: string | undefined, facts: unknown): JobFactKey[] {
   const answered = sanitizeJobFacts(facts) ?? {};
   return describedJobQuestions(taskFamily).slice(0, TAPS_MAX).filter(key => !(answered as Record<string, unknown>)[key]);
 }
-/** Whether the job page still has a question the site has not answered (a typed number included). */
-export function questionsLeft(taskFamily: string | undefined, facts: unknown): boolean {
-  const answered = sanitizeJobFacts(facts) ?? {};
-  return withDecisionJobFactKeys(jobFactKeysFor(taskFamily, null)).some(key => !(answered as Record<string, unknown>)[key]);
+/**
+ * Whether the job page still has a question the site has not answered (a typed number included): the brief's while it
+ * asks any (`adaptiveTapSequence`), else today's.
+ */
+export function questionsLeft(taskFamily: string | undefined, facts: unknown, brief?: SiteJobBrief | null): boolean {
+  const answers = slotAnswersOf(facts);
+  return adaptiveTapSequence({ taskFamily, brief, answers, reading: brief?.reading ?? null }).some(question => !answers[question.slot]);
 }
 
 /**
- * The focused step. `onDone` when every question is answered or skipped, or when the site presses "Skip for now".
- * Nothing is lost by leaving: the job page asks what is left, in place.
+ * How the focused step is choosing its questions: the job's brief ("brief"); waiting for it, with the first question
+ * asked meanwhile ("waiting"); today's questions, with none coming ("today"); or today's after the wait ran out, the
+ * first question asked already ("fallback").
  */
-export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string; taskFamily: string | undefined; facts: unknown;
-  onDone: (answered: JobFactsValue | null) => void }) {
-  const [questions] = useState(() => quickTapQuestions(taskFamily, facts));
-  // Each question is numbered by its place in the job page's list, out of that list (`describedJobQuestions`).
+type TapsMode = "brief" | "waiting" | "today" | "fallback";
+/** While the brief may land, the questions are read this often, at most this many times. */
+const BRIEF_READ_EVERY_MS = 700;
+const BRIEF_READS_MAX = 30;
+
+/**
+ * The focused step. `onDone` when every question is answered or skipped, or when the site presses "Skip for now".
+ * Nothing is lost by leaving: the job page asks what is left, in place. `brief` and `briefPending` are the status read's
+ * (`jobBrief`, `jobBriefPending`); while the brief is pending the step reads the job's questions quickly
+ * (`GET /api/job-facts/:token/questions`) until it lands, none can come, or the wait ends.
+ */
+export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief = null, briefPending = false, reading = null }: {
+  token: string; taskFamily: string | undefined; facts: unknown; onDone: (answered: JobFactsValue | null) => void;
+  brief?: SiteJobBrief | null; briefPending?: boolean; reading?: JobReading | null }) {
+  const [brief, setBrief] = useState<SiteJobBrief | null>(() => givenBrief?.questions.length ? givenBrief : null);
+  const [mode, setMode] = useState<TapsMode>(() => givenBrief?.questions.length ? "brief" : briefPending ? "waiting" : "today");
+  const [answers, setAnswers] = useState<Record<string, string>>(() => slotAnswersOf(facts));
+  // With no brief coming, today's list exactly: the first eight, those answered before this visit left out.
+  const [today] = useState(() => quickTapQuestions(taskFamily, facts));
+  // Each of today's questions is numbered by its place in the job page's list, out of that list (`describedJobQuestions`).
   const [all] = useState(() => describedJobQuestions(taskFamily));
-  const [index, setIndex] = useState(0);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const last = useRef<JobFactsValue | null>(null);
   const heading = useRef<HTMLHeadingElement | null>(null);
-  const key = questions[index];
-  const total = questions.length;
-  // Nothing left to ask: the step is done as soon as it opens.
-  useEffect(() => { if (!total) onDone(null); }, [total]);
+  const done = useRef(false);
+  const shownFraction = useRef(0);
+  const named = reading ?? brief?.reading ?? null;
+
+  const sequence: TapQuestion[] = mode === "today" ? today.map(catalogTapQuestion)
+    : mode === "brief" ? adaptiveTapSequence({ taskFamily, brief, answers, reading: named })
+    : adaptiveTapSequence({ taskFamily, brief: null, answers, reading: named, warmUp: true }).slice(0, mode === "waiting" ? 1 : TAPS_MAX);
+  const current = sequence.find(question => !answers[question.slot]);
+  const choosing = mode === "waiting" && !current;
+  const leave = () => { done.current = true; onDone(last.current); };
+
+  // While the brief may land: read the questions quickly until it does, none can come, or the wait ends.
+  useEffect(() => {
+    if (mode !== "waiting") return;
+    let alive = true, reads = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
+      reads += 1;
+      try {
+        const response = await fetch(`/api/job-facts/${encodeURIComponent(token)}/questions`, { referrerPolicy: "no-referrer" });
+        const result = await response.json().catch(() => null);
+        if (!alive) return;
+        const landed = response.ok && result?.ok === true ? sanitizeSiteJobBrief(result.jobBrief) : null;
+        if (landed?.questions.length) { setBrief(landed); setMode("brief"); return; }
+        if (response.ok && result?.ok === true && result.jobBriefPending !== true) { setMode("fallback"); return; }
+      } catch { /* read again until the wait ends */ }
+      // A site that stays on the first question is not read for long: about twenty seconds, then the wait ends as below.
+      if (alive && reads < BRIEF_READS_MAX) timer = setTimeout(read, BRIEF_READ_EVERY_MS);
+      else if (alive) setMode("fallback");
+    };
+    void read();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [mode, token]);
+  // The first question answered and the brief not in yet: at most about three seconds, then today's for this visit.
+  useEffect(() => {
+    if (!choosing) return;
+    const timer = setTimeout(() => setMode(now => now === "waiting" ? "fallback" : now), BRIEF_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [choosing]);
+  // Nothing left to ask: the step is done.
+  useEffect(() => {
+    if (current || choosing || done.current) return;
+    leave();
+  }, [current, choosing]);
   // Each question takes focus on its heading: a tap replaces the chips under the keyboard, and the step opens after the
   // start form has gone, so without this focus falls to the page and a screen reader hears nothing of the next question.
-  useEffect(() => { heading.current?.focus(); }, [index]);
-  if (!key) return null;
-  const next = () => { setError(null); if (index + 1 >= total) onDone(last.current); else setIndex(index + 1); };
+  useEffect(() => { heading.current?.focus(); }, [current?.slot ?? (choosing ? "choosing" : "")]);
+  if (!current && !choosing) return null;
+
+  // The count: today's by its place in the job page's list; the brief's and the fallback's by their own list, which may
+  // grow by a follow-up once one is asked; none while the questions are still being chosen. The bar never moves back.
+  const settled = mode !== "waiting";
+  const place = mode === "today" && current ? all.indexOf(current.slot as JobFactKey) + 1
+    : current ? sequence.indexOf(current) + 1 : sequence.length + 1;
+  const total = mode === "today" ? all.length : mode === "waiting"
+    ? adaptiveTapSequence({ taskFamily, brief: null, answers: {}, warmUp: true }).slice(0, TAPS_MAX).length : sequence.length;
+  shownFraction.current = Math.max(shownFraction.current, Math.min(1, place / Math.max(total, 1)));
+  const count = choosing ? TAPS_CHOOSING : settled ? tapsStep(place, total) : tapsQuestionNumber(place);
+
   async function choose(code: string) {
-    if (saving) return;
+    if (saving || !current) return;
     setSaving(code); setError(null);
     try {
+      // One of the brief's own questions is saved by its id, with the index of the choice tapped or "unsure", and the
+      // version of the brief it was asked from.
+      const body = current.kind === "custom"
+        ? { custom: current.id, code: code === "unsure" ? "unsure" : Number(code), version: brief?.version } : { key: current.key, code };
       const response = await fetch(`/api/job-facts/${encodeURIComponent(token)}`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
-        body: JSON.stringify({ key, code }),
+        body: JSON.stringify(body),
       });
       const result = await response.json().catch(() => null);
-      if (!response.ok || result?.ok !== true) throw new Error();
+      if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : "");
       last.current = sanitizeJobFacts(result.jobFacts) ?? last.current;
-      next();
-    } catch { setError(TAPS_SAVE_FAILED); }
+      const stored = last.current ? slotAnswersOf(last.current) : {};
+      setAnswers(now => ({ ...now, ...stored, [current.slot]: stored[current.slot] ?? code }));
+    } catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : TAPS_SAVE_FAILED); }
     finally { setSaving(null); }
   }
-  function submitNumber(event: FormEvent<HTMLFormElement>) {
+  function submitNumber(event: FormEvent<HTMLFormElement>, key: JobFactKey) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const code = `${Number(form.get("value"))}${form.get("unit") === "lb" ? "lb" : ""}`;
     if (!isJobFactCode(key, code)) { setError("Enter a number, or choose Not sure."); return; }
     void choose(code);
   }
-  const Icon = QUESTION_ICONS[key];
-  const numeric = JOB_FACT_NUMBERS[key];
-  const choices = JOB_FACT_CHOICES[key] as ReadonlyArray<{ code: string; label: string }>;
-  const place = all.indexOf(key) + 1;
+  const progress = <>
+    <div className="dj-taps-bar" role="progressbar" aria-valuemin={1} aria-valuenow={place} aria-label={count}
+      {...(settled ? { "aria-valuemax": total } : {})}>
+      <span style={{ width: `${Math.round(shownFraction.current * 100)}%` }} />
+    </div>
+    <p className="dj-taps-count">{choosing ? "" : count}</p>
+  </>;
+  if (!current) return <section className="dj-taps" aria-labelledby="dj-taps-question" aria-busy="true">
+    <StartProgress step={1} />
+    {progress}
+    <div className="dj-taps-head" key="choosing">
+      <span className="dj-taps-icon dj-taps-wait" aria-hidden="true"><LoaderCircle size={28} /></span>
+      <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{TAPS_CHOOSING}</h1>
+    </div>
+    <button type="button" className="dj-skip" onClick={leave}>{TAPS_SKIP}</button>
+  </section>;
+  const key = current.kind === "catalog" ? current.key : null;
+  const Icon = key ? QUESTION_ICONS[key] : CircleHelp;
+  const numeric = key ? JOB_FACT_NUMBERS[key] : undefined;
+  const choices: ReadonlyArray<{ code: string; label: string }> = current.kind === "custom"
+    ? [...current.choices.map((label, index) => ({ code: String(index), label })), { code: "unsure", label: NOT_SURE_LABEL }]
+    : JOB_FACT_CHOICES[current.key] as ReadonlyArray<{ code: string; label: string }>;
   return <section className="dj-taps" aria-labelledby="dj-taps-question">
     <StartProgress step={1} />
-    <div className="dj-taps-bar" role="progressbar" aria-valuemin={1} aria-valuemax={all.length} aria-valuenow={place}
-      aria-label={tapsStep(place, all.length)}>
-      <span style={{ width: `${Math.round((place / all.length) * 100)}%` }} />
-    </div>
-    <p className="dj-taps-count">{tapsStep(place, all.length)}</p>
-    <div className="dj-taps-head" key={key}>
+    {progress}
+    <div className="dj-taps-head" key={current.slot}>
       {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={28} /></span>}
-      <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{JOB_FACT_QUESTIONS[key]}</h1>
+      <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{tapQuestionText(current, named)}</h1>
+      {current.why && <p className="dj-taps-why" id="dj-taps-why">{current.why}</p>}
     </div>
-    {numeric && <form className="dj-taps-number" key={`${key}-number`} onSubmit={submitNumber}>
+    {numeric && key && <form className="dj-taps-number" key={`${key}-number`} onSubmit={event => submitNumber(event, key)}>
       <label><span className="dj-visually-hidden">{key === "maxLoadedWeightKg" ? "Weight" : numeric.unit}</span>
         <input name="value" type="number" required min={numeric.min} step={numeric.whole ? 1 : "any"}
           max={key === "maxLoadedWeightKg" ? Math.floor(numeric.max / KG_PER_LB) : numeric.max} inputMode={numeric.whole ? "numeric" : "decimal"}
@@ -188,12 +290,12 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
         <option value="lb">lb</option><option value="kg">kg</option></select></label>}
       <button type="submit" className="dj-chip dj-chip-solid" disabled={saving !== null}>Save</button>
     </form>}
-    <div className="dj-chips" role="group" aria-labelledby="dj-taps-question">
+    <div className="dj-chips" role="group" aria-labelledby="dj-taps-question" aria-describedby={current.why ? "dj-taps-why" : undefined}>
       {choices.map(choice => <button key={choice.code} type="button" className={`dj-chip${choice.label === NOT_SURE_LABEL ? " dj-chip-quiet" : ""}`}
         aria-busy={saving === choice.code || undefined} onClick={() => void choose(choice.code)}>{choice.label}</button>)}
     </div>
     {error && <p className="dj-error" role="alert">{error}</p>}
-    <button type="button" className="dj-skip" onClick={() => onDone(last.current)}>{TAPS_SKIP}</button>
+    <button type="button" className="dj-skip" onClick={leave}>{TAPS_SKIP}</button>
   </section>;
 }
 
@@ -379,9 +481,11 @@ export const REWORD_SAVE_CHANGE = "Save";
 export const REWORD_SAVED = "Saved.";
 
 /**
- * The sentence, reworded in place (the brief's own confirm route, which keeps every other answer). It asks for nothing but
- * the sentence: the emailed link already says who is changing it. The held sentence's fix ("Reword your job", "Save and
- * post"), and "Change my job description" on any job posted from its description (owner, 2026-11-30; friction audit S-4).
+ * The description, reworded in place (the brief's own confirm route, which keeps every other answer). It asks for
+ * nothing but the description: the emailed link already says who is changing it. The held description's fix ("Reword your
+ * job", "Save and post"), and "Change my job description" on any job posted from its description (owner, 2026-11-30;
+ * friction audit S-4). It may be long (owner, 2026-11-30: up to 5,000 characters), so its box grows with it as the start
+ * form's does.
  */
 export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label = STATUS_REWORD, saveLabel = REWORD_SAVE, savedLine }: {
   token: string; sentence: string; onSaved: (sentence: string) => void; id?: string; label?: string; saveLabel?: string;
@@ -407,8 +511,8 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
     finally { setBusy(false); }
   }
   return <form className="dj-reword" onSubmit={save} aria-label={label}>
-    <label className="dj-visually-hidden" htmlFor={id}>The job in one sentence</label>
-    <textarea id={id} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
+    <label className="dj-visually-hidden" htmlFor={id}>Describe the job</label>
+    <BareGrowingTextarea id={id} rows={4} maxRows={14} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
     <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : saveLabel}</button>
     {saved && savedLine && <p className="dj-status-line" role="status">{savedLine}</p>}
     {error && <p className="dj-error" role="alert">{error}</p>}
