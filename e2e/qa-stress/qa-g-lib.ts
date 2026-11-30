@@ -166,10 +166,12 @@ export async function requestOffer(request: APIRequestContext, token: string, co
   const status = await siteStatus(request, token);
   const offer = findAll(status.body, "offerRef").find(item => JSON.stringify(item).includes(companyName));
   expect(offer, `an offer of ${companyName} on the site's page`).toBeTruthy();
+  // The card's own revision (finding E-6): an applicant row that links to the offer carries the reference, not the terms.
+  const card = (status.body?.companyStatus?.pilotOffers?.offers ?? []).find((item: { offerRef?: string }) => item.offerRef === offer.offerRef);
   const press = async (statementVersion: string): Promise<{ status: number; body: any }> => {
     const pressed = await request.post(`${ORIGIN}/api/site-task-brief/${token}/pilot-requests`, { headers: await csrf(request),
       // With the revision of the terms the page shows (finding E-6).
-      data: { offerRef: offer.offerRef, statementVersion, ...(offer.revision ? { offerRevision: offer.revision } : {}) } });
+      data: { offerRef: offer.offerRef, statementVersion, ...(card?.revision ? { offerRevision: card.revision } : {}) } });
     const body = await pressed.json().catch(() => ({}));
     if (pressed.status() === 409 && body.statementVersion && body.statementVersion !== statementVersion) return press(body.statementVersion);
     return { status: pressed.status(), body };
