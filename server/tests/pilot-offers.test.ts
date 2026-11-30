@@ -522,6 +522,34 @@ describe("a request the company does not answer (X-5)", () => {
     expect(endedNotices()).toEqual([]);
   });
 
+  // A review of PR #1491: a company that said Not a fit cannot be asked (S2-5), so it is no other offer to ask.
+  it("sends the site nothing when the only other fitting company said Not a fit, at the sweep and at dispatch", async () => {
+    const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
+    await putOffer(NORTH);
+    await putOffer(SOUTH);
+    const north = await requestPilot(offerOf((await sitePilot())!.offers, "North Robotics"));
+    expect(north.status, north.raw).toBe(200);
+    const asked = Date.parse(north.body.requestedAtIso);
+    const southAnswer = `inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`;
+    state.docs.set(southAnswer, { state: "declined", updatedAtIso: new Date(asked).toISOString() });
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS)).toEqual({ reminded: 0, ended: 1 });
+    expect(endedNotices()).toEqual([]);
+  });
+
+  it("cancels the email at dispatch when the only other fitting company says Not a fit after it was queued", async () => {
+    const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
+    await putOffer(NORTH);
+    await putOffer(SOUTH);
+    const north = await requestPilot(offerOf((await sitePilot())!.offers, "North Robotics"));
+    const asked = Date.parse(north.body.requestedAtIso);
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS)).toEqual({ reminded: 0, ended: 1 });
+    const [row] = endedNotices();
+    const current = () => sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(row as never, tx as never));
+    expect(await current()).toBe(true);
+    state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`, { state: "declined", updatedAtIso: new Date(asked).toISOString() });
+    expect(await current()).toBe(false);
+  });
+
   it("sends nothing and ends nothing once the company answered, and stops for a held job", async () => {
     const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
     await putOffer(NORTH);

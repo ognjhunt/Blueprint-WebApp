@@ -74,8 +74,8 @@ export function pilotRequestEndedSiteEmail(params: { jobUrl: string }): { subjec
 /**
  * Whether the site is told that its request to `companyId` ended (reads only, inside `tx`): the job is still listed, not
  * withdrawn and not an internal test job; another company's published offer fits it on paper (`offerChosenForJob`), that
- * company may offer and is shown to the site, and the site has not asked it (a request from before the emailed-link rule
- * reads as none) nor met it; and the site has a usable, unsuppressed address. The address and the ended company's name as
+ * company may offer and is shown to the site, has not said Not a fit, and the site has not asked it (a request from before
+ * the emailed-link rule reads as none) nor met it; and the site has a usable, unsuppressed address. The address and the ended company's name as
  * the site's card shows it, or null.
  */
 async function endedNoticeHolds(tx: Tx, jobId: string, companyId: string): Promise<{ to: string; name: string } | null> {
@@ -83,10 +83,10 @@ async function endedNoticeHolds(tx: Tx, jobId: string, companyId: string): Promi
   const jobRef = store.collection("inboundRequests").doc(jobId);
   const stored = (await tx.get(jobRef)).data();
   const [{ isInternalTestJob }, { projectWebsiteCaptureRights }, { loadCompanyJobAccess }, { offerChosenForJob, publishedOfferRecords },
-    { PILOT_REQUESTS_COLLECTION, companyMayOffer, introductionOutcomeOf, offerCompanyShownToSite, pilotFitJobOf,
-      pressedBeforeEmailedLinkRule }, { ROBOT_TEAM_ACCESS_COLLECTION }, { decryptFieldValue }] = await Promise.all([
+    { PILOT_REQUESTS_COLLECTION, answerSaysNotAFit, companyMayOffer, introductionOutcomeOf, offerCompanyShownToSite, pilotFitJobOf,
+      pressedBeforeEmailedLinkRule }, { ROBOT_TEAM_ACCESS_COLLECTION }, { decryptFieldValue }, { COMPANY_RESPONSES_COLLECTION }] = await Promise.all([
     import("./internalTestJob"), import("./websiteCaptureRights"), import("./teamJobAccess"), import("./companyOffers"),
-    import("./pilotOffers"), import("./robotTeamEarlyAccess"), import("./field-encryption")]);
+    import("./pilotOffers"), import("./robotTeamEarlyAccess"), import("./field-encryption"), import("./jobCompanies")]);
   if (!stored || isInternalTestJob(stored) || stored.capture_withdrawal || projectWebsiteCaptureRights(stored).consent_revoked) return null;
   const { record, access } = await loadCompanyJobAccess(jobId, stored, tx);
   if (!record || !access.listed) return null;
@@ -99,6 +99,8 @@ async function endedNoticeHolds(tx: Tx, jobId: string, companyId: string): Promi
     const request = (await tx.get(jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(doc.id))).data();
     if (request && !pressedBeforeEmailedLinkRule(request, record)) continue;
     if (introductionOutcomeOf((await tx.get(jobRef.collection("introductions").doc(doc.id))).data()).kind === "stands") continue;
+    // A company that said Not a fit cannot be asked (S2-5), so its offer is no other offer to ask (a review of PR #1491).
+    if (answerSaysNotAFit((await tx.get(jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(doc.id))).data())) continue;
     other = true;
     break;
   }
