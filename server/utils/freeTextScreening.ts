@@ -125,6 +125,10 @@ function foldPiece(piece: string): string {
   return foldWithMap(piece.normalize("NFKC")).folded.trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 }
 
+/** A piece, folded, that is only words the redaction writes ("[removed]", "the site", "the company", in any case or part):
+ * it names nothing of the writer's (stress test 2026-11-29: "removed" or "site" matched inside them and counted as an answer). */
+const REDACTION_WORDS = /^(?:removed|(?:the )?(?:site|company))$/;
+
 /**
  * The model's answer applied: each piece it named becomes "[removed]" wherever it occurs in the text, matched on both
  * sides folded (`foldChar`: case, accents, quote marks, dashes, "&" and "and", spacing) and mapped back to the text's
@@ -135,7 +139,7 @@ function foldPiece(piece: string): string {
 export function removalsOf(text: string, pieces: readonly unknown[]): { text: string; unmatched: string[] } {
   const usable = [...new Set(pieces.filter((piece): piece is string => typeof piece === "string")
     .map(piece => piece.normalize("NFKC").trim()).filter(piece => piece.length >= 2 && piece.length <= PIECE_MAX)
-    .filter(piece => piece !== REMOVED && !/^the (?:site|company)$/i.test(piece)))];
+    .filter(piece => piece !== REMOVED && !REDACTION_WORDS.test(foldPiece(piece))))];
   const { folded, from, width } = foldWithMap(text);
   const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
   const ranges: Array<[number, number]> = [];
@@ -442,8 +446,11 @@ async function runOnce(jobId: string, key: string, writer: ScreeningWriter, text
     // named for words an empty answer is not trusted for (`emptyAnswerDistrust`).
     const { text: result, unmatched } = removalsOf(text, pass.pieces);
     if (unmatched.length) { await failed("piece_not_found"); return null; }
-    if (!pass.pieces.length && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
-    if (!pass.pieces.length && distrust === "unconfirmed" && !confirming) {
+    // An answer that takes nothing out is an empty answer, whatever it lists ("[removed]", "the site", a blank: stress
+    // test 2026-11-29, where such an answer skipped both rules below and the name reached the other side).
+    const empty = result === removalsOf(text, []).text;
+    if (empty && distrust === "instruction") { await failed("empty_answer_distrusted"); return null; }
+    if (empty && distrust === "unconfirmed" && !confirming) {
       if (!await failed(UNCONFIRMED_EMPTY_ANSWER)) return null;
       continue;
     }
