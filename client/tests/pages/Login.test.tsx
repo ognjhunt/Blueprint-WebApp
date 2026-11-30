@@ -43,8 +43,10 @@ describe("Minimal sign in", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
     expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator?source=sign-in");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
-    expect(screen.getByText(/Lost your job link\? Email/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "hello@tryblueprint.io" })).toHaveAttribute("href", "mailto:hello@tryblueprint.io");
+    // A site that lost its link gets the "Your jobs" email by typing its address, not by writing to a person (S-3).
+    expect(screen.getByRole("form", { name: "Email me links to my jobs" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Lost your job link? Enter the email you posted with.")).toHaveAttribute("type", "email");
+    expect(screen.queryByText(/Lost your job link\? Email/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Capture app access" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Secure Access Portal|Scope before signup/)).not.toBeInTheDocument();
   });

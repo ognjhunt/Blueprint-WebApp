@@ -68,6 +68,10 @@ export async function verifyPosterJobsToken(token: string): Promise<{ posterKey:
   return { posterKey: opened.posterKey };
 }
 
+/** The "Your jobs" email: one line and the list link, no job detail (`/:token/your-jobs`, and "Email me links to my jobs"). */
+export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
+export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
+
 /** The list page's address for a poster key. */
 export function posterJobsUrlFor(posterKey: string): string {
   return `${appOrigin()}/your-jobs/${createPosterJobsToken(posterKey)}`;

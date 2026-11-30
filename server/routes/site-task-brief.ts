@@ -1189,8 +1189,9 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
  * job (one per twenty minutes), and three an hour to one address across every job (`siteLinkEmailLimit.ts`). The email
  * carries one line and the link, no job detail.
  */
-export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
-export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
+// The email's words live beside the list link, so the sign-in page's "Email me links to my jobs" sends the same email.
+import { YOUR_JOBS_EMAIL_LINE, YOUR_JOBS_EMAIL_SUBJECT } from "../utils/posterJobsToken";
+export { YOUR_JOBS_EMAIL_LINE, YOUR_JOBS_EMAIL_SUBJECT };
 router.post("/:token/your-jobs", async (req: Request, res: Response) => {
   const reply = () => res.status(202).json({ ok: true, message: YOUR_JOBS_SENT });
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));

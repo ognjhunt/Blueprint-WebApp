@@ -164,8 +164,11 @@ Find jobs a "1 of N from one site" chip and filter, keyed by a per-company
 reference; only jobs that company could open itself are ever counted, never
 the site's name or address, and internal test jobs are never linked. A site's
 job page says once that companies see its listed jobs side by side. A site
-without an account presses "Your jobs" on any of its job pages and we email its
-own address a sealed 30-day link to the list of all its jobs
+without an account presses "Your jobs" on any of its job pages, or types its
+email under "Email me links to my jobs" on the sign-in page (the same answer
+whether or not the address has jobs, within the address's and the network's
+limits; owner, 2026-11-30, `yourJobsByEmail.ts`), and we email its own address a
+sealed 30-day link to the list of all its jobs
 (`posterJobsToken.ts`, `posterJobsList.ts`, `/your-jobs/:token`); one job's link
 never opens the list, and each "Open" makes a fresh link to that one job.
 

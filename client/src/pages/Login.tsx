@@ -10,6 +10,7 @@ import { friendlyAuthError } from "@/lib/siteClaim";
 import { withCsrfHeader } from "@/lib/csrf";
 import { CompanySignInLinkFailure, readSignInLinkFromAddress, SIGN_IN_LINK_ENDED, SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { Helmet } from "@/lib/helmet";
+import { LostJobLinkForm } from "@/components/auth/LostJobLinkForm";
 
 interface ValidationErrors {
   email?: string;
@@ -255,7 +256,7 @@ export default function Login() {
         ? <p className="auth-account-link">New deployment company? <a href="/jobs#partner-application">Apply to see jobs</a></p>
         : <>
           <p className="auth-account-link">New to Blueprint? <a href="/contact/site-operator?source=sign-in">Start a job</a></p>
-          <p className="auth-account-link">Lost your job link? Email <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a> from the address you used.</p>
+          <LostJobLinkForm />
         </>}
     </AuthLayout>
   );
