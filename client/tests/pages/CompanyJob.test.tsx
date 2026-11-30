@@ -547,6 +547,21 @@ describe("the company's page for one job", () => {
     expect(path).toBe("/api/robot-team-access/accept-terms");
     expect(JSON.parse(String(init.body))).toEqual({ acceptedTerms: true, termsVersion: NO_TESTED_ANSWER_VERSION, privacyVersion: NO_TESTED_ANSWER_VERSION });
   });
+
+  // Stress test 2026-11-29 (H-20; owner-approved words): the Terms prompt and the load error had no heading at all.
+  it("gives the Terms prompt and the load error each one h1", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 403, json: async () => ({ code: "terms_acceptance_required",
+      error: "Before you see jobs, read and agree to our Terms and Privacy Policy." }) });
+    const terms = render(<CompanyJob />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Agree to the Terms to see this job" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    terms.unmount();
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) });
+    render(<CompanyJob />);
+    expect(await screen.findByRole("heading", { level: 1, name: "This job could not be loaded" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
 });
 
 // Owner, 2026-11-23: a new-job email's link signs a signed-out company in on the way to the job.

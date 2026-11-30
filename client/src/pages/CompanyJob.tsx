@@ -52,6 +52,9 @@ export const GATE_UNLOCKS = [
 /** A signed-out company that opened a new-job email's link: one press spends the link and opens the job. */
 export const LINK_SIGN_IN_HEADING = "Sign in to see this job";
 export const LINK_SIGN_IN_LINE = "The link in your email signs you in once.";
+/** The page's one heading while it shows only the Terms prompt, and when the job could not be loaded (owner-approved, H-20). */
+export const TERMS_HEADING = "Agree to the Terms to see this job";
+export const LOAD_FAILED_HEADING = "This job could not be loaded";
 export const GATE_RETURN = "Apply below. Once you're approved, the link we email you brings you back to this job.";
 /** A declined company opening a job: why it cannot see it, and where to write (stress test, 2026-11-24). */
 export const DECLINED_COMPANY_LINE = "Only approved deployment companies can see jobs, and we cannot offer your company access yet. "
@@ -255,7 +258,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <h1>{LINK_SIGN_IN_HEADING}</h1><p>{LINK_SIGN_IN_LINE}</p>
     {linkRetry && <p role="status">{linkRetry}</p>}
     <button type="button" className="ms-button" onClick={spendLink}>Sign in</button></div>;
-  if (state === "terms" && user) return <div className="bare-screen company-job"><CompanyTermsPrompt user={user} onAccepted={() => setRetry(retry + 1)} /></div>;
+  if (state === "terms" && user) return <div className="bare-screen company-job"><h1>{TERMS_HEADING}</h1>
+    <CompanyTermsPrompt user={user} onAccepted={() => setRetry(retry + 1)} /></div>;
   // Signed out (owner, 2026-11-23: a tap on a public live job): what the job holds, the one step to see it, and the way
   // back here. Nothing of the job itself is shown: the site agreed to share it with approved companies only.
   // The form is right here, pointed back at this job (research, 2026-11-23: ask at the point of acting, keep the place).
@@ -284,7 +288,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <p>{DECLINED_COMPANY_LINE} <a href={`mailto:${DECLINED_COMPANY_CONTACT}`}>{DECLINED_COMPANY_CONTACT}</a>.</p></div>;
   if (state === "missing") return <div className="bare-screen company-job"><h1>This job is not available</h1>
     <p>It may no longer be shared, or your account may not be approved. <a href={backHref}>Back to jobs</a></p></div>;
-  if (state === "error" || !page) return <div className="bare-screen company-job"><div role="alert"><p>This job could not be loaded.</p>
+  if (state === "error" || !page) return <div className="bare-screen company-job"><div role="alert"><h1>{LOAD_FAILED_HEADING}</h1>
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button></div></div>;
 
   const simulationReady = page.simulationDownload?.state === "ready";
