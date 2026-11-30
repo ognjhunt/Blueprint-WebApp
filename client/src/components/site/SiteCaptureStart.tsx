@@ -142,6 +142,12 @@ export function postedJobPageUrl(captureUrl: string, firstVisit: boolean): strin
   return firstVisit ? `${captureUrl}${captureUrl.includes("?") ? "&" : "?"}step=taps` : captureUrl;
 }
 
+/**
+ * What this tab typed when it took up a job another tab saved or is sending: never sent, and said so (finding B-10, owner
+ * 2026-11-29; lane B's second tab showed only "Your job is saved" and lost its own sentence without a word).
+ */
+export const DRAFT_NOT_SENT_HERE = "What you typed in this tab was not sent. The job saved is the one from your other tab.";
+
 /** A job a daily limit refused was not saved: said first, before the server's sentence (finding B-09). */
 export const JOB_NOT_SAVED = "Your job was not saved.";
 
@@ -177,6 +183,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [startingNew, setStartingNew] = useState(false);
   const [resetVersion, setResetVersion] = useState(0);
+  // This tab's own sentence, when it took up another tab's job in its place (B-10): said not sent.
+  const [unsentHere, setUnsentHere] = useState(false);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   async function retain(next: SiteCaptureRecovery, releasePendingBody?: string) {
@@ -369,6 +377,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   function adoptRecovery(other: SiteCaptureRecovery, resetChanged = true) {
     const changed = recovery.current.requestId !== other.requestId
       || recovery.current.pending?.body !== other.pending?.body;
+    // Another tab's job taken up in place of what this tab typed: that sentence was not sent (B-10).
+    const typedHere = String(formRef.current?.querySelector<HTMLTextAreaElement>("#start-task")?.value ?? "").trim();
+    if (other.pending && typedHere && typedHere !== String(other.draft.task ?? "").trim()) setUnsentHere(true);
     recovery.current = other;
     requestId.current = other.requestId; retryToken.current = other.retryToken;
     setMethod(other.draft.method === "upload" ? "upload" : "phone"); setRegion(restoredRegion(other.draft));
@@ -428,6 +439,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       recovery.current = fresh;
       requestId.current = fresh.requestId; retryToken.current = fresh.retryToken;
       setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null); setTaskError(null); setClaudeConsent(false); setSolAgentsConsent(false);
+      setUnsentHere(false);
       setMethod("phone"); setRegion(""); setRegionManuallySet(false); setRegionPlace(null); setPlaceParts(null); setCountryMissing(false); setCountryAsked(false);
       setFootage(null); setFootageError(null); setCaptureReceived(false);
       setResetVersion(value => value + 1);
@@ -742,6 +754,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   }
 
   const savedLinks = (done: Extract<State, { status: "done" }>) => <>
+    {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
     {done.workspaceUrl && <p className="bare-helper"><a href={done.workspaceUrl}>Saved to your account</a></p>}
     {done.linkOnlyNote && <p className="bare-helper">{done.linkOnlyNote}</p>}
     <BareLinks links={!done.workspaceUrl && done.claimUrl ? [{ key: "account", label: "Save to my account", href: done.claimUrl }] : []} />
@@ -869,6 +882,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <p className="dj-start-sub">One sentence, the place and your email. No video needed.</p>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
+          {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
           <BareButton onClick={() => void submit()} disabled={!interactive || loading || startingNew}>
             {pending.acknowledged ? "Return to saved job" : "Recover saved job"}
           </BareButton>

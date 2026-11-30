@@ -249,6 +249,42 @@ it("CROSS-TAB-012 adopting another tab's freeze sends that tab's submission and 
   await screen.findByRole("heading",{name:"Your job is saved."});
   expect(sent).toHaveLength(1);expect(sent[0].body).toEqual(JSON.parse(winner.pending.body));expect(sender).not.toHaveBeenCalled();sender.mockRestore();
 });
+// Finding B-10 (owner, 2026-11-29; lane B, B7c): a tab whose own sentence differed from the job another tab saved showed
+// only "Your job is saved", and what it typed was never sent, with nothing to say so. It now says so; one that typed the
+// same job says nothing more.
+it("CROSS-TAB-014 a tab that sends another tab's job says that what it typed was not sent",async()=>{
+  const helper=await import("@/lib/siteCaptureDraft");
+  fetchMock.mockImplementation(async(url:string,init?:any)=>{
+    if(init?.method==="POST"){sent.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
+    return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
+  });
+  await renderAsSiteOwner();fillSigned("Sort each returned parcel onto the right shelf");
+  await act(async () => {});
+  const key=helper.siteCaptureDraftKey(SITE_OWNER.uid,"default");
+  const winner=helper.readSiteCaptureRecovery(key)!;winner.draft={...winner.draft,method:"phone",task:"Pick up each tray of cups and stack it on the cart",location:"Austin, TX",region:"us"};
+  winner.pending={endpoint:"/api/workspace/capture-start",acknowledged:false,body:JSON.stringify({requestId:winner.requestId,retryToken:winner.retryToken,buyerType:"site_operator",taskStatement:winner.draft.task,siteLocation:winner.draft.location,captureRegion:"us",descriptionOnly:true})};
+  await helper.freezeSiteCaptureRecovery(key,winner);
+  submit();
+  await screen.findByRole("heading",{name:"Your job is saved."});
+  expect(sent).toHaveLength(1);expect(sent[0].body.taskStatement).toBe("Pick up each tray of cups and stack it on the cart");
+  expect(screen.getByText("What you typed in this tab was not sent. The job saved is the one from your other tab.")).toBeInTheDocument();
+});
+it("CROSS-TAB-015 a tab that typed the same job as the one saved says nothing more",async()=>{
+  const helper=await import("@/lib/siteCaptureDraft");
+  fetchMock.mockImplementation(async(url:string,init?:any)=>{
+    if(init?.method==="POST"){sent.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
+    return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
+  });
+  await renderAsSiteOwner();fillSigned("Move sealed cartons");
+  await act(async () => {});
+  const key=helper.siteCaptureDraftKey(SITE_OWNER.uid,"default");
+  const winner=helper.readSiteCaptureRecovery(key)!;winner.draft={...winner.draft,method:"phone",task:"Move sealed cartons",location:"Austin, TX",region:"us"};
+  winner.pending={endpoint:"/api/workspace/capture-start",acknowledged:false,body:JSON.stringify({requestId:winner.requestId,retryToken:winner.retryToken,buyerType:"site_operator",taskStatement:winner.draft.task,siteLocation:winner.draft.location,captureRegion:"us",descriptionOnly:true})};
+  await helper.freezeSiteCaptureRecovery(key,winner);
+  submit();
+  await screen.findByRole("heading",{name:"Your job is saved."});
+  expect(screen.queryByText(/was not sent/)).toBeNull();
+});
 it("CROSS-TAB-013 unsupported coordination still shows the form, says so, and blocks dispatch with a next step",async()=>{
   vi.stubGlobal("navigator",{userAgent:"fixture"});await renderReady(<SiteCaptureStart />);
   expect(screen.getByRole("form")).toBeInTheDocument();
