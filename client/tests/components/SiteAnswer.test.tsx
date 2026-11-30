@@ -7,6 +7,8 @@ import { REASON_DESCRIBED_CLEANING, REASON_UNSIZED, UNKNOWN_JOB_KIND, UNKNOWN_MU
 import { allZeroEvaluation, cannotAssessAnswer, noPickAnswer, preparingEvaluation, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import type { ComponentProps } from "react";
 import { RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
+/** The recording statement an older job's page offers today (`ADD_VIDEO_STATEMENT_V8` on): v8. */
+const CURRENT_STATEMENT = RECORDING_RIGHTS_STATEMENT_V8;
 
 /**
  * The answer screen as the job page renders it: with the outlook the server sends for that answer and proof. The
@@ -267,7 +269,7 @@ describe("the job page's sections, bare bones", () => {
       if (ended) { expect(within(companies()).getByText(NOTHING_IS_SHARED)).toBeVisible(); return; }
       expect(within(companies()).getByText(OLDER_JOB_LINES)).toBeVisible();
       expect(within(companies()).getByRole("button", { name: OLDER_JOB_AGREE })).toBeVisible();
-      expect(within(companies()).getByText(V6)).toBeVisible();
+      expect(within(companies()).getByText(CURRENT_STATEMENT)).toBeVisible();
       expect(companies().textContent).not.toContain("Company A");
     });
   });
@@ -499,32 +501,32 @@ describe("the first look and the simulation of the site never disagree", () => {
 
 describe("an older job takes the current statement on its page", () => {
   const older = { ...readyAnswer, sharing: { state: "not_shared" as const, sharedAtIso: null, olderStatement: true } };
-  it("records recording statement v6 and tells the site what needs to be ready before sharing", async () => {
+  it("records recording statement v8 and tells the site what needs to be ready before sharing", async () => {
     fetchMock.mockResolvedValue(response({ ok: true }));
     const changed = vi.fn();
     render(<SiteAnswer token="owner token" answer={older} onIntroductionRequested={changed} />);
     const button = within(companies()).getByRole("button", { name: OLDER_JOB_AGREE });
-    expect(within(companies()).getByText(V6)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
-    fireEvent.click(button);
-    expect(await within(companies()).findByText(PREPARING_TO_SHARE_LINE)).toBeVisible();
-    expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent", expect.objectContaining({ method: "POST",
-      body: JSON.stringify({ granted: true, statementVersion: "2026-11-23.v6" }) }));
-    expect(changed).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: OLDER_JOB_AGREE })).toBeNull();
-  });
-
-  // The same switch as "Add a video" (owner, 2026-11-30): v8 once it is on, beside the same button, and its version sent.
-  it("records recording statement v8 instead once it is turned on, with v8 word for word beside the button", async () => {
-    statementSwitch.on = true;
-    fetchMock.mockResolvedValue(response({ ok: true }));
-    render(<SiteAnswer token="owner token" answer={older} />);
-    const button = within(companies()).getByRole("button", { name: OLDER_JOB_AGREE });
-    expect(within(companies()).getByText(RECORDING_RIGHTS_STATEMENT_V8)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
-    expect(companies()).not.toHaveTextContent(V6);
+    expect(within(companies()).getByText(CURRENT_STATEMENT)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
     fireEvent.click(button);
     expect(await within(companies()).findByText(PREPARING_TO_SHARE_LINE)).toBeVisible();
     expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent", expect.objectContaining({ method: "POST",
       body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8" }) }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: OLDER_JOB_AGREE })).toBeNull();
+  });
+
+  // The same switch as "Add a video" (owner, 2026-11-30): with it off (a rollback), v6 beside the same button and its version sent.
+  it("records recording statement v6 instead with the switch off, with v6 word for word beside the button", async () => {
+    statementSwitch.on = false;
+    fetchMock.mockResolvedValue(response({ ok: true }));
+    render(<SiteAnswer token="owner token" answer={older} />);
+    const button = within(companies()).getByRole("button", { name: OLDER_JOB_AGREE });
+    expect(within(companies()).getByText(V6)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
+    expect(companies()).not.toHaveTextContent(RECORDING_RIGHTS_STATEMENT_V8);
+    fireEvent.click(button);
+    expect(await within(companies()).findByText(PREPARING_TO_SHARE_LINE)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent", expect.objectContaining({ method: "POST",
+      body: JSON.stringify({ granted: true, statementVersion: "2026-11-23.v6" }) }));
   });
 
   it("keeps the button with the server's sentence when the agreement cannot be saved", async () => {

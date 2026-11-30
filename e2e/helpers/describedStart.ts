@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 /**
  * The start of a site's job as it works since 2026-11-29 (owner: "the video is optional and on request"): the start
  * form's three fields and "Post my job", the job page's quick taps (left with "Skip for now"), then "Add a video" on the
- * job page, the recording agreement there (v6, "Agree and continue") and the upload. Returns the job page's address, the
+ * job page, the recording agreement there (the add-video statement, "Agree and continue") and the upload. Returns the job page's address, the
  * start form's request body and a `link` that opens the job page, as the old film-first helpers returned.
  */
 export async function postThenAddVideo(page: Page, input: { email: string; address: string; task: string; video: string }) {
@@ -28,7 +28,7 @@ export async function postThenAddVideo(page: Page, input: { email: string; addre
   await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: "See my job", exact: true }).click();
   await page.getByTestId("add-video-card").getByRole("button", { name: "Add a video", exact: true }).click();
-  // Filming keeps its own agreement at this moment: the v6 sentence and "Agree and continue".
+  // Filming keeps its own agreement at this moment: the add-video statement and "Agree and continue".
   await page.getByRole("button", { name: "Agree and continue", exact: true }).click();
   const uploaded = page.waitForResponse(response => response.request().method() === "POST"
     && /\/api\/self-capture\/uploads\/[^/]+(?:\/parts\/complete)?$/.test(new URL(response.url()).pathname), { timeout: 60_000 });

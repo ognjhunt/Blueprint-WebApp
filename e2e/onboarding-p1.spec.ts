@@ -272,8 +272,8 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   expect(mutations.filter(mutation => mutation.path.includes("/recording-consent"))).toEqual([]);
   await addVideo.getByRole("button", { name: "Add a video", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Add a video", exact: true })).toBeVisible();
-  // Recording statement v6, word for word, beside the one button that agrees to it.
-  await expect(page.getByText("By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved.", { exact: true })).toBeVisible();
+  // Recording statement v8, word for word, beside the one button that agrees to it.
+  await expect(page.getByText("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Agree and continue", exact: true }).click();
   // Then the recording, as before: the camera on a phone, the handoff code on a computer.
   if (mobile) {
@@ -283,7 +283,7 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
     await expect(page.getByRole("button", { name: "Upload a video file", exact: true })).toBeVisible();
   }
   expect(mutations.filter(mutation => mutation.path.includes("/recording-consent")).map(mutation => mutation.body))
-    .toEqual([{ granted: true, statementVersion: "2026-11-23.v6" }]);
+    .toEqual([{ granted: true, statementVersion: "2026-11-30.v8" }]);
   await screenshot(page, `${mobile ? "phone" : "desktop"}-intake-handoff`); await context.close();
 });
 

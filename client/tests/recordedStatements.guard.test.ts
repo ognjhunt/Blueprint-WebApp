@@ -280,10 +280,10 @@ describe("recorded statements keep their exact text under their version", () => 
 
   it("Add a video shows v8 once the Pipeline lists it, and v6 until then (owner, 2026-11-30)", () => {
     // The Pipeline refuses a capture recorded under a version it does not list (`sharing_statement.py`,
-    // `SHARING_STATEMENT_VERSIONS`, read by `capture_original_owner_observer.py`); it lists v4 and v6 today. Turning this
-    // on is a deliberate change, made with the Pipeline release that lists 2026-11-30.v8.
-    expect(ADD_VIDEO_STATEMENT_V8).toBe(false);
-    expect(addVideoRecordingStatement()).toEqual({ version: "2026-11-23.v6", text: RECORDING_RIGHTS_STATEMENT_V6 });
+    // `SHARING_STATEMENT_VERSIONS`, read by `capture_original_owner_observer.py`). It lists 2026-11-30.v8 from the release
+    // deployed before this switch was turned on; turning it off again is a deliberate change too.
+    expect(ADD_VIDEO_STATEMENT_V8).toBe(true);
+    expect(addVideoRecordingStatement()).toEqual({ version: "2026-11-30.v8", text: RECORDING_RIGHTS_STATEMENT_V8 });
     expect(addVideoRecordingStatement(false)).toEqual({ version: "2026-11-23.v6", text: RECORDING_RIGHTS_STATEMENT_V6 });
     expect(addVideoRecordingStatement(true)).toEqual({ version: "2026-11-30.v8", text: RECORDING_RIGHTS_STATEMENT_V8 });
     // Each pair is a pinned row above: the text shown is the text its version records.

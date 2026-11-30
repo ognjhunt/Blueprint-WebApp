@@ -523,15 +523,24 @@ describe("access decisions and their durable email intent", () => {
   });
   const resend = () => post("/api/robot-team-access/invitation", { email });
 
+  // Fails the first outbox write of whichever transaction makes it, once. A once-only mock of the next transaction could
+  // be taken by another transaction still settling from the test before (the decision's own follow-ups), and the invite
+  // then committed: CI saw 201 for the 503 here on 2026-11-30.
   function failOutboxWriteOnce() {
     const original = store.runTransaction.bind(store);
-    vi.spyOn(store, "runTransaction").mockImplementationOnce(fn => original(async tx => fn({
-      ...tx,
-      create: (ref, row) => {
-        if (ref.path.startsWith("captureOutbox/")) throw new Error("outbox_write_unavailable");
-        tx.create(ref, row);
+    let failed = false;
+    vi.spyOn(store, "runTransaction").mockImplementation(fn => original(async tx => fn(new Proxy(tx, {
+      get(target, property, receiver) {
+        if (property === "create" && !failed) {
+          return (ref: { path: string }, row: unknown) => {
+            if (!failed && ref.path.startsWith("captureOutbox/")) { failed = true; throw new Error("outbox_write_unavailable"); }
+            return target.create(ref as never, row as never);
+          };
+        }
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
       },
-    })));
+    }))));
   }
 
   beforeEach(() => {
