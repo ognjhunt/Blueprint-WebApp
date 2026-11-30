@@ -274,7 +274,9 @@ export async function loadCompanyJobAccess(requestId: string, given?: Record<str
    * internal test job may be listed, and its internal clip counts as the company video (`teamJobAccess`).
    */
   options: { internalTestCompany?: boolean } = {}): Promise<{ record: Record<string, any> | null; access: TeamJobAccess;
-    brief: FirebaseFirestore.DocumentData | undefined; session: FirebaseFirestore.DocumentData | undefined }> {
+    brief: FirebaseFirestore.DocumentData | undefined; session: FirebaseFirestore.DocumentData | undefined;
+    /** The clip companies see and the capture it is of (`companyClipShown`), or null. */
+    clipShown?: CompanyClipShown | null }> {
   if (!db) throw new Error("company_job_store_unavailable");
   let record = given ?? null;
   if (given === undefined) {
@@ -293,15 +295,44 @@ export async function loadCompanyJobAccess(requestId: string, given?: Record<str
     ? preparation.status.state : null;
   const briefForAccess = brief ? { summary: typeof brief.summary === "string" ? brief.summary : null,
     confirmedAtIso: typeof brief.confirmedAtIso === "string" ? brief.confirmedAtIso : null } : null;
-  const { storedCompanyClip } = await import("./websiteCompanyClip");
-  const clip = storedCompanyClip(session, captureId);
+  const clipShown = await companyClipShown(requestId, captureId, session, read);
+  const clip = clipShown?.clip ?? null;
   const privateClip = clip?.permission_basis === "internal_test";
   // A test job's internal clip is the company video for the internal test company only.
   const companyVideoReady = Boolean(clip) && (!privateClip || internalTestCompany);
   const { storedCompanySimulation } = await import("./websiteCompanySimulation");
   const companySimulationReady = Boolean(storedCompanySimulation(session, captureId));
   return { record, access: teamJobAccess(record, { brief: briefForAccess, preparationState, companyVideoReady,
-    companySimulationReady, ...(internalTestCompany ? { internalTestCompany } : {}) }), brief, session };
+    companySimulationReady, ...(internalTestCompany ? { internalTestCompany } : {}) }), brief, session, clipShown };
+}
+
+export type CompanyClipShown = { captureId: string; clip: import("./websiteCompanyClip").WebsiteCompanyClip };
+/** How many earlier videos a replacement's lineage is walked back to find the clip companies keep. */
+const EARLIER_CLIP_STEPS = 3;
+
+/**
+ * The sound-free clip companies see (owner, 2026-11-30; finding D-8): the current capture's; while a new video replaces it
+ * ("Send a new video": the current capture is a supplement with no clip yet), the clip of the video it replaces, found
+ * through the supplement's own recorded lineage (`captureSupplements/{id}.supplement.parent_capture_id`, the same job).
+ * Never another job's, never a clip that does not verify. Null when there is none.
+ */
+export async function companyClipShown(requestId: string, captureId: string, session: FirebaseFirestore.DocumentData | undefined,
+  read: (ref: FirebaseFirestore.DocumentReference) => Promise<FirebaseFirestore.DocumentData | undefined>): Promise<CompanyClipShown | null> {
+  const { storedCompanyClip } = await import("./websiteCompanyClip");
+  const { isWebsiteCaptureId } = await import("./websiteCaptureIdentity");
+  const own = storedCompanyClip(session, captureId);
+  if (own) return { captureId, clip: own };
+  let current = captureId;
+  for (let step = 0; step < EARLIER_CLIP_STEPS && db && current.startsWith("supplement-"); step++) {
+    const link = await read(db.collection("captureSupplements").doc(current));
+    const parent = link?.supplement?.parent_capture_id;
+    if (link?.requestId !== requestId || link?.captureId !== current || typeof parent !== "string" || parent === current
+      || !isWebsiteCaptureId(requestId, `site-${requestId}`, parent)) return null;
+    const clip = storedCompanyClip(await read(db.collection("captureUploadSessions").doc(parent)), parent);
+    if (clip) return { captureId: parent, clip };
+    current = parent;
+  }
+  return null;
 }
 
 /** The card image route, when the site approved a thumbnail with its card. */

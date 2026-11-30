@@ -260,11 +260,8 @@ test("the server: a body cut off part-way leaves nothing stored and no lock, and
 });
 
 test("a second upload: the same link again, then 'Send a new video' on the job page", async ({ page, request, browser }) => {
-  // Finding D (P2, needs owner): while the new video is prepared, the job falls back to the described rule, so companies
-  // read "No video yet" and "Ask for a video" on a job that had a video (`teamJobAccess`: the stored clip is the active
-  // capture's, and the replacement's has none yet). Whatever the owner decides (the earlier clip, or "The video is being
-  // prepared."), a company is not told the job has no video.
-  test.fail();
+  // Finding D-8, fixed (owner, 2026-11-30): while the new video is prepared, companies keep the earlier sound-free clip
+  // (`companyClipShown`), never "No video yet" and "Ask for a video" on a job that had a video.
   const { site, requestId, ownerToken, missing } = await readyToUpload(page, request, "second");
   expect((await chooseFile(page, VIDEO)).status).toBeLessThan(300);
   await expect(page.getByText("Video received.", { exact: true }).first()).toBeVisible({ timeout: 60_000 });
@@ -310,5 +307,7 @@ test("a second upload: the same link again, then 'Send a new video' on the job p
   await dumpOutbox(request, requestId, "upload-second");
   expect(missing).toEqual([]);
   expect(companyDuring?.described ?? null).toBeNull();
-  expect(companyDuring?.video?.state).not.toBe("none");
+  expect(companyDuring?.video?.state).toBe("ready");
+  expect(companyDuring?.videoAsk ?? null).toBeNull();
+  expect(accessDuringReplacement.listed).toBe(true);
 });

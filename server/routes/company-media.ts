@@ -97,7 +97,8 @@ router.get("/jobs/:jobId/video.mp4", async (req, res) => {
     return res.status(404).json({ error: "The video is not available.", code: "company_clip_unavailable" });
   if (!db) return res.status(503).json({ error: "The video is not available right now." });
   try {
-    const refusal = await companyMediaRefusal(jobId, captureId, viewer);
+    // The clip companies see: the current video's, or while a new one is prepared the one it replaces (finding D-8).
+    const refusal = await companyMediaRefusal(jobId, captureId, viewer, undefined, "clip");
     if (refusal === "terms_acceptance_required") return res.status(403).json({ error: TERMS_PROMPT, code: refusal });
     if (refusal)
       return res.status(404).json({ error: "The video is not available.", code: "company_clip_unavailable" });

@@ -72,6 +72,7 @@ const { posterEmailKey } = await import("../utils/sitePoster");
 const { descriptionOnlyJobComplete, recordedWebsiteJobNoGrantEnding, sealWebsiteJobNoGrantEnding } = await import("../utils/websiteJobWindowEnding");
 const { buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
 const { describedJobSentenceHold, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
+const { companyMediaRefusal } = await import("../utils/companyJobPage");
 
 const ID = "req-described";
 const CAPTURE = `walkthrough-${ID}`;
@@ -378,6 +379,65 @@ describe("what a company reads of a described job", () => {
       headers: { ...signIn(NORTH), ...csrf } });
     expect(response.status).toBe(409);
     expect(jobDoc().simulation_request).toBeUndefined();
+  });
+});
+
+// Stress test lane D (2026-11-29; finding D-8, owner 2026-11-30): while a replacement video is prepared ("Send a new video"),
+// companies keep the earlier sound-free clip, never "No video yet", and the job stays listed by its video.
+describe("a new video while the earlier one is shown", () => {
+  const NEW_CAPTURE = `supplement-${"a".repeat(40)}`;
+  const NORTH_COMPANY = sha(NORTH.email);
+  function sendNewVideo() {
+    patchJob({ active_capture_id: NEW_CAPTURE });
+    state.docs.set(`captureSupplements/${NEW_CAPTURE}`, { requestId: ID, sceneId: `site-${ID}`, captureId: NEW_CAPTURE,
+      supplement: { parent_capture_id: CAPTURE, parent_bundle_digest: `sha256:${"5".repeat(64)}`, parent_manifest_uri: "gs://fixture/manifest.json",
+        coverage_digest: "c".repeat(64) }, state: "awaiting_upload" });
+    state.docs.set(`captureUploadSessions/${NEW_CAPTURE}`, {});
+  }
+  const expectEarlierClipShown = async () => {
+    const access = (await loadCompanyJobAccess(ID)).access;
+    expect(access).toMatchObject({ listed: true });
+    expect("described" in access && access.described).toBeFalsy();
+    const item = (await page()).body.item;
+    expect(item.video).toMatchObject({ state: "ready" });
+    expect(item.video.url).toContain(`capture=${CAPTURE}`);
+    expect(item).not.toHaveProperty("videoAsk");
+    expect(await companyMediaRefusal(ID, CAPTURE, NORTH_COMPANY, undefined, "clip")).toBeNull();
+    // The earlier capture's clip only: not its other media.
+    expect(await companyMediaRefusal(ID, CAPTURE, NORTH_COMPANY)).toBe("unavailable");
+  };
+
+  it("on a job posted from its description: the earlier clip, listed by its video, until the new clip is ready", async () => {
+    patchJob(proven());
+    addVideo();
+    sendNewVideo();
+    await expectEarlierClipShown();
+    // The new clip is ready: it is the one shown, and the earlier one is no longer served.
+    const clip: Record<string, unknown> = { ...companyClip(), capture_id: NEW_CAPTURE };
+    delete clip.clip_digest;
+    state.docs.set(`captureUploadSessions/${NEW_CAPTURE}`, { company_clip: { ...clip, clip_digest: crossRuntimeArtifactDigest(clip, "clip_digest") } });
+    expect((await page()).body.item.video.url).toContain(`capture=${NEW_CAPTURE}`);
+    expect(await companyMediaRefusal(ID, CAPTURE, NORTH_COMPANY, undefined, "clip")).toBe("unavailable");
+    expect(await companyMediaRefusal(ID, NEW_CAPTURE, NORTH_COMPANY, undefined, "clip")).toBeNull();
+  });
+
+  it("on a video job posted before descriptions: it stays listed with the earlier clip, never closed for want of a video", async () => {
+    const { description_authority: _authority, ...request } = jobDoc().request;
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), request: { ...request, consent_attestation: VIDEO_GRANT },
+      public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, recordingStatementVersion: "2026-11-23.v6" }) });
+    seams.received = true;
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: companyClip() });
+    sendNewVideo();
+    await expectEarlierClipShown();
+  });
+
+  it("a supplement that names another job's capture as its parent shows no clip", async () => {
+    patchJob(proven());
+    addVideo();
+    sendNewVideo();
+    state.docs.set(`captureSupplements/${NEW_CAPTURE}`, { ...(state.docs.get(`captureSupplements/${NEW_CAPTURE}`) as object), requestId: "other-job" });
+    const item = (await page()).body.item;
+    expect(item.video.state).not.toBe("ready");
   });
 });
 

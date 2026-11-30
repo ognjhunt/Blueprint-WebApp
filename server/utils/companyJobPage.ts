@@ -28,7 +28,7 @@ import { recordingStatementShares } from "./jobSharedListing";
 import { describedJobModelScreening, describedJobWordsForCompany } from "./describedJob";
 import { describedJobShares } from "./describedJob";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { companyClipUrl, storedCompanyClip } from "./websiteCompanyClip";
+import { companyClipUrl } from "./websiteCompanyClip";
 import { viewableWebsiteScenePreview, websiteScenePreviewCompanyViewerUrl } from "./websiteScenePreview";
 import { logger } from "../logger";
 import { decryptFieldValue } from "./field-encryption";
@@ -84,7 +84,9 @@ export async function companyMediaAllowed(requestId: string, captureId: string, 
  * has not accepted the current Terms (checked first, so the answer says nothing about the job); else `unavailable`.
  */
 export async function companyMediaRefusal(requestId: string, captureId: string, companyId: string,
-  record?: Record<string, any> | null): Promise<null | "terms_acceptance_required" | "unavailable"> {
+  record?: Record<string, any> | null,
+  /** `clip`: the job's sound-free video, which may be the earlier capture's while a new one is prepared (finding D-8). */
+  media: "clip" | "other" = "other"): Promise<null | "terms_acceptance_required" | "unavailable"> {
   if (!db || !/^[a-f0-9]{64}$/.test(companyId)) return "unavailable";
   const company = (await db.collection("robotTeamAccess").doc(companyId).get()).data();
   // Blueprint's own internal test company: an internal test job's media only, and no Terms asked of it.
@@ -92,9 +94,10 @@ export async function companyMediaRefusal(requestId: string, captureId: string, 
   if (!internalTestCompany && company?.status === "approved" && company.partnerRole !== "technology"
     && !hasInternalTestCompanyMarker(company) && !companyMaySeeJobs(company)) return "terms_acceptance_required";
   if (!internalTestCompany && !companyMaySeeJobs(company)) return "unavailable";
-  const { record: job, access } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null, undefined,
+  const { record: job, access, clipShown } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null, undefined,
     internalTestCompany ? { internalTestCompany } : undefined);
-  return Boolean(job) && access.listed && siteWalkthroughIdentity(requestId, job ?? undefined).captureId === captureId ? null : "unavailable";
+  const served = media === "clip" && clipShown ? clipShown.captureId : siteWalkthroughIdentity(requestId, job ?? undefined).captureId;
+  return Boolean(job) && access.listed && served === captureId ? null : "unavailable";
 }
 
 const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
@@ -404,7 +407,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   // test company, which reads an internal test job only (`companyReaderOf`).
   const reader = await companyReaderOf(viewer.companyId);
   if (!reader.approved) return null;
-  const { record, access, brief, session } = await loadCompanyJobAccess(requestId, undefined, undefined,
+  const { record, access, brief, session, clipShown } = await loadCompanyJobAccess(requestId, undefined, undefined,
     reader.internalTestCompany ? { internalTestCompany: true } : undefined);
   if (!record || !access.listed) return null;
   // A described job (owner, 2026-11-29): its own page (`describedJob.ts`).
@@ -428,8 +431,9 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   const jobBrief = jobBriefOfRecord(record, brief);
   if (jobBrief.wanted) requestJobBrief(requestId);
   const taskFamily = access.details.taskFamily;
-  const clip = storedCompanyClip(session, captureId);
-  const clipUrl = clip ? companyClipUrl(requestId, captureId, viewer.companyId) : null;
+  // The current video's clip, or while a new one is prepared the one it replaces (finding D-8; `companyClipShown`).
+  const clip = clipShown?.clip ?? null;
+  const clipUrl = clipShown ? companyClipUrl(requestId, clipShown.captureId, viewer.companyId) : null;
   const preview = viewableWebsiteScenePreview(record, session, captureId);
   const simulationPackage = storedCompanySimulation(session, captureId);
   const simulationUrl = simulationPackage ? companySimulationUrl(requestId, captureId, viewer.companyId) : null;
