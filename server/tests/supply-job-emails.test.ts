@@ -119,6 +119,39 @@ describe("the daily digest instead of one email per job", () => {
     expect(await gate()).toBe(false);
   });
 
+  // The round 2 friction audit (X2-1, 2026-11-30): one job withdrawn after the digest was queued cancelled the whole
+  // digest, so the company never heard of the day's other jobs. At dispatch it is now built again from the jobs still
+  // listed, as the site's answers email is; with none left, its gate cancels it as before.
+  it("goes without a job withdrawn after it was queued, naming the rest; with none left it is cancelled", async () => {
+    await putDescribedJob("req-two", { job_facts: { perHour: "60_300", updatedAtIso: AT } }, { sentence: "Move the totes from receiving to the stockroom." });
+    await sendJobToApprovedCompanies("req-one", day("2026-11-29T09:00:00.000Z"));
+    await sendJobToApprovedCompanies("req-two", day("2026-11-29T18:00:00.000Z"));
+    const { sweepJobDigests, jobDigestNow } = await import("../utils/jobDigest");
+    await sweepJobDigests(day("2026-11-30T00:05:00.000Z"));
+    const [queued] = to(DIGEST);
+    expect(queued.jobAlert.jobIds).toEqual(["req-one", "req-two"]);
+    expect(await jobDigestNow(queued as never)).toBeNull();
+    const withdraw = (id: string) => state.docs.set(`inboundRequests/${id}`,
+      { ...(state.docs.get(`inboundRequests/${id}`) as Record<string, any>), capture_withdrawal: { withdrawn_at_iso: "2026-11-30T00:10:00.000Z" } });
+    withdraw("req-two");
+    const now = await jobDigestNow(queued as never);
+    expect(now?.subject).toBe("New jobs on Blueprint: 1 on November 29");
+    expect(now?.body).toMatch(/\/jobs\/req-one\?link=/);
+    expect(now?.body).not.toContain("req-two");
+    expect(now?.extra).toMatchObject({ jobAlert: { jobIds: ["req-one"], digest: true } });
+    // Through the outbox's own delivery: the row is rewritten to the day's remaining job and is not cancelled.
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    await deliverOutbox({ limit: 10 });
+    const [after] = to(DIGEST);
+    expect(after.status).not.toBe("cancelled");
+    expect(after.jobAlert.jobIds).toEqual(["req-one"]);
+    expect(after.body).not.toContain("req-two");
+    // With every job withdrawn there is nothing to build: the gate cancels it, as before.
+    withdraw("req-one");
+    expect(await jobDigestNow(after as never)).toBeNull();
+    expect(await sharedFakeFirestore.runTransaction(tx => jobAlertIsCurrent(after as never, tx))).toBe(false);
+  });
+
   it("names at most 25 jobs and counts the rest, with Find jobs; a digest of withdrawn jobs is closed with nothing sent", async () => {
     for (let index = 0; index < 27; index += 1) {
       await putDescribedJob(`req-many-${String(index).padStart(2, "0")}`, { job_facts: { updatedAtIso: AT } });
