@@ -251,7 +251,9 @@ const LETTER_O_RUN = /(?<![\p{L}\p{N}])(?=[\dOoIl]*\d)(?=[\dOoIl]*[OoIl])[\dOoIl
 /**
  * A look-alike letter standing alone between groups of digits ("512 555 O 1 4 7", "555 - I - 147"): a digit there too
  * (F-11, owner 2026-11-30). A digit, or another such letter, on both sides, with at most a space, a hyphen or a full stop
- * and a space between: "line 1 and line 2" and "I think 14" have a word beside the letter.
+ * and a space between: "line 1 and line 2" and "I think 14" have a word beside the letter. The letter O always; the
+ * letter l or I only after a word that calls (`CALLED_BEFORE`): alone after a number "l" is a litre ("Fill 500 l 1000 l
+ * tanks", a review of PR #1489).
  */
 const LOOK_ALIKE_DIGIT_ALONE = /(?<=[\dOoIl][^\S\n]?[.\-]?[^\S\n]?)(?<![\p{L}\p{N}])[OoIl](?![\p{L}\p{N}])(?=[^\S\n]?[.\-]?[^\S\n]?[\dOoIl](?![\p{L}]))/gu;
 /**
@@ -259,11 +261,21 @@ const LOOK_ALIKE_DIGIT_ALONE = /(?<=[\dOoIl][^\S\n]?[.\-]?[^\S\n]?)(?<![\p{L}\p{
  * run ("5125550l47", "OI47"; F-11, owner 2026-11-30: never at a run's end, where "10l" is ten litres); and each look-alike
  * letter alone between digits the same. For reading whether a detail is there only.
  */
+/** Whether a word that calls comes just before the run of digits, separators and look-alike letters around `offset`. */
+function calledBeforeNumber(text: string, offset: number): boolean {
+  let start = offset;
+  // Digits, separators and look-alike letters standing alone (never the end of a word: "Call" ends in "ll").
+  while (start > 0 && (/[\d\s.\-()+]/.test(text[start - 1])
+    || (/[OoIl]/.test(text[start - 1]) && !/\p{L}/u.test(text[start - 2] ?? "")))) start -= 1;
+  return CALLED_BEFORE.test(text.slice(Math.max(0, start - 32), start));
+}
+
 export function letterOAsZero(text: string): string {
   let out = text.replace(LETTER_O_RUN, run => run.replace(/[Oo]/g, "0").replace(/[Il](?=[\dOoIl]*\d)/g, "1"));
   // Twice at most: a letter next to another that became a digit ("555 O O 147").
   for (let pass = 0; pass < 3; pass += 1) {
-    const next = out.replace(LOOK_ALIKE_DIGIT_ALONE, letter => /[Oo]/.test(letter) ? "0" : "1");
+    const next = out.replace(LOOK_ALIKE_DIGIT_ALONE, (letter: string, offset: number, whole: string) =>
+      /[Oo]/.test(letter) ? "0" : calledBeforeNumber(whole, offset) ? "1" : letter);
     if (next === out) break;
     out = next;
   }
