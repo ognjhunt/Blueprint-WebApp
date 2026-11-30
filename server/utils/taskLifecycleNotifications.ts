@@ -93,10 +93,11 @@ const DESCRIBED_HELD = (proven: boolean) => `Your job is saved, not posted yet. 
   : "Open it from this link and reword it."} ${DESCRIBED_REWORD_LINE}`;
 /** What a described job's link email says of it: its poster proven (signed in), and its sentence held. */
 export type DescribedEmailState = { proven: boolean; held?: boolean };
+/** A described job's line while no approved company can see jobs, read again when the email goes (`jobLinkBodyNow`). */
+const DESCRIBED_NONE_YET = "No approved company can see your job yet; your job page shows when one can. ";
 const describedMiddle = ({ proven, held }: DescribedEmailState, companiesCanSee: CompaniesCanSee) =>
   `${held ? DESCRIBED_HELD(proven) : proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
-  + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false
-    ? "No approved company can see your job yet; your job page shows when one can. " : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
+  + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false ? DESCRIBED_NONE_YET : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
 const videoIn = (companiesCanSee: CompaniesCanSee) => `We have your video. Next, we watch your video. Your job page shows what we find. ${PRIVATE_LINK}\n\n`
   + `${capitalised(goesTo(companiesCanSee))} ${NEVER_SHARED_AND_HOW_TO_STOP}`;
 // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
@@ -189,18 +190,32 @@ async function jobVideoIsIn(requestId: string, record?: Record<string, unknown>)
 
 /**
  * The job link email's body as it should read when it goes, or null to send it as queued: once the job's video is
- * saved, the ask for a video becomes "We have your video." Only for a row no dispatch has carried yet (no attempt), so
- * a message the provider may already hold under the row's key is never changed.
+ * saved, the ask for a video becomes "We have your video."; and where the job goes is read again (G-9, owner,
+ * 2026-11-30), so "No approved company can see your job yet" is said only while that is still true, and is said once it
+ * has become true (`companiesCanSeeJobs`; left as queued when that cannot be read). Only for a row no dispatch has
+ * carried yet (no attempt), so a message the provider may already hold under the row's key is never changed.
  */
 export async function jobLinkBodyNow(entry: { kind: string; requestId: string; body: string; attempts?: number }): Promise<string | null> {
   if (entry.kind !== "task_received" || (entry.attempts ?? 0) > 0) return null;
+  const values: CompaniesCanSee[] = [true, false, undefined];
+  const canSeeNow = async (queued: CompaniesCanSee) => { const now = await companiesCanSeeJobs(); return now === undefined ? queued : now; };
   // The words as queued, whichever of the three sharing sentences they carry.
-  for (const asked of [videoAsked, videoAskedBefore]) {
-    const queued = ([true, false, undefined] as CompaniesCanSee[]).filter(value => entry.body.includes(asked(value)));
-    if (!queued.length) continue;
-    return await jobVideoIsIn(entry.requestId) ? entry.body.replace(asked(queued[0]), videoIn(queued[0])) : null;
+  for (const asked of [videoAsked, videoAskedBefore, videoIn]) {
+    const found = values.findIndex(value => entry.body.includes(asked(value)));
+    if (found < 0) continue;
+    const queued = values[found], now = await canSeeNow(queued);
+    const paragraph = asked === videoIn || await jobVideoIsIn(entry.requestId) ? videoIn(now) : asked(now);
+    const body = entry.body.replace(asked(queued), paragraph);
+    return body === entry.body ? null : body;
   }
-  return null;
+  // A described job's email: its line that no approved company can see the job yet, as true when it goes.
+  const described = `You can add a video any time. ${PRIVATE_LINK}\n\n`;
+  if (!entry.body.includes(described)) return null;
+  const said = entry.body.includes(`${described}${DESCRIBED_NONE_YET}`);
+  const now = await canSeeNow(said ? false : undefined);
+  const body = said && now !== false ? entry.body.replace(`${described}${DESCRIBED_NONE_YET}`, described)
+    : !said && now === false ? entry.body.replace(described, `${described}${DESCRIBED_NONE_YET}`) : entry.body;
+  return body === entry.body ? null : body;
 }
 
 export function buildTaskLifecycleNotification(params: {
