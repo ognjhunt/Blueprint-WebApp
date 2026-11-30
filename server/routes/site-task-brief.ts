@@ -359,7 +359,7 @@ router.post("/:token/pilot-requests", csrfProtection, async (req, res) => {
       return res.status(403).json({ ok: false, code: SITE_PROOF_REQUIRED_CODE, error: SITE_PROOF_REQUIRED });
     const { requestPilot } = await import("../utils/pilotOffers");
     const result = await requestPilot({ requestId: verified.requestId, offerRef: body.data.offerRef, statementVersion: body.data.statementVersion,
-      offerRevision: body.data.offerRevision });
+      offerRevision: body.data.offerRevision, siteProofHeld: true });
     // The site accepted an offer the company sent, or the company introduces as soon as a site asks: the introduction
     // was made now, or the sentence says why not.
     // A refusal with no sentence of its own (an introduction the gate cancelled, for its reason) carries none: the card

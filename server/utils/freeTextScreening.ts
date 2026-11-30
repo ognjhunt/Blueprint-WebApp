@@ -53,6 +53,11 @@ export type ScreeningWriter = "site" | "company";
 export const SCREENING_PASSES_PER_JOB = 1_000;
 export const SCREENING_PASSES_PER_SITE = 300;
 export const SCREENING_PASSES_PER_COMPANY = 100;
+/**
+ * The most passes one writer's exact text may have (decision 4, owner 2026-11-29; stress test F-03): a text that keeps
+ * failing stops drawing on its writer's budget. It is then held at the limit (`text_passes`), never shown.
+ */
+export const SCREENING_PASSES_PER_TEXT = 10;
 /** How long a page waits for a pass before it shows the words as not ready yet. */
 export const SCREENING_WAIT_MS = 8_000;
 /** A claimed pass that has not ended in this long is taken as lost (the process stopped) and may be claimed again. */
@@ -63,12 +68,12 @@ const BUDGET_DOC = "budget";
 /** The longest piece the model may point at, and the most pieces it may name. */
 const PIECE_MAX = 300;
 /**
- * A piece of one letter the model may point at (F-3, owner 2026-11-29): a letter of a script written without capitals,
- * such as a one-character Chinese surname, which is a whole name. A lone Latin letter (an initial, "x") is still ignored,
- * as is any other piece shorter than two characters.
+ * A piece of one letter the model may point at is a name too (F-3, owner 2026-11-29; decision 4, owner 2026-11-29, stress
+ * test F-02): a one-character Chinese surname, a Korean one-syllable surname, or a Latin initial written as a word ("J.").
+ * It is matched like any piece, and one found nowhere fails the pass closed, as a name the model saw may still be in the
+ * text. Only a piece of punctuation or marks alone names nothing (`removalsCounted`).
  */
-const ONE_LETTER_NAME = /^(?![\p{Script=Latin}])\p{Lo}$/u;
-const usablePieceLength = (piece: string) => (piece.length >= 2 || ONE_LETTER_NAME.test(piece)) && piece.length <= PIECE_MAX;
+const usablePieceLength = (piece: string) => piece.length >= 1 && piece.length <= PIECE_MAX;
 /**
  * Names that are also common English words (F-15): named with a capital, such a name is taken out where the text writes
  * it with a capital, and the word in lower case is left ("Ask Mark to mark the boxes"). Every other name is taken out
@@ -196,7 +201,9 @@ function removalsCounted(text: string, pieces: readonly unknown[]): { text: stri
   const unmatched: string[] = [];
   for (const piece of usable) {
     const needle = foldPiece(piece);
-    if (needle.length < 2 && !ONE_LETTER_NAME.test(needle)) continue;
+    // Punctuation or marks alone name nothing. One letter is a name (decision 4): matched like any piece, and reported
+    // when it is found nowhere, which fails the pass closed.
+    if (!needle) continue;
     const hits: Array<[number, number]> = [];
     for (let at = folded.indexOf(needle); at >= 0; at = folded.indexOf(needle, at + 1)) {
       const end = at + needle.length;
@@ -373,7 +380,7 @@ async function passMaximumUsd(writer: ScreeningWriter, text: string, check: stri
 }
 
 /** Why words cannot be read now and will not be by waiting: a pass count, or the job's spending cap. */
-export type ScreeningLimit = "writer_passes" | "job_passes" | "job_spending_cap";
+export type ScreeningLimit = "writer_passes" | "job_passes" | "job_spending_cap" | "text_passes";
 
 type Claim = { state: "done"; text: string }
   | { state: "claimed"; attempts: number; reservationId: string; token: string; confirming: boolean }
@@ -413,6 +420,7 @@ async function claimPass(jobId: string, key: string, writer: ScreeningWriter, bu
     };
     const reservationId = `free_text_redaction-${key}-${attempts + 1}`;
     const hold = await planJobLaneReservation(tx, jobId, { lane: "free_text_redaction", reservationId, maximumUsd });
+    if (attempts >= SCREENING_PASSES_PER_TEXT) return limited("text_passes");
     if (count(writerBudget?.passes) >= budgetCapOf(budget)) return limited("writer_passes");
     if (count(jobBudget?.passes) >= SCREENING_PASSES_PER_JOB) return limited("job_passes");
     if (hold.state !== "fits") return limited("job_spending_cap");
@@ -594,7 +602,7 @@ export const DETERMINISTIC_ONLY: () => Screenings = () => ({
   shown: (_writer, text) => removeNamesNotHeld(text),
 });
 
-const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap"];
+const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap", "text_passes"];
 
 /** The most texts held at a limit read back to say so; any more read as not ready (they stay unread either way). */
 const LIMIT_ROWS_READ = 500;

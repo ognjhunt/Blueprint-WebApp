@@ -41,7 +41,7 @@ import { decryptFieldValue } from "./field-encryption";
 import { sealShared } from "./introductionShared";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION,
   isIntroductionPath, isIntroductionStatementVersion, type IntroductionPath } from "../../client/src/lib/siteIntroductions";
-import { acceptedBookingUrl } from "../../client/src/lib/pilotOffers";
+import { acceptedBookingUrl, type PilotOfferTerms } from "../../client/src/lib/pilotOffers";
 
 export type IntroductionRefusal = "statement_not_current" | "not_listed" | "not_interested" | "consent_missing"
   | "answer_changed" | "already_introduced" | "company_not_approved";
@@ -156,7 +156,13 @@ export async function requestIntroduction(input: { requestId: string; alias: str
    * "accepted" for Accept under Applicants; "asked", "sent" or "auto" from a deployment offer (`pilotOffers.ts`). It
    * changes no recipient, no detail given and no billable event.
    */
-  path?: IntroductionPath },
+  path?: IntroductionPath;
+  /**
+   * An introduction made from a deployment offer (owner decision 5, rule 2, 2026-11-29): the offer's terms the site
+   * pressed beside, as its request recorded them, are what was accepted, recorded instead of any estimate of the
+   * company's application.
+   */
+  acceptedOfferTerms?: PilotOfferTerms },
   deps: IntroductionDeps = {}): Promise<IntroductionResult> {
   if (!db) throw new Error("introduction_store_unavailable");
   // Pressing the button is the site's agreement to give the company its details, under the sentence it was shown: one
@@ -243,7 +249,9 @@ export async function requestIntroduction(input: { requestId: string; alias: str
       // The company's own figures as the site read them beside Accept (not personal, so plain), for "Changed after you
       // accepted"; only under a line that shows the site an estimate, and only when the page said which answer it showed
       // (checked above to be this one).
-      ...(answerRead && estimateAtAccept(answer) !== undefined ? { estimateAtAccept: estimateAtAccept(answer) } : {}) });
+      // An introduction made from an offer records the offer's terms the site pressed beside instead (owner decision 5).
+      ...(input.acceptedOfferTerms ? { offerTermsAtAccept: input.acceptedOfferTerms }
+        : answerRead && estimateAtAccept(answer) !== undefined ? { estimateAtAccept: estimateAtAccept(answer) } : {}) });
     // A test introduction is a test event, never billable (`TEST_NO_CHARGE_STATUS`): the flow is exercised, nothing counts.
     writeIntroductionBillableEvent(tx, buildIntroductionBillableEvent(input.requestId, companyId, requestedAtIso, attempt,
       { test: isInternalTestJob(record) }));

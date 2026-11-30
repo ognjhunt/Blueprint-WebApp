@@ -40,7 +40,7 @@ import {
   pilotOfferStatementLists,
   PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
-  type CompanyPilotRequest, type PilotOfferBody, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  type CompanyPilotRequest, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
@@ -54,6 +54,7 @@ import {
 import { companyMaySeeJobs } from "./companyTerms";
 import { hasInternalTestCompanyMarker, isInternalTestCompanyRow } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
+import { posterProvenByAccount } from "./describedJob";
 import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
@@ -366,6 +367,18 @@ const instant = (value: unknown): string | null =>
   typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
 
 /**
+ * A site's request recorded before the emailed-link rule (decision 1, owner 2026-11-29; finding I-2): still waiting on the
+ * company, with no mark that its press passed the rule (`siteProofHeld`, written by `requestPilot` for a press the route
+ * let through), on a job that needs it (`siteProofHolds`: not one proven by its signed-in account, nor an internal test
+ * job). It may have been pressed from the link the start form handed a stranger's browser, so it is read as no request:
+ * the site's card offers its button again, the company's Confirm waits, and the site's next press records it afresh.
+ */
+export function pressedBeforeEmailedLinkRule(request: Data | undefined, job: Data | undefined | null): boolean {
+  return Boolean(request) && request!.origin !== "company" && request!.state === "requested" && request!.siteProofHeld !== true
+    && !(job && (isInternalTestJob(job) || posterProvenByAccount(job)));
+}
+
+/**
  * Where a stored request stands, with the company's own answer after it: Need more details reads `question`, Not a fit
  * reads `declined`, each only while the request is still waiting on the company. `cancelReason`: the job's introduction
  * to this company is cancelled now (`jobIntroductionGate.ts`), for that reason; a request stored `confirmed` then reads
@@ -474,7 +487,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get()).data();
     const name = offerCompanyShownToSite(company);
     if (!name) continue;
-    const request = requested.get(companyId);
+    // A request from before the emailed-link rule is read as none: the card offers its button again.
+    const request = pressedBeforeEmailedLinkRule(requested.get(companyId), record) ? undefined : requested.get(companyId);
     if (request) {
       const offer = sanitizePilotOfferBody(request.offerSnapshot);
       const requestedAtIso = instant(request.requestedAtIso);
@@ -586,7 +600,9 @@ export function pilotRequestEmail(params: { jobUrl: string }): { subject: string
  * offer whose terms changed since, or a press without one, is refused as `offer_changed` with nothing written, as Accept
  * refuses an answer changed since the page read it.
  */
-export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string; offerRevision?: string },
+export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string; offerRevision?: string;
+  /** The press passed the emailed-link rule (`siteProofHolds`, checked by the route): recorded on the request it writes. */
+  siteProofHeld?: true },
   now: () => Date = () => new Date()): Promise<PilotRequestResult> {
   const store = requireDb();
   const companyId = await companyForOfferRef(input.requestId, input.offerRef);
@@ -607,7 +623,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
     import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies")]);
   type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } }
-    | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string } } | { sentMeanwhile: Data };
+    | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string; terms: PilotOfferTerms } }
+    | { sentMeanwhile: Data };
   const pressed = await store.runTransaction(async (tx): Promise<Pressed> => {
     const stored = (await tx.get(jobRef)).data() ?? null;
     if (stored && (projectWebsiteCaptureRights(stored).consent_revoked || stored.capture_withdrawal)) return { ok: false, reason: "withdrawn" };
@@ -623,8 +640,11 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     // The company's Send committed after the read above (this transaction may be a retry after it): its offer stands and
     // this press is the second agreement, the site's Accept, never a request written over it (stress test 2026-11-29).
     if (prior?.origin === "company" && prior.state === "offered") return { sentMeanwhile: prior };
+    // A request recorded before the emailed-link rule (decision 1, owner 2026-11-29; finding I-2) carries no mark that its
+    // press passed it, and may be a stranger's: a press that passed it now records the request afresh, as a first press.
+    const unproven = input.siteProofHeld === true && pressedBeforeEmailedLinkRule(prior, record);
     // A second press: the request stands as it is (a refused one may be asked again).
-    if (prior && prior.state !== "refused" && instant(prior.requestedAtIso))
+    if (prior && prior.state !== "refused" && instant(prior.requestedAtIso) && !unproven)
       return { ok: true, requestedAtIso: String(prior.requestedAtIso), already: true };
     if (intro && typeof intro.cancelledAtIso !== "string") return { ok: false, reason: "already_introduced" };
     const offer = sanitizePilotOfferBody(offerStored);
@@ -649,8 +669,9 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const text = recipient ? await planRequestText(tx, input.requestId, companyId, company, outboxRef) : null;
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
-      introductionStatementVersion: statementVersion, state: "requested" });
-    if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? "") } };
+      introductionStatementVersion: statementVersion, state: "requested", ...(input.siteProofHeld ? { siteProofHeld: true } : {}) });
+    if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? ""),
+      terms: offer.terms } };
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
     if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
     return { ok: true, requestedAtIso };
@@ -716,7 +737,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       const letter = storedAliases(job)[input.companyId];
       const result = letter && answer ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
         statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
-        path: "auto" }) : { ok: false as const, reason: "not_interested" as const };
+        path: "auto", acceptedOfferTerms: input.offer.terms }) : { ok: false as const, reason: "not_interested" as const };
       if (result.ok) {
         const decidedAtIso = now().toISOString();
         await store.runTransaction(async tx => {
@@ -741,7 +762,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
  * any request.
  */
 async function introduceApplied(input: { requestId: string; companyId: string; requestedAtIso: string; statementVersion: string;
-  answerAtIso: string }, now: () => Date): Promise<PilotRequestResult> {
+  answerAtIso: string; terms: PilotOfferTerms }, now: () => Date): Promise<PilotRequestResult> {
   const store = requireDb();
   const jobRef = store.collection(JOBS).doc(input.requestId);
   const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
@@ -750,9 +771,10 @@ async function introduceApplied(input: { requestId: string; companyId: string; r
   try {
     const letter = storedAliases((await jobRef.get()).data())[input.companyId];
     // The company applied and the site's press accepts it: recorded as Accept records it, so both emails say what happened
-    // ("applied … accepted"), never that the company confirmed a request it never saw.
+    // ("applied … accepted"), never that the company confirmed a request it never saw. What was accepted is the offer's
+    // terms the site pressed beside, never the application's earlier estimate (owner decision 5, rule 2).
     const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
-      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso })
+      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso, acceptedOfferTerms: input.terms })
       : { ok: false as const, reason: "not_interested" as const };
     if (result.ok) {
       const decidedAtIso = now().toISOString();
@@ -826,8 +848,11 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
   // What the emails say happened: the company sent its offer and the site accepted it; on a retry, the way the confirmed
   // request was first made (the site asked, and the company confirmed or its switch did).
   const path = input.sent.origin === "company" ? "sent" as const : input.sent.auto === true ? "auto" as const : "asked" as const;
+  // What was accepted is the offer's terms this request holds, the ones the site pressed beside (owner decision 5, rule 2).
+  const sentTerms = sanitizePilotOfferBody(input.sent.offerSnapshot)?.terms;
   const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site", statementVersion,
-    answerAtIso: String(answer?.updatedAtIso ?? ""), path }) : { ok: false as const, reason: "not_interested" as const };
+    answerAtIso: String(answer?.updatedAtIso ?? ""), path, ...(sentTerms ? { acceptedOfferTerms: sentTerms } : {}) })
+    : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
@@ -934,6 +959,9 @@ export type PilotConfirmResult = { ok: true; introduced: boolean; refusal?: stri
  * response line, carrying the offer's earliest start and how it charges after a pilot, then the introduction for the
  * site's press. A company that confirms with no request is told to apply instead; it is never introduced without one.
  */
+/** The company's answer when the site's request was recorded before the emailed-link rule (decision 1, owner 2026-11-29). */
+export const PILOT_CONFIRM_SITE_MUST_ASK_AGAIN = "The site has to ask for your deployment offer again before you can confirm it.";
+
 export async function confirmPilotRequest(input: { taskId: string; companyId: string; company: Data; email: string; uid: string;
   statementVersion: string }, now: () => Date = () => new Date()): Promise<PilotConfirmResult> {
   const store = requireDb();
@@ -944,6 +972,10 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const snapshot = sanitizePilotOfferBody(request?.offerSnapshot);
   // An offer the company sent itself waits for the site: there is no press of the site's to confirm.
   if (!request || !snapshot || !instant(request.requestedAtIso) || request.origin === "company") return { ok: false, reason: "no_request" };
+  // The site's press must have passed the emailed-link rule (`pressedBeforeEmailedLinkRule`): a request recorded before it
+  // waits, with nothing written, until the site asks again from a browser that opened an emailed link.
+  if (pressedBeforeEmailedLinkRule(request, (await jobRef.get()).data()))
+    return { ok: false, reason: "answer_refused", error: PILOT_CONFIRM_SITE_MUST_ASK_AGAIN };
   // Confirmed before: introduced while its introduction stands; one the gate cancelled is reported as not made, for its
   // reason. Making it again is the site's to ask (`RETRYABLE_CANCEL_REASONS`): its card offers its button for that.
   if (request.state === "confirmed") {
@@ -959,7 +991,7 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const { requestIntroduction } = await import("./jobIntroductions");
   const result = letter && answer ? await requestIntroduction({ requestId: input.taskId, alias: letter, actor: "site",
     statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
-    path: "asked" }) : { ok: false as const, reason: "not_interested" as const };
+    path: "asked", acceptedOfferTerms: snapshot.terms }) : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();

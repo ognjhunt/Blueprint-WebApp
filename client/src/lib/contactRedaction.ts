@@ -767,6 +767,14 @@ function tidy(text: string, noun: NameNoun = "site"): string {
     .replace(new RegExp(`\u0000the ${noun}`, "g"), `The ${noun}`);
 }
 
+/**
+ * A mailbox spelled out before an address ("jane at ", "jane (at) "; never a pronoun: "Contact us at …") and a web ending
+ * after a name (".example", " dot example", "(dot) example"): with a held domain, or a held name used as one, between them,
+ * the whole is a mailbox at the writer's own domain (decision 4, owner 2026-11-29; stress test C-05).
+ */
+const MAILBOX_AT = String.raw`(?<![\p{L}\p{N}._%+-])(?!(?:us|me|we|you|them|him|her|it|here|there)[^\S\n])[\p{L}\p{N}._%+-]+[^\S\n]+(?:at|\(at\)|\[at\])[^\S\n]+`;
+const WEB_ENDING = String.raw`(?:(?:[^\S\n]*\.(?=[a-z])|[^\S\n]+dot[^\S\n]+|[^\S\n]*[([]dot[)\]][^\S\n]*)[A-Za-z]{2,24})+(?![\p{L}\p{N}])`;
+
 /** What a held name becomes: "the site" in a site's words (the default), "the company" in a company's. */
 export type NameNoun = "site" | "company";
 
@@ -804,6 +812,16 @@ export function removeIdentifyingDetails(text: string, known: KnownSiteIdentity,
   const values = (list: Array<string | null | undefined>) => list.filter((value): value is string => typeof value === "string" && value.trim().length > 0);
   // Longest first, so a whole address or a full name goes before its parts.
   const byLength = (list: string[]) => [...new Set(list)].sort((a, b) => b.length - a.length);
+  // A mailbox written before a held domain, or before a held name used as one ("jane at north-robotics dot example", "jane
+  // at north-robotics.example"), goes with it: removing the domain alone left "jane at the [removed]" (stress test C-05).
+  if (wide) {
+    const domains = values(known.contacts).filter(value => !value.includes("@") && /^[^\s/]+\.[a-z]{2,24}$/i.test(value));
+    for (const value of byLength([...domains, ...values(known.names)])) {
+      const pattern = knownValuePattern(value);
+      if (pattern) out = out.replace(new RegExp(`${MAILBOX_AT}(?:${pattern.source})${domains.includes(value) ? `(?:${WEB_ENDING})?` : WEB_ENDING}`,
+        "giu"), REMOVED);
+    }
+  }
   for (const value of byLength(values(known.contacts))) {
     const pattern = knownValuePattern(value);
     if (pattern) out = out.replace(pattern, REMOVED);
