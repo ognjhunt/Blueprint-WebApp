@@ -41,12 +41,15 @@ import { SEO } from "@/components/SEO";
 import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
 import { useLandOnSection } from "@/lib/useLandOnSection";
 
+/** Beside "How you charge" and "Earliest start" while they hold the company's published offer's own answers (C-12). */
+export const FROM_YOUR_OFFER = "How you charge and Earliest start are filled in from your deployment offer. Change them for this job if you need to.";
+/** The section an email about the job links to (`toSection`). */
+const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
+
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
  * look: it is the site's own, and the company's page does not show it (owner, 2026-11-25).
  */
-/** The section an email about the job links to (`toSection`). */
-const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
 export const GATE_HEADING = "Apply to see this job";
 export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deployment companies Blueprint approves. Approved companies see:";
 export const GATE_UNLOCKS = [
@@ -760,6 +763,37 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   };
   const edited = (field: AnswerField) => { if (invalid?.field === field) setInvalid(null); };
   function choose(state: CompanyResponseState) { setAnswer(state); setMessage(""); setInvalid(null); }
+  // Owner, 2026-11-30 (friction audit C-12): an application starts from the company's published deployment offer where both
+  // ask the same thing, its "How you charge after the first stage" and "Earliest start", once Apply is chosen; only a
+  // field still empty is filled (an earlier answer's own value stays), and both stay the company's to change for the job.
+  const [offerTerms, setOfferTerms] = useState<{ chargeModel: ChargeModel; startWindow: CompanyStartWindow } | null>(null);
+  const filledFromOffer = useRef(false);
+  const applying = answer !== null && INTRODUCIBLE_RESPONSE_STATES.includes(answer);
+  // Read once, when Apply is first chosen: a page only looked at asks nothing more.
+  const offerRead = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (!applying || offerRead.current) return;
+    offerRead.current = true;
+    (async () => {
+      const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(user) });
+      const terms = response.ok ? (await response.json().catch(() => null))?.offer : null;
+      if (!mounted.current || terms?.published !== true) return;
+      const chargeModel = terms.terms?.afterPilot, startWindow = terms.terms?.earliestStart;
+      if ((CHARGE_MODELS as readonly string[]).includes(chargeModel) && (COMPANY_START_WINDOWS as readonly string[]).includes(startWindow))
+        setOfferTerms({ chargeModel, startWindow });
+    })().catch(() => undefined);
+  }, [applying, user]);
+  useEffect(() => {
+    if (filledFromOffer.current || !offerTerms || !applying) return;
+    filledFromOffer.current = true;
+    setDetails(current => ({ ...current, chargeModel: current.chargeModel ?? offerTerms.chargeModel,
+      startWindow: current.startWindow ?? offerTerms.startWindow }));
+  }, [offerTerms, applying]);
+  const fromOffer = (field: "chargeModel" | "startWindow") => filledFromOffer.current && offerTerms !== null
+    && details[field] === offerTerms[field];
+  const fromOfferProps = (field: "chargeModel" | "startWindow") => fromOffer(field) ? { "aria-describedby": "company-from-offer-hint" } : {};
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (saving || !answer) return;
@@ -818,7 +852,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       {answer && INTRODUCIBLE_RESPONSE_STATES.includes(answer) && <fieldset className="company-application" aria-describedby="company-application-hint">
         <legend>Your application at a glance</legend>
         <p className="ms-field-hint" id="company-application-hint">The site compares these side by side. Every field is optional.</p>
-        <label>How you charge<select value={details.chargeModel ?? ""}
+        {(fromOffer("chargeModel") || fromOffer("startWindow")) && <p className="ms-field-hint" id="company-from-offer-hint">{FROM_YOUR_OFFER}</p>}
+        <label>How you charge<select value={details.chargeModel ?? ""} {...fromOfferProps("chargeModel")}
           onChange={event => setDetails({ ...details, chargeModel: (event.target.value || undefined) as ChargeModel | undefined })}>
           <option value="">Not specified</option>
           {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}
@@ -839,7 +874,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
           <option value="">Not specified</option>
           {SIMILAR_JOBS.map(band => <option key={band} value={band}>{SIMILAR_JOBS_LABELS[band]}</option>)}
         </select></label>
-        <label>Earliest start<select value={details.startWindow ?? ""}
+        <label>Earliest start<select value={details.startWindow ?? ""} {...fromOfferProps("startWindow")}
           onChange={event => setDetails({ ...details, startWindow: event.target.value as CompanyStartWindow || undefined })}>
           <option value="">Not specified</option>
           {COMPANY_START_WINDOWS.map(window => <option key={window} value={window}>{COMPANY_START_LABELS[window]}</option>)}

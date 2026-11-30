@@ -44,7 +44,12 @@ const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
     estimated: ["Weight: about 3.1 kg (0.34 to 28 kg). An estimate, not weighed."] },
   responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }, ...overrides });
 const fetchMock = vi.fn();
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); auth.currentUser = { uid: "u1", email: "team@example.test" }; });
+// The company's own offer, read once when Apply is chosen (owner, 2026-11-30; C-12): none here, answered apart from the job's
+// own calls so each test reads those in order (`CompanyApplyFromOffer.test.tsx` covers a published one).
+const NO_OFFER = { ok: true, status: 200, json: async () => ({ offer: null }) };
+beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+  url === "/api/site-worlds/pilot-offer" ? Promise.resolve(NO_OFFER) : fetchMock(url, init));
+  auth.currentUser = { uid: "u1", email: "team@example.test" }; });
 
 describe("the company's page for one job", () => {
   it("shows the packet's parts and sends an answer with the recorded line", async () => {
