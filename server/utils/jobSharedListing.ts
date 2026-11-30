@@ -137,7 +137,7 @@ export type RecordingConsentWrite =
 /**
  * The recording statements that record the current Terms and Privacy versions with every grant they record, not only with
  * a listing record they write: v8, the sentence at "Add a video" (owner, 2026-11-30; stress-test finding D-7). It begins
- * "By agreeing, you agree to our Terms and Privacy Policy", and on a described job, which has its listing record from
+ * "By continuing, you agree to our Terms and Privacy Policy", and on a described job, which has its listing record from
  * posting, it would otherwise record no acceptance. Recorded as the described-job agreement records it
  * (`describedConsentWrite`), with the start form's recorder (`buildLegalAcceptanceRecord`). v4 and v6 keep exactly what
  * they record.

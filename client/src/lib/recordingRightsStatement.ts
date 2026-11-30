@@ -58,15 +58,15 @@ export const RECORDING_RIGHTS_STATEMENT_V6 = SITE_START_CONSENT_WITH_VIDEO_V6;
 /**
  * "Add a video" on a job's page (owner, 2026-11-30; stress-test finding D-6): the v6 sentence with the same meaning. A
  * simulation is built only when a deployment company asks for one on a job with a video (owner, 2026-11-28), so it says
- * "the simulation we build from it if a deployment company asks for one"; and it begins "By agreeing", for its button,
+ * "the simulation we build from it if a deployment company asks for one"; and it begins "By continuing", for its button,
  * "Agree and continue", which comes before the upload. It shares exactly what v6 shares, with the city and state, and
  * every reader treats it as v6 (`SHARING_RECORDING_STATEMENT_VERSIONS`, `RECORDING_VERSION_PLACE_LEVEL` in
  * `server/utils/teamJobAccess.ts`). v6 stays valid, and sharing, for the records made under it.
  */
 export const RECORDING_RIGHTS_STATEMENT_V8_VERSION = "2026-11-30.v8";
 export const RECORDING_RIGHTS_STATEMENT_V8 =
-  "By agreeing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
-  + "We share your job, including this video, the simulation we build from it if a deployment company asks for one and the city and state it is in, with robot deployment companies we've approved.";
+  "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
+  + "We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.";
 
 /**
  * The switch for v8 at "Add a video": off until the Pipeline lists 2026-11-30.v8. The Pipeline refuses a capture recorded

@@ -2,8 +2,9 @@
 /**
  * Recording statement 2026-11-30.v8, the sentence at "Add a video" (owner, 2026-11-30; stress-test finding D-6): the v6
  * sentence with the same meaning, saying the simulation is built "if a deployment company asks for one" and beginning
- * "By agreeing" to match its button. Every place that decides sharing from the recording statement treats it exactly as
- * v6: the job is shared with the same companies, with the same video, simulation and city and state, and nothing more.
+ * "By continuing" for its button, "Agree and continue". Every place that decides sharing from the recording statement
+ * treats it exactly as v6: the job is shared with the same companies, with the same video, simulation and city and
+ * state, and nothing more.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -92,7 +93,7 @@ describe("recording statement v8 shares exactly as v6", () => {
 });
 
 /**
- * Finding D-7 (owner, 2026-11-30): v8 begins "By agreeing, you agree to our Terms and Privacy Policy", so agreeing to it
+ * Finding D-7 (owner, 2026-11-30): v8 begins "By continuing, you agree to our Terms and Privacy Policy", so agreeing to it
  * on a described job records the current Terms and Privacy versions on the job, with the recorder the start form and
  * the described-job agreement use (`buildLegalAcceptanceRecord`), the earlier acceptance kept in
  * `terms_acceptance_earlier`. A described job already has its listing record, which is why v6, which records the

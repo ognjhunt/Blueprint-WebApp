@@ -64,10 +64,10 @@ describe("recording-rights statement", () => {
   // deployment company asks for one and the sentence names its press. It shares exactly as v6 does; v6 and v4 still share.
   it("pins v8, the add-video sentence, which shares as v6 does", () => {
     expect(RECORDING_RIGHTS_STATEMENT_V8_VERSION).toBe("2026-11-30.v8");
-    expect(RECORDING_RIGHTS_STATEMENT_V8).toBe("By agreeing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
-      + "We share your job, including this video, the simulation we build from it if a deployment company asks for one and the city and state it is in, with robot deployment companies we've approved.");
+    expect(RECORDING_RIGHTS_STATEMENT_V8).toBe("By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
+      + "We share your job, including this video, the simulation we build from it if a deployment company asks for one, and the city and state it is in, with robot deployment companies we've approved.");
     // The same sentence as v6 but for its first word and the simulation's condition: nothing else is shared or agreed.
-    expect(RECORDING_RIGHTS_STATEMENT_V8.replace("By agreeing,", "By sending,").replace(" if a deployment company asks for one", ""))
+    expect(RECORDING_RIGHTS_STATEMENT_V8.replace("By continuing,", "By sending,").replace(" if a deployment company asks for one,", ""))
       .toBe(RECORDING_RIGHTS_STATEMENT_V6);
     expect(isSharingRecordingStatementVersion("2026-11-30.v8")).toBe(true);
     expect(isSharingRecordingStatementVersion("2026-11-23.v6")).toBe(true);

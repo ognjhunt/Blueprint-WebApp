@@ -394,7 +394,7 @@ describe("description-only owner can explicitly authorize future footage", () =>
       expect(record.terms_acceptance).toMatchObject({ accepted_terms: true, terms_version: NO_TESTED_ANSWER_VERSION, privacy_version: NO_TESTED_ANSWER_VERSION });
     });
   });
-  // Finding D-7 (owner, 2026-11-30): "Add a video" on a described job, agreed under v8 ("By agreeing, you agree to our
+  // Finding D-7 (owner, 2026-11-30): "Add a video" on a described job, agreed under v8 ("By continuing, you agree to our
   // Terms and Privacy Policy"), records the current Terms and Privacy acceptance and keeps the one from posting; the
   // listing record and the description agreement are not touched. Under v6 the same press records what it always has.
   async function describedJobAgrees(requestId: string, statementVersion: string) {
