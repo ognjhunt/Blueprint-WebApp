@@ -27,6 +27,7 @@ import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } from "@/lib/siteSubmissionAuthority";
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
+import { linkEmailTryAgain } from "@/lib/siteJobs";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -44,6 +45,16 @@ export const STATUS_LIVE = "Live";
 export const STATUS_LIVE_LINE = "Approved companies can see your job.";
 export const STATUS_NO_COMPANY_LINE = "No approved company can see jobs yet. Your job shows here when one can.";
 export const STATUS_CHECK_EMAIL = "Check your email";
+/**
+ * Owner decision 7 (2026-11-29): the job's link was not emailed (a daily email limit held it back), said plainly, with one
+ * press to send it; the press answers whether it was sent or when to try again (`linkEmailTryAgain`).
+ */
+export const STATUS_LINK_NOT_SENT = "Link not emailed yet";
+export const LINK_HELD_LINE = "We could not email you the link to your job yet.";
+export const EMAIL_MY_LINK = "Email me my link";
+export const LINK_SENT_LINE = "We emailed your link. Open it to put your job in front of companies.";
+export const LINK_SEND_FAILED = "We could not send that just now. Try again shortly.";
+export const linkTryAgain = linkEmailTryAgain;
 export const STATUS_REWORD = "Reword your job";
 export const REWORD_LINE = "Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.";
 export const REWORD_SAVE = "Save and post";
@@ -174,15 +185,39 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
 /* ------------------------------------------------------------------------------------------------ states */
 
 export type DescribedView = { posted: boolean; listed: boolean; waiting?: "proof" | "words"; agreementAvailable?: true; askers: number;
-  videoReceived?: boolean };
+  videoReceived?: boolean; linkEmailHeld?: true };
 
 export function sanitizeDescribedView(value: unknown): DescribedView | null {
   const raw = value as Record<string, unknown> | null;
   if (!raw || typeof raw !== "object" || typeof raw.posted !== "boolean" || typeof raw.listed !== "boolean") return null;
   return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "proof" || raw.waiting === "words" ? { waiting: raw.waiting } : {}),
     ...(raw.agreementAvailable === true ? { agreementAvailable: true as const } : {}),
+    ...(raw.linkEmailHeld === true && raw.waiting === "proof" ? { linkEmailHeld: true as const } : {}),
     askers: Number.isInteger(raw.askers) && (raw.askers as number) > 0 ? raw.askers as number : 0,
     videoReceived: raw.videoReceived === true };
+}
+
+/** "Email me my link" (owner decision 7): sends the job's link through the fresh-link route, within the daily limit. */
+export function EmailMyLink({ token, onSent }: { token: string; onSent?: () => void }) {
+  const [state, setState] = useState<{ kind: "idle" | "sending" | "sent" } | { kind: "refused"; line: string }>({ kind: "idle" });
+  async function press() {
+    if (state.kind === "sending") return;
+    setState({ kind: "sending" });
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/fresh-link`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: "{}", referrerPolicy: "no-referrer" });
+      const result = await response.json().catch(() => null);
+      if (response.ok) { setState({ kind: "sent" }); onSent?.(); return; }
+      setState({ kind: "refused", line: response.status === 429 && Number(result?.retryAfterSeconds) > 0
+        ? linkTryAgain(Number(result.retryAfterSeconds)) : LINK_SEND_FAILED });
+    } catch { setState({ kind: "refused", line: LINK_SEND_FAILED }); }
+  }
+  if (state.kind === "sent") return <p className="dj-status-line" role="status">{LINK_SENT_LINE}</p>;
+  return <div className="dj-email-link">
+    <button type="button" className="bare-button dj-wide" disabled={state.kind === "sending"} onClick={() => void press()}>
+      {state.kind === "sending" ? "Sending…" : EMAIL_MY_LINK}</button>
+    {state.kind === "refused" && <p className="dj-error" role="alert">{state.line}</p>}
+  </div>;
 }
 
 /** The mail line of rule 4: one short line beside a mail icon. */
@@ -194,7 +229,8 @@ export function MailLine() {
  * The end of the taps: one clear state with a tick, then the page below. Posted, it says what the status below says: no
  * approved company can see jobs yet, while none can (`noCompanyCanSee`, the automatic send's own rule).
  */
-export function PostedState({ view, noCompanyCanSee, onContinue }: { view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void }) {
+export function PostedState({ token, view, noCompanyCanSee, onContinue }: { token?: string; view: DescribedView; noCompanyCanSee?: boolean;
+  onContinue: () => void }) {
   const posted = view.listed;
   // It replaces the taps and the button that ended them: focus moves to its heading (stress test, 2026-11-29).
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -205,7 +241,8 @@ export function PostedState({ view, noCompanyCanSee, onContinue }: { view: Descr
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
     <h1 ref={heading} tabIndex={-1}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
-      ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{MAIL_LINE}</p>}
+      ? <p className="dj-posted-line">{REWORD_LINE}</p> : view.linkEmailHeld && token
+        ? <><p className="dj-posted-line">{LINK_HELD_LINE}</p><EmailMyLink token={token} /></> : <p className="dj-posted-line">{MAIL_LINE}</p>}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
 }
@@ -224,6 +261,11 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
     <RewordForm token={token} sentence={sentence ?? ""} onSaved={onChanged} />
+  </div>;
+  if (view.linkEmailHeld) return <div className="dj-status" data-testid="described-status">
+    {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_LINK_NOT_SENT)}
+    <p className="dj-status-line">{LINK_HELD_LINE}</p>
+    <EmailMyLink token={token} onSent={onChanged} />
   </div>;
   return <div className="dj-status" data-testid="described-status">
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
