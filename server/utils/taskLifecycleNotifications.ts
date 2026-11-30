@@ -87,7 +87,7 @@ const DESCRIBED_OPEN_TO_POST = "One step left: open your job from this link to p
  * once it is reworded, however its poster is proven, so it is told what its job page says (`DescribedJob.tsx`: the saved
  * title and the reword line), never that it is posted (stress test 2026-11-29, lane G).
  */
-const DESCRIBED_HELD = "Your job is saved. Take out phone numbers, emails, links and street addresses. Then companies can see it.";
+const DESCRIBED_HELD = "Your job is saved. Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.";
 const describedMiddle = (proven: boolean, companiesCanSee: CompaniesCanSee, held = false) => `${held ? DESCRIBED_HELD
   : proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
   + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false

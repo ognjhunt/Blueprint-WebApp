@@ -16,7 +16,7 @@
  *   reading of its sentence (`anonymizedOpportunityDraft`), and its questions are the catalog's for that kind.
  */
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
-import { REMOVED, asWritten, containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld,
+import { REMOVED, asWritten, containsContactDetails, foldDigits, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld,
   type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
 
@@ -74,8 +74,54 @@ export type DescribedSentenceHold = "contact_detail";
 export function describedJobSentenceHold(sentence: string | null | undefined): DescribedSentenceHold | null {
   const text = String(sentence ?? "").trim();
   if (!text) return null;
-  if (containsContactDetails(text)) return "contact_detail";
+  if (containsContactDetails(text) || holdOnlyDetail(text)) return "contact_detail";
   return identifyingDetailsRemoved(text, { names: [], addresses: [], contacts: [] }) ? "contact_detail" : null;
+}
+
+/*
+ * Owner decision 3 (2026-11-29; stress test lanes A and B): what holds a described job's sentence on top of the shared
+ * redaction, read by the hold alone (the redaction other surfaces show is not widened): a precise place (coordinates as a
+ * decimal pair or in degrees, or a plus code), a street address written in lower case, and a phone extension written on
+ * its own. Each pattern is narrow on purpose, so a clean job sentence (counts, sizes, rates, rack bays, lines, "the same
+ * way") is never held; what each leaves out is said beside it.
+ */
+/** Two decimals with at least three places, a latitude then a longitude ("39.7817, -89.6501"), not a size with a unit and
+ * not two parts of a position with three ("(0.277, -0.182, 0.539) m"). Two places or fewer ("39.78, -89.65") are left out:
+ * sizes and spacings are written that way. */
+const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)[-+]?(\d{1,2}\.\d{3,})\s*°?\s*[NS]?(?:\s*[,;]\s*|\s+)[-+]?(\d{1,3}\.\d{3,})\s*°?\s*[EW]?(?![\p{N}.])(?!\s*[,;]\s*[-+]?\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
+/** A value in degrees with its hemisphere letter ("39°46'54\"N", "39.7817° N", "N 39° 46.9'"); a bare angle ("90°") or a
+ * temperature ("180°C") is not a place. Degrees with no hemisphere letter are left out. */
+const DEGREES = /(?<![\p{L}\p{N}])\d{1,3}(?:\.\d+)?\s*°\s*(?:\d{1,2}(?:\.\d+)?\s*['’′]\s*(?:\d{1,2}(?:\.\d+)?\s*(?:["”″]|['’′]{2})\s*)?)?[NSEW](?![\p{L}])|(?<![\p{L}])[NSEW]\s*\d{1,3}(?:\.\d+)?\s*°\s*\d{1,2}(?:\.\d+)?\s*['’′]/gu;
+/** A plus code (Open Location Code): four, six or eight of its letters and digits, "+", then two or three ("86HJQ8HV+2X",
+ * "Q8HV+2X"), with at least one letter. A code padded with zeros (an area, "86HJ0000+") is left out. */
+const PLUS_CODE = /(?<![\p{L}\p{N}+])(?:[23456789CFGHJMPQRVWX]{8}|[23456789CFGHJMPQRVWX]{6}|[23456789CFGHJMPQRVWX]{4})\+[23456789CFGHJMPQRVWX]{2,3}(?![\p{L}\p{N}])/giu;
+/** A house number, an optional direction, one to three name words and a plain street word, in any case ("15 mill road",
+ * "1200 n main st"). Only street words that are not also everyday job words; "lane", "way", "drive", "place" and "court"
+ * are left out ("pick lane 12", "the same way"). */
+const LOWER_CASE_STREET = /(?<![\p{L}\p{N}])\d{1,6}[a-z]?\s+(?:(?:n|s|e|w|ne|nw|se|sw|north|south|east|west)\.?\s+)?((?:\p{L}[\p{L}'-]*\s+){1,3})(?:street|st|avenue|ave|road|rd|boulevard|blvd|highway|hwy|parkway|pkwy)\.?(?![\p{L}\p{N}])/giu;
+/** Words that make the number a count, not a house number ("3 carts down the road", "2 pallets on main road"). */
+const NOT_A_STREET_NAME = new Set(["the", "a", "an", "to", "from", "on", "in", "of", "at", "by", "for", "into", "onto", "off", "out", "up",
+  "down", "over", "under", "and", "or", "then", "per", "each", "every", "same", "other", "more", "less", "than", "with", "along", "across",
+  "near", "past", "lane", "lanes", "way", "sided", "story", "storey", "level", "floor", "wide", "deep", "high", "long", "boxes", "box",
+  "cartons", "carton", "cases", "case", "totes", "tote", "pallets", "pallet", "parts", "part", "items", "item", "pieces", "piece", "units",
+  "bins", "bin", "trays", "tray", "crates", "crate", "bags", "bag", "bottles", "cans", "carts", "cart", "trucks", "truck", "vans", "loads",
+  "orders", "packages", "parcels", "rolls", "sheets", "times", "minutes", "hours", "days", "shifts", "people", "workers", "robots", "miles",
+  "mile", "km", "kg", "lb", "lbs", "m", "cm", "mm", "ft", "feet", "foot", "meters", "metres", "inch", "inches"]);
+/** A phone extension: "ext 4471", "extension 4471", "x4471" (a lower-case x and three to six digits, not after a number,
+ * so "1200 x 800" and a model "X400" are not one); a length after it ("extension 12 m") is not one. */
+const EXTENSION = /(?<![\p{L}])(?:ext|extn|extension)\.?\s*(?:no\.?\s*)?#?\s*\d{2,6}(?![\p{N}])(?!\s*(?:mm|cm|m|km|ft|in|inch|inches|feet|metres|meters|kg|lbs?|%)(?![\p{L}]))|(?<![\p{L}\p{N}.])(?<!\d\s{0,2})x\d{3,6}(?![\p{L}\p{N}])/giu;
+
+/** Whether the sentence holds one of the hold-only forms above (owner decision 3). */
+function holdOnlyDetail(sentence: string): boolean {
+  const text = foldDigits(sentence.replace(/[º˚]/g, "°").normalize("NFKC")).replace(/[\u2212\u2012\u2013]/g, "-");
+  for (const match of text.matchAll(COORDINATE_PAIR)) if (Number(match[1]) <= 90 && Number(match[2]) <= 180) return true;
+  if (new RegExp(DEGREES.source, "u").test(text)) return true;
+  for (const match of text.matchAll(PLUS_CODE)) if (/[a-z]/i.test(match[0])) return true;
+  for (const match of text.matchAll(LOWER_CASE_STREET))
+    if (!match[1].trim().toLowerCase().split(/\s+/).some(word => NOT_A_STREET_NAME.has(word))) return true;
+  // The bare "x" form is read in lower case only ("X400" is a model); the worded forms in any case.
+  for (const match of text.matchAll(EXTENSION)) if (!/^X/.test(match[0])) return true;
+  return false;
 }
 
 /**
