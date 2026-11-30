@@ -1470,6 +1470,46 @@ describe("a field of the wrong type", () => {
   });
 });
 
+// Stress test I-10 (owner-approved, 2026-11-30): the place, the site's name and the company had no length limit at the
+// public start route (a 300 KB company name was saved, a 220 KB place answered 500). Each is now refused past its limit
+// with the field named and a plain sentence, as the description's limit is.
+describe("the place, the site's name and the company have a length limit", () => {
+  const sitePayload = (requestId: string, override: Record<string, unknown>) => ({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...override });
+  const post = async (override: Record<string, unknown>) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `length-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, override)) });
+      return { status: response.status, body: await response.json(),
+        saved: Boolean(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)) };
+    } finally { await stopServer(server); }
+  };
+
+  it.each([
+    ["siteLocation", "A".repeat(301), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["siteLocation", "Austin, TX ".repeat(5_000), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["siteName", "B".repeat(301), "site_location_too_long", "Shorten the place to 300 characters or fewer."],
+    ["company", "C".repeat(201), "company_name_too_long", "Shorten the company name to 200 characters or fewer."],
+    ["company", "C".repeat(60_000), "company_name_too_long", "Shorten the company name to 200 characters or fewer."],
+  ])("refuses a %s past its limit with the field named, and saves nothing", async (field, value, code, message) => {
+    const result = await post({ [field]: value });
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({ ok: false, field, code, message });
+    expect(result.saved).toBe(false);
+  });
+
+  it("takes each at its limit", async () => {
+    const result = await post({ siteLocation: "A".repeat(300), siteName: "B".repeat(300), company: "C".repeat(200) });
+    expect(result.status).toBe(201);
+    expect(result.saved).toBe(true);
+  });
+});
+
 describe("the bot trap", () => {
   it("answers a filled trap with a fake success and saves nothing", async () => {
     process.env.NODE_ENV = "development";

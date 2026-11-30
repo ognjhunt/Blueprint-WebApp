@@ -232,6 +232,7 @@ import { TASK_CONTEXT_AS_WRITTEN_FIELD, TASK_CONTEXT_IDENTITY_FIELD } from "../u
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
 import { withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
+import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 
 const router = Router();
 
@@ -1204,6 +1205,17 @@ export async function submitInboundRequest(req: Request, res: Response) {
     if (taskStatement.length > JOB_DESCRIPTION_MAX_LENGTH) {
       return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "task_statement_too_long",
         message: JOB_DESCRIPTION_TOO_LONG } satisfies SubmitInboundRequestResponse);
+    }
+    // The place, the site's name and the company, the same way (stress test I-10, `intakeFieldLimits.ts`).
+    const tooLongPlace = siteLocation.length > SITE_PLACE_MAX_LENGTH ? "siteLocation" as const
+      : siteName.length > SITE_PLACE_MAX_LENGTH ? "siteName" as const : null;
+    if (tooLongPlace) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "site_location_too_long",
+        field: tooLongPlace, message: SITE_PLACE_TOO_LONG } satisfies SubmitInboundRequestResponse);
+    }
+    if ((payload.company?.trim() ?? "").length > COMPANY_NAME_MAX_LENGTH) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "company_name_too_long",
+        field: "company", message: COMPANY_NAME_TOO_LONG } satisfies SubmitInboundRequestResponse);
     }
 
     // 3. Validate email
