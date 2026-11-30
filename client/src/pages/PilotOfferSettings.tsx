@@ -297,7 +297,7 @@ export default function PilotOfferSettings() {
           {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}
         </select></label>
         {/* The company's own term (owner-approved, 2026-11-30); a site whose job fits reads it in its own words. */}
-        <label><input type="checkbox" checked={draft.paysOnceAtRate} aria-describedby="pilot-offer-rate-hint"
+        <label className="ws-check-row"><input type="checkbox" checked={draft.paysOnceAtRate} aria-describedby="pilot-offer-rate-hint"
           onChange={() => set({ paysOnceAtRate: !draft.paysOnceAtRate })} /> {PAYS_ONCE_AT_RATE_COMPANY}</label>
         <p className="ws-note" id="pilot-offer-rate-hint">{PAYS_ONCE_AT_RATE_HINT}</p>
         {index === 1 && <><label>{BOOKING_LINK_LABEL}

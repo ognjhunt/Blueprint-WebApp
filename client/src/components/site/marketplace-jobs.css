@@ -844,6 +844,7 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
   line-height: 1.45;
 }
 .job-validated li { display: inline-flex; align-items: center; gap: 4px; }
-.job-validated li + li::before { content: "·"; margin: 0 7px; }
+/* The dot trails its part, so a part that wraps starts its line, never a dot. */
+.job-validated li:not(:last-child)::after { content: "·"; margin: 0 7px; }
 .job-validated svg { flex: none; color: #1f6b43; }
 .company-job .job-validated { margin: 6px 0 10px; font-size: 14px; }

@@ -27,7 +27,7 @@ export function UpdatePreferencesForm(props: FormProps) {
 
 function PreferencesForm({ preferences, pending, save, jobEmails, offerPublished = null }: FormProps) {
   const [jobs, setJobs] = useState<'every' | 'fits_offer'>(preferences?.jobEmailJobs ?? 'every');
-  return <form className="ws-form ws-section" onSubmit={event => {
+  return <form className="ws-form ws-section ws-email-choices" onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     save({ newsletter: data.get('newsletter') === 'on',
