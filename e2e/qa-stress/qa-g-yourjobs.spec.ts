@@ -4,7 +4,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { ORIGIN, csrf, outbox } from "../helpers/journey";
-import { answer, approvedCompany, companyG, harnessPost, linksOf, local, postJob, proveFromEmail, save, outboxAll } from "./qa-g-lib";
+import { answer, approvedCompany, companyG, EVIDENCE, harnessPost, linksOf, local, postJob, proveFromEmail, save, outboxAll } from "./qa-g-lib";
 
 const stamp = String(Date.now());
 
@@ -29,7 +29,7 @@ test("G-yourjobs: the Your jobs email's link lists the site's job", async ({ req
     await expect(page.getByText(/^\d+ jobs?$|No jobs here yet\./).first()).toBeVisible({ timeout: 20_000 });
     (reads[label] as Record<string, unknown>).page = (await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 200);
     (reads[label] as Record<string, unknown>).later = await api();
-    await page.screenshot({ path: `/home/user/Blueprint-WebApp/qa-2026-11-29/g/screens/yourjobs-${label}.png`, fullPage: true });
+    await page.screenshot({ path: `${EVIDENCE}/screens/yourjobs-${label}.png`, fullPage: true });
   };
   await ask("no-activity");
   expect((await answer(request, company, site.requestId, "interested", "We move sealed cartons every day.")).status).toBe(200);

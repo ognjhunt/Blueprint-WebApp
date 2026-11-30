@@ -17,7 +17,8 @@ import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmation
 import { COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { PILOT_OFFER_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
 
-export const EVIDENCE = "/home/user/Blueprint-WebApp/qa-2026-11-29/g";
+/** Lane G's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
+export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/g";
 for (const dir of ["outbox", "screens", "runs"]) fs.mkdirSync(path.join(EVIDENCE, dir), { recursive: true });
 
 /** A run stamp in letters (digits in a company name read as a phone number and are refused). */
