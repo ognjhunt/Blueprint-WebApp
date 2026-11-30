@@ -83,10 +83,9 @@ error.
 The job's summary line (owner, 2026-11-29): each listed job is also shown in
 one standard shape, as four chips (action, item, from, to) labelled "Summary
 by Blueprint, from the site's words", beside the site's own sentence, never in
-its place, on the company's job page, its Find jobs card and the PDF; the
-new-job email names the job by its action and item ("New job on Blueprint:
-Stack sealed cartons"), else by its title as before (owner-approved
-2026-11-30). It is
+its place, on the company's job page, its Find jobs card and the PDF; its
+action and item ("Stack sealed cartons") are the job's title for companies
+when the brief's title is not cleared (below). It is
 picked, not written: the `job_summary_line` lane reads only the sentence
 exactly as companies already read it (after the name check), and plain code
 keeps the four phrases only when every word is a word of that text
@@ -188,10 +187,17 @@ when it lands, wins and the brief is written again), chooses two to five
 questions (a catalog question wherever one fits, since offers are matched on
 those answers; its own where none does; nothing the description already says),
 each of its own with one line on why companies ask it, at most two follow-ups
-asked only after the choice that asks them, and a concise title that a company
-reads on its Find jobs card and the job's page once screened like the brief's
-other words. The site is asked when it wants the job first (no model needed),
-then the brief's questions, then the three above (`adaptiveTapSequence` in
+asked only after the choice that asks them, and a concise title for companies,
+screened like the brief's other words. A job has one title wherever a company
+reads it (owner-approved 2026-11-30; `server/utils/companyJobTitle.ts`): the
+brief's title once cleared by the name check, else the summary line's action
+and item, else the category title, settled when the job is sent (the send
+waits a few seconds for a brief still being written) and stored, so the
+new-job email and the daily digest, the Find jobs card, the job's page and its
+PDF, and the introduction email all name it the same way; it changes only when
+the description changes, or when the site removes the summary line it came
+from. The site is asked when it wants the job first (no model needed), then the
+brief's questions, then the three above (`adaptiveTapSequence` in
 `client/src/lib/adaptiveTaps.ts`); a brief not ready a few seconds after that
 first question leaves today's questions for the visit, and the job page asks the
 brief's once it lands. Choices only, never free text. Each run is held against

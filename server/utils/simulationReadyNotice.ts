@@ -21,7 +21,7 @@
  *   (`internalTestRowMayBeDelivered`). A real company is never sent one about a test job, nor the test company about a
  *   real job.
  *
- * Nothing about the site: the job's title as its page leads with it (`companyJobHeadline`) and the job's link.
+ * Nothing about the site: the job's title as its page leads with it (`companyJobTitle.ts`) and the job's link.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
@@ -82,7 +82,9 @@ export async function queueSimulationReadyNotices(jobId: string, now: () => Date
     { CUSTOMER_JOB_EMAIL_IDENTITY }] = await Promise.all([import("./captureOutbox"), import("./companyJobPage"),
     import("./freeTextScreening"), import("./jobAutoSend"), import("./jobCompanies"), import("./companyJobViews"),
     import("./robotTeamAccessEmails"), import("./emailLayout")]);
-  // The title's object name only once the model pass over it has succeeded, as in the new-job email.
+  // The job's one title for companies, as its new-job email and its page name it (`companyJobTitle.ts`); else the title
+  // from the reading, its object name only once the model pass over it has succeeded.
+  const named = await import("./companyJobTitle").then(({ companyJobTitleFor }) => companyJobTitleFor(jobId));
   const known = await knownSiteIdentity(first).catch(() => null);
   const screenings = await loadScreenings(jobId);
   return store.runTransaction(async (tx): Promise<SimulationReadyQueueResult> => {
@@ -115,7 +117,7 @@ export async function queueSimulationReadyNotices(jobId: string, now: () => Date
       if ((await tx.get(ref)).exists) continue;
       planned.push({ ref, companyId, ...recipient });
     }
-    const title = companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
+    const title = named ?? companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
     for (const row of planned) {
       const message = simulationReadyEmail({ to: row.email, title,
         jobUrl: jobEmailUrl(companyJobUrl(jobId), jobId, { id: row.companyId, email: row.email, revision: row.revision }) });

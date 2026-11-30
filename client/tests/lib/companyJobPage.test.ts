@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { VISIT_MUST_CONFIRM, answerSpeedInWords, describedJobHeadline, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
-  publicJobKind, rateInWords, sharedOnInWords, simulationDownloadLabel, visitMustConfirm, type FitSummaryRow } from "@/lib/companyJobPage";
+import { VISIT_MUST_CONFIRM, answerSpeedInWords, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
+  publicJobKind, rateInWords, sharedOnInWords, simulationDownloadLabel, summaryLineTitle, visitMustConfirm, type FitSummaryRow } from "@/lib/companyJobPage";
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 
 /**
@@ -46,14 +46,10 @@ describe("the job's title", () => {
     expect(headline("other", "towels", { actions: ["teleporting"] })).toBe("Automation job: towels");
   });
 
-  // C-6 (owner-approved): a described job the reading cannot place is titled by its summary line's action and item.
-  it("titles a described job the reading cannot place by its summary's action and item, and only that kind", () => {
-    const summary = { action: "fold", item: "bath towels", from: null, to: "shelf" };
-    expect(describedJobHeadline("Other", "Automation job", summary)).toBe("Fold bath towels");
-    expect(describedJobHeadline("Other", "Automation job", null)).toBe("Automation job");
-    expect(describedJobHeadline("Other", "Automation job", { action: "", item: "towels", from: null, to: null })).toBe("Automation job");
-    expect(describedJobHeadline("Palletizing", "Palletize cartons", summary)).toBe("Palletize cartons");
-    expect(describedJobHeadline("Transport", "Move things between places", summary)).toBe("Move things between places");
+  // C-6 (owner-approved): a job is titled by its summary line's action and item; since C2-2 (owner-approved 2026-11-30) a
+  // job of any kind, when its brief's title is not cleared (`server/utils/companyJobTitle.ts`, tested there).
+  it("names a job by its summary's action and item", () => {
+    expect(summaryLineTitle({ action: "fold", item: "bath  towels", from: null, to: "shelf" })).toBe("Fold bath towels");
   });
 });
 

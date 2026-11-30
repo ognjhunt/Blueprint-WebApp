@@ -281,8 +281,8 @@ export async function readSummaryLine(jobId: string, text: string,
 }
 
 /**
- * The summary line of the sentence a company reads of this job now, for the new-job email's subject (owner-approved
- * 2026-11-30, X-10): the stored one, or a pass started now and waited for at most `waitMs`. Null when there is none (the
+ * The summary line of the sentence a company reads of this job now, for the job's one title for companies as the send
+ * settles it (owner-approved 2026-11-30, X-10, C2-2; `companyJobTitle.ts`): the stored one, or a pass started now and waited for at most `waitMs`. Null when there is none (the
  * name check over the sentence has not succeeded, the feature is off, the site removed it, the pass refused or did not
  * answer in time). Never throws.
  */
@@ -308,7 +308,8 @@ export async function summaryLineForNewJob(jobId: string, waitMs = 5_000): Promi
  * The site's one press (owner link only; `POST /api/site-task-brief/:token/summary-line/remove`): the summary picked from
  * this exact text is removed for every reader at once and the removal is stored, so no new pass reads that text, and it
  * is stored against the site's own sentence too (F-6), so it holds however that sentence is screened later. A pass under
- * way for it ends without writing. Only for the job's own current summary: the key of the text a company reads of the job
+ * way for it ends without writing, and a title for companies settled from it is settled again (`companyJobTitle.ts`). Only
+ * for the job's own current summary: the key of the text a company reads of the job
  * now (stress test I-11, owner-approved 2026-11-30: any 64-hex key wrote a record); any other key is `not_current` and
  * nothing is written. `unavailable` when there is no store or the key is not a digest.
  */
@@ -323,6 +324,9 @@ export async function removeSummaryLineBySite(jobId: string, key: string): Promi
   // The site's own sentence too: the key was just checked to be the summary of what a company reads of it now.
   if (now.siteSentence?.trim())
     await collection.doc(summaryLineSiteSentenceKey(now.siteSentence)).set({ ...removed, kind: "site_sentence" }, { merge: true });
+  // The job's title for companies, when it was settled from this summary, is settled again without it (C2-2;
+  // `companyJobTitle.ts`): the brief's title once cleared, else the category title. Nothing is started or waited for.
+  await import("./companyJobTitle").then(({ settleCompanyJobTitle }) => settleCompanyJobTitle(jobId, { waitMs: 0, replace: "summary" }));
   return "removed";
 }
 

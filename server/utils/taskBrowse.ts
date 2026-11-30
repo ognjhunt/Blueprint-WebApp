@@ -9,7 +9,8 @@ import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyBriefTitle, companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, siteSentenceSource,
   summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
-import { describedJobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
+import { publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
+import { companyJobTitle } from "./companyJobTitle";
 import { KINDS_OF_JOB_TYPE } from "../../client/src/lib/jobFacts";
 import { jobReadingOf } from "./siteRobotFit";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
@@ -110,9 +111,10 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
       simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
       // The "Validated" line (owner-approved, 2026-11-30): only what the job's page shows, or its listing says.
       validated: companyValidatedFacts(record, { described: true, taskFamily: card.taskFamily, reading: null, video: false }),
-      // The brief's concise title once screened (owner, 2026-11-30); else the category title, or for a job the reading
-      // cannot place its summary's action and item (`describedJobHeadline`).
-      headline: briefTitle ?? describedJobHeadline(card.taskFamily, jobTitleForDisplay(card.title), summaryLine),
+      // The job's one title for companies (C2-2, X2-6; `companyJobTitle.ts`): the one settled when it was sent, else the
+      // brief's title once screened, else its summary line, else the category title.
+      headline: companyJobTitle(record, brief, known, describedJobModelScreening(), { briefTitle, summaryLine,
+        categoryTitle: jobTitleForDisplay(card.title) }),
       headlineFacts: rateInWords(readJobFacts(record)) };
   }
   const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
@@ -123,10 +125,11 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
     loadScreenings(card.id),
     currentJobBrief(record, brief),
   ]);
-  // The site's sentence, and the title (the brief's own, else the object name from the video reading), only once the
-  // model pass over each has succeeded (`siteWordsForCompany`, `companyJobHeadline`); else it starts now.
+  // The site's sentence, the brief's title and the title from the video reading (its object name), each only once the
+  // model pass over it has succeeded (`siteWordsForCompany`, `companyBriefTitle`, `companyJobHeadline`); else it starts now.
   const read = (results: typeof screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
-    headline: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results, jobBrief) });
+    briefTitle: companyBriefTitle(jobBrief, known, results),
+    categoryTitle: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results) });
   let words = read(screenings);
   if (screenings.missing.length && screeningWaitMs > 0) {
     if (await screenAndWait(card.id, screenings.missing, screeningWaitMs)) words = read(await loadScreenings(card.id));
@@ -136,7 +139,9 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   // The job's summary line, picked from exactly the sentence the card shows (`jobSummaryLine.ts`); none: nothing.
   const summaryLine = await summaryLineForCompany(card.id, words.sentence, known, siteSentenceSource(brief));
   return { ...card, region: card.region || country || "", sentence: words.sentence, ...(summaryLine ? { summaryLine } : {}), simulationStage,
-    simulationDownloadAvailable, hasVideo: true, headline: words.headline,
+    simulationDownloadAvailable, hasVideo: true,
+    // The job's one title for companies (C2-2, X2-6; `companyJobTitle.ts`), as the described card's.
+    headline: companyJobTitle(record, brief, known, true, { briefTitle: words.briefTitle, summaryLine, categoryTitle: words.categoryTitle }),
     headlineFacts: rateInWords(readJobFacts(record)),
     validated: companyValidatedFacts(record, { described: false, taskFamily: card.taskFamily, reading: jobReadingOf(record), video: true }) };
 }

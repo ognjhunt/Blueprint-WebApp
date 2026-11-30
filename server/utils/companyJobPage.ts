@@ -15,7 +15,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
 import { jobFactsInWords } from "../../client/src/lib/jobFacts";
-import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, describedJobHeadline, fitObjectRow, fitSummary,
+import { SIMULATION_STATUS, SITE_IDENTITY_RULE, answerSpeedInWords, fitObjectRow, fitSummary,
   jobHeadline, rateInWords, visitMustConfirm, type FitSummaryRow } from "../../client/src/lib/companyJobPage";
 import { jobBriefFitSummary, jobBriefWords, type JobBriefEstimates, type StoredJobBrief } from "../../client/src/lib/jobBrief";
 import { readJobFacts } from "./jobFacts";
@@ -49,6 +49,7 @@ import { simulationContentsOf } from "../../client/src/lib/simulationContents";
 import { usStateCodeOf } from "../../client/src/lib/pilotOffers";
 import { companySimulationStatus } from "./simulationRequest";
 import { companyValidatedFacts } from "./jobValidated";
+import { companyJobTitle } from "./companyJobTitle";
 
 /**
  * The company still stands approved as a deployment company (never a technology partner: the site agreed to share its
@@ -320,7 +321,8 @@ function briefWordsKept(brief: StoredJobBrief, known: KnownSiteIdentity, screeni
 /**
  * The brief's concise title for companies (owner, 2026-11-30: "the 'title' can be made more concise by AI (for deployment
  * companies to see)"), or null: only from a brief written from what the record holds now, and only once the screening of
- * the brief's words keeps it whole (`briefWordsKept`). Null leaves today's title, built from the job's kind and object.
+ * the brief's words keeps it whole (`briefWordsKept`). The first of the job's one title for companies; null leaves the
+ * summary line's or the category title (`companyJobTitle.ts`).
  */
 export function companyBriefTitle(jobBrief: StoredJobBrief | null, known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED(),
   deterministicOnly = false): string | null {
@@ -330,14 +332,11 @@ export function companyBriefTitle(jobBrief: StoredJobBrief | null, known: KnownS
 
 /**
  * The job's title from the video reading (`jobHeadline`), with the object's name only as `companyJobObject` allows: no
- * name at all without the site's identity, or while the model pass over it has not succeeded. With the job's current
- * brief given, its concise title instead once screened (`companyBriefTitle`).
+ * name at all without the site's identity, or while the model pass over it has not succeeded. The category title of the
+ * job's one title for companies, after the brief's title and the summary line (`companyJobTitle.ts`).
  */
 export function companyJobHeadline(record: Record<string, any>, taskFamily: string, fallback: string,
-  known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED(), jobBrief: StoredJobBrief | null = null): string {
-  // The brief's own title once it is screened (`companyBriefTitle`); the title built from the reading otherwise.
-  const titled = companyBriefTitle(jobBrief, known, screenings);
-  if (titled) return titled;
+  known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED()): string {
   const reading = jobReadingOf(record);
   const object = known ? companyJobObject(reading?.object ?? null, known, screenings) : null;
   return jobHeadline({ kind: reading?.kind ?? null, object, actions: readingActionsOf(record), taskFamily, fallback });
@@ -520,7 +519,9 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
       successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
       clarification: clarification === undefined ? undefined : siteReplyStateForCompany(clarification, known, results),
       packet,
-      headline: companyJobHeadline(record, taskFamily, jobTitleForDisplay(access.details.title), known, results, jobBrief.current),
+      // The brief's title and the title from the reading, each once screened, for the job's one title (below).
+      briefTitle: companyBriefTitle(jobBrief.current, known, results),
+      categoryTitle: companyJobHeadline(record, taskFamily, jobTitleForDisplay(access.details.title), known, results),
       // The job's brief, else the questions the site's page asked, chosen the same way, "Not stated" where the site
       // skipped one; the object's name only as `companyJobObject` allows it (`companyFitSummary`).
       fit: companyFitSummary({ jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts,
@@ -530,11 +531,14 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   let words = siteWords(screenings);
   if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000))
     words = siteWords(await loadScreenings(requestId));
-  const { sentence, successRule: successRead, clarification: clarificationRead, packet, headline, fit } = words;
+  const { sentence, successRule: successRead, clarification: clarificationRead, packet, briefTitle, categoryTitle, fit } = words;
   // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
   if (clarificationRead?.state === "shown") await queueClarificationNotice(requestId, viewer.companyId);
   // The job's summary line, picked from exactly this sentence, shown above it (`jobSummaryLine.ts`); none: nothing.
   const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
+  // The job's one title for companies (C2-2, X2-6; `companyJobTitle.ts`): the one settled when it was sent, as its email,
+  // its card and its PDF name it; else the brief's title once screened, else the summary line, else the reading's title.
+  const headline = companyJobTitle(record, brief, known, true, { briefTitle, summaryLine, categoryTitle });
   const successRule = successRead.state === "shown" ? successRead.text : "";
   // A rule the site gave that is not shown yet is said so, never as "The site has not said what counts as done yet"
   // (a review of PR #1437).
@@ -715,10 +719,10 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     schemaVersion: "company_job_page.v1",
     id: requestId,
     title: details.title,
-    // The brief's concise title once screened (owner, 2026-11-30); else the category title, or for a job the reading
-    // cannot place its summary's action and item (`describedJobHeadline`).
-    headline: briefTitle ?? describedJobHeadline(taskFamily, jobHeadline({ kind: null, object: null, actions: [], taskFamily,
-      fallback: jobTitleForDisplay(details.title) }), summaryLine),
+    // The job's one title for companies (C2-2, X2-6; `companyJobTitle.ts`): the one settled when it was sent, else the
+    // brief's concise title once screened (owner, 2026-11-30), else its summary line, else the category title.
+    headline: companyJobTitle(record, brief, known, describedJobModelScreening(), { briefTitle, summaryLine,
+      categoryTitle: jobHeadline({ kind: null, object: null, actions: [], taskFamily, fallback: jobTitleForDisplay(details.title) }) }),
     headlineFacts: rateInWords(facts),
     taskFamily,
     publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),

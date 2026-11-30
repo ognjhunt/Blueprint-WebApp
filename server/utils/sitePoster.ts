@@ -244,7 +244,9 @@ export async function moreFromSiteForCompany(requestId: string, record: Record<s
     const [place, known, screenings] = await Promise.all([companyPlaceOf(job.record).catch(() => null),
       knownSiteIdentity(job.record).catch(() => null), loadScreenings(job.id)]);
     const thumbnail = taskThumbnailUrl(job.id, job.record) ? jobThumbnailViewUrl(job.id, companyId) : null;
-    return { id: job.id, headline: companyJobHeadline(job.record, job.taskFamily, jobTitleForDisplay(job.title), known, screenings),
+    // The job's one title for companies (`companyJobTitle.ts`), as its own card and page name it.
+    const titled = await import("./companyJobTitle").then(({ companyJobTitleFor }) => companyJobTitleFor(job.id));
+    return { id: job.id, headline: titled ?? companyJobHeadline(job.record, job.taskFamily, jobTitleForDisplay(job.title), known, screenings),
       taskFamily: job.taskFamily, place, thumbnailUrl: thumbnail, ...(thumbnail ? { thumbnailSource: thumbnailSourceOf(job.record) } : {}) };
   }));
   return { siteRef: siteRefFor(companyId, groupKey), others: group.jobs.length, ...(group.capped ? { capped: true as const } : {}),

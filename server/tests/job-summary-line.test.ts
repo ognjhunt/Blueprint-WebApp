@@ -514,11 +514,16 @@ describe("the title of a described job the reading cannot place", () => {
     expect((await list())[0].headline).toBe("Automation job");
   });
 
-  it("stays the category title for a job of any other kind, summary or not", async () => {
-    await page(); await settled();
+  // C2-2 (owner-approved, 2026-11-30): one order for every job, whatever its kind: the brief's title once cleared, else
+  // the summary line, else the category title. A job of another kind kept its category title beside a summary line,
+  // while its new-job email named it by the summary line.
+  it("is its summary's action and item for a job of any other kind too, as its new-job email names it", async () => {
+    const first = await page();
+    expect(first.item.headline).toBe("Palletize cartons");
+    await settled();
     const opened = await page();
     expect(opened.item.summaryLine).toEqual(GOOD);
-    expect(opened.item.headline).toBe("Palletize cartons");
-    expect((await list())[0].headline).toBe("Palletize cartons");
+    expect(opened.item.headline).toBe("Stack sealed cartons");
+    expect((await list())[0].headline).toBe("Stack sealed cartons");
   });
 });

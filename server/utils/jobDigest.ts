@@ -17,7 +17,8 @@
  *   digest being cancelled; the gate then reads the jobs the rebuilt email names, and cancels it only with none left.
  *
  * Bounded by the existing limits: one email per company per day, at most `OPEN_JOBS_ALERT_MAX_JOBS` jobs named in it.
- * Nothing identifying a site is held or sent: the title, kind, how often and the country, as the new-job email says them.
+ * Nothing identifying a site is held or sent: the title, kind, how often and the country, as the new-job email says them;
+ * the title is the job's one title for companies (`companyJobTitle.ts`), read again as the digest goes.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -48,6 +49,22 @@ export async function readDigestHold(tx: Tx, companyId: string, atIso: string): 
   return { ref, companyId, day, held: (await tx.get(ref)).data() };
 }
 
+/**
+ * Each held job's title for companies as it reads now (`companyJobTitle.ts`): the one settled when it was sent, which is
+ * the one held, unless the site changed its description since. Read before the transaction; a job no company can read
+ * keeps the title held (it is left out anyway).
+ */
+async function titlesNow(jobs: unknown): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  const { companyJobTitleFor } = await import("./companyJobTitle");
+  for (const job of (Array.isArray(jobs) ? jobs : []).slice(0, OPEN_JOBS_ALERT_MAX_JOBS) as DigestJob[]) {
+    const title = typeof job?.jobId === "string" ? await companyJobTitleFor(job.jobId) : null;
+    if (title) titles.set(job.jobId, title);
+  }
+  return titles;
+}
+const withTitle = (job: DigestJob, titles: ReadonlyMap<string, string>): DigestJob => ({ ...job, title: titles.get(job.jobId) ?? job.title });
+
 /** Hold one job for that digest, in the send's transaction: once, at most `OPEN_JOBS_ALERT_MAX_JOBS` named, the rest counted. */
 export function holdForDigest(tx: Tx, hold: DigestHold, job: DigestJob, fits: boolean): void {
   const jobs: DigestJob[] = Array.isArray(hold.held?.jobs) ? hold.held!.jobs : [];
@@ -73,6 +90,7 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
   const [{ jobEmailUrl, findJobsEmailUrl }] = await Promise.all([import("./jobAutoSend")]);
   for (const doc of due) {
     try {
+      const titles = await titlesNow(doc.data()?.jobs);
       const result = await store.runTransaction(async (tx): Promise<"queued" | "closed" | "skip"> => {
         const held = (await tx.get(doc.ref)).data();
         if (!held || held.status !== "collecting") return "skip";
@@ -85,7 +103,7 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
         const jobs: DigestJob[] = (Array.isArray(held.jobs) ? held.jobs : []).filter((job: DigestJob) => typeof job?.jobId === "string")
           .slice(0, OPEN_JOBS_ALERT_MAX_JOBS);
         const listed: DigestJob[] = [];
-        for (const job of jobs) if ((await loadCompanyJobAccess(job.jobId, undefined, tx)).access.listed) listed.push(job);
+        for (const job of jobs) if ((await loadCompanyJobAccess(job.jobId, undefined, tx)).access.listed) listed.push(withTitle(job, titles));
         const close = (status: "sent_to_outbox" | "closed") => tx.set(doc.ref, { status, closedAtIso: now().toISOString() }, { merge: true });
         if (queuedBefore) { close("sent_to_outbox"); return "skip"; }
         if (!company || !companyMaySeeJobs(company as never) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !listed.length) {
@@ -133,6 +151,8 @@ export async function jobDigestNow(entry: OutboxEntry): Promise<{ subject: strin
   const listed: DigestJob[] = [];
   for (const job of jobs) if ((await loadCompanyJobAccess(job.jobId)).access.listed) listed.push(job);
   if (!listed.length || listed.length === named.size) return null;
+  const titles = await titlesNow(listed);
+  listed.splice(0, listed.length, ...listed.map(job => withTitle(job, titles)));
   const email = String(entry.to ?? "").trim().toLowerCase();
   const revision = typeof company.decidedAtIso === "string" ? company.decidedAtIso : null;
   const { jobEmailUrl, findJobsEmailUrl } = await import("./jobAutoSend");

@@ -157,10 +157,10 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
 }
 
 /**
- * The new-job email (package E, E4), like a load alert: the job's title (its summary line's action and item when it has one,
- * `summaryLineForNewJob`, owner-approved 2026-11-30, X-10; else `jobHeadline`: what is done to what, from the video
- * reading, else the kind of job), how often and how long when the site said, and the country. Never the site's name,
- * place, contact or sentence. A job without a kind ("Other") or a country leaves that line out.
+ * The new-job email (package E, E4), like a load alert: the job's one title for companies (`companyJobTitle.ts`,
+ * owner-approved 2026-11-30, X-10, C2-2: the brief's title once cleared, else its summary line's action and item, else
+ * the category title), how often and how long when the site said, and the country. Never the site's name, place,
+ * contact or sentence. A job without a kind ("Other") or a country leaves that line out.
  */
 export const NEW_JOB_EMAIL_SUBJECT = "New job on Blueprint";
 // True of a job sent with its description only as of a filmed one (statement v5 lists both). The answers themselves
@@ -285,15 +285,18 @@ function introductionCompanyLead(path: IntroductionPath, answerLabel: string): {
     : `You answered "${answerLabel}" to a job on Blueprint, and the site accepted. Here are its details:` };
 }
 
-/** The email to the company when a site asks for an introduction (E6): the site's details and the job link. */
+/** The email to the company when a site asks for an introduction (E6): the job's title, the site's details and the job link. */
 export function introductionCompanyEmail(params: { site: IntroductionSiteDetails; jobUrl: string; contactName?: string | null;
   /** The company's stored answer the introduction followed, worded by its fixed label. */
   answerLabel: string;
   /** The word for the site's place, as the sentence the site agreed to says it ("Place" since 2026-11-24). */
   placeLabel?: "Place" | "Address";
   /** How the introduction was made; absent, the site accepted the company's application. */
-  path?: IntroductionPath }) {
+  path?: IntroductionPath;
+  /** The job's one title for companies (`companyJobTitle.ts`), as its new-job email and its page name it (C2-2, C-17). */
+  title?: string | null }) {
   const { site } = params;
+  const title = params.title?.trim() && !GENERIC_TITLES.has(params.title.trim()) ? params.title.trim() : null;
   // The typed location is said once: a job from the public start form stores it as the site's name too, so the site
   // has no name of its own to give.
   const nameIsAddress = Boolean(site.location) && site.location === site.name;
@@ -305,6 +308,7 @@ export function introductionCompanyEmail(params: { site: IntroductionSiteDetails
       "",
       lead.line,
       "",
+      ...(title ? [`Job: ${title}`] : []),
       ...(nameIsAddress ? [] : [`Site: ${site.name}`]),
       ...(site.contactName ? [`Contact: ${site.contactName}`] : []),
       `Email: ${site.email}`,

@@ -9,7 +9,7 @@
  * passes through the site's known identity and the model pass first (`server/utils/companyJobPage.ts`).
  */
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
-import { isJobSummaryFields, type JobSummaryFields } from "./jobSummaryLine";
+import type { JobSummaryFields } from "./jobSummaryLine";
 import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, withDecisionJobFactKeys, type JobFactKey, type JobReading,
   type ReaderJobKind } from "./jobFacts";
 
@@ -72,18 +72,10 @@ export function jobHeadline({ kind, object, actions, taskFamily, fallback }: Hea
 }
 
 /**
- * The title of a described job (owner, 2026-11-29) the keyword reading cannot place ("Other"): its summary line's action
- * and item ("Water plants"), the words a company already reads beside the site's sentence, picked from exactly that
- * sentence and kept by the code check (`client/src/lib/jobSummaryLine.ts`). C-6, stress test 2026-11-29: every such job was
- * titled "Automation job". The category title (`fallback`) for every other kind, and while there is no summary: before
- * one is picked, with the summary line off, or once the site has removed it.
+ * A job named by its summary line's action and item ("Stack sealed cartons"): only words a company already reads beside
+ * the site's sentence, picked from exactly that sentence and kept by the code check (`client/src/lib/jobSummaryLine.ts`).
+ * The job's one title for companies when its brief's title is not cleared (C-6, C2-2; `server/utils/companyJobTitle.ts`).
  */
-export function describedJobHeadline(taskFamily: string, fallback: string, summaryLine: JobSummaryFields | null | undefined): string {
-  if (taskFamily !== "Other" || !isJobSummaryFields(summaryLine)) return fallback;
-  return summaryLineTitle(summaryLine);
-}
-
-/** A job named by its summary line's action and item ("Stack sealed cartons"): only words a company already reads. */
 export function summaryLineTitle(summaryLine: JobSummaryFields): string {
   return capitalized(`${summaryLine.action} ${summaryLine.item}`.replace(/\s+/g, " ").trim());
 }
