@@ -26,6 +26,7 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE,
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { ValidatedLine } from "@/components/site/ValidatedLine";
+import { VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
 import { askForCompanySignInLink, CompanySignInLinkFailure, EMAIL_LINK_LABEL, emailedLinkShape, LINK_ASK_FAILED, LINK_EXPIRED_HEADING,
@@ -449,6 +450,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
         {/* The same for every job of its kind, so folded: one line until a company opens it. */}
         <section aria-label="A visit must confirm" className="company-job-visit">
+          {/* What the packet is for (owner, 2026-11-30): whether the visit is worth making; the visit confirms. */}
+          <p className="ms-field-hint">{VISIT_WORTH_IT_LINE}</p>
           <details>
             <summary>{JOB_PAGE_HEADINGS.visit}</summary>
             <ul aria-label="What a visit must confirm">{page.visitMustConfirm.map(line => <li key={line}>{line}</li>)}</ul>

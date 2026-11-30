@@ -6,8 +6,9 @@ Hermes). `CLAUDE.md` is a pointer to it.
 ## Mission
 
 A site posts one recurring job by describing it (owner, 2026-11-29); a video is
-optional. Blueprint turns it into a **job packet** that any robot deployment
-company can evaluate without visiting,
+optional. Blueprint turns it into a **job packet** from which any robot
+deployment company can tell whether a site visit is worth making, and the
+visit confirms (owner, 2026-11-30; company-facing words say so, `VISIT_WORTH_IT_LINE`),
 sends it to deployment companies Blueprint has approved, and tells the site
 who will take the job and on what evidence. The site is the user and pays
 nothing. The deployment company is the customer. Deployment companies will

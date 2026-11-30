@@ -3,8 +3,9 @@
 Read [`AGENTS.md`](AGENTS.md); it applies to every agent.
 
 In short: a sentence, the place and an email in; a video is optional (owner,
-2026-11-29). Blueprint turns the job into a job packet that approved
-deployment companies can evaluate without a visit and shares it with
+2026-11-29). Blueprint turns the job into a job packet from which approved
+deployment companies can tell whether a site visit is worth making, and the
+visit confirms (owner, 2026-11-30), and shares it with
 them: sharing is the service, agreed once when the site posts the job, with no
 share button, no share setting and no pause. The site sees their responses: who will
 take the job, who will not, and why. Until responses exist the site sees the

@@ -9,6 +9,7 @@ import { appendCommercialEmailFooter } from "./email-suppression";
 import { robotTeamAccountInvitation } from "./accountInvitations";
 import type { RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { appOrigin } from "./appOrigin";
+import { VISIT_WORTH_IT_LINE } from "../../client/src/lib/publicCopy";
 
 
 function firstName(name: string): string | null {
@@ -55,6 +56,9 @@ export function accessApprovedEmail(record: RobotTeamAccessRecord) {
       `The link works only for this email address and expires in 7 days. If it expires, get a new one at ${base}/contact/robot-team.`,
       "",
       "Once you are signed in, open Find jobs to see the jobs sites have posted. Open a job to see its job packet and respond.",
+      "",
+      // What the packet is for (owner, 2026-11-30: "Know if the visit is worth it").
+      VISIT_WORTH_IT_LINE,
       "",
       "Find jobs:",
       // Through sign-in (outreach gap 1, 2026-11-27): read signed out, Find jobs itself leads with "Apply to see jobs".

@@ -38,6 +38,11 @@ export const FREE_FOR_SITES = "Free for sites.";
 export const FOR_DEPLOYMENT_COMPANIES = "For deployment companies";
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, a sample job, the application. */
 export const FIND_JOBS = "Find jobs";
+/**
+ * What the job packet does for a deployment company (owner, 2026-11-30: "Know if the visit is worth it"): it tells the company
+ * whether a site visit is worth making, and the visit confirms. Company-facing words only; what a site reads is unchanged.
+ */
+export const VISIT_WORTH_IT_LINE = "Know from the job packet whether a site visit is worth it; the visit confirms.";
 export const FIND_JOBS_PATH = "/jobs";
 export const PARTNERS_TITLE = "Find jobs for the robots you deploy.";
 /** The Find jobs page's tab and search title: its heading, so the short nav label is explained where it lands. */
