@@ -425,12 +425,13 @@ describe("a described job whose first email was held back", () => {
   const rawStatus = async () => JSON.stringify((await siteStatus()).body);
 
   it("is said to its page as one boolean, only while the job waits for its poster's proof", async () => {
+    // The page the job was posted from also shows the address the link went to (S-1, owner-approved 2026-11-30).
     expect((await siteStatus()).body.companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", askers: 0,
-      videoReceived: false });
+      videoReceived: false, sentTo: SITE.email });
     patchJob(held);
     const raw = await rawStatus();
     expect(JSON.parse(raw).companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0,
-      videoReceived: false });
+      videoReceived: false, sentTo: SITE.email });
     for (const secret of ["recipient_daily_limit", "global_daily_limit", "intake_message_suppression", "suppression"]) expect(raw).not.toContain(secret);
     patchJob(proven());
     expect((await siteStatus()).body.companyStatus.described).not.toHaveProperty("emailHeld");

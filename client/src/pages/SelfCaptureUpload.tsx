@@ -1063,8 +1063,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
-    : describedStep === "posted" ? <PostedState view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
-      onContinue={() => leaveDescribedStep(null)} />
+    : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
+      onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
     : <div className="dj-page" data-testid="described-job">
       <StartProgress step={described.listed ? 2 : 1} />
       <h1 tabIndex={-1}>Your job</h1>

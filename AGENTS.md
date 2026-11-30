@@ -34,7 +34,11 @@ for a video"); the simulation is built when a company asks and a video exists.
 A job reaches companies once its site agreed to share it, its poster is proven
 (signed in with a verified email, or opened the link we emailed) and its sentence passes the
 screening (`server/utils/describedJob.ts`); a video, when added, joins the job
-sound-free. A listed described job's words get the name check a video job's words get
+sound-free. While its poster is unproven, the page the job was posted from shows
+the address the link went to, in full, with "Send it again" and "Wrong address?
+Change it", each within the limits one address has; a link proves only for the
+address the job holds, and once the poster is proven the address cannot change
+there (owner, 2026-11-30; `server/utils/siteLinkEmail.ts`). A listed described job's words get the name check a video job's words get
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It is the only thing a
 described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly

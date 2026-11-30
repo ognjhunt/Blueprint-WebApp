@@ -29,6 +29,9 @@ import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } from "@/lib/siteSubmissionAuthority";
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
+import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
+import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_BUTTON,
+  SEND_AGAIN_FAILED, changedTo, mailSentTo, sendAgainAsked } from "@/lib/jobLinkEmail";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -198,7 +201,12 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
 export type DescribedView = { posted: boolean; listed: boolean; waiting?: "proof" | "words"; agreementAvailable?: true; askers: number;
   videoReceived?: boolean;
   /** Waiting for the emailed link, and the daily email limits held that email back (B-1). */
-  emailHeld?: true };
+  emailHeld?: true;
+  /**
+   * Waiting for the emailed link, on the page the job was posted from: the address the link went to, in full (the site
+   * typed it in this browser), with "Send it again" and "Wrong address? Change it" (S-1).
+   */
+  sentTo?: string };
 
 export function sanitizeDescribedView(value: unknown): DescribedView | null {
   const raw = value as Record<string, unknown> | null;
@@ -206,6 +214,8 @@ export function sanitizeDescribedView(value: unknown): DescribedView | null {
   return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "proof" || raw.waiting === "words" ? { waiting: raw.waiting } : {}),
     ...(raw.agreementAvailable === true ? { agreementAvailable: true as const } : {}),
     ...(raw.emailHeld === true ? { emailHeld: true as const } : {}),
+    ...(raw.waiting === "proof" && typeof raw.sentTo === "string" && raw.sentTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.sentTo)
+      ? { sentTo: raw.sentTo } : {}),
     askers: Number.isInteger(raw.askers) && (raw.askers as number) > 0 ? raw.askers as number : 0,
     videoReceived: raw.videoReceived === true };
 }
@@ -237,10 +247,80 @@ function FreshLinkPress({ token }: { token: string }) {
 }
 
 /**
+ * The address the link went to, in full, with "Send it again" and "Wrong address? Change it" (stress test S-1, owner-approved
+ * 2026-11-30): only on the page the job was posted from, while its poster is unproven (the server sends `sentTo` only
+ * then). Each answer is the same whether an email went or the limits held it back. With the first email held back, the
+ * new-link press beside it stands in for "Send it again".
+ */
+export function LinkEmailControls({ token, email, held = false, onChanged }: { token: string; email: string; held?: boolean;
+  onChanged?: () => void }) {
+  const [again, setAgain] = useState<"idle" | "sending" | "asked" | "failed">("idle");
+  const [changing, setChanging] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [changeError, setChangeError] = useState<string | null>(null);
+  const [changed, setChanged] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement | null>(null);
+  useEffect(() => { if (changing) field.current?.focus(); }, [changing]);
+  async function sendAgain() {
+    if (again === "sending") return;
+    setAgain("sending");
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/link-email`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer", body: "{}",
+      });
+      setAgain(response.ok ? "asked" : "failed");
+    } catch { setAgain("failed"); }
+  }
+  async function change(event: FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const typed = draft.trim().toLowerCase();
+    const checked = checkEmail(typed);
+    if (!checked.ok) { setChangeError(EMAIL_REFUSAL_SENTENCES[checked.reason]); field.current?.focus(); return; }
+    setSaving(true); setChangeError(null);
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/contact-email`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
+        body: JSON.stringify({ email: checked.email }),
+      });
+      const result = await response.json().catch(() => null);
+      if (response.ok && result?.ok === true) {
+        setChanged(checked.email); setChanging(false); setDraft(""); setAgain("idle");
+        onChanged?.();
+        return;
+      }
+      setChangeError(typeof result?.error === "string" && result.error ? result.error : CHANGE_EMAIL_FAILED);
+      // A job proven meanwhile (its link opened elsewhere) is read again: the page then says it is posted.
+      if (result?.code === "contact_email_proven") onChanged?.();
+    } catch { setChangeError(CHANGE_EMAIL_FAILED); }
+    finally { setSaving(false); }
+  }
+  const shown = changed ?? email;
+  return <div className="dj-mail-to" data-testid="link-email">
+    <p className="dj-status-line">{changed ? changedTo(changed) : mailSentTo(shown)}</p>
+    {!held && (again === "asked" ? <p className="dj-status-line" role="status">{sendAgainAsked(shown)}</p>
+      : <button type="button" className="bare-button" disabled={again === "sending"} onClick={() => void sendAgain()}>
+        {again === "sending" ? "Sending…" : SEND_AGAIN_BUTTON}</button>)}
+    {again === "failed" && <p className="dj-error" role="alert">{SEND_AGAIN_FAILED}</p>}
+    {changing ? <form className="dj-change-email" onSubmit={change} noValidate aria-label={CHANGE_EMAIL_BUTTON}>
+      <label htmlFor="dj-change-email">{CHANGE_EMAIL_LABEL}</label>
+      <input id="dj-change-email" ref={field} type="email" autoComplete="email" inputMode="email" autoCapitalize="none" maxLength={320}
+        value={draft} onChange={event => { setDraft(event.target.value); if (changeError) setChangeError(null); }}
+        aria-invalid={changeError ? true : undefined} aria-describedby={changeError ? "dj-change-email-error" : undefined} />
+      <button type="submit" className="bare-button" {...busyButton(saving)}>{saving ? "Saving…" : CHANGE_EMAIL_SAVE}</button>
+      <button type="button" className="dj-skip" onClick={() => { setChanging(false); setChangeError(null); }}>{CHANGE_EMAIL_CANCEL}</button>
+      {changeError && <p id="dj-change-email-error" className="dj-error" role="alert">{changeError}</p>}
+    </form> : <button type="button" className="dj-skip" onClick={() => { setChanging(true); setChanged(null); }}>{CHANGE_EMAIL_BUTTON}</button>}
+  </div>;
+}
+
+/**
  * The end of the taps: one clear state with a tick, then the page below. A posted job that no approved company can see
  * yet (none is approved) says so in the status line's own words, never that companies can see it.
  */
-export function PostedState({ view, noCompanyCanSee, onContinue }: { view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void }) {
+export function PostedState({ token, view, noCompanyCanSee, onContinue, onChanged }: { token?: string; view: DescribedView;
+  noCompanyCanSee?: boolean; onContinue: () => void; onChanged?: () => void }) {
   const posted = view.listed;
   // The end of the taps replaces the chip the keyboard was on: focus goes to the state's heading.
   const heading = useRef<HTMLHeadingElement | null>(null);
@@ -252,6 +332,8 @@ export function PostedState({ view, noCompanyCanSee, onContinue }: { view: Descr
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
       ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{view.emailHeld ? EMAIL_HELD_LINE : MAIL_LINE}</p>}
+    {!posted && view.waiting === "proof" && view.sentTo && token
+      ? <LinkEmailControls token={token} email={view.sentTo} held={view.emailHeld === true} onChanged={onChanged} /> : null}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
 }
@@ -278,10 +360,12 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
     <MailLine held />
     <FreshLinkPress token={token} />
+    {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} held onChanged={onChanged} />}
   </div>;
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
     <MailLine />
+    {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} onChanged={onChanged} />}
   </div>;
 }
 

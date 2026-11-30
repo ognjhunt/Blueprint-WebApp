@@ -7,7 +7,7 @@ import type {OutboxKind} from './captureOutbox';
  * The job's link (`task_received`) goes while the job is on record and not withdrawn; the company emails go only while
  * the job is visible to companies and what they say still stands. A read failure stays recoverable. */
 export async function taskLifecycleNotificationIsCurrent(
- entry:{kind:OutboxKind;requestId:string;idempotencyKey?:string},
+ entry:{kind:OutboxKind;requestId:string;idempotencyKey?:string;to?:string},
  transaction?:FirebaseFirestore.Transaction,
 ):Promise<boolean>{
  // "Meet {company}" (PACKAGE_E E6; planner 20:35Z, H2): one commit point. It may go only once the company's email is
@@ -31,7 +31,15 @@ export async function taskLifecycleNotificationIsCurrent(
  const snapshot=transaction?await transaction.get(ref):await ref.get();
  // The job is on record and not withdrawn: after a withdrawal nothing more is sent about it.
  if(!snapshot.exists||projectWebsiteCaptureRights(snapshot.data()).consent_revoked)return false;
- if(entry.kind==='task_received')return true;
+ // The job's link goes only to the address the job holds now (stress test S-1, owner-approved 2026-11-30): a row queued to
+ // an address the site has since corrected (`siteLinkEmail.ts`) is cancelled, never sent. A row with no address, or a job
+ // whose address cannot be read as one, is read as before.
+ if(entry.kind==='task_received'){
+  if(typeof entry.to!=='string')return true;
+  const {decryptFieldValue}=await import('./field-encryption');
+  const current=String(await decryptFieldValue(snapshot.data()?.contact?.email??'').catch(()=>'')??'').trim().toLowerCase();
+  return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(current)||current===entry.to.trim().toLowerCase();
+ }
  // A company was sent the job, or answered it (package C1): sent only while the job is visible to companies by the whole
  // sharing rule (an operator hold, a rights hold, the site closing its job or an authority end each stop these emails),
  // and while what the email says still stands (the send not voided, the answer unchanged).
