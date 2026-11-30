@@ -105,8 +105,10 @@ afterAll(async () => {
   if (server) await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
   vi.unstubAllEnvs(); vi.unstubAllGlobals();
 });
-beforeEach(() => {
+beforeEach(async () => {
   vi.useRealTimers();
+  // The three-an-hour limit on one address (`siteLinkEmailLimit.ts`) is held in the process: each case starts with none sent.
+  (await import("../utils/siteLinkEmailLimit")).resetSiteLinkEmailLimitForTests();
   modelPassFindsNothing();
   state.docs.clear();
   sharedUploadBucket.clear();

@@ -104,7 +104,8 @@ import type { SiteTaskTriageSummary } from "../types/inbound-request";
 import { footageArrivedBeforeAccount, savedWalkthrough } from "../utils/siteWalkthrough";
 import { loadWebsiteCaptureRights } from "../utils/websiteTaskContext";
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
-import { sendFilmLinkHandoff } from "../utils/filmLinkHandoff";
+import { handoffEmailValid, sendFilmLinkHandoff } from "../utils/filmLinkHandoff";
+import { takeSiteLinkEmail } from "../utils/siteLinkEmailLimit";
 import { loadSceneScreening } from "../utils/sceneScreening";
 import { teamJobAccess } from "../utils/teamJobAccess";
 import { passMarkForJob } from "../utils/pilotRecommendationEvidence";
@@ -978,7 +979,8 @@ const filmLinkSendSchema = z
  * Owner scope only, like minting the link itself. The message is fixed and
  * carries only the link and the task, so this cannot be driven into sending
  * arbitrary content; a per-request cap bounds how many destinations one link can
- * reach. SMS is best effort: Twilio is not part of this repo's approved primary
+ * reach, and one address gets at most three emails an hour from job pages
+ * (`siteLinkEmailLimit.ts`). SMS is best effort: Twilio is not part of this repo's approved primary
  * stack and is unconfigured by default, so when it is off this says so plainly
  * and returns the link to share rather than pretending to have texted it. Email
  * always works.
@@ -1026,12 +1028,19 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
   }
 
   const requestId = payload.requestId;
+  // One address gets at most three emails an hour from job pages, counted with "Your jobs" and new links across every job
+  // (`siteLinkEmailLimit.ts`; stress test B-3 and I-3, owner-approved 2026-11-30). Held back here, nothing is sent and the
+  // answer is the one a sent email gets, so the press tells nobody anything about the address.
+  const sentAnswer = () => res.status(200).json({ ok: true, channel, sent: true });
+  const giveBack = channel === "email" && handoffEmailValid(to) ? await takeSiteLinkEmail(to) : undefined;
+  if (giveBack === null) return sentAnswer();
   const brief = await getBrief(requestId).catch(() => null);
 
   let result;
   try {
     result = await sendFilmLinkHandoff({ requestId, channel, to, taskSummary: brief?.summary ?? null });
   } catch (error) {
+    await giveBack?.();
     logger.error({ error, requestId, channel }, "Could not send the film-link handoff");
     return res.status(502).json({
       ok: false,
@@ -1054,8 +1063,9 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
         logger.warn({ error, requestId }, "Could not increment the handoff send counter");
       }
     }
-    return res.status(200).json({ ok: true, channel, sent: true });
+    return sentAnswer();
   }
+  await giveBack?.();
 
   // A bad destination or a channel that is off. Bad input is a 400; a channel
   // being unavailable is a 503, and either way the link comes back to share.
@@ -1082,7 +1092,8 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
  * Links last seven days, and the expired page used to say "reply to the
  * email". Now it offers a button. The answer is the same whatever the token
  * holds, so it reveals nothing; a genuine link gets one fresh link per hour,
- * sent to the address the task was submitted from.
+ * sent to the address the task was submitted from, within the three emails an
+ * hour one address may get from job pages (`siteLinkEmailLimit.ts`).
  */
 router.post("/:token/fresh-link", async (req: Request, res: Response) => {
   const requestId = requestIdFromExpiredCaptureUploadToken(String(req.params.token || ""));
@@ -1094,8 +1105,12 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
   try {
     const request = await readRequestForStatus(requestId).catch(() => null);
     if (!request?.contactEmail) return reply();
+    // At most three such emails an hour to one address, across every job and kind (`siteLinkEmailLimit.ts`; stress test
+    // B-3 and I-4, owner-approved 2026-11-30); the slot goes back when this hour's link was queued already.
+    const giveBack = await takeSiteLinkEmail(request.contactEmail);
+    if (!giveBack) return reply();
     const hour = new Date().toISOString().slice(0, 13);
-    await enqueueOutbox({
+    const { enqueued } = await enqueueOutbox({
       idempotencyKey: `${requestId}:fresh_link:${hour}`,
       requestId,
       kind: "fresh_link",
@@ -1109,6 +1124,7 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
       // The same reply address as every other email to a site (hello@), not the operators' inbox.
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
     });
+    if (!enqueued) await giveBack();
     void deliverOutbox({ limit: 5 }).catch(() => undefined);
   } catch (error) {
     logger.warn({ error, requestId }, "Could not queue a fresh task link");
@@ -1119,7 +1135,8 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
 /**
  * "Your jobs" (owner, 2026-11-28): email the job's own address a link to the list of every job that address started
  * (`posterJobsToken.ts`). The answer is the same whatever happens, so it reveals nothing; at most three emails an hour per
- * job (one per twenty minutes), like the fresh link. The email carries one line and the link, no job detail.
+ * job (one per twenty minutes), and three an hour to one address across every job (`siteLinkEmailLimit.ts`). The email
+ * carries one line and the link, no job detail.
  */
 export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
 export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
@@ -1134,9 +1151,13 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
     const key = await rememberPosterEmailKey(payload.requestId, request.contactEmail, request.answerSource);
     if (!key) return reply();
     const { posterJobsUrlFor } = await import("../utils/posterJobsToken");
+    // At most three such emails an hour to one address, across every job and kind (`siteLinkEmailLimit.ts`; stress test
+    // B-3 and I-4, owner-approved 2026-11-30); the slot goes back when this job's list email was queued already.
+    const giveBack = await takeSiteLinkEmail(request.contactEmail);
+    if (!giveBack) return reply();
     const now = new Date();
     const slot = `${now.toISOString().slice(0, 13)}-${Math.floor(now.getUTCMinutes() / 20)}`;
-    await enqueueOutbox({
+    const { enqueued } = await enqueueOutbox({
       idempotencyKey: `${payload.requestId}:your_jobs:${slot}`,
       requestId: payload.requestId,
       kind: "your_jobs",
@@ -1145,6 +1166,7 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
       body: [YOUR_JOBS_EMAIL_LINE, posterJobsUrlFor(key)].join("\n\n"),
       replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
     });
+    if (!enqueued) await giveBack();
     void deliverOutbox({ limit: 5 }).catch(() => undefined);
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not queue a site's list of jobs");

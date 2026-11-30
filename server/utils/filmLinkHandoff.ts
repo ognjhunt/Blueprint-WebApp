@@ -31,6 +31,8 @@ export interface FilmLinkHandoffResult {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Whether a destination is an address the email channel sends to (else `invalid_email`). */
+export const handoffEmailValid = (to: string) => EMAIL_RE.test(to.trim());
 
 /** A destination with an "@" is an email; otherwise treat it as a phone number. */
 export function inferHandoffChannel(to: string): HandoffChannel {
@@ -109,7 +111,7 @@ export async function sendFilmLinkHandoff(params: {
     };
   }
 
-  if (!EMAIL_RE.test(to)) return { sent: false, code: "invalid_email", filmUrl };
+  if (!handoffEmailValid(to)) return { sent: false, code: "invalid_email", filmUrl };
   const { subject, text } = filmLinkHandoffEmail({ filmUrl, taskSummary: params.taskSummary });
   const result = await sendEmail({
     to,
