@@ -1053,6 +1053,10 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
   // own film-link handoff (`admitIntakeMessage`): a few a day to one address, inside the day's budget.
   const { admitIntakeMessage } = await import("../utils/betaAbuseCaps");
   const admission = await admitIntakeMessage({ requestId: payload.requestId, recipient: to, kind: "filmer_handoff", idempotencyKey: null });
+  // An address's daily count includes the emails of its own jobs, so a refusal for that address would tell anyone holding
+  // a job link that it posted jobs today: held back by it, the answer is the one a sent email gets and nothing is sent, as
+  // with the hourly limit below (lead's review 2026-11-30). The day's whole budget says nothing about the address.
+  if (!admission.send && admission.reason === "recipient_daily_limit") return res.status(200).json({ ok: true, channel, sent: true });
   if (!admission.send) {
     return res.status(admission.reason === "cap_store_unavailable" ? 503 : 429).json({
       ok: false,
