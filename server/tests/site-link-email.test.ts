@@ -282,6 +282,21 @@ describe("proving an address releases the held first emails of its other jobs", 
       state.docs.set(`siteTaskBriefs/${requestId}`, { requestId, summary: "Stack cartons onto the pallet", confirmedAtIso: AT });
   });
 
+  // A review of PR #1491: the release read only the address's first ten jobs, so a held email on a later one never went.
+  it("reads every job of the address, past a first page of jobs with nothing held", async () => {
+    const job = (requestId: string, extra: Record<string, unknown>) => ({ ...describedJob(extra), requestId });
+    // Twelve jobs that sort before the held one and hold nothing (proven or never held).
+    for (let n = 0; n < 12; n += 1) state.docs.set(`inboundRequests/req-link-email-a${String(n).padStart(2, "0")}`,
+      job(`req-link-email-a${String(n).padStart(2, "0")}`, {}));
+    const LATE = "req-link-email-zz-late";
+    state.docs.set(`inboundRequests/${LATE}`, job(LATE, { intake_message_suppression: HELD }));
+    state.docs.set(`siteTaskBriefs/${LATE}`, { requestId: LATE, summary: "Stack cartons onto the pallet", confirmedAtIso: AT });
+    // The address is proven on its own job by the emailed link: the held email of the late job goes.
+    await statusRead(emailedToken());
+    await vi.waitFor(() => expect(rowsFor(LATE)).toHaveLength(1));
+    expect(docOf(LATE)).not.toHaveProperty("intake_message_suppression");
+  });
+
   it("by the emailed link: the other job's first email goes at once with its code, and its tab offers the code only then", async () => {
     // Held: the other job's tab says so, and offers no 6-digit code, since none was sent.
     const held = await statusRead(tokenFor(OTHER));

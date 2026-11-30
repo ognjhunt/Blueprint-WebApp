@@ -105,27 +105,27 @@ export function firstEmailHeld(record: Data | null | undefined): boolean {
   return Boolean(held) && typeof held === "object";
 }
 
-/** How many of one address's jobs a proof reads for held first emails (the jobs carrying its keyed hash). */
-export const HELD_FIRST_EMAIL_SCAN = 10;
-
 /**
  * `email` was just proven on one of its jobs (its emailed link opened, or its 6-digit code typed): the held first emails of
  * its other unproven jobs are queued now (X2-2), since a proven address passes the daily first-touch limit per recipient.
  * Each goes as the job's first email, with its code, within every limit one address has (`queueLinkEmail`: three an hour,
  * and the day's limit across addresses, which nothing passes); one still held stays as it was, for "Email me a new link" or
- * the reminder. A released job no longer reads as held. Each job still needs its own proof. Read by the address's keyed
- * hash only; the email goes only to that address, the job's own; nothing is logged with an address. Returns how many went.
+ * the reminder. A released job no longer reads as held. Each job still needs its own proof. Every job of the address is
+ * read, page by page. Read by the address's keyed hash only; the email goes only to that address, the job's own; nothing is logged with an address. Returns how many went.
  */
 export async function releaseHeldFirstEmails(email: string): Promise<number> {
   const to = email.trim().toLowerCase();
   const key = posterEmailKey(to);
   if (!db || !key) return 0;
   const store = db;
-  const jobs = await store.collection("inboundRequests").where(POSTER_EMAIL_KEY_FIELD, "==", key).limit(HELD_FIRST_EMAIL_SCAN).get();
+  // Every job of the address, page by page (`posterOwnedJobs`, as "Your jobs" reads them; a review of PR #1491: a first
+  // page alone left a held email on a later job unsent for good). The emails themselves stay within every limit.
+  const { posterOwnedJobs } = await import("./posterJobsList");
   let released = 0;
-  for (const doc of jobs.docs) {
+  for (const { id, record: owned } of await posterOwnedJobs(key)) {
+    const doc = { id, ref: store.collection("inboundRequests").doc(id) };
     try {
-      const record = doc.data() as Data;
+      const record = owned as Data;
       if (!guestSiteJob(record) || posterProven(record) || !firstEmailHeld(record)
         || record.intake_message_suppression.kind !== "task_received") continue;
       // Only to the address the job holds now.
