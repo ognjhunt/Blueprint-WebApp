@@ -556,7 +556,7 @@ describe("a company's texts", () => {
     // The site's page never carries the company's number.
     expect(status.raw).not.toMatch(/7375550177|555-0177|"77"/);
     const [offer] = status.body.companyStatus.pilotOffers.offers;
-    expect((await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: offer.offerRef,
+    expect((await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: offer.offerRef, offerRevision: offer.revision,
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION })).status).toBe(200);
     expect(textRows().map(row => [row.kind, row.recipient])).toEqual([["company_site_asked", "company"]]);
     await deliver();
@@ -574,7 +574,7 @@ describe("a company's texts", () => {
     seams.sms.length = 0;
     await call("PUT", "/api/site-worlds/pilot-offer", OFFER, signIn(NORTH));
     const [offer] = (await call("GET", `/api/site-task-brief/${token()}/status`)).body.companyStatus.pilotOffers.offers;
-    await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: offer.offerRef, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: offer.offerRef, offerRevision: offer.revision, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
     expect((await answer("declined")).status).toBe(200);
     await deliver();
     expect(textRows()[0]).toMatchObject({ status: "cancelled", lastError: "notice_not_current" });
@@ -653,7 +653,7 @@ describe("the number never leaves its field", () => {
     await textAlerts.confirmTextAlerts({ scope: "company", id: sha(NORTH.email), code: lastCode() });
     await call("PUT", "/api/site-worlds/pilot-offer", OFFER, signIn(NORTH));
     const [offer] = (await call("GET", `/api/site-task-brief/${token()}/status`)).body.companyStatus.pilotOffers.offers;
-    await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: offer.offerRef, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: offer.offerRef, offerRevision: offer.revision, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
     // The company confirms: the introduction is made, with its two emails.
     expect((await call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`, { decision: "confirm", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION },
       signIn(NORTH))).status).toBe(200);

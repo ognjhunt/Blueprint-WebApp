@@ -327,6 +327,11 @@ export interface SitePilotOffer {
   offerRef: string;
   company: { name: string; website: string | null };
   offer: PilotOfferBody;
+  /**
+   * The digest of the terms this card shows (the request's terms once asked or sent, else the offer now): the press
+   * carries it, and is refused when the terms it would record are not these (owner, 2026-11-29).
+   */
+  revision?: string;
   /** Facts the fit could not check; shown, never a reason to leave the offer out. */
   unknown: PilotFitFact[];
   /** The site's weight answer is a range only partly under the company's limit. */
@@ -383,7 +388,7 @@ export const PILOT_REFUSED_LINE = "Confirmed, but the introduction could not be 
 
 /** The site's request refusals, each in one plain sentence. */
 export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavailable", "already_introduced",
-  "statement_not_current"] as const;
+  "statement_not_current", "offer_changed"] as const;
 export type PilotRequestRefusal = (typeof PILOT_REQUEST_REFUSALS)[number];
 export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusal, string>> = {
   not_listed: "Your job is not in front of deployment companies right now, so you cannot request a deployment offer.",
@@ -391,6 +396,7 @@ export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusa
   offer_unavailable: "This deployment offer is not open to your job any more. Reload the page to see the offers that fit.",
   already_introduced: "You have already accepted this company.",
   statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Request this deployment again.",
+  offer_changed: "The company changed its terms after this page opened. Read the new terms, then press again if you still want this deployment.",
 };
 export const PILOT_REQUEST_FAILED = "We could not send your request just now. Try again shortly.";
 export const isPilotRequestRefusal = (value: unknown): value is PilotRequestRefusal => isOneOf(PILOT_REQUEST_REFUSALS, value);
@@ -420,6 +426,7 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
         ...(sanitizePilotSheet(row.request.sheet) ? { sheet: sanitizePilotSheet(row.request.sheet)! } : {}) } : undefined;
     offers.push({ offerRef: row.offerRef, company: { name: row.company.name.trim(),
       website: typeof row.company.website === "string" ? row.company.website : null }, offer, unknown,
+      ...(typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision) ? { revision: row.revision } : {}),
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
       ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}), ...(request ? { request } : {}),
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });

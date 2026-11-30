@@ -67,6 +67,8 @@ export const pilotRequestEmailKey = (jobId: string, companyId: string) => `${PIL
 
 const JOBS = "inboundRequests";
 const COMPANY_ID = /^[a-f0-9]{64}$/;
+/** A press's `offerRevision`: the digest `pilotOfferRevision` gives. */
+const OFFER_REVISION = /^[a-f0-9]{64}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Far above any real count of published offers; a single-field query, no extra index. */
 const OFFER_READ_LIMIT = 2000;
@@ -448,7 +450,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       const reason = state === "declined" && entry?.kind === "answered" ? entry.reason : undefined;
       const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
       const sheet = introducedAtIso ? pilotSheetOf(request, words) : null;
-      shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer,
+      shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
         unknown: pilotOfferFit(offer, fitJob).unknown, ...await markOf(companyId, company),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
@@ -462,7 +464,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const fit = pilotOfferFit(offer, fitJob);
     if (!fit.fits) continue;
     // Only a boolean of the company's switch, for the tag: nothing else of it.
-    shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, unknown: fit.unknown,
+    shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
       ...(autoIntroduceAgreement(offers.get(companyId), offer) ? { introducesAtOnce: true as const } : {}),
       ...await markOf(companyId, company) });
@@ -542,11 +544,18 @@ export const PILOT_CONFIRM_SITE_MUST_ASK_AGAIN = "The site has to ask for your d
 
 export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string;
   /** The link the site pressed from (owner, 2026-11-29): only an emailed link or the job's verified account may ask. */
-  siteLink?: "email" | "account" },
+  siteLink?: "email" | "account";
+  /**
+   * The revision of the terms the card showed beside the button (`SitePilotOffer.revision`, owner 2026-11-29): a press
+   * beside terms that are not the ones it would record, or with none (a page from before), is refused with nothing
+   * written, sent or billed (`offer_changed`), as Accept refuses an answer that changed since (`answer_changed`).
+   */
+  offerRevision?: string },
   now: () => Date = () => new Date()): Promise<PilotRequestResult> {
   const store = requireDb();
   const companyId = await companyForOfferRef(input.requestId, input.offerRef);
   if (!companyId) return { ok: false, reason: "offer_unavailable" };
+  if (!OFFER_REVISION.test(input.offerRevision ?? "")) return { ok: false, reason: "offer_changed" };
   const jobRef = store.collection(JOBS).doc(input.requestId);
   // The company sent its offer first: the site's press is the second agreement, and makes the introduction now.
   const sent = (await jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get()).data();
@@ -588,6 +597,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const offer = sanitizePilotOfferBody(offerStored);
     if (!offer || offerStored?.published !== true || !companyMayOffer(companyId, company) || !offerCompanyShownToSite(company))
       return { ok: false, reason: "offer_unavailable" };
+    // The terms this press would record must be the ones the card showed (owner, 2026-11-29).
+    if (pilotOfferRevision(offer) !== input.offerRevision) return { ok: false, reason: "offer_changed" };
     const fitJob = await pilotFitJobOf(record, access.details.taskFamily);
     if (!pilotOfferFit(offer, fitJob).fits) return { ok: false, reason: "offer_unavailable" };
     // The sentence beside the button must be the one true for this job (`introductionStatementVersionFor`).
@@ -665,7 +676,8 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       const [answer, job] = [(await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data(), (await jobRef.get()).data()];
       const letter = storedAliases(job)[input.companyId];
       const result = letter && answer ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
-        statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? "") })
+        statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
+        acceptedOfferTerms: input.offer.terms })
         : { ok: false as const, reason: "not_interested" as const };
       if (result.ok) {
         const decidedAtIso = now().toISOString();
@@ -703,7 +715,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
  * the company's Confirm makes it, with the same billable event; a refusal leaves the application standing under
  * Applicants. No company email is queued for it: the introduction's own emails go.
  */
-async function acceptSentOffer(input: { requestId: string; companyId: string; sent: Data; statementVersion: string;
+async function acceptSentOffer(input: { requestId: string; companyId: string; sent: Data; statementVersion: string; offerRevision?: string;
   /** A confirmed request whose introduction was cancelled for a reason `requestIntroduction` retries: the site's new press. */
   retry?: true }, now: () => Date): Promise<PilotRequestResult> {
   const store = requireDb();
@@ -717,6 +729,9 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
   const { record, access } = await loadCompanyJobAccess(input.requestId, stored);
   if (!record || !access.listed || isInternalTestJob(record)) return { ok: false, reason: "not_listed" };
   if (await introductionStands(input.requestId, input.companyId)) return { ok: false, reason: "already_introduced" };
+  // The card showed the offer as sent (or as asked, on a retry): its terms are the ones this press accepts (owner, 2026-11-29).
+  const sentOffer = sanitizePilotOfferBody(input.sent.offerSnapshot);
+  if (!sentOffer || pilotOfferRevision(sentOffer) !== input.offerRevision) return { ok: false, reason: "offer_changed" };
   // The offer stands while the company's answer is still the application it sent with it.
   const answer = (await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(input.companyId).get()).data();
   // On a retry the company's application on record is checked by `requestIntroduction` itself, as for Accept.
@@ -727,7 +742,7 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
   const letter = storedAliases(record)[input.companyId];
   const requestedAtIso = now().toISOString();
   const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site", statementVersion,
-    answerAtIso: String(answer?.updatedAtIso ?? "") }) : { ok: false as const, reason: "not_interested" as const };
+    answerAtIso: String(answer?.updatedAtIso ?? ""), acceptedOfferTerms: sentOffer.terms }) : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
@@ -860,7 +875,8 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const letter = storedAliases(job)[input.companyId];
   const { requestIntroduction } = await import("./jobIntroductions");
   const result = letter && answer ? await requestIntroduction({ requestId: input.taskId, alias: letter, actor: "site",
-    statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? "") })
+    statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
+    acceptedOfferTerms: snapshot.terms })
     : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {

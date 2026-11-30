@@ -260,7 +260,7 @@ describe("a described job's whole life", () => {
     const offers = status.body.companyStatus?.pilotOffers?.offers as Array<Record<string, any>>;
     expect(offers?.length).toBeGreaterThan(0);
     const north = offers.find(offer => offer.company?.name === NORTH.company) ?? offers[0];
-    expect((await call("POST", `/api/site-task-brief/${owner}/pilot-requests`, { offerRef: north.offerRef,
+    expect((await call("POST", `/api/site-task-brief/${owner}/pilot-requests`, { offerRef: north.offerRef, offerRevision: north.revision,
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION })).status).toBe(200);
     const confirmed = await call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`, { decision: "confirm",
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
