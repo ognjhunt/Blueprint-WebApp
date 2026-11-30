@@ -3,7 +3,8 @@
  *
  * A site hears from us rarely, each time when something happens that it acts on or must know:
  * - `task_received`: we have its job, with the private link to its job page (the way back to it), and how to stop. A
- *   described job (owner, 2026-11-29) is told it is posted, or the one step that remains (opening this link); any other
+ *   described job (owner, 2026-11-29) is told it is posted, or the one step that remains (opening this link: its subject
+ *   says so, and its first line that the job is not in front of companies until then; X-1, 2026-11-30); any other
  *   job, that it goes to approved deployment companies once its video is in (or, when it is in by the time the email
  *   goes, that we have it). The separate "Your job is posted" email
  *   (`job_sent`) is no longer sent (ledger AL38, 2026-11-23);
@@ -11,6 +12,8 @@
  * - `introduction_made_site`: it asked to meet a company, with that company's details;
  * - `site_reply_reminder`: a company's question is still unanswered at its reply date, once per question
  *   (`siteReplyReminders.ts`);
+ * - `job_link_reminder`: one reminder, 24 hours after posting, while a guest's described job still waits for its link to
+ *   be opened (`jobLinkReminder.ts`);
  * - `fresh_link`: a fresh private link, only when it asks for one from an expired link;
  * - `site_action_needed`: its job cannot continue without it (a new video, the job's sentence), once per distinct ask;
  * - `site_offers_fit`: a deployment offer first fits its job, once per job, naming no company (owner, 2026-11-28;
@@ -82,7 +85,16 @@ const videoAskedBefore = (companiesCanSee: CompaniesCanSee) => `A video is requi
  * else the one step left, which is opening this very link. A video is optional and said as such.
  */
 const DESCRIBED_POSTED = "Your job is posted.";
-const DESCRIBED_OPEN_TO_POST = "One step left: open your job from this link to put it in front of approved deployment companies.";
+const DESCRIBED_OPEN_TO_POST = "Open your job from this link to put it in front of approved deployment companies.";
+/**
+ * A guest's described job waits for its poster to open this link (stress test X-1, owner-approved 2026-11-30): the subject
+ * says what the email is for, and its first line that the job is not in front of companies until the link is opened.
+ */
+export const DESCRIBED_WAITING_SUBJECT = "One step left: put your job in front of companies";
+export const DESCRIBED_WAITING_FIRST_LINE = "Your job is not in front of deployment companies until you open the link below.";
+/** The job link email of a described job (no video yet, in the approved region) whose poster must still open its link. */
+const describedWaiting = ({ outsideApprovedRegion, videoIn: hasVideo, described }: CopyContext) =>
+  !outsideApprovedRegion && !hasVideo && Boolean(described) && !described!.proven && !described!.held;
 /**
  * A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`) is posted by no
  * press of the site's until it is reworded (stress test 2026-11-29, lane B: its email said "posted" or "one step left"):
@@ -110,10 +122,12 @@ const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string
     subject: "Your Blueprint job link",
     // A site outside the approved region saves its job, which is never listed (`captureResidency.ts`): the email says
     // so, in the start form's own words, and nothing of a video (stress test 2026-11-29, J-10).
-    body: (url, _detail, { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee, described }) => outsideApprovedRegion
+    body: (url, _detail, context) => { const { outsideApprovedRegion, videoIn: hasVideo, companiesCanSee, described } = context;
+      return outsideApprovedRegion
       ? `Your job is saved.\n\n${captureRegionHeldNotice} ${PRIVATE_LINK}\n\nOpen your job:\n${url}`
-      : described && !hasVideo ? `Your job link is ready.\n\n${describedMiddle(described, companiesCanSee)}\n\nOpen your job:\n${url}`
-      : `Your job link is ready.\n\n${hasVideo ? videoIn(companiesCanSee) : videoAsked(companiesCanSee)}\n\nOpen your job:\n${url}`,
+      : described && !hasVideo ? `${describedWaiting(context) ? DESCRIBED_WAITING_FIRST_LINE : "Your job link is ready."}\n\n`
+        + `${describedMiddle(described, companiesCanSee)}\n\nOpen your job:\n${url}`
+      : `Your job link is ready.\n\n${hasVideo ? videoIn(companiesCanSee) : videoAsked(companiesCanSee)}\n\nOpen your job:\n${url}`; },
   },
   // Only the response label is included. The question and answer stay on the job page. The next step is named only
   // when the job page offers it for this answer: "Introduce us", or the box to answer the company's question.
@@ -248,6 +262,16 @@ export function buildTaskLifecycleNotification(params: {
   }
   const message = copy[params.milestone];
   const url = params.captureUrl ?? captureUploadUrlFor(requestId, "owner", { via: "email" });
+  const context: CopyContext = {
+    // Only a known region that is not approved: a missing or unreadable one keeps the usual words.
+    outsideApprovedRegion: isCaptureRegion(params.captureRegion) && !isApprovedCaptureRegion(params.captureRegion),
+    introductionOffered: params.introductionOffered === true
+      && INTRODUCIBLE_RESPONSE_STATES.includes(params.companyAnswerState as CompanyResponseState),
+    questionOnPage: params.questionOnPage === true,
+    videoIn: params.videoIn === true,
+    companiesCanSee: params.companiesCanSee,
+    described: params.described ?? null,
+  };
   const eventId = params.eventId?.trim().replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   const detail = params.milestone === "company_answered" ? SITE_RESPONSE_LABELS[params.companyAnswerState!]
     : "";
@@ -256,17 +280,8 @@ export function buildTaskLifecycleNotification(params: {
     requestId,
     kind: params.milestone,
     to: params.to,
-    subject: message.subject,
-    body: finePrintLast(message.body(url, detail, {
-      // Only a known region that is not approved: a missing or unreadable one keeps the usual words.
-      outsideApprovedRegion: isCaptureRegion(params.captureRegion) && !isApprovedCaptureRegion(params.captureRegion),
-      introductionOffered: params.introductionOffered === true
-        && INTRODUCIBLE_RESPONSE_STATES.includes(params.companyAnswerState as CompanyResponseState),
-      questionOnPage: params.questionOnPage === true,
-      videoIn: params.videoIn === true,
-      companiesCanSee: params.companiesCanSee,
-      described: params.described ?? null,
-    })),
+    subject: params.milestone === "task_received" && describedWaiting(context) ? DESCRIBED_WAITING_SUBJECT : message.subject,
+    body: finePrintLast(message.body(url, detail, context)),
     replyTo: "hello@tryblueprint.io",
   };
 }

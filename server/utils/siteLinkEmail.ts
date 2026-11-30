@@ -27,6 +27,7 @@ import { deliverOutbox } from "./captureOutbox";
 import { posterProven } from "./describedJob";
 import { decryptFieldValue, encryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
+import { JOB_LINK_REMINDER_FIELD, jobLinkReminderFields } from "./jobLinkReminder";
 import { takeSiteLinkEmail } from "./siteLinkEmailLimit";
 import { POSTER_EMAIL_KEY_FIELD, POSTER_EMAIL_PROOF_FIELD, emailProvenOnAJob, posterEmailKey } from "./sitePoster";
 import { enqueueTaskLifecycleNotification } from "./taskLifecycleNotifications";
@@ -129,6 +130,8 @@ export async function changeJobContactEmail(requestId: string, email: string): P
       // A proof recorded for any other address never counts for this one; the held-back first email was the old address's.
       [POSTER_EMAIL_PROOF_FIELD]: remove,
       intake_message_suppression: remove,
+      // The one reminder of an unopened link counts from the new address's first email (`jobLinkReminder.ts`).
+      ...(record[JOB_LINK_REMINDER_FIELD] ? {} : jobLinkReminderFields(Date.now())),
     }, { merge: true });
     return "changed" as const;
   });

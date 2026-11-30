@@ -43,6 +43,7 @@ import {
 import { incrementInboundRequestStats } from "../utils/inboundRequestStats";
 import { isLocalLaunchSmokeProfile } from "../utils/launch-readiness";
 import { admitIntake, admitIntakeMessage, intakeMessageSuppression, intakeRefusal } from "../utils/betaAbuseCaps";
+import { jobLinkReminderFields } from "../utils/jobLinkReminder";
 import { inviteeDecision } from "../utils/inviteeAllowlist";
 import {
   COMMERCIAL_REQUEST_PATH_LABELS,
@@ -2079,6 +2080,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
         // `simulationRequest.ts`). Set here, once, in the create; never on or off an existing job.
         [SIMULATION_ON_REQUEST_FIELD]: true,
         ...(messageSuppression ? { intake_message_suppression: messageSuppression } : {}),
+        // A guest's described job is listed once its poster opens the emailed link: if it has not 24 hours after posting,
+        // one reminder goes (stress test X-1, owner-approved 2026-11-30; `jobLinkReminder.ts`).
+        ...(describedPost && receiptUrl && res.locals.workspaceIntake?.poster_account_verified !== true
+          ? jobLinkReminderFields(Date.now()) : {}),
         // The contact email as a keyed hash (`sitePoster.ts`), so the poster's "Your jobs" list finds this job. Not a
         // proof that the poster holds the address: that is recorded only when a link sent to it is opened.
         ...(buyerType === "site_operator" && !internalTest && posterEmailKey(emailLower)

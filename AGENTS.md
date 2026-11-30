@@ -38,7 +38,10 @@ sound-free. While its poster is unproven, the page the job was posted from shows
 the address the link went to, in full, with "Send it again" and "Wrong address?
 Change it", each within the limits one address has; a link proves only for the
 address the job holds, and once the poster is proven the address cannot change
-there (owner, 2026-11-30; `server/utils/siteLinkEmail.ts`). A listed described job's words get the name check a video job's words get
+there (owner, 2026-11-30; `server/utils/siteLinkEmail.ts`). The first email's
+subject says the job is not in front of companies until its link is opened;
+if it is still unopened a day after posting, one reminder goes, within the
+same limits (`server/utils/jobLinkReminder.ts`). A listed described job's words get the name check a video job's words get
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It is the only thing a
 described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly

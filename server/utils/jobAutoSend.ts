@@ -296,8 +296,8 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
- * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), and at most
- * five owed company website icons (`companyMark.ts`).
+ * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the one
+ * reminder of an unopened job link (`jobLinkReminder.ts`), and at most five owed company website icons (`companyMark.ts`).
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -315,6 +315,9 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
+        // The one reminder a guest's described job is owed 24 hours after posting while its link is unopened (X-1).
+        await import("./jobLinkReminder").then(({ sweepJobLinkReminders }) => sweepJobLinkReminders())
+          .catch(error => logger.warn({ err: error }, "Job link reminder sweep failed; it will retry"));
         // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
         await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
           .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));
