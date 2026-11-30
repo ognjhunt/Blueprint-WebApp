@@ -1644,6 +1644,25 @@ describe("introductions (E6) and money (E7)", () => {
     expect(activity.entries[0]).not.toHaveProperty("introductionPending");
   });
 
+  // C-13 (owner-approved, 2026-11-30): Find jobs cards did not say what the company had already done. Each card now has one
+  // tag, the latest of its own: Applied, Not a fit, Asked a question, Asked for a video, or Introduced.
+  it("tags each company's card with what it did on the job, and Introduced once the site's press made the introduction", async () => {
+    const cardFor = async (record: { email: string }) => ((await list(record)).body.items as Array<Record<string, any>>).find(card => card.id === ID);
+    expect((await cardFor(NORTH))).not.toHaveProperty("tag");
+    await interested(NORTH);
+    expect((await answer(SOUTH, { state: "declined", inputs: "" })).status).toBe(200);
+    expect((await answer(EAST, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    expect([(await cardFor(NORTH))?.tag, (await cardFor(SOUTH))?.tag, (await cardFor(EAST))?.tag]).toEqual(["applied", "not_a_fit", "asked_question"]);
+    expect(await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail, now: () => new Date("2026-11-12T15:00:00.000Z") })).toMatchObject({ ok: true });
+    // Made once the company's introduction email has gone (H2), as the site's page counts it.
+    expect((await cardFor(NORTH))?.tag).toBe("applied");
+    await deliverOutbox({ limit: 50 });
+    expect((await cardFor(NORTH))?.tag).toBe("introduced");
+    expect((await cardFor(SOUTH))?.tag).toBe("not_a_fit");
+    expectNoSiteIn("the introduced company's list", (await list(NORTH)).raw);
+  });
+
   // C-2 (owner-approved, 2026-11-30): an introduction made from Apply was invisible on the company's own job page. The page
   // now says when it was made, how, and when its email went; never the site's details, which go by email only.
   it("tells the introduced company on its job page when it was introduced and when its email went, and nothing of the site", async () => {

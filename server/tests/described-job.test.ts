@@ -584,6 +584,8 @@ describe("Ask for a video", () => {
     patchJob(proven());
     const first = await askVideo(NORTH);
     expect(first).toMatchObject({ status: 200, body: { ok: true, already: false } });
+    // C-13: a company that has not asked has no tag on its card.
+    expect(((await list(SOUTH)).body.items as Array<Record<string, any>>).find(card => card.id === ID)).not.toHaveProperty("tag");
     expect((await askVideo(NORTH)).body).toMatchObject({ ok: true, already: true });
     expect((await askVideo(SOUTH)).body).toMatchObject({ ok: true, already: false });
     expect(jobDoc().video_ask).toMatchObject({ askers: 2, video_added_notice_owed: true });
@@ -594,6 +596,9 @@ describe("Ask for a video", () => {
     for (const name of [NORTH.company, SOUTH.company, "North", "South"]) expect(toSite[0].body).not.toContain(name);
     expect(await videoAskNoticeIsCurrent({ kind: "site_video_asked", requestId: ID, idempotencyKey: toSite[0].key })).toBe(true);
     expect((await page()).body.item.videoAsk.askedAtIso).toBe(first.body.askedAtIso);
+    // C-13 (owner-approved, 2026-11-30): the asker's card says so.
+    const cardOf = async (record: { email: string }) => ((await list(record)).body.items as Array<Record<string, any>>).find(card => card.id === ID);
+    expect((await cardOf(NORTH))?.tag).toBe("asked_video");
     // No video yet: nothing to tell the askers.
     expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 0 });
     // The site adds a video: its own recording agreement, then the company clip.

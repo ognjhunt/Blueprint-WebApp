@@ -8,8 +8,8 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { companyApplicationHref, companyJobReturnPath, companyJobSignInHref } from "@/lib/authReturnPath";
 import { CHARGE_MODELS, CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATE_LIMITS, ESTIMATE_UNITS, INTRODUCIBLE_RESPONSE_STATES, SIMILAR_JOBS, SIMILAR_JOBS_LABELS,
   VISIT_NOTE_LIMIT, estimateInWords, isApplicationEstimate, type ApplicationEstimate, type ChargeModel, type SimilarJobs } from "@/lib/companyResponses";
-import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, WHAT_YOU_SENT_LABEL, introducedOnLine,
-  introductionSubjectLine } from "@/lib/companyJobActivity";
+import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, JOB_CARD_TAG_LABELS, WHAT_YOU_SENT_LABEL,
+  introductionSubjectLine, jobCardTagOf, offerActivityOf } from "@/lib/companyJobActivity";
 import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, FIT_RESPONSE_STATES,
   COMPANY_ESTIMATE_STATEMENT_VERSIONS, companyQuestionOverdue, companyQuestionWaiting, companyResponseNeedsNote, type CompanyReplyDetails, type CompanyResponseState,
   type CompanyStartWindow } from "@/lib/companyResponses";
@@ -884,18 +884,32 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   // Introduced once the company's own introduction email has gone, as the site's page counts it (`jobIntroductionGate.ts`,
   // H2). Until then the form stays: a changed answer still cancels the introduction before any detail is sent.
   const introduced = introduction?.emailedAtIso ? { ...introduction, emailedAtIso: introduction.emailedAtIso } : null;
+  // What the company did on this job, in its Find jobs card's tag (owner-approved, C-13, 2026-11-30): the same function
+  // over the same records, with the answer just saved. The site's request and a fit are said by the offer banner above.
+  const tagged = jobCardTagOf({ introduced: Boolean(introduced), answer: mine ? { state: mine.state, atIso: mine.updatedAtIso } : null,
+    videoAskedAtIso: page.videoAsk?.askedAtIso ?? null, offer: offerActivityOf(page.pilotRequest) });
+  const own = tagged && tagged.tag !== "asked" && tagged.tag !== "fits" ? tagged : null;
+  const ownDate = own?.atIso ? dateInWords(own.atIso) : "";
+  // An answer from before 2026-11-25, when the form offered tested answers, reads as it was given (owner, 2026-11-25).
+  const tested = mine?.state === "tested_can_do" || mine?.state === "tested_cannot_yet";
+  const applyAgain = Boolean(mine && (mine.state === "interested" || mine.state === "tested_can_do")
+    && !COMPANY_ESTIMATE_STATEMENT_VERSIONS.includes(mine.statementVersion ?? ""));
   // `your-response`: the stable id every email about a job links to (owner, 2026-11-30; X-8).
   return <section id={COMPANY_RESPONSE_SECTION} aria-label={formLabel} tabIndex={-1}>
     <h2 tabIndex={-1}>Your response</h2>
     {/* Introduced (owner-approved, C-2, 2026-11-30): said first, in the introduction email's words, with that email's
         subject. The site's details themselves go by email only. */}
-    {introduced && <p className="company-response-introduced" role="status">{introducedOnLine(dateInWords(introduced.emailedAtIso))} {INTRODUCED_EMAILED_LINE}</p>}
+    {introduced ? <p className="company-response-status company-response-introduced" role="status">
+      <strong className="company-response-tag">{JOB_CARD_TAG_LABELS.introduced}</strong>
+      {` on ${dateInWords(introduced.emailedAtIso)}. `}{INTRODUCED_EMAILED_LINE}</p>
+    : own && <p className="company-response-status"><strong className={`company-response-tag company-response-tag-${own.tag}`}>{JOB_CARD_TAG_LABELS[own.tag]}</strong>
+      {ownDate ? ` on ${ownDate}.` : "."}</p>}
     {introduction && !introduced && <p className="company-response-introduced" role="status">{INTRODUCTION_PENDING_LINE} {INTRODUCED_EMAILING_LINE}</p>}
     {introduction && <p className="ms-field-hint">{introductionSubjectLine(introduction.path)}</p>}
-    {mine && !introduced && <p className="ms-field-hint">{mine.state === "interested" ? "You applied" : `You answered “${COMPANY_RESPONSE_LABELS[mine.state]}”`}{mine.updatedAtIso ? ` on ${dateInWords(mine.updatedAtIso)}` : ""}.
-      {(mine.state === "interested" || mine.state === "tested_can_do")
-        && !COMPANY_ESTIMATE_STATEMENT_VERSIONS.includes(mine.statementVersion ?? "")
-        ? ` ${mine.state === "interested" ? "Send it again" : "Apply"} below so the site sees your company's name, website and any estimate with it.` : ""}</p>}
+    {mine && !introduced && (tested || applyAgain) && <p className="ms-field-hint">{[tested
+      ? `You answered “${COMPANY_RESPONSE_LABELS[mine.state]}”${mine.updatedAtIso ? ` on ${dateInWords(mine.updatedAtIso)}` : ""}.` : "",
+      applyAgain ? `${mine.state === "interested" ? "Send it again" : "Apply"} below so the site sees your company's name, website and any estimate with it.` : ""]
+      .filter(Boolean).join(" ")}</p>}
     {page.pendingQuestion && <p className="ms-field-hint" role="status">{Date.parse(page.pendingQuestion.replyByIso) <= Date.now()
       ? companyQuestionOverdue(dateInWords(page.pendingQuestion.replyByIso), page.pendingQuestion.reminded)
       : companyQuestionWaiting(dateInWords(page.pendingQuestion.askedAtIso), dateInWords(page.pendingQuestion.replyByIso))}</p>}

@@ -60,6 +60,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
   /** What has passed between this company and the job's site on its offer: the site asked, it sent it, or they were introduced. */
   offerState?: "asked" | "sent" | "introduced";
   /**
+   * For a signed-in company: the card's one tag (owner-approved, C-13, 2026-11-30), what it already did on the job, the
+   * latest (`jobCardTagOf`): Applied, Not a fit, Asked a question, Asked for a video or Introduced; else its offer's state.
+   */
+  tag?: import("../lib/companyJobActivity").JobCardTag;
+  /**
    * The job's site has other listed jobs (`server/utils/sitePoster.ts`): an opaque reference for this company only (a
    * keyed hash made on the server, never the poster's id, email or email hash) and how many listed jobs it has, this one
    * included. Absent for a site with one listed job.

@@ -1100,15 +1100,17 @@ describe("the company's job list marks", () => {
     await putOffer(NORTH);
     const listed = await library(NORTH);
     expect(listed.offerPublished).toBe(true);
-    expect(listed.items[0]).toMatchObject({ id: ID, offerFit: "fits" });
+    // The card's one tag (C-13, 2026-11-30): the fit, then the offer the company sent, then the introduction.
+    expect(listed.items[0]).toMatchObject({ id: ID, offerFit: "fits", tag: "fits" });
     expect(listed.items[0]).not.toHaveProperty("offerState");
     await sendOffer(NORTH);
-    expect((await library(NORTH)).items[0]).toMatchObject({ offerFit: "fits", offerState: "sent" });
+    expect((await library(NORTH)).items[0]).toMatchObject({ offerFit: "fits", offerState: "sent", tag: "sent" });
     await requestPilot((await sitePilot())!.offers[0].offerRef);
-    expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "introduced" });
-    // Nothing of the site: the card carries what a company with no offer reads, and the two marks.
+    markIntroductionSent(NORTH);
+    expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "introduced", tag: "introduced" });
+    // Nothing of the site: the card carries what a company with no offer reads, and the three marks.
     const marked = (await library(NORTH)).items[0], plain = (await library(SOUTH)).items[0];
-    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState"].sort());
+    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState", "tag"].sort());
     expect(JSON.stringify(marked)).not.toMatch(/QUOKKA|owner@/);
   });
 

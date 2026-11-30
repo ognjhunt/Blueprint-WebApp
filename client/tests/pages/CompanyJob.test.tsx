@@ -43,6 +43,14 @@ const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
   packetFacts: { object: ["Starts: about 54 cm above the floor."], measured: ["Registration residual: 8 cm."],
     estimated: ["Weight: about 3.1 kg (0.34 to 28 kg). An estimate, not weighed."] },
   responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }, ...overrides });
+/** The response section's first line: what the company did, its card's tag first (C-13), or the introduction (C-2). */
+async function responseLine() {
+  const respond = await screen.findByRole("region", { name: "Your response" });
+  const line = respond.querySelector(".company-response-status");
+  expect(line, "the response section's status line").not.toBeNull();
+  expect(line!.querySelector(".company-response-tag")).not.toBeNull();
+  return line as HTMLElement;
+}
 const fetchMock = vi.fn();
 // The company's own offer, read once when Apply is chosen (owner, 2026-11-30; C-12): none here, answered apart from the job's
 // own calls so each test reads those in order (`CompanyApplyFromOffer.test.tsx` covers a published one).
@@ -268,14 +276,15 @@ describe("the company's page for one job", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: { state: "needs_something",
       inputs: "A second gripper.", updatedAtIso: "2026-11-12T10:00:00.000Z", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }) }) });
     render(<CompanyJob />);
-    expect(await screen.findByText(/You answered “Need more details” on November 12, 2026\./)).toBeInTheDocument();
+    // C-13 (owner-approved, 2026-11-30): the response section says what the company did in its card's tag.
+    expect(await responseLine()).toHaveTextContent(/^Asked a question on November 12, 2026\.$/);
     const form = screen.getByRole("form", { name: "Your response" });
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, nextAction: "Saved." }) });
     fireEvent.click(within(form).getByLabelText("Apply"));
     fireEvent.submit(form);
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
-    expect(screen.getByText(/^You applied on /)).toBeInTheDocument();
-    expect(screen.queryByText(/You answered “Need more details”/)).toBeNull();
+    expect(await responseLine()).toHaveTextContent(/^Applied on /);
+    expect(screen.queryByText(/Asked a question on/)).toBeNull();
   });
 
   it("keeps the answer on record when a new one is refused", async () => {
@@ -287,7 +296,7 @@ describe("the company's page for one job", () => {
     fireEvent.click(within(form).getByLabelText("Apply"));
     fireEvent.submit(form);
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Your answer was not saved."));
-    expect(screen.getByText(/You answered “Need more details” on November 12, 2026\./)).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Asked a question on November 12, 2026\.$/);
   });
 
   // Owner, 2026-11-25 ("update the answer line too"): an application under the 2026-11-23.2 line already shares the
@@ -297,7 +306,7 @@ describe("the company's page for one job", () => {
       myAnswer: { state: "interested", inputs: "We do this every day.", updatedAtIso: "2026-11-24T10:00:00.000Z",
         statementVersion: "company-response-2026-11-23.2" } }) }) });
     const { unmount } = render(<CompanyJob />);
-    expect(await screen.findByText("You applied on November 24, 2026.")).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Applied on November 24, 2026\.$/);
     expect(screen.queryByText(/Send it again below/)).toBeNull();
     unmount();
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({
@@ -317,6 +326,7 @@ describe("the company's page for one job", () => {
     const { unmount } = render(<CompanyJob />);
     expect(await screen.findByText("You answered “Tested it: can do” on November 12, 2026. Apply below so the site sees your company's name, "
       + "website and any estimate with it.")).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Applied on November 12, 2026\.$/);
     let form = screen.getByRole("form", { name: "Your response" });
     expect(within(form).getAllByRole("radio").map(radio => radio.getAttribute("value"))).toEqual(["interested", "declined", "needs_something"]);
     for (const radio of within(form).getAllByRole("radio")) expect(radio).not.toBeChecked();
@@ -328,6 +338,7 @@ describe("the company's page for one job", () => {
         statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }) }) });
     render(<CompanyJob />);
     expect(await screen.findByText("You answered “Tested it: cannot yet” on November 13, 2026.")).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Not a fit on November 13, 2026\.$/);
     form = screen.getByRole("form", { name: "Your response" });
     for (const radio of within(form).getAllByRole("radio")) expect(radio).not.toBeChecked();
     // Applying is the change that makes it one the site can accept.
@@ -337,7 +348,8 @@ describe("the company's page for one job", () => {
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
     // The third request: the two page loads, then the answer.
     expect(JSON.parse(String((fetchMock.mock.calls[2] as [string, RequestInit])[1].body))).toMatchObject({ state: "interested" });
-    expect(screen.getByText(/^You applied on /)).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Applied on /);
+    expect(screen.queryByText(/You answered “Tested it/)).toBeNull();
   });
 
   // Owner, 2026-11-25: rows chosen for this job by its brief, each saying where its value comes from.
@@ -695,6 +707,24 @@ function emailedLink(expMs: number) {
 
 // C-2 (owner-approved, 2026-11-30): once introduced, the page says so at the top of the company's response, in the
 // introduction email's words, and shows what it sent instead of the Apply form. The site's details go by email only.
+describe("what the company did, in its response section", () => {
+  it("says it asked for a video, in its card's words, when that is the latest thing it did", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ described: true, video: { state: "none" },
+      videoAsk: { askedAtIso: "2026-11-29T10:00:00.000Z" },
+      myAnswer: { state: "interested", inputs: "", updatedAtIso: "2026-11-28T10:00:00.000Z", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }) }) });
+    render(<CompanyJob />);
+    expect(await responseLine()).toHaveTextContent(/^Asked for a video on November 29, 2026\.$/);
+    expect((await responseLine()).querySelector(".company-response-tag")).toHaveTextContent("Asked for a video");
+  });
+
+  it("says nothing of its own before it has done anything", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    const respond = await screen.findByRole("region", { name: "Your response" });
+    expect(respond.querySelector(".company-response-status")).toBeNull();
+  });
+});
+
 describe("a job the company was introduced on", () => {
   const applied = { state: "interested" as const, inputs: "One mobile arm on a cart.", updatedAtIso: "2026-11-29T09:00:00.000Z",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, details: { chargeModel: "per_hour" as const, estimate: { lowUsd: 45, highUsd: 60 },
@@ -705,11 +735,10 @@ describe("a job the company was introduced on", () => {
       introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: "2026-11-30T15:01:00.000Z", path: "accepted" } }) }) });
     render(<CompanyJob />);
     const respond = await screen.findByRole("region", { name: "Your response" });
-    expect(within(respond).getByText(/^Introduced on November 30, 2026\./).closest("p"))
-      .toHaveTextContent("Introduced on November 30, 2026. We emailed you the site's contact details.");
+    expect(await responseLine()).toHaveTextContent(/^Introduced on November 30, 2026\. We emailed you the site's contact details\.$/);
     expect(within(respond).getByText("Look for the email “A site accepted your application”.")).toBeInTheDocument();
     // The line comes first in the response.
-    expect(respond.querySelector("h2")!.nextElementSibling).toHaveTextContent(/^Introduced on November 30, 2026\./);
+    expect(respond.querySelector("h2")!.nextElementSibling).toBe(await responseLine());
     // No form to send again: what it sent, read-only.
     expect(within(respond).queryByRole("form")).toBeNull();
     expect(within(respond).queryByRole("radio")).toBeNull();
@@ -737,6 +766,8 @@ describe("a job the company was introduced on", () => {
     const respond = await screen.findByRole("region", { name: "Your response" });
     expect(within(respond).getByText("You and the site are being introduced. We are emailing you the site's contact details."))
       .toHaveAttribute("role", "status");
+    // Its own latest action stands until then, as on its card.
+    expect(await responseLine()).toHaveTextContent(/^Applied on November 29, 2026\.$/);
     expect(within(respond).queryByText(/Introduced on/)).toBeNull();
     expect(within(respond).getByText("Look for the email “You're introduced to a site that asked for your offer”.")).toBeInTheDocument();
     expect(within(respond).getByRole("form", { name: "Your response" })).toBeInTheDocument();

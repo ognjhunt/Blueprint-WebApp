@@ -44,6 +44,7 @@ import {
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { jobCardTagOf, type JobCardTag } from "../../client/src/lib/companyJobActivity";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
 import {
@@ -1140,16 +1141,22 @@ export async function companyListOffer(companyId: string): Promise<PilotOfferBod
 }
 
 /**
- * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, and what has
- * passed between them on it, from its own request record and the job's introduction to it. Nothing of the site.
+ * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, what has
+ * passed between them on it, from its own request record and the job's introduction to it, and the one tag for what the
+ * company already did on the job (owner-approved, C-13, 2026-11-30: `jobCardTagOf`, from its own answer, its "Ask for a
+ * video", its offer and the introduction). Nothing of the site.
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offer: PilotOfferBody | null):
-  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced" }> {
+  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
-  const [request, outcome] = await Promise.all([
-    store.collection(JOBS).doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
-    introductionOutcome(jobId, companyId)]);
+  const jobRef = store.collection(JOBS).doc(jobId);
+  const [request, outcome, answer, videoAsk] = await Promise.all([
+    jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
+    introductionOutcome(jobId, companyId),
+    jobRef.collection("robotTeamInterest").doc(companyId).get().then(snap => snap.data()),
+    import("./videoAsks").then(({ VIDEO_ASKS_COLLECTION }) => jobRef.collection(VIDEO_ASKS_COLLECTION).doc(companyId).get())
+      .then(snap => snap.data()).catch(() => undefined)]);
   // A confirmed request whose introduction was cancelled reads as refused: no tag, as for any refused request.
   const cancelledConfirmed = request?.state === "confirmed" && outcome.kind === "cancelled";
   const offerState = (request?.state === "confirmed" && !cancelledConfirmed) || (request && outcome.kind === "stands") ? "introduced" as const
@@ -1157,5 +1164,13 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     : request && request.origin !== "company" && request.state !== "refused" && request.state !== "ended" && !cancelledConfirmed
       ? "asked" as const : undefined;
   const fits = offer ? pilotOfferFit(offer, await pilotFitJobOf(record, taskFamily)).fits : false;
-  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}) };
+  // Introduced once the company's introduction email has gone (`introductionMadeAtIso`), as its job page and the site's
+  // page count it; before that its own latest action stands.
+  const made = outcome.kind === "stands" ? await introductionMadeAtIso(jobId, companyId) : null;
+  const tagged = jobCardTagOf({ introduced: made !== null,
+    answer: typeof answer?.state === "string" ? { state: answer.state, atIso: instant(answer.updatedAtIso) } : null,
+    videoAskedAtIso: instant(videoAsk?.askedAtIso),
+    offer: offerState === "sent" ? { state: "sent", atIso: instant(request?.offeredAtIso) }
+      : offerState === "asked" ? { state: "asked", atIso: instant(request?.requestedAtIso) } : null, fits });
+  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}) };
 }

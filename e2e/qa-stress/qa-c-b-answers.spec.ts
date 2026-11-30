@@ -96,7 +96,7 @@ test("each answer's words reach the site with names, a lower-case business and c
   // The company's page shows its own answer back, words as it typed them (they are its own).
   await page.goto(`/jobs/${jobs[0].requestId}`);
   await expect(page.getByRole("form", { name: "Your response" })).toBeVisible({ timeout: 60_000 });
-  await expect.soft(page.getByText(/^You applied on /)).toBeVisible();
+  await expect.soft(page.getByText(/^Applied on /)).toBeVisible();
   await dumpOutbox(request, "answers-words", jobs);
   await context.close();
   for (const job of jobs) await job.context.close();

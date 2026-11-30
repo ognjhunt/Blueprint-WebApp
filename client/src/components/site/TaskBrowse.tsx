@@ -1,5 +1,6 @@
 import { TaskThumbnail } from "./TaskThumbnail";
-import { ArrowRight, Box, Building2, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Box, Building2, CircleCheck, CircleHelp, CircleX, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X,
+  type LucideIcon } from "lucide-react";
 import { TaskFacts } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
@@ -8,17 +9,22 @@ import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH, type LibraryAccess } from "@/lib/r
 import { RobotTeamEarlyAccess } from "./RobotTeamEarlyAccess";
 import { CompanyTermsPrompt } from "./CompanyTermsPrompt";
 import { jobTitleForDisplay, libraryStageLabels, type TaskBrowseCard } from "@/types/taskBrowse";
-import { OFFER_FIT_FILTER_LABEL, OFFER_TAG_LABELS, type OfferTag } from "@/lib/pilotOffers";
+import { OFFER_FIT_FILTER_LABEL } from "@/lib/pilotOffers";
+import { JOB_CARD_TAG_LABELS, type JobCardTag } from "@/lib/companyJobActivity";
 import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
 import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "./SummaryLine";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "@/lib/companyJobPage";
 
-/** The mark on a card for the company's deployment offer (owner, 2026-11-28). Decoration: the tag says it in words. */
-const OFFER_TAG_ICONS: Readonly<Record<OfferTag, LucideIcon>> = { fits: Sparkles, asked: Clock, sent: Send, introduced: Handshake };
-/** What passed on a job outranks a fit: one tag per card. */
-const offerTagOf = (item: TaskBrowseCard): OfferTag | null => item.offerState ?? (item.offerFit === "fits" ? "fits" : null);
+/**
+ * The mark on a card for what the company did on the job (owner-approved, C-13, 2026-11-30) or its deployment offer (owner,
+ * 2026-11-28). Decoration: the tag says it in words.
+ */
+const JOB_TAG_ICONS: Readonly<Record<JobCardTag, LucideIcon>> = { fits: Sparkles, asked: Clock, sent: Send, introduced: Handshake,
+  applied: CircleCheck, not_a_fit: CircleX, asked_question: CircleHelp, asked_video: Video };
+/** One tag per card: the server's, what the company did, the latest (`jobCardTagOf`); else what passed on its offer, else a fit. */
+const jobTagOf = (item: TaskBrowseCard): JobCardTag | null => item.tag ?? item.offerState ?? (item.offerFit === "fits" ? "fits" : null);
 
 function browseParam(key: string) {
   return typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get(key) ?? "";
@@ -174,8 +180,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
           && item.simulationStage !== "no_video" ? libraryStageLabels[item.simulationStage] : null;
         const videoTag = item.hasVideo === false ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{NO_VIDEO_YET}</span>
           : item.hasVideo === true ? <span className="dj-video-tag"><Video size={13} aria-hidden="true" />{HAS_VIDEO_LABEL}</span> : null;
-        const offerTag = offerTagOf(item);
-        const OfferIcon = offerTag ? OFFER_TAG_ICONS[offerTag] : null;
+        const offerTag = jobTagOf(item);
+        const OfferIcon = offerTag ? JOB_TAG_ICONS[offerTag] : null;
         const siteChip = item.siteRef && (item.siteJobs ?? 0) > 1 ? siteJobsChip(item.siteJobs!) : null;
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
           {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
@@ -196,7 +202,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {videoTag}
               {simulationStatus && <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>}
               {offerTag && OfferIcon && <span className={`opportunity-label-offer opportunity-label-offer-${offerTag}`}>
-                <OfferIcon size={13} aria-hidden="true" />{OFFER_TAG_LABELS[offerTag]}</span>}
+                <OfferIcon size={13} aria-hidden="true" />{JOB_CARD_TAG_LABELS[offerTag]}</span>}
               {/* A site with other listed jobs: the chip shows them all (the same filter as a job page's "See all"). */}
               {siteChip && !siteFilter && <button type="button" className="opportunity-label-site" onClick={() => setSiteFilter(item.siteRef!)}>
                 <Building2 size={13} aria-hidden="true" />{siteChip}</button>}
