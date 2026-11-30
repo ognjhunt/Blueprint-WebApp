@@ -13,7 +13,8 @@ import { ORIGIN, FIRESTORE_EMULATOR, PROJECT, account, companyIdOf, csrf, decide
   publishCompanyClip, signIn, startWithVideo, tick, type Company } from "../helpers/journey";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 
-export const EVIDENCE = "/home/user/Blueprint-WebApp/qa-2026-11-29/c";
+/** Lane C's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
+export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/c";
 export const SCREENS = path.join(EVIDENCE, "screens");
 fs.mkdirSync(SCREENS, { recursive: true });
 fs.mkdirSync(path.join(EVIDENCE, "outbox"), { recursive: true });

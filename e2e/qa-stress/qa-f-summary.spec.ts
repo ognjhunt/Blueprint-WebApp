@@ -9,7 +9,9 @@ import { ORIGIN, applyAndApprove, companyBrowser, companyFor, jobOf, jobRecord, 
  * link; an approved company reads the sentence with the name out and the four chips beside it; the site sees the same
  * under "What companies read", presses "Wrong? Remove it", and the chips are gone for the company, for good.
  */
-const EVIDENCE = "/home/user/Blueprint-WebApp/qa-2026-11-29/f/screens";
+/** Lane F's evidence folder; another lane re-running this driver points QA_EVIDENCE_DIR at its own. */
+const LANE_EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/f";
+const EVIDENCE = `${LANE_EVIDENCE}/screens`;
 fs.mkdirSync(EVIDENCE, { recursive: true });
 const shot = (page: Page, name: string) => page.screenshot({ path: `${EVIDENCE}/${name}.png`, fullPage: true });
 const health = async (page: Page) => (await (await page.request.get(`${ORIGIN}/api/reliability/health`)).json()) as
@@ -60,7 +62,7 @@ test("the name check and the summary line on a described job, both sides, and th
     }, { timeout: 30_000 }).toBe(1);
   } catch (error) {
     await shot(companyPage, "f-company-job-no-summary");
-    fs.writeFileSync("/home/user/Blueprint-WebApp/qa-2026-11-29/f/browser-company-api.txt", saw.filter(text => text.includes("summaryLine")
+    fs.writeFileSync(`${LANE_EVIDENCE}/browser-company-api.txt`, saw.filter(text => text.includes("summaryLine")
       || text.includes("sentence")).slice(-4).join("\n----\n"));
     throw error;
   }
@@ -101,7 +103,7 @@ test("the name check and the summary line on a described job, both sides, and th
   await page.reload();
   await expect(page.getByRole("region", { name: "What companies read" }).getByRole("group", { name: "Blueprint's summary" })).toHaveCount(0);
   const after = await health(page);
-  fs.writeFileSync(`/home/user/Blueprint-WebApp/qa-2026-11-29/f/browser-run.json`, JSON.stringify({ requestId, before, after,
+  fs.writeFileSync(`${LANE_EVIDENCE}/browser-run.json`, JSON.stringify({ requestId, before, after,
     summaryPassesAfterCompanyOpened: after.summaryLine.calls - before.summaryLine.calls, confirmationShown, missing }, null, 2));
   expect(after.summaryLine.calls - before.summaryLine.calls).toBe(1);
   expect(missing).toEqual([]);
