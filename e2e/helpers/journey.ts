@@ -132,20 +132,32 @@ export async function autoSend(request: APIRequestContext) {
   return swept.json();
 }
 
-/** A job that is read, published and listed: the site's page, the job's ids and its owner link. */
+/**
+ * The job link we emailed the site when it posted (the "task_received" email), read before any delivery clears it. Only
+ * an emailed link, or the job's own verified account, may ask for an introduction (owner, 2026-11-29).
+ */
+export async function emailedLinkOf(request: APIRequestContext, requestId: string) {
+  const row = (await outbox(request, requestId)).find(item => item.kind === "task_received");
+  const token = /\/capture-upload\/([A-Za-z0-9_\-.]+)/.exec(row?.body ?? "")?.[1];
+  expect(token, "the posting email's job link").toBeTruthy();
+  return { token: token!, jobUrl: `${ORIGIN}/capture-upload/${token}` };
+}
+
+/** A job that is read, published and listed: the site's page opened from the link we emailed it, the job's ids and that link. */
 export async function listedJob(page: Page, request: APIRequestContext, missing: string[], stamp: string, options: {
   task?: string; address?: string; email?: string } = {}) {
   await localOnly(page.context(), missing);
   const site = { email: options.email ?? `journey-site-${stamp}@example.invalid`, address: options.address ?? `Quillfeather Harbour ${stamp}, Dockside` };
   const started = await startWithVideo(page, site.email, site.address, options.task);
-  const jobUrl = new URL((await started.link.getAttribute("href"))!, ORIGIN).href;
+  // The site asks for introductions from the link we emailed it (owner, 2026-11-29), so its page is opened from that link.
+  const emailed = await emailedLinkOf(request, started.requestId);
   expect((await tick(request, started.requestId)).finished).toBe(true);
   await publishCompanyClip(request, started.requestId);
   // A video never skips the poster's proof (owner, 2026-11-29): the site opens the link we emailed it.
   await openEmailedJobLink(request, started.requestId, site.email);
   expect((await jobRecord(request, started.requestId)).access.listed).toBe(true);
-  await page.goto(jobUrl);
-  return { site, jobUrl, ...started };
+  await page.goto(emailed.jobUrl);
+  return { site, ...started, jobUrl: emailed.jobUrl, token: emailed.token };
 }
 
 let staffToken: string | null = null;

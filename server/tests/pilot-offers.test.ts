@@ -124,6 +124,8 @@ async function call(method: string, url: string, body?: unknown, headers: Record
 }
 const putOffer = (record: { email: string }, offer: unknown = OFFER) => call("PUT", "/api/site-worlds/pilot-offer", offer, signIn(record));
 const token = (scope: "owner" | "film" = "owner") => createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope });
+/** The link emailed to the job's address: the site presses from it (owner, 2026-11-29: only it, or the job's verified account). */
+const emailedToken = () => createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner", via: "email" });
 async function siteStatus() {
   const result = await call("GET", `/api/site-task-brief/${token()}/status`);
   expect(result.status, result.raw).toBe(200);
@@ -131,7 +133,7 @@ async function siteStatus() {
 }
 const sitePilot = async () => (await siteStatus()).body.companyStatus?.pilotOffers as { offers: Array<Record<string, any>>; introductionStatementVersion: string } | undefined;
 async function requestPilot(offerRef: string, options: { scope?: "owner" | "film"; statementVersion?: string } = {}) {
-  return call("POST", `/api/site-task-brief/${token(options.scope)}/pilot-requests`, { offerRef,
+  return call("POST", `/api/site-task-brief/${options.scope === "film" ? token("film") : emailedToken()}/pilot-requests`, { offerRef,
     statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION });
 }
 const confirm = (record: { email: string }) => call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`,
@@ -788,7 +790,7 @@ describe("the site's Accept on a sent offer", () => {
     await putOffer(NORTH);
     await sendOffer(NORTH);
     const entry = (await siteStatus()).body.companyStatus.companies.entries.find((row: Record<string, unknown>) => row.kind === "answered");
-    const accept = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: entry.alias,
+    const accept = await call("POST", `/api/site-task-brief/${emailedToken()}/introductions`, { alias: entry.alias,
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, answerAtIso: entry.atIso });
     expect(accept.status, accept.raw).toBe(200);
     markIntroductionSent(NORTH);

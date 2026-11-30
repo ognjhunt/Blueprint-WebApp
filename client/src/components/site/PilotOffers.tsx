@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { EmailedLinkNeeded } from "@/components/site/EmailedLinkNeeded";
 import { ArrowLeft, Camera, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
@@ -142,6 +143,8 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
   /** The card's one button with the introduction sentence under it, word for word: the card and the company's page share it. */
   function actionOf(offer: SitePilotOffer) {
     const { accepts } = cardOf(offer);
+    // Only an emailed link or the job's verified account may ask (owner, 2026-11-29): one sentence in place of the button.
+    if (pilot.linkMayIntroduce === false) return <div className="pilot-offer-action"><EmailedLinkNeeded token={token} /></div>;
     return <div className="pilot-offer-action"><BareButton onClick={() => void request(offer.offerRef)} disabled={busy !== null}
       helper={introduceSentence(offer.company.name, statementVersion)}>
       {busy === offer.offerRef ? (accepts ? "Accepting…" : "Asking…") : accepts ? ACCEPT_OFFER_LABEL : REQUEST_PILOT_LABEL}</BareButton></div>;

@@ -232,7 +232,9 @@ describe("what the site receives", () => {
     const { raw, body } = await siteStatus();
     const entries = body.answer.companies.entries as Array<Record<string, unknown>>;
     expect(body.answer.companies.interested).toBe(true);
-    expect(Object.keys(body.answer.companies).sort()).toEqual(["entries", "firstAnswerAtIso", "interested", "introductionStatementVersion", "introductions", "sent"]);
+    // `linkMayIntroduce`: whether this link may press Accept (owner, 2026-11-29); this read is from the posting link.
+    expect(Object.keys(body.answer.companies).sort()).toEqual(["entries", "firstAnswerAtIso", "interested", "introductionStatementVersion", "introductions", "linkMayIntroduce", "sent"]);
+    expect(body.answer.companies.linkMayIntroduce).toBe(false);
     expect(body.answer.companies.sent).toMatchObject({ count: 2 });
     expect(body.answer.companies.introductions).toEqual({ used: 0 });
     expect(entries.map(entry => Object.keys(entry).sort())).toEqual([
@@ -304,7 +306,7 @@ describe("what the site receives", () => {
     // The job holds no name (as one from the start form): its page shows the sentence of what the company is given, the
     // site's email and the place it gave (2026-11-24), and a press under the older sentence is refused.
     expect(status.introductionStatementVersion).toBe("introduction-request-2026-11-24");
-    const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
+    const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner", via: "email" });
     const press = (statementVersion: string) => fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
       body: JSON.stringify({ alias: "A", statementVersion }),
       headers: { "content-type": "application/json", cookie: "csrf_token=c1-test", "x-csrf-token": "c1-test" } });
@@ -539,7 +541,7 @@ describe("the site's email is a durable intent of the activity", () => {
     await sendToCompanies();
     await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
     await companyAnswers(SOUTH, { state: "interested", inputs: WORDS.south });
-    const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
+    const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner", via: "email" });
     const pressed = await fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
       body: JSON.stringify({ alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }),
       headers: { "content-type": "application/json", cookie: "csrf_token=c1-test", "x-csrf-token": "c1-test" } });

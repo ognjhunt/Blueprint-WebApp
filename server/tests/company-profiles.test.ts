@@ -122,7 +122,10 @@ async function call(method: string, url: string, body?: unknown, headers: Record
   return { status: response.status, raw, body: JSON.parse(raw) as Record<string, any> };
 }
 const putOffer = (record: { email: string }, offer: unknown = OFFER) => call("PUT", "/api/site-worlds/pilot-offer", offer, signIn(record));
-const token = (scope: "owner" | "film" = "owner") => createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope });
+const token = (scope: "owner" | "film" = "owner") => createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope,
+  // The site presses from the link emailed to the job's address (owner, 2026-11-29: only that link, or the job's verified
+  // account, may ask for an introduction).
+  ...(scope === "owner" ? { via: "email" as const } : {}) });
 async function siteStatus() {
   const result = await call("GET", `/api/site-task-brief/${token()}/status`);
   expect(result.status, result.raw).toBe(200);

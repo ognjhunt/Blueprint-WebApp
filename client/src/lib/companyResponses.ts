@@ -321,7 +321,11 @@ export interface SiteCompanyActivity {
    * The version of the sentence beside Accept that is true for this job (`siteIntroductions.ts`): the page shows its text
    * and sends this version with the press. Absent: the current one.
    */
-  introductionStatementVersion?: string;
+  introductionStatementVersion?: string;  /**
+   * Whether this page's link may press "Introduce us" (owner, 2026-11-29): only a link emailed to the job's address or
+   * the job's own verified account. False: the page shows one sentence and "Email me a new link" in place of the button.
+   */
+  linkMayIntroduce?: boolean;
 }
 
 export function elapsedSince(start: string | null | undefined, end: string | null | undefined): string | null {

@@ -567,7 +567,9 @@ router.post(
   "/tasks/:taskId/task-link",
   handle(async (req, res) => {
     await ownedTask(req.params.taskId, res);
-    return res.json({ url: captureUploadUrlFor(req.params.taskId, "owner") });
+    // The job's own verified account (`ownedTask` refuses any other): its link may press what shares contact details
+    // (owner, 2026-11-29; `captureLinkMayIntroduce`).
+    return res.json({ url: captureUploadUrlFor(req.params.taskId, "owner", { via: "account" }) });
   }),
 );
 

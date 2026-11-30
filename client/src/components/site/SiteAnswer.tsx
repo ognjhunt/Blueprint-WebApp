@@ -5,6 +5,7 @@ import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
+import { EmailedLinkNeeded } from "@/components/site/EmailedLinkNeeded";
 import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
 
@@ -524,6 +525,7 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
   const [requested, setRequested] = useState<string[]>([]);
   const answered = isSiteCompanyActivity(activity)
     ? activity.entries.filter((entry): entry is AnsweredEntry => entry.kind === "answered") : [];
+  const mayPress = !isSiteCompanyActivity(activity) || activity.linkMayIntroduce !== false;
   const { notes: estimateNotes, rememberAccept } = useEstimateNotes(token, answered);
   // The "we are emailing you" line holds only until the server reads the introduction back. Once it no longer offers the
   // button, the request is on record, so a later cancellation that may be asked again shows the button again.
@@ -623,13 +625,16 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
           && <p className="bare-helper" role="status">{companyNotApprovedNow(shownName(entry))}</p>}
         {entry.kind === "answered" && !entry.company && entry.canIntroduce === true && (requested.includes(entry.alias)
           ? <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>
-          : <BareButton onClick={() => void introduce(entry.alias, entry.atIso)} disabled={busy !== null} helper={introduceSentence(shownName(entry), statementVersion)}>
+          : mayPress ? <BareButton onClick={() => void introduce(entry.alias, entry.atIso)} disabled={busy !== null} helper={introduceSentence(shownName(entry), statementVersion)}>
             {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
-          </BareButton>)}
+          </BareButton> : null)}
         {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
         {entry.kind === "answered" && errorFor(entry) && <p role="alert">{errorFor(entry)}</p>}
       </li>)}
     </ul>}
+    {/* Only an emailed link or the job's verified account may ask (owner, 2026-11-29): one sentence in place of the buttons. */}
+    {!mayPress && answered.some(entry => !entry.company && entry.canIntroduce === true && !requested.includes(entry.alias))
+      && <EmailedLinkNeeded token={token} />}
   </>;
 }
 

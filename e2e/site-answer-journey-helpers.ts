@@ -125,14 +125,19 @@ export async function listedJob(page: Page, request: APIRequestContext, missing:
   await localOnly(page.context(), missing);
   const site = { email: options.email ?? `flows-site-${stamp}@example.invalid`, address: options.address ?? `Quillfeather Harbour ${stamp}, Dockside` };
   const started = await startWithVideo(page, site.email, site.address, options.task);
-  const jobUrl = new URL((await started.link.getAttribute("href"))!, ORIGIN).href;
+  // The site asks for introductions from the link we emailed it (owner, 2026-11-29: only it, or the job's verified account,
+  // may ask), so its page is opened from that link, read from the posting email before any delivery clears it.
+  const emailedToken = /\/capture-upload\/([A-Za-z0-9_\-.]+)/.exec((await outbox(request, started.requestId))
+    .find(item => item.kind === "task_received")?.body ?? "")?.[1];
+  expect(emailedToken, "the posting email's job link").toBeTruthy();
+  const jobUrl = `${ORIGIN}/capture-upload/${emailedToken}`;
   expect((await tick(request, started.requestId)).finished).toBe(true);
   await publishCompanyClip(request, started.requestId);
   // A video never skips the poster's proof (owner, 2026-11-29): the site opens the link we emailed it.
   await openEmailedJobLink(request, started.requestId, site.email);
   expect((await jobRecord(request, started.requestId)).access.listed).toBe(true);
   await page.goto(jobUrl);
-  return { site, jobUrl, ...started };
+  return { site, ...started, jobUrl, token: emailedToken! };
 }
 
 let staffToken: string | null = null;

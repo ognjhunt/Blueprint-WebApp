@@ -1,4 +1,5 @@
 import { INTRODUCTION_CANCELLED } from "@/lib/siteIntroductions";
+import { EMAIL_ME_A_NEW_LINK, INTRODUCTION_NEEDS_EMAILED_LINK, NEW_LINK_SENT } from "@/lib/emailedLinkNeeded";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CompaniesReadYourWords, NOTHING_IS_SHARED, NOT_SHARED_YET, NO_COMPANY_CAN_SEE_LINE, NOT_VISIBLE_LINE, OLDER_JOB_AGREE, OLDER_JOB_LINES, PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer as SiteAnswerScreen, SiteAnswerDetail, SiteAnswerDetails, detailScreens, evidenceTick, sureReason, ticksOf, type DetailScreen } from "@/components/site/SiteAnswer";
@@ -1011,6 +1012,21 @@ describe("the deployment companies section, with sends, answers and introduction
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: many }} />);
     expect(within(companies()).getAllByRole("button", { name: "Accept" })).toHaveLength(1);
     expect(companies().textContent).not.toMatch(/three|limit|used your/i);
+  });
+
+  // Owner, 2026-11-29: only a link emailed to the job's address, or the job's own verified account, may ask for an
+  // introduction. Any other link sees one sentence and "Email me a new link" in place of Accept.
+  it("on a link that may not ask, shows one sentence and Email me a new link in place of Accept", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 202 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { ...activity, linkMayIntroduce: false } }} />);
+      expect(within(companies()).queryByRole("button", { name: "Accept" })).toBeNull();
+      expect(within(companies()).getAllByText(INTRODUCTION_NEEDS_EMAILED_LINK)).toHaveLength(1);
+      fireEvent.click(within(companies()).getByRole("button", { name: EMAIL_ME_A_NEW_LINK }));
+      expect(await within(companies()).findByText(NEW_LINK_SENT)).toBeVisible();
+      expect(fetchMock).toHaveBeenCalledWith("/api/site-task-brief/owner-token/fresh-link", expect.objectContaining({ method: "POST" }));
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("keeps the entries while not visible, and shows nothing once the job is withdrawn", () => {

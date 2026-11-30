@@ -181,8 +181,13 @@ test.describe("desktop", () => {
     await localOnly(page.context(), missing);
 
     // 1. The site starts a job: email, its city or region and video in, the current statements accepted, no share step.
-    const { link, requestId, token } = await startWithVideo(page, site.email, site.address);
+    const { link, requestId } = await startWithVideo(page, site.email, site.address);
     const jobUrl = new URL((await link.getAttribute("href"))!, ORIGIN).href;
+    // The link we emailed the site at posting, read before any delivery clears it: the site asks for introductions from it
+    // (owner, 2026-11-29: only it, or the job's verified account, may ask). The posting link keeps everything else.
+    const emailedToken = /\/capture-upload\/([A-Za-z0-9_\-.]+)/.exec((await outbox(request, requestId))
+      .find(item => item.kind === "task_received")?.body ?? "")?.[1] ?? "";
+    expect(emailedToken).not.toBe("");
     await link.click();
     await expect(page.getByRole("heading", { level: 1, name: "Your job", exact: true })).toBeVisible();
     await expect(answer(page).getByText("We're watching your video.", { exact: true })).toBeVisible();
@@ -356,7 +361,11 @@ test.describe("desktop", () => {
     await expect(companyPage.getByRole("region", { name: "Answer from the site" })).toContainText("12 cartons per minute.");
     await expect(page.locator("body")).not.toContainText(company.email);
     await expect(page.locator("body")).not.toContainText(company.contact);
-    await expect(entries).toContainText(`We give ${company.name} your email address and the place you gave us, and give you theirs.`);
+    // On the posting link the page says where to ask, in place of Accept; the site opens the link we emailed it.
+    await expect(entries).toContainText("To ask for an introduction, open the link we emailed you.");
+    await expect(entries.getByRole("button", { name: "Accept" })).toHaveCount(0);
+    await page.goto(`${ORIGIN}/capture-upload/${emailedToken}`);
+    await expect(entries).toContainText(`We give ${company.name} your email address and the place you gave us, and give you theirs.`, { timeout: 30_000 });
     const beforePress = await outbox(request, requestId);
     expect(beforePress.filter(item => item.kind.startsWith("introduction_"))).toEqual([]);
     for (const item of beforePress) {
@@ -367,7 +376,7 @@ test.describe("desktop", () => {
 
     // The press: exactly then, each side is emailed the other's name and contact details, and one billable event
     // is recorded with no price.
-    const introduced = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(token)}/introductions`)
+    const introduced = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(emailedToken)}/introductions`)
       && response.request().method() === "POST");
     await entries.getByRole("button", { name: "Accept" }).click();
     const reply = await introduced;
@@ -408,7 +417,7 @@ test.describe("desktop", () => {
       atIso: expect.any(String), madeAtIso: expect.any(String), priceUsd: null, status: "recorded_no_price" }]);
 
     // A second press records nothing new.
-    const again = await page.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/introductions`, {
+    const again = await page.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(emailedToken)}/introductions`, {
       headers: await csrf(page.request), data: { alias: "A", statementVersion: "introduction-request-2026-11-24" } });
     expect(again.status()).toBe(409);
     expect((await jobRecord(request, requestId)).billable).toHaveLength(1);

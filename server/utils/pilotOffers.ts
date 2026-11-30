@@ -535,7 +535,14 @@ export function pilotRequestEmail(params: { jobUrl: string }): { subject: string
  * second press finds the request and changes nothing. `statementVersion` is the introduction sentence the page showed
  * beside the button: it must be the one true for this job, and it is recorded for the introduction made on confirm.
  */
-export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string },
+/** A link the site may press from (owner, 2026-11-29; `captureLinkMayIntroduce`), as recorded on its request. */
+const isSiteLink = (value: unknown): value is "email" | "account" => value === "email" || value === "account";
+/** The company's answer when the site's request carries no such link. */
+export const PILOT_CONFIRM_SITE_MUST_ASK_AGAIN = "The site has to ask for your deployment offer again before you can confirm it.";
+
+export async function requestPilot(input: { requestId: string; offerRef: string; statementVersion: string;
+  /** The link the site pressed from (owner, 2026-11-29): only an emailed link or the job's verified account may ask. */
+  siteLink?: "email" | "account" },
   now: () => Date = () => new Date()): Promise<PilotRequestResult> {
   const store = requireDb();
   const companyId = await companyForOfferRef(input.requestId, input.offerRef);
@@ -571,8 +578,12 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     // Accept does (`acceptSentOffer`), never a request written over the sent offer.
     if (prior?.origin === "company" && prior.state === "offered") return { ok: true, requestedAtIso: "", sentMeanwhile: prior };
     // A second press: the request stands as it is (a refused one may be asked again).
-    if (prior && prior.state !== "refused" && instant(prior.requestedAtIso))
+    if (prior && prior.state !== "refused" && instant(prior.requestedAtIso)) {
+      // A request recorded before the rule carries no link: a press from a qualifying link now marks it, so the
+      // company's Confirm can complete it (`confirmPilotRequest`).
+      if (!isSiteLink(prior.siteLink) && input.siteLink) tx.set(requestRef, { siteLink: input.siteLink }, { merge: true });
       return { ok: true, requestedAtIso: String(prior.requestedAtIso), already: true };
+    }
     if (intro && typeof intro.cancelledAtIso !== "string") return { ok: false, reason: "already_introduced" };
     const offer = sanitizePilotOfferBody(offerStored);
     if (!offer || offerStored?.published !== true || !companyMayOffer(companyId, company) || !offerCompanyShownToSite(company))
@@ -591,7 +602,7 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const text = recipient ? await planRequestText(tx, input.requestId, companyId, company, outboxRef) : null;
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
-      introductionStatementVersion: statementVersion, state: "requested" });
+      introductionStatementVersion: statementVersion, state: "requested", ...(input.siteLink ? { siteLink: input.siteLink } : {}) });
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
     if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
     return { ok: true, requestedAtIso };
@@ -831,6 +842,10 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const snapshot = sanitizePilotOfferBody(request?.offerSnapshot);
   // An offer the company sent itself waits for the site: there is no press of the site's to confirm.
   if (!request || !snapshot || !instant(request.requestedAtIso) || request.origin === "company") return { ok: false, reason: "no_request" };
+  // The site's press must have come from a link that may share its details (owner, 2026-11-29): a request recorded
+  // without one (before the rule, possibly from the link the start form handed a browser) waits for the site to ask again.
+  if (request.state !== "confirmed" && !isSiteLink(request.siteLink))
+    return { ok: false, reason: "answer_refused", error: PILOT_CONFIRM_SITE_MUST_ASK_AGAIN };
   // Confirmed before: introduced while its introduction stands; one the gate cancelled is reported as not made, for its
   // reason. Making it again is the site's to ask (`RETRYABLE_CANCEL_REASONS`): its card offers its button for that.
   if (request.state === "confirmed") {

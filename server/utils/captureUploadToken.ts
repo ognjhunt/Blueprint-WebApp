@@ -55,10 +55,12 @@ interface CaptureUploadTokenPayload {
   supplement?: CaptureSupplementBinding;
   /**
    * `email`: the link went only to the job's contact email (a job email, the fresh link, an Open on the emailed "Your
-   * jobs" list). Opening it proves the poster holds that address (`recordPosterEmailProof`); it grants nothing more.
-   * Absent on every link handed to a browser directly.
+   * jobs" list). Opening it proves the poster holds that address (`recordPosterEmailProof`).
+   * `account`: minted for the job's own verified account (signed in, email verified, the job saved to or claimed by it);
+   * it proves nothing about the address by being opened. Absent on every other link handed to a browser directly.
+   * Only these two may press what shares contact details or bills (owner, 2026-11-29; `captureLinkMayIntroduce`).
    */
-  via?: "email";
+  via?: "email" | "account";
   exp: number;
 }
 
@@ -103,7 +105,7 @@ function signPayload(serializedPayload: string) {
 export function captureUploadUrlFor(
   requestId: string,
   scope: CaptureTokenScope = "owner",
-  options: { via?: "email" } = {},
+  options: { via?: "email" | "account" } = {},
 ): string {
   const origin = (
     process.env.VITE_PUBLIC_APP_URL?.trim()
@@ -116,7 +118,7 @@ export function captureUploadUrlFor(
     sceneId: `site-${requestId}`,
     captureId: `walkthrough-${requestId}`,
     scope,
-    ...(options.via === "email" ? { via: "email" as const } : {}),
+    ...(options.via === "email" || options.via === "account" ? { via: options.via } : {}),
   });
   return `${origin}/capture-upload/${token}`;
 }
@@ -128,7 +130,7 @@ export function createCaptureUploadToken(params: {
   scope?: CaptureTokenScope;
   ttlSeconds?: number;
   supplement?: CaptureSupplementBinding;
-  via?: "email";
+  via?: "email" | "account";
 }) {
   const payload: CaptureUploadTokenPayload = {
     kind: "capture_upload",
@@ -137,7 +139,7 @@ export function createCaptureUploadToken(params: {
     sceneId: params.sceneId,
     scope: params.scope ?? "owner",
     ...(params.supplement ? { supplement: params.supplement } : {}),
-    ...(params.via === "email" ? { via: "email" as const } : {}),
+    ...(params.via === "email" || params.via === "account" ? { via: params.via } : {}),
     exp: Math.floor(Date.now() / 1000) + (params.ttlSeconds ?? CAPTURE_UPLOAD_TOKEN_TTL_SECONDS),
   };
   const serialized = JSON.stringify(payload);
@@ -197,7 +199,16 @@ export function verifyCaptureUploadToken(token: string): CaptureUploadTokenPaylo
   // before this field existed was the submitter's own. A `film` link is only
   // ever one we deliberately narrowed.
   const { via, ...rest } = payload;
-  return { ...rest, scope: payload.scope === "film" ? "film" : "owner", ...(via === "email" ? { via } : {}) };
+  return { ...rest, scope: payload.scope === "film" ? "film" : "owner", ...(via === "email" || via === "account" ? { via } : {}) };
+}
+
+/**
+ * Whether this link may press what shares contact details or bills on a site's job: "Introduce us", "Request this
+ * deployment", "Accept this offer" (owner, 2026-11-29). Only the owner's link that was emailed to the job's address, or
+ * the one minted for the job's own verified account; the link the start form hands the browser keeps everything else.
+ */
+export function captureLinkMayIntroduce(payload: { scope?: CaptureTokenScope; via?: "email" | "account" } | null): boolean {
+  return Boolean(payload) && payload!.scope === "owner" && (payload!.via === "email" || payload!.via === "account");
 }
 
 /**

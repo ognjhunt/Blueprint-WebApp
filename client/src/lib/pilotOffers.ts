@@ -359,7 +359,8 @@ export interface SitePilotOffers {
    */
   needsVideo?: true;
   /** A described job not listed yet (owner, 2026-11-29): the offers that fit, with no button until it is listed. */
-  waitingForListing?: true;
+  waitingForListing?: true;  /** Whether this page's link may press the offer's button (owner, 2026-11-29); false: a sentence in its place. */
+  linkMayIntroduce?: boolean;
 }
 
 const pilotDate = (value: string) => {
@@ -425,7 +426,9 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"
     ? raw.introductionStatementVersion : "", ...((value as Record<string, unknown>).needsVideo === true ? { needsVideo: true as const } : {}),
-    ...((value as Record<string, unknown>).waitingForListing === true ? { waitingForListing: true as const } : {}) };
+    ...((value as Record<string, unknown>).waitingForListing === true ? { waitingForListing: true as const } : {}),
+    ...(typeof (value as Record<string, unknown>).linkMayIntroduce === "boolean"
+      ? { linkMayIntroduce: (value as Record<string, unknown>).linkMayIntroduce as boolean } : {}) };
 }
 
 export function sanitizePilotSheet(value: unknown): PilotSheet | null {
