@@ -332,6 +332,34 @@ describe("what a company reads of a site's own words", () => {
     expect(siteWordsForCompany(text, known, await loadScreenings(JOB))).toBe("");
   });
 
+  // Decision 4 (owner, 2026-11-29; stress test C-05): a mailbox spelled out before the writer's own domain goes with it.
+  // Removing the held name alone left "jane at the [removed]": the mailbox reached the reader and, with no address shape
+  // left, an empty model answer was trusted.
+  const northRobotics: KnownSiteIdentity = { names: ["North Robotics", "Casey Hlington"], organisations: ["North Robotics"],
+    people: ["Casey Hlington"], addresses: [], contacts: ["casey@north-robotics.example", "north-robotics.example",
+      "https://north-robotics.example", "north-robotics.example"] };
+  it.each([
+    ["Ask for jane at north-robotics dot example.", "Ask for [removed]."],
+    ["Ask for jane at north-robotics.example today.", "Ask for [removed] today."],
+    ["Ask for jane at north robotics dot example.", "Ask for [removed]."],
+  ])("takes out a mailbox written before a company's own domain: %s", (typed, expected) => {
+    expect(removeIdentifyingDetails(typed, northRobotics, { nameAs: "company" })).toBe(expected);
+  });
+
+  it("takes out a mailbox written before the site's own domain, and leaves ordinary words as they were", () => {
+    const site: KnownSiteIdentity = { names: ["Site Plant"], organisations: ["Site Plant"], addresses: [], contacts: ["owner@site-plant.example"] };
+    expect(siteWordsDeterministic("Write to jane at site-plant dot example about the cartons.", site)).toBe("Write to [removed] about the cartons.");
+    expect(removeIdentifyingDetails("we at north robotics can do this daily.", northRobotics, { nameAs: "company" }))
+      .toBe("we at the company can do this daily.");
+    expect(removeIdentifyingDetails("Contact us at north-robotics.example for parts.", northRobotics, { nameAs: "company" }))
+      .toBe("Contact us at [removed] for parts.");
+    for (const text of ["Move totes from Line 4 to Bay 2.", "Die Kartons vom Band auf die Palette stapeln.", "Ask for the drawings at the dock.",
+      "Take parts from the Kitting Cell to Press 3."]) {
+      expect(siteWordsDeterministic(text, site)).toBe(text);
+      expect(removeIdentifyingDetails(text, northRobotics, { nameAs: "company" })).toBe(text);
+    }
+  });
+
   // A review of PR #1437: one shared count let one company's edits use up the whole job.
   it("counts each writer against its own budget, so one company's edits never use up the site's or another's", async () => {
     useFreeTextRedactor(async () => []);
