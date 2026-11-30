@@ -251,6 +251,13 @@ const MACHINE_TENDING_WORDS = new RegExp([
 /** A move-out or a move-in (a tenant leaving or arriving) is a noun, not moving things. */
 const MOVING_WORDS = /\b(?:pick|place|transfer|move)\w*\b(?!-(?:ins?|outs?)\b)/;
 
+/**
+ * "Packed" or "packaged" saying what the item is ("each packed carton", "the packed boxes", "12 packed cases",
+ * "pre-packed trays"), not the work (J-26, stress test 2026-11-29: "Move each packed carton from the end of the table onto
+ * the cart." was filed as packaging). Only after a word that names or counts the item; "it is packed" stays packing.
+ */
+const PACKED_ITEM = /\b(?:(?:the|a|an|each|every|all|any|our|its|their|these|those|this|that|some|full|fully|freshly|newly|already|\d+)\s+(?:pre-?)?|pre-?)pack(?:ed|aged)\b/g;
+
 /** Use the site's description to select a fixed category. No description text crosses into the listing. */
 export function anonymizedOpportunityDraft(description: string): TaskListingDetails {
   // One line, whatever the site typed: the start form's box takes a newline, and the patterns below read across words
@@ -267,7 +274,9 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
     return categoryDraft(/\b(?:cartons?|box(?:es)?)\b/.test(text) ? categories.cartonPalletizing : categories.palletizing);
   }
   if (UNLOADING_WORDS.test(text) && !/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.unloading);
-  if (/\bcase[ -]pack\w*\b|\b(?:pack|load)\w*\b.{0,55}\binto (?:\w+ ){0,2}(?:cases?|cartons?|boxes)\b/.test(text)) return categoryDraft(categories.casePacking);
+  // Packing words, without those that only say what the item is (`PACKED_ITEM`).
+  const packingText = text.replace(PACKED_ITEM, " ");
+  if (/\bcase[ -]pack\w*\b|\b(?:pack|load)\w*\b.{0,55}\binto (?:\w+ ){0,2}(?:cases?|cartons?|boxes)\b/.test(packingText)) return categoryDraft(categories.casePacking);
   if (/\binspect\w*\b|\bquality (?:check|control)\b/.test(text)) return categoryDraft(categories.inspection);
   if (/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.dishes);
   const cleaningText = text.replace(NOT_CLEANING, " ");
@@ -276,7 +285,7 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   // room or the things (stress test, 2026-11-29: "Mop the hard floors in the packing hall…" was filed as packaging).
   if (CLEANING_ACTION.test(cleaningText)) return categoryDraft(categories.cleaning);
   if (/\bpallets?\b/.test(text)) return categoryDraft(categories.palletHandling);
-  if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(text)) return categoryDraft(categories.packaging);
+  if (/\bpack(?:s|ing|ed|ag\w*)?\b/.test(packingText)) return categoryDraft(categories.packaging);
   if (!moving && CLEANING_WORDS.test(cleaningText)) return categoryDraft(categories.cleaning);
   if (moving) return categoryDraft(categories.materialHandling);
   return categoryDraft(categories.other);

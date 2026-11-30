@@ -377,4 +377,22 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       ["Take each carton off the incoming pallet and put it on the conveyor", "Depalletizing"]] as const)
       expect(family(sentence), sentence).toBe(kind);
   });
+
+  // J-26 (owner-approved): "Move each packed carton from the end of the table onto the cart." was titled "Pack items" and
+  // asked whether items arrive in the same position for packing. "Packed" there says what the carton is, not the work.
+  it("reads a packing word that only describes the item as the item, not as packing", () => {
+    for (const sentence of ["Move each packed carton from the end of the table onto the cart.",
+      "Pick up each packed carton and place it at the end of the table", "Move the packed boxes from the bench to the cart",
+      "Pick 12 packed cases from the line and place them on the shelf", "Move the pre-packed trays to the rack",
+      "Place each packaged kit on the conveyor"])
+      expect(family(sentence), sentence).toBe("Material handling");
+    expect(jobTitleForDisplay(anonymizedOpportunityDraft("Move each packed carton from the end of the table onto the cart.").title))
+      .toBe("Move materials");
+    // Packing as the work keeps its kind, the passive included.
+    for (const [sentence, kind] of [["Pack orders", "Packaging"], ["Press each carton flat before it is packed", "Packaging"],
+      ["The boxes are packed by hand at the end of the line", "Packaging"], ["Packing orders at the station", "Packaging"],
+      ["Pack each order into a padded mailer", "Packaging"], ["Pack 12 jars into each shipping case", "Case packing"],
+      ["Stack the packed cartons onto the pallet", "Palletizing"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
 });
