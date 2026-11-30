@@ -305,6 +305,8 @@ export type DescribedView = { posted: boolean; listed: boolean; waiting?: "proof
   videoReceived?: boolean;
   /** Waiting for the emailed link, and the daily email limits held that email back (B-1). */
   emailHeld?: true;
+  /** Held for a detail in its words: the parts of the site's own description that hold it, quoted (at most three). */
+  heldAt?: string[];
   /**
    * Waiting for the emailed link, on the page the job was posted from: the address the link went to, in full (the site
    * typed it in this browser), with "Send it again" and "Wrong address? Change it" (S-1).
@@ -317,6 +319,8 @@ export function sanitizeDescribedView(value: unknown): DescribedView | null {
   return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "proof" || raw.waiting === "words" ? { waiting: raw.waiting } : {}),
     ...(raw.agreementAvailable === true ? { agreementAvailable: true as const } : {}),
     ...(raw.emailHeld === true ? { emailHeld: true as const } : {}),
+    ...(raw.waiting === "words" && Array.isArray(raw.heldAt) && raw.heldAt.length
+      ? { heldAt: raw.heldAt.filter((part): part is string => typeof part === "string" && part.length > 0 && part.length <= 320).slice(0, 3) } : {}),
     ...(raw.waiting === "proof" && typeof raw.sentTo === "string" && raw.sentTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.sentTo)
       ? { sentTo: raw.sentTo } : {}),
     askers: Number.isInteger(raw.askers) && (raw.askers as number) > 0 ? raw.askers as number : 0,
@@ -434,11 +438,22 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
-      ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{view.emailHeld ? EMAIL_HELD_LINE : MAIL_LINE}</p>}
+      ? <><p className="dj-posted-line">{REWORD_LINE}</p>{view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}</> : <p className="dj-posted-line">{view.emailHeld ? EMAIL_HELD_LINE : MAIL_LINE}</p>}
     {!posted && view.waiting === "proof" && view.sentTo && token
       ? <LinkEmailControls token={token} email={view.sentTo} held={view.emailHeld === true} onChanged={onChanged} /> : null}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
+}
+
+/** Above the held parts of a long description: where the detail is (the describe box's probes, 2026-11-30). */
+export const HELD_AT_LABEL = "We found it here:";
+
+/** The parts of the site's own description that hold its job, quoted, so it can find them in a long description. */
+function HeldAt({ parts }: { parts: string[] }) {
+  return <div className="dj-held-at">
+    <p className="dj-held-at-label">{HELD_AT_LABEL}</p>
+    <ul>{parts.map((part, index) => <li key={index}><q>{part}</q></li>)}</ul>
+  </div>;
 }
 
 /** The status: one chip and one line, and the one press it may owe. */
@@ -459,6 +474,7 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
+    {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
     <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
   if (view.emailHeld) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>

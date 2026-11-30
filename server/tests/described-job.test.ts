@@ -932,7 +932,8 @@ describe("the name check for a described job, switched on", () => {
     // The pass reads every word, in its order (the deterministic pass reads a blank line between paragraphs as one space).
     const asRead = text.replace(/\n\n/g, " ");
     const opened = await page();
-    expect(opened.body.item.sentence).toBe(asRead.replace(LOWER_CASE_NAME, "[removed]"));
+    // The company reads the site's paragraphs (the describe box's probes, 2026-11-30); the pass read them as one space.
+    expect(opened.body.item.sentence).toBe(text.replace(LOWER_CASE_NAME, "[removed]"));
     expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
     expect(script.texts.some(item => item.writer === "site" && item.text === asRead)).toBe(true);
     expect((await siteStatus()).body.companyStatus.companiesRead.sentence).toEqual({ text: opened.body.item.sentence });
