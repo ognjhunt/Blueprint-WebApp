@@ -38,6 +38,12 @@ export const SIMULATION_READY = "The simulation of your site is ready.";
 export const STOP_USING_VIDEO_LABEL = "Stop using my video";
 export const WITHDRAW_JOB_LABEL = "Withdraw my job";
 
+/**
+ * The site's step for a job whose simulation is built only if a company asks for one (owner, 2026-11-28), while none is
+ * asked for: its sentence, with no promise of a simulation (finding J-28, owner 2026-11-29).
+ */
+export const TASK_NOT_NAMED_ON_REQUEST = "Tell us in one sentence what the robot should do.";
+
 /** The reason sentences, said the same on the page and in the email. */
 export const OUTLOOK_SENTENCES: Readonly<Record<Exclude<JobOutlookReason, "run_held" | "run_ended">, string>> = {
   permission_withdrawn: "Permission to use your video was withdrawn, so this job has stopped.",

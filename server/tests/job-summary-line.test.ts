@@ -68,8 +68,8 @@ describe("the code check: the model only picks words", () => {
   const TEXT = "Stack the sealed Cartons from conveyor 3 onto a pallet, 40 an hour.";
 
   it("keeps picked words: any case, a plural either way, joining words", () => {
-    expect(checkJobSummaryFields({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "onto the pallets" }, TEXT))
-      .toEqual({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "onto the pallets" });
+    expect(checkJobSummaryFields({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "onto a pallets" }, TEXT))
+      .toEqual({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "onto a pallets" });
     expect(checkJobSummaryFields({ action: "Stack", item: "CARTONS", from: null, to: null }, TEXT))
       .toEqual({ action: "Stack", item: "CARTONS", from: null, to: null });
     // Punctuation around a phrase and empty places are tidied, not refused.
@@ -96,6 +96,28 @@ describe("the code check: the model only picks words", () => {
   ])("refuses %s", (_name, raw) => {
     expect(checkJobSummaryFields(raw, TEXT)).toBeNull();
   });
+
+  // Finding F-04 (owner, 2026-11-29): each phrase is a continuous run of the sentence's words, in its order (a phrase built
+  // from words in different places can say something the site never said), and a sentence holding a negation gets no
+  // summary at all ("Do not stack cartons on the pallet" must never read "Stack cartons, to pallet").
+  it.each([
+    ["words from different places", { action: "Stack", item: "sealed pallet", from: null, to: null }],
+    ["the sentence's words in another order", { action: "Stack", item: "cartons sealed", from: null, to: null }],
+    ["a joining word the sentence does not have there", { action: "Stack", item: "cartons", from: null, to: "onto the pallet" }],
+    ["a run across a removed detail", { action: "Stack", item: "cartons", from: "conveyor pallet", to: null }],
+  ])("refuses a phrase that is not a continuous run of the sentence: %s", (_name, raw) => {
+    expect(checkJobSummaryFields(raw, TEXT)).toBeNull();
+    expect(checkJobSummaryFields({ action: "Stack", item: "cartons", from: "conveyor", to: "pallet" },
+      "Stack cartons from conveyor [removed] pallet.")).toEqual({ action: "Stack", item: "cartons", from: "conveyor", to: "pallet" });
+    expect(checkJobSummaryFields({ action: "Stack", item: "cartons", from: "conveyor pallet", to: null },
+      "Stack cartons from conveyor [removed] pallet.")).toBeNull();
+  });
+
+  it.each(["Do not stack cartons on the pallet; move them to the cart.", "Don't stack cartons on the pallet.",
+    "Never stack cartons on the pallet.", "Stack no cartons on the pallet.", "We can’t stack cartons on the pallet."])(
+    "gives no summary for a sentence holding a negation: %s", text => {
+      expect(checkJobSummaryFields({ action: "stack", item: "cartons", from: null, to: "pallet" }, text)).toBeNull();
+    });
 
   it("refuses a contact detail or a detail the deterministic pass would take out, even when the text holds it", () => {
     const text = "Stack cartons by dock 4 then email ops@example.com or call 512 555 0199.";

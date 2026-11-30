@@ -50,12 +50,6 @@ function foldWord(word: string): string {
     .replace(/^['-]+|['-]+$/g, "");
 }
 
-/** The words of a text, folded; a hyphenated word also as its parts. "[removed]" is never a word of the text. */
-function wordsOf(text: string): string[] {
-  const words = text.split(REMOVED).join(" ").split(/[^\p{L}\p{N}\p{M}'’ʼ-]+/u).map(foldWord).filter(Boolean);
-  return [...words, ...words.filter(word => word.includes("-")).flatMap(word => word.split("-").filter(Boolean))];
-}
-
 /** A word and the forms it may be matched by: with a trailing "s" or "es" taken off (a word of four letters or more). */
 function formsOf(word: string): string[] {
   if (/\p{N}/u.test(word)) return [word];
@@ -66,6 +60,30 @@ function formsOf(word: string): string[] {
 }
 
 const NO_IDENTITY: KnownSiteIdentity = { names: [], addresses: [], contacts: [] };
+
+/** The text's words in order, folded, in runs: a "[removed]" ends a run, so no phrase spans what was taken out. */
+function wordRuns(text: string): string[][] {
+  return text.split(REMOVED).map(part => part.split(/[^\p{L}\p{N}\p{M}'’ʼ-]+/u).map(foldWord).filter(Boolean)).filter(run => run.length);
+}
+
+/** Two words as matching reads them: the same, or the same with a trailing "s" or "es" off either (`formsOf`). */
+const sameWord = (a: string, b: string) => formsOf(a).some(form => formsOf(b).includes(form));
+
+/**
+ * Whether the phrase's words are a continuous run of the text's words, in their order (finding F-04, owner 2026-11-29): a
+ * phrase built from words in different places, or in another order, can say something the site never said.
+ */
+function continuousRunOf(words: readonly string[], runs: readonly string[][]): boolean {
+  return runs.some(run => run.some((_word, at) => at + words.length <= run.length
+    && words.every((word, offset) => sameWord(word, run[at + offset]))));
+}
+
+/** A negation ("not", "no", "never", "don't", "can't", …): a sentence holding one gets no summary (finding F-04). */
+const NEGATION_WORDS: ReadonlySet<string> = new Set(["not", "no", "never", "nor", "neither", "cannot", "dont", "doesnt", "didnt",
+  "isnt", "arent", "wasnt", "werent", "cant", "wont", "shouldnt", "mustnt", "havent", "hasnt", "hadnt", "wouldnt", "couldnt"]);
+function holdsNegation(text: string): boolean {
+  return wordRuns(text).flat().some(word => NEGATION_WORDS.has(word) || /n't$/.test(word));
+}
 
 /** A phrase as stored and shown: spacing collapsed, the punctuation around it dropped. Null when it is not a string. */
 function tidyPhrase(value: unknown): string | null {
@@ -78,9 +96,12 @@ function tidyPhrase(value: unknown): string | null {
  * read, which is exactly what a company reads of the site's sentence. The phrases, tidied, when every rule holds:
  * - `action` (1 to 3 words) and `item` (1 to 6) are given; `from` and `to` are null or 1 to 5 words; each at most
  *   `SUMMARY_LINE_FIELD_MAX` characters, of letters, digits, spaces, hyphens and apostrophes only (so never "[removed]");
- * - every word is a word of `text` (`foldWord`: case, accents and the punctuation around it aside; a trailing "s" or
- *   "es" ignored on either side, `formsOf`), or one of `SUMMARY_LINE_JOINING_WORDS`; a word holding a digit only exactly
- *   as the text holds it; each phrase holds at least one word that is not a joining word;
+ * - each phrase is a continuous run of the text's words, in their order, never across a "[removed]" (finding F-04, owner
+ *   2026-11-29; `foldWord`: case, accents and the punctuation around it aside; a trailing "s" or "es" ignored on either
+ *   side, `formsOf`; a word holding a digit only exactly as the text holds it); each phrase holds at least one word that
+ *   is not one of `SUMMARY_LINE_JOINING_WORDS`;
+ * - the text holds no negation ("not", "no", "never", "don't", …): a summary of "Do not stack cartons" would say the
+ *   opposite (F-04);
  * - nothing in a phrase is a contact detail (`containsContactDetails`) or a detail the deterministic pass would take out
  *   (`identifyingDetailsRemoved`, with the site's identity when it is known).
  * Else null: no summary for this text.
@@ -88,7 +109,8 @@ function tidyPhrase(value: unknown): string | null {
 export function checkJobSummaryFields(raw: unknown, text: string, known: KnownSiteIdentity | null = null): JobSummaryFields | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || typeof text !== "string" || !text.trim()) return null;
   const source = raw as Record<string, unknown>;
-  const textForms = new Set(wordsOf(text).flatMap(formsOf));
+  if (holdsNegation(text)) return null;
+  const runs = wordRuns(text);
   const out: Partial<JobSummaryFields> = {};
   for (const slot of ["action", "item", "from", "to"] as const) {
     const given = source[slot];
@@ -100,15 +122,8 @@ export function checkJobSummaryFields(raw: unknown, text: string, known: KnownSi
     const words = phrase.split(" ").map(foldWord).filter(Boolean);
     const limits = SUMMARY_LINE_WORDS[slot];
     if (words.length < limits.min || words.length > limits.max) return null;
-    let named = false;
-    for (const word of words) {
-      if (SUMMARY_LINE_JOINING_WORDS.has(word)) continue;
-      const parts = word.includes("-") ? [word, ...word.split("-").filter(Boolean)] : [word];
-      if (!formsOf(word).some(form => textForms.has(form)) && !(parts.length > 1 && parts.slice(1).every(part => formsOf(part).some(form => textForms.has(form)))))
-        return null;
-      named = true;
-    }
-    if (!named) return null;
+    // A continuous run of the text's words, in their order (F-04), holding at least one word that is not a joining word.
+    if (!continuousRunOf(words, runs) || words.every(word => SUMMARY_LINE_JOINING_WORDS.has(word))) return null;
     if (containsContactDetails(phrase) || identifyingDetailsRemoved(phrase, known ?? NO_IDENTITY)) return null;
     out[slot] = phrase;
   }

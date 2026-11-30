@@ -58,6 +58,20 @@ describe("a job waiting for its sentence: one decision", () => {
     expect(await loadJobWaitsForItsSentence("req-1", { ...record, site_task_brief_confirmed_at: "2026-11-12T00:00:00Z" })).toBe(false);
   });
 
+  // Finding J-28 (owner, 2026-11-29): a job whose simulation is built only if a company asks is never told its sentence
+  // is so "we can build the simulation of your job"; once a request is on record, or on a job that builds without one,
+  // the line is as before.
+  it("asks a job on request for its sentence without promising a simulation", () => {
+    const asked = (simulationRequest: "not_on_request" | "can_ask" | "asked" | "cannot_ask") => jobOutlook({ consentRevoked: false,
+      closedByOwner: false, answer: { state: "ready", unsized: false, reason: null }, windowEnded: false, noGrantEnded: false,
+      preparation: { state: "awaiting_inputs", geometryOnlyEnd: false }, scene: null, proof: null, awaitsSiteSentence: true, simulationRequest });
+    for (const state of ["can_ask", "cannot_ask"] as const)
+      expect(asked(state)).toMatchObject({ phase: "waiting_on_site", reason: "task_not_named",
+        sentence: "Tell us in one sentence what the robot should do." });
+    for (const state of ["not_on_request", "asked"] as const)
+      expect(asked(state).sentence).toBe("Tell us in one sentence what the robot should do, so we can build the simulation of your job.");
+  });
+
   // Review, 2026-11-12: the wait ends when the site has answered, even before it confirms its brief.
   it("a job the site has named (not confirmed) no longer waits: no ask, no form", async () => {
     const record = job({ website_atlas_previews: { "walkthrough-req-1": atlas("walkthrough-req-1") } });

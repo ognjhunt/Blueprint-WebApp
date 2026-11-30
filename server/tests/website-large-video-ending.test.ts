@@ -124,7 +124,7 @@ describe("a job whose video was too large to process", () => {
     expect(outbox().map(([, row]) => row.kind)).toEqual(["site_action_needed"]);
     expect(send.mock.calls[0][0].subject).toBe("We need a new video to build the simulation of your site");
     expect(send.mock.calls[0][0].text.startsWith("Your video is too large for us to process. Please film a shorter clip, or record at 1080p. "
-      + "Then send us the new video.\n\nOpen your job:\n")).toBe(true);
+      + "Then send us the new video.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n")).toBe(true);
   });
 
   it("clears the ask once a replacement is active, and the wait is Blueprint's again from the replacement", async () => {

@@ -172,17 +172,38 @@ export async function readBriefFromDescription(params: {
   const taskStatement = params.taskStatement.trim();
   if (!taskStatement) return false;
   const captureMode = normalizeMode(params.captureMode);
+  const input: SiteTaskBriefReadingInput = {
+    requestId: params.requestId,
+    taskStatement,
+    whatGoesWrong: params.whatGoesWrong?.trim() || null,
+    gates: gatesForReading(captureMode),
+  };
 
+  // A paid call on the job's words, held against the job's one cap before it starts, as the name check and the
+  // follow-up picker are (finding K-08, owner 2026-11-29; `jobLaneSpend.ts`): a job at its cap, an id with no job, or a
+  // lane no priced model may serve starts no call, writes nothing, and the drafted brief stands.
+  const [{ siteTaskBriefReadingTask }, { holdJobLaneSpend, laneRunMaximumUsd, settleJobLaneRun }] = await Promise.all([
+    import("../agents/tasks/site-task-brief-reading"), import("./jobLaneSpend")]);
+  const maximumUsd = await laneRunMaximumUsd("site_task_brief_reading",
+    Buffer.byteLength(siteTaskBriefReadingTask.build_prompt(input), "utf8"));
+  if (maximumUsd === null) return false;
+  const hold = await holdJobLaneSpend(params.requestId, "site_task_brief_reading", maximumUsd);
+  if (hold.state !== "held") {
+    logger.warn({ requestId: params.requestId, lane: "site_task_brief_reading", hold: hold.state },
+      "The brief reading could not be held against the job's spending cap; the drafted brief stands");
+    return false;
+  }
   const result = await runAgentTask<SiteTaskBriefReadingInput, SiteTaskBriefReadingOutput>({
     kind: "site_task_brief_reading",
-    input: {
-      requestId: params.requestId,
-      taskStatement,
-      whatGoesWrong: params.whatGoesWrong?.trim() || null,
-      gates: gatesForReading(captureMode),
-    },
+    input,
     session_key: `brief_reading:${params.requestId}`,
-  }, { privacyRequestBinding: { request_id: params.requestId } });
+  }, { privacyRequestBinding: { request_id: params.requestId } }).catch(async (error: unknown) => {
+    // A run that threw keeps its whole hold (its cost cannot be told).
+    await settleJobLaneRun(params.requestId, hold.reservationId, null).catch(() => undefined);
+    throw error;
+  });
+  await settleJobLaneRun(params.requestId, hold.reservationId, result).catch(settleError => logger.warn(
+    { err: settleError, requestId: params.requestId }, "The brief reading's hold could not be settled; it stays counted in full"));
 
   if (result.status !== "completed" || !result.output) {
     logger.warn(

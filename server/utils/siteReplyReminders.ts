@@ -24,10 +24,17 @@ const PAGE_SIZE = 200;
 const MAX_PAGES = 10;
 const PER_PASS = 10;
 
-/** The reminder's words: no company's name or words, only that one is waiting, and the private link. */
-export function siteReplyReminderCopy(url: string): { subject: string; body: string } {
+/**
+ * The reminder's words: no company's name or words, only that one is waiting, and the private link. It names the day the
+ * question was asked (`askedAtIso`), as the reminder can go later than three days after it, and claims no time when that
+ * day cannot be read (finding J-29, owner 2026-11-29).
+ */
+export function siteReplyReminderCopy(url: string, askedAtIso?: string | null): { subject: string; body: string } {
+  const asked = new Date(String(askedAtIso ?? ""));
+  const day = askedAtIso && !Number.isNaN(asked.getTime())
+    ? ` on ${asked.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}` : "";
   return { subject: "A company is waiting for your reply",
-    body: "A deployment company asked a question about your job three days ago and is waiting for your reply. "
+    body: `A deployment company asked a question about your job${day} and is waiting for your reply. `
       + `Answer it on your job page.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}` };
 }
 
@@ -97,7 +104,8 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         const atIso = new Date(nowMs).toISOString();
         if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
           const { captureUploadUrlFor } = await import("./captureUploadToken");
-          const { subject, body } = siteReplyReminderCopy(captureUploadUrlFor(window.jobId, "owner", { via: "email" }));
+          const { subject, body } = siteReplyReminderCopy(captureUploadUrlFor(window.jobId, "owner", { via: "email" }),
+            typeof current?.askedAtIso === "string" ? current.askedAtIso : null);
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: window.jobId, kind: SITE_REPLY_REMINDER_KIND,
             to, subject, body }));
           tx.set(replyRef, { replyReminder: { questionId: window.questionId, queuedAtIso: atIso } }, { merge: true });
@@ -131,6 +139,41 @@ async function questionShownToSite(tx: FirebaseFirestore.Transaction, jobId: str
   const row = (await tx.get(db!.collection("inboundRequests").doc(jobId).collection(FREE_TEXT_SCREENING_COLLECTION)
     .doc(screeningKey("company", input)))).data();
   return row?.status === "done";
+}
+
+/** How long the site's question email waits for its page to show the question before it is cancelled (G-03). */
+export const SITE_QUESTION_WAIT_MAX_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * At dispatch: whether the site's "A deployment company needs more details … Read their question and answer it on your job
+ * page" must wait (finding G-03, owner 2026-11-29; G-8 is the other direction): its company's current question is one the
+ * site's page does not show yet, as the name check over it has not succeeded (`questionShownToSite`). The row is then
+ * checked again later, neither sent nor cancelled, and the check is started again in the background (budgeted, with its
+ * own back-off). A described job whose name check is off reads the question through the deterministic passes alone, so
+ * it never waits. Any other row, or a question no longer current, is not this check's (`companyNoticeStillTrue` decides).
+ */
+export async function siteQuestionNoticeWaits(entry: Pick<OutboxEntry, "kind" | "requestId" | "idempotencyKey">,
+  tx: FirebaseFirestore.Transaction): Promise<boolean> {
+  if (entry.kind !== "company_answered" || !db || !entry.requestId) return false;
+  const prefix = `${entry.requestId}:company_answered:`;
+  if (!entry.idempotencyKey.startsWith(prefix)) return false;
+  const alias = /^([A-Z]{1,3})-needs_something$/.exec(entry.idempotencyKey.slice(prefix.length))?.[1];
+  if (!alias) return false;
+  const jobRef = db.collection("inboundRequests").doc(entry.requestId);
+  const record = (await tx.get(jobRef)).data();
+  const [{ storedAliases, screenCompanyWordsInBackground }, { describedJobModelScreening, describedJobShares }, { ROBOT_TEAM_ACCESS_COLLECTION }] =
+    await Promise.all([import("./jobCompanies"), import("./describedJob"), import("./robotTeamEarlyAccess")]);
+  if (!record || (describedJobShares(record) && !describedJobModelScreening())) return false;
+  const companyId = Object.entries(storedAliases(record)).find(([, letter]) => letter === alias)?.[0];
+  if (!companyId) return false;
+  const reply = (await tx.get(jobRef.collection(RESPONSES).doc(companyId))).data();
+  const question = questionOnReply(reply);
+  if (!reply || reply.state !== "needs_something" || !question) return false;
+  if (await questionShownToSite(tx, entry.requestId, companyId, reply, question.text)) return false;
+  const company = (await tx.get(db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
+  // Started again in the background: one pass at a time per text, each within its budget and back-off.
+  try { screenCompanyWordsInBackground(entry.requestId, companyId, reply, company, reply); } catch { /* the next turn tries again */ }
+  return true;
 }
 
 /**

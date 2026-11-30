@@ -28,7 +28,7 @@ import type { TaskSceneProgression } from "./taskStatusProjection";
 import type { SiteTaskBriefRecord } from "./siteTaskBrief";
 
 export { OUTLOOK_SENTENCES, type JobOutlook, type JobOutlookReason, type JobPhase } from "../../client/src/lib/jobOutlook";
-import { OUTLOOK_SENTENCES, type JobOutlook, type JobOutlookReason, type JobPhase } from "../../client/src/lib/jobOutlook";
+import { OUTLOOK_SENTENCES, TASK_NOT_NAMED_ON_REQUEST, type JobOutlook, type JobOutlookReason, type JobPhase } from "../../client/src/lib/jobOutlook";
 
 export interface JobOutlookInput {
   consentRevoked: boolean;
@@ -120,7 +120,10 @@ export function jobOutlook(input: JobOutlookInput): JobOutlook {
   if (ending?.reason === "window_expired" || ending?.reason === "no_grant") return ending;
   if (!input.answer || input.answer.state === "reading") return outlook("reading");
   // Waiting for the site to name its job: neither building nor an ending.
-  return ending ?? (input.awaitsSiteSentence === true ? outlook("waiting_on_site", "task_not_named") : working());
+  // A job on request with no request on record is asked for its sentence without a promise of a simulation (J-28).
+  const onRequestUnasked = input.simulationRequest === "can_ask" || input.simulationRequest === "cannot_ask";
+  return ending ?? (input.awaitsSiteSentence === true
+    ? outlook("waiting_on_site", "task_not_named", onRequestUnasked ? TASK_NOT_NAMED_ON_REQUEST : undefined) : working());
 }
 
 /** Endings that say only that the job's time or authority ran out: none of them takes back a delivered package. */

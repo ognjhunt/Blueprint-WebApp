@@ -20,7 +20,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { captureUploadUrlFor } from "./captureUploadToken";
 import { enqueueOutbox, type OutboxInput } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
-import { finePrintLast } from "./emailLayout";
+import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { postedAsDescribedJob } from "./describedJob";
@@ -132,7 +132,7 @@ export function buildSiteActionNotification(params: { requestId: string; to: str
   const said = [params.ask.reason?.trim(), params.ask.nextStep].filter(Boolean).join(" ");
   return { idempotencyKey: siteActionNoticeKey(params.requestId, params.ask), requestId: params.requestId.trim(), kind: SITE_ACTION_KIND,
     to: params.to, subject: params.ask.title, replyTo: "hello@tryblueprint.io",
-    body: finePrintLast(`${said}\n\nOpen your job:\n${url}`) };
+    body: finePrintLast(`${said}\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}`) };
 }
 
 /** Queue the job's current ask once. Never throws for a job with nothing asked; a repeat of the same ask queues nothing. */

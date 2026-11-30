@@ -317,20 +317,20 @@ describe("the emails to the site", () => {
     expect(SHARING_AND_HOW_TO_STOP).toContain("It then leaves every company's view at once, and each company it was sent to is asked to delete any copy it saved.");
     // The next step is named only when the job page offers it (e-028, e-029); fixed labels are quoted.
     const answered = build("company_answered", { eventId: "A-interested", companyAnswerState: "interested", introductionOffered: true });
-    expect(answered.body).toBe(`A deployment company applied to your job. To meet them, press Accept on your job page.\n\nOpen your job:\n${url}`);
+    expect(answered.body).toBe(`A deployment company applied to your job. To meet them, press Accept on your job page.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     const canDo = build("company_answered", { eventId: "A-tested_can_do", companyAnswerState: "tested_can_do", introductionOffered: true });
-    expect(canDo.body).toBe(`A deployment company answered "Tested it: can do" about your job. To meet them, press Accept on your job page.\n\nOpen your job:\n${url}`);
+    expect(canDo.body).toBe(`A deployment company answered "Tested it: can do" about your job. To meet them, press Accept on your job page.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     // Already introduced (or an answer under the older line): no button to press, so none is named.
     const introduced = build("company_answered", { eventId: "A-interested", companyAnswerState: "interested", introductionOffered: false });
-    expect(introduced.body).toBe(`A deployment company applied to your job. Your job page has the details.\n\nOpen your job:\n${url}`);
+    expect(introduced.body).toBe(`A deployment company applied to your job. Your job page has the details.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     // An answer no introduction follows is never told how to meet the company, whatever the caller says.
     const declined = build("company_answered", { eventId: "A-declined", companyAnswerState: "declined", introductionOffered: true });
-    expect(declined.body).toBe(`A deployment company answered "Not a fit" about your job. Your job page has the details.\n\nOpen your job:\n${url}`);
+    expect(declined.body).toBe(`A deployment company answered "Not a fit" about your job. Your job page has the details.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     const needs = build("company_answered", { eventId: "B-needs_something", companyAnswerState: "needs_something", questionOnPage: true });
-    expect(needs.body).toBe(`A deployment company needs more details about your job. Read their question and answer it on your job page.\n\nOpen your job:\n${url}`);
+    expect(needs.body).toBe(`A deployment company needs more details about your job. Read their question and answer it on your job page.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     // Recorded by Blueprint from the company's email: no question box on the page, so none is promised.
     const recorded = build("company_answered", { eventId: "B-needs_something", companyAnswerState: "needs_something", questionOnPage: false });
-    expect(recorded.body).toBe(`A deployment company needs more details about your job. Your job page has the details.\n\nOpen your job:\n${url}`);
+    expect(recorded.body).toBe(`A deployment company needs more details about your job. Your job page has the details.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}`);
     for (const row of [sent, answered, canDo, introduced, declined, needs, recorded]) {
       expectNone(row.kind, JSON.stringify(row), [...NORTH_PLANTED, ...SOUTH_PLANTED]);
       expect(`${row.subject} ${row.body}`).not.toMatch(/summary/i);
@@ -345,7 +345,7 @@ describe("the emails to the site", () => {
     // A reply reaches Blueprint (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
     expect(row.body).toBe([`${NORTH.company} applied to your job, and you accepted them.`, "",
       `Contact: ${NORTH.name}`, `Email: ${NORTH.email}`, `Website: ${NORTH.website}`, "",
-      "We've given them your details. Write to them at the email above.", "", `Open your job:\n${url}`].join("\n"));
+      "We've given them your details. Write to them at the email above.", "", "This link opens your job without a password, so please don't forward it.", "", `Open your job:\n${url}`].join("\n"));
     expectNone("introduction email", JSON.stringify(row), [WORDS.north, NORTH.robot, NORTH.region, NORTH.decisionNote, ...SOUTH_PLANTED]);
   });
 

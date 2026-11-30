@@ -109,6 +109,27 @@ describe("the company's page for one job", () => {
       statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
   });
 
+  // Finding H-15 (owner, 2026-11-29): a company's note typed and not sent was lost on a reload. It is kept for the tab
+  // (sessionStorage) until it is sent, and a sent note leaves no draft.
+  it("keeps an unsent note across a reload of the tab, and drops the draft once the note is sent", async () => {
+    window.sessionStorage.clear();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    const first = render(<CompanyJob />);
+    let form = await screen.findByRole("form", { name: "Your response" });
+    fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.change(within(form).getByRole("textbox", { name: "Note to the site" }), { target: { value: "We stack cartons daily." } });
+    first.unmount();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    form = await screen.findByRole("form", { name: "Your response" });
+    expect(within(form).getByRole("textbox", { name: "Note to the site" })).toHaveValue("We stack cartons daily.");
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, nextAction: "Your answer is saved." }) });
+    fireEvent.click(within(form).getByLabelText("Apply"));
+    fireEvent.submit(form);
+    await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Your answer is saved."));
+    expect(Object.keys(window.sessionStorage).filter(key => key.includes("job-1"))).toEqual([]);
+  });
+
   // A review of PR #1437: a rule the site gave that is not shown yet is never said as "the site has not said".
   it("says the site's rule for done can't be shown yet, and that a reply held at a limit can't be shown", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ successRulePending: true,

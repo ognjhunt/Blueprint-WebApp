@@ -1040,7 +1040,9 @@ for (const code of ["intake_email_daily_limit", "intake_ip_daily_limit", "intake
     chooseCountry("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "first@example.invalid" } });
     fireEvent.submit(screen.getByRole("form"));
-    await screen.findByText("Please try again tomorrow.");
+    // Finding B-09 (owner, 2026-11-29): it says the job was not saved, and keeps what the site typed.
+    await screen.findByText("Your job was not saved. Please try again tomorrow.");
+    expect(document.querySelector("#start-task")).toHaveValue("Original task");
     expect(screen.queryByText(/may already be saved/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Recover saved job" })).toBeNull();
     // The site may use another address: the form sends what it now holds, under the same job identity.

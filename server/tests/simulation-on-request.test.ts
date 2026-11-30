@@ -285,7 +285,14 @@ describe("the grant: nothing creates, widens or extends one", () => {
     const asked = record(6, { [S.SIMULATION_REQUEST_FIELD]: { schema_version: "simulation_request.v1",
       first_requested_at_iso: "2026-11-28T10:00:00.000Z", first_row_id: "a".repeat(64), source: "company",
       request_digest: `sha256:${"1".repeat(64)}`, count: 1 } });
-    expect(status(asked, "simulation_building")).toEqual({
+    // Finding D-06 (owner, 2026-11-29): until the request has reached the Pipeline nothing is being built, so the line
+    // says only when it was asked; once the Pipeline has it, what is happening too.
+    expect(status(asked, "simulation_building")).toEqual({ simulationStatus: "Asked November 28, 2026.",
+      simulationRequest: { state: "asked", askedAtIso: "2026-11-28T10:00:00.000Z" } });
+    const push = (state: string) => ({ [S.SIMULATION_REQUEST_PUSH_FIELD]: { schema_version: "simulation_request_push.v1", state,
+      attempts: 1, lease_id: null, lease_until_ms: 0, last_result: state === "delivered" ? "recorded" : null } });
+    expect(status({ ...asked, ...push("pending") }, "simulation_building").simulationStatus).toBe("Asked November 28, 2026.");
+    expect(status({ ...asked, ...push("delivered") }, "simulation_building")).toEqual({
       simulationStatus: "Asked November 28, 2026. The simulation is being built from the site's video.",
       simulationRequest: { state: "asked", askedAtIso: "2026-11-28T10:00:00.000Z" } });
     expect(status(asked, "simulation_built")).toEqual({ simulationStatus: "The simulation is built. Its download is being prepared." });

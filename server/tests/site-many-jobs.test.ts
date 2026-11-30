@@ -242,6 +242,10 @@ describe("B. Your jobs, for a site without an account", () => {
     expect(sent()[0]).toMatchObject({ to: SITE_EMAIL, subject: "Your jobs on Blueprint" });
     const text = String(sent()[0].text);
     expect(text).toContain("Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.");
+    // Finding J-27 (owner, 2026-11-29): the email's button says it opens all the site's jobs, not "your job page".
+    const html = String(sent()[0].html);
+    expect(html).toContain("Open all your jobs");
+    expect(html).not.toContain("Open your job page");
     const link = /https:\/\/[^\s]+\/your-jobs\/yj1\.[A-Za-z0-9_-]+/.exec(text)?.[0] ?? "";
     expect(link).not.toBe("");
     for (const detail of ["cartons", "line 3", "j-1", SITE_NAME, STREET, "Ohio", "Columbus"]) expect(text).not.toContain(detail);

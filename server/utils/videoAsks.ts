@@ -18,7 +18,7 @@ import { logger } from "../logger";
 import { CAPTURE_OUTBOX_COLLECTION, buildOutboxEntry } from "./captureOutbox";
 import { captureUploadUrlFor } from "./captureUploadToken";
 import { decryptFieldValue } from "./field-encryption";
-import { finePrintLast } from "./emailLayout";
+import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { companyJobUrl } from "./jobCompanies";
 import { VIDEO_ASK_EMAIL, VIDEO_ADDED_EMAIL, VIDEO_ASK_NOT_SHARED, VIDEO_ASK_VIDEO_IN, type VIDEO_ASK_VIDEO_CODES } from "../../client/src/lib/videoAsk";
 import { VIDEO_PREPARING } from "../../client/src/lib/companyJobPage";
@@ -60,7 +60,7 @@ export const addVideoUrlFor = (jobId: string) => `${captureUploadUrlFor(jobId, "
 export function siteVideoAskedEmail(jobId: string, to: string) {
   return { idempotencyKey: siteVideoAskedKey(jobId), requestId: jobId, kind: SITE_VIDEO_ASKED_KIND, to,
     subject: VIDEO_ASK_EMAIL.subject, replyTo: "hello@tryblueprint.io",
-    body: finePrintLast(`${VIDEO_ASK_EMAIL.line}\n\n${VIDEO_ASK_EMAIL.button}:\n${addVideoUrlFor(jobId)}`) };
+    body: finePrintLast(`${VIDEO_ASK_EMAIL.line}\n\n${SITE_PRIVATE_LINK_LINE}\n\n${VIDEO_ASK_EMAIL.button}:\n${addVideoUrlFor(jobId)}`) };
 }
 
 /**

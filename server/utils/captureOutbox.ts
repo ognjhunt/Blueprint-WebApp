@@ -44,7 +44,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { automationBatch } from "./automationBatch";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { clarificationNoticeIsCurrent } from "./jobClarifications";
-import { replyReminderIsCurrent } from "./siteReplyReminders";
+import { replyReminderIsCurrent, SITE_QUESTION_WAIT_MAX_MS, siteQuestionNoticeWaits } from "./siteReplyReminders";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { sendEmail } from "./email";
@@ -555,6 +555,16 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);
         return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
+      }
+      // The site's question email waits until its page shows the company's question (G-03; `siteQuestionNoticeWaits`):
+      // not an attempt, not a cancellation, checked again in a minute; past its longest wait it is cancelled, never sent.
+      if (!uncertain && await siteQuestionNoticeWaits(entry, tx)) {
+        const queuedMs = Date.parse(String((entry as { createdAtIso?: unknown }).createdAtIso ?? ""));
+        if (Number.isFinite(queuedMs) && Date.now() - queuedMs < SITE_QUESTION_WAIT_MAX_MS) {
+          tx.set(doc.ref, { status: "pending", lastError: "waiting_for_question_check", nextAttemptAtMs: Date.now() + 60_000 }, { merge: true });
+          return false;
+        }
+        return stop({ status: "cancelled", lastError: "question_never_shown" }, "question_never_shown");
       }
       const nowMs = Date.now();
       tx.set(doc.ref, { status: "dispatching", attempts: entry.attempts + 1,

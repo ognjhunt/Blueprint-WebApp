@@ -325,6 +325,9 @@ export function DescribedAgreement({ token, onChanged }: { token: string; onChan
         body: JSON.stringify({ statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION }),
       });
       const result = await response.json().catch(() => null);
+      // A 409: the job cannot be posted this way now (posted already, from another tab, or no longer offered this). The
+      // page reads the job again rather than say it could not be posted (finding B-08, owner 2026-11-29).
+      if (response.status === 409) { onChanged(); return; }
       if (!response.ok || result?.ok !== true) throw new Error();
       onChanged();
     } catch { setError(AGREE_FAILED); }

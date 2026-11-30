@@ -270,8 +270,8 @@ describe("what the site receives", () => {
       .split("\n\n--\n")[0];
     // The company's own "Need more details" carries the question the site answers on its page; North's Interested
     // answer is one the site can ask to be introduced after, so the email says how.
-    expect(bodyOf(questionEvent)).toMatch(/^A deployment company needs more details about your job\. Read their question and answer it on your job page\.\n\nOpen your job:\nhttps:\/\/\S+$/);
-    expect(bodyOf("company_answered:B-interested")).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\.\n\nOpen your job:\n/);
+    expect(bodyOf(questionEvent)).toMatch(/^A deployment company needs more details about your job\. Read their question and answer it on your job page\.\n\nThis link opens your job without a password, so please don't forward it\.\n\nOpen your job:\nhttps:\/\/\S+$/);
+    expect(bodyOf("company_answered:B-interested")).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\.\n\nThis link opens your job without a password, so please don't forward it\.\n\nOpen your job:\n/);
     expect(rows.every(row => row.status === "sent")).toBe(true);
     expectNoCompanyIn("the site's emails", siteEmailText());
 
@@ -523,6 +523,69 @@ describe("the site's email is a durable intent of the activity", () => {
       .toEqual([`captureOutbox/${ID}:company_answered:A-interested`, `captureOutbox/${ID}:company_answered:B-declined`]);
     await deliverOutbox();
     expect(sent().filter(message => message.subject === "A deployment company answered")).toHaveLength(2);
+  });
+
+  // Finding G-04 (owner, 2026-11-29): an application whose email was cancelled before it went (the company changed its
+  // answer first) and that the company then makes again is the application that stands now: the site is emailed about
+  // it, once. An email that already went is never sent again.
+  it("an application made again after its email was cancelled unsent is emailed once", async () => {
+    const accepts = () => sent().filter(message => (message.text ?? message.body ?? "").includes("To meet them, press Accept"));
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "cancelled" });
+    expect(accepts()).toHaveLength(0);
+    await companyAnswers(NORTH, { state: "interested", inputs: `${WORDS.north} (again)` });
+    await deliverOutbox();
+    expect(outbox().find(row => row.key === `captureOutbox/${ID}:company_answered:A-interested`)).toMatchObject({ status: "sent" });
+    expect(accepts()).toHaveLength(1);
+    // Changed and made again once more: that email went already, so nothing more is sent.
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How tall is the pallet?" });
+    await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });
+    await deliverOutbox();
+    expect(accepts()).toHaveLength(1);
+  });
+
+  // Finding G-03 (owner, 2026-11-29; main's G-8 is the other direction): "Read their question and answer it on your job
+  // page" waits until the site's page shows the company's question. While the name check over the question has not
+  // succeeded the row waits (not sent, not cancelled), and it goes once the check succeeds; one that never succeeds within
+  // three days is cancelled, never sent untrue.
+  it("the site's question email waits until its page can show the company's question", async () => {
+    const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+    let release!: () => void;
+    const gate = new Promise<string[]>(resolve => { release = () => resolve([]); });
+    resetFreeTextScreeningForTests();
+    useFreeTextRedactor(async () => gate);
+    const asks = () => sent().filter(message => (message.text ?? message.body ?? "").includes("Read their question"));
+    const key = `captureOutbox/${ID}:company_answered:A-needs_something`;
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "pending", lastError: "waiting_for_question_check" });
+    expect(asks()).toHaveLength(0);
+    // The check succeeds: at its next turn the email goes.
+    release();
+    await vi.waitFor(() => expect([...state.docs.entries()].some(([doc, row]) => doc.startsWith(`inboundRequests/${ID}/freeTextScreenings/`)
+      && (row as Record<string, unknown>).status === "done")).toBe(true));
+    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>), nextAttemptAtMs: 0 });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "sent" });
+    expect(asks()).toHaveLength(1);
+  });
+
+  it("a question email whose question the site's page never shows within three days is cancelled, never sent", async () => {
+    const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+    resetFreeTextScreeningForTests();
+    useFreeTextRedactor(async () => new Promise<string[]>(() => undefined));
+    const key = `captureOutbox/${ID}:company_answered:A-needs_something`;
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>),
+      createdAtIso: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 - 1000).toISOString() });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "cancelled" });
+    expect(sent().filter(message => (message.text ?? message.body ?? "").includes("Read their question"))).toHaveLength(0);
   });
 
   it("an answer queued while visible is cancelled at dispatch once the job is held, and once it is withdrawn", async () => {

@@ -362,6 +362,37 @@ describe("the kind a described job's sentence is read as (stress test 2026-11-29
       expect(family(sentence), sentence).toBe(kind);
   });
 
+  // Decision 13 (owner, 2026-11-29): a press, a mill and a laser cutter are machines tended; packing tables, stations,
+  // lines and halls are places, not packing; putting or loading things on a pallet is palletizing; and a cleaning verb
+  // leading the sentence still wins over the places it names.
+  it("reads a mill or a laser cutter as a machine tended, and running or operating one too", () => {
+    for (const sentence of ["Feed sheets into the laser cutter and stack the cut parts.", "Load bar stock into the mill and remove finished parts.",
+      "Tend the laser cutter: load sheets, unload parts.", "Put blanks in the mill and take parts out of it.",
+      "Unload parts from the laser cutter onto the cart.", "Load the mill with bar stock.", "Run the press: put a blank in, take the part out.",
+      "Operate the laser cutter on the night shift."])
+      expect(family(sentence), sentence).toBe("Machine tending");
+    for (const [sentence, kind] of [["Scrub the press area floor every evening.", "Cleaning"], ["Wipe down the laser cutter bed.", "Cleaning"],
+      ["Mop the floor of the packing station.", "Cleaning"], ["Wipe down the packing tables at the end of each shift.", "Cleaning"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  it("reads a packing table, station, line or hall as a place, not packing", () => {
+    for (const [sentence, kind] of [["Move boxes from the packing table to the shelf.", "Material handling"],
+      ["Pick parts off the packing line and put them in the bin.", "Material handling"],
+      ["Carry totes from the packing station to the dock.", "Transport"],
+      ["Pack each order into a padded mailer at the packing table.", "Packaging"]] as const)
+      expect(family(sentence), sentence).toBe(kind);
+  });
+
+  it("reads putting, placing or loading things on a pallet as palletizing", () => {
+    for (const sentence of ["Put the sacks on the pallet in rows of five.", "Load the cartons on the pallet, 40 a layer.",
+      "Place the cartons on pallets by the dock.", "Put each crate on the pallet."])
+      expect(family(sentence), sentence).toBe("Palletizing");
+    // A pallet rack is a shelf, and a pallet moved as the load is not built.
+    for (const [sentence, kind] of [["Put the boxes on the pallet rack.", "Other"], ["Load the pallet on the truck.", "Other"]] as const)
+      expect(family(sentence), sentence).not.toBe("Palletizing");
+  });
+
   // A-4: only "stack … on the pallet" read as palletizing, so "Lift 50 lb sacks from the conveyor onto a pallet" and "Put
   // each 25 kg bag of flour onto the pallet" were pallet handling, asked where the robot picks up the load and never the
   // stack pattern.

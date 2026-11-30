@@ -32,7 +32,8 @@ export const companiesAskedLine = (count: number) => count === 1 ? "1 company as
 
 /** The site's one email when a company first asks (never the company's name). */
 export const VIDEO_ASK_EMAIL = {
-  subject: "A company asked to see your job",
+  // The subject says what is asked for: a video (finding J-24, owner 2026-11-29).
+  subject: "A company asked for a video of your job",
   line: "A deployment company asked to see a video of your job. About 30 seconds on your phone.",
   button: "Add a video",
 } as const;
