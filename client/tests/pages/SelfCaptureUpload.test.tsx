@@ -10,13 +10,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload, { LAST_STATUS_HOLD_MS, SCENE_LINK_KEEP_MS, STATUS_POLL_TIMEOUT_MS, STATUS_READ_FAILED, STATUS_READ_RETRY, applicantsAsOf } from "@/pages/SelfCaptureUpload";
-import { RECORDING_RIGHTS_STATEMENT_V6 } from "@/lib/recordingRightsStatement";
+import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
 import { READING_LINE } from "@/lib/jobOutlook";
 import { processingFailure } from "../../../server/utils/taskPreparationOutcome";
 import { allZeroEvaluation, cannotAssessAnswer, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
 
 const route = vi.hoisted(() => ({ token: "tok-e2e", navigate: vi.fn() }));
+// The add-video statement's switch (`ADD_VIDEO_STATEMENT_V8`): the shipped position unless a test turns it on.
+const addVideoSwitch = vi.hoisted(() => ({ on: undefined as boolean | undefined }));
+vi.mock("@/lib/recordingRightsStatement", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/recordingRightsStatement")>();
+  return { ...actual, addVideoRecordingStatement: (on?: boolean) => actual.addVideoRecordingStatement(on ?? addVideoSwitch.on ?? actual.ADD_VIDEO_STATEMENT_V8) };
+});
 vi.mock("wouter", () => ({ useRoute: () => [true, { token: route.token }], useLocation: () => ["/capture-upload/test", route.navigate] }));
 
 /** The existing job's one click (owner decision 2026-11-07): the step that lets Blueprint run it. */
@@ -73,6 +79,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  addVideoSwitch.on = undefined;
   vi.unstubAllGlobals();
   setUserAgent("");
   window.history.replaceState(null, "", "/");
@@ -1815,6 +1822,24 @@ describe("a described job's page", () => {
     expect(within(permission).getByText(RECORDING_RIGHTS_STATEMENT_V6)).toBeVisible();
     expect(within(permission).getByRole("button", { name: "Agree and continue" })).toBeVisible();
     expect(window.location.search).toContain("step=video");
+  });
+
+  // Owner, 2026-11-30 (finding D-6): "Add a video" shows recording statement v8 once it is turned on, word for word above
+  // "Agree and continue", and the press records v8. Until then it shows and records v6 (the test above).
+  it("with the add-video statement v8 on, shows it above its button and records v8", async () => {
+    addVideoSwitch.on = true;
+    const posts: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, askers: 0 }, posts));
+    render(<SelfCaptureUpload />);
+    const card = await screen.findByTestId("add-video-card");
+    fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    expect(within(permission).getByText(RECORDING_RIGHTS_STATEMENT_V8)).toBeVisible();
+    expect(permission).not.toHaveTextContent(RECORDING_RIGHTS_STATEMENT_V6);
+    expect(permission).not.toHaveTextContent(/By sending/);
+    fireEvent.click(within(permission).getByRole("button", { name: "Agree and continue" }));
+    await waitFor(() => expect(posts.filter(post => post.url.endsWith("/recording-consent"))).toHaveLength(1));
+    expect(posts.find(post => post.url.endsWith("/recording-consent"))!.body).toEqual({ granted: true, statementVersion: "2026-11-30.v8" });
   });
 
   it("opens straight after posting on the quick questions alone, and ends in the posted state", async () => {

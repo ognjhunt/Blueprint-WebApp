@@ -1,17 +1,21 @@
 /**
  * Lane D (2026-11-29 stress test): the recording agreement a described job meets when its site presses "Add a video".
- * - It is shown before any upload control, with the v6 sentence word for word and one button, "Agree and continue".
+ * - It is shown before any upload control, with the add-video sentence word for word (`addVideoRecordingStatement`: v6, or
+ *   v8 once `ADD_VIDEO_STATEMENT_V8` is on, owner 2026-11-30) and one button, "Agree and continue".
  * - Declining it (the page's "‹ Back to my job") records nothing: the job stays a listed described job, and the upload
  *   route refuses a file.
- * - Agreeing records recording statement 2026-11-23.v6 at that moment and leaves the job's v7 description agreement and
+ * - Agreeing records that statement's version at that moment and leaves the job's v7 description agreement and
  *   its listing record exactly as they were; until a video arrives the job is still read as a described job.
  */
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { RECORDING_RIGHTS_STATEMENT_V6 } from "../../client/src/lib/recordingRightsStatement";
+import { addVideoRecordingStatement } from "../../client/src/lib/recordingRightsStatement";
 import { ORIGIN, firestoreDoc, jobRecord, localOnly } from "../helpers/journey";
 import { VIDEO, agreeToRecording, dumpOutbox, note, openAddVideo, pageText, postDescribed, proveByEmail, shot, siteFor,
   uploadStatus } from "./qa-d-helpers";
+
+/** The sentence "Add a video" shows in this build, and the version its press records. */
+const ADD_VIDEO = addVideoRecordingStatement();
 
 test("the agreement step: shown before any upload, declining leaves a listed described job, agreeing keeps v7", async ({ page, request }) => {
   const missing: string[] = [];
@@ -31,7 +35,7 @@ test("the agreement step: shown before any upload, declining leaves a listed des
   await expect(page.getByTestId("add-video-card")).toBeVisible({ timeout: 30_000 });
   await openAddVideo(page);
   await expect(page.getByRole("heading", { level: 1, name: "Add a video" })).toBeVisible();
-  await expect(page.getByText(RECORDING_RIGHTS_STATEMENT_V6, { exact: true })).toBeVisible();
+  await expect(page.getByText(ADD_VIDEO.text, { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Agree and continue", exact: true })).toBeVisible();
   // No upload control before the agreement.
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
@@ -52,13 +56,13 @@ test("the agreement step: shown before any upload, declining leaves a listed des
   expect(refusedUpload.status()).toBe(409);
   expect(refusedBody?.code).toBe("recording_consent_required");
 
-  // Agreed: v6 recorded now, v7 and the listing record untouched, the upload control shown, the job still described.
+  // Agreed: the statement shown recorded now, v7 and the listing record untouched, the upload control shown, the job still described.
   await openAddVideo(page);
   const pressedAt = Date.now();
   const consent = await agreeToRecording(page);
   const after = await firestoreDoc(request, `inboundRequests/${requestId}`);
   const requestAfter = after!.request as Record<string, any>;
-  expect(requestAfter.consent_attestation).toMatchObject({ granted: true, statement_version: "2026-11-23.v6", recorded_by: "signed_owner_link" });
+  expect(requestAfter.consent_attestation).toMatchObject({ granted: true, statement_version: ADD_VIDEO.version, recorded_by: "signed_owner_link" });
   const recordedAt = Date.parse(requestAfter.consent_attestation.recorded_at_iso);
   expect(recordedAt).toBeGreaterThanOrEqual(pressedAt - 5_000);
   expect(recordedAt).toBeLessThanOrEqual(Date.now());
@@ -104,7 +108,7 @@ test("the agreement step on a phone: the same sentence and one button, nothing t
   await page.goto(`/capture-upload/${ownerToken}`);
   await expect(page.getByTestId("add-video-card")).toBeVisible({ timeout: 30_000 });
   await openAddVideo(page);
-  await expect(page.getByText(RECORDING_RIGHTS_STATEMENT_V6, { exact: true })).toBeVisible();
+  await expect(page.getByText(ADD_VIDEO.text, { exact: true })).toBeVisible();
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await shot(page, "agreement-step-phone");

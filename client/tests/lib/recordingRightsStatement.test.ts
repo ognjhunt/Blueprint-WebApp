@@ -8,6 +8,9 @@ import {
   RECORDING_RIGHTS_STATEMENT_V4_VERSION,
   RECORDING_RIGHTS_STATEMENT_V6,
   RECORDING_RIGHTS_STATEMENT_V6_VERSION,
+  RECORDING_RIGHTS_STATEMENT_V8,
+  RECORDING_RIGHTS_STATEMENT_V8_VERSION,
+  SHARING_RECORDING_STATEMENT_VERSIONS,
   RECORDING_RIGHTS_STATEMENT_VERSION,
   isSharingRecordingStatementVersion,
   RECORDING_RIGHTS_STATEMENT_VERSIONS,
@@ -57,8 +60,23 @@ describe("recording-rights statement", () => {
     expect(isSharingRecordingStatementVersion("2026-11-12.v4")).toBe(true);
   });
 
-  it("accepts exactly v1, v2, the start form's v3, v4 and v6, so older records and pages stay valid", () => {
-    expect(RECORDING_RIGHTS_STATEMENT_VERSIONS).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6"]);
+  // "Add a video" (owner, 2026-11-30; finding D-6): v6 with the same meaning, where a simulation is built only when a
+  // deployment company asks for one and the sentence names its press. It shares exactly as v6 does; v6 and v4 still share.
+  it("pins v8, the add-video sentence, which shares as v6 does", () => {
+    expect(RECORDING_RIGHTS_STATEMENT_V8_VERSION).toBe("2026-11-30.v8");
+    expect(RECORDING_RIGHTS_STATEMENT_V8).toBe("By agreeing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. "
+      + "We share your job, including this video, the simulation we build from it if a deployment company asks for one and the city and state it is in, with robot deployment companies we've approved.");
+    // The same sentence as v6 but for its first word and the simulation's condition: nothing else is shared or agreed.
+    expect(RECORDING_RIGHTS_STATEMENT_V8.replace("By agreeing,", "By sending,").replace(" if a deployment company asks for one", ""))
+      .toBe(RECORDING_RIGHTS_STATEMENT_V6);
+    expect(isSharingRecordingStatementVersion("2026-11-30.v8")).toBe(true);
+    expect(isSharingRecordingStatementVersion("2026-11-23.v6")).toBe(true);
+    expect(isSharingRecordingStatementVersion("2026-11-12.v4")).toBe(true);
+    expect([...SHARING_RECORDING_STATEMENT_VERSIONS]).toEqual(["2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8"]);
+  });
+
+  it("accepts exactly v1, v2, the start form's v3, v4, v6 and v8, so older records and pages stay valid", () => {
+    expect(RECORDING_RIGHTS_STATEMENT_VERSIONS).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8"]);
     for (const version of RECORDING_RIGHTS_STATEMENT_VERSIONS) expect(isRecordingRightsStatementVersion(version)).toBe(true);
     for (const other of ["2026-11-02.v3", "2026-11-11.v2", "2026-09-18.v2", "2026-11-02.V2", " 2026-11-02.v2", "2026-11-02.v2 ", "",
       "2026-10-06.v1", "2026-09-24.v1", null, undefined, 2, ["2026-11-02.v2"], { version: "2026-11-02.v2" }]) {

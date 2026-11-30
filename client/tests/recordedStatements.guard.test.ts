@@ -13,6 +13,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_SHORT, RECORDING_RIGHTS_STATEMENT_V4, RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_VERSIONS,
+  RECORDING_RIGHTS_STATEMENT_V8, ADD_VIDEO_STATEMENT_V8, addVideoRecordingStatement,
 } from "@/lib/recordingRightsStatement";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_RESPONSE_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT_2026_11_12, COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23, COMPANY_RESPONSE_STATEMENT_2026_11_23_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23_2, COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION } from "@/lib/companyResponses";
 import { INTRODUCTION_REQUEST_STATEMENT, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_REQUEST_STATEMENT_2026_11_12,
@@ -52,6 +53,10 @@ const CONSTANT_STATEMENTS = [
   { name: "recording rights, shares the job with its city and state", version: "2026-11-23.v6", actual: RECORDING_RIGHTS_STATEMENT_V6, text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved." },
   { name: "start form, with video, shares the job with its city and state", version: "2026-11-23.v6", actual: SITE_START_CONSENT_WITH_VIDEO_V6, text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved." },
   { name: "description authority", version: "2026-11-23.v6", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-23.v6"], text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it and the city and state it is in, with robot deployment companies we've approved." },
+  // "Add a video" on a job's page (owner, 2026-11-30; stress-test finding D-6): the v6 sentence with the same meaning, where
+  // a simulation is built only when a deployment company asks for one (owner, 2026-11-28) and the press is "Agree and
+  // continue". It shares exactly what v6 shares; v6 stays above for the records made under it.
+  { name: "recording rights at Add a video, shares the job with its city and state", version: "2026-11-30.v8", actual: RECORDING_RIGHTS_STATEMENT_V8, text: "By agreeing, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site. We share your job, including this video, the simulation we build from it if a deployment company asks for one and the city and state it is in, with robot deployment companies we've approved." },
   // A job posted by describing it (owner, 2026-11-29: the video is optional; spec 12): the line under "Post my job" for a
   // site in the United States, and on a job's page for a job started without a video under an older statement.
   { name: "start form, described job, shares the job with its answers and city and state", version: "2026-11-29.v7", actual: SITE_START_CONSENT_DESCRIBED_V7, text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
@@ -216,7 +221,7 @@ describe("recorded statements keep their exact text under their version", () => 
     for (const version of [...DESCRIPTION_AUTHORITY_VERSIONS, ...JOB_CARD_ANSWER_STATEMENT_VERSIONS, ...COMPANY_RESPONSE_STATEMENT_VERSIONS])
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
     // The closed sets themselves: a new version must be added here, and to the rows above, on purpose.
-    expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6"]);
+    expect([...RECORDING_RIGHTS_STATEMENT_VERSIONS]).toEqual(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-23.v6", "2026-11-30.v8"]);
     expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7"]);
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
@@ -247,10 +252,31 @@ describe("recorded statements keep their exact text under their version", () => 
     const described = sourceText("client/src/components/site/DescribedJob.tsx");
     expect(described).toMatch(/\{SITE_START_CONSENT_DESCRIBED_V7\}/);
     expect(described).toMatch(/statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION/);
-    for (const file of ["client/src/components/site/SiteAnswer.tsx", "client/src/pages/SelfCaptureUpload.tsx"]) {
-      const source = sourceText(file);
-      expect(source, file).toMatch(/\{RECORDING_RIGHTS_STATEMENT_V6\}|helper=\{RECORDING_RIGHTS_STATEMENT_V6\}/);
-      expect(source, file).toMatch(/statementVersion: RECORDING_RIGHTS_STATEMENT_V6_VERSION/);
+    // The older job's agreement on its page ("Agree and send my job") shows and records v6.
+    const answer = sourceText("client/src/components/site/SiteAnswer.tsx");
+    expect(answer).toMatch(/helper=\{RECORDING_RIGHTS_STATEMENT_V6\}/);
+    expect(answer).toMatch(/statementVersion: RECORDING_RIGHTS_STATEMENT_V6_VERSION/);
+    // "Add a video" shows the add-video statement above "Agree and continue" and records the version of that same
+    // sentence: one value read once per press, so the line shown and the version sent cannot differ.
+    const upload = sourceText("client/src/pages/SelfCaptureUpload.tsx");
+    expect(upload).toMatch(/const addVideoStatement = addVideoRecordingStatement\(\);/);
+    expect(upload).toMatch(/data-consent-line>\{addVideoStatement\.text\}/);
+    expect(upload).toMatch(/statementVersion: addVideoStatement\.version/);
+    expect(upload).not.toMatch(/RECORDING_RIGHTS_STATEMENT_V6\b/);
+  });
+
+  it("Add a video shows v8 once the Pipeline lists it, and v6 until then (owner, 2026-11-30)", () => {
+    // The Pipeline refuses a capture recorded under a version it does not list (`sharing_statement.py`,
+    // `SHARING_STATEMENT_VERSIONS`, read by `capture_original_owner_observer.py`); it lists v4 and v6 today. Turning this
+    // on is a deliberate change, made with the Pipeline release that lists 2026-11-30.v8.
+    expect(ADD_VIDEO_STATEMENT_V8).toBe(false);
+    expect(addVideoRecordingStatement()).toEqual({ version: "2026-11-23.v6", text: RECORDING_RIGHTS_STATEMENT_V6 });
+    expect(addVideoRecordingStatement(false)).toEqual({ version: "2026-11-23.v6", text: RECORDING_RIGHTS_STATEMENT_V6 });
+    expect(addVideoRecordingStatement(true)).toEqual({ version: "2026-11-30.v8", text: RECORDING_RIGHTS_STATEMENT_V8 });
+    // Each pair is a pinned row above: the text shown is the text its version records.
+    for (const on of [false, true]) {
+      const { version, text } = addVideoRecordingStatement(on);
+      expect(CONSTANT_STATEMENTS.some(row => row.version === version && row.text === text), version).toBe(true);
     }
   });
 

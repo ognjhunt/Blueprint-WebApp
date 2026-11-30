@@ -53,7 +53,7 @@ import { TaskBriefReview, type DraftedBrief, type SiteAccount } from "@/componen
 import { FilmLinkHandoff } from "@/components/site/FilmLinkHandoff";
 import { OwnerRecordingWithdrawal } from "@/components/site/OwnerRecordingWithdrawal";
 import { FILM_AROUND_THE_JOB, FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE, FOOTAGE_UPLOAD_NOTICE_BESIDE_FILMING } from "@/lib/footageNotice";
-import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
+import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
 import { withCsrfHeader } from "@/lib/csrf";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { readSimulationContents, type SimulationContents } from "@/lib/simulationContents";
@@ -352,6 +352,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
    */
   const [scope, setScope] = useState<"owner" | "film">("owner");
 
+  // The recording statement "Add a video" shows above "Agree and continue" (v6, or v8 once it is turned on:
+  // `ADD_VIDEO_STATEMENT_V8`), and the version its press records: one pair, so the two cannot differ.
+  const addVideoStatement = addVideoRecordingStatement();
   async function confirmRecordingConsent() {
     if (operationInFlight.current || scope !== "owner"
       || link.status !== "held" || !link.recordingConsentAvailable) return;
@@ -362,9 +365,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     try {
       const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/recording-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
-        // The version of the exact sentence shown above the button (recording v4: the job is shared with the
-        // deployment companies Blueprint approves, so the server writes the listing record with it).
-        body: JSON.stringify({ granted: true, statementVersion: RECORDING_RIGHTS_STATEMENT_V6_VERSION }),
+        // The version of the exact sentence shown above the button (a sharing statement: the job is shared with the
+        // deployment companies Blueprint approves, so the server writes the listing record with it when it has none).
+        body: JSON.stringify({ granted: true, statementVersion: addVideoStatement.version }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.ok) throw new Error(result?.error || "We could not save your permission. Try again shortly.");
@@ -1169,8 +1172,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               <h2>Film the job</h2>
               <p className="ms-field-hint">One full round of the job, about 30 seconds on your phone.</p>
               <p className="ms-field-hint">{FILMING_NOTICE}</p>
-              {/* Recording statement v6, the one sentence a site agrees to with its video; pressing the button is the act. */}
-              <p className="bare-helper" data-consent-line>{RECORDING_RIGHTS_STATEMENT_V6}</p>
+              {/* The recording statement, the one sentence a site agrees to with its video; pressing the button is the act. */}
+              <p className="bare-helper" data-consent-line>{addVideoStatement.text}</p>
               <button type="button" className="ms-button" disabled={savingConsent} onClick={() => void confirmRecordingConsent()}>
                 {savingConsent ? "Saving permission…" : RECORDING_CONSENT_AGREE}
               </button>
