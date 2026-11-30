@@ -266,6 +266,26 @@ describe("the listing rule for a described job", () => {
   });
 });
 
+// Stress test B-1 (owner-approved, 2026-11-30): its page said "Open the link we emailed you" though the daily email limits
+// had held the first email back. The status read now tells the page that, as one boolean: never the reason or the limit.
+describe("a described job whose first email was held back", () => {
+  const held = { intake_message_suppression: { schema_version: "intake_message_suppression.v1", kind: "task_received",
+    reason: "recipient_daily_limit", day: "2026-11-29", recorded_at_iso: AT } };
+  const rawStatus = async () => JSON.stringify((await siteStatus()).body);
+
+  it("is said to its page as one boolean, only while the job waits for its poster's proof", async () => {
+    expect((await siteStatus()).body.companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", askers: 0,
+      videoReceived: false });
+    patchJob(held);
+    const raw = await rawStatus();
+    expect(JSON.parse(raw).companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0,
+      videoReceived: false });
+    for (const secret of ["recipient_daily_limit", "global_daily_limit", "intake_message_suppression", "suppression"]) expect(raw).not.toContain(secret);
+    patchJob(proven());
+    expect((await siteStatus()).body.companyStatus.described).not.toHaveProperty("emailHeld");
+  });
+});
+
 describe("what a company reads of a described job", () => {
   it("the sentence screened, the answers, the kind and the city and state: nothing else of the site, and nothing spent", async () => {
     patchJob(proven());

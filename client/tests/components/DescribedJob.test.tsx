@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AddVideoCard, DescribedAgreement, DescribedJobStatus, MAIL_LINE, PostedState, QuickTaps, StartProgress, TAPS_MAX,
-  quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
+import { AddVideoCard, DescribedAgreement, DescribedJobStatus, EMAIL_HELD_LINE, FRESH_LINK_ASKED, MAIL_LINE, PostedState, QuickTaps,
+  StartProgress, TAPS_MAX, quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DECISION_JOB_FACT_KEYS } from "@/lib/jobFacts";
 
@@ -82,6 +82,45 @@ describe("a described job's own pieces", () => {
     expect(screen.getByTestId("described-status")).toHaveTextContent("Reword your job");
     expect(screen.getByRole("textbox", { name: "The job in one sentence" })).toHaveValue("Call 512-555-0199");
     expect(document.body).not.toHaveTextContent(/video is required|required/i);
+  });
+
+  // Stress test B-1 (owner-approved, 2026-11-30): a job whose first email was held back by the daily email limits was told
+  // "Open the link we emailed you", and no email had been sent. The page now says so, once, and offers the new-link press.
+  it("says plainly, once, that the link was not emailed when the first email was held back, and offers a new link", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      posts.push(url);
+      return new Response(JSON.stringify({ ok: true, message: "x" }), { status: 202 });
+    }));
+    const view = { posted: true, listed: false, waiting: "proof" as const, emailHeld: true as const, askers: 0 };
+    render(<DescribedJobStatus token="tok" view={view} onChanged={() => undefined} />);
+    const status = screen.getByTestId("described-status");
+    expect(status).toHaveTextContent(`Not posted yet${EMAIL_HELD_LINE}`);
+    expect(screen.getAllByText(EMAIL_HELD_LINE)).toHaveLength(1);
+    expect(status).not.toHaveTextContent(MAIL_LINE);
+    expect(status).not.toHaveTextContent("Check your email");
+    expect(status).not.toHaveTextContent(/limit|today|reason/i);
+    fireEvent.click(within(status).getByRole("button", { name: "Email me a new link" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(FRESH_LINK_ASKED));
+    expect(posts).toEqual(["/api/site-task-brief/tok/fresh-link"]);
+    expect(within(status).queryByRole("button", { name: "Email me a new link" })).toBeNull();
+    expect(FRESH_LINK_ASKED).not.toMatch(/on its way|sent you|will/i);
+  });
+
+  it("shows the held-back line and its press only when the first email was held back", () => {
+    const { unmount } = render(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, waiting: "proof", askers: 0 }}
+      onChanged={() => undefined} />);
+    expect(screen.getByTestId("described-status")).toHaveTextContent(`Check your email${MAIL_LINE}`);
+    expect(screen.queryByText(EMAIL_HELD_LINE)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Email me a new link" })).toBeNull();
+    unmount();
+    render(<PostedState view={{ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0 }} onContinue={() => undefined} />);
+    expect(screen.getByText(EMAIL_HELD_LINE)).toBeVisible();
+    expect(screen.queryByText(MAIL_LINE)).toBeNull();
+    // Only a boolean reaches the page; anything else is dropped.
+    expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0 })).toMatchObject({ emailHeld: true });
+    expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "proof", emailHeld: "recipient_daily_limit", askers: 0 }))
+      .not.toHaveProperty("emailHeld");
   });
 
   it("offers v7 to an older no-video job: the sentence beside the one button, and its version sent", async () => {

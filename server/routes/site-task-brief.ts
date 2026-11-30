@@ -1480,7 +1480,12 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
   if (describedJobShares(record)) {
     const listed = access.listed && access.described === true;
     const waiting = access.reason === "poster_not_proven" ? "proof" as const : access.reason === "described_words_held" ? "words" as const : null;
-    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), askers, videoReceived: params.videoReceived };
+    // Waiting for the emailed link, and that email was held back by the daily email limits (its typed suppression record
+    // is on the job): the page says so and offers a new link instead of "Open the link we emailed you" (stress test B-1,
+    // owner-approved 2026-11-30). One boolean: never the reason or the limit.
+    const emailHeld = waiting === "proof" && Boolean(record.intake_message_suppression) && typeof record.intake_message_suppression === "object";
+    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(emailHeld ? { emailHeld: true as const } : {}), askers,
+      videoReceived: params.videoReceived };
   }
   // A job started without a video under an older statement, in the United States: the page offers v7, once.
   if (!postedAsDescribedJob(record) && !params.videoReceived && record.request?.capture_region === "us"

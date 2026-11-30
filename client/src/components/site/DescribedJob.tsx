@@ -39,6 +39,15 @@ export const POSTED_LINE = "Approved companies can see it. Offers that fit show 
 export const SAVED_TITLE = "Your job is saved.";
 /** Rule 4 (spec 12): the one short line, beside a mail icon, until the poster opens the emailed link. */
 export const MAIL_LINE = "Open the link we emailed you to put your job in front of companies.";
+/**
+ * In place of the mail line when the daily email limits held the first email back (stress test B-1, owner-approved
+ * 2026-11-30): said plainly, once, with the new-link press beside it. No reason, no limit, no promise.
+ */
+export const EMAIL_HELD_LINE = "We did not email you the link that puts your job in front of companies.";
+export const FRESH_LINK_BUTTON = "Email me a new link";
+/** After the press: what happens, true whether or not an email goes this time (the route answers the same either way). */
+export const FRESH_LINK_ASKED = "We send the link only to the email address used for this job.";
+export const FRESH_LINK_FAILED = "We could not send that just now. Try again shortly.";
 export const SEE_MY_JOB = "See my job";
 export const STATUS_LIVE = "Live";
 export const STATUS_LIVE_LINE = "Approved companies can see your job.";
@@ -173,20 +182,44 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
 /* ------------------------------------------------------------------------------------------------ states */
 
 export type DescribedView = { posted: boolean; listed: boolean; waiting?: "proof" | "words"; agreementAvailable?: true; askers: number;
-  videoReceived?: boolean };
+  videoReceived?: boolean;
+  /** Waiting for the emailed link, and the daily email limits held that email back (B-1). */
+  emailHeld?: true };
 
 export function sanitizeDescribedView(value: unknown): DescribedView | null {
   const raw = value as Record<string, unknown> | null;
   if (!raw || typeof raw !== "object" || typeof raw.posted !== "boolean" || typeof raw.listed !== "boolean") return null;
   return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "proof" || raw.waiting === "words" ? { waiting: raw.waiting } : {}),
     ...(raw.agreementAvailable === true ? { agreementAvailable: true as const } : {}),
+    ...(raw.emailHeld === true ? { emailHeld: true as const } : {}),
     askers: Number.isInteger(raw.askers) && (raw.askers as number) > 0 ? raw.askers as number : 0,
     videoReceived: raw.videoReceived === true };
 }
 
-/** The mail line of rule 4: one short line beside a mail icon. */
-export function MailLine() {
-  return <p className="dj-mail"><Mail size={18} aria-hidden="true" />{MAIL_LINE}</p>;
+/** The mail line of rule 4: one short line beside a mail icon (or, when the first email was held back, the line that says so). */
+export function MailLine({ held = false }: { held?: boolean }) {
+  return <p className="dj-mail"><Mail size={18} aria-hidden="true" />{held ? EMAIL_HELD_LINE : MAIL_LINE}</p>;
+}
+
+/** "Email me a new link" (`POST /:token/fresh-link`), for a job whose first email was held back. */
+function FreshLinkPress({ token }: { token: string }) {
+  const [state, setState] = useState<"idle" | "sending" | "asked" | "failed">("idle");
+  async function ask() {
+    if (state === "sending") return;
+    setState("sending");
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/fresh-link`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: "{}",
+      });
+      setState(response.ok ? "asked" : "failed");
+    } catch { setState("failed"); }
+  }
+  if (state === "asked") return <p className="dj-status-line" role="status">{FRESH_LINK_ASKED}</p>;
+  return <>
+    <button type="button" className="bare-button" disabled={state === "sending"} onClick={() => void ask()}>
+      {state === "sending" ? "Sending…" : FRESH_LINK_BUTTON}</button>
+    {state === "failed" && <p className="dj-error" role="alert">{FRESH_LINK_FAILED}</p>}
+  </>;
 }
 
 /**
@@ -204,7 +237,7 @@ export function PostedState({ view, noCompanyCanSee, onContinue }: { view: Descr
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
-      ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{MAIL_LINE}</p>}
+      ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{view.emailHeld ? EMAIL_HELD_LINE : MAIL_LINE}</p>}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
 }
@@ -223,6 +256,11 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
     <RewordForm token={token} sentence={sentence ?? ""} onSaved={onChanged} />
+  </div>;
+  if (view.emailHeld) return <div className="dj-status" data-testid="described-status">
+    {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
+    <MailLine held />
+    <FreshLinkPress token={token} />
   </div>;
   return <div className="dj-status" data-testid="described-status">
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
