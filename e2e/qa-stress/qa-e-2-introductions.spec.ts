@@ -51,7 +51,8 @@ const aliasOf = async (request: APIRequestContext, site: Site, company: QaCompan
  * or at once), the company sent first, or the site accepted its application under Applicants.
  */
 const companySubjectFor = (label: string) => ["send-accept", "concurrent accepts"].includes(label) ? "A site accepted your deployment offer"
-  : ["asked, applied by form, accepted under Applicants"].includes(label) ? "A site accepted your application"
+  // A site's press on a company that had applied is recorded as Accept records it (E-9, lead's review 2026-11-30).
+  : ["asked, applied by form, accepted under Applicants", "re-applied after not a fit"].includes(label) ? "A site accepted your application"
   : "You're introduced to a site that asked for your offer";
 /** What every introduction must hold, once its emails went: one event, one each side, the booking link only to the site. */
 async function introductionHolds(request: APIRequestContext, site: Site, company: QaCompany, label: string, sentNow: SentMail[]) {
@@ -408,7 +409,7 @@ test("a company that applied through its form first, then the site asks for its 
   await log("introductions", { case: "applied by form, then the site asked", pressed: pressed.body, events: live(record.billable).length,
     askedEmails: asked.length, card: (await offerFor(site, rowan))?.request });
   // Both agreements exist (the Apply under the response line, the site's press): the press is the introduction, made as
-  // Accept makes it, recorded as asked (finding E-9, fixed: it waited for the company's Confirm).
+  // Accept makes it, recorded as Accept records it (finding E-9, fixed: it waited for the company's Confirm).
   await gap("request-after-form-apply-waits", pressed.body?.introduced === true, { pressed: pressed.body, events: live(record.billable).length });
   expect(pressed.body).toMatchObject({ ok: true, introduced: true });
   expect(live(record.billable)).toHaveLength(1);
