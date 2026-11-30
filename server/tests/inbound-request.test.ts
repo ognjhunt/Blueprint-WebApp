@@ -1443,6 +1443,33 @@ describe("an email it cannot send to", () => {
     });
 });
 
+// Stress test I-9 (owner-approved, 2026-11-30): an email sent as a number or a list, or the sentence as a number or an
+// object, answered 500. A field of the wrong type is a malformed form: a 400 naming the field, and nothing saved.
+describe("a field of the wrong type", () => {
+  const sitePayload = (requestId: string, override: Record<string, unknown>) => ({ ...buildPayload(requestId, `site+${crypto.randomUUID()}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...override });
+
+  it.each([
+    ["email", 12345], ["email", ["a@example.com", "b@example.com"]], ["taskStatement", { $gt: "" }], ["taskStatement", 42],
+    ["siteLocation", ["Austin, TX"]], ["siteName", 7], ["company", { name: "x" }], ["firstName", true], ["captureRegion", ["us"]],
+    ["taskDescription", 3], ["filmerContact", 5], ["retryToken", 9],
+  ])("answers %s sent as %j with 400 naming the field, and saves nothing", async (field, value) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `wrong-type-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, { [field]: value })) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, field, code: "field_invalid",
+        message: "Some details could not be read. Check the form and try again." });
+      expect(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)).toBeFalsy();
+    } finally { await stopServer(server); }
+  });
+});
+
 describe("the bot trap", () => {
   it("answers a filled trap with a fake success and saves nothing", async () => {
     process.env.NODE_ENV = "development";

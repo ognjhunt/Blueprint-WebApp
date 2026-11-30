@@ -281,6 +281,13 @@ function intakeRetryTokenHash(value: unknown): string | null {
 }
 
 /** Issued automatically after intake, never contingent on qualification or staff review. */
+/** The intake's text fields: each, when sent at all, must be text (I-9). */
+export const INTAKE_TEXT_FIELDS = ["retryToken", "firstName", "lastName", "company", "roleTitle", "email", "buyerType", "budgetBucket",
+  "commercialRequestPath", "siteName", "siteLocation", "taskStatement", "captureMode", "captureRegion", "filmerContact", "taskDescription",
+  "whatGoesWrong", "taskVideoUrl", "targetSiteType", "proofPathPreference", "existingStackReviewWorkflow", "humanGateTopics",
+  "workflowContext", "operatingConstraints", "privacySecurityConstraints", "knownBlockers", "targetRobotTeam", "captureRights",
+  "derivedScenePermission", "datasetLicensingPermission", "payoutEligibility", "details", "termsVersion", "privacyVersion"] as const;
+
 /** A link of a real one's shape whose signature is random bytes: it opens nothing (the bot trap's answer, I-7). */
 function decoyLink(link: string): string {
   const at = link.lastIndexOf(".");
@@ -1058,6 +1065,17 @@ export async function submitInboundRequest(req: Request, res: Response) {
         status: "submitted",
         ...links,
       } satisfies SubmitInboundRequestResponse);
+    }
+
+    // 1b. A text field sent as anything but text is a malformed form (stress test I-9, owner-approved 2026-11-30): a 400
+    // naming the field, before anything reads it, never a 500.
+    const wrongType = INTAKE_TEXT_FIELDS.find(field => {
+      const value = (payload as unknown as Record<string, unknown>)[field];
+      return value !== undefined && value !== null && typeof value !== "string";
+    });
+    if (wrongType) {
+      return res.status(400).json({ ok: false, requestId: typeof payload.requestId === "string" ? payload.requestId : "", status: "submitted",
+        code: "field_invalid", field: wrongType, message: "Some details could not be read. Check the form and try again." } satisfies SubmitInboundRequestResponse);
     }
 
     // 2. Validate required fields
