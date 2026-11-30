@@ -651,6 +651,30 @@ describe("the name check for a described job, switched on", () => {
     expect(after.body.item).not.toHaveProperty("successRulePending");
   });
 
+  // F-10 (owner, 2026-11-29): after three failed passes on the same text, the site's page says the words could not be
+  // checked yet and that rewording may help, for the success rule as for the sentence; companies still read none of it.
+  it("after three failed passes on the success rule, the site is told rewording may help; companies read none of it", async () => {
+    patchJob(proven());
+    withRule();
+    script.answering = false;
+    const told: unknown[] = [];
+    for (let round = 0; round < 3; round += 1) {
+      forgetBackOff();
+      told.push((await siteStatus()).body.companyStatus.companiesRead);
+    }
+    expect(told).toEqual([{ sentence: { pending: true }, successRule: { pending: true } },
+      { sentence: { pending: true }, successRule: { pending: true } },
+      { sentence: { pending: true, checkFailed: true }, successRule: { pending: true, checkFailed: true } }]);
+    const opened = await page();
+    expect(opened.body.item).not.toHaveProperty("successRule");
+    expect(opened.body.item.successRulePending).toBe(true);
+    expect(opened.raw).not.toContain("All cartons on the pallet by noon");
+    // A later pass that succeeds: the rule as companies read it, and the line is gone.
+    script.answering = true;
+    forgetBackOff();
+    expect((await siteStatus()).body.companyStatus.companiesRead.successRule).toEqual({ text: RULE_AS_READ });
+  });
+
   it("a job with no success rule shows no success rule section anywhere, and spends nothing on one", async () => {
     patchJob(proven());
     for (const criteria of [undefined, { successDefinition: null, successRate: null, cycleTimeSeconds: null, unknown: true },

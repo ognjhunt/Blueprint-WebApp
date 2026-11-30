@@ -31,7 +31,7 @@ import { PROGRESS_FAILED, PROGRESS_MARK, PROGRESS_UNDO, jobTrackerSteps } from "
 import { CHARGE_MODEL_LABELS, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, SITE_ESTIMATE_LABEL, estimateInWords } from "@/lib/companyResponses";
 import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, SITE_RESPONSE_LABELS, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
   NO_REASON_SHOWN, sentToCompany, type SiteCompanyActivity, type SiteCompanyEntry } from "@/lib/companyResponses";
-import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
+import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
   COMPANY_WORDS_BEING_PREPARED, COMPANY_WORDS_LIMIT, isCompaniesReadSummary, replyAsReadLine, replyLimitLine, replyPendingLine, type CompaniesReadSiteWords,
   type CompaniesReadSummary, type CompaniesReadText } from "@/lib/companiesRead";
 import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
@@ -58,7 +58,8 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
     <h2 className="bare-label">{COMPANIES_READ_TITLE}</h2>
     <dl className="company-response-facts">
       {rows.map(([label, item]) => <div key={label}><dt>{label}</dt>
-        <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT : COMPANIES_READ_PENDING}</dd></div>)}
+        <dd>{"text" in item ? `“${item.text}”` : "limit" in item ? COMPANIES_READ_LIMIT
+          : item.checkFailed ? COMPANIES_READ_NOT_CHECKED : COMPANIES_READ_PENDING}</dd></div>)}
     </dl>
     {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged}
       onRemoved={() => setRemovedFor(sentenceText)} />}

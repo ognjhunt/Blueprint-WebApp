@@ -501,8 +501,14 @@ async function runOnce(jobId: string, key: string, writer: ScreeningWriter, text
   return null;
 }
 
-/** Where one exact text stands: read (its result), not yet read, or held at a limit (`ScreeningLimit`). */
-export type ScreeningState = { state: "shown"; text: string } | { state: "pending" } | { state: "limit"; limit: ScreeningLimit };
+/**
+ * Where one exact text stands: read (its result), not yet read, or held at a limit (`ScreeningLimit`). Not yet read after
+ * `SCREENING_FAILED_PASSES_SAID` failed passes on that exact text, `checkFailed` (F-10): the writer's page says the words
+ * could not be checked yet and that rewording may help. Only that boolean: never a count or a pass's error.
+ */
+export type ScreeningState = { state: "shown"; text: string } | { state: "pending"; checkFailed?: true } | { state: "limit"; limit: ScreeningLimit };
+/** After this many failed passes on one exact text, its writer is told it could not be checked yet (owner, 2026-11-29). */
+export const SCREENING_FAILED_PASSES_SAID = 3;
 
 /** What has been screened for one job: the result for an exact text, or null while there is none. */
 export interface Screenings {
@@ -512,8 +518,12 @@ export interface Screenings {
   readonly missing: ReadonlyArray<{ writer: ScreeningWriter; text: string; budget: ScreeningBudget }>;
 }
 
-/** A lookup over stored results (`key` → the text with the pieces taken out) and the texts held at a limit. */
-export function screeningsFrom(results: ReadonlyMap<string, string>, limits: ReadonlyMap<string, ScreeningLimit> = new Map()): Screenings {
+/**
+ * A lookup over stored results (`key` → the text with the pieces taken out), the texts held at a limit, and how many
+ * passes failed on each text not read yet (its row's own `attempts`, `failedPassesOf`).
+ */
+export function screeningsFrom(results: ReadonlyMap<string, string>, limits: ReadonlyMap<string, ScreeningLimit> = new Map(),
+  failures: ReadonlyMap<string, number> = new Map()): Screenings {
   const missing: Array<{ writer: ScreeningWriter; text: string; budget: ScreeningBudget }> = [];
   const stateOf = (writer: ScreeningWriter, text: string, budget?: ScreeningBudget): ScreeningState => {
     if (!needsScreening(text)) return { state: "shown", text };
@@ -524,7 +534,8 @@ export function screeningsFrom(results: ReadonlyMap<string, string>, limits: Rea
     if (!missing.some(item => item.writer === writer && item.text === text))
       missing.push({ writer, text, budget: budget ?? budgetFor(writer) });
     const limit = limits.get(key);
-    return limit ? { state: "limit", limit } : { state: "pending" };
+    if (limit) return { state: "limit", limit };
+    return (failures.get(key) ?? 0) >= SCREENING_FAILED_PASSES_SAID ? { state: "pending", checkFailed: true } : { state: "pending" };
   };
   return {
     missing,
@@ -556,6 +567,15 @@ const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_s
 const LIMIT_ROWS_READ = 500;
 
 /**
+ * How many passes failed on a text not read yet, from its row's own record: every pass it claimed (`attempts`) when the
+ * last one failed, all but the one under way while one runs. A changed text is another row, and starts at none.
+ */
+function failedPassesOf(row: Record<string, any>): number {
+  const attempts = Number.isInteger(row.attempts) && row.attempts > 0 ? row.attempts as number : 0;
+  return row.status === "failed" ? attempts : row.status === "running" ? Math.max(0, attempts - 1) : 0;
+}
+
+/**
  * The job's stored results and limits. Results are read apart from the rows held at a limit, so however many texts a
  * writer at its limit sends, every result is read (results are at most the job's passes). On any failure to read them,
  * none (the words then stay unread).
@@ -564,9 +584,10 @@ export async function loadScreenings(jobId: string): Promise<Screenings> {
   if (!db) return NOTHING_SCREENED();
   try {
     const collection = db.collection("inboundRequests").doc(jobId).collection(FREE_TEXT_SCREENING_COLLECTION);
-    const [done, held] = await Promise.all([collection.where("status", "==", "done").limit(SCREENING_PASSES_PER_JOB + 50).get(),
-      collection.where("status", "==", "limit").limit(LIMIT_ROWS_READ).get()]);
-    const results = new Map<string, string>(), limits = new Map<string, ScreeningLimit>();
+    const [done, held, tried] = await Promise.all([collection.where("status", "==", "done").limit(SCREENING_PASSES_PER_JOB + 50).get(),
+      collection.where("status", "==", "limit").limit(LIMIT_ROWS_READ).get(),
+      collection.where("status", "in", ["failed", "running"]).limit(LIMIT_ROWS_READ).get()]);
+    const results = new Map<string, string>(), limits = new Map<string, ScreeningLimit>(), failures = new Map<string, number>();
     for (const doc of done.docs) {
       const row = doc.data() ?? {};
       if (row.status === "done" && typeof row.text === "string") results.set(doc.id, String(row.text));
@@ -575,7 +596,11 @@ export async function loadScreenings(jobId: string): Promise<Screenings> {
       const row = doc.data() ?? {};
       if (row.status === "limit" && LIMITS.includes(row.limit)) limits.set(doc.id, row.limit);
     }
-    return screeningsFrom(results, limits);
+    for (const doc of tried.docs) {
+      const failed = failedPassesOf(doc.data() ?? {});
+      if (failed > 0) failures.set(doc.id, failed);
+    }
+    return screeningsFrom(results, limits, failures);
   } catch (error) {
     logger.warn({ err: error, requestId: jobId }, "Could not read the job's screened words; they stay unread for now");
     return NOTHING_SCREENED();
@@ -721,8 +746,8 @@ export function siteWordsDeterministic(text: string, known: KnownSiteIdentity): 
   return asWritten(text, removeIdentifyingDetails(text, known));
 }
 
-/** Words as the other side may read them: shown, not ready yet, or held at a limit (`ScreeningLimit`). */
-export type ReadState = { state: "shown"; text: string } | { state: "pending" } | { state: "limit"; limit: ScreeningLimit };
+/** Words as the other side may read them: shown, not ready yet (`checkFailed`, F-10), or held at a limit (`ScreeningLimit`). */
+export type ReadState = ScreeningState;
 
 /**
  * A site's own words as a deployment company reads them (2026-11-24): the deterministic pass, the model pass over what

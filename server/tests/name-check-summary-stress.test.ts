@@ -254,7 +254,8 @@ describe("names, the name check on: a company never reads a name the model point
       expect(leaked(opened.raw, ["Mаria", "maria"])).toEqual([]);
     }
     expect(screeningRows()[0]).toMatchObject({ status: "failed", lastError: "piece_not_found" });
-    expect((await siteRead()).read).toEqual({ sentence: { pending: true } });
+    // Words that can never pass (F-10): after three failed passes the site is told rewording may help.
+    expect((await siteRead()).read).toEqual({ sentence: { pending: true, checkFailed: true } });
   });
 
   // F-2 (fixed): a sentence in a script written without spaces (Chinese, Japanese, Thai) names someone inside a run of
@@ -320,17 +321,41 @@ describe("the name check scripted to misbehave", () => {
     expect((await page()).item.sentence).toBe("Stack cartons for [removed] off the conveyor onto the pallet.");
   });
 
-  it("the words reach the other side only on the pass that succeeds, however many failed first", async () => {
+  // F-10 (owner, 2026-11-29): after three failed passes on the same text the site is told the words could not be checked
+  // yet and that rewording may help, never only that they are being prepared; before three, the line it always had.
+  it("the words reach the other side only on the pass that succeeds, however many failed first; from the third, the site is told rewording may help", async () => {
     let calls = 0;
     script.redactor = () => (++calls <= 5 ? null : ["Maria"]);
     for (let round = 0; round < 5; round += 1) {
       forgetBackOff("freeTextScreenings");
       expect((await page()).item.sentence).toBe("");
-      expect((await siteRead()).read).toEqual({ sentence: { pending: true } });
+      const site = await siteRead();
+      expect(site.read, `after ${round + 1} failed passes`).toEqual({ sentence: round < 2 ? { pending: true } : { pending: true, checkFailed: true } });
+      // Only what the page needs: never a count of passes or the pass's error.
+      expect(site.raw).not.toMatch(/attempts|no_answer|lastError/);
     }
     forgetBackOff("freeTextScreenings");
     expect((await page()).item.sentence).toBe("Stack cartons for [removed] off the conveyor onto the pallet.");
     expect(screeningRows()[0]).toMatchObject({ status: "done", attempts: 6 });
+    expect((await siteRead()).read?.sentence).toEqual({ text: "Stack cartons for [removed] off the conveyor onto the pallet." });
+  });
+
+  it("F-10: a sentence the site rewords after three failed passes starts again at the line it always had", async () => {
+    script.redactor = () => null;
+    for (let round = 0; round < 3; round += 1) { forgetBackOff("freeTextScreenings"); await page(); }
+    expect((await siteRead()).read).toEqual({ sentence: { pending: true, checkFailed: true } });
+    setSentence("Stack cartons off the conveyor onto the pallet for the dock.");
+    expect((await siteRead()).read).toEqual({ sentence: { pending: true } });
+    expect((await page()).item.sentence).toBe("");
+  });
+
+  it("F-10: at a pass limit after three failed passes, the site is told the limit, not that the words are being checked", async () => {
+    script.redactor = () => null;
+    for (let round = 0; round < 3; round += 1) { forgetBackOff("freeTextScreenings"); await page(); }
+    const { SCREENING_PASSES_PER_JOB } = await import("../utils/freeTextScreening");
+    state.docs.set(`inboundRequests/${ID}/freeTextScreenings/budget`, { passes: SCREENING_PASSES_PER_JOB });
+    forgetBackOff("freeTextScreenings");
+    expect((await siteRead()).read).toEqual({ sentence: { limit: true } });
   });
 
   it("each failed pass is held against the job's cap and settled: in full when its cost cannot be told", async () => {

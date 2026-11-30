@@ -357,15 +357,19 @@ export async function companiesReadSiteWords(requestId: string, record: Record<s
     for (const [field, source] of [["sentence", siteSentenceSource(brief)], ["successRule", siteSuccessRuleSource(brief)]] as const) {
       if (!siteWordsDeterministic(source, known).trim()) continue;
       const read = siteWordsStateForCompany(source, known, screenings);
-      // Shown, being prepared, or held at a limit: each said plainly on the site's page.
-      view[field] = read.state === "shown" && read.text ? { text: read.text } : read.state === "limit" ? { limit: true } : { pending: true };
+      // Shown, being prepared, could not be checked yet after three failed passes (F-10), or held at a limit: each said
+      // plainly on the site's page.
+      view[field] = read.state === "shown" && read.text ? { text: read.text } : read.state === "limit" ? { limit: true }
+        : read.state === "pending" && read.checkFailed ? { pending: true, checkFailed: true } : { pending: true };
     }
     return view;
   };
   const first = await loadScreenings(requestId);
-  // `read` records the texts still to screen in `first.missing`, so it is read first.
+  // `read` records the texts still to screen in `first.missing`, so it is read first. Read again once the passes it
+  // started have answered or failed, so the page says where they stand now.
   const firstView = read(first);
-  const view = first.missing.length && await screenAndWait(requestId, first.missing, waitMs) ? read(await loadScreenings(requestId)) : firstView;
+  if (first.missing.length) await screenAndWait(requestId, first.missing, waitMs);
+  const view = first.missing.length ? read(await loadScreenings(requestId)) : firstView;
   return withSummaryLine(requestId, view, known);
 }
 
