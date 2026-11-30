@@ -8,7 +8,8 @@ import { ProofRefusal } from "@/components/site/ProofCode";
 import {
   ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
-  companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotOfferedLine, pilotRequestedLine, pilotUnknownLine,
+  companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotNoAnswerLine, pilotOfferedLine, pilotRequestedLine,
+  pilotUnknownLine,
   type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
@@ -22,7 +23,7 @@ import { SITE_OFFERS_SECTION } from "@/lib/jobPageSections";
 
 /** The mark beside where a request stands. Decoration: the line says it in words. */
 const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
-  confirmed: CircleCheck, refused: CircleAlert, offered: Send };
+  confirmed: CircleCheck, refused: CircleAlert, offered: Send, ended: CircleAlert };
 
 
 /** Where one request stands, in one line. */
@@ -38,6 +39,8 @@ function requestLine(offer: SitePilotOffer): string | null {
     case "confirmed": return request.introducedAtIso ? pilotConfirmedLine(request.introducedAtIso)
       : sent ? PILOT_ACCEPTED_PENDING : PILOT_CONFIRMED_PENDING;
     case "refused": return sent ? PILOT_ACCEPT_REFUSED_LINE : PILOT_REFUSED_LINE;
+    // Asked, and the company did not answer in time (X-5): the request ended; the site can ask another company.
+    case "ended": return pilotNoAnswerLine(offer.company.name);
   }
   return null;
 }

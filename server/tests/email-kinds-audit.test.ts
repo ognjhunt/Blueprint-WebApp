@@ -27,12 +27,12 @@ async function everyEmail(): Promise<Email[]> {
     { withdrawalCompanyBody, withdrawalCompanyOpenedBody, WITHDRAWAL_COMPANY_SUBJECT }, { pilotRequestEmail },
     { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, introductionCompanyEmail },
     { signInLinkEmail }, { buildOutcomeQuestionEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl, companyJobSignInUrl },
-    { applicationReminderCopy }] = await Promise.all([
+    { applicationReminderCopy }, { pilotRequestReminderEmail }] = await Promise.all([
     import("../utils/taskLifecycleNotifications"), import("../utils/videoAsks"), import("../utils/siteOfferNotice"),
     import("../utils/siteReplyReminders"), import("../utils/jobClarifications"), import("../utils/withdrawalCompanyNotice"),
     import("../utils/pilotOffers"), import("../utils/robotTeamAccessEmails"), import("../utils/companySignInLink"),
     import("../utils/jobOutcomes"), import("../utils/siteActionNeeded"), import("../utils/captureUploadToken"), import("../utils/jobCompanies"),
-    import("../utils/siteApplicationReminders")]);
+    import("../utils/siteApplicationReminders"), import("../utils/pilotRequestWaits")]);
   const ownerUrl = captureUploadUrlFor(JOB, "owner", { via: "email" });
   const jobUrl = companyJobUrl(JOB);
   const company = { name: COMPANY.name, email: COMPANY.email, company: COMPANY.company, website: COMPANY.website, status: "approved",
@@ -65,6 +65,7 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyBody("November 29, 2026", "Move materials") });
   toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyOpenedBody("November 29, 2026", "Move materials") });
   toCompany("pilot_requested_company", pilotRequestEmail({ jobUrl }));
+  toCompany("pilot_request_reminder", pilotRequestReminderEmail({ jobUrl, requestedAtIso: "2026-11-27T10:00:00.000Z" }));
   toCompany("robot_team_access_approved", accessApprovedEmail(company));
   toCompany("robot_team_access_declined", accessDeclinedEmail(company));
   toCompany("robot_team_new_task", newJobEmail({ to: COMPANY.email, jobUrl, kind: "Move materials", country: "United States", title: "Move materials" }));
@@ -92,7 +93,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
 
   it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
     const emails = await everyEmail();
-    expect(new Set(emails.map(email => email.kind)).size).toBe(19);
+    expect(new Set(emails.map(email => email.kind)).size).toBe(20);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
       expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
@@ -121,7 +122,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     expect(linkOf("site_video_asked")[0]).toMatch(/\/capture-upload\/[^/?]+\?step=video$/);
     for (const kind of ["task_received", "company_answered", "site_offers_fit", "site_reply_reminder", "site_application_reminder", "introduction_made_site"])
       expect(linkOf(kind).find(url => url.includes("/capture-upload/")), kind).toMatch(/\/capture-upload\/[^/?\s]+$/);
-    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "company_simulation_ready"])
+    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_simulation_ready"])
       expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
     // G-6: the introduction email carries the site's details and may be forwarded: sign-in with the job next, no credential.
     expect(linkOf("introduction_made_company")[0]).toBe(`${ORIGIN}/sign-in?next=${encodeURIComponent(`/jobs/${JOB}`)}`);

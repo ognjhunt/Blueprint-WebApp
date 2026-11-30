@@ -113,6 +113,8 @@ export type OutboxKind =
   | "company_simulation_ready"
   /** Company: a site asked for the pilot its standing offer describes; once per job (owner, 2026-11-28; `pilotOffers.ts`). */
   | "pilot_requested_company"
+  /** Company: the site's request still unanswered after 3 days; once per request (owner-approved 2026-11-30; `pilotRequestWaits.ts`). */
+  | "pilot_request_reminder"
   /** Site: a deployment offer first fits its job; once per job, no company named (owner, 2026-11-28; `siteOfferNotice.ts`). */
   | "site_offers_fit"
   /** Site: a company first asked to see a video of its described job; once per job, no company named (owner, 2026-11-29;

@@ -418,6 +418,75 @@ describe("the site's request", () => {
   });
 });
 
+// X-5 (owner-approved 2026-11-30): a request the company never answers gets one reminder to the company at 3 days, with its
+// one-use sign-in link to the job, and ends at 14 days: the site's card says the company did not answer, and the company is
+// told nothing more.
+describe("a request the company does not answer (X-5)", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const waitKey = (record: { email: string }) => `pilotRequestWaits/${ID}__${sha(record.email)}`;
+  const reminders = () => docsUnder("captureOutbox/").filter(row => row.kind === "pilot_request_reminder");
+
+  it("reminds the company once at 3 days with its one-use job link, then ends the request at 14 days", async () => {
+    const { sweepPilotRequestWaits, pilotRequestWaitIsCurrent } = await import("../utils/pilotRequestWaits");
+    await putOffer(NORTH);
+    const first = await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect(first.status, first.raw).toBe(200);
+    const asked = Date.parse(first.body.requestedAtIso);
+    expect(state.docs.get(waitKey(NORTH))).toMatchObject({ state: "open", requestedAtIso: first.body.requestedAtIso,
+      remindAtIso: new Date(asked + 3 * DAY_MS).toISOString(), endAtIso: new Date(asked + 14 * DAY_MS).toISOString() });
+    expect(await sweepPilotRequestWaits(asked + 3 * DAY_MS - 1)).toEqual({ reminded: 0, ended: 0 });
+    expect(await sweepPilotRequestWaits(asked + 3 * DAY_MS)).toEqual({ reminded: 1, ended: 0 });
+    expect(await sweepPilotRequestWaits(asked + 4 * DAY_MS)).toEqual({ reminded: 0, ended: 0 });
+    expect(reminders()).toHaveLength(1);
+    const [row] = reminders();
+    expect(row).toMatchObject({ to: NORTH.email, subject: "A site is waiting for your answer", status: "pending" });
+    expect(row.body).toContain("A site asked for your deployment offer on ");
+    expect(row.body).toContain("Open the job to confirm, ask a question or say it is not a fit.");
+    expect(row.body).toMatch(new RegExp(`Open the job:\\nhttps?://\\S+/jobs/${ID}\\?link=\\S+`));
+    expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
+    expect(row.body).not.toMatch(/5,000|8,000|\d+ weeks|Austin|Texas|owner@/);
+    expect(row.body.replace(/https?:\/\/\S+/g, "")).not.toMatch(/\bpilot/i);
+    const current = () => sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(row as never, tx as never));
+    expect(await current()).toBe(true);
+    // Fourteen days on, still unanswered: the request ends. The site's card says so, with no button; the company's page
+    // reads no request, its Confirm finds none, and no email goes to anyone.
+    const before = docsUnder("captureOutbox/").length;
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS)).toEqual({ reminded: 0, ended: 1 });
+    expect(await sweepPilotRequestWaits(asked + 15 * DAY_MS)).toEqual({ reminded: 0, ended: 0 });
+    expect(docsUnder("captureOutbox/")).toHaveLength(before);
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)).toMatchObject({ state: "ended" });
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "ended", requestedAtIso: first.body.requestedAtIso });
+    expect(await current()).toBe(false);
+    expect(await sharedFakeFirestore.runTransaction(tx => pilotRequestWaitIsCurrent(row as never, tx as never))).toBe(false);
+    expect((await companyPage(NORTH)).pilotRequest).toBeUndefined();
+    expect((await confirm(NORTH)).body.error).toBe("The site has not asked for your deployment offer on this job. Use the form to apply.");
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
+    expect(docsUnder("billableEvents/")).toEqual([]);
+  });
+
+  it("sends nothing and ends nothing once the company answered, and stops for a held job", async () => {
+    const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
+    await putOffer(NORTH);
+    await putOffer(SOUTH);
+    const offers = (await sitePilot())!.offers;
+    const byName = (name: string) => offers.find(offer => offer.company.name === name)!.offerRef;
+    const north = await requestPilot(byName("North Robotics"));
+    await requestPilot(byName("South Robotics"));
+    const asked = Date.parse(north.body.requestedAtIso);
+    // North asks a question: it answered. South's job is then held when its date comes.
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "needs_something", inputs: "How tall is the pallet?",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
+    const job = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, { ...job, operator_listing_hold: { held: true, atIso: "2026-11-28T00:00:00.000Z", by: "ops" } });
+    expect(await sweepPilotRequestWaits(asked + 3 * DAY_MS + 60_000)).toEqual({ reminded: 0, ended: 0 });
+    for (const record of [NORTH, SOUTH]) expect(state.docs.get(waitKey(record))).toMatchObject({ state: "closed" });
+    state.docs.set(`inboundRequests/${ID}`, job);
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS + 60_000)).toEqual({ reminded: 0, ended: 0 });
+    expect(reminders()).toEqual([]);
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)).toMatchObject({ state: "requested" });
+  });
+});
+
 // Owner, 2026-11-28 (Part A): a company that published an offer may give its agreement once, in advance, for every
 // site that asks for it. The site's one press is then the introduction.
 describe("Introduce me as soon as a site asks", () => {
