@@ -980,7 +980,7 @@ describe("the terms the site pressed beside (owner decision 5, 2026-11-29)", () 
   it("refuses a press with no revision (a page from before), and an Accept beside other terms than the offer as sent", async () => {
     await putOffer(NORTH);
     const [shown] = (await sitePilot())!.offers;
-    const old = await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: shown.offerRef,
+    const old = await call("POST", `/api/site-task-brief/${emailedToken()}/pilot-requests`, { offerRef: shown.offerRef,
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
     expect(old.status, old.raw).toBe(409);
     expect(old.body).toMatchObject({ ok: false, reason: "offer_changed" });
@@ -1040,7 +1040,7 @@ describe("what an introduction made from an offer records (owner decision 5, 202
   it("keeps today's record for an introduction made from an application: the estimate the site read beside Accept", async () => {
     expect((await apply(NORTH)).status).toBe(200);
     const answerAtIso = (state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>).updatedAtIso;
-    const accept = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: "A",
+    const accept = await call("POST", `/api/site-task-brief/${emailedToken()}/introductions`, { alias: "A",
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, answerAtIso });
     expect(accept.body, accept.raw).toMatchObject({ ok: true });
     expect(introOf(NORTH)).toMatchObject({ estimateAtAccept: ESTIMATE });

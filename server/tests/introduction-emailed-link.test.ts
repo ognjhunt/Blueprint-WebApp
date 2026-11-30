@@ -178,11 +178,17 @@ describe("Request this deployment and Accept this offer: the same rule", () => {
     expect(status.status, status.raw).toBe(200);
     return String(status.body.companyStatus?.pilotOffers?.offers?.[0]?.offerRef ?? "");
   }
+  /** The revision of the terms the card shows: a press carries it (owner decision 5, 2026-11-29). */
+  async function shownRevision(via: Via) {
+    const status = await call("GET", `/api/site-task-brief/${encodeURIComponent(link(via))}/status`);
+    return String(status.body.companyStatus?.pilotOffers?.offers?.[0]?.revision ?? "");
+  }
   it("the posting link is refused and records no request; the emailed link records it, marked with the link it came from", async () => {
     const ref = await offerRef("posting");
     expect(ref).toMatch(/^p-[a-f0-9]{32}$/);
+    const revision = await shownRevision("email");
     const press = (via: Via) => call("POST", `/api/site-task-brief/${encodeURIComponent(link(via))}/pilot-requests`,
-      { offerRef: ref, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+      { offerRef: ref, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerRevision: revision });
     const refused = await press("posting");
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({ ok: false, code: "introduction_needs_emailed_link" });
@@ -205,7 +211,7 @@ describe("Request this deployment and Accept this offer: the same rule", () => {
     expect(introductions()).toEqual([]);
     // The site presses again from the emailed link: the request now carries it, and the company's Confirm introduces.
     const again = await call("POST", `/api/site-task-brief/${encodeURIComponent(link("email"))}/pilot-requests`,
-      { offerRef: ref, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+      { offerRef: ref, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerRevision: await shownRevision("email") });
     expect(again.status, again.raw).toBe(200);
     expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${NORTH_ID}`)).toMatchObject({ siteLink: "email" });
     const confirmed = await confirm();
