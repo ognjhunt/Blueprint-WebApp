@@ -11,7 +11,7 @@
  */
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { applyAndApprove, companyBrowser, companyFor, listedJob, autoSend, applicants, respond, ORIGIN, outbox, deliverOutbox,
-  csrf, signIn, decide, companyIdOf, firestoreDoc, openEmailedLink, stampInLetters, DAY_MS, FIRESTORE_EMULATOR, PROJECT } from "./helpers/journey";
+  csrf, signIn, decide, companyIdOf, firestoreDoc, stampInLetters, DAY_MS, FIRESTORE_EMULATOR, PROJECT } from "./helpers/journey";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../client/src/lib/siteIntroductions";
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_ONLY_CONTACT_DETAILS } from "../client/src/lib/companiesRead";
 import { APPLICATION_NAME_HOLDS_CONTACT, APPLICATION_WEBSITE_NOT_OWN } from "../client/src/lib/companyApplicant";
@@ -155,8 +155,6 @@ test("after an introduction: each side's answer is recorded whatever the other s
   for (const company of [a, b]) { await applyAndApprove(request, company); browsers.push(await companyBrowser(browser, company, missing, requestId)); }
   await autoSend(request);
   for (const item of browsers) await respond(item.page, requestId, { state: "Apply", note: "", charge: "Monthly subscription", low: "4000", high: "6000" });
-  // The site opens the link we emailed for the job in this browser, so its presses are its own (owner, 2026-11-30).
-  await openEmailedLink(page.context(), request, requestId);
   const introduce = async (alias: string) => {
     const pressed = await page.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/introductions`,
       { headers: await csrf(page.request), data: { alias, statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION } });

@@ -1465,7 +1465,9 @@ async function siteOfferScope(params: StatusAnswerParams) {
   // A described job not listed yet (owner, 2026-11-29): its poster is not proven, or its sentence must be reworded. Its
   // page works in full meanwhile: the offers that fit, with their buttons once the job is listed.
   const describedWaiting = !access.listed && (access.reason === "poster_not_proven" || access.reason === "described_words_held");
-  const draft = !access.listed && (access.reason === "video_required" || describedWaiting) && !params.videoReceived && !internalTestCompany
+  // A described job that added a video while its poster is not proven waits on the proof as it did before the video
+  // (finding D-5): the same offers, waiting for the listing.
+  const draft = !access.listed && ((access.reason === "video_required" && !params.videoReceived) || describedWaiting) && !internalTestCompany
     && !isInternalTestJob(params.request);
   const draftTaskFamily = draft ? await import("../utils/taskListingDetails").then(({ listingDetailsForSentence, sharedJobListing }) => {
     const listing = sharedJobListing(params.request);

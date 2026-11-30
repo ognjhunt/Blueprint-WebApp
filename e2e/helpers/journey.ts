@@ -176,7 +176,7 @@ export async function autoSend(request: APIRequestContext) {
   return swept.json();
 }
 
-/** A job that is read, published and listed: the site's page, the job's ids and its owner link. */
+/** A job that is read, published and listed: the site's page, the job's ids and its owner link (the posting browser's). */
 export async function listedJob(page: Page, request: APIRequestContext, missing: string[], stamp: string, options: {
   task?: string; address?: string; email?: string } = {}) {
   await localOnly(page.context(), missing);
@@ -185,7 +185,10 @@ export async function listedJob(page: Page, request: APIRequestContext, missing:
   const jobUrl = new URL((await started.link.getAttribute("href"))!, ORIGIN).href;
   expect((await tick(request, started.requestId)).finished).toBe(true);
   await publishCompanyClip(request, started.requestId);
-  expect((await jobRecord(request, started.requestId)).access.listed).toBe(true);
+  // A job posted from its description is listed, video or not, once its poster opens the link we emailed (owner,
+  // 2026-11-30; finding D-5); this browser then also presses as the site (finding I-2).
+  await openEmailedLink(page.context(), request, started.requestId);
+  await expect.poll(async () => (await jobRecord(request, started.requestId)).access.listed, { timeout: 30_000 }).toBe(true);
   await page.goto(jobUrl);
   return { site, jobUrl, ...started };
 }

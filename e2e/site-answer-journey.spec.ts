@@ -191,10 +191,14 @@ test.describe("desktop", () => {
     // 2. The video is read (scripted model): the page shows where the job stands and the first look, and no answer.
     const ticked = await tick(request, requestId);
     expect(ticked).toMatchObject({ finished: true, videoModelCalls: 1 });
-    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: until its video is ready to
-    // companies, the job waits on its poster's proof, not on a video.
+    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: the job waits on its poster's
+    // proof, and its video does not stand in for it (owner, 2026-11-30; finding D-5).
     expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
     await publishCompanyClip(request, requestId);
+    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    // The site opens the link we emailed for the job, in this browser: its poster is proven, and this browser presses as
+    // the site (owner, 2026-11-30). The presses below come from the original tab, with the link the start form gave it.
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     // No company has applied yet in this run, so the job is not called posted (L1-N1).
@@ -363,9 +367,6 @@ test.describe("desktop", () => {
     }
     expect(await jobRecord(request, requestId)).toMatchObject({ introductions: [], billable: [] });
 
-    // The site opens the link we emailed for the job, in this browser (owner, 2026-11-30): only a browser that did may
-    // press. The press below comes from the original tab, with the link the start form gave it.
-    await openEmailedLink(page.context(), request, requestId);
     // The press: exactly then, each side is emailed the other's name and contact details, and one billable event
     // is recorded with no price.
     const introduced = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(token)}/introductions`)
@@ -480,6 +481,7 @@ test.describe("phone", () => {
     await link.click();
     expect((await tick(request, requestId)).finished).toBe(true);
     await publishCompanyClip(request, requestId);
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -510,6 +512,7 @@ test.describe("phone", () => {
     }
     expect(finished).toBe(true);
     await publishCompanyClip(request, requestId);
+    await openEmailedLink(page.context(), request, requestId);
     await page.reload();
     await expectFirstLook(page);
     expect(missing).toEqual([]);

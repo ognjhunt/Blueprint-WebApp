@@ -10,7 +10,7 @@ import { expect, type APIRequestContext, type Browser, type BrowserContext, type
 import fs from "node:fs";
 import path from "node:path";
 import { ORIGIN, FIRESTORE_EMULATOR, PROJECT, account, companyIdOf, csrf, decide, jobOf, jobRecord, localOnly, outbox,
-  publishCompanyClip, signIn, startWithVideo, tick, type Company } from "../helpers/journey";
+  openEmailedLink, publishCompanyClip, signIn, startWithVideo, tick, type Company } from "../helpers/journey";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 
 /** Lane C's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
@@ -121,7 +121,7 @@ export async function proveByYourJobs(request: APIRequestContext, job: SiteJob) 
   await expect.poll(async () => (await jobRecord(request, job.requestId)).access, { timeout: 30_000 }).toMatchObject({ listed: true });
 }
 
-/** A job with a video, listed by the video rule (scripted video model, the company clip stood in for). */
+/** A job with a video, listed by the video rule once its poster is proven (scripted video model, the company clip stood in for). */
 export async function postWithVideo(browser: Browser, request: APIRequestContext, missing: string[], input: { n: number; stamp: string;
   task: string; place?: string }): Promise<SiteJob> {
   const ip = `10.3.${10 + Math.floor(input.n / 200)}.${(input.n % 200) + 20}`;
@@ -133,6 +133,8 @@ export async function postWithVideo(browser: Browser, request: APIRequestContext
   const jobUrl = new URL((await started.link.getAttribute("href"))!, ORIGIN).href;
   expect((await tick(request, started.requestId)).finished).toBe(true);
   await publishCompanyClip(request, started.requestId);
+  // A job posted from its description is listed by its video only once its poster opens the emailed link (finding D-5).
+  await openEmailedLink(context, request, started.requestId);
   await expect.poll(async () => (await jobRecord(request, started.requestId)).access.listed, { timeout: 30_000 }).toBe(true);
   return { n: input.n, email, task: input.task, place, requestId: started.requestId, token: started.token, jobUrl, context, page, ip, video: true };
 }

@@ -10,7 +10,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { applyAndApprove, companyBrowser, companyFor, listedJob, autoSend, ORIGIN, applicants, csrf, deliverOutbox, jobRecord,
-  companyIdOf, openEmailedLink, outbox, respond, signIn } from "./helpers/journey";
+  companyIdOf, outbox, respond, signIn } from "./helpers/journey";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../client/src/lib/companyResponses";
 
@@ -33,8 +33,6 @@ test("concurrent Accepts, a stale Accept, and Not a fit after Accept: one event,
   let record = await jobRecord(request, requestId);
   const billableFor = (email: string) => record.billable.filter(row => row.companyId === companyIdOf(email));
 
-  // The site opens the link we emailed for the job in this browser, so its presses are its own (owner, 2026-11-30).
-  await openEmailedLink(page.context(), request, requestId);
   // 1. Three presses at once for Company A (M): one event.
   const headers = await csrf(page.request);
   const presses = await Promise.all([0, 1, 2].map(() => page.request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/introductions`,

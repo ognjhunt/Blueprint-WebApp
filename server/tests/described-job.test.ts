@@ -71,7 +71,7 @@ const { createCaptureUploadToken } = await import("../utils/captureUploadToken")
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { descriptionOnlyJobComplete, recordedWebsiteJobNoGrantEnding, sealWebsiteJobNoGrantEnding } = await import("../utils/websiteJobWindowEnding");
 const { buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
-const { describedJobSentenceHold } = await import("../utils/describedJob");
+const { describedJobSentenceHold, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
 
 const ID = "req-described";
 const CAPTURE = `walkthrough-${ID}`;
@@ -101,6 +101,22 @@ function describedJob(extra: Record<string, unknown> = {}, request: Record<strin
   };
 }
 const proven = () => ({ poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: AT } });
+/** The video's own recording agreement, as the job page records it when the site adds a video. */
+const VIDEO_GRANT = { granted: true, statement_version: "2026-11-23.v6", recorded_at_iso: AT };
+/** A ready sound-free company clip for the job's capture. */
+function companyClip() {
+  const clip: Record<string, unknown> = { schema_version: "website_company_clip.v1", capture_id: CAPTURE, clip_revision: `sha256:${"3".repeat(64)}`,
+    state: "ready", format: "mp4_h264_faststart_video_only", content_type: "video/mp4", digest: `sha256:${"4".repeat(64)}`, size_bytes: 10,
+    width: 1280, height: 720, fps: 30, duration_seconds: 4, has_audio: false, permission_basis: "site_sharing_statement",
+    statement_version: "2026-11-23.v6", updated_at_epoch: 1_794_000_000 };
+  return { ...clip, clip_digest: crossRuntimeArtifactDigest(clip, "clip_digest") };
+}
+/** The site adds a video on its page: its own recording agreement, the video saved, then the company clip. */
+function addVideo() {
+  patchJob({ request: { ...jobDoc().request, consent_attestation: VIDEO_GRANT } });
+  seams.received = true;
+  state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: companyClip() });
+}
 
 function company(tag: string, extra: Record<string, unknown> = {}) {
   return { partnerRole: "deployment", termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: `uid-${tag}`, name: `Person ${tag}`,
@@ -190,6 +206,36 @@ describe("the listing rule for a described job", () => {
     expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "already_sent" });
     expect(outbox().filter(row => row.kind === "robot_team_new_task")).toHaveLength(2);
     expect(seams.redactorCalls).toBe(0);
+  });
+
+  // Owner, 2026-11-30 (finding D-5): a video does not stand in for the poster's proof on a job posted from its description.
+  it("adding a video does not list it while its poster is not proven: it waits for the emailed link, as before the video", async () => {
+    addVideo();
+    expect((await loadCompanyJobAccess(ID)).access).toEqual({ listed: false, evaluationAvailable: false, reason: "poster_not_proven", details: null });
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "not_listed" });
+    expect((await askVideo(NORTH)).status).toBe(409);
+    // The site's own page says what it says for an unproven described job: one step left, the emailed link.
+    const { body } = await siteStatus({ received: true });
+    expect(body.companyStatus.described).toMatchObject({ posted: true, listed: false, waiting: "proof", videoReceived: true });
+    // Opening the emailed link lists it, now by its video.
+    patchJob(proven());
+    const access = (await loadCompanyJobAccess(ID)).access;
+    expect(access).toMatchObject({ listed: true, reason: "simulation_not_ready" });
+    expect("described" in access && access.described).toBeFalsy();
+    expect((await page()).status).toBe(200);
+  });
+
+  it("a video job posted before descriptions (not posted as a described job) is listed by its video as before, with no proof", async () => {
+    const { description_authority: _authority, ...request } = jobDoc().request;
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), request: { ...request, consent_attestation: VIDEO_GRANT },
+      public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, recordingStatementVersion: "2026-11-23.v6" }) });
+    seams.received = true;
+    state.docs.set(`captureUploadSessions/${CAPTURE}`, { company_clip: companyClip() });
+    expect(postedAsDescribedJob(jobDoc())).toBe(false);
+    expect(posterProven(jobDoc())).toBe(false);
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "simulation_not_ready" });
   });
 
   it("is listed when its poster is signed in with a verified email, at posting or at the claim", async () => {
@@ -457,10 +503,11 @@ const COMPANY_NAMED = "acme bots";
 const NORTH_ID = accessRecordId(NORTH.email);
 
 /** The site's own page, as its owner link reads it (the walkthrough as the status route reads it: no video). */
-async function siteStatus() {
+async function siteStatus(video: { received: boolean } = { received: false }) {
   const { savedWalkthrough } = await import("../utils/siteWalkthrough");
-  vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: false, uploadState: "none",
-    upload: { captureReceived: false, uploadState: "none" } }) as never);
+  const uploadState = video.received ? "processing_ready" : "none";
+  vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: video.received, uploadState,
+    upload: { captureReceived: video.received, uploadState } }) as never);
   const response = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/status`);
   const body = await response.json() as Record<string, any>;
   vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: seams.received,

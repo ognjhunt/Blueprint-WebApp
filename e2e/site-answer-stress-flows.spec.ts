@@ -16,7 +16,7 @@
 import { test, expect } from "@playwright/test";
 import { COMPANY_RESPONSE_STATEMENT_VERSION as STATEMENT } from "../client/src/lib/companyResponses";
 import { ORIGIN, applicants, applyAndApprove, autoSend, companyBrowser, companyFor, csrf, decide, deliverOutbox, jobRecord,
-  listedJob, localOnly, openEmailedLink, respond, signIn, FIRESTORE_EMULATOR, companyIdOf } from "./site-answer-journey-helpers";
+  listedJob, localOnly, respond, signIn, FIRESTORE_EMULATOR, companyIdOf } from "./site-answer-journey-helpers";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 // Several companies sign in and answer in their own browsers: longer than the journey's own default.
@@ -158,8 +158,6 @@ test("the site's applicants: the reply names the company, the comparison leaves 
   const entry = (name: string) => applicants(page).getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
   const compare = page.getByRole("table", { name: "Compare applicants" });
 
-  // The site opens the link we emailed for the job in this browser, so its presses are its own (owner, 2026-11-30).
-  await openEmailedLink(page.context(), request, requestId);
   await page.goto(jobUrl);
   await expect(applicants(page)).toContainText("4 responses", { timeout: 30_000 });
   await expect(compare.getByRole("row")).toHaveCount(4);

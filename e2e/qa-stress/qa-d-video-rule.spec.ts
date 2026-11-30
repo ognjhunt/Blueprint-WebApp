@@ -27,11 +27,8 @@ async function readyCompany(browser: Browser, request: APIRequestContext, compan
 }
 
 test("a poster who never opened the emailed link adds a video: the job still waits for its poster's proof", async ({ page, request, browser }) => {
-  // Finding D (needs owner): AGENTS.md "A job reaches companies once its site agreed to share it, its poster is proven ...";
-  // the video rule lists the job without the proof (`teamJobAccess`: the described rule's proof is skipped once a clip is stored),
-  // and the core journey pins that (`site-answer-journey.spec.ts`: "until its video is ready to companies, the job waits on its
-  // poster's proof, not on a video").
-  test.fail();
+  // Finding D-5, fixed (owner, 2026-11-30): AGENTS.md "A job reaches companies once its site agreed to share it, its poster is
+  // proven ..."; a job posted from its description is listed by its video only once its poster is proven (`teamJobAccess`).
   test.setTimeout(240_000);
   const missing: string[] = [];
   await localOnly(page.context(), missing);

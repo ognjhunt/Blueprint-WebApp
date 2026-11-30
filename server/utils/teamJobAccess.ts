@@ -13,6 +13,8 @@
  *   description authority `2026-11-29.v7`; the site is in the United States; its poster is proven (signed in with a verified email, or it
  *   opened the job from the link we emailed); and the sentence passes the deterministic screening (a contact detail or a
  *   street address holds the job). No video is needed;
+ *   A job posted under v7 that adds a video is listed by the video rule only once its poster is proven, as the
+ *   described rule requires (owner, 2026-11-30; finding D-5);
  * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); older cards drop out with no data change;
  * - the job sentence exists (the site's brief holds a real sentence);
  * and none of: the site's withdrawal, Blueprint's operator hold, a rights hold, an authority end (the Pipeline's
@@ -45,7 +47,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { describedJobSentenceHold, describedJobShares, posterProven } from "./describedJob";
+import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob, posterProven } from "./describedJob";
 
 /** Why a job is closed to robot teams, in the order the checks run. */
 export type TeamJobClosedReason =
@@ -243,6 +245,11 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
     return { listed: true, evaluationAvailable: false, reason: "no_video_yet", described: true,
       details: listingDetailsForSentence(listing.details, context.brief?.summary) };
   }
+  // A job posted from its description (owner, 2026-11-29) keeps the described rule's proof once its video would list it
+  // (owner, 2026-11-30; finding D-5): a typed address and a video list nothing. Until the poster opens the emailed link
+  // or signs in with a verified email it is closed for the reason an unproven described job is, so its page says the same.
+  // A video job posted before then (not `postedAsDescribedJob`) is read exactly as before.
+  if (postedAsDescribedJob(raw) && !posterProven(raw)) return closed("poster_not_proven");
   const details = listingDetailsForSentence(listing.details, context.brief?.summary);
   if (!rights.derived_scene_generation_allowed)
     return { listed: true, evaluationAvailable: false, reason: "recording_consent_missing", details };
