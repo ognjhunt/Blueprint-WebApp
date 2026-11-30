@@ -547,6 +547,47 @@ describe("the site's email is a durable intent of the activity", () => {
     expect(accepts()).toHaveLength(1);
   });
 
+  // Finding G-03 (owner, 2026-11-29; main's G-8 is the other direction): "Read their question and answer it on your job
+  // page" waits until the site's page shows the company's question. While the name check over the question has not
+  // succeeded the row waits (not sent, not cancelled), and it goes once the check succeeds; one that never succeeds within
+  // three days is cancelled, never sent untrue.
+  it("the site's question email waits until its page can show the company's question", async () => {
+    const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+    let release!: () => void;
+    const gate = new Promise<string[]>(resolve => { release = () => resolve([]); });
+    resetFreeTextScreeningForTests();
+    useFreeTextRedactor(async () => gate);
+    const asks = () => sent().filter(message => (message.text ?? message.body ?? "").includes("Read their question"));
+    const key = `captureOutbox/${ID}:company_answered:A-needs_something`;
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "pending", lastError: "waiting_for_question_check" });
+    expect(asks()).toHaveLength(0);
+    // The check succeeds: at its next turn the email goes.
+    release();
+    await vi.waitFor(() => expect([...state.docs.entries()].some(([doc, row]) => doc.startsWith(`inboundRequests/${ID}/freeTextScreenings/`)
+      && (row as Record<string, unknown>).status === "done")).toBe(true));
+    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>), nextAttemptAtMs: 0 });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "sent" });
+    expect(asks()).toHaveLength(1);
+  });
+
+  it("a question email whose question the site's page never shows within three days is cancelled, never sent", async () => {
+    const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+    resetFreeTextScreeningForTests();
+    useFreeTextRedactor(async () => new Promise<string[]>(() => undefined));
+    const key = `captureOutbox/${ID}:company_answered:A-needs_something`;
+    await sendToCompanies();
+    await companyAnswers(NORTH, { state: "needs_something", inputs: "How heavy is the heaviest carton?" });
+    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>),
+      createdAtIso: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 - 1000).toISOString() });
+    await deliverOutbox();
+    expect(state.docs.get(key)).toMatchObject({ status: "cancelled" });
+    expect(sent().filter(message => (message.text ?? message.body ?? "").includes("Read their question"))).toHaveLength(0);
+  });
+
   it("an answer queued while visible is cancelled at dispatch once the job is held, and once it is withdrawn", async () => {
     await sendToCompanies();
     await companyAnswers(NORTH, { state: "interested", inputs: WORDS.north });

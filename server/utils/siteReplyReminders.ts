@@ -133,6 +133,41 @@ async function questionShownToSite(tx: FirebaseFirestore.Transaction, jobId: str
   return row?.status === "done";
 }
 
+/** How long the site's question email waits for its page to show the question before it is cancelled (G-03). */
+export const SITE_QUESTION_WAIT_MAX_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * At dispatch: whether the site's "A deployment company needs more details … Read their question and answer it on your job
+ * page" must wait (finding G-03, owner 2026-11-29; G-8 is the other direction): its company's current question is one the
+ * site's page does not show yet, as the name check over it has not succeeded (`questionShownToSite`). The row is then
+ * checked again later, neither sent nor cancelled, and the check is started again in the background (budgeted, with its
+ * own back-off). A described job whose name check is off reads the question through the deterministic passes alone, so
+ * it never waits. Any other row, or a question no longer current, is not this check's (`companyNoticeStillTrue` decides).
+ */
+export async function siteQuestionNoticeWaits(entry: Pick<OutboxEntry, "kind" | "requestId" | "idempotencyKey">,
+  tx: FirebaseFirestore.Transaction): Promise<boolean> {
+  if (entry.kind !== "company_answered" || !db || !entry.requestId) return false;
+  const prefix = `${entry.requestId}:company_answered:`;
+  if (!entry.idempotencyKey.startsWith(prefix)) return false;
+  const alias = /^([A-Z]{1,3})-needs_something$/.exec(entry.idempotencyKey.slice(prefix.length))?.[1];
+  if (!alias) return false;
+  const jobRef = db.collection("inboundRequests").doc(entry.requestId);
+  const record = (await tx.get(jobRef)).data();
+  const [{ storedAliases, screenCompanyWordsInBackground }, { describedJobModelScreening, describedJobShares }, { ROBOT_TEAM_ACCESS_COLLECTION }] =
+    await Promise.all([import("./jobCompanies"), import("./describedJob"), import("./robotTeamEarlyAccess")]);
+  if (!record || (describedJobShares(record) && !describedJobModelScreening())) return false;
+  const companyId = Object.entries(storedAliases(record)).find(([, letter]) => letter === alias)?.[0];
+  if (!companyId) return false;
+  const reply = (await tx.get(jobRef.collection(RESPONSES).doc(companyId))).data();
+  const question = questionOnReply(reply);
+  if (!reply || reply.state !== "needs_something" || !question) return false;
+  if (await questionShownToSite(tx, entry.requestId, companyId, reply, question.text)) return false;
+  const company = (await tx.get(db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
+  // Started again in the background: one pass at a time per text, each within its budget and back-off.
+  try { screenCompanyWordsInBackground(entry.requestId, companyId, reply, company, reply); } catch { /* the next turn tries again */ }
+  return true;
+}
+
 /**
  * At dispatch: a reply reminder is still true only while the job is shown to companies and the company's question it
  * names is still current and unanswered. Every other kind is not this check's to decide.
