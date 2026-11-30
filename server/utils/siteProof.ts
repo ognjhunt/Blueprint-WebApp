@@ -21,7 +21,7 @@ import { parseCookies } from "../middleware/csrf";
 import { posterProvenByAccount } from "./describedJob";
 import { decryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
-import { posterEmailKey, siteProofCookieName, siteProofCookieValue } from "./sitePoster";
+import { addressProofCookieName, addressProofCookieValue, posterEmailKey, siteProofCookieName, siteProofCookieValue } from "./sitePoster";
 
 /** Only the site's own API reads it; the pages never do. */
 export const SITE_PROOF_COOKIE_PATH = "/api/site-task-brief";
@@ -57,4 +57,27 @@ export async function siteProofHolds(req: Pick<Request, "headers">, requestId: s
   const expected = siteProofCookieValue(requestId, posterEmailKey(email));
   const held = parseCookies(req.headers.cookie)[siteProofCookieName(requestId)];
   return Boolean(expected && typeof held === "string" && same(held, expected));
+}
+
+/**
+ * The address mark (lead's review of B-1, 2026-11-30). An address proven on another of its jobs passes the limits kept for
+ * one address (the 15-minute and daily posting limits, the daily first-email limit) only when the post comes from a browser
+ * that opened a link emailed to that address: the status read of an emailed owner link sets it beside the job's own proof.
+ * A stranger typing a proven address is held by those limits as before, so it cannot send the site email after email.
+ */
+export const ADDRESS_PROOF_COOKIE_PATH = "/api/inbound-request";
+export const addressProofCookieOptions = (): CookieOptions => ({ ...siteProofCookieOptions(), path: ADDRESS_PROOF_COOKIE_PATH });
+
+/** The address mark for this contact email; null for no address. */
+export function addressProofCookieFor(contactEmail: string): { name: string; value: string } | null {
+  const key = posterEmailKey(contactEmail);
+  const value = addressProofCookieValue(key);
+  return key && value ? { name: addressProofCookieName(key), value } : null;
+}
+
+/** Whether this request's browser holds the address mark for this email. */
+export function addressProofHolds(req: Pick<Request, "headers">, email: string): boolean {
+  const proof = addressProofCookieFor(email);
+  const held = proof ? parseCookies(req.headers.cookie)[proof.name] : undefined;
+  return Boolean(proof && typeof held === "string" && same(held, proof.value));
 }

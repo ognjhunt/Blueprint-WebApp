@@ -68,7 +68,7 @@ function robotTeam(requestId: string, email: string) {
   };
 }
 
-async function start(): Promise<{ server: Server; post: (body: unknown, from?: string) => Promise<Response> }> {
+async function start(): Promise<{ server: Server; post: (body: unknown, from?: string, cookie?: string) => Promise<Response> }> {
   const app = express();
   app.set("trust proxy", true);
   app.use(express.json());
@@ -85,10 +85,21 @@ async function start(): Promise<{ server: Server; post: (body: unknown, from?: s
   const base = `http://127.0.0.1:${address.port}/`;
   return {
     server,
-    post: (body, from = nextIp()) => fetch(base, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": from,
+    post: (body, from = nextIp(), cookie) => fetch(base, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": from,
+      ...(cookie ? { cookie } : {}),
       ...((body as { evaluation?: boolean }).evaluation ? { "x-test-evaluation": "1" } : {}),
       ...((body as { verified?: boolean }).verified ? { "x-test-verified": "1" } : {}) }, body: JSON.stringify(body) }),
   };
+}
+
+/**
+ * The mark a browser gets when it opens a link emailed to this address (`siteProof.addressProofCookieFor`, set by the
+ * status read): only a post from such a browser passes the limits kept for one address (lead's review of B-1, 2026-11-30).
+ */
+async function addressCookie(email: string): Promise<string> {
+  const { addressProofCookieFor } = await import("../utils/siteProof");
+  const proof = addressProofCookieFor(email)!;
+  return `${proof.name}=${proof.value}`;
 }
 
 /** An earlier job of this address whose poster opened the link emailed to it: the address is proven (`sitePoster.ts`). */
@@ -113,13 +124,14 @@ describe("durable daily intake caps", () => {
   it("refuses past the global cap with 429 and Retry-After, creating nothing and calling nothing", async () => {
     vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "2");
     // The global cap counts only posts whose poster is proven at posting (stress test I-6).
+    // Each from a browser that opened a link emailed to its address (`addressCookie`).
     for (const email of ["a@site.test", "b@site.test", "c@site.test"]) proveAddress(email);
     const started = await start(); server = started.server;
-    expect((await started.post(site("cap-a", "a@site.test"))).status).toBe(201);
-    expect((await started.post(site("cap-b", "b@site.test"))).status).toBe(201);
+    expect((await started.post(site("cap-a", "a@site.test"), undefined, await addressCookie("a@site.test"))).status).toBe(201);
+    expect((await started.post(site("cap-b", "b@site.test"), undefined, await addressCookie("b@site.test"))).status).toBe(201);
     await settle();
     vi.clearAllMocks();
-    const refused = await started.post(site("cap-c", "c@site.test"));
+    const refused = await started.post(site("cap-c", "c@site.test"), undefined, await addressCookie("c@site.test"));
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(await refused.json()).toMatchObject({ ok: false, code: "intake_global_daily_limit",
@@ -176,10 +188,11 @@ describe("durable daily intake caps", () => {
       expect((await started.post(site(`guest-${index}`, `guest-${index}@site.test`))).status, `guest ${index}`).toBe(201);
     expect(counter("intake_global")).toEqual([]);
     proveAddress("proven-site@site.test");
-    expect((await started.post(site("proven-site-1", "proven-site@site.test"))).status).toBe(201);
+    const provenBrowser = await addressCookie("proven-site@site.test");
+    expect((await started.post(site("proven-site-1", "proven-site@site.test"), undefined, provenBrowser)).status).toBe(201);
     expect((await started.post({ ...site("verified-site-1", "verified@site.test"), verified: true })).status).toBe(201);
     expect(counter("intake_global")).toEqual([2]);
-    const refused = await started.post(site("proven-site-2", "proven-site@site.test"));
+    const refused = await started.post(site("proven-site-2", "proven-site@site.test"), undefined, provenBrowser);
     expect(refused.status).toBe(429);
     expect((await refused.json()).code).toBe("intake_global_daily_limit");
     // An unproven guest still posts, and is still held by its own caps.
@@ -214,14 +227,15 @@ describe("durable daily intake caps", () => {
     for (const email of ["retry@site.test", "other@site.test"]) proveAddress(email);
     const started = await start(); server = started.server;
     const body = site("retry-one", "retry@site.test", { retryToken: "r".repeat(64) });
-    const racing = await Promise.all([started.post(body), started.post(body)]);
+    const retryBrowser = await addressCookie("retry@site.test");
+    const racing = await Promise.all([started.post(body, undefined, retryBrowser), started.post(body, undefined, retryBrowser)]);
     expect(racing.map((response) => response.status).sort()).toEqual([200, 201]);
     expect(counter("intake_global")).toEqual([1]);
-    const retry = await started.post(body);
+    const retry = await started.post(body, undefined, retryBrowser);
     expect(retry.status).toBe(200);
     expect((await retry.json()).captureUrl).toContain("/capture-upload/");
     expect(counter("intake_global")).toEqual([1]);
-    expect((await started.post(site("retry-two", "other@site.test"))).status).toBe(429);
+    expect((await started.post(site("retry-two", "other@site.test"), undefined, await addressCookie("other@site.test"))).status).toBe(429);
   });
 
   it("does not count an invited robot team's evaluation request", async () => {
@@ -314,8 +328,9 @@ describe("an address proven on another of its jobs", () => {
     vi.stubEnv("BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT", "2");
     seedJob("proven-earlier", emailProof());
     const started = await start(); server = started.server;
+    const browser = await addressCookie(ADDRESS);
     for (const id of ["proven-1", "proven-2", "proven-3"]) {
-      const response = await started.post(site(id, ADDRESS));
+      const response = await started.post(site(id, ADDRESS), undefined, browser);
       expect(response.status, id).toBe(201);
       expect(firstEmail(id), id).toBe(true);
       expect(sharedFakeFirestoreState.docs.get(`inboundRequests/${id}`)?.intake_message_suppression, id).toBeUndefined();
@@ -326,8 +341,9 @@ describe("an address proven on another of its jobs", () => {
     vi.stubEnv("BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT", "2");
     seedJob("account-earlier", { account_owner_uid: "uid-site", poster_account_verified: true });
     const started = await start(); server = started.server;
+    const browser = await addressCookie(ADDRESS);
     for (const id of ["account-1", "account-2", "account-3"]) {
-      expect((await started.post(site(id, ADDRESS))).status, id).toBe(201);
+      expect((await started.post(site(id, ADDRESS), undefined, browser)).status, id).toBe(201);
       expect(firstEmail(id), id).toBe(true);
     }
   });
@@ -335,8 +351,9 @@ describe("an address proven on another of its jobs", () => {
   it("passes the 15-minute limit on one address", async () => {
     seedJob("burst-proven-earlier", emailProof());
     const started = await start(); server = started.server;
+    const browser = await addressCookie(ADDRESS);
     for (const id of ["burst-proven-1", "burst-proven-2", "burst-proven-3", "burst-proven-4"])
-      expect((await started.post(site(id, ADDRESS))).status, id).toBe(201);
+      expect((await started.post(site(id, ADDRESS), undefined, browser)).status, id).toBe(201);
   });
 
   it("an unproven address is still held: a typed address, an unverified account, or a proof for another address", async () => {
@@ -354,6 +371,23 @@ describe("an address proven on another of its jobs", () => {
     expect((await third.json()).code).toBe("intake_email_daily_limit");
   });
 
+  // Lead's review of B-1 (2026-11-30): the pass is for the address's owner, not for anyone who types it. A stranger typing
+  // a proven address from a browser that never opened a link emailed to it is held by the per-address limits as before,
+  // so it cannot send the site a job email after a job email; a mark made for another address does not count either.
+  it("a stranger typing a proven address, from a browser that never opened its email, is held like any address", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT", "2");
+    seedJob("stranger-earlier", emailProof());
+    const started = await start(); server = started.server;
+    const otherMark = await addressCookie("someone-else@site.test");
+    expect((await started.post(site("stranger-1", ADDRESS))).status).toBe(201);
+    expect((await started.post(site("stranger-2", ADDRESS), undefined, otherMark)).status).toBe(201);
+    expect(firstEmail("stranger-1")).toBe(true);
+    expect(firstEmail("stranger-2")).toBe(true);
+    const third = await started.post(site("stranger-3", ADDRESS));
+    expect(third.status).toBe(429);
+    expect(counter("intake_global")).toEqual([]);
+  });
+
   it("an unproven address's third job of a day still gets no first email", async () => {
     seedJob("typed-only", {});
     const started = await start(); server = started.server;
@@ -367,14 +401,15 @@ describe("an address proven on another of its jobs", () => {
     vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT", "1");
     seedJob("global-earlier", emailProof());
     const started = await start(); server = started.server;
-    expect((await started.post(site("global-1", ADDRESS))).status).toBe(201);
-    expect((await started.post(site("global-2", ADDRESS))).status).toBe(201);
+    const browser = await addressCookie(ADDRESS);
+    expect((await started.post(site("global-1", ADDRESS), undefined, browser)).status).toBe(201);
+    expect((await started.post(site("global-2", ADDRESS), undefined, browser)).status).toBe(201);
     expect(firstEmail("global-1")).toBe(true);
     expect(firstEmail("global-2")).toBe(false);
     expect(sharedFakeFirestoreState.docs.get("inboundRequests/global-2")?.intake_message_suppression)
       .toMatchObject({ reason: "global_daily_limit" });
     vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "2");
-    const refused = await started.post(site("global-3", ADDRESS));
+    const refused = await started.post(site("global-3", ADDRESS), undefined, browser);
     expect(refused.status).toBe(429);
     expect((await refused.json()).code).toBe("intake_global_daily_limit");
   });

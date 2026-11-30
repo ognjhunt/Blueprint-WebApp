@@ -34,6 +34,7 @@ import { encryptInboundRequestForStorage } from "../utils/field-encryption";
 import { createSiteClaimToken } from "../utils/request-review-auth";
 import { captureUploadUrlFor } from "../utils/captureUploadToken";
 import { POSTER_EMAIL_KEY_FIELD, emailProvenOnAJob, posterEmailKey } from "../utils/sitePoster";
+import { addressProofHolds } from "../utils/siteProof";
 import {
   inferHandoffChannel,
   sendFilmLinkHandoff,
@@ -1490,8 +1491,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // typing a site's address can neither stop the site posting nor keep its link from it. Read once, by the keyed hash
     // only (`emailProvenOnAJob`). The day's global limits still apply; the global posting cap counts only a proven
     // poster's post (I-6, `admitIntake`).
+    // Only for a browser that opened a link emailed to this address (`addressProofHolds`, lead's review of B-1): a
+    // stranger typing a proven address is held by the per-address limits as before.
     let provenRead: Promise<boolean> | null = null;
-    const addressProven = () => (provenRead ??= emailProvenOnAJob(emailLower));
+    const addressProven = () => (provenRead ??= addressProofHolds(req, emailLower) ? emailProvenOnAJob(emailLower) : Promise.resolve(false));
 
     // 5. Check rate limits. Not for a test job: it is not open intake.
     const emailDomain = emailLower.split("@")[1];

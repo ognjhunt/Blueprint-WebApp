@@ -68,6 +68,17 @@ export function posterEmailKey(email: unknown): string | null {
 export const SITE_PROOF_COOKIE_PREFIX = "bp_site_";
 export const siteProofCookieName = (requestId: string) =>
   `${SITE_PROOF_COOKIE_PREFIX}${keyed("blueprint-site-proof-name.v1", requestId).slice(0, 24)}`;
+/**
+ * The address-level mark a browser gets when it opens a link emailed to an address (lead's review of B-1, 2026-11-30):
+ * only a post from such a browser passes the limits kept for one address, so a stranger typing a proven address does not.
+ * Keyed by the address's key only; never the address.
+ */
+export const addressProofCookieName = (emailKey: string) =>
+  `bp_addr_${keyed("blueprint-address-proof-name.v1", emailKey).slice(0, 24)}`;
+/** The address mark's value for this poster email key, or null for no address. */
+export function addressProofCookieValue(emailKey: string | null): string | null {
+  return emailKey && EMAIL_KEY.test(emailKey) ? keyed("blueprint-address-proof.v1", emailKey).slice(0, 32) : null;
+}
 /** The cookie's value for this job and its current poster email key (`posterEmailKey`), or null for no address. */
 export function siteProofCookieValue(requestId: string, emailKey: string | null): string | null {
   return emailKey && EMAIL_KEY.test(emailKey) ? keyed("blueprint-site-proof.v1", `${requestId}\n${emailKey}`).slice(0, 32) : null;

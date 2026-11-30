@@ -10,7 +10,7 @@ import { siteJobBriefPayload } from "../../client/src/lib/jobBrief";
 import { loadFirstLookWords } from "../utils/firstLookTable";
 import { INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, INTRODUCTION_STATEMENT_CHANGED, isIntroductionStatementVersion,
   isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, type IntroductionRefusalReason } from "../../client/src/lib/siteIntroductions";
-import { siteProofCookieFor, siteProofCookieOptions, siteProofHolds } from "../utils/siteProof";
+import { addressProofCookieFor, addressProofCookieOptions, siteProofCookieFor, siteProofCookieOptions, siteProofHolds } from "../utils/siteProof";
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { isWebsiteCaptureId } from "../utils/websiteCaptureIdentity";
 import { loadCurrentSiteAdvisory } from "../utils/siteAssessmentPublic";
@@ -1644,6 +1644,9 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       // And this browser is the one that opened it: its presses for the job are the site's own (`siteProof.ts`).
       const proof = siteProofCookieFor(payload.requestId, email);
       if (proof) res.cookie(proof.name, proof.value, siteProofCookieOptions());
+      // The address mark too: this browser may post more jobs for this address past the limits kept for one address.
+      const addressProof = addressProofCookieFor(email);
+      if (addressProof) res.cookie(addressProof.name, addressProof.value, addressProofCookieOptions());
       // A described job is listed once its poster is proven (owner, 2026-11-29; `describedJob.ts`): the first proof sends it
       // to the approved companies at once, not at the sweep's next turn.
       const firstProof = !stored.poster_email_proof;

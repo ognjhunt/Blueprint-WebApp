@@ -235,6 +235,19 @@ describe("the status read marks the browser that opened the emailed link", () =>
     expect(JSON.stringify(logged.lines)).not.toContain(value);
   });
 
+  // Lead's review of B-1 (2026-11-30): the same read marks the address for this browser, so only the address's owner's
+  // browser passes the limits kept for one address at posting. Path /api/inbound-request only; never the address.
+  it("also sets the address mark, on the posting route's path only, and none for a link handed to the browser", async () => {
+    const read = await statusRead(emailedToken());
+    const lines = read.setCookies.filter(cookie => cookie.startsWith("bp_addr_"));
+    expect(lines).toHaveLength(1);
+    const [pair, ...attributes] = lines[0].split(";").map(part => part.trim());
+    expect(pair).toMatch(/^bp_addr_[a-f0-9]{24}=[a-f0-9]{32}$/);
+    expect(lines[0].toLowerCase()).not.toContain(SITE.email);
+    expect(attributes).toEqual(expect.arrayContaining(["Path=/api/inbound-request", "HttpOnly", "SameSite=Lax"]));
+    expect((await statusRead(browserToken())).setCookies.filter(cookie => cookie.startsWith("bp_addr_"))).toEqual([]);
+  });
+
   it("is Secure in production", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("BLUEPRINT_REQUEST_REVIEW_TOKEN_SECRET", "proof-test-secret");
