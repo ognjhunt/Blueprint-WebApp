@@ -80,25 +80,31 @@ export function mailboxSubject(address: string): string {
  * One durable admission per intake. The request id is the idempotency key, so
  * a retried or racing submission of the same request is never charged twice.
  *
- * An address already proven on another of its jobs (`addressProven`, read only
- * when the per-email cap would refuse; `sitePoster.emailProvenOnAJob`) passes
- * that cap: a stranger typing a site's address cannot stop the site posting
- * (stress test B-1 and I-5, owner-approved 2026-11-30). The global and per-IP
- * caps still apply to it.
+ * Who counts where (owner-approved, 2026-11-30):
+ * - the global cap counts only a post whose poster is proven at posting: a
+ *   verified account (`accountVerified`) or an address proven on another of
+ *   its jobs (`addressProven`, `sitePoster.emailProvenOnAJob`). An unproven
+ *   guest's post counts toward the per-IP and per-email caps only, so one
+ *   stranger cannot close the start form for every site (stress test I-6). A
+ *   global limit of 0 still closes intake for everyone;
+ * - an address proven on another of its jobs passes the per-email cap, so a
+ *   stranger typing a site's address cannot stop the site posting (B-1, I-5).
  */
 export async function admitIntake(input: { requestId: string; clientIp: string; email: string; failClosed: boolean;
-  addressProven?: () => Promise<boolean> }, options: DailyCapOptions = {}): Promise<DailyCapDecision> {
+  accountVerified?: boolean; addressProven?: () => Promise<boolean> }, options: DailyCapOptions = {}): Promise<DailyCapDecision> {
   const limits = intakeCapLimits(options.env ?? process.env);
-  const caps = [
-    { name: "intake_global", limit: limits.global },
-    { name: "intake_ip", limit: limits.perIp, subject: input.clientIp },
-    { name: "intake_email", limit: limits.perEmail, subject: mailboxSubject(input.email) },
-  ];
-  const admit = (list: typeof caps) => consumeDailyCaps({ scope: "inbound_intake", idempotencyKey: input.requestId,
-    failClosed: input.failClosed, caps: list }, options);
-  const decision = await admit(caps);
-  if (decision.allowed || decision.cap !== "intake_email" || !input.addressProven || !await input.addressProven()) return decision;
-  return admit(caps.filter(cap => cap.name !== "intake_email"));
+  const addressProven = input.addressProven ? await input.addressProven() : false;
+  const countsGlobally = limits.global === 0 || input.accountVerified === true || addressProven;
+  return consumeDailyCaps({
+    scope: "inbound_intake",
+    idempotencyKey: input.requestId,
+    failClosed: input.failClosed,
+    caps: [
+      ...(countsGlobally ? [{ name: "intake_global", limit: limits.global }] : []),
+      { name: "intake_ip", limit: limits.perIp, subject: input.clientIp },
+      ...(addressProven ? [] : [{ name: "intake_email", limit: limits.perEmail, subject: mailboxSubject(input.email) }]),
+    ],
+  }, options);
 }
 
 const CONTACT = "email hello@tryblueprint.io";

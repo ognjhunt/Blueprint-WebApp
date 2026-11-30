@@ -1405,7 +1405,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // An address already proven on another of its jobs passes the limits kept for one address: the 15-minute and daily
     // posting limits and the daily first-email limit (stress test B-1 and I-5, owner-approved 2026-11-30), so a stranger
     // typing a site's address can neither stop the site posting nor keep its link from it. Read once, by the keyed hash
-    // only (`emailProvenOnAJob`), and only when one of those limits would refuse. The day's global limits still apply.
+    // only (`emailProvenOnAJob`). The day's global limits still apply; the global posting cap counts only a proven
+    // poster's post (I-6, `admitIntake`).
     let provenRead: Promise<boolean> | null = null;
     const addressProven = () => (provenRead ??= emailProvenOnAJob(emailLower));
 
@@ -1683,8 +1684,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // 6b. Durable daily caps: global, per client IP and per mailbox. The
-    // limiter above resets with the process; these hold across restarts. The
+    // 6b. Durable daily caps: global (proven posters only, I-6), per client IP
+    // and per mailbox. The limiter above resets with the process; these hold across restarts. The
     // request id is the idempotency key, so a retried or racing submission of
     // the same request is charged once. An invited robot team's evaluation
     // request is gated by its invitation instead and is not counted.
@@ -1698,7 +1699,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
       const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
-        failClosed: isProduction(), addressProven });
+        failClosed: isProduction(), accountVerified: res.locals.workspaceIntake?.poster_account_verified === true, addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);
         res.set("Retry-After", String(refusal.retryAfterSeconds));
