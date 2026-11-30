@@ -1467,6 +1467,14 @@ describe("the site's answer leads its job page", () => {
     });
   }
 
+  // Stress test 2026-11-29 (A-20): the site's own sentence on a job with a video keeps its punctuation as typed too.
+  it("shows the site's own sentence on a job with a video as typed", async () => {
+    setUserAgent(DESKTOP_UA);
+    vi.stubGlobal("fetch", answerFetch({ answer: { ...readyAnswer, job: { ...readyAnswer.job, sentence: "Can a robot move the cartons?", drafted: false } } }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByText("“Can a robot move the cartons?”")).toBeVisible();
+  });
+
   it("says the simulation is being built while the job's preparation status says so, with the first look and nothing to share", async () => {
     setUserAgent(DESKTOP_UA);
     vi.stubGlobal("fetch", answerFetch({ answer: readyAnswer, decision: "assessing", headline: "We are preparing your job. Keep your original recording.",
@@ -1909,6 +1917,19 @@ describe("a described job's page", () => {
     fireEvent.click(within(permission).getByRole("button", { name: "Agree and continue" }));
     await waitFor(() => expect(posts.filter(post => post.url.endsWith("/recording-consent"))).toHaveLength(1));
     expect(posts.find(post => post.url.endsWith("/recording-consent"))!.body).toEqual({ granted: true, statementVersion: "2026-11-30.v8" });
+  });
+
+  // Stress test 2026-11-29 (A-20): the page replaced the sentence's last punctuation with a full stop ("…?" read "….").
+  it("shows the site's sentence with its punctuation as typed", async () => {
+    const fetcher = describedFetch({ posted: true, listed: true, askers: 0 });
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input) === `/api/site-task-brief/${TOKEN}`
+      ? Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner", brief: { summary: "Can a robot stack the cartons?!",
+        captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: "2026-11-29T10:00:00Z" } }) })
+      : fetcher(input, init)));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    expect(await within(page).findByText("“Can a robot stack the cartons?!”")).toBeVisible();
+    expect(page).not.toHaveTextContent("cartons.");
   });
 
   it("opens straight after posting on the quick questions alone, and ends in the posted state", async () => {

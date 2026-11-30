@@ -1069,7 +1069,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       <h1 tabIndex={-1}>Your job</h1>
       {/* The sentence once: as companies read it when they can, else as the site wrote it. */}
       {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />
-        : brief?.summary && <p className="bare-job">“{brief.summary.trim().replace(/[.!?]+$/, "")}.”</p>}
+        : brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
       <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
         sentence={brief?.summary ?? null} onChanged={refresh} />
       {describedOffers}
@@ -1125,7 +1125,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           : link.status === "invalid" ? "This link doesn't work anymore" : link.status === "held" || link.status === "checking" || saved ? "Your job"
           : existingVideoOnly ? "Upload your video" : onAPhone ? "Film the job" : "Film or upload the job"}
       </h1>
-      {jobSentence && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{jobSentence.trim().replace(/[.!?]+$/, "")}.”</p>}
+      {/* The site's own sentence as typed, its punctuation kept (stress test A-20); Blueprint's own reading ends in a full stop. */}
+      {jobSentence && <p className="bare-job">{answer?.job.drafted ? "We read your job as: " : ""}“{answer?.job.drafted
+        ? `${jobSentence.trim().replace(/[.!?]+$/, "")}.` : jobSentence.trim()}”</p>}
       {/* Exactly what deployment companies read of those words, names and contact details taken out (2026-11-24). */}
       {companyStatus?.companiesRead && !withdrawn && !addingVideo && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined}
         onChanged={() => setStatusRefresh(value => value + 1)} />}
