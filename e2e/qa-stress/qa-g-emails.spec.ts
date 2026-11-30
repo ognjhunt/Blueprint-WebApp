@@ -604,7 +604,6 @@ async function questionAnswered(request: Parameters<typeof outbox>[0], S: string
  */
 test("G-8: the company is told the site answered only once it can read the answer", async ({ request }) => {
   test.setTimeout(400_000);
-  test.fail(true, "G-8: not fixed yet at this commit");
   const S = String(Number(stamp) + 13);
   let job: Awaited<ReturnType<typeof questionAnswered>>;
   const result: Record<string, unknown> = {};
@@ -648,7 +647,6 @@ test("G-8: the company is told the site answered only once it can read the answe
 /** G-8: a row queued before the name check over the reply succeeded (as the code before the fix queued it) never goes. */
 test("G-8: a 'The site answered your question' row queued before the company can read the answer is not delivered", async ({ request }) => {
   test.setTimeout(300_000);
-  test.fail(true, "G-8: not fixed yet at this commit");
   const S = String(Number(stamp) + 15);
   try {
     const job = await questionAnswered(request, S, "rowan", 25, { redactorFails: 50 });
@@ -700,7 +698,9 @@ test("G-6: a company email's job link leads an approved company signed out to si
   await otherPage.goto(local(clarificationLink));
   await otherPage.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
   await otherPage.waitForTimeout(2_000);
-  result.otherCompany = { landed: shortPath(otherPage.url()), heading: await otherPage.locator("h1").first().innerText().catch(() => null),
+  result.otherCompany = { landed: shortPath(otherPage.url()),
+    heading: await otherPage.locator("h1").first().innerText({ timeout: 2_000 }).catch(() => null),
+    termsPrompt: await otherPage.getByRole("button", { name: "I agree to the Terms and Privacy Policy" }).count(),
     responseForm: await otherPage.getByRole("form", { name: "Your response" }).count(), linkSpent: await linkSpent(request, clarificationLink) };
   await otherPage.screenshot({ path: `${EVIDENCE}/screens/g6-clarification-link-other-company.png`, fullPage: true });
   await otherContext.close();

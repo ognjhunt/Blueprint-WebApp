@@ -57,7 +57,7 @@ import { REMOVED, asWritten, removeIdentifyingDetails, type KnownSiteIdentity } 
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import { isIntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_JOB_VIEWS_COLLECTION } from "./companyJobViews";
-import { clarificationOnReply, questionOnReply } from "./jobClarifications";
+import { clarificationOnReply, questionOnReply, queueClarificationNoticesShown } from "./jobClarifications";
 import { DETERMINISTIC_ONLY, NOTHING_SCREENED, budgetFor, loadScreenings, screenAndWait, screenInBackground, siteReplyStateForCompany,
   type Screenings } from "./freeTextScreening";
 
@@ -665,8 +665,9 @@ export function projectSiteCompanyActivity(input: { aliases: Record<string, stri
 }
 
 /**
- * Read the job's sends, answers and introductions and project them for the site. Reads only: it writes nothing, ever
- * (aliases are assigned where a send or an answer is recorded). A withdrawn job shows nothing.
+ * Read the job's sends, answers and introductions and project them for the site. Reads only (aliases are assigned where a
+ * send or an answer is recorded), but for one write: a company's email that the site's reply is readable now (G-8). A
+ * withdrawn job shows nothing.
  */
 export async function loadSiteCompanyActivity(requestId: string): Promise<SiteCompanyActivity> {
   const store = requireDb();
@@ -717,15 +718,22 @@ export async function loadSiteCompanyActivity(requestId: string): Promise<SiteCo
   // say), when no video rule shares it: no company can see it, so no pass starts for it.
   const listedDescribed = "described" in access && access.described === true;
   const unlistedDescribed = !access.listed && postedAsDescribedJob(record) && !recordingStatementShares(record);
-  if ((listedDescribed || unlistedDescribed) && !describedJobModelScreening()) return project(DETERMINISTIC_ONLY());
+  // A reply of the site's that its company can now read has the company's "The site answered your question" queued if it
+  // is not yet (G-8, `jobClarifications.queueClarificationNotice`): the one write of this read.
+  const shownTo = async (results: Screenings, projected = project(results)) => {
+    if (access.listed) await queueClarificationNoticesShown(requestId, responses,
+      stored => siteReplyStateForCompany(stored, siteIdentity, results).state === "shown");
+    return projected;
+  };
+  if ((listedDescribed || unlistedDescribed) && !describedJobModelScreening()) return shownTo(DETERMINISTIC_ONLY());
   // The name check on (`describedJobModelScreening`, the default): a listed described job's words are read as a video
   // job's below; one no company can see shows what was already screened, and nothing more is started.
   if (unlistedDescribed) return project(screenings);
   const first = project(screenings);
   // Words the model pass has not read yet are screened now (the site's own page waits a little for them), so the site
   // reads what the other side reads as soon as it can.
-  if (!screenings.missing.length || !await screenAndWait(requestId, screenings.missing, 5_000)) return first;
-  return project(await loadScreenings(requestId));
+  if (!screenings.missing.length || !await screenAndWait(requestId, screenings.missing, 5_000)) return shownTo(screenings, first);
+  return shownTo(await loadScreenings(requestId));
 }
 
 /* ------------------------------------------------------------- the operator's panel */

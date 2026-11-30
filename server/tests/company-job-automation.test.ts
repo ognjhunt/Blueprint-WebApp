@@ -358,6 +358,79 @@ describe("the company's page for one job (E3)", () => {
     expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
   });
 
+  // G-8 (owner, 2026-11-30): "The site answered your question. Read it on the job page." goes only once the company can
+  // read the answer: it is queued from the point the name check over the site's reply succeeds, and read again at dispatch.
+  describe("'The site answered your question' waits for the name check over the reply (G-8)", () => {
+    const replyKey = `inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`;
+    const notices = () => outbox().filter(row => row.kind === "job_clarification");
+    const sentNotices = () => seams.sendEmail.mock.calls.filter(([message]) => message.subject === "The site answered your question").length;
+    async function questionThenFailingReply() {
+      const { modelPassFails } = await import("./helpers/freeTextScreening");
+      expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      const questionId = (state.docs.get(replyKey) as Record<string, any>).questionId as string;
+      // The provider stops answering: every pass over the site's words fails.
+      modelPassFails();
+      const token = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+      const response = await realFetch(`${base}/api/site-task-brief/${token}/clarifications`, { method: "POST",
+        headers: { "content-type": "application/json", cookie: "csrf_token=e2-test", "x-csrf-token": "e2-test" },
+        body: JSON.stringify({ alias: "A", questionId, answer: "12 cartons per minute." }) });
+      expect({ status: response.status, body: await response.json() }).toMatchObject({ status: 200, body: { answer: null, pending: true } });
+      return questionId;
+    }
+    /** The provider answers again, and the failed passes' wait has passed (the next read may start a pass). */
+    function providerAnswersAgain() {
+      for (const [key, value] of [...state.docs.entries()])
+        if (key.startsWith(`inboundRequests/${ID}/freeTextScreenings/`) && (value as Record<string, any>).status === "failed")
+          state.docs.set(key, { ...(value as object), endedAtMs: 0 });
+      modelPassFindsNothing();
+    }
+
+    it("is not queued while the check fails, then queued once and sent once when a read of the site's page makes it pass", async () => {
+      await questionThenFailingReply();
+      expect(notices()).toEqual([]);
+      // Reads of both pages while the check still fails: the company reads no answer, and nothing is queued or sent.
+      expect((await page()).body.item.clarification).toMatchObject({ answer: null });
+      await loadSiteCompanyActivity(ID);
+      await deliverOutbox({ limit: 50 });
+      expect(notices()).toEqual([]);
+      expect(sentNotices()).toBe(0);
+      providerAnswersAgain();
+      await loadSiteCompanyActivity(ID);
+      expect(notices()).toEqual([expect.objectContaining({ to: NORTH.email, status: "pending" })]);
+      expect((await page()).body.item.clarification.answer).toContain("12 cartons per minute");
+      // More reads and more delivery passes add nothing.
+      await loadSiteCompanyActivity(ID);
+      await page();
+      await deliverOutbox({ limit: 50 });
+      await deliverOutbox({ limit: 50 });
+      expect(notices()).toEqual([expect.objectContaining({ status: "sent" })]);
+      expect(sentNotices()).toBe(1);
+    });
+
+    it("is queued once when the company's own page read is the one that makes the check pass", async () => {
+      await questionThenFailingReply();
+      expect(notices()).toEqual([]);
+      providerAnswersAgain();
+      expect((await page()).body.item.clarification.answer).toContain("12 cartons per minute");
+      expect(notices()).toEqual([expect.objectContaining({ to: NORTH.email, status: "pending" })]);
+      await loadSiteCompanyActivity(ID);
+      await page();
+      expect(notices()).toHaveLength(1);
+    });
+
+    it("never delivers a row queued before the company could read the answer", async () => {
+      const questionId = await questionThenFailingReply();
+      // As the code before the fix queued it, with the reply.
+      const { buildOutboxEntry } = await import("../utils/captureOutbox");
+      const key = `job_clarification:${ID}:${sha(NORTH.email)}:${questionId}`;
+      state.docs.set(`captureOutbox/${key}`, buildOutboxEntry({ idempotencyKey: key, requestId: ID, kind: "job_clarification", to: NORTH.email,
+        subject: "The site answered your question", body: `Read it on the job page.\n\nOpen the job:\nhttps://tryblueprint.io/jobs/${ID}` }));
+      await deliverOutbox({ limit: 50 });
+      expect(state.docs.get(`captureOutbox/${key}`)).toMatchObject({ status: "cancelled" });
+      expect(sentNotices()).toBe(0);
+    });
+  });
+
   // Owner, 2026-11-23: every job has a thumbnail, a frame of its video until the Pipeline renders its simulation.
   it("makes the job's thumbnail from its company clip, serves it to approved companies, and drops it on withdrawal", async () => {
     const thumbnail = await import("../utils/jobThumbnail");

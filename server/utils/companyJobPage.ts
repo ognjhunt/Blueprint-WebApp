@@ -21,7 +21,7 @@ import { jobThumbnailViewUrl } from "./jobThumbnailTicket";
 import { jobReadingOf, readingActionsOf } from "./siteRobotFit";
 import { companySimulationFileName, companySimulationUrl, storedCompanySimulation } from "./websiteCompanySimulation";
 import { REMOVED, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
-import { clarificationOnReply, questionOnReply } from "./jobClarifications";
+import { clarificationOnReply, questionOnReply, queueClarificationNotice } from "./jobClarifications";
 import { knownSiteIdentity } from "./siteIdentity";
 import { loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { recordingStatementShares } from "./jobSharedListing";
@@ -464,6 +464,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000))
     words = siteWords(await loadScreenings(requestId));
   const { sentence, successRule: successRead, clarification: clarificationRead, packet, headline, fit } = words;
+  // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
+  if (clarificationRead?.state === "shown") await queueClarificationNotice(requestId, viewer.companyId);
   // The job's summary line, picked from exactly this sentence, shown above it (`jobSummaryLine.ts`); none: nothing.
   const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
   const successRule = successRead.state === "shown" ? successRead.text : "";
@@ -609,6 +611,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   // As on a video job's page: the rule once shown; while the site gave one that is not shown yet, said so, never its words.
   const successRule = successRead.state === "shown" ? successRead.text : "";
   const successRulePending = successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
+  // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
+  if (reply !== null) await queueClarificationNotice(requestId, viewer.companyId);
   const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
   const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
     .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
