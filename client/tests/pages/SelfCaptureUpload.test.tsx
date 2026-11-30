@@ -613,6 +613,33 @@ describe("video first owner return", () => {
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/recording-consent"))).toBe(false);
   });
 
+  // Stress test 2026-11-29 (H-18, G-10; owner-approved): a job withdrawn before it ever had a video, reopened, said
+  // "Permission to use your video was withdrawn", asked for recording permission and offered "Save to my account".
+  it("says a job withdrawn before it had a video was withdrawn, with no recording permission and no account to save to", async () => {
+    const json = (body: unknown) => Promise.resolve({ ok: true, json: async () => body });
+    const fetcher = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/csrf") return json({ csrfToken: "synthetic-qa" });
+      if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return json({ ok: true, state: "held", recordingConsentAvailable: false,
+        accepts: ["mov", "mp4"], holdReason: "recording_consent_required",
+        detail: "The site owner must confirm the current recording permission before uploading.", blockers: [], openQuestions: [] });
+      if (url === `/api/site-task-brief/${TOKEN}/status`) return json({ ok: true, scope: "owner", captureReceived: false, answer: null,
+        claimUrl: "https://tryblueprint.io/claim/claim-token", companyStatus: null,
+        status: { decision: "received", headline: "Your job was withdrawn. Companies can no longer see your job.", operatorAction: null,
+          missingViews: [], nextUpdateIso: null, withdrawnWithoutVideo: true } });
+      if (url.endsWith("/withdrawal")) return json({ ok: true, withdrawn: true, withdrawal: { descriptionOnly: true, requestedAtIso: null } });
+      return mockFetch()(input);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByText("Your job was withdrawn. Companies can no longer see your job.")).toBeVisible();
+    expect(screen.queryByText(/recording permission/i)).toBeNull();
+    expect(screen.queryByText("Save to my account")).toBeNull();
+    expect(screen.queryByText("Keep this link to return to your job.")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Your jobs/ })).toBeNull();
+    expect(screen.queryByText(/video/i)).toBeNull();
+  });
+
   it("lets the owner link withdraw recording permission after an explicit confirmation", async () => {
     const fetcher = ownerFetch(false);
     // Once withdrawn, a read of the withdrawal returns it, as the server does.

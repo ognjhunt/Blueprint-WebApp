@@ -1763,6 +1763,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         hasStoredCapture,
         footageBeforeAccount,
         consentRevoked: request?.captureRights.consent_revoked,
+        // Withdrawn before it ever had a video: the job posted from its description alone (owner-approved, H-18).
+        withdrawnWithoutVideo: (request?.answerSource.capture_withdrawal as { descriptionOnly?: unknown } | undefined)?.descriptionOnly === true,
         jobWorkWindow: request?.jobWorkWindow ?? null,
         scenePreviewReady: Boolean(sceneViewUrl),
         visualReconstructionReady: payload.scope === "owner" && request?.visualReconstructionReady === true,

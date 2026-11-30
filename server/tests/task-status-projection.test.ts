@@ -485,6 +485,23 @@ describe("a video that arrived before the job's account", () => {
     expect(projectTaskStatus(base({ hasStoredCapture: true, footageBeforeAccount: true, consentRevoked: true })).headline)
       .toBe("Permission to use your video was withdrawn. Companies can no longer see your job.");
   });
+
+  // Stress test 2026-11-29 (H-18, G-10; owner-approved): a job withdrawn before it ever had a video was told its video's
+  // permission was withdrawn. It says only that the job was withdrawn; a withdrawn job with a video keeps its words.
+  it("says a job withdrawn before it had a video was withdrawn, with nothing about a video", () => {
+    const withdrawn = projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null, consentRevoked: true,
+      withdrawnWithoutVideo: true }));
+    expect(withdrawn).toMatchObject({ decision: "received", stage: null, operatorAction: null, missingViews: [], nextUpdateIso: null,
+      headline: "Your job was withdrawn. Companies can no longer see your job.", withdrawnWithoutVideo: true });
+    expect(withdrawn.headline).not.toMatch(/video|permission|record/i);
+    // A stored video outranks the flag: that job had a video, and keeps its words.
+    const withVideo = projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null, consentRevoked: true,
+      withdrawnWithoutVideo: true, hasStoredCapture: true }));
+    expect(withVideo.headline).toBe("Permission to use your video was withdrawn. Companies can no longer see your job.");
+    expect(withVideo).not.toHaveProperty("withdrawnWithoutVideo");
+    expect(projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null, consentRevoked: true })).headline)
+      .toBe("Permission to use your video was withdrawn. Companies can no longer see your job.");
+  });
 });
 
 

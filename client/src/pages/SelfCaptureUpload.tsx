@@ -112,6 +112,8 @@ type TaskStatus = {
     pilotOffers?: SitePilotOffers } | null;
   /** Optional text alerts (owner, 2026-11-28): only while the feature is on; the state and the number's last two digits. */
   textAlerts?: TextAlertsView | null;
+  /** The job was withdrawn before it had a video (owner-approved, H-18): the page says only that it was withdrawn. */
+  withdrawnWithoutVideo?: boolean;
 };
 
 /** Decisions that ask something of the site, or end the job: the status card stays for them under any answer. */
@@ -761,6 +763,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     && (status?.decision === "record" || status?.decision === "confirm_brief");
   // A withdrawn recording takes no new footage, edits or sharing: those controls are not offered once the withdrawal is known.
   const [withdrawn, setWithdrawn] = useState(false);
+  // A job withdrawn before it ever had a video (owner-approved, stress test 2026-11-29, H-18): the status says it was
+  // withdrawn, and nothing about recording permission, keeping the link or saving it to an account.
+  const withdrawnWithoutVideo = currentStatusKnown && status?.withdrawnWithoutVideo === true;
   // A withdrawal closes everything at once: no simulation link, and no hold of an earlier status.
   const closeForWithdrawal = () => {
     setWithdrawn(true);
@@ -779,7 +784,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The simulation link is never offered once a withdrawal is known on this page.
   const sceneViewUrl = withdrawn || (link.status === "held" && link.holdReason === "recording_consent_withdrawn")
     ? null : status?.sceneViewUrl ?? null;
-  const cardExtras = status && currentStatusKnown && (finishedAdvisory || sceneViewUrl || (status.claimUrl && !accountHold)) ? <>
+  const offerAccount = Boolean(status?.claimUrl) && !accountHold && !withdrawnWithoutVideo;
+  const cardExtras = status && currentStatusKnown && (finishedAdvisory || sceneViewUrl || offerAccount) ? <>
       {finishedAdvisory && <SiteAdvisoryReport advisory={finishedAdvisory} />}
       {sceneViewUrl && (
         <p className={answer ? "job-more-row" : undefined} style={answer ? undefined : { margin: "10px 0 0" }}>
@@ -788,7 +794,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           </a>
         </p>
       )}
-      {status.claimUrl && !accountHold && (
+      {offerAccount && status.claimUrl && (
         <details style={answer ? undefined : { marginTop: "10px" }}>
           <summary>Save to my account</summary>
           <p className="ms-field-hint">Your private link already opens this job. Save it to an account to keep it with your other jobs.</p>
@@ -1000,7 +1006,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const siteActionWaiting = answer?.sharing?.olderStatement === true || !quietCard || Boolean(taskStatementForm);
   const settingsOpen = scope === "owner" && (link.status === "valid" || link.status === "held");
   // "Your jobs ›" (owner, 2026-11-28): on every owner page of a job that is not withdrawn, near Job settings.
-  const yourJobs = settingsOpen && token && !withdrawn ? <YourJobsLink token={token} /> : null;
+  const yourJobs = settingsOpen && token && !withdrawn && !withdrawnWithoutVideo ? <YourJobsLink token={token} /> : null;
   const editJob = scope === "owner" && brief && !withdrawn ? <details id="job-brief-editor" open={editingBrief || undefined}
     onToggle={event => { if ((event.currentTarget as HTMLDetailsElement).open) setEditingBrief(true); }}>
     <summary>{EDIT_JOB_LABEL}</summary>
@@ -1204,7 +1210,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             // start form's and the email's own words, rather than the link's hold on a video (stress test 2026-11-29,
             // J-10). With a first look, the Applicants section says it instead.
             !answer && <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>{captureRegionHeldNotice}</p>
-          ) : !link.recordingConsentAvailable && (
+          ) : !link.recordingConsentAvailable && !withdrawnWithoutVideo && (
             <p style={{ color: "var(--ms-muted)", marginBottom: "24px" }}>{link.detail}</p>
           )}
 
@@ -1232,7 +1238,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           )}
 
           {/* A withdrawn recording never takes footage again on this link, so this is not said then. */}
-          {link.holdReason !== "recording_consent_withdrawn" && !withdrawn && <p style={{ color: "var(--ms-muted)" }}>
+          {link.holdReason !== "recording_consent_withdrawn" && !withdrawn && !withdrawnWithoutVideo && <p style={{ color: "var(--ms-muted)" }}>
             Keep this link to return to your job.
           </p>}
         </>
