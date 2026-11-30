@@ -25,6 +25,8 @@ import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE,
   sharedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
+import { ValidatedLine } from "@/components/site/ValidatedLine";
+import { VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
@@ -380,6 +382,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       {page.headlineFacts.map(fact => <span key={fact}>{fact}</span>)}
       {sharedOnInWords(page.publishedAtIso) && <span>{sharedOnInWords(page.publishedAtIso)}</span>}
     </div>
+    {/* What makes the job real, in one line, as on its Find jobs card (owner-approved, 2026-11-30). */}
+    <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} />
     {/* The job in one standard shape, Blueprint's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
     {isJobSummaryFields(page.summaryLine) && page.sentence && <SummaryLine fields={page.summaryLine} label={SUMMARY_LINE_LABEL} />}
     {page.aboutSite.length > 0 && <ul className="company-job-about" aria-label="About the site">
@@ -450,6 +454,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
 
         {/* The same for every job of its kind, so folded: one line until a company opens it. */}
         <section aria-label="A visit must confirm" className="company-job-visit">
+          {/* What the packet is for (owner, 2026-11-30): whether the visit is worth making; the visit confirms. */}
+          <p className="ms-field-hint">{VISIT_WORTH_IT_LINE}</p>
           <details>
             <summary>{JOB_PAGE_HEADINGS.visit}</summary>
             <ul aria-label="What a visit must confirm">{page.visitMustConfirm.map(line => <li key={line}>{line}</li>)}</ul>

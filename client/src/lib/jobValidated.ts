@@ -1,0 +1,88 @@
+/**
+ * The "Validated" line (owner-approved, 2026-11-30): on each Find jobs card and the company's job page, one short line of
+ * what makes the job real, so a deployment company sees at a glance that it is a real, recent job worth opening.
+ *
+ * Only facts a company may already read, or that the listing itself implies (never wider than what is shared):
+ * - "Poster's email verified": only for a job listed by the rule that requires a proven poster (a job posted from its
+ *   description, `describedJob.posterProven`), where being listed already says it. Never "verified site": only the
+ *   email is checked. A video job listed before that rule says nothing here.
+ * - the site's own answers that its job page already shows in "At a glance": "Approved to go ahead" (`funding`), the
+ *   poster's part in the decision (`deciderRole`) and when it is wanted (`timing`); each only when the answer says so
+ *   (an answer that does not, "Not sure" or none, is simply not in the line);
+ * - "Video" when the job has one; how many of the quick questions the page shows were answered (`jobFactsInWords`,
+ *   "Not sure" not counted);
+ * - how long ago it was shared with companies (the page's "Shared" date).
+ * Not here, because no company reads it today: when the site last changed its job or answers.
+ *
+ * The server sends the facts (`ValidatedFacts`); the page words them with its own clock.
+ */
+import { NOT_SURE_LABEL, jobFactsInWords, sanitizeJobFacts, type JobReading } from "./jobFacts";
+
+export interface ValidatedFacts {
+  /** The poster proved its email, and the listing rule that listed the job requires it. */
+  emailVerified?: true;
+  /** The site answered "Yes, approved" to "Is this job approved to go ahead?". */
+  approved?: true;
+  /** The poster's part in the decision, when it decides or recommends. */
+  decider?: "decide" | "recommend";
+  /** When the site wants it, when it gave a time. */
+  wanted?: "asap" | "3_months" | "this_year";
+  /** How many quick questions shown to companies the site answered ("Not sure" not counted). */
+  answered: number;
+  /** The job has a video a company can watch now or soon. */
+  video: boolean;
+}
+
+/** The facts from what the job record holds; `emailVerified` is decided by the caller (`server/utils/jobValidated.ts`). */
+export function validatedFactsOf(input: { facts: unknown; taskFamily: string; reading?: Pick<JobReading, "kind" | "object"> | null;
+  emailVerified: boolean; video: boolean }): ValidatedFacts {
+  const facts = sanitizeJobFacts(input.facts);
+  const answered = jobFactsInWords(input.facts, input.taskFamily, input.reading ?? null)
+    .filter(line => !line.endsWith(`: ${NOT_SURE_LABEL}`)).length;
+  const decider = facts?.deciderRole === "decide" || facts?.deciderRole === "recommend" ? facts.deciderRole : null;
+  const wanted = facts?.timing === "asap" || facts?.timing === "3_months" || facts?.timing === "this_year" ? facts.timing : null;
+  return { ...(input.emailVerified ? { emailVerified: true as const } : {}), ...(facts?.funding === "approved" ? { approved: true as const } : {}),
+    ...(decider ? { decider } : {}), ...(wanted ? { wanted } : {}), answered, video: input.video };
+}
+
+/** A cheap shape check for the page: anything else is no line. */
+export function sanitizeValidatedFacts(value: unknown): ValidatedFacts | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.answered !== "number" || !Number.isInteger(raw.answered) || raw.answered < 0 || typeof raw.video !== "boolean") return null;
+  return { ...(raw.emailVerified === true ? { emailVerified: true as const } : {}), ...(raw.approved === true ? { approved: true as const } : {}),
+    ...(raw.decider === "decide" || raw.decider === "recommend" ? { decider: raw.decider } : {}),
+    ...(raw.wanted === "asap" || raw.wanted === "3_months" || raw.wanted === "this_year" ? { wanted: raw.wanted } : {}),
+    answered: raw.answered, video: raw.video };
+}
+
+export const VALIDATED_LABEL = "Validated";
+export const EMAIL_VERIFIED_WORDS = "Poster's email verified";
+const DECIDER_WORDS = { decide: "Poster decides", recommend: "Poster recommends" } as const;
+const WANTED_WORDS = { asap: "Wanted as soon as possible", "3_months": "Wanted within three months", this_year: "Wanted this year" } as const;
+
+const DAY_MS = 86_400_000;
+/** "Posted today", "Posted yesterday", "Posted 5 days ago", "Posted 3 months ago"; null without a date. */
+export function postedAgoInWords(iso: string | null | undefined, nowMs: number): string | null {
+  const at = Date.parse(String(iso ?? ""));
+  if (!Number.isFinite(at)) return null;
+  const days = Math.max(0, Math.floor((nowMs - at) / DAY_MS));
+  if (days === 0) return "Posted today";
+  if (days === 1) return "Posted yesterday";
+  if (days < 60) return `Posted ${days} days ago`;
+  return `Posted ${Math.floor(days / 30)} months ago`;
+}
+
+/** The line's parts, in this order: the one thing Blueprint checked, then the site's own answers, then the job's own facts. */
+export function validatedLineParts(validated: ValidatedFacts, publishedAtIso: string | null | undefined, nowMs: number): string[] {
+  const posted = postedAgoInWords(publishedAtIso, nowMs);
+  return [
+    ...(validated.emailVerified ? [EMAIL_VERIFIED_WORDS] : []),
+    ...(validated.approved ? ["Approved to go ahead"] : []),
+    ...(validated.decider ? [DECIDER_WORDS[validated.decider]] : []),
+    ...(validated.wanted ? [WANTED_WORDS[validated.wanted]] : []),
+    ...(validated.video ? ["Video"] : []),
+    ...(validated.answered > 0 ? [`${validated.answered} ${validated.answered === 1 ? "question" : "questions"} answered`] : []),
+    ...(posted ? [posted] : []),
+  ];
+}

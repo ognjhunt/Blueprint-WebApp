@@ -1,0 +1,141 @@
+// @vitest-environment node
+/**
+ * New-job emails a company can narrow (owner-approved, 2026-11-30; finding C-18): in Settings, "Every new job" (the default)
+ * or "Only jobs that fit my deployment offer", and "Daily digest instead of one email per job". OFFLINE: the real automatic
+ * send, the digest sweep and the outbox's dispatch gate, against the fake Firestore; no email is delivered.
+ *
+ * What this pins:
+ * - a company that chose every job, or saved nothing, gets one email per job as before;
+ * - one that chose only jobs that fit gets the email only when the job fits one of its published offers on paper (the fit
+ *   rule of `pilotOfferFit.ts`), its line says so, and a job that does not fit is still sent to it (on Find jobs), unemailed;
+ * - with no published offer it gets every job, and its email says why;
+ * - one that chose the digest gets no email per job, and once the day is over one email listing the day's jobs, each with
+ *   its own one-use sign-in link, the unsubscribe footer, once; at most 25 named, the rest counted, with Find jobs;
+ * - the digest's dispatch gate cancels it once a job it names is withdrawn, as the new-job email's gate does.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState as state, sharedFakeFirestore } from "./helpers/fake-firestore";
+import { AT, company, putCompanies, putDescribedJob, sha } from "./helpers/supplyHarness";
+import { PILOT_OFFER_STATEMENT_2_VERSION } from "../../client/src/lib/pilotOffers";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
+});
+vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+vi.mock("../utils/field-encryption", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  return { ...actual, decryptFieldValue: vi.fn(async (value: unknown) => typeof value === "string" || value == null
+    ? String(value ?? "").replace(/^encrypted:/, "") : actual.decryptFieldValue(value as never)) };
+});
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from this test"); }) }));
+vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
+  savedWalkthrough: vi.fn(async () => ({ received: false, uploadState: "none" })) }));
+
+const { resetFreeTextScreeningForTests, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
+const { jobAlertIsCurrent } = await import("../utils/newJobAlerts");
+
+const settings = (choice: Record<string, unknown>) => ({ updatePreferences: { newsletter: false, newJobAlerts: true, ...choice,
+  source: "settings", updatedAtIso: "2026-11-20T00:00:00.000Z", version: "optional-updates-v3" } });
+const EVERY = company("Every");
+const FITS = company("Fits", settings({ jobEmailJobs: "fits_offer" }));
+const NOFIT = company("Nofit", settings({ jobEmailJobs: "fits_offer" }));
+const NOOFFER = company("Nooffer", settings({ jobEmailJobs: "fits_offer" }));
+const DIGEST = company("Digest", settings({ jobEmailDigest: true }));
+
+const offer = (kinds: string[], extra: Record<string, unknown> = {}) => ({ schemaVersion: 1, published: true, kinds,
+  limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+  terms: { weeks: 4, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" },
+  statementVersion: PILOT_OFFER_STATEMENT_2_VERSION, ...extra });
+
+const outbox = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/"))
+  .map(([key, value]) => ({ key: key.slice("captureOutbox/".length), ...(value as Record<string, any>) }));
+const to = (record: { email: string }) => outbox().filter(row => row.to === record.email);
+const day = (iso: string) => () => new Date(iso);
+
+beforeEach(async () => {
+  resetFreeTextScreeningForTests();
+  useFreeTextRedactor(async () => []);
+  state.docs.clear();
+  vi.stubEnv("TASK_EVALUATION_RESULT_DOWNLOAD_SIGNING_SECRET", "fixture-ticket-secret");
+  vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
+  putCompanies(EVERY, FITS, NOFIT, NOOFFER, DIGEST);
+  // A palletizing job ("Stack ... onto the pallet") in Texas: FITS takes palletizing, NOFIT cleaning only.
+  state.docs.set(`pilotOffers/${sha(FITS.email)}`, offer(["palletizing", "pick_and_place"]));
+  state.docs.set(`pilotOffers/${sha(NOFIT.email)}`, offer(["cleaning"]));
+  state.docs.set(`pilotOffers/${sha(NOOFFER.email)}`, offer(["palletizing"], { published: false }));
+  await putDescribedJob("req-one", { job_facts: { weight: "5_15kg", updatedAtIso: AT } });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("only jobs that fit my deployment offer", () => {
+  it("emails every job by default, only fitting jobs to a company that chose so, and every job with the reason when it has no offer", async () => {
+    const sent = await sendJobToApprovedCompanies("req-one", day("2026-11-29T15:00:00.000Z"));
+    expect(sent).toMatchObject({ sent: true, count: 5, emailed: 3 });
+    // Every company has the job in front of it, emailed or not.
+    for (const record of [EVERY, FITS, NOFIT, NOOFFER, DIGEST])
+      expect(state.docs.has(`inboundRequests/req-one/companySends/system-${sha(record.email)}`)).toBe(true);
+    expect(to(EVERY)).toHaveLength(1);
+    expect(to(EVERY)[0].body).toContain("You get an email like this for each new job.");
+    expect(to(FITS)).toHaveLength(1);
+    expect(to(FITS)[0].body).toContain("You get an email like this for each new job that fits your deployment offer.");
+    expect(to(NOFIT)).toEqual([]);
+    expect(to(NOOFFER)).toHaveLength(1);
+    expect(to(NOOFFER)[0].body).toContain("You chose jobs that fit your deployment offer, but you have no published offer, so you get one for each new job.");
+    for (const row of outbox().filter(row => row.kind === "robot_team_new_task")) expect(row.body).toMatch(/Unsubscribe from .*: http/);
+  });
+});
+
+describe("the daily digest instead of one email per job", () => {
+  it("holds each job of the day, then sends one email once the day is over, naming each with its own sign-in link, once", async () => {
+    await putDescribedJob("req-two", { job_facts: { perHour: "60_300", updatedAtIso: AT } }, { sentence: "Move the totes from receiving to the stockroom." });
+    await sendJobToApprovedCompanies("req-one", day("2026-11-29T09:00:00.000Z"));
+    await sendJobToApprovedCompanies("req-two", day("2026-11-29T18:00:00.000Z"));
+    expect(to(DIGEST)).toEqual([]);
+    const { sweepJobDigests } = await import("../utils/jobDigest");
+    // Not before the day is over.
+    expect(await sweepJobDigests(day("2026-11-29T23:59:00.000Z"))).toEqual({ queued: 0, closed: 0 });
+    expect(await sweepJobDigests(day("2026-11-30T00:05:00.000Z"))).toEqual({ queued: 1, closed: 0 });
+    expect(await sweepJobDigests(day("2026-11-30T01:05:00.000Z"))).toEqual({ queued: 0, closed: 0 });
+    const rows = to(DIGEST);
+    expect(rows).toHaveLength(1);
+    const [row] = rows;
+    expect(row.kind).toBe("robot_team_new_task");
+    expect(row.subject).toBe("New jobs on Blueprint: 2 on November 29");
+    expect(row.body).toContain("Sites posted 2 new jobs on Blueprint on November 29.");
+    expect(row.body).toContain("You get one email a day listing the day's new jobs.");
+    expect(row.body).toMatch(/Unsubscribe from .*: http/);
+    // Each job with its own one-use link to that job, never the site's name, place or words.
+    for (const id of ["req-one", "req-two"]) expect(row.body).toMatch(new RegExp(`/jobs/${id}\\?link=[^\\s#]+#your-response`));
+    expect(row.body).not.toMatch(/ZEBRAPLANT|QUOKKA|owner@site-plant|Texas/);
+    expect(row.jobAlert).toMatchObject({ companyId: sha(DIGEST.email), jobIds: ["req-one", "req-two"], digest: true });
+    // The new-job email's own dispatch gate: it stands while every job it names is listed.
+    const gate = () => sharedFakeFirestore.runTransaction(tx => jobAlertIsCurrent(row as never, tx));
+    expect(await gate()).toBe(true);
+    const job = state.docs.get("inboundRequests/req-two") as Record<string, any>;
+    state.docs.set("inboundRequests/req-two", { ...job, capture_withdrawal: { withdrawn_at_iso: "2026-11-30T00:10:00.000Z" } });
+    expect(await gate()).toBe(false);
+  });
+
+  it("names at most 25 jobs and counts the rest, with Find jobs; a digest of withdrawn jobs is closed with nothing sent", async () => {
+    for (let index = 0; index < 27; index += 1) {
+      await putDescribedJob(`req-many-${String(index).padStart(2, "0")}`, { job_facts: { updatedAtIso: AT } });
+      await sendJobToApprovedCompanies(`req-many-${String(index).padStart(2, "0")}`, day("2026-11-29T12:00:00.000Z"));
+    }
+    const { sweepJobDigests } = await import("../utils/jobDigest");
+    await sweepJobDigests(day("2026-11-30T00:05:00.000Z"));
+    const [row] = to(DIGEST);
+    expect(row.subject).toBe("New jobs on Blueprint: 27 on November 29");
+    expect(row.body.match(/Open the job:/g)).toHaveLength(25);
+    expect(row.body).toContain("And 2 more on Find jobs:");
+    expect(row.body).toMatch(/sign-in\?next=%2Fcontact%2Frobot-team&link=/);
+    // A day whose every job was withdrawn before its digest: closed, nothing sent.
+    await sendJobToApprovedCompanies("req-one", day("2026-12-01T12:00:00.000Z"));
+    const job = state.docs.get("inboundRequests/req-one") as Record<string, any>;
+    state.docs.set("inboundRequests/req-one", { ...job, capture_withdrawal: { withdrawn_at_iso: "2026-12-01T13:00:00.000Z" } });
+    expect(await sweepJobDigests(day("2026-12-02T00:05:00.000Z"))).toEqual({ queued: 0, closed: 1 });
+    expect(to(DIGEST)).toHaveLength(1);
+  });
+});

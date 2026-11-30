@@ -6,8 +6,9 @@ Hermes). `CLAUDE.md` is a pointer to it.
 ## Mission
 
 A site posts one recurring job by describing it (owner, 2026-11-29); a video is
-optional. Blueprint turns it into a **job packet** that any robot deployment
-company can evaluate without visiting,
+optional. Blueprint turns it into a **job packet** from which any robot
+deployment company can tell whether a site visit is worth making, and the
+visit confirms (owner, 2026-11-30; company-facing words say so, `VISIT_WORTH_IT_LINE`),
 sends it to deployment companies Blueprint has approved, and tells the site
 who will take the job and on what evidence. The site is the user and pays
 nothing. The deployment company is the customer. Deployment companies will
@@ -111,7 +112,7 @@ and contact details are never shared without asking the site first. A
 withdrawal removes the job from every company's view at once. A copy a company
 already saved cannot be taken back; the company is asked to delete it.
 
-No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off. People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address, or typed the 6-digit code from that email on the job page (single use, at most 24 hours, stored as a keyed hash, five wrong tries per job an hour; owner, 2026-11-30, `server/utils/posterEmailCode.ts`), may press what shares contact details or records a billable event (Accept, Request this deployment, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
+No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off; a company may choose in Settings only the jobs that fit its published deployment offer on paper (with no published offer it gets every job, and is told why) and one email a day listing the day's new jobs instead of one per job (owner-approved, 2026-11-30; `server/utils/jobDigest.ts`). People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address, or typed the 6-digit code from that email on the job page (single use, at most 24 hours, stored as a keyed hash, five wrong tries per job an hour; owner, 2026-11-30, `server/utils/posterEmailCode.ts`), may press what shares contact details or records a billable event (Accept, Request this deployment, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
 approved companies on its own, the site presses Accept (or "Request this
 deployment", or "Accept this offer"), and the follow-up questions are sent.
 
@@ -127,9 +128,12 @@ of them. A technology partner is never approved by the rule.
 Owner direction, 2026-11-28: the goal is more deployments, with fewer steps.
 The pages say "deployment", never "pilot", and "job" stays the main word; the
 code keeps its first names (`pilotOffers`, `PilotOffers`). An approved
-deployment company publishes one standing deployment offer: the kinds of job
-it takes, its limits and its own terms (`client/src/lib/pilotOffers.ts`,
-`server/utils/pilotOffers.ts`). A site's job page shows the offers that fit its
+deployment company publishes up to three standing deployment offers, one per
+kind of job (owner, 2026-11-30), each with the kinds of job it takes, its limits
+and its own terms (`client/src/lib/pilotOffers.ts`, `server/utils/pilotOffers.ts`,
+`server/utils/companyOffers.ts`); each is matched on its own, and for one job a
+site sees the one offer of a company that fits (if two fit, the one whose kinds
+match the job's kind, else the first). A site's job page shows the offers that fit its
 job on paper (`client/src/lib/pilotOfferFit.ts`: only what the site said and
 what the company says it takes; an answer the site has not given never rules an
 offer out). An introduction needs two agreements: the site's press under the

@@ -14,6 +14,14 @@ export type TargetingCategories = z.infer<typeof targetingCategoriesSchema>;
 // and no effect; they are dropped when read, never sent back.
 export const updatePreferencesInputSchema = z.object({
   newsletter: z.boolean(), newJobAlerts: z.boolean(),
+  /**
+   * Which new jobs a deployment company is emailed about (owner-approved, 2026-11-30; finding C-18): every new job (the
+   * default, as before), or only jobs that fit its published deployment offer on paper (`pilotOfferFit.ts`). A company
+   * with no published offer gets every job, and is told why. Absent: every new job.
+   */
+  jobEmailJobs: z.enum(["every", "fits_offer"]).optional(),
+  /** One email a day listing the day's new jobs instead of one email per job (`server/utils/jobDigest.ts`). Absent: off. */
+  jobEmailDigest: z.boolean().optional(),
 });
 export type UpdatePreferencesInput = z.infer<typeof updatePreferencesInputSchema>;
 /**

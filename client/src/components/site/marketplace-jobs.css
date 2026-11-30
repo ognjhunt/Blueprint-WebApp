@@ -694,6 +694,10 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-term-figure dd { font-weight: 780; letter-spacing: -.01em; }
 .pilot-term dd small { display: block; margin-top: 2px; color: #6b7365; font-size: 11px; font-weight: 450; line-height: 1.3; letter-spacing: 0; }
 /* What the site provides: small icon tags. */
+.pilot-terms-extra { display: grid; gap: 10px; }
+/* "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): the company's own term, one plain line. */
+.pilot-term-rate { display: flex; align-items: center; gap: 6px; margin: 0; color: #2b3127; font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.pilot-term-rate svg { flex: none; color: #46705a; }
 .pilot-provides { display: grid; justify-items: start; gap: 6px; }
 .pilot-provides-label { color: #6b7365; font-size: 12px; font-weight: 500; }
 .pilot-provides ul, .bare-screen .pilot-provides ul { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
@@ -753,7 +757,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   .pilot-offer > .pilot-terms-row { display: contents; }
   .pilot-terms-row > .pilot-term-tiles { grid-column: 2 / -1; grid-row: 2; display: grid; margin-top: 14px;
     grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; }
-  .pilot-terms-row > .pilot-provides { grid-column: 2; grid-row: 3; margin-top: 16px; }
+  .pilot-terms-row > .pilot-terms-extra { grid-column: 2; grid-row: 3; margin-top: 16px; }
   .pilot-offer > .pilot-unknown { grid-column: 2; grid-row: 4; }
   .pilot-offer > .pilot-status { grid-column: 2; grid-row: 5; }
   .pilot-offer:not(.pilot-offer-has-action) > .pilot-status { grid-column: 2 / -1; }
@@ -835,3 +839,21 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
   .your-jobs-row .your-jobs-open { grid-column: 2; justify-self: start; min-height: 40px; padding: 6px 12px; }
   .your-jobs-sentence { font-size: 15px; }
 }
+
+/* The "Validated" line (owner-approved, 2026-11-30): one line of short parts, separated by a dot, that wraps on a phone. */
+.job-validated {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin: 2px 0 8px;
+  padding: 0;
+  list-style: none;
+  color: var(--ms-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.job-validated li { display: inline-flex; align-items: center; gap: 4px; }
+/* The dot trails its part, so a part that wraps starts its line, never a dot. */
+.job-validated li:not(:last-child)::after { content: "·"; margin: 0 7px; }
+.job-validated svg { flex: none; color: #1f6b43; }
+.company-job .job-validated { margin: 6px 0 10px; font-size: 14px; }

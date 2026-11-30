@@ -3,12 +3,12 @@
  * said and the kind of job, against what the company says it takes. Never an estimate from the video for a limit.
  *
  * An offer is ruled out only on a stated answer that cannot fit (an item heavier than the company takes, a state it does
- * not work in). "Not sure", or no answer, is `unknown`: the offer is still shown, with a plain line, and is never ruled
+ * not work in, a job done less often than the smallest job it takes, owner-approved 2026-11-30). "Not sure", or no answer, is `unknown`: the offer is still shown, with a plain line, and is never ruled
  * out for it. That keeps it flagged, not stopped.
  */
 import { KINDS_OF_JOB_TYPE, WEIGHT_RANGE_KG, isJobFactCode, jobFactNumber, weightLowerBoundKg, type JobFacts,
   type ReaderJobKind } from "./jobFacts";
-import { HOURS_ORDER, SIZE_ORDER, type OfferJobType, type PilotFitFact, type PilotOfferBody } from "./pilotOffers";
+import { HOURS_ORDER, RATE_ORDER, SIZE_ORDER, type OfferJobType, type PilotFitFact, type PilotOfferBody } from "./pilotOffers";
 
 /** The job's facts the rule reads, built on the server from the job's record. */
 export interface PilotFitJob {
@@ -49,6 +49,19 @@ export function pilotJobTypeOf(kind: ReaderJobKind | null, taskFamily: string): 
 /** A stated code's place in its order, or null for no answer, "Not sure" or anything unknown. */
 const placeOf = (order: readonly string[], code: unknown) => typeof code === "string" && order.includes(code) ? order.indexOf(code) : null;
 
+/**
+ * The job's rate as a place in `RATE_ORDER`: its times-an-hour answer, else its busiest items per minute times 60 in the
+ * same bands (under 60, 60 to 300, more than 300); null when the site gave neither.
+ */
+function rateBandOf(facts: Partial<JobFacts> | null): number | null {
+  const stated = placeOf(RATE_ORDER, facts?.perHour);
+  if (stated !== null) return stated;
+  const perMinute = jobFactNumber("peakPerMinute", facts?.peakPerMinute);
+  if (perMinute === null) return null;
+  const perHour = perMinute * 60;
+  return perHour < 60 ? 0 : perHour <= 300 ? 1 : 2;
+}
+
 export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob): PilotFit {
   const unknown: PilotFitFact[] = [];
   let why: PilotNoFitReason | null = null;
@@ -86,6 +99,14 @@ export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob): PilotFit
     const site = placeOf(HOURS_ORDER, job.facts?.hours);
     if (site === null) unknown.push("hours");
     else if (site < HOURS_ORDER.indexOf(offer.limits.minHours)) rule("hours");
+  }
+
+  // The smallest job by rate (owner-approved, 2026-11-30): the site's times-an-hour answer, else its busiest rate per minute
+  // (if even the busiest is below the limit, the job is). Out only on a stated answer; none is flagged, never ruled out.
+  if (offer.limits.minRate) {
+    const site = rateBandOf(job.facts);
+    if (site === null) unknown.push("rate");
+    else if (site < RATE_ORDER.indexOf(offer.limits.minRate)) rule("rate");
   }
 
   // Place: the job's US state against where the company works. No state on record: shown, flagged.

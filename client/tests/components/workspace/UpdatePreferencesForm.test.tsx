@@ -19,7 +19,8 @@ describe("Settings email choices", () => {
     expect(screen.getByRole("heading", { name: "Emails" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: "Email me about each new job" }));
     fireEvent.click(screen.getByRole("button", { name: "Save email choices" }));
-    expect(save).toHaveBeenCalledWith({ newsletter: false, newJobAlerts: true });
+    // Which new jobs and how (owner-approved, 2026-11-30; C-18) are saved with it, as the form shows them.
+    expect(save).toHaveBeenCalledWith({ newsletter: false, newJobAlerts: true, jobEmailJobs: "every", jobEmailDigest: false });
   });
 
   it("does not show a site the job-email box, and leaves its stored value alone", () => {

@@ -43,3 +43,16 @@ describe("the job-email switch Settings shows", () => {
       .toEqual(saved("settings", true, "optional-updates-v2"));
   });
 });
+
+describe("which new jobs, and how (owner-approved, 2026-11-30; finding C-18)", () => {
+  it("keeps the choice saved in Settings, and reads every job, one email each, for anything else", async () => {
+    const { companyJobEmailChoice } = await import("../utils/newJobAlerts");
+    const choice = buildUpdatePreferences({ newsletter: false, newJobAlerts: true, jobEmailJobs: "fits_offer", jobEmailDigest: true }, "settings");
+    expect(savedUpdatePreferences(choice)).toMatchObject({ jobEmailJobs: "fits_offer", jobEmailDigest: true });
+    expect(companyJobEmailChoice({ updatePreferences: choice })).toEqual({ jobs: "fits_offer", digest: true });
+    expect(companyJobEmailChoice({ preferencesAccountUid: "uid-1" }, choice)).toEqual({ jobs: "fits_offer", digest: true });
+    expect(companyJobEmailChoice({ updatePreferences: { ...choice, source: "signup" } })).toEqual({ jobs: "every", digest: false });
+    expect(companyJobEmailChoice({})).toEqual({ jobs: "every", digest: false });
+    expect(companyJobEmailChoice({ updatePreferences: saved("settings", true, "optional-updates-v3") })).toEqual({ jobs: "every", digest: false });
+  });
+});
