@@ -227,6 +227,23 @@ describe("the listing rule for a described job", () => {
     expect((await page()).status).toBe(200);
   });
 
+  // Owner, 2026-11-30 (finding D-12): a sentence held for a contact detail stays held, and asks for a reword, after the job
+  // adds a video, as the proof does (D-5).
+  it("a sentence held for a contact detail stays held after a video is added, and the page still asks for a reword", async () => {
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet. Call 512-555-0199.", confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    addVideo();
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    const { body } = await siteStatus({ received: true });
+    expect(body.companyStatus.described).toMatchObject({ posted: true, listed: false, waiting: "words", videoReceived: true });
+    // Reworded: listed by its video.
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "simulation_not_ready" });
+  });
+
   it("a video job posted before descriptions (not posted as a described job) is listed by its video as before, with no proof", async () => {
     const { description_authority: _authority, ...request } = jobDoc().request;
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), request: { ...request, consent_attestation: VIDEO_GRANT },

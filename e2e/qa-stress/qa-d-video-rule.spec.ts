@@ -85,6 +85,8 @@ test("a sentence held for a phone number takes a video: what companies read", as
     companyPage: companyPage.slice(0, 1500), siteAfter: siteAfter.slice(0, 1500) });
   await dumpOutbox(request, requestId, "held-sentence-video");
   await A.context.close();
+  // Still held after the video, and still asked to reword it (finding D-12, fixed: a described job keeps its sentence's hold).
+  expect(access).toEqual({ listed: false, reason: "described_words_held" });
   // Whatever the listing, the phone number never reaches a company.
   expect(JSON.stringify(reads.body ?? {})).not.toContain("555-0142");
   expect(companyPage).not.toContain("555-0142");

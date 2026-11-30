@@ -13,8 +13,8 @@
  *   description authority `2026-11-29.v7`; the site is in the United States; its poster is proven (signed in with a verified email, or it
  *   opened the job from the link we emailed); and the sentence passes the deterministic screening (a contact detail or a
  *   street address holds the job). No video is needed;
- *   A job posted under v7 that adds a video is listed by the video rule only once its poster is proven, as the
- *   described rule requires (owner, 2026-11-30; finding D-5);
+ *   A job posted under v7 that adds a video is listed by the video rule only once its poster is proven and its sentence
+ *   passes the hold, as the described rule requires (owner, 2026-11-30; findings D-5, D-12);
  * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); older cards drop out with no data change;
  * - the job sentence exists (the site's brief holds a real sentence);
  * and none of: the site's withdrawal, Blueprint's operator hold, a rights hold, an authority end (the Pipeline's
@@ -250,6 +250,10 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   // or signs in with a verified email it is closed for the reason an unproven described job is, so its page says the same.
   // A video job posted before then (not `postedAsDescribedJob`) is read exactly as before.
   if (postedAsDescribedJob(raw) && !posterProven(raw)) return closed("poster_not_proven");
+  // And its sentence's hold (finding D-12): a sentence holding a contact detail or a street address keeps the job held,
+  // and its page asking for a reword, after a video is added, as it does without one.
+  if (postedAsDescribedJob(raw) && context.brief !== undefined && describedJobSentenceHold(context.brief?.summary))
+    return closed("described_words_held");
   const details = listingDetailsForSentence(listing.details, context.brief?.summary);
   if (!rights.derived_scene_generation_allowed)
     return { listed: true, evaluationAvailable: false, reason: "recording_consent_missing", details };
