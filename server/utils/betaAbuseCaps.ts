@@ -103,11 +103,11 @@ export function intakeRefusal(decision: Exclude<DailyCapDecision, { allowed: tru
     return { status: 503, code: "intake_capacity_unavailable", retryAfterSeconds: decision.retryAfterSeconds,
       message: `We could not accept new jobs just now. Please try again in a minute, or ${CONTACT}.` };
   }
+  // The per-address cap says what the general limit says (stress test I-5, owner-approved 2026-11-30): its own words told a
+  // stranger who typed a site's address that the address had started jobs today. Its code stays, for the client.
   const message = decision.cap === "intake_ip"
     ? `Too many jobs have been started from this network today. Please try again tomorrow, or ${CONTACT}.`
-    : decision.cap === "intake_email"
-      ? `This email address has started several jobs today. Please try again tomorrow, or ${CONTACT}.`
-      : `We have reached today's limit for new jobs. Please try again tomorrow, or ${CONTACT}.`;
+    : `We have reached today's limit for new jobs. Please try again tomorrow, or ${CONTACT}.`;
   return { status: 429, code: `${decision.cap}_daily_limit`, retryAfterSeconds: decision.retryAfterSeconds, message };
 }
 

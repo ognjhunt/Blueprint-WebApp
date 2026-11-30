@@ -131,10 +131,27 @@ describe("durable daily intake caps", () => {
     expect((await sameNetwork.json()).code).toBe("intake_ip_daily_limit");
     const sameMailbox = await started.post(site("ip-c", "IP-A+second@site.test"));
     expect(sameMailbox.status).toBe(429);
-    expect((await sameMailbox.json()).code).toBe("intake_email_daily_limit");
+    const mailboxRefusal = await sameMailbox.json();
+    expect(mailboxRefusal.code).toBe("intake_email_daily_limit");
+    // Stress test I-5 (owner-approved, 2026-11-30): the same words as the general daily limit, never "this email address
+    // has started several jobs", so a refused post tells a stranger nothing about the address.
+    expect(mailboxRefusal.message).toBe("We have reached today's limit for new jobs. Please try again tomorrow, or email hello@tryblueprint.io.");
     const counters = JSON.stringify([...sharedFakeFirestoreState.docs.entries()].filter(([key]) => key.startsWith("durableDailyCap")));
     expect(counters).not.toContain("203.0.113.50");
     expect(counters).not.toContain("ip-a@site.test");
+  });
+
+  // Stress test I-5 (owner-approved, 2026-11-30): the 15-minute limit on one address answered "You have started several
+  // jobs in the last few minutes", which tells a stranger the address just started jobs. It now says what the
+  // 15-minute limit on one network says.
+  it("answers the 15-minute limit on one address in the words of the limit on one network", async () => {
+    const started = await start(); server = started.server;
+    for (const id of ["burst-a", "burst-b", "burst-c"]) expect((await started.post(site(id, "burst@site.test"))).status).toBe(201);
+    const refused = await started.post(site("burst-d", "burst@site.test"));
+    expect(refused.status).toBe(429);
+    const body = await refused.json();
+    expect(body.message).toBe("Too many tries in a short time. Please wait a few minutes and try again.");
+    expect(body.message).not.toMatch(/started|email/i);
   });
 
   it("closes intake entirely when the global limit is 0", async () => {

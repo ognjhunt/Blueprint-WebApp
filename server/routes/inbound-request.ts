@@ -1430,7 +1430,9 @@ export async function submitInboundRequest(req: Request, res: Response) {
           ok: false,
           requestId: payload.requestId,
           status: "submitted",
-          message: "You have started several jobs in the last few minutes. Please wait a little and try again.",
+          // The words of the limit on one network (stress test I-5, owner-approved 2026-11-30): "You have started several
+          // jobs" told a stranger who typed a site's address that the address had just started jobs.
+          message: "Too many tries in a short time. Please wait a few minutes and try again.",
         } satisfies SubmitInboundRequestResponse);
       }
     }
