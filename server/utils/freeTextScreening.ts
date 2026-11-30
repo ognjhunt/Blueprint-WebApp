@@ -138,7 +138,7 @@ const REDACTION_WORDS = /^(?:removed|(?:the )?(?:site|company))$/;
  */
 export function removalsOf(text: string, pieces: readonly unknown[]): { text: string; unmatched: string[] } {
   const usable = [...new Set(pieces.filter((piece): piece is string => typeof piece === "string")
-    .map(piece => piece.normalize("NFKC").trim()).filter(piece => piece.length >= 2 && piece.length <= PIECE_MAX)
+    .map(piece => piece.normalize("NFKC").trim()).filter(piece => piece.length >= 1 && piece.length <= PIECE_MAX)
     .filter(piece => piece !== REMOVED && !REDACTION_WORDS.test(foldPiece(piece))))];
   const { folded, from, width } = foldWithMap(text);
   const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
@@ -146,7 +146,9 @@ export function removalsOf(text: string, pieces: readonly unknown[]): { text: st
   const unmatched: string[] = [];
   for (const piece of usable) {
     const needle = foldPiece(piece);
-    if (needle.length < 2) continue;
+    // Punctuation or marks alone name nothing. One letter is a name too (a Chinese or Korean surname, an initial: decision
+    // 4, owner 2026-11-29): it is matched like any piece, and fails the pass closed when it is found nowhere.
+    if (!needle) continue;
     let found = false;
     for (let at = folded.indexOf(needle); at >= 0; at = folded.indexOf(needle, at + 1)) {
       const end = at + needle.length;
