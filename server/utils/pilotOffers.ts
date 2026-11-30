@@ -40,7 +40,7 @@ import {
   pilotOfferStatementLists,
   PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
-  type CompanyPilotRequest, type PilotOfferBody, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  type CompanyPilotRequest, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
@@ -607,7 +607,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     { COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
     import("./jobIntroductions"), import("./captureOutbox"), import("./websiteCaptureRights"), import("./jobCompanies")]);
   type Pressed = PilotRequestResult | { ok: true; requestedAtIso: string; auto: { uid: string; statementVersion: string; offer: PilotOfferBody } }
-    | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string } } | { sentMeanwhile: Data };
+    | { ok: true; requestedAtIso: string; applied: { statementVersion: string; answerAtIso: string; terms: PilotOfferTerms } }
+    | { sentMeanwhile: Data };
   const pressed = await store.runTransaction(async (tx): Promise<Pressed> => {
     const stored = (await tx.get(jobRef)).data() ?? null;
     if (stored && (projectWebsiteCaptureRights(stored).consent_revoked || stored.capture_withdrawal)) return { ok: false, reason: "withdrawn" };
@@ -650,7 +651,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
       introductionStatementVersion: statementVersion, state: "requested" });
-    if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? "") } };
+    if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? ""),
+      terms: offer.terms } };
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
     if (recipient) { await queueRequestEmail(tx, input.requestId, companyId, company, recipient, outboxRef); text?.(); }
     return { ok: true, requestedAtIso };
@@ -716,7 +718,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
       const letter = storedAliases(job)[input.companyId];
       const result = letter && answer ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
         statementVersion: String(request?.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
-        path: "auto" }) : { ok: false as const, reason: "not_interested" as const };
+        path: "auto", acceptedOfferTerms: input.offer.terms }) : { ok: false as const, reason: "not_interested" as const };
       if (result.ok) {
         const decidedAtIso = now().toISOString();
         await store.runTransaction(async tx => {
@@ -741,7 +743,7 @@ async function introduceAtOnce(input: { requestId: string; companyId: string; re
  * any request.
  */
 async function introduceApplied(input: { requestId: string; companyId: string; requestedAtIso: string; statementVersion: string;
-  answerAtIso: string }, now: () => Date): Promise<PilotRequestResult> {
+  answerAtIso: string; terms: PilotOfferTerms }, now: () => Date): Promise<PilotRequestResult> {
   const store = requireDb();
   const jobRef = store.collection(JOBS).doc(input.requestId);
   const requestRef = jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(input.companyId);
@@ -750,9 +752,10 @@ async function introduceApplied(input: { requestId: string; companyId: string; r
   try {
     const letter = storedAliases((await jobRef.get()).data())[input.companyId];
     // The company applied and the site's press accepts it: recorded as Accept records it, so both emails say what happened
-    // ("applied … accepted"), never that the company confirmed a request it never saw.
+    // ("applied … accepted"), never that the company confirmed a request it never saw. What was accepted is the offer's
+    // terms the site pressed beside, never the application's earlier estimate (owner decision 5, rule 2).
     const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site",
-      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso })
+      statementVersion: input.statementVersion, answerAtIso: input.answerAtIso, acceptedOfferTerms: input.terms })
       : { ok: false as const, reason: "not_interested" as const };
     if (result.ok) {
       const decidedAtIso = now().toISOString();
@@ -826,8 +829,11 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
   // What the emails say happened: the company sent its offer and the site accepted it; on a retry, the way the confirmed
   // request was first made (the site asked, and the company confirmed or its switch did).
   const path = input.sent.origin === "company" ? "sent" as const : input.sent.auto === true ? "auto" as const : "asked" as const;
+  // What was accepted is the offer's terms this request holds, the ones the site pressed beside (owner decision 5, rule 2).
+  const sentTerms = sanitizePilotOfferBody(input.sent.offerSnapshot)?.terms;
   const result = letter ? await requestIntroduction({ requestId: input.requestId, alias: letter, actor: "site", statementVersion,
-    answerAtIso: String(answer?.updatedAtIso ?? ""), path }) : { ok: false as const, reason: "not_interested" as const };
+    answerAtIso: String(answer?.updatedAtIso ?? ""), path, ...(sentTerms ? { acceptedOfferTerms: sentTerms } : {}) })
+    : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();
@@ -959,7 +965,7 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const { requestIntroduction } = await import("./jobIntroductions");
   const result = letter && answer ? await requestIntroduction({ requestId: input.taskId, alias: letter, actor: "site",
     statementVersion: String(request.introductionStatementVersion ?? ""), answerAtIso: String(answer.updatedAtIso ?? ""),
-    path: "asked" }) : { ok: false as const, reason: "not_interested" as const };
+    path: "asked", acceptedOfferTerms: snapshot.terms }) : { ok: false as const, reason: "not_interested" as const };
   const decidedAtIso = now().toISOString();
   await store.runTransaction(async tx => {
     const current = (await tx.get(requestRef)).data();

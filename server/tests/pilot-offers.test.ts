@@ -1138,6 +1138,66 @@ describe("a company's Send that commits while the site's press is being recorded
   });
 });
 
+// Owner decision 5, rule 2 (2026-11-29; stress test lane E, E-06): an introduction made from an offer records the offer's
+// terms the site pressed beside, as its request holds them, and never an earlier application's estimate; one made from an
+// application (Apply, then Accept) keeps the estimate the site read beside Accept. The billable event has no figure.
+describe("what an introduction made from an offer records (owner decision 5, 2026-11-29)", () => {
+  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const ESTIMATE = { chargeModel: "subscription", estimate: { lowUsd: 4000, highUsd: 6000 } };
+  const apply = (record: { email: string }) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+    statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, details: ESTIMATE }, signIn(record));
+  const introOf = (record: { email: string }) => state.docs.get(`inboundRequests/${ID}/introductions/${sha(record.email)}`) as Record<string, any>;
+
+  it("records, for an introduction made from an offer, the terms the site pressed beside and never an earlier estimate", async () => {
+    // The site presses beside the offer of a company that applied with an estimate first (main's E-9: the press is the
+    // introduction; a later Confirm makes nothing more).
+    expect((await apply(NORTH)).status).toBe(200);
+    await putOffer(NORTH);
+    expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true });
+    expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
+    expect(introOf(NORTH)).toMatchObject({ offerTermsAtAccept: OFFER.terms });
+    expect(introOf(NORTH)).not.toHaveProperty("estimateAtAccept");
+    // Company sends, site accepts: South applied with an estimate first, then sent other terms.
+    const southTerms = { ...OFFER.terms, weeks: 3, sitePays: { kind: "nothing" } };
+    expect((await apply(SOUTH)).status).toBe(200);
+    await putOffer(SOUTH, { ...OFFER, terms: southTerms });
+    expect((await sendOffer(SOUTH)).body).toMatchObject({ ok: true });
+    const south = (await sitePilot())!.offers.find(offer => offer.company.name === "South Robotics")!;
+    expect((await requestPilot(south.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    expect(introOf(SOUTH)).toMatchObject({ offerTermsAtAccept: southTerms });
+    expect(introOf(SOUTH)).not.toHaveProperty("estimateAtAccept");
+    // The events themselves are unchanged: no figure.
+    expect(billable()).toHaveLength(2);
+    for (const event of billable()) expect(event.priceUsd).toBeNull();
+  });
+
+  it("records the terms for an automatic introduction too", async () => {
+    expect((await apply(NORTH)).status).toBe(200);
+    await putOffer(NORTH, AUTO);
+    expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    expect(introOf(NORTH)).toMatchObject({ offerTermsAtAccept: OFFER.terms });
+    expect(introOf(NORTH)).not.toHaveProperty("estimateAtAccept");
+  });
+
+  it("records the terms for a request the company confirms", async () => {
+    await putOffer(NORTH);
+    expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true });
+    expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
+    expect(introOf(NORTH)).toMatchObject({ offerTermsAtAccept: OFFER.terms });
+    expect(introOf(NORTH)).not.toHaveProperty("estimateAtAccept");
+  });
+
+  it("keeps today's record for an introduction made from an application: the estimate the site read beside Accept", async () => {
+    expect((await apply(NORTH)).status).toBe(200);
+    const answerAtIso = (state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>).updatedAtIso;
+    const accept = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: "A",
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, answerAtIso }, await siteBrowser());
+    expect(accept.body, accept.raw).toMatchObject({ ok: true });
+    expect(introOf(NORTH)).toMatchObject({ estimateAtAccept: ESTIMATE });
+    expect(introOf(NORTH)).not.toHaveProperty("offerTermsAtAccept");
+  });
+});
+
 describe("a confirmed request whose introduction was cancelled (fault B)", () => {
   it("for a reason it may be made again after: refused on both pages, the site's button again, one new attempt on its press", async () => {
     await putOffer(NORTH);
