@@ -24,6 +24,11 @@ describe("a phone number written with look-alike letters holds a described job",
     "Call 512 555 0 1 4 7 for the layout.",
     "Text me on 512 555 0 1 4 7.",
     "Call 512 555 0 I 4 7 for the layout.",
+    "Call 512 555 l 1 4 7 for the layout.",
+    // A review of PR #1490: every separator the phone detector reads, before the letter and back to the word that calls.
+    // (Groups joined by "/" are never a phone number, written in digits or not: "24/7", fractions and dates.)
+    "Call 512,555 l 147 for the layout.",
+    "Call (512) 555 · l 147 for the layout.",
     "Call five one two five five five O one four seven for the layout.",
     "Call five one two, five five five, o one four seven.",
   ];
@@ -42,6 +47,10 @@ describe("a phone number written with look-alike letters holds a described job",
     "Rows A to O, bays 1 to 12, two levels.",
     "Sizes 0.5 1.5 2.5 3.5 and 4.5 inches.",
     "Bins 1 2 3 4 5 6 7 8 on the left rack.",
+    // A review of PR #1489: alone after a number, "l" is a litre.
+    "Fill 500 l 1000 l tanks every shift.",
+    "Pour 5 l 10 l 20 l 50 l drums from the line.",
+    "Fill 500 l, 1000 l and 2000 l tanks every shift.",
   ];
   it.each(clean)("not %s", sentence => {
     expect(containsContactDetails(sentence)).toBe(false);

@@ -474,7 +474,10 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
   // The answers' digest is built again from the answers still true when it goes (`siteAnswerDigest.ts`, X-2).
   const digestNow = queued.kind === "company_answered" && queued.status === "pending" && isAnswersDigestKey(queued.requestId, queued.idempotencyKey)
     ? await import("./siteAnswerDigest").then(module => module.answersDigestNow(queued)).catch(() => null) : null;
-  const messageNow: { subject?: string; body: string; extra?: Row } | null = bodyNow !== null ? { body: bodyNow } : digestNow;
+  // A company's daily digest of new jobs is built again from its jobs still listed when it goes (`jobDigest.ts`, X2-1).
+  const jobDigestNow = queued.kind === "robot_team_new_task" && queued.status === "pending" && queued.jobAlert?.digest === true
+    ? await import("./jobDigest").then(module => module.jobDigestNow(queued)).catch(() => null) : null;
+  const messageNow: { subject?: string; body: string; extra?: Row } | null = bodyNow !== null ? { body: bodyNow } : digestNow ?? jobDigestNow;
   const claim = await store.runTransaction(async tx => {
     const current = (await tx.get(doc.ref)).data() as OutboxEntry | undefined;
     const nowMs = Date.now();
@@ -482,7 +485,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       if (!attemptIsDue(current, nowMs)) return null;
       // Only over the exact words it was read from, on a row still never tried.
       const entry = messageNow && current.body === queued.body && current.subject === queued.subject && !current.attempts
-        ? { ...current, subject: messageNow.subject ?? current.subject, body: messageNow.body } : current;
+        ? { ...current, subject: messageNow.subject ?? current.subject, body: messageNow.body, ...(messageNow.extra ?? {}) } : current;
       tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { subject: entry.subject, body: entry.body, ...(messageNow?.extra ?? {}) }), deliveryToken: token,
         deliveryDigest: messageDigest(entry), deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS }, { merge: true });
       return { entry, uncertain: false };

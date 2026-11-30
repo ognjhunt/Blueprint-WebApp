@@ -12,6 +12,9 @@
  *   `robot_team_job_digest:{companyId}:{day}`, naming only the jobs still listed then, through the new-job email's own
  *   dispatch gate (`jobAlertIsCurrent`), which re-checks the company's approval, its job-email choice and suppression,
  *   and, for a digest, that every job it names is still listed.
+ * - At dispatch the email is built again from the jobs it names that are still listed (`jobDigestNow`, the round 2
+ *   friction audit, X2-1, 2026-11-30): a job withdrawn or held since it was queued is left out, instead of the whole
+ *   digest being cancelled; the gate then reads the jobs the rebuilt email names, and cancels it only with none left.
  *
  * Bounded by the existing limits: one email per company per day, at most `OPEN_JOBS_ALERT_MAX_JOBS` jobs named in it.
  * Nothing identifying a site is held or sent: the title, kind, how often and the country, as the new-job email says them.
@@ -25,6 +28,7 @@ import { jobDigestEmail } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { companyMaySeeJobs } from "./companyTerms";
 import { loadCompanyJobAccess } from "./teamJobAccess";
+import type { OutboxEntry } from "./captureOutbox";
 
 export const JOB_DIGESTS_COLLECTION = "companyJobDigests";
 export const jobDigestKey = (companyId: string, day: string) => `robot_team_job_digest:${companyId}:${day}`;
@@ -106,4 +110,36 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
     }
   }
   return { queued, closed };
+}
+
+/**
+ * The digest as it goes now (X2-1): built again from the jobs its row names that are still listed, as the site's answers
+ * email is (`answersDigestNow`). Null when it is not a digest row, when every job it names is still listed (it goes as
+ * queued), or when none is (its gate cancels it). Read outside the dispatch transaction, before the claim; the gate
+ * re-checks inside it that every job the rebuilt email names is listed.
+ */
+export async function jobDigestNow(entry: OutboxEntry): Promise<{ subject: string; body: string; extra: Record<string, unknown> } | null> {
+  const alert = entry.jobAlert;
+  if (!db || entry.kind !== "robot_team_new_task" || alert?.digest !== true || !Array.isArray(alert.jobIds)) return null;
+  const key = /^robot_team_job_digest:([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(String(entry.idempotencyKey ?? ""));
+  if (!key) return null;
+  const [, companyId, day] = key;
+  const [heldDoc, companyDoc] = await Promise.all([db.collection(JOB_DIGESTS_COLLECTION).doc(`${companyId}:${day}`).get(),
+    db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get()]);
+  const held = heldDoc.data(), company = companyDoc.data();
+  if (!held || !company) return null;
+  const named = new Set<string>(alert.jobIds.filter((id: unknown): id is string => typeof id === "string"));
+  const jobs = (Array.isArray(held.jobs) ? held.jobs as DigestJob[] : []).filter(job => named.has(job?.jobId));
+  const listed: DigestJob[] = [];
+  for (const job of jobs) if ((await loadCompanyJobAccess(job.jobId)).access.listed) listed.push(job);
+  if (!listed.length || listed.length === named.size) return null;
+  const email = String(entry.to ?? "").trim().toLowerCase();
+  const revision = typeof company.decidedAtIso === "string" ? company.decidedAtIso : null;
+  const { jobEmailUrl, findJobsEmailUrl } = await import("./jobAutoSend");
+  const more = Number.isInteger(held.more) ? Number(held.more) : 0;
+  const message = jobDigestEmail({ to: email, day, more, fits: held.fits === true,
+    findJobsUrl: findJobsEmailUrl({ id: companyId, email, revision }),
+    jobs: listed.map(job => ({ ...job, jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
+  return { subject: message.subject, body: message.body,
+    extra: { jobAlert: { ...alert, jobId: listed[0].jobId, jobIds: listed.map(job => job.jobId) } } };
 }
