@@ -40,6 +40,15 @@ describe("owner-link withdrawal", () => {
     expect(fetcher.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
   });
 
+  // Stress test 2026-11-29 (H-21): the confirmation's heading was an h3 straight under the page's h1 (axe heading-order).
+  it("titles the confirmation with an h2, under the page's h1", async () => {
+    render(<OwnerRecordingWithdrawal token={TOKEN} descriptionOnly summaryLabel="Withdraw my job" />);
+    fireEvent.click(await screen.findByText("Withdraw my job"));
+    expect(screen.getByRole("heading", { level: 2, name: "Withdraw your job?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog", { name: "Withdraw your job?" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  });
+
   it("posts the confirmation once and says what withdrawal does, without claiming deletion", async () => {
     const fetcher = server(null);
     vi.stubGlobal("fetch", fetcher);

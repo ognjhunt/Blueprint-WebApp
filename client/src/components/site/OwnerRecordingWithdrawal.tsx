@@ -138,7 +138,8 @@ export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descrip
           </p>}
           {open && (
             <div role="alertdialog" aria-modal="false" aria-labelledby="withdraw-confirm-title" aria-describedby="withdraw-confirm-body">
-              <h3 id="withdraw-confirm-title">{descriptionOnly ? "Withdraw your job?" : "Stop using your video?"}</h3>
+              {/* An h2: wherever the panel sits it is under the page's h1 (stress test H-21, heading order). */}
+              <h2 id="withdraw-confirm-title">{descriptionOnly ? "Withdraw your job?" : "Stop using your video?"}</h2>
               <p id="withdraw-confirm-body">
                 {descriptionOnly ? "Companies stop seeing your job at once. To post it again later, start a new job."
                   : "This cannot be undone from this page. Uploads stop now, and we stop using your video. To send a video later, you would need to start a new job."}
