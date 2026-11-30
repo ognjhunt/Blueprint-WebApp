@@ -28,7 +28,7 @@ import { readJobFacts } from "./jobFacts";
 import { rateInWords } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, suppressedForJobAlerts } from "./newJobAlerts";
+import { companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS, suppressedForJobAlerts } from "./newJobAlerts";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./request-review-auth";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
@@ -234,11 +234,12 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
     const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get()).data() as RobotTeamAccessRecord | undefined;
     const email = String(company?.email ?? "").trim().toLowerCase();
     if (!company || !companyMaySeeJobs(company) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return false;
-    // Every page of shared jobs is read until one qualifies: a full first page of withdrawn or already-sent jobs
-    // must not hide an open one behind it.
-    let jobId: string | null = null;
+    // Every page of shared jobs is read: a full first page of withdrawn or already-sent jobs must not hide an open one
+    // behind it. Every job open to the company is named on the row (up to `OPEN_JOBS_ALERT_MAX_JOBS`), so the email
+    // stands while any of them is still open (finding G-08).
+    const jobIds: string[] = [];
     let after: FirebaseFirestore.QueryDocumentSnapshot | null = null;
-    while (!jobId) {
+    while (jobIds.length < OPEN_JOBS_ALERT_MAX_JOBS) {
       let query = store.collection("inboundRequests")
         .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).orderBy("__name__").limit(OPEN_JOBS_PAGE);
       if (after) query = query.startAfter(after);
@@ -247,16 +248,18 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
         if (!doc.data()?.[AUTO_SEND_FIELD]?.sentAtIso) continue;
         const sent = await doc.ref.collection(COMPANY_SENDS_COLLECTION).where("companyId", "==", companyId).limit(1).get();
         if (!sent.empty) continue;
-        if ((await loadCompanyJobAccess(doc.id, doc.data())).access.listed) { jobId = doc.id; break; }
+        if ((await loadCompanyJobAccess(doc.id, doc.data())).access.listed) jobIds.push(doc.id);
+        if (jobIds.length >= OPEN_JOBS_ALERT_MAX_JOBS) break;
       }
       if (jobs.docs.length < OPEN_JOBS_PAGE) break;
       after = jobs.docs[jobs.docs.length - 1];
     }
+    const jobId = jobIds[0];
     if (!jobId) return false;
     const message = openJobsEmail({ to: email });
     await ref.create(buildOutboxEntry({ idempotencyKey: ref.id, requestId: jobId, kind: "robot_team_new_task", to: email,
       subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
-      jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId, companyId } }));
+      jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId, companyId, jobIds } }));
     return true;
   } catch (error) {
     logger.warn({ error }, "Could not queue the open-jobs email for a company");

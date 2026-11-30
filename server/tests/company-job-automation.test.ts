@@ -2474,6 +2474,26 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(outbox().filter(row => row.key.startsWith("robot_team_open_jobs:"))).toHaveLength(1);
   });
 
+  // Finding G-08 (owner, 2026-11-29): the open-jobs email is about every job open to the company when it accepted, so it
+  // is cancelled only when none of them is still open, not when the one job it was keyed by closes.
+  it("keeps the open-jobs email while any job in it is still open, and cancels it when none is", async () => {
+    const { emailOpenJobsToCompany } = await import("../utils/jobAutoSend");
+    withoutTerms({ termsAcceptance: undefined });
+    await sendJobToApprovedCompanies(ID);
+    state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
+    expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(true);
+    const open = outbox().find(row => row.key === `robot_team_open_jobs:${sha(NORTH.email)}`)!;
+    expect(open.jobAlert).toMatchObject({ jobId: ID, jobIds: [ID] });
+    const { jobAlertIsCurrent } = await import("../utils/newJobAlerts");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const current = (jobAlert: Record<string, unknown>) => sharedFakeFirestore.runTransaction(tx =>
+      jobAlertIsCurrent({ ...open, jobAlert } as never, tx as never));
+    // The job it was keyed by is gone; another job in it is still open: it still goes.
+    expect(await current({ ...open.jobAlert, jobId: "req-closed", jobIds: ["req-closed", ID] })).toBe(true);
+    // None of them is open any more: cancelled.
+    expect(await current({ ...open.jobAlert, jobId: "req-closed", jobIds: ["req-closed", "req-gone"] })).toBe(false);
+  });
+
   it("sends no open-jobs email when no job was sent yet, or to a company that was on every send", async () => {
     const { emailOpenJobsToCompany } = await import("../utils/jobAutoSend");
     expect(await emailOpenJobsToCompany(sha(NORTH.email))).toBe(false);
