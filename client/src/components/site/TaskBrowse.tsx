@@ -10,7 +10,7 @@ import { RobotTeamEarlyAccess } from "./RobotTeamEarlyAccess";
 import { CompanyTermsPrompt } from "./CompanyTermsPrompt";
 import { jobTitleForDisplay, libraryStageLabels, type TaskBrowseCard } from "@/types/taskBrowse";
 import { OFFER_FIT_FILTER_LABEL } from "@/lib/pilotOffers";
-import { JOB_CARD_TAG_LABELS, type JobCardTag } from "@/lib/companyJobActivity";
+import { JOB_CARD_TAG_LABELS, NO_SITE_ANSWER_YET, type JobCardTag } from "@/lib/companyJobActivity";
 import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
 import { isStandingFilter, STANDING_FILTER_LABELS, STANDING_FILTER_PARAM, standingMatches, type StandingFilter } from "@/lib/companyHome";
 import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
@@ -215,6 +215,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
               {simulationStatus && <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>}
               {offerTag && OfferIcon && <span className={`opportunity-label-offer opportunity-label-offer-${offerTag}`}>
                 <OfferIcon size={13} aria-hidden="true" />{JOB_CARD_TAG_LABELS[offerTag]}</span>}
+              {/* An application the site has not decided on for fourteen days: said beside it, with no promise (C2-10). */}
+              {offerTag === "applied" && item.noSiteAnswer && <span>{NO_SITE_ANSWER_YET}</span>}
               {/* A site with other listed jobs: the chip shows them all (the same filter as a job page's "See all"). */}
               {siteChip && !siteFilter && <button type="button" className="opportunity-label-site" onClick={() => setSiteFilter(item.siteRef!)}>
                 <Building2 size={13} aria-hidden="true" />{siteChip}</button>}

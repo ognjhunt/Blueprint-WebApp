@@ -50,7 +50,7 @@ import {
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, publishedOfferRecords, publishedOffersOf, storedOffersOf,
   type OfferIndex } from "./companyOffers";
-import { jobCardTagOf, type JobCardTag } from "../../client/src/lib/companyJobActivity";
+import { jobCardTagOf, noSiteAnswerYet, type JobCardTag } from "../../client/src/lib/companyJobActivity";
 import type { CompanyJobStanding } from "../../client/src/lib/companyHome";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
@@ -71,7 +71,8 @@ import { jobReadingOf } from "./siteRobotFit";
 import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
 import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
-import { pilotRequestWaitIsCurrent, PILOT_REQUEST_REMINDER_KIND, recordPilotRequestWait } from "./pilotRequestWaits";
+import { PILOT_REQUEST_ENDED_SITE_KIND, pilotRequestEndedNoticeIsCurrent, pilotRequestWaitIsCurrent, PILOT_REQUEST_REMINDER_KIND,
+  recordPilotRequestWait } from "./pilotRequestWaits";
 
 export const PILOT_OFFERS_COLLECTION = "pilotOffers";
 export const PILOT_REQUESTS_COLLECTION = "pilotRequests";
@@ -979,6 +980,8 @@ export async function pilotRequestEmailIsCurrent(entry: { kind: string; requestI
   tx: Tx): Promise<boolean> {
   // The reminder about the same request (`pilotRequestWaits.ts`): the same check, and it must still be that request.
   if (entry.kind === PILOT_REQUEST_REMINDER_KIND) return pilotRequestWaitIsCurrent(entry, tx);
+  // The site's email that its request ended unanswered (X2-8): that request still ended, and the email still holds.
+  if (entry.kind === PILOT_REQUEST_ENDED_SITE_KIND) return pilotRequestEndedNoticeIsCurrent(entry, tx);
   if (entry.kind !== PILOT_REQUEST_EMAIL_KIND) return true;
   const companyId = parsePilotRequestEmailKey(entry.requestId, entry.idempotencyKey);
   if (!companyId || !db) return false;
@@ -1240,7 +1243,8 @@ export async function companyListOffers(companyId: string): Promise<PilotOfferBo
  * passed), `introduced` for the "Introduced" tag. Nothing of the site.
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly PilotOfferBody[]):
-  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; standing?: CompanyJobStanding }> {
+  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; standing?: CompanyJobStanding;
+    noSiteAnswer?: true }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1274,6 +1278,8 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     && !pressedBeforeEmailedLinkRule(request, record);
   const standing: CompanyJobStanding | null = tagged?.tag === "introduced" ? "introduced" : waiting ? "waiting"
     : tagged?.tag === "fits" ? "new" : null;
+  // An application the site has not decided on for fourteen days, and no introduction under way (C2-10).
+  const noSiteAnswer = outcome.kind !== "stands" && noSiteAnswerYet(tagged);
   return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
-    ...(standing ? { standing } : {}) };
+    ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}) };
 }

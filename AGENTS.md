@@ -241,7 +241,15 @@ question or "not a fit") gets one reminder email to the company 3 days after the
 request, with its one-use sign-in link to the job; still unanswered 14 days
 after the request, the request ends: the site's card says the company did not
 answer and that it can ask another company, and the company is told nothing
-more (`server/utils/pilotRequestWaits.ts`). The site's email about a company's
+more (`server/utils/pilotRequestWaits.ts`). When another company's offer fits
+the job and the site has not asked it, the site gets one email then, "<Company>
+did not answer your request", linking to the offers on its job page; none when
+no other offer fits, and none once the job is withdrawn (owner-approved
+2026-11-30, X2-8). A company that applies is told the site decides, that the
+site is reminded after three days and that it is emailed if the site accepts;
+fourteen days after its Apply with no introduction, its Find jobs card and job
+page say "No answer from the site yet." (owner-approved 2026-11-30, C2-10;
+`noSiteAnswerYet`). The site's email about a company's
 answer says in its subject what the answer is; the first goes at once, and the
 answers given in the 15 minutes after it go as one email at the end of that
 window (`server/utils/siteAnswerDigest.ts`). That email carries the answers

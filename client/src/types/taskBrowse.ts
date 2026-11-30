@@ -64,6 +64,8 @@ export interface TaskBrowseCard extends TaskListingDetails {
    * latest (`jobCardTagOf`): Applied, Not a fit, Asked a question, Asked for a video or Introduced; else its offer's state.
    */
   tag?: import("../lib/companyJobActivity").JobCardTag;
+  /** With the tag "Applied": the site has not decided on it fourteen days after it (C2-10; `noSiteAnswerYet`). */
+  noSiteAnswer?: true;
   /**
    * For a signed-in company: its standing on the job (owner-approved, C2-5, 2026-11-30; `companyHome.ts`): a site asked for
    * its offer and waits on its Confirm, the job fits its offer with nothing passed, or they are introduced. Find jobs

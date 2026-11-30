@@ -464,6 +464,58 @@ describe("a request the company does not answer (X-5)", () => {
     expect(docsUnder("billableEvents/")).toEqual([]);
   });
 
+  // X2-8 (owner-approved 2026-11-30): when the request ends, the site is told once, by email, when another company's offer
+  // fits its job; never when none does, and never once the job is withdrawn.
+  const endedNotices = () => docsUnder("captureOutbox/").filter(row => row.kind === "pilot_request_ended_site");
+  const offerOf = (offers: Array<Record<string, any>>, name: string) => offers.find(offer => offer.company.name === name)!.offerRef;
+
+  it("tells the site once that the company did not answer, when another offer fits, and links to its offers", async () => {
+    const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    await putOffer(NORTH);
+    await putOffer(SOUTH);
+    const north = await requestPilot(offerOf((await sitePilot())!.offers, "North Robotics"));
+    expect(north.status, north.raw).toBe(200);
+    const asked = Date.parse(north.body.requestedAtIso);
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS - 1)).toEqual({ reminded: 1, ended: 0 });
+    expect(endedNotices()).toEqual([]);
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS)).toEqual({ reminded: 0, ended: 1 });
+    expect(endedNotices()).toHaveLength(1);
+    const [row] = endedNotices();
+    expect(row).toMatchObject({ to: SITE.email, subject: "North Robotics did not answer your request", status: "pending" });
+    expect(row.body.startsWith("North Robotics did not answer your request for its deployment offer. Other deployment offers fit your job: "
+      + "open it to ask another company.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n")).toBe(true);
+    // Its owner link, as the site's other emails carry it, to the offers that fit (`#offers`).
+    const link = /Open your job:\n(\S+)$/.exec(row.body)?.[1] ?? "";
+    expect(link).toMatch(/\/capture-upload\/[^/?#\s]+#offers$/);
+    expect(verifyCaptureUploadToken(/\/capture-upload\/([^#]+)#offers$/.exec(link)![1])).toMatchObject({ requestId: ID, scope: "owner", via: "email" });
+    // Nothing of South, no figure, no price, never "pilot".
+    expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
+    expect(`${row.subject}\n${row.body}`.replace(/https?:\/\/\S+/g, "")).not.toMatch(/South|5,000|8,000|\d+ weeks|\bpilot|contact@/i);
+    // Once per request.
+    expect(await sweepPilotRequestWaits(asked + 15 * DAY_MS)).toEqual({ reminded: 0, ended: 0 });
+    expect(endedNotices()).toHaveLength(1);
+    const current = () => sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(row as never, tx as never));
+    expect(await current()).toBe(true);
+    // Withdrawn before it goes: cancelled at dispatch, never sent.
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), capture_withdrawal: { withdrawn_at_iso: new Date(asked + 14 * DAY_MS).toISOString() } });
+    expect(await current()).toBe(false);
+    await deliverOutbox({ limit: 50 });
+    expect(endedNotices()[0]).toMatchObject({ status: "cancelled" });
+  });
+
+  it("sends the site nothing when no other offer fits, or the only other one was asked for already", async () => {
+    const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
+    await putOffer(NORTH);
+    await putOffer(SOUTH);
+    const offers = (await sitePilot())!.offers;
+    const north = await requestPilot(offerOf(offers, "North Robotics"));
+    expect((await requestPilot(offerOf(offers, "South Robotics"))).status).toBe(200);
+    const asked = Date.parse(north.body.requestedAtIso);
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS + 60_000)).toEqual({ reminded: 0, ended: 2 });
+    expect(endedNotices()).toEqual([]);
+  });
+
   it("sends nothing and ends nothing once the company answered, and stops for a held job", async () => {
     const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
     await putOffer(NORTH);

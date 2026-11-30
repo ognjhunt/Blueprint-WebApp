@@ -27,12 +27,14 @@ async function everyEmail(): Promise<Email[]> {
     { withdrawalCompanyBody, withdrawalCompanyOpenedBody, WITHDRAWAL_COMPANY_SUBJECT }, { pilotRequestEmail },
     { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, introductionCompanyEmail },
     { signInLinkEmail }, { buildOutcomeQuestionEmail, buildSiteOutcomeRoundEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl },
-    { applicationReminderCopy }, { pilotRequestReminderEmail }, { jobEmailUrl, findJobsEmailUrl }] = await Promise.all([
+    { applicationReminderCopy }, { pilotRequestReminderEmail, pilotRequestEndedSiteEmail }, { jobEmailUrl, findJobsEmailUrl },
+    { SITE_OFFERS_SECTION, toSection }] = await Promise.all([
     import("../utils/taskLifecycleNotifications"), import("../utils/videoAsks"), import("../utils/siteOfferNotice"),
     import("../utils/siteReplyReminders"), import("../utils/jobClarifications"), import("../utils/withdrawalCompanyNotice"),
     import("../utils/pilotOffers"), import("../utils/robotTeamAccessEmails"), import("../utils/companySignInLink"),
     import("../utils/jobOutcomes"), import("../utils/siteActionNeeded"), import("../utils/captureUploadToken"), import("../utils/jobCompanies"),
-    import("../utils/siteApplicationReminders"), import("../utils/pilotRequestWaits"), import("../utils/jobAutoSend")]);
+    import("../utils/siteApplicationReminders"), import("../utils/pilotRequestWaits"), import("../utils/jobAutoSend"),
+    import("../../client/src/lib/jobPageSections")]);
   const ownerUrl = captureUploadUrlFor(JOB, "owner", { via: "email" });
   const jobUrl = companyJobUrl(JOB);
   // The company's one-use sign-in link, as the server mints it for its job emails (G-6, X-9).
@@ -64,6 +66,8 @@ async function everyEmail(): Promise<Email[]> {
   site("site_offers_fit", siteOfferNoticeCopy(ownerUrl));
   site("site_reply_reminder", siteReplyReminderCopy(ownerUrl));
   for (const count of [1, 3]) site("site_application_reminder", applicationReminderCopy(ownerUrl, count));
+  // X2-8 (owner-approved 2026-11-30): it names the company the site asked, as the site's offer card already does.
+  site("pilot_request_ended_site", pilotRequestEndedSiteEmail({ companyName: COMPANY.company, jobUrl: toSection(ownerUrl, SITE_OFFERS_SECTION) }));
   site("site_action_needed", buildSiteActionNotification({ requestId: JOB, to: SITE.email,
     ask: { key: "k", title: "Your job is waiting for its video", nextStep: "Film or upload one full round of the job from this link." } }));
   toCompany("company_video_added", companyVideoAddedEmail(JOB, COMPANY_ID, COMPANY.email, jobUrl));
@@ -101,7 +105,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
 
   it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
     const emails = await everyEmail();
-    expect(new Set(emails.map(email => email.kind)).size).toBe(20);
+    expect(new Set(emails.map(email => email.kind)).size).toBe(21);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
       expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
@@ -118,8 +122,10 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
   it("carries nothing of the site to a company, and names no company to the site, before an introduction", async () => {
     for (const email of (await everyEmail()).filter(item => !item.afterIntroduction)) {
       const words = `${email.subject}\n${email.body}`.toLowerCase();
+      // The site's email that its request ended names the company it asked by the name its offer card shows (X2-8); never
+      // its contact details or its person.
       const secrets = email.to === "company" ? [SITE.email, "testfield", SITE.sentence, SITE.name, SITE.contact]
-        : [COMPANY.company, COMPANY.email, COMPANY.name, "north-plant"];
+        : [...(email.kind === "pilot_request_ended_site" ? [] : [COMPANY.company]), COMPANY.email, COMPANY.name, "north-plant"];
       for (const secret of secrets) expect(words, `${email.kind} carries ${secret}`).not.toContain(secret.toLowerCase());
     }
   });
@@ -136,6 +142,8 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
       expect(email.body.match(URLS)).toHaveLength(1);
     }
     expect(emails.filter(item => item.kind === "task_received" && item.body.includes("555 123"))).toHaveLength(2);
+    // The site's email that its request ended opens the offers that fit on its job page (X2-8).
+    expect(linkOf("pilot_request_ended_site")[0]).toMatch(/\/capture-upload\/[^/?#\s]+#offers$/);
     for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_simulation_ready"])
       expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
     // X-9 (owner-approved, 2026-11-30): the introduction email carries the company's one-use sign-in link for the job, as

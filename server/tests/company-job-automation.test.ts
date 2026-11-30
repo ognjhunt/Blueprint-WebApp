@@ -1721,6 +1721,31 @@ describe("introductions (E6) and money (E7)", () => {
     expectNoSiteIn("the introduced company's list", (await list(NORTH)).raw);
   });
 
+  // C2-10 (owner-approved, 2026-11-30): an application the site never acted on stayed "Applied" for ever. Fourteen days after
+  // it, with no decision from the site, its card says so (`noSiteAnswer`), with no promise; never once introduced.
+  it("marks a company's card when its application has had no decision from the site for fourteen days", async () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const cardFor = async (record: { email: string }) => ((await list(record)).body.items as Array<Record<string, any>>).find(card => card.id === ID);
+    const appliedDaysAgo = (record: { email: string }, days: number) => {
+      const key = `inboundRequests/${ID}/robotTeamInterest/${sha(record.email)}`;
+      state.docs.set(key, { ...(state.docs.get(key) as object), updatedAtIso: new Date(Date.now() - days * DAY_MS).toISOString() });
+    };
+    await interested(NORTH, SOUTH);
+    expect(await cardFor(NORTH)).not.toHaveProperty("noSiteAnswer");
+    appliedDaysAgo(NORTH, 13);
+    expect(await cardFor(NORTH)).not.toHaveProperty("noSiteAnswer");
+    appliedDaysAgo(NORTH, 15);
+    appliedDaysAgo(SOUTH, 15);
+    expect(await cardFor(NORTH)).toMatchObject({ tag: "applied", noSiteAnswer: true });
+    // The site accepts South: being introduced, then introduced, its card no longer says so.
+    expect(await requestIntroduction({ requestId: ID, alias: "Company B", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail })).toMatchObject({ ok: true });
+    expect(await cardFor(SOUTH)).not.toHaveProperty("noSiteAnswer");
+    await deliverOutbox({ limit: 50 });
+    expect(await cardFor(SOUTH)).toMatchObject({ tag: "introduced" });
+    expect(await cardFor(SOUTH)).not.toHaveProperty("noSiteAnswer");
+  });
+
   // C-2 (owner-approved, 2026-11-30): an introduction made from Apply was invisible on the company's own job page. The page
   // now says when it was made, how, and when its email went; never the site's details, which go by email only.
   it("tells the introduced company on its job page when it was introduced and when its email went, and nothing of the site", async () => {

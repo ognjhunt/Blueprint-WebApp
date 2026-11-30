@@ -111,6 +111,22 @@ describe("the job list and the company's offer", () => {
     window.history.replaceState({}, "", "/");
   });
 
+  // C2-10 (owner-approved, 2026-11-30): an application the site has not decided on fourteen days after it says so, beside
+  // its tag, with no promise.
+  it("says there is no answer from the site yet beside an application the server marks so, and nowhere else", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [
+      card({ id: "a", headline: "Job A", tag: "applied", noSiteAnswer: true }),
+      card({ id: "b", headline: "Job B", tag: "applied" }),
+      card({ id: "c", headline: "Job C", tag: "introduced", noSiteAnswer: true }),
+    ] }) });
+    render(<TaskBrowse />);
+    const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
+    expect(await row("Job A")).toHaveTextContent("No answer from the site yet.");
+    expect(Array.from((await row("Job A")).querySelectorAll(".opportunity-label-offer")).map(tag => tag.textContent)).toEqual(["Applied"]);
+    expect(await row("Job B")).not.toHaveTextContent("No answer from the site yet.");
+    expect(await row("Job C")).not.toHaveTextContent("No answer from the site yet.");
+  });
+
   it("offers no filter to a company with no published offer", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [card()] }) });
     render(<TaskBrowse />);

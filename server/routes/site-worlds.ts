@@ -306,8 +306,10 @@ router.post("/jobs/:taskId/pilot-request", csrfProtection, verifyFirebaseToken, 
 
 /** After an answer, one sentence saying what happens next. */
 function answerNextStep(state: CompanyResponseState): string {
+  // Who acts next, roughly when, and how the company is told (C2-10, owner-approved 2026-11-30): the site's one reminder
+  // three days after an application (`siteApplicationReminders.ts`) and the introduction email when it accepts.
   if (INTRODUCIBLE_RESPONSE_STATES.includes(state))
-    return "Saved. If the site accepts your application, we email you each other's contact details.";
+    return "Saved. The site decides. We remind it after three days and email you if it accepts.";
   if (state === "needs_something") return "Saved. If the site answers your question, its answer shows on this page.";
   return "Saved. The site sees this answer with your company's name, and you can change it on this page.";
 }

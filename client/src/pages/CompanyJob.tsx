@@ -8,8 +8,8 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { companyApplicationHref, companyJobReturnPath, companyJobSignInHref } from "@/lib/authReturnPath";
 import { CHARGE_MODELS, CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATE_LIMITS, ESTIMATE_UNITS, INTRODUCIBLE_RESPONSE_STATES, SIMILAR_JOBS, SIMILAR_JOBS_LABELS,
   VISIT_NOTE_LIMIT, estimateInWords, isApplicationEstimate, type ApplicationEstimate, type ChargeModel, type SimilarJobs } from "@/lib/companyResponses";
-import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, JOB_CARD_TAG_LABELS, WHAT_YOU_SENT_LABEL,
-  introductionSubjectLine, jobCardTagOf, offerActivityOf } from "@/lib/companyJobActivity";
+import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, JOB_CARD_TAG_LABELS, NO_SITE_ANSWER_YET,
+  WHAT_YOU_SENT_LABEL, introductionSubjectLine, jobCardTagOf, noSiteAnswerYet, offerActivityOf } from "@/lib/companyJobActivity";
 import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, FIT_RESPONSE_STATES,
   COMPANY_ESTIMATE_STATEMENT_VERSIONS, companyQuestionOverdue, companyQuestionWaiting, companyResponseNeedsNote, type CompanyReplyDetails, type CompanyResponseState,
   type CompanyStartWindow } from "@/lib/companyResponses";
@@ -915,6 +915,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       {` on ${dateInWords(introduced.emailedAtIso)}. `}{INTRODUCED_EMAILED_LINE}</p>
     : own && <p className="company-response-status"><strong className={`company-response-tag company-response-tag-${own.tag}`}>{JOB_CARD_TAG_LABELS[own.tag]}</strong>
       {ownDate ? ` on ${ownDate}.` : "."}</p>}
+    {/* An application the site has not decided on for fourteen days: said plainly, with no promise (C2-10). */}
+    {!introduction && noSiteAnswerYet(own) && <p className="ms-field-hint">{NO_SITE_ANSWER_YET}</p>}
     {introduction && !introduced && <p className="company-response-introduced" role="status">{INTRODUCTION_PENDING_LINE} {INTRODUCED_EMAILING_LINE}</p>}
     {introduction && <p className="ms-field-hint">{introductionSubjectLine(introduction.path)}</p>}
     {mine && !introduced && (tested || applyAgain) && <p className="ms-field-hint">{[tested

@@ -117,6 +117,9 @@ export type OutboxKind =
   | "pilot_requested_company"
   /** Company: the site's request still unanswered after 3 days; once per request (owner-approved 2026-11-30; `pilotRequestWaits.ts`). */
   | "pilot_request_reminder"
+  /** Site: its request ended unanswered at 14 days and another company's offer fits its job; once per request
+   * (owner-approved 2026-11-30, X2-8; `pilotRequestWaits.ts`). */
+  | "pilot_request_ended_site"
   /** Site: a deployment offer first fits its job; once per job, no company named (owner, 2026-11-28; `siteOfferNotice.ts`). */
   | "site_offers_fit"
   /** Site: a company first asked to see a video of its described job; once per job, no company named (owner, 2026-11-29;
