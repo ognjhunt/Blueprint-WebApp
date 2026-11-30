@@ -7,7 +7,7 @@
  *   npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability \
  *     --config firebase.json "npx playwright test --config playwright.answer-journey.config.ts --trace off"
  */
-import { postThenAddVideo } from "./helpers/describedStart";
+import { openEmailedJobLink, postThenAddVideo } from "./helpers/describedStart";
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -128,6 +128,8 @@ export async function listedJob(page: Page, request: APIRequestContext, missing:
   const jobUrl = new URL((await started.link.getAttribute("href"))!, ORIGIN).href;
   expect((await tick(request, started.requestId)).finished).toBe(true);
   await publishCompanyClip(request, started.requestId);
+  // A video never skips the poster's proof (owner, 2026-11-29): the site opens the link we emailed it.
+  await openEmailedJobLink(request, started.requestId, site.email);
   expect((await jobRecord(request, started.requestId)).access.listed).toBe(true);
   await page.goto(jobUrl);
   return { site, jobUrl, ...started };

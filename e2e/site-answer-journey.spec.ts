@@ -22,7 +22,7 @@
  * manually chosen country. The local Auth emulator answers Firebase Auth requests. The test reads the email outbox.
  */
 import { test, expect, devices, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test";
-import { postThenAddVideo } from "./helpers/describedStart";
+import { openEmailedJobLink, postThenAddVideo } from "./helpers/describedStart";
 import path from "node:path";
 
 const ORIGIN = "http://127.0.0.1:4183";
@@ -194,6 +194,9 @@ test.describe("desktop", () => {
     // companies, the job waits on its poster's proof, not on a video.
     expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
     await publishCompanyClip(request, requestId);
+    // The video does not skip that proof (owner, 2026-11-29): still not listed until the site opens the link we emailed it.
+    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    await openEmailedJobLink(request, requestId, site.email);
     await page.reload();
     await expectFirstLook(page);
     // No company has applied yet in this run, so the job is not called posted (L1-N1).
@@ -476,6 +479,7 @@ test.describe("phone", () => {
     await link.click();
     expect((await tick(request, requestId)).finished).toBe(true);
     await publishCompanyClip(request, requestId);
+    await openEmailedJobLink(request, requestId, `core-journey-phone-${stamp}@example.invalid`);
     await page.reload();
     await expectFirstLook(page);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -506,6 +510,7 @@ test.describe("phone", () => {
     }
     expect(finished).toBe(true);
     await publishCompanyClip(request, requestId);
+    await openEmailedJobLink(request, requestId, `core-journey-outage-${stamp}@example.invalid`);
     await page.reload();
     await expectFirstLook(page);
     expect(missing).toEqual([]);
