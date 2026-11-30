@@ -37,6 +37,7 @@ import { PilotTerms } from "@/components/site/PilotTerms";
 import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
 import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, videoAskedLine } from "@/lib/videoAsk";
 import { busyButton } from "@/lib/keepFocus";
+import { SEO } from "@/components/SEO";
 
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
@@ -56,6 +57,9 @@ export const LINK_SIGN_IN_LINE = "The link in your email signs you in once.";
 /** The page's one heading while it shows only the Terms prompt, and when the job could not be loaded (owner-approved, H-20). */
 export const TERMS_HEADING = "Agree to the Terms to see this job";
 export const LOAD_FAILED_HEADING = "This job could not be loaded";
+/** The page's own tab title and description (owner-approved, stress test J-23): never the home page's, written for sites. */
+export const COMPANY_JOB_SEO_TITLE = "Job | Blueprint";
+export const COMPANY_JOB_SEO_DESCRIPTION = "One job a site posted on Blueprint. Approved deployment companies see the site's description and answers, and can apply.";
 export const GATE_RETURN = "Apply below. Once you're approved, the link we email you brings you back to this job.";
 /** A declined company opening a job: why it cannot see it, and where to write (stress test, 2026-11-24). */
 export const DECLINED_COMPANY_LINE = "Only approved deployment companies can see jobs, and we cannot offer your company access yet. "
@@ -148,6 +152,7 @@ export default function CompanyJob() {
   const { jobId = "" } = useParams();
   const signInHref = companyJobSignInHref(jobId);
   return <MinimalSiteLayout signInHref={signInHref}>
+    <SEO title={COMPANY_JOB_SEO_TITLE} description={COMPANY_JOB_SEO_DESCRIPTION} />
     <div className="bare-page"><CompanyJobBody jobId={jobId} signInHref={signInHref} /></div>
   </MinimalSiteLayout>;
 }

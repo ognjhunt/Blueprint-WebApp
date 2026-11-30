@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ExternalLink, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 import { AppShell } from "@/components/blueprint/app/AppShell";
+import { SEO } from "@/components/SEO";
 import { useAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -77,6 +78,9 @@ const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(en
  * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default:
  * "Introduce me as soon as a site asks", with the company's response line under it while it is on, word for word.
  */
+export const PILOT_OFFER_SEO_TITLE = "Your deployment offer | Blueprint";
+export const PILOT_OFFER_SEO_DESCRIPTION = "Your company's one deployment offer: the kinds of job it takes, where it works and its own terms. A site whose job fits sees it on its job page.";
+
 export default function PilotOfferSettings() {
   const { currentUser } = useAuth();
   const [state, setState] = useState<"loading" | "ready" | "error" | "refused">("loading");
@@ -169,6 +173,8 @@ export default function PilotOfferSettings() {
   const thisYear = new Date().getFullYear();
 
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
+    {/* The page's own tab title and description (owner-approved, stress test J-23): never the home page's. */}
+    <SEO title={PILOT_OFFER_SEO_TITLE} description={PILOT_OFFER_SEO_DESCRIPTION} />
     <h1>{PILOT_OFFER_FORM_HEADING}</h1>
     <p className="ws-note"><Link className="ws-link" href="/settings">← Settings</Link></p>
     {state === "loading" && <p role="status">Loading…</p>}
