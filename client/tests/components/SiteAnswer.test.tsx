@@ -6,6 +6,7 @@ import { projectSimulationProof, type SimulationProof } from "@/lib/simulationPr
 import { REASON_DESCRIBED_CLEANING, REASON_UNSIZED, UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP, type AnswerRobot } from "@/lib/siteAnswer";
 import { allZeroEvaluation, cannotAssessAnswer, noPickAnswer, preparingEvaluation, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
 import type { ComponentProps } from "react";
+import { RECORDING_RIGHTS_STATEMENT_V8 } from "@/lib/recordingRightsStatement";
 
 /**
  * The answer screen as the job page renders it: with the outlook the server sends for that answer and proof. The
@@ -17,8 +18,14 @@ function SiteAnswer({ proof = null, ...props }: ComponentProps<typeof SiteAnswer
 }
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "X-CSRF-Token": "local-test" }) }));
+// The recording statement's switch (`ADD_VIDEO_STATEMENT_V8`): the shipped position unless a test turns it on.
+const statementSwitch = vi.hoisted(() => ({ on: undefined as boolean | undefined }));
+vi.mock("@/lib/recordingRightsStatement", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/recordingRightsStatement")>();
+  return { ...actual, addVideoRecordingStatement: (on?: boolean) => actual.addVideoRecordingStatement(on ?? statementSwitch.on ?? actual.ADD_VIDEO_STATEMENT_V8) };
+});
 const fetchMock = vi.fn();
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); window.localStorage.clear(); });
+beforeEach(() => { statementSwitch.on = undefined; fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); window.localStorage.clear(); });
 const response = (value: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => value });
 
 /**
@@ -504,6 +511,20 @@ describe("an older job takes the current statement on its page", () => {
       body: JSON.stringify({ granted: true, statementVersion: "2026-11-23.v6" }) }));
     expect(changed).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: OLDER_JOB_AGREE })).toBeNull();
+  });
+
+  // The same switch as "Add a video" (owner, 2026-11-30): v8 once it is on, beside the same button, and its version sent.
+  it("records recording statement v8 instead once it is turned on, with v8 word for word beside the button", async () => {
+    statementSwitch.on = true;
+    fetchMock.mockResolvedValue(response({ ok: true }));
+    render(<SiteAnswer token="owner token" answer={older} />);
+    const button = within(companies()).getByRole("button", { name: OLDER_JOB_AGREE });
+    expect(within(companies()).getByText(RECORDING_RIGHTS_STATEMENT_V8)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
+    expect(companies()).not.toHaveTextContent(V6);
+    fireEvent.click(button);
+    expect(await within(companies()).findByText(PREPARING_TO_SHARE_LINE)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent", expect.objectContaining({ method: "POST",
+      body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8" }) }));
   });
 
   it("keeps the button with the server's sentence when the agreement cannot be saved", async () => {

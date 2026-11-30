@@ -74,12 +74,16 @@ export const RECORDING_RIGHTS_STATEMENT_V8 =
  * takes the sharing versions from `sharing_statement.py`, `SHARING_STATEMENT_VERSIONS`, today v4 and v6), and makes no
  * company clip for one, so a video added under v8 before then would never join its job.
  *
- * Off: "Add a video" shows and records v6, as before, and the Pipeline is sent nothing new. On: it shows and records v8.
+ * Off: "Add a video" and the older job's agreement show and record v6, as before, and the Pipeline is sent nothing new.
+ * On: they show and record v8.
  * The server accepts both either way, and reads a job under either the same way.
  */
 export const ADD_VIDEO_STATEMENT_V8 = false;
 
-/** The sentence "Add a video" shows above "Agree and continue", and the version its press records: one pair, never apart. */
+/**
+ * The sentence "Add a video" shows above "Agree and continue", and the version its press records: one pair, never apart.
+ * The older job's agreement on its page ("Agree and send my job", `SiteAnswer.tsx`) shows and records the same pair.
+ */
 export function addVideoRecordingStatement(on: boolean = ADD_VIDEO_STATEMENT_V8): { version: RecordingRightsStatementVersion; text: string } {
   return on ? { version: RECORDING_RIGHTS_STATEMENT_V8_VERSION, text: RECORDING_RIGHTS_STATEMENT_V8 }
     : { version: RECORDING_RIGHTS_STATEMENT_V6_VERSION, text: RECORDING_RIGHTS_STATEMENT_V6 };

@@ -260,10 +260,13 @@ describe("recorded statements keep their exact text under their version", () => 
     const described = sourceText("client/src/components/site/DescribedJob.tsx");
     expect(described).toMatch(/\{SITE_START_CONSENT_DESCRIBED_V7\}/);
     expect(described).toMatch(/statementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION/);
-    // The older job's agreement on its page ("Agree and send my job") shows and records v6.
+    // The older job's agreement on its page ("Agree and send my job") shows the same statement as "Add a video", from the
+    // same switch (owner, 2026-11-30: v6, or v8 once on), and records the version of that same sentence.
     const answer = sourceText("client/src/components/site/SiteAnswer.tsx");
-    expect(answer).toMatch(/helper=\{RECORDING_RIGHTS_STATEMENT_V6\}/);
-    expect(answer).toMatch(/statementVersion: RECORDING_RIGHTS_STATEMENT_V6_VERSION/);
+    expect(answer).toMatch(/const agreement = addVideoRecordingStatement\(\);/);
+    expect(answer).toMatch(/helper=\{agreement\.text\}/);
+    expect(answer).toMatch(/statementVersion: agreement\.version/);
+    expect(answer).not.toMatch(/RECORDING_RIGHTS_STATEMENT_V6\b/);
     // "Add a video" shows the add-video statement above "Agree and continue" and records the version of that same
     // sentence: one value read once per press, so the line shown and the version sent cannot differ.
     const upload = sourceText("client/src/pages/SelfCaptureUpload.tsx");

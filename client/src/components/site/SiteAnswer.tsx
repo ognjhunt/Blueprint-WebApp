@@ -6,7 +6,7 @@ import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
-import { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V6_VERSION } from "@/lib/recordingRightsStatement";
+import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
 
 /** The job page's lines for the phase, kept in `@/lib/jobOutlook` so staff see the same words; re-exported here. */
@@ -685,6 +685,9 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [agreed, setAgreed] = useState(false);
+  // The current recording statement, the same one "Add a video" shows (v6, or v8 once it is turned on:
+  // `ADD_VIDEO_STATEMENT_V8`), and the version its press records: one pair, so the two cannot differ.
+  const agreement = addVideoRecordingStatement();
   async function agree() {
     if (busy) return;
     setBusy(true); setError("");
@@ -692,7 +695,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
       const response = await fetch(`/api/self-capture/uploads/${encodeURIComponent(token)}/recording-consent`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
         // The version of the exact sentence shown above the button.
-        body: JSON.stringify({ granted: true, statementVersion: RECORDING_RIGHTS_STATEMENT_V6_VERSION }),
+        body: JSON.stringify({ granted: true, statementVersion: agreement.version }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : OLDER_JOB_FAILED);
@@ -721,7 +724,7 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   else if (sharing.outsideRegion) body = <BareGroup><BareLead>{captureRegionHeldNotice}</BareLead></BareGroup>;
   else if (sharing.olderStatement) body = <BareGroup>
     <BareLead>{OLDER_JOB_LINES}</BareLead>
-    <BareButton onClick={() => void agree()} disabled={busy} helper={RECORDING_RIGHTS_STATEMENT_V6}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
+    <BareButton onClick={() => void agree()} disabled={busy} helper={agreement.text}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
     {error && <p role="alert">{error}</p>}
   </BareGroup>;
   else body = <BareGroup><BareLead>{sharing.videoReceived === false ? "Send a video to post your job." : NOT_SHARED_YET}</BareLead></BareGroup>;
