@@ -1519,6 +1519,33 @@ describe("the site's one email when a deployment offer fits its job", () => {
     expect(jobDoc()).not.toHaveProperty("site_offer_notice");
   });
 
+  // X-4 (owner-approved 2026-11-30): the site's page lists the offers that fit; once the site opened it after the fit was
+  // found, the email would tell it what it saw, so it is not delivered (checked at dispatch, as other notices are).
+  it("is not delivered once the site opened its job page after the fit was found, and waits before its first try", async () => {
+    await putOffer(NORTH);
+    // A page read before the fit was found records nothing.
+    await siteStatus();
+    expect(jobDoc()).not.toHaveProperty("site_offer_notice");
+    const queued = await notice.queueSiteOfferNotice(ID);
+    expect(queued).toMatchObject({ queued: true });
+    const [row] = offerNotices();
+    expect(row.nextAttemptAtMs).toBe(Date.parse((queued as { queuedAtIso: string }).queuedAtIso) + notice.SITE_OFFER_NOTICE_HOLD_MS);
+    expect(await noticeCurrent(row)).toBe(true);
+    // A film-only link is not the site's job page.
+    expect((await call("GET", `/api/site-task-brief/${token("film")}/status`)).status).toBe(200);
+    await vi.waitFor(async () => expect(await noticeCurrent(row)).toBe(true));
+    expect(jobDoc().site_offer_notice).not.toHaveProperty("seenAtIso");
+    // The site opens its page: the offers are in front of it, and the email is not sent.
+    const page = await siteStatus();
+    expect(page.body.companyStatus.pilotOffers.offers).toHaveLength(1);
+    await vi.waitFor(() => expect(jobDoc().site_offer_notice).toMatchObject({ seenAtIso: expect.any(String) }));
+    expect(await noticeCurrent(row)).toBe(false);
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    state.docs.set(row.key, { ...(state.docs.get(row.key) as Record<string, unknown>), nextAttemptAtMs: 0 });
+    await deliverOutbox({ limit: 50 });
+    expect(offerNotices()[0]).toMatchObject({ status: "cancelled" });
+  });
+
   it("is cancelled at dispatch once it stops being true", async () => {
     await putOffer(NORTH);
     await notice.queueSiteOfferNotice(ID);

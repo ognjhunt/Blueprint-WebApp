@@ -1800,6 +1800,11 @@ router.get("/:token/status", async (req: Request, res: Response) => {
           : undefined)
         .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not save the job's poster key"));
     }
+    // The site's own page shows the offers that fit: once its offer-fits email is queued, this read tells the outbox the
+    // site saw them, so that email is not sent (X-4, `siteOfferNotice.ts`). Best effort; it never fails the read.
+    if (payload.scope === "owner" && request && !request.captureRights.consent_revoked)
+      void import("../utils/siteOfferNotice").then(({ recordSiteOfferNoticeSeen }) => recordSiteOfferNoticeSeen(payload.requestId, request.answerSource))
+        .catch(() => undefined);
     // A job link authenticates the same job after a video update. Current
     // progress follows the selected immutable revision; old receipts remain.
     if (request?.active_capture_id) payload = { ...payload, captureId: request.active_capture_id };

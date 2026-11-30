@@ -120,8 +120,9 @@ makes it, with the same billable event (`requestIntroduction`, nowhere else).
 After it both pages show a deployment sheet: a summary of what each side said,
 not an agreement. A company's terms are its own, given before a site visit: not
 a quote, and Blueprint does not check or guarantee them. A site is emailed once
-per job when an offer first fits it, with no company's name and no figure
-(`server/utils/siteOfferNotice.ts`). The simulation of a site is built when an
+per job when an offer first fits it, with no company's name and no figure,
+unless it opened its job page after the fit was found and before the email
+goes (`server/utils/siteOfferNotice.ts`). The simulation of a site is built when an
 approved company asks for it on a job with a video (`server/utils/simulationRequest.ts`);
 one request builds it for every company, and until then the job has its
 sound-free video. A company can ask while the job is listed: the first request
