@@ -48,10 +48,20 @@ export function sentencesOf(text: string): string[] {
   return text.split(/(?<=[.!?])\s+|\n+/).map(sentence => sentence.trim()).filter(Boolean);
 }
 
+/**
+ * A link's opaque token (a signed or encrypted value in its query: the unsubscribe token, a one-use sign-in link) is
+ * ciphertext, not words a person reads. By chance one spells a currency code before a digit ("…-usd8…"): one built
+ * unsubscribe footer in about 7,700 (measured 2026-11-30), which failed the email guard about one run in 117 on
+ * unrelated changes. So a query value of 24 or more unbroken URL characters is not read. A shorter value is still read
+ * ("?amount=30usd"), and so is every word around the link.
+ */
+const OPAQUE_QUERY_VALUE = /([?&][A-Za-z0-9_.~-]+=)[A-Za-z0-9_.~%-]{24,}/g;
+export const withoutOpaqueLinkTokens = (text: string) => text.replace(OPAQUE_QUERY_VALUE, "$1…");
+
 /** Each rule each sentence of `text` breaks, as `rule: “sentence”`. */
 export function priceFindings(text: string): string[] {
   const findings: string[] = [];
-  for (const sentence of sentencesOf(text))
+  for (const sentence of sentencesOf(withoutOpaqueLinkTokens(text)))
     for (const rule of PRICE_RULES) if (rule.test(sentence)) findings.push(`${rule.name}: “${sentence}”`);
   return findings;
 }
