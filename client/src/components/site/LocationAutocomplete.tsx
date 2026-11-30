@@ -579,8 +579,11 @@ export function LocationAutocomplete(props: {
           )}
         </div>
       )}
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px 12px", marginTop: "8px", fontSize: "0.85em" }}>
-        <button ref={locationButton} type="button" className="ms-text-link" disabled={locationStatus === "loading" || locationStatus === "resolving"}
+      {/* "Use my location" and what it says. The start form sets the button on its field's label row (S2-8,
+          `.location-actions` in described-job.css); the line under the box then holds only what it says. */}
+      <div className="location-actions" style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px 12px", fontSize: "0.85em" }}>
+        <button ref={locationButton} type="button" className="ms-text-link location-use" disabled={locationStatus === "loading" || locationStatus === "resolving"}
+          data-idle={locationStatus === "nearby" || locationStatus === "loading" || locationStatus === "resolving" ? undefined : ""}
           onPointerDown={(event) => event.preventDefault()}
           onClick={locationStatus === "nearby" ? clearMyLocation : useMyLocation}
           style={{ background: "none", border: 0, padding: "4px 0", cursor: locationStatus === "loading" || locationStatus === "resolving" ? "wait" : "pointer", font: "inherit" }}>

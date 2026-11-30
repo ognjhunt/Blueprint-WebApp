@@ -4,7 +4,7 @@ import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import { SITE_RESPONSES_SECTION } from "@/lib/jobPageSections";
+import { SITE_RESPONSES_SECTION, entryWaitsOnSite } from "@/lib/jobPageSections";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
@@ -531,10 +531,19 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
   </div>;
 }
 
-/** The section's lines (see `AnswerReason` for each answer's why). */
-function CompanyEntries({ token, activity, onIntroduced, posted }: { token: string; activity: SiteCompanyActivity | undefined;
-  posted: boolean;
-  onIntroduced?: () => void }) {
+/**
+ * The section's lines (see `AnswerReason` for each answer's why). What waits on the site comes first (owner, 2026-11-30;
+ * friction audit S2-6): an application to Accept (a company that sent its offer applied too) and a question to Reply to,
+ * in their own list, above the stepper (`tracker`), the section's line (`lead`), the counts, the comparison table and the
+ * rest of the entries (the companies already met, the other answers, the sends), each list in date order.
+ */
+function CompanyEntries({ token, activity, onIntroduced, posted, tracker = null, lead = null }: { token: string;
+  activity: SiteCompanyActivity | undefined; posted: boolean;
+  onIntroduced?: () => void;
+  /** The stepper, drawn under what waits on the site. */
+  tracker?: ReactNode;
+  /** The section's line, drawn under the stepper. */
+  lead?: ReactNode }) {
   const [busy, setBusy] = useState<string | null>(null);
   // A refusal or failure of Accept, with the answer it was pressed beside (`atIso`): it stays said while that answer is
   // shown, or while the company cannot be accepted, and goes once the company can be accepted on a newer answer.
@@ -554,7 +563,7 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
     setRequested(current => current.filter(alias => activity.entries.some(entry =>
       entry.kind === "answered" && entry.alias === alias && entry.canIntroduce === true)));
   }, [activity]);
-  if (!isSiteCompanyActivity(activity)) return null;
+  if (!isSiteCompanyActivity(activity)) return <>{tracker}{lead && <BareGroup>{lead}</BareGroup>}</>;
   // The sentence beside Accept that is true for this job, as the server chose it; the press sends its version.
   const readVersion = isIntroductionStatementVersion(activity.introductionStatementVersion)
     ? activity.introductionStatementVersion : undefined;
@@ -604,19 +613,10 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
   // `tested_can_do`, E9), with no limit per job (owner, 2026-11-12).
   const replies = activity.entries.filter(entry => entry.kind === "answered").length;
   const views = activity.views ?? 0;
-  // Where the job stands, in two counts. Not how long the first response took: it decides nothing for the site (owner,
-  // 2026-11-25: the site's screen is cut to whom it meets).
-  return <>
-    {(posted || replies > 0) && <div className="site-company-summary">
-      <p className="site-company-metrics">
-        {/* `views` counts the distinct approved companies that opened the job (`companyJobViews.ts`). */}
-        {activity.views !== null && <span>Viewed by {views} {views === 1 ? "company" : "companies"}</span>}
-        <span>{replies} {replies === 1 ? "response" : "responses"}</span>
-      </p>
-    </div>}
-    <CompareApplicants entries={answered} estimateNotes={estimateNotes} />
-    {activity.entries.length > 0 && <ul className="site-job-company-entries" aria-label="Company responses">
-      {activity.entries.map((entry, index) => <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
+  // What waits on the site, then the rest, each in date order (S2-6).
+  const waiting = activity.entries.filter(entryWaitsOnSite);
+  const rest = activity.entries.filter(entry => !entryWaitsOnSite(entry));
+  const entryItem = (entry: SiteCompanyActivity["entries"][number], index: number) => <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
         {entry.kind === "sent" ? <p className="bare-helper">{sentToCompany(entry.alias, dateInWords(entry.atIso))}</p> : <>
           <div className="site-company-response-title">
             <CompanyMark name={shownName(entry)} size={32} />
@@ -658,10 +658,32 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
         {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
         {entry.kind === "answered" && errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
           : <p role="alert">{errorFor(entry)}</p>)}
-      </li>)}
+      </li>;
+  // Where the job stands, in two counts. Not how long the first response took: it decides nothing for the site (owner,
+  // 2026-11-25: the site's screen is cut to whom it meets).
+  const summary = (posted || replies > 0) && <div className="site-company-summary">
+    <p className="site-company-metrics">
+      {/* `views` counts the distinct approved companies that opened the job (`companyJobViews.ts`). */}
+      {activity.views !== null && <span>Viewed by {views} {views === 1 ? "company" : "companies"}</span>}
+      <span>{replies} {replies === 1 ? "response" : "responses"}</span>
+    </p>
+  </div>;
+  return <>
+    {waiting.length > 0 && <ul className="site-job-company-entries site-job-company-waiting" aria-label={WAITING_ON_YOU}>
+      {waiting.map(entryItem)}
     </ul>}
+    {tracker}
+    <BareGroup>
+      {lead}
+      {summary}
+      <CompareApplicants entries={answered} estimateNotes={estimateNotes} />
+      {rest.length > 0 && <ul className="site-job-company-entries" aria-label="Company responses">{rest.map(entryItem)}</ul>}
+    </BareGroup>
   </>;
 }
+
+/** The name of the list of what waits on the site under Applicants (S2-6): read by a screen reader, not shown. */
+export const WAITING_ON_YOU = "Waiting on you";
 
 /** What the first look rests on, folded under "Why" with a chevron, closed until the site opens it. */
 export const FIRST_LOOK_WHY = "Why";
@@ -720,19 +742,23 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   let body: ReactNode;
   // A withdrawn job shares nothing, and a closed one whose job is not visible says so plainly.
   const ends = ended === "withdrawn" || (ended === "closed" && sharing.state !== "visible");
+  // The tracker, while the job is being posted or is posted; a withdrawn, closed or hidden job says so instead. It is drawn
+  // under what waits on the site (S2-6), so the entries draw it.
+  const tracked = !ends && (sharing.state === "visible" || sharing.state === "preparing");
+  const tracker = tracked ? <JobTracker sharing={sharing} activity={activity} /> : null;
   if (ends) body = <BareGroup><BareLead>{NOTHING_IS_SHARED}</BareLead></BareGroup>;
-  else if (sharing.state === "visible" || sharing.state === "preparing" || agreed) body = <BareGroup>
-    <BareLead>{sharing.state === "visible" ? (sharing.noCompanyCanSee ? NO_COMPANY_CAN_SEE_LINE : SHARED_LINE) : sharing.videoReceived
-      ? "Video received. We're preparing your job for posting."
-      : sharing.videoReceived === false ? "Not posted yet." : PREPARING_TO_SHARE_LINE}</BareLead>
-    {/* A site with another listed job is told, once, that companies see them side by side, without its name. */}
-    {sharing.state === "visible" && !sharing.noCompanyCanSee && sharing.otherListedJobs && <p className="bare-helper">{SITE_ALSO_SEEN}</p>}
-    <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"} />
-  </BareGroup>;
-  else if (sharing.state === "not_visible") body = <BareGroup>
-    <BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>
-    <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={false} />
-  </BareGroup>;
+  else if (sharing.state === "visible" || sharing.state === "preparing" || agreed) {
+    body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"}
+      tracker={tracker} lead={<>
+        <BareLead>{sharing.state === "visible" ? (sharing.noCompanyCanSee ? NO_COMPANY_CAN_SEE_LINE : SHARED_LINE) : sharing.videoReceived
+          ? "Video received. We're preparing your job for posting."
+          : sharing.videoReceived === false ? "Not posted yet." : PREPARING_TO_SHARE_LINE}</BareLead>
+        {/* A site with another listed job is told, once, that companies see them side by side, without its name. */}
+        {sharing.state === "visible" && !sharing.noCompanyCanSee && sharing.otherListedJobs && <p className="bare-helper">{SITE_ALSO_SEEN}</p>}
+      </>} />;
+  }
+  else if (sharing.state === "not_visible") body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged}
+    posted={false} lead={<BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>} />;
   // A job outside the United States is saved and never listed: said once, here, and never that a video would post it.
   else if (sharing.outsideRegion) body = <BareGroup><BareLead>{captureRegionHeldNotice}</BareLead></BareGroup>;
   else if (sharing.olderStatement) body = <BareGroup>
@@ -743,12 +769,9 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   // Not shared, no older statement: reached by a site's job with no country recorded, which is offered no agreement. A job
   // is posted from its description (owner, 2026-11-29), so it is never told a video would post it (stress test J-24).
   else body = <BareGroup><BareLead>{NOT_SHARED_YET}</BareLead></BareGroup>;
-  // The tracker, while the job is being posted or is posted; a withdrawn, closed or hidden job says so instead.
-  const tracked = !ends && (sharing.state === "visible" || sharing.state === "preparing");
   // `responses`: the stable id an email about an application or a question links to (owner, 2026-11-30; X-8).
   return <section id={SITE_RESPONSES_SECTION} className="site-answer-section site-company-panel" aria-labelledby="site-job-companies">
     <h2 id="site-job-companies" tabIndex={-1}>{SECTION_COMPANIES}</h2>
-    {tracked && <JobTracker sharing={sharing} activity={activity} />}
     {body}
   </section>;
 }

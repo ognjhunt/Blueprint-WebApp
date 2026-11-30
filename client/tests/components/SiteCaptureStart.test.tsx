@@ -568,33 +568,43 @@ it("asks for the sentence on the first screen, required, and sends it as the con
 });
 
 // Owner, 2026-11-30: "we need to stop just asking for 1 sentence - the site should be able to be as descriptive as
-// possible". The field invites detail: its label, a roomy box, one helper line, what helps (never required), a realistic
-// example, a counter only near the limit, and no word anywhere about one sentence. The recorded statement typing
-// confirms stays under it, word for word.
+// possible". The field invites detail: its label, a box that grows with the text, one helper line, what helps (never
+// required), a realistic example, a counter only near the limit, and no word anywhere about one sentence. The recorded
+// statement typing confirms stays under it, word for word. Owner, 2026-11-30 (friction audit S2-8): the helper line, what
+// helps and the example open in place from one quiet line, "What helps ›", and the placeholder is short, so "Post my job"
+// is above the fold on a phone (e2e/site-journey-fold-390.spec.ts).
 describe("the job's description invites detail", () => {
-  it("asks to describe the job in a roomy box, says what helps, and never asks for one sentence", async () => {
+  it("asks to describe the job in a box that grows, says what helps one line away, and never asks for one sentence", async () => {
     await renderReady(<SiteCaptureStart />);
     const task = screen.getByLabelText("Describe the job") as HTMLTextAreaElement;
     expect(task).toBe(document.querySelector("#start-task"));
     expect(task.tagName).toBe("TEXTAREA");
-    expect(Number(task.getAttribute("rows"))).toBeGreaterThanOrEqual(5);
+    expect(Number(task.getAttribute("rows"))).toBe(3);
     expect(task).not.toHaveAttribute("maxlength");
-    // A realistic example over several lines.
-    expect(task.placeholder.split("\n").length).toBeGreaterThanOrEqual(3);
-    expect(task.placeholder).toMatch(/^For example:/);
-    expect(task.placeholder).toMatch(/\b(?:lb|inches)\b/);
+    // A short placeholder; the realistic example is under "What helps ›".
+    expect(task.placeholder).toBe("What should the robot do?");
     expect(screen.getByText("The job in your own words, the place and your email. No video needed.")).toBeVisible();
-    const help = document.querySelector("#start-task-help")!;
-    expect(help).toHaveTextContent("The more you tell companies, the better they can answer.");
-    const helps = within(help as HTMLElement).getByRole("list", { name: "What helps" });
+    const more = screen.getByText("What helps", { selector: "summary span" }).closest("details")!;
+    expect(more).not.toHaveAttribute("open");
+    const helps = within(more).getByRole("list", { name: "What helps" });
+    expect(helps).not.toBeVisible();
+    fireEvent.click(within(more).getByText("What helps"));
+    expect(more).toHaveAttribute("open");
+    expect(within(more).getByText("The more you tell companies, the better they can answer.")).toBeInTheDocument();
     expect(within(helps).getAllByRole("listitem").map(item => item.textContent)).toEqual([
       "What the robot handles: its size, its weight and how it is packed",
       "Where it picks things up and where it puts them down",
       "How often, and for how long",
       "Anything unusual",
     ]);
-    // The recorded statement typing confirms, word for word, as before.
+    const example = more.querySelector(".dj-describe-example")!;
+    expect(example.textContent!.split("\n").length).toBeGreaterThanOrEqual(3);
+    expect(example.textContent).toMatch(/^For example:/);
+    expect(example.textContent).toMatch(/\b(?:lb|inches)\b/);
+    // The recorded statement typing confirms, word for word, as before, and not folded.
+    const help = document.querySelector("#start-task-help")!;
     expect(help).toHaveTextContent(`Typing it confirms: “${TASK_CONFIRMATION_STATEMENT}”`);
+    expect(help.closest("details")).toBeNull();
     expect(task.getAttribute("aria-describedby")!.split(" ")).toContain("start-task-help");
     // No counter until the text nears the limit.
     expect(document.querySelector("#start-task-count")).toBeNull();
@@ -617,7 +627,7 @@ describe("the job's description invites detail", () => {
     expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.");
   });
 
-  it("grows the box with the text, from five lines, and scrolls inside it past its tallest", async () => {
+  it("grows the box with the text, from three lines, and scrolls inside it past its tallest", async () => {
     await renderReady(<SiteCaptureStart />);
     const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
     // The browser's layout, which the test environment does not compute: a 24 px line and 12 px padding top and bottom.
@@ -637,11 +647,11 @@ describe("the job's description invites detail", () => {
     expect(task.style.overflowY).toBe("auto");
     content = 2 * 24;
     describeTask("Stack cartons.");
-    expect(task.style.height).toBe(`${5 * 24 + 24 + 2}px`);
-    // Empty, it is five lines, however long its example is.
+    expect(task.style.height).toBe(`${3 * 24 + 24 + 2}px`);
+    // Empty, it is three lines (S2-8), however long a placeholder is.
     content = 13 * 24;
     describeTask("");
-    expect(task.style.height).toBe(`${5 * 24 + 24 + 2}px`);
+    expect(task.style.height).toBe(`${3 * 24 + 24 + 2}px`);
     vi.mocked(window.getComputedStyle).mockRestore();
   });
 });

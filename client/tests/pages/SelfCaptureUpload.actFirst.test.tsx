@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
 import { offersToActOn, responsesToActOn } from "@/lib/jobPageSections";
+import { JobCompanyResponses } from "@/components/site/SiteAnswer";
 import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
 import { projectSimulationProof } from "@/lib/simulationProof";
 
@@ -89,6 +90,51 @@ describe("what waits on the site, and nothing else", () => {
     // A company that said Not a fit (S2-5): its card has no button, so nothing waits on the site there.
     expect(offersToActOn(offers({ ...offer("North Robotics", "a"), notAFit: { reason: "Not in Texas." } }) as never)).toBe(false);
     expect(offersToActOn(offers() as never)).toBe(false);
+  });
+});
+
+/**
+ * Owner, 2026-11-30 (friction audit S2-6): inside Applicants, what waits on the site came after a six-step stepper, a
+ * comparison table and the companies already met (Reply at 1661 px, Accept at 2060 px at 390). It comes first now: an
+ * application to Accept (a company that sent its offer applied too), a question to Reply to; then the stepper, the
+ * comparison table, and the rest in date order.
+ */
+describe("inside Applicants, what waits on the site comes first", () => {
+  const met = { kind: "answered", alias: "E", atIso: "2026-11-29T10:30:00.000Z", state: "interested",
+    applicant: { name: "Elm Robotics", website: "https://elm.example" }, canIntroduce: false, introducedAtIso: "2026-11-29T10:40:00.000Z",
+    company: { name: "Elm Robotics", contactName: "Eli Elm", email: "eli@elm.example" }, details: { chargeModel: "undecided" } };
+  const notAFit = { kind: "answered", alias: "O", atIso: "2026-11-29T10:50:00.000Z", state: "declined", reason: "Not in Texas this year." };
+  const fir = applicant({ alias: "F", atIso: "2026-11-29T11:10:00.000Z", applicant: { name: "Fir Robotics", website: "https://fir.example" },
+    details: { chargeModel: "undecided" } });
+  const all = (root: Element) => [...root.querySelectorAll("*")];
+
+  it("puts Accept and Reply above the stepper, the comparison table and the companies already met", () => {
+    render(<JobCompanyResponses token={TOKEN} sharing={SHARED as never} activity={activity([met, asking(), notAFit, fir]) as never} />);
+    const section = screen.getByRole("region", { name: "Applicants" });
+    const at = (element: Element) => all(section).indexOf(element);
+    const accept = within(section).getByRole("button", { name: "Accept" });
+    const reply = within(section).getByText("Reply", { selector: "summary" });
+    const tracker = within(section).getByRole("list", { name: "Where your job stands" });
+    const compare = within(section).getByRole("region", { name: "Compare applicants" });
+    const metDetails = within(section).getByText("eli@elm.example");
+    const notAFitEntry = within(section).getByText(/Not in Texas this year/);
+    for (const waiting of [accept, reply]) for (const after of [tracker, compare, metDetails, notAFitEntry])
+      expect(at(waiting), `${waiting.textContent} before ${after.textContent?.slice(0, 30)}`).toBeLessThan(at(after));
+    // Waiting entries in their own list, in date order (the question came first); the rest in theirs.
+    const waiting = within(section).getByRole("list", { name: "Waiting on you" });
+    expect([...waiting.querySelectorAll(":scope > li")].map(item => item.querySelector("h3")?.textContent)).toEqual(["B", "Fir Robotics"]);
+    const rest = within(section).getByRole("list", { name: "Company responses" });
+    expect([...rest.querySelectorAll(":scope > li")].map(item => item.querySelector("h3")?.textContent)).toEqual(["Elm Robotics", "O"]);
+    expect(at(waiting)).toBeLessThan(at(tracker));
+  });
+
+  it("keeps one list, after the stepper, when nothing waits", () => {
+    render(<JobCompanyResponses token={TOKEN} sharing={SHARED as never} activity={activity([met, notAFit]) as never} />);
+    const section = screen.getByRole("region", { name: "Applicants" });
+    expect(within(section).queryByRole("list", { name: "Waiting on you" })).toBeNull();
+    const at = (element: Element) => all(section).indexOf(element);
+    expect(at(within(section).getByRole("list", { name: "Where your job stands" })))
+      .toBeLessThan(at(within(section).getByRole("list", { name: "Company responses" })));
   });
 });
 

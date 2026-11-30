@@ -114,7 +114,14 @@ const TASK_MISSING = "Say what the robot should do.";
 export const DESCRIBE_LABEL = "Describe the job";
 export const DESCRIBE_SUB = "The job in your own words, the place and your email. No video needed.";
 export const DESCRIBE_HELPER = "The more you tell companies, the better they can answer.";
+/**
+ * What helps and the worked example open in place from one quiet line under the box (owner, 2026-11-30; friction audit
+ * S2-8: they pushed "Post my job" below the fold at 390), and the placeholder is short (`DESCRIBE_PLACEHOLDER`).
+ */
 export const DESCRIBE_HELPS_TITLE = "What helps";
+export const DESCRIBE_PLACEHOLDER = "What should the robot do?";
+/** The empty box's height in lines; it grows with the text to 18 (S2-8: five lines pushed "Post my job" below the fold). */
+export const DESCRIBE_ROWS = 3;
 export const DESCRIBE_HELPS = [
   "What the robot handles: its size, its weight and how it is packed",
   "Where it picks things up and where it puts them down",
@@ -951,13 +958,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
         <div className="dj-card">
         {/* The job, described (owner, 2026-11-20: a job reaches deployment companies only with it; 2026-11-30: "as descriptive
-            as possible"). A roomy box that grows with the text, one helper line, what helps (never required), a counter only
-            near the limit, and the recorded statement that typing it confirms, word for word. */}
+            as possible"). A box that grows with the text, what helps behind one quiet line (never required; S2-8), a counter
+            only near the limit, and the recorded statement that typing it confirms, word for word. */}
         <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><FileText size={20} /></span>
           <div className="bare-field dj-describe">
             <label className="bare-label" htmlFor="start-task">{DESCRIBE_LABEL}</label>
-            <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={5} maxRows={18} required
+            <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={DESCRIBE_ROWS} maxRows={18} required
               aria-describedby={[taskError ? "start-task-error" : taskCount ? "start-task-count" : null, "start-task-help"].filter(Boolean).join(" ")}
               aria-invalid={taskError ? true : undefined}
               onChange={event => {
@@ -966,15 +973,33 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                 if (length > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(length));
                 else if (taskError) setTaskError(null);
               }}
-              placeholder={DESCRIBE_EXAMPLE} />
+              placeholder={DESCRIBE_PLACEHOLDER} />
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
+            {/* One quiet line under the box (owner, 2026-11-30; S2-8): "What helps ›" opens the helper line, the four helps
+                and the worked example in place, never required; beside it "Add details ›", the optional success rule, which
+                adds to this description. A closed disclosure still sends its field, so a restored answer is never lost. */}
+            <div className="dj-describe-links">
+              <details className="dj-describe-more dj-describe-helps-more">
+                <summary><span id="start-task-helps-title">{DESCRIBE_HELPS_TITLE}</span></summary>
+                <div className="bare-helper dj-describe-more-body">
+                  <p>{DESCRIBE_HELPER}</p>
+                  <ul className="dj-describe-helps" aria-labelledby="start-task-helps-title">
+                    {DESCRIBE_HELPS.map(line => <li key={line}>{line}</li>)}
+                  </ul>
+                  <p className="dj-describe-example">{DESCRIBE_EXAMPLE}</p>
+                </div>
+              </details>
+              <details className="dj-describe-more dj-more">
+                <summary>Add details</summary>
+                <BareField label="What counts as success?" htmlFor="start-success">
+                  <BareInput id="start-success" name="startSuccess" type="text" maxLength={1000}
+                    defaultValue={recovery.current.draft.successDefinition ?? ""}
+                    placeholder="For example, the carton reaches the end of the table upright" />
+                </BareField>
+              </details>
+            </div>
             <div className="bare-helper dj-describe-help" id="start-task-help">
-              <p>{DESCRIBE_HELPER}</p>
-              <p className="dj-describe-helps-title" id="start-task-helps-title">{DESCRIBE_HELPS_TITLE}</p>
-              <ul className="dj-describe-helps" aria-labelledby="start-task-helps-title">
-                {DESCRIBE_HELPS.map(line => <li key={line}>{line}</li>)}
-              </ul>
               <p className="dj-describe-confirms">Typing it confirms: “{TASK_CONFIRMATION_STATEMENT}”</p>
             </div>
           </div>
@@ -1053,17 +1078,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           : "This account isn't set up for sites. We'll email you a private link to your job instead."}</p>}
         </div>
 
-        {/* The optional details open in place, under the fields they add to (owner, 2026-11-12: a drop-down, not a
-            screen of their own). A closed disclosure still sends its fields, so a restored answer is never lost. */}
-        <details className="bare-disclosure dj-more">
-          <summary>Add details</summary>
-          <BareField label="What counts as success?" htmlFor="start-success">
-            <BareInput id="start-success" name="startSuccess" type="text" maxLength={1000}
-              defaultValue={recovery.current.draft.successDefinition ?? ""}
-              placeholder="For example, the carton reaches the end of the table upright" />
-          </BareField>
-        </details>
-
         {/* Bot bait, honoured by the server. Rendered, so a script that fills every rendered input still fills it, but
             off-screen and clipped, out of the accessibility tree, off the Tab order, and with no text a person could
             copy (its name is an attribute, never a text node). Its name, id and label mean nothing to browser autofill, and password managers are told to skip it. */}
@@ -1079,7 +1093,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           {state.reference !== false && <p className="bare-helper">If this keeps happening, email hello@tryblueprint.io and include this reference: {requestId.current}</p>}
         </div>}
 
-        <div className="bare-group">
+        <div className="bare-group dj-submit">
           <BareSubmit busy={state.status === "working"} busyLabel={busyLabel}
             disabled={!interactive || loading}
             helper={START_FORM_SHORT_CONSENT ? <>

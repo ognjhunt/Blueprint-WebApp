@@ -20,31 +20,56 @@
 .dj-progress-label { font-size: 12px; font-weight: 600; letter-spacing: .2px; color: var(--bare-muted, #5d5f58); white-space: nowrap; }
 .dj-progress-now .dj-progress-label, .dj-progress-done .dj-progress-label { color: var(--bare-ink, #22251e); }
 
-/* The start form's one card */
-.dj-card { margin-top: 20px; border: 1px solid var(--bare-rule, #cfd1c8); border-radius: 12px; background: #fff; padding: 4px 16px; }
-.dj-field { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 14px 0; }
+/* The start form's one card. Compact enough that "Post my job" is above the fold on a 390 x 844 phone with the form
+   empty (owner, 2026-11-30; friction audit S2-8): measured by e2e/site-journey-fold-390.spec.ts. */
+.dj-start .dj-progress { margin-top: 4px; }
+.dj-start .bare-screen > h1 { margin-top: 10px; }
+.dj-card { margin-top: 10px; border: 1px solid var(--bare-rule, #cfd1c8); border-radius: 12px; background: #fff; padding: 2px 16px; }
+.dj-field { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 8px 0; }
+.dj-field .bare-field > .bare-label { margin-bottom: 6px; }
+/* "Use my location" on the place field's label row, at its right; what it says stays under the box. */
+.location-actions { margin-top: 8px; }
+/* Only while it reads "Use my location" (its longer words, once pressed, would cover the label: they stay under the box).
+   The box's own wrapper is the positioned one: the label row is 17 px tall and 6 px above the box. */
+.dj-start .location-actions > .location-use[data-idle] { position: absolute; top: -37px; right: 0; min-height: 44px; }
+.dj-start .location-actions:has(> .location-use[data-idle]):not(:has(> :not(.location-use):not(:empty))) { margin-top: 0; }
+.dj-start .bare-group.dj-submit { margin-top: 16px; }
 .dj-field + .dj-field { border-top: 1px solid #e6e7e1; }
 .dj-field-plain { grid-template-columns: minmax(0, 1fr); }
 .dj-field-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: 2px;
   border-radius: 10px; background: #e9efe6; color: var(--bare-green, #203d2e); }
 .dj-field .bare-field { margin: 0; }
 .dj-field .bare-textarea, .dj-field .bare-input, .dj-field input[type="text"] { min-height: 48px; font-size: 17px; }
-.dj-field .bare-helper { margin-top: 6px; }
-/* The job, described (owner, 2026-11-30: "as descriptive as possible"): a roomy box that grows with the text from five
-   lines (`BareGrowingTextarea`), then the error or, near the limit, the counter, then one helper line, what helps (quiet,
-   never required) and the line the typing confirms. */
+.dj-field .bare-helper { margin-top: 4px; }
+/* The job, described (owner, 2026-11-30: "as descriptive as possible"): a box that grows with the text from three lines
+   (`BareGrowingTextarea`; five before S2-8), then the error or, near the limit, the counter, then one quiet line, "What
+   helps ›" (the helper line, what helps, never required, and the example) beside "Add details ›", and the line the typing
+   confirms. */
 .dj-field .bare-textarea-grows { min-height: 0; line-height: 1.45; resize: vertical; overflow-y: hidden; }
 .dj-field .bare-textarea-grows::placeholder { color: #767870; opacity: 1; }
 .dj-describe .bare-field-error { margin-top: 6px; }
 .dj-describe-count { text-align: right; font-variant-numeric: tabular-nums; }
 .dj-describe-help p { margin: 0; }
-.dj-describe-help .dj-describe-helps-title { margin-top: 8px; font-weight: 600; color: var(--bare-ink, #22251e); }
-.dj-describe-helps { margin: 2px 0 0; padding-left: 18px; list-style: disc; }
+/* One quiet line under the box (S2-8): "What helps ›" (the helper line, the four helps and the worked example) and "Add
+   details ›" (the optional success rule), each opening in place under the line, full width. */
+.dj-describe-links { display: flex; flex-wrap: wrap; column-gap: 24px; margin-top: 2px; }
+.dj-describe-links > details[open] { flex: 1 0 100%; }
+.dj-describe-more-body { margin-top: 0; }
+.dj-describe-more .bare-field { margin-top: 4px; }
+.dj-describe-more > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; list-style: none; cursor: pointer;
+  font-size: 15px; color: var(--bare-ink, #22251e); text-decoration: underline; text-underline-offset: 3px; }
+.dj-describe-more > summary::-webkit-details-marker { display: none; }
+.dj-describe-more > summary::after { content: "›"; display: inline-block; text-decoration: none; }
+.dj-describe-more[open] > summary::after { transform: rotate(90deg); }
+.dj-describe-more:not([open]) > :not(summary) { display: none; }
+.dj-describe-helps { margin: 6px 0 0; padding-left: 18px; list-style: disc; }
 .dj-describe-helps li { margin: 0; display: list-item; }
 .dj-describe-helps li + li { margin-top: 2px; }
-.dj-describe-help .dj-describe-confirms { margin-top: 8px; }
+.dj-describe-more-body p { margin: 0; }
+.dj-describe-more-body .dj-describe-example { margin-top: 8px; white-space: pre-line; }
+.dj-describe-help .dj-describe-confirms { margin-top: 0; }
 .dj-account-line { padding: 12px 0; margin: 0; }
-.dj-more { margin-top: 16px; }
+.dj-more { margin-top: 0; }
 .dj-start .bare-button { min-height: 56px; font-size: 18px; border-radius: 10px; }
 
 /* The quick taps */

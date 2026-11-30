@@ -28,12 +28,18 @@ The site's answer is the responses of deployment companies: who will take the
 job, who will not, and why. Until responses exist the site sees the first look
 and the deployment offers that fit its job on paper, and is told plainly where the
 job stands: not yet sent, sent and waiting, or no response yet. Nothing promises a response
-that has not been given. A job is posted from its description (owner,
+that has not been given. Inside Applicants, what waits on the site comes first
+(an application to Accept, a company that sent its offer included, and a
+question to Reply to), above the stepper, the comparison table and the
+companies already met (owner, 2026-11-30). A job is posted from its description (owner,
 2026-11-29): a description, as detailed as the site likes (owner, 2026-11-30),
 the place, an email and a few taps. The start form asks the site to "Describe
-the job" in a box that grows with the text, says what helps (what the robot
+the job" in a box that grows with the text (from three lines, with the short
+placeholder "What should the robot do?"), says what helps (what the robot
 handles, where it picks up and puts down, how often and for how long, anything
-unusual; never required) and shows a counter only near the 5,000-character
+unusual; never required) and a worked example behind one quiet line under the
+box, "What helps ›", which opens them in place, so "Post my job" is above the
+fold on a phone (owner, 2026-11-30), and shows a counter only near the 5,000-character
 limit; nothing a site or a company reads asks for one sentence
 (`client/tests/jobDescriptionWords.guard.test.ts`). A company reads the
 description whole on the job's page under "The job, in the site's words",

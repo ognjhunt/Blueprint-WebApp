@@ -1,7 +1,7 @@
 import { INTRODUCTION_CANCELLED, SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CompaniesReadYourWords, NOTHING_IS_SHARED, NOT_SHARED_YET, NO_COMPANY_CAN_SEE_LINE, NOT_VISIBLE_LINE, OLDER_JOB_AGREE, OLDER_JOB_LINES, PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer as SiteAnswerScreen, SiteAnswerDetail, SiteAnswerDetails, detailScreens, evidenceTick, sureReason, ticksOf, type DetailScreen } from "@/components/site/SiteAnswer";
+import { CompaniesReadYourWords, WAITING_ON_YOU, NOTHING_IS_SHARED, NOT_SHARED_YET, NO_COMPANY_CAN_SEE_LINE, NOT_VISIBLE_LINE, OLDER_JOB_AGREE, OLDER_JOB_LINES, PREPARING_TO_SHARE_LINE, SHARED_LINE, SiteAnswer as SiteAnswerScreen, SiteAnswerDetail, SiteAnswerDetails, detailScreens, evidenceTick, sureReason, ticksOf, type DetailScreen } from "@/components/site/SiteAnswer";
 import { projectSimulationProof, type SimulationProof } from "@/lib/simulationProof";
 import { REASON_DESCRIBED_CLEANING, REASON_UNSIZED, UNKNOWN_JOB_KIND, UNKNOWN_MULTI_STEP, type AnswerRobot } from "@/lib/siteAnswer";
 import { allZeroEvaluation, cannotAssessAnswer, noPickAnswer, preparingEvaluation, readingAnswer, readyAnswer, serverOutlookFor, winnerEvaluation } from "../fixtures/siteAnswer";
@@ -567,9 +567,13 @@ describe("the deployment companies section, with sends, answers and introduction
     { kind: "answered" as const, alias: "Company B", atIso: "2026-11-12T09:00:00.000Z", state: "needs_something" as const, canIntroduce: false },
     { kind: "answered" as const, alias: "Company A", atIso: "2026-11-13T09:00:00.000Z", state: "interested" as const, canIntroduce: true },
   ] };
-  // The company responses only: the tracker above them is a list of its own (owner, 2026-11-23).
+  // The company responses only: the tracker above them is a list of its own (owner, 2026-11-23). What waits on the site
+  // (an application to accept, a question to answer) is a list of its own, first (owner, 2026-11-30; S2-6): the entries
+  // are read in the order the page shows them, that list first.
   const responses = () => within(companies()).queryByRole("list", { name: "Company responses" });
-  const lines = () => within(responses()!).getAllByRole("listitem").map(item => item.textContent);
+  const entryItems = () => [WAITING_ON_YOU, "Company responses"].flatMap(name => within(companies()).queryAllByRole("list", { name }))
+    .flatMap(list => within(list).getAllByRole("listitem"));
+  const lines = () => entryItems().map(item => item.textContent);
 
   it("shows views and replies separately and offers Introduce us only to eligible companies", () => {
     const stray = { ...activity, entries: activity.entries.map(entry => ({ ...entry, noteForSite: "NOTE-PLANT never shown.", words: "WORDS-PLANT" })) };
@@ -577,10 +581,11 @@ describe("the deployment companies section, with sends, answers and introduction
     expect(within(companies()).getByText(SHARED_LINE)).toBeVisible();
     expect(within(companies()).getByText("Viewed by 3 companies")).toBeVisible();
     expect(within(companies()).getByText("2 responses")).toBeVisible();
-    expect(lines()[0]).toContain("Company BNeed more detailsAnswered November 12, 2026");
-    expect(lines()[0]).toContain("No reason shared.You can accept Company B if it applies.");
-    expect(lines()[1]).toContain("Company AAppliedAnswered November 13, 2026");
-    expect(lines()[1]).not.toContain("No reason shared.");
+    // Company A's application waits on the site, so it comes first (S2-6); then Company B's answer.
+    expect(lines()[0]).toContain("Company AAppliedAnswered November 13, 2026");
+    expect(lines()[0]).not.toContain("No reason shared.");
+    expect(lines()[1]).toContain("Company BNeed more detailsAnswered November 12, 2026");
+    expect(lines()[1]).toContain("No reason shared.You can accept Company B if it applies.");
     const buttons = within(companies()).getAllByRole("button", { name: "Accept" });
     expect(buttons).toHaveLength(1);
     expect(within(companies()).getByText("We give Company A your email address and the place you gave us, and give you theirs."))
@@ -628,7 +633,7 @@ describe("the deployment companies section, with sends, answers and introduction
         reason: "Ran our palletizer on the scene.", canIntroduce: true, applicant: { name: "Stackwell Robotics", website: "https://stackwell.example" },
         details: { startWindow: "within_month" as const } }] };
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: tested }} />);
-    const entry = within(responses()!).getAllByRole("listitem")[1];
+    const entry = entryItems()[1];
     expect(within(entry).getByRole("heading", { name: "Stackwell Robotics" })).toBeVisible();
     expect(within(entry).getByText("Tested it: can do", { exact: true })).toHaveClass("opportunity-label-ready");
     expect(within(entry).getByText("What they checked").nextElementSibling).toHaveTextContent("Ran our palletizer on the scene.");
@@ -906,8 +911,10 @@ describe("the deployment companies section, with sends, answers and introduction
       "ApplicantChargesEstimateSimilar jobs doneEarliest start",
       "Chosen RoboticsAcceptedNot givenNot givenNot givenNot given",
       "Open RoboticsPer hour of work$45.50 to $60.00 an hourNot givenNot given"]);
-    // The company that can no longer be accepted stays in the list, with its answer, and no Accept.
-    expect(lines()[0]).toMatch(/^Dropped RoboticsApplied/);
+    // The company that can no longer be accepted stays in the list, with its answer, and no Accept; the one the site can
+    // accept comes first (S2-6).
+    expect(lines()[0]).toMatch(/^Open RoboticsApplied/);
+    expect(lines()[1]).toMatch(/^Dropped RoboticsApplied/);
     expect(within(companies()).getAllByRole("button", { name: "Accept" })).toHaveLength(1);
     // Each cell carries its column's name, which the phone layout shows beside the value.
     expect([...table.querySelectorAll("tbody tr:last-child td")].map(cell => cell.getAttribute("data-label")))
@@ -1114,6 +1121,7 @@ describe("the deployment companies section, with sends, answers and introduction
   it("shows no entry, and no list, when there is none or the shape is wrong", () => {
     const { unmount } = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { interested: false, entries: [] } }} />);
     expect(responses()).toBeNull();
+    expect(entryItems()).toEqual([]);
     unmount();
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE,
       companies: { interested: true, entries: [{ kind: "answered", alias: "Company A", atIso: "x", state: "maybe" }] } as never }} />);
