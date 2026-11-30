@@ -66,7 +66,8 @@ export async function selectFollowUps(input: {
     const { getStructuredProviderOrder } = await import("../agents/provider-config");
     if (!getStructuredProviderOrder("site_task_follow_up").length) return fixedList;
     const taskInput = {
-      taskStatement: input.taskStatement.slice(0, 3000),
+      // The site's description as typed and as the brief holds it, whole up to the one limit (owner, 2026-11-30: 5,000).
+      taskStatement: input.taskStatement.slice(0, JOB_DESCRIPTION_MAX_LENGTH),
       briefSummary: input.briefSummary.slice(0, JOB_DESCRIPTION_MAX_LENGTH),
       itemLabels: input.itemLabels.slice(0, 12),
       eligible: input.eligible,

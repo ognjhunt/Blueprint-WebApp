@@ -23,7 +23,8 @@ vi.mock("@/lib/siteCaptureDurability", () => ({
 }));
 import catalog from "../../../docs/reliability/2026-10-07/program-intake.json";
 import { newSiteCaptureRecovery, readSiteCaptureRecovery, writeSiteCaptureRecovery, forgetSiteCaptureRecovery,
-  siteCaptureDraftKey, SITE_CAPTURE_DRAFT_TTL_MS, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
+  siteCaptureDraftKey, SITE_CAPTURE_DRAFT_TTL_MS, SITE_CAPTURE_RECOVERY_MAX_CHARS, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
+import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 const fixedTime = Date.UTC(2026, 9, 8, 4);
 const key = siteCaptureDraftKey(null, "default");
 function base(): SiteCaptureRecovery {
@@ -46,7 +47,7 @@ for (const item of catalog.cases.filter(item => item.layer === "local-storage-he
       switch (item.operation) {
         case "valid_empty": value.draft.task = ""; value.draft.location = ""; break;
         case "valid_unicode": value.draft.task = "搬运 cartons — café"; break;
-        case "valid_maximum": value.draft.task = "t".repeat(2000); value.draft.location = "l".repeat(300); value.draft.email = "e".repeat(320); break;
+        case "valid_maximum": value.draft.task = "t".repeat(JOB_DESCRIPTION_MAX_LENGTH); value.draft.location = "l".repeat(300); value.draft.email = "e".repeat(320); break;
         case "valid_inferred_us": value.draft.regionManuallySet = false; break;
         case "valid_manual_non_us": value.draft.region = "non_us"; value.draft.regionManuallySet = true; break;
         case "valid_upload": value.draft.method = "upload"; break;
@@ -60,13 +61,13 @@ for (const item of catalog.cases.filter(item => item.layer === "local-storage-he
         case "bad_timestamp": value.savedAt = "today"; break;
         case "wrong_version": value.version = 2; break;
         case "malformed_json": raw = "{"; break;
-        case "oversized_record": raw = " ".repeat(25001); break;
+        case "oversized_record": raw = " ".repeat(SITE_CAPTURE_RECOVERY_MAX_CHARS + 1); break;
         case "null_record": raw = "null"; break;
         case "missing_draft": delete value.draft; break;
         case "wrong_task_type": value.draft.task = {}; break;
         // A draft keeps a description over the limit (stress test A-7, owner-approved); a submission waiting to be sent
         // again never holds one, so the catalog's refusal is of that record.
-        case "task_overlong": value.draft.task = "t".repeat(2001); pending(value); break;
+        case "task_overlong": value.draft.task = "t".repeat(JOB_DESCRIPTION_MAX_LENGTH + 1); pending(value); break;
         case "location_overlong": value.draft.location = "l".repeat(301); break;
         case "email_overlong": value.draft.email = "e".repeat(321); break;
         case "wrong_method": value.draft.method = "unknown"; break;

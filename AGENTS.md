@@ -45,7 +45,13 @@ if it is still unopened a day after posting, one reminder goes, within the
 same limits (`server/utils/jobLinkReminder.ts`). A listed described job's words get the name check a video job's words get
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It is the only thing a
-described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
+described job spends on. A job's description may run to 5,000 characters (owner,
+2026-11-30; `JOB_DESCRIPTION_MAX_LENGTH`), and the hold and the name check read
+every character before anyone else does. A pass is still held at the adapters'
+input ceiling, which a description stays far below, so what a pass is held at and
+a job's pass limits are unchanged; a longer description is settled a little
+higher per pass (at most about $0.0003 more for 3,000 more characters on the
+lane's default model). `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
 `off` turns it off (`describedJobModelScreening`); a described job's words then
 pass the rule-based screening alone. It misses a name typed in lower case, a
 name in a script written without capitals (Chinese, Arabic) and a lone name

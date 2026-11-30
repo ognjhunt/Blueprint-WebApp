@@ -13,6 +13,7 @@ import path from "node:path";
 import { AUTH_EMULATOR, FIRESTORE_EMULATOR, ORIGIN, PRICE_PATTERN, PROJECT, firestoreDoc, jobOf, jobRecord, localOnly, outbox,
   signIn } from "../helpers/journey";
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
+import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "../../client/src/lib/jobDescriptionLimit";
 import { JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, NOT_SURE_LABEL, jobFactKeysFor, siteAskOrder,
   withDecisionJobFactKeys, type JobFactKey } from "../../client/src/lib/jobFacts";
 
@@ -231,12 +232,12 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
   await shot("form");
 
   // Over the one limit: the form says so under the box and sends nothing.
-  if (job.task.trim().length > 2000) {
+  if (job.task.trim().length > JOB_DESCRIPTION_MAX_LENGTH) {
     let sent = 0;
     page.on("request", req => { if (req.method() === "POST" && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(req.url()).pathname)) sent++; });
     await button.click();
     const error = page.locator("#start-task-error, .bare-field-error").first();
-    await expect(page.getByText(/^Your description is [\d,]+ characters\. Shorten it to 2,000 characters or fewer\.$/)).toBeVisible();
+    await expect(page.getByText(jobDescriptionTooLong(job.task.trim().length), { exact: true })).toBeVisible();
     result.refusedOnForm = await error.innerText().catch(() => null);
     await page.waitForTimeout(500);
     expect(sent).toBe(0);

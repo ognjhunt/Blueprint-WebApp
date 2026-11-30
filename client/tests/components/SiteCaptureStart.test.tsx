@@ -632,16 +632,17 @@ it("asks for the sentence when it has no letter in it, and sends nothing until i
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("📦 Стопку коробок на поддон");
 });
 
-// Stress test, 2026-11-24: one limit everywhere (`JOB_DESCRIPTION_MAX_LENGTH`), said under the box, never a silent cut.
-it("says a description over 2,000 characters is too long, keeps it whole and sends nothing until it is shorter", async () => {
+// Stress test, 2026-11-24: one limit everywhere (`JOB_DESCRIPTION_MAX_LENGTH`), said under the box, never a silent cut;
+// 5,000 characters since the owner's 2026-11-30 direction ("as descriptive as possible").
+it("says a description over 5,000 characters is too long, keeps it whole and sends nothing until it is shorter", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
   const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
   expect(task).not.toHaveAttribute("maxlength");
-  describeTask("x".repeat(2001));
-  expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toHaveAttribute("id", "start-task-error");
-  expect(task.value).toHaveLength(2001);
+  describeTask("x".repeat(5001));
+  expect(screen.getByText("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.")).toHaveAttribute("id", "start-task-error");
+  expect(task.value).toHaveLength(5001);
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
   fireEvent.change(askCountry(), { target: { value: "us" } });
@@ -649,22 +650,22 @@ it("says a description over 2,000 characters is too long, keeps it whole and sen
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(document.activeElement).toBe(task));
   expect(postsTo("/api/inbound-request")).toHaveLength(0);
-  describeTask("Move sealed cartons to the dock. ".repeat(40).trim());
+  describeTask("Move sealed cartons to the dock. ".repeat(100).trim());
   expect(screen.queryByText(/^Your description is/)).toBeNull();
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
-  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toHaveLength("Move sealed cartons to the dock. ".repeat(40).trim().length);
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toHaveLength("Move sealed cartons to the dock. ".repeat(100).trim().length);
 });
 
 // Stress test 2026-11-29 (lane A, A-5): the form and the routes count the description trimmed, but the browser's draft
 // counted the box as typed, so 2,000 characters with a space or a line break around them could not be saved or sent, and
 // the site was told its browser could not save.
-it("posts a 2,000-character description typed with spaces and a line break around it, and never blames the browser", async () => {
+it("posts a 5,000-character description typed with spaces and a line break around it, and never blames the browser", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
-  const sentence = "Stack each sealed carton onto the pallet. ".repeat(60).slice(0, 1999) + ".";
-  expect(sentence).toHaveLength(2000);
+  const sentence = "Stack each sealed carton onto the pallet. ".repeat(130).slice(0, 4999) + ".";
+  expect(sentence).toHaveLength(5000);
   describeTask(`  ${sentence}\n`);
   expect(screen.queryByText(/^Your description is/)).toBeNull();
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
@@ -685,8 +686,8 @@ it("says only the limit's line while the description is over it, never that the 
   await renderReady(<SiteCaptureStart />);
   describeTask("Move sealed cartons to the dock.");
   await waitFor(() => expect(window.localStorage.length).toBeGreaterThan(0));
-  describeTask("x".repeat(2001));
-  expect(screen.getByText("Your description is 2,001 characters. Shorten it to 2,000 characters or fewer.")).toBeInTheDocument();
+  describeTask("x".repeat(5001));
+  expect(screen.getByText("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.")).toBeInTheDocument();
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
   expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
 });
@@ -698,8 +699,8 @@ it("keeps a description over the limit through a reload, with only the limit's l
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   const view = await renderReady(<SiteCaptureStart />);
-  const over = "Move sealed cartons to the dock. ".repeat(70).trim();
-  expect(over.length).toBeGreaterThan(2000);
+  const over = "Move sealed cartons to the dock. ".repeat(160).trim();
+  expect(over.length).toBeGreaterThan(5000);
   describeTask(over);
   const key = siteCaptureDraftKey(null, "default");
   await waitFor(() => expect(durability.rows.get(key)?.value.draft.task).toBe(over));
@@ -707,7 +708,7 @@ it("keeps a description over the limit through a reload, with only the limit's l
   view.unmount();
   await renderReady(<SiteCaptureStart />);
   expect(document.querySelector("#start-task")).toHaveValue(over);
-  expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 2,000 characters or fewer.`)).toBeInTheDocument();
+  expect(screen.getByText(`Your description is ${over.length.toLocaleString("en-US")} characters. Shorten it to 5,000 characters or fewer.`)).toBeInTheDocument();
   expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });

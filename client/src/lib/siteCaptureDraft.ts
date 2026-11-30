@@ -4,8 +4,18 @@ import { readDurableSiteCaptureRecovery, writeDurableSiteCaptureRecovery, retire
 /** Local recovery only; server authorization and saved submission remain authoritative. */
 export const SITE_CAPTURE_DRAFT_VERSION = 1;
 export const SITE_CAPTURE_DRAFT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** The store's own bound: a saved copy longer than this is never read back, so it is never written either. */
-export const SITE_CAPTURE_RECOVERY_MAX_CHARS = 25000;
+/**
+ * The most a submission waiting to be sent again may hold: the description twice (`taskStatement`, `taskDescription`),
+ * with room for every character of each written out by JSON, and the form's other fields. 16,000 for the 2,000-character
+ * limit; it follows the limit (owner, 2026-11-30: 5,000 characters), so a description within the limit is always kept.
+ */
+export const SITE_CAPTURE_PENDING_BODY_MAX_CHARS = 4 * JOB_DESCRIPTION_MAX_LENGTH + 8_000;
+/**
+ * The store's own bound: a saved copy longer than this is never read back, so it is never written either. It holds the
+ * draft's description and a submission waiting to be sent again, written out once more (25,000 for the 2,000-character
+ * limit; it follows the limit).
+ */
+export const SITE_CAPTURE_RECOVERY_MAX_CHARS = SITE_CAPTURE_PENDING_BODY_MAX_CHARS + 2 * JOB_DESCRIPTION_MAX_LENGTH + 5_000;
 export type SiteCaptureDraft = {
   task: string; location: string; email: string;
   /** Optional success criteria typed with the task. */
@@ -76,7 +86,7 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
       // A submission waiting to be sent again is never over the limit, counted as the form and the routes count it, trimmed
       // (`JOB_DESCRIPTION_MAX_LENGTH`; stress test 2026-11-29: 2,000 characters with a line break after them).
       if (draft.task.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return null;
-      if (!pending || typeof pending.body !== "string" || pending.body.length > 16000
+      if (!pending || typeof pending.body !== "string" || pending.body.length > SITE_CAPTURE_PENDING_BODY_MAX_CHARS
         || typeof pending.acknowledged !== "boolean"
         || !["/api/inbound-request", "/api/workspace/capture-start"].includes(pending.endpoint)) return null;
       const body = JSON.parse(pending.body);

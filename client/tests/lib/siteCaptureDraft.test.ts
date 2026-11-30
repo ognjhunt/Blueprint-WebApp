@@ -86,21 +86,21 @@ it("positive control: future clock inside the frozen 60s tolerance", () => {
 });
 
 // Stress test 2026-11-29 (lane A, A-5): the draft counts the description as the form and the routes do, trimmed.
-it("keeps a 2,000-character description typed with spaces or a line break around it", () => {
+it("keeps a 5,000-character description typed with spaces or a line break around it", () => {
     const key = siteCaptureDraftKey(null, "none");
     const row = make();
-    row.draft.task = `  ${"t".repeat(2000)}\n`;
+    row.draft.task = `  ${"t".repeat(5000)}\n`;
     expect(writeSiteCaptureRecovery(key, row)).toBe(true);
     expect(readSiteCaptureRecovery(key)?.draft.task).toBe(row.draft.task);
 });
 
-// Stress test 2026-11-29 (A-7; owner-approved): a description over 2,000 characters was refused by the draft, so the form
+// Stress test 2026-11-29 (A-7; owner-approved): a description over the limit was refused by the draft, so the form
 // also blamed the browser and a reload lost it. The draft keeps it, up to the store's own bound; a submission waiting to
 // be sent again is still never over the limit, and a record the store could not read back is never written.
 it("keeps a description over the limit as a draft, up to the store's own bound, but never as a submission", () => {
     const key = siteCaptureDraftKey(null, "none");
     const row = make();
-    const over = ` ${"t".repeat(2001)} `;
+    const over = ` ${"t".repeat(5001)} `;
     expect(writeSiteCaptureRecovery(key, { ...row, draft: { ...row.draft, task: over } })).toBe(true);
     expect(readSiteCaptureRecovery(key)?.draft.task).toBe(over);
     expect(siteCaptureRecoveryFits({ ...row, draft: { ...row.draft, task: "t".repeat(20_000) } })).toBe(true);
@@ -109,9 +109,35 @@ it("keeps a description over the limit as a draft, up to the store's own bound, 
     expect(writeSiteCaptureRecovery(key, huge)).toBe(false);
     expect(readSiteCaptureRecovery(key)?.draft.task).toBe(over);
     localStorage.clear();
-    const task = "t".repeat(2001);
+    const task = "t".repeat(5001);
     localStorage.setItem(key, JSON.stringify({ ...row, draft: { ...row.draft, task }, pending: { endpoint: "/api/inbound-request", acknowledged: false,
       body: JSON.stringify({ requestId: row.requestId, retryToken: row.retryToken, buyerType: "site_operator", taskStatement: task,
         siteLocation: row.draft.location.trim(), captureRegion: row.draft.region }) } }));
+    expect(readSiteCaptureRecovery(key)).toBeNull();
+});
+
+// Owner, 2026-11-30: a description may run to 5,000 characters, in paragraphs, with quotes and inch marks. A submission of
+// one waiting to be sent again holds it twice (`taskStatement`, `taskDescription`), each written out by JSON; the store
+// keeps and reads back every such submission, so the form never says the browser cannot save a description within the
+// limit.
+it("keeps a submission of a 5,000-character description in paragraphs, with quotes and inch marks, waiting to be sent again", () => {
+    const key = siteCaptureDraftKey(null, "none");
+    const row = make();
+    const paragraph = 'Each carton is 16" x 12" x 10", marked "FRAGILE", and lands on the conveyor every 20 seconds.\n\n';
+    const task = `${paragraph.repeat(60).slice(0, 4999)}.`;
+    expect(task.trim()).toHaveLength(5000);
+    row.draft.task = task;
+    const body = JSON.stringify({ requestId: row.requestId, retryToken: row.retryToken, firstName: "", lastName: "",
+      email: row.draft.email, roleTitle: "Site operator", buyerType: "site_operator", accountSignup: false, acceptedTerms: true,
+      siteName: row.draft.location, siteLocation: row.draft.location, taskStatement: task.trim(), taskDescription: task.trim(),
+      successCriteria: { successDefinition: "x".repeat(1000) }, captureRegion: row.draft.region, descriptionOnly: true,
+      context: { sourcePageUrl: `https://tryblueprint.io/contact/site-operator?${"q".repeat(300)}` } });
+    const waiting = { ...row, pending: { endpoint: "/api/inbound-request" as const, acknowledged: false, body } };
+    expect(siteCaptureRecoveryFits(waiting)).toBe(true);
+    expect(writeSiteCaptureRecovery(key, waiting)).toBe(true);
+    expect(readSiteCaptureRecovery(key)?.pending?.body).toBe(body);
+    // A body that holds the description a third time is no submission the form makes, and is never read back.
+    const padded = JSON.stringify({ ...JSON.parse(body), extra: task.repeat(4) });
+    localStorage.setItem(key, JSON.stringify({ ...waiting, pending: { ...waiting.pending, body: padded } }));
     expect(readSiteCaptureRecovery(key)).toBeNull();
 });

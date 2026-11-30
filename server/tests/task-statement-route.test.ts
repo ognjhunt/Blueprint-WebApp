@@ -76,14 +76,15 @@ describe("naming the job in one line", () => {
     expect((await read()).taskStatementNeeded).toBe(false);
   });
 
-  // Stress test, 2026-11-24: one limit for the job's description everywhere, the start form's 2,000 characters.
+  // Stress test, 2026-11-24: one limit for the job's description everywhere, the start form's; 5,000 characters since the
+  // owner's 2026-11-30 direction ("the site should be able to be as descriptive as possible").
   it("takes a line as long as the start form does, and says plainly when one is longer", async () => {
-    const tooLong = await name("x".repeat(2001));
+    const tooLong = await name("x".repeat(5001));
     expect(tooLong.status).toBe(400);
     expect(await tooLong.json()).toEqual({ error: JOB_DESCRIPTION_TOO_LONG, code: "task_statement_too_long" });
-    const long = "Pick up the glass vase and place it at the other end of the table, ".repeat(29).trim();
-    expect(long.length).toBeGreaterThan(300);
-    expect(long.length).toBeLessThanOrEqual(2000);
+    const long = "Pick up the glass vase and place it at the other end of the table, ".repeat(74).trim();
+    expect(long.length).toBeGreaterThan(4900);
+    expect(long.length).toBeLessThanOrEqual(5000);
     const named = await name(long);
     expect(named.status).toBe(200);
     expect((await getBrief("req-1"))?.summary).toBe(long);
