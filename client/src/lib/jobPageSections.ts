@@ -31,12 +31,12 @@ export function responsesToActOn(activity: SiteCompanyActivity | null | undefine
 }
 
 /**
- * An offer that fits has a press for the site: "Request this deployment" on an offer it has not asked for, or "Accept this
- * offer" on one a company sent (or on one whose introduction may be made again). The same buttons `PilotOffers` shows;
- * none while the job waits for its listing.
+ * An offer that fits has a press for the site: "Request this deployment" on an offer it has not asked for (unless its
+ * company said Not a fit, S2-5), or "Accept this offer" on one a company sent (or on one whose introduction may be made
+ * again). The same buttons `PilotOffers` shows; none while the job waits for its listing.
  */
 export function offersToActOn(pilot: SitePilotOffers | null | undefined): boolean {
   if (!pilot || pilot.waitingForListing) return false;
-  return pilot.offers.some(offer => !offer.request || offer.request.state === "offered"
-    || (offer.request.state === "refused" && offer.request.retry === true));
+  return pilot.offers.some(offer => (!offer.request && !offer.notAFit) || offer.request?.state === "offered"
+    || (offer.request?.state === "refused" && offer.request.retry === true));
 }

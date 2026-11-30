@@ -372,6 +372,12 @@ export interface SitePilotOffer {
   weightPartly?: true;
   /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
   introducesAtOnce?: true;
+  /**
+   * The company's answer on this job now is Not a fit (owner, 2026-11-30; friction audit S2-5), on an offer the site has
+   * not asked for: no "Request this deployment", one line in its place (`pilotSaidNotAFitLine`). `reason`: the company's
+   * words as the site reads them under Applicants, only once cleared for the site.
+   */
+  notAFit?: { reason?: string };
   request?: SitePilotRequest;
   /**
    * Blueprint holds a clean copy of the company's own website icon and serves it for this offer on this job
@@ -411,6 +417,8 @@ export const PILOT_ACCEPTED_PENDING = "Accepted. We are emailing you both each o
 export const PILOT_ACCEPT_REFUSED_LINE = "The introduction could not be made. See Applicants.";
 export const pilotDeclinedLine = (reason?: string) => reason?.trim()
   ? `The company said not a fit: ${reason.trim().replace(/[.!?]+$/, "")}.` : "The company said not a fit.";
+/** In place of the button on an offer whose company's answer on the job is Not a fit (S2-5), with its cleared reason. */
+export const pilotSaidNotAFitLine = (reason?: string) => reason?.trim() ? `Said not a fit: “${reason.trim()}”` : "Said not a fit.";
 export const PILOT_QUESTION_LINE = "The company asked a question. Reply under Applicants.";
 export const PILOT_CONFIRMED_PENDING = "Confirmed. We are emailing you both each other's contact details.";
 export const pilotConfirmedLine = (atIso: string) => `Introduced ${pilotDate(atIso)}. Contact details are under Applicants.`;
@@ -418,7 +426,7 @@ export const PILOT_REFUSED_LINE = "Confirmed, but the introduction could not be 
 
 /** The site's request refusals, each in one plain sentence. */
 export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavailable", "already_introduced",
-  "statement_not_current", "offer_changed"] as const;
+  "statement_not_current", "offer_changed", "not_a_fit"] as const;
 export type PilotRequestRefusal = (typeof PILOT_REQUEST_REFUSALS)[number];
 export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusal, string>> = {
   not_listed: "Your job is not in front of deployment companies right now, so you cannot request a deployment offer.",
@@ -428,6 +436,8 @@ export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusa
   statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Request this deployment again.",
   /** The company changed its offer after the page was read (owner, 2026-11-30; finding E-6): nothing was recorded. */
   offer_changed: "This offer changed. Reload the page to see its terms.",
+  /** The company's answer on the job is Not a fit (S2-5): nothing was recorded and the company was not emailed. */
+  not_a_fit: "This company said your job is not a fit, so you cannot request its deployment offer.",
 };
 export const PILOT_REQUEST_FAILED = "We could not send your request just now. Try again shortly.";
 export const isPilotRequestRefusal = (value: unknown): value is PilotRequestRefusal => isOneOf(PILOT_REQUEST_REFUSALS, value);
@@ -459,7 +469,10 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       website: typeof row.company.website === "string" ? row.company.website : null }, offer,
       ...(typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision) ? { revision: row.revision } : {}), unknown,
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
-      ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}), ...(request ? { request } : {}),
+      ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}),
+      ...(row.notAFit && typeof row.notAFit === "object" ? { notAFit: typeof row.notAFit.reason === "string" && row.notAFit.reason.trim()
+        ? { reason: row.notAFit.reason } : {} } : {}),
+      ...(request ? { request } : {}),
       ...(typeof row.mark?.digest === "string" && MARK_DIGEST.test(row.mark.digest) ? { mark: { digest: row.mark.digest } } : {}) });
   }
   return { offers, introductionStatementVersion: typeof raw.introductionStatementVersion === "string"

@@ -86,6 +86,8 @@ describe("what waits on the site, and nothing else", () => {
     expect(offersToActOn(offers(offer("North Robotics", "a", { state: "requested", requestedAtIso: "2026-11-29T12:00:00.000Z" })) as never)).toBe(false);
     expect(offersToActOn(offers(offer("North Robotics", "a", { state: "confirmed", requestedAtIso: "2026-11-29T12:00:00.000Z" })) as never)).toBe(false);
     expect(offersToActOn({ ...offers(offer("North Robotics", "a")), waitingForListing: true } as never)).toBe(false);
+    // A company that said Not a fit (S2-5): its card has no button, so nothing waits on the site there.
+    expect(offersToActOn(offers({ ...offer("North Robotics", "a"), notAFit: { reason: "Not in Texas." } }) as never)).toBe(false);
     expect(offersToActOn(offers() as never)).toBe(false);
   });
 });

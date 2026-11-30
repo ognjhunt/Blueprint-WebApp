@@ -668,9 +668,11 @@ describe("Request this deployment on a company that already applied", () => {
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toHaveLength(1);
   });
 
-  it.each(["needs_something", "declined"])("waits for the company's Confirm, as before, when its answer is %s", async answerState => {
+  // A Not a fit refuses the press (owner, 2026-11-30; friction audit S2-5): pinned in "an offer from a company that
+  // said Not a fit" below.
+  it("waits for the company's Confirm, as before, when its answer is needs_something", async () => {
     await putOffer(NORTH);
-    expect((await applies(answerState)).status).toBe(200);
+    expect((await applies("needs_something")).status).toBe(200);
     const [offer] = (await sitePilot())!.offers;
     const pressed = await requestPilot(offer.offerRef);
     expect(pressed.status, pressed.raw).toBe(200);
@@ -678,6 +680,68 @@ describe("Request this deployment on a company that already applied", () => {
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
     expect(docsUnder("billableEvents/")).toEqual([]);
     expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toHaveLength(1);
+  });
+});
+
+// Owner, 2026-11-30 (friction audit S2-5): a company whose answer on the job is Not a fit keeps its card among the offers
+// that fit, but the card has no "Request this deployment": it says "Said not a fit", with the company's reason only once
+// the site may read it, and the server refuses a press from a page read before, emailing no one. A changed answer brings
+// the button back; Accept this offer on an offer the company sent is unchanged (pinned in "the site's Accept on a sent
+// offer").
+describe("an offer from a company that said Not a fit (S2-5)", () => {
+  const REASON = "We do not work in Texas this year.";
+  const answers = (state: string, inputs = "") => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state, inputs,
+    statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
+  /** The model pass over the company's words succeeded: the site may read them (`companyWordsForSite`). */
+  const cleared = async (text: string) => {
+    const { screeningKey } = await import("../utils/freeTextScreening");
+    state.docs.set(`inboundRequests/${ID}/freeTextScreenings/${screeningKey("company", text)}`, { status: "done", text,
+      endedAtIso: "2026-11-30T10:00:00.000Z" });
+  };
+
+  it("shows the card with no request, its reason only once cleared, and refuses a press from a stale page, emailing no one", async () => {
+    await putOffer(NORTH);
+    const [shown] = (await sitePilot())!.offers;
+    expect(shown).not.toHaveProperty("notAFit");
+    expect((await answers("declined", REASON)).status).toBe(200);
+    // The words are not cleared yet: the card says Not a fit and no reason.
+    const [before] = (await sitePilot())!.offers;
+    expect(before).toMatchObject({ offerRef: shown.offerRef, notAFit: {} });
+    expect(before).not.toHaveProperty("request");
+    expect(JSON.stringify(before)).not.toContain("Texas this year");
+    await cleared(REASON);
+    expect((await sitePilot())!.offers[0].notAFit).toEqual({ reason: REASON });
+    // A press from the page read before the answer: refused, nothing recorded, no email to the company.
+    const pressed = await requestPilot(shown.offerRef);
+    expect(pressed.status, pressed.raw).toBe(409);
+    expect(pressed.body).toMatchObject({ ok: false, code: "pilot_request_refused", reason: "not_a_fit" });
+    expect(docsUnder(`inboundRequests/${ID}/pilotRequests/`)).toEqual([]);
+    expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toEqual([]);
+    expect(docsUnder("billableEvents/")).toEqual([]);
+  });
+
+  it("brings the button back when the company changes its answer", async () => {
+    await putOffer(NORTH);
+    expect((await answers("declined", REASON)).status).toBe(200);
+    expect((await sitePilot())!.offers[0].notAFit).toBeDefined();
+    expect((await answers("needs_something", "Which pallet size?")).status).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer).not.toHaveProperty("notAFit");
+    const pressed = await requestPilot(offer.offerRef);
+    expect(pressed.status, pressed.raw).toBe(200);
+    expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toHaveLength(1);
+  });
+
+  it("drops the Introduces at once tag of a company that said Not a fit", async () => {
+    await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    expect((await sitePilot())!.offers[0].introducesAtOnce).toBe(true);
+    expect((await answers("declined")).status).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.notAFit).toEqual({});
+    expect(offer).not.toHaveProperty("introducesAtOnce");
+    expect((await requestPilot(offer.offerRef)).body.reason).toBe("not_a_fit");
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
+    expect(docsUnder("billableEvents/")).toEqual([]);
   });
 });
 

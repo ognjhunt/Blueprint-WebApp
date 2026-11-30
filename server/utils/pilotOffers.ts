@@ -473,6 +473,16 @@ export function pilotRequestStateOf(request: Data, answer: Data | undefined, int
 }
 
 /**
+ * The company's answer on this job now is "Not a fit" (`declined`; owner, 2026-11-30, friction audit S2-5): its offer is
+ * not requestable. The site's card says so in place of "Request this deployment" (`pilotOffersForSite`) and the press is
+ * refused (`requestPilot`), so a page read before the answer emails no one. A changed answer brings the button back. An
+ * offer the company sent is read as before: its own state says where it stands.
+ */
+export function answerSaysNotAFit(answer: Data | null | undefined): boolean {
+  return answer?.state === "declined";
+}
+
+/**
  * The job's introduction to this company as it is now: none on record, standing (asked for and not cancelled), or
  * cancelled by the gate (`jobIntroductionGate.ts`) with its reason, and whether `requestIntroduction` may make it again
  * for that reason (`RETRYABLE_CANCEL_REASONS`). Read from the introduction record each time, never copied.
@@ -594,10 +604,17 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const chosen = offerChosenForJob(offers.get(companyId), fitJob);
     if (!chosen) continue;
     const { offer: { body: offer, data: own }, fit } = chosen;
+    // The company said Not a fit on this job (S2-5): the card stays, with no request, and its reason only as Applicants
+    // shows it (cleared for the site, `companyWordsForSite`), else none.
+    const notAFit = answerSaysNotAFit((await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId).get()).data());
+    const alias = notAFit && aliases[companyId] ? `Company ${aliases[companyId]}` : null;
+    const entry = alias ? input.activity?.entries.find(row => row.kind === "answered" && row.alias === alias) : undefined;
+    const reason = entry?.kind === "answered" && entry.state === "declined" ? entry.reason : undefined;
     // Only a boolean of the company's switch for that offer, for the tag: nothing else of it.
     shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
-      ...(autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
+      ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
+      ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
       ...await markOf(companyId, company) });
   }
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
@@ -718,6 +735,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (prior && prior.state !== "refused" && instant(prior.requestedAtIso) && !unproven)
       return { ok: true, requestedAtIso: String(prior.requestedAtIso), already: true };
     if (intro && typeof intro.cancelledAtIso !== "string") return { ok: false, reason: "already_introduced" };
+    // The company's answer now is Not a fit (S2-5): a press from a page read before it records nothing and emails no one.
+    if (answerSaysNotAFit(answer)) return { ok: false, reason: "not_a_fit" };
     if (!anyOfferPublished(offerStored) || !companyMayOffer(companyId, company) || !offerCompanyShownToSite(company))
       return { ok: false, reason: "offer_unavailable" };
     // The one offer of the company that fits this job, as the site's page chose it (owner, 2026-11-30; `offerChosenForJob`).

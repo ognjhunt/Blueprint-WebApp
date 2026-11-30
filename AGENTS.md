@@ -136,7 +136,10 @@ site sees the one offer of a company that fits (if two fit, the one whose kinds
 match the job's kind, else the first). A site's job page shows the offers that fit its
 job on paper (`client/src/lib/pilotOfferFit.ts`: only what the site said and
 what the company says it takes; an answer the site has not given never rules an
-offer out). An introduction needs two agreements: the site's press under the
+offer out). An offer whose company's answer on the job is "Not a fit" cannot be
+requested: its card says "Said not a fit", with the company's reason once it is
+cleared for the site, in place of the button, and the server refuses the press;
+a changed answer brings the button back (owner, 2026-11-30). An introduction needs two agreements: the site's press under the
 introduction sentence, and the company's Apply under its response line. The
 site presses "Request this deployment" and the company presses Confirm; or the
 company presses "Send my offer" on a job that fits and the site presses "Accept
