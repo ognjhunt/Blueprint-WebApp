@@ -286,7 +286,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     return <div className="bare-screen company-job"><h1>{DEPLOYMENT_COMPANIES_ONLY_LINE}</h1></div>;
   if (state === "missing" && (access?.status === "approved" || access?.staff))
     return <div className="bare-screen company-job"><h1>This job is no longer available</h1>
-      <p><a href={backHref}>Back to jobs</a></p></div>;
+      <p><a className="company-job-text-link" href={backHref}>Back to jobs</a></p></div>;
   if (state === "missing" && access?.status === "none") return <div className="bare-screen company-job"><h1>This job is not available</h1>
     <p>Only approved deployment companies can see jobs. <a href={companyApplicationHref(jobId)}>Apply to see jobs</a></p></div>;
   // A company Blueprint did not approve: said as that, in the words of its application page (`RobotTeamEarlyAccess`).

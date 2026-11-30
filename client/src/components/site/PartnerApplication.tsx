@@ -75,7 +75,7 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
       {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
       <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : "Apply"}<ArrowRight size={18} aria-hidden="true" /></button>
       {/* A notice, not a tick: nothing is agreed on this form (owner, 2026-11-23). */}
-      <p className="ms-form-note"><a href={PRIVACY_URL}>Privacy Policy</a></p>
+      <p className="ms-form-note"><a className="ms-form-note-link" href={PRIVACY_URL}>Privacy Policy</a></p>
       <noscript><p>Enable JavaScript to apply, or email your name, your company and its website to <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p></noscript>
     </form>
   );
