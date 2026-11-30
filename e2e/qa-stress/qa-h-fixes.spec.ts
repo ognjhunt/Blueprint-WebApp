@@ -118,7 +118,12 @@ async function listedJobAndCompany(page: Page, browser: import("@playwright/test
   await companyPage.getByRole("button", { name: "Sign in", exact: true }).click();
   const prompt = companyPage.getByRole("button", { name: "I agree to the Terms and Privacy Policy" });
   await expect(prompt).toBeVisible({ timeout: 30_000 });
+  // The acceptance is saved before the company moves on: a page left mid-save loses it, and every signed-in page then
+  // waits for an account record that never comes (seen on the merged head, 2026-11-30).
+  const accepted = companyPage.waitForResponse(response => response.request().method() === "POST"
+    && new URL(response.url()).pathname === "/api/robot-team-access/accept-terms", { timeout: 30_000 });
   await prompt.click();
+  expect((await accepted).ok()).toBe(true);
   await expect(companyPage.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
   return { missing, requestId, link: link!, company, companyPage, context };
 }

@@ -386,8 +386,10 @@ test("I-4/B-3: the fourth such email to one address within an hour is not sent, 
       const response = await request.post(`${ORIGIN}/api/site-task-brief/${token}/film-link/send`, { data: { channel: "email", to } });
       return `${response.status()} ${await response.text()}`;
     };
-    const sentTo = async (to: string) => ((await (await request.get(`${ORIGIN}/api/reliability/direct-mail`)).json()).sent as Array<{ to: string[] }>)
-      .filter(row => row.to.includes(to.toLowerCase())).length;
+    // Filming-link emails only: with direct mail on, the outbox worker may also hand over this address's "Your Blueprint
+    // job link" emails (the three this hour) while the case runs.
+    const sentTo = async (to: string) => ((await (await request.get(`${ORIGIN}/api/reliability/direct-mail`)).json()).sent as Array<{ to: string[]; subject: string }>)
+      .filter(row => row.to.includes(to.toLowerCase()) && /asked to film a job/i.test(row.subject)).length;
     const rows = async () => (await Promise.all([a, b].map(job => outbox(request, job.requestId)))).flat()
       .filter(row => row.kind === "your_jobs" || row.kind === "fresh_link").map(row => row.idempotencyKey).sort();
     const yourJobsSent = await press(a.token!, "your-jobs");
