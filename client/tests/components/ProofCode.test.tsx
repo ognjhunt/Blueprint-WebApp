@@ -41,6 +41,16 @@ describe("the 6-digit code", () => {
     expect(screen.queryByLabelText(PROOF_CODE_PROMPT)).toBeNull();
   });
 
+  // X2-2 (owner-approved 2026-11-30): the job's first email was held back, so no code was ever sent; the tab offers what
+  // it offers for a held email, and no code field.
+  it("is not offered while the job's first email is held back, since no code was sent", () => {
+    render(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, waiting: "proof", emailHeld: true, sentTo: "site@example.test",
+      askers: 0 }} onChanged={() => undefined} codeEntry />);
+    expect(screen.queryByLabelText(PROOF_CODE_PROMPT)).toBeNull();
+    expect(screen.getByTestId("described-status")).not.toHaveTextContent(/6-digit code/);
+    expect(screen.getByRole("button", { name: "Email me a new link" })).toBeVisible();
+  });
+
   it("says the server's refusal as it comes", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, code: "poster_code_too_many",
       error: PROOF_CODE_TOO_MANY }), { status: 429 })));

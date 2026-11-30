@@ -15,6 +15,13 @@
  *   is keyed by the job's current address, `siteProof.ts`), and a link email still queued to the old address is
  *   cancelled when it would go (`taskLifecycleNotificationAuthority.ts`). After proof the address cannot change here.
  *
+ * A job's first email held back at posting by the daily first-touch limit for an unproven address (the job keeps
+ * `intake_message_suppression`) goes as soon as that address is proven on another of its jobs, by its emailed link or its
+ * 6-digit code (`releaseHeldFirstEmails`; stress test X2-2, owner-approved 2026-11-30): a proven address passes that
+ * limit per recipient, so the email that limit held is queued then, as the job's first email with its code, and the job
+ * no longer reads as held. Each job still needs its own proof. Until a link email with a code has gone, the job's page
+ * offers no 6-digit code (`firstEmailHeld`).
+ *
  * Every email here is bounded by the limits one address has: three an hour across every job and kind
  * (`siteLinkEmailLimit.ts`) and the daily first-touch limit for an address nobody has proven (`admitIntakeMessage`,
  * which an address proven on another of its jobs passes per recipient, as at posting). Each press answers the same
@@ -64,19 +71,21 @@ function guestSiteJob(record: Data | undefined): record is Data {
 const accountJob = (record: Data) => typeof record.account_owner_uid === "string" && Boolean(record.account_owner_uid.trim());
 
 /**
- * Queue the job's link email to `to` again (`task_received`, the kind of its first email, under its own key), within the
- * limits one address has. True when a new email was queued. The hourly slot goes back when nothing was queued; the daily
- * admission is keyed by the row, so a second press in the same minute counts once.
+ * Queue the job's link email to `to` again (`task_received`, the kind of its first email, under its own key; with no
+ * `eventId`, the job's first email itself), within the limits one address has. True when a new email was queued. The
+ * hourly slot goes back when nothing was queued; the daily admission is keyed by the row, so a second press in the same
+ * minute counts once.
  */
-async function queueLinkEmail(requestId: string, to: string, eventId: string): Promise<boolean> {
+async function queueLinkEmail(requestId: string, to: string, eventId: string | null): Promise<boolean> {
   const giveBack = await takeSiteLinkEmail(to);
   if (!giveBack) return false;
   let queued = false;
   try {
-    const safeEvent = eventId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
+    const safeEvent = eventId === null ? null : eventId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
     const admission = await admitIntakeMessage({ requestId, recipient: to, kind: "confirmation",
-      idempotencyKey: `${requestId}:task_received:${safeEvent}`, addressProven: () => emailProvenOnAJob(to) });
-    if (admission.send) queued = (await enqueueTaskLifecycleNotification({ requestId, milestone: "task_received", eventId: safeEvent })).enqueued;
+      idempotencyKey: `${requestId}:task_received${safeEvent === null ? "" : `:${safeEvent}`}`, addressProven: () => emailProvenOnAJob(to) });
+    if (admission.send) queued = (await enqueueTaskLifecycleNotification({ requestId, milestone: "task_received",
+      ...(safeEvent === null ? {} : { eventId: safeEvent }) })).enqueued;
   } finally {
     if (!queued) await giveBack();
   }
@@ -85,6 +94,51 @@ async function queueLinkEmail(requestId: string, to: string, eventId: string): P
 }
 
 const minuteSlot = (now = new Date()) => now.toISOString().slice(0, 16);
+
+/**
+ * The job's first email was held back at posting by the daily email limits, and no link email with a code has gone since:
+ * its typed record is on the job (`betaAbuseCaps.intakeMessageSuppression`). Its page then says so and offers no 6-digit
+ * code, since none was sent (X2-2).
+ */
+export function firstEmailHeld(record: Data | null | undefined): boolean {
+  const held = record?.intake_message_suppression;
+  return Boolean(held) && typeof held === "object";
+}
+
+/** How many of one address's jobs a proof reads for held first emails (the jobs carrying its keyed hash). */
+export const HELD_FIRST_EMAIL_SCAN = 10;
+
+/**
+ * `email` was just proven on one of its jobs (its emailed link opened, or its 6-digit code typed): the held first emails of
+ * its other unproven jobs are queued now (X2-2), since a proven address passes the daily first-touch limit per recipient.
+ * Each goes as the job's first email, with its code, within every limit one address has (`queueLinkEmail`: three an hour,
+ * and the day's limit across addresses, which nothing passes); one still held stays as it was, for "Email me a new link" or
+ * the reminder. A released job no longer reads as held. Each job still needs its own proof. Read by the address's keyed
+ * hash only; the email goes only to that address, the job's own; nothing is logged with an address. Returns how many went.
+ */
+export async function releaseHeldFirstEmails(email: string): Promise<number> {
+  const to = email.trim().toLowerCase();
+  const key = posterEmailKey(to);
+  if (!db || !key) return 0;
+  const store = db;
+  const jobs = await store.collection("inboundRequests").where(POSTER_EMAIL_KEY_FIELD, "==", key).limit(HELD_FIRST_EMAIL_SCAN).get();
+  let released = 0;
+  for (const doc of jobs.docs) {
+    try {
+      const record = doc.data() as Data;
+      if (!guestSiteJob(record) || posterProven(record) || !firstEmailHeld(record)
+        || record.intake_message_suppression.kind !== "task_received") continue;
+      // Only to the address the job holds now.
+      if (String(await decryptFieldValue(record.contact?.email ?? "") ?? "").trim().toLowerCase() !== to) continue;
+      if (!await queueLinkEmail(doc.id, to, null)) continue;
+      await doc.ref.set({ intake_message_suppression: admin.firestore.FieldValue.delete() }, { merge: true });
+      released += 1;
+    } catch (error) {
+      logger.warn({ error, requestId: doc.id }, "Could not release a job's held first email; it waits for its new-link press or reminder");
+    }
+  }
+  return released;
+}
 
 /**
  * "Send it again": the job's link email to its own address again, while its poster is unproven. Nothing for a job that

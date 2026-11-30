@@ -53,7 +53,12 @@ address the job holds, and once the poster is proven the address cannot change
 there (owner, 2026-11-30; `server/utils/siteLinkEmail.ts`). The first email's
 subject says the job is not in front of companies until its link is opened;
 if it is still unopened a day after posting, one reminder goes, within the
-same limits (`server/utils/jobLinkReminder.ts`). A listed described job's words get the name check a video job's words get
+same limits (`server/utils/jobLinkReminder.ts`). A first email that the daily
+limit for an unproven address held back goes as soon as that address is proven
+on another of its jobs, by its link or its code, within the same limits; each
+job is still proven on its own, and a page whose first email was held offers no
+6-digit code, since none was sent (owner-approved 2026-11-30, X2-2;
+`releaseHeldFirstEmails` in `server/utils/siteLinkEmail.ts`). A listed described job's words get the name check a video job's words get
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It and the job brief
 (below, with the lesson a company's answer on the job teaches the next brief)

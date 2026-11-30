@@ -182,6 +182,23 @@ describe("one reminder, 24 hours after posting, while the poster has not opened 
     expect((await sweep(job(id).job_link_reminder_due_at_ms + 1)).queued).toBe(1);
   });
 
+  // X2-2 (owner-approved 2026-11-30): the tab of a job whose first email was held offers no 6-digit code, since none was
+  // sent; the reminder carries one, so once it is queued the job no longer reads as held.
+  it("a third job of the day, whose first email was held, no longer reads as held once its reminder is queued", async () => {
+    const email = "three-jobs@site.test";
+    for (const id of ["day-one", "day-two", "day-three"]) await postGuest(id, email);
+    expect(row("day-three:task_received")).toBeUndefined();
+    expect(job("day-three").intake_message_suppression).toMatchObject({ kind: "task_received", reason: "recipient_daily_limit" });
+    expect(job("day-three")).not.toHaveProperty("poster_email_codes");
+    // The next day the address may get an email again.
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_PER_RECIPIENT_DAILY_LIMIT", "20");
+    await sweep((job("day-three").job_link_reminder_due_at_ms as number) + 1);
+    expect(reminders().map(entry => entry.key)).toContain("day-three:job_link_reminder");
+    expect(job("day-three")).not.toHaveProperty("intake_message_suppression");
+    expect(job("day-three").poster_email_codes).toHaveLength(1);
+    vi.unstubAllEnvs();
+  });
+
   it("a reminder still queued when the poster opens the link is cancelled when it would go", async () => {
     const id = await postGuest("remind-cancel");
     await sweep((job(id).job_link_reminder_due_at_ms as number) + 1);

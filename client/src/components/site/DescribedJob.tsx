@@ -477,12 +477,12 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
     <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
+  // The first email was held back: no code was sent, so none is asked for (X2-2).
   if (view.emailHeld) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
     <MailLine held />
     <FreshLinkPress token={token} />
     {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} held onChanged={onChanged} />}
-    {codeEntry && <ProofCodeForm token={token} onProven={onChanged} />}
   </div>;
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}

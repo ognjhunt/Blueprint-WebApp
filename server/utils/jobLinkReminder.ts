@@ -16,7 +16,8 @@
  *   address nobody has proven (`admitIntakeMessage`, keyed by the reminder so a retry counts once). Held back, it waits an
  *   hour and is tried again, until its last day ends.
  * - Once: the outbox row's id is `{jobId}:job_link_reminder` and the job keeps `job_link_reminder.queued_at_iso`, both
- *   written in one transaction.
+ *   written in one transaction. A job whose first email was held at posting no longer reads as held then
+ *   (`intake_message_suppression` is removed in that transaction): the reminder carries its link and a code (X2-2).
  * - Sent: the outbox checks at dispatch that the poster is still unproven, the job still shares and is not withdrawn, and
  *   the address is still the job's (`jobLinkReminderIsCurrent`).
  *
@@ -121,7 +122,9 @@ export async function sweepJobLinkReminders(nowMs = Date.now()): Promise<{ exami
         const { subject, body } = jobLinkReminderCopy(url, entry ? code : null);
         tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: doc.id, kind: JOB_LINK_REMINDER_KIND, to,
           subject, body }));
+        // A first email held at posting is held no longer: this one carries the job's link and a code (X2-2).
         tx.set(doc.ref, { ...fields, [JOB_LINK_REMINDER_FIELD]: { queued_at_iso: new Date(nowMs).toISOString() },
+          ...(current.intake_message_suppression ? { intake_message_suppression: remove() } : {}),
           ...(entry ? { [POSTER_EMAIL_CODES_FIELD]: withPosterEmailCode(current[POSTER_EMAIL_CODES_FIELD], entry, nowMs) } : {}) },
         { merge: true });
         return true;

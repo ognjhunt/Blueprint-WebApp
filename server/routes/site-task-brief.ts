@@ -108,7 +108,7 @@ import { footageArrivedBeforeAccount, savedWalkthrough } from "../utils/siteWalk
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
 import { handoffEmailValid, sendFilmLinkHandoff } from "../utils/filmLinkHandoff";
 import { takeSiteLinkEmail } from "../utils/siteLinkEmailLimit";
-import { changeJobContactEmail, emailedLinkProves, sendJobLinkAgain } from "../utils/siteLinkEmail";
+import { changeJobContactEmail, emailedLinkProves, firstEmailHeld, releaseHeldFirstEmails, sendJobLinkAgain } from "../utils/siteLinkEmail";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "../../client/src/lib/emailAddress";
 import { CHANGE_EMAIL_FAILED, CHANGE_EMAIL_REFUSALS, PROOF_CODE_FAILED, PROOF_CODE_REFUSALS } from "../../client/src/lib/jobLinkEmail";
 import { loadSceneScreening } from "../utils/sceneScreening";
@@ -1269,9 +1269,14 @@ router.post("/:token/email-code", csrfProtection, async (req: Request, res: Resp
     if (proof) res.cookie(proof.name, proof.value, siteProofCookieOptions());
     const addressProof = addressProofCookieFor(result.email);
     if (addressProof) res.cookie(addressProof.name, addressProof.value, addressProofCookieOptions());
-    // As the emailed link's first open: a described job is sent to the approved companies at once.
-    if (result.firstProof) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
-      .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not send the job to companies after its code"));
+    // As the emailed link's first open: a described job is sent to the approved companies at once, and the first emails
+    // the daily limit held for the address's other unproven jobs go (X2-2).
+    if (result.firstProof) {
+      void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+        .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not send the job to companies after its code"));
+      void releaseHeldFirstEmails(result.email)
+        .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not release the address's held first emails"));
+    }
     return res.json({ ok: true });
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not check a job's emailed code");
@@ -1742,8 +1747,9 @@ function postingPageOf(payload: { scope?: string; via?: "email" }, request: Awai
  */
 async function codeEntryOffered(req: Request, payload: { scope?: string; via?: "email"; requestId: string },
   request: Awaited<ReturnType<typeof readRequestForStatus>>): Promise<boolean> {
+  // Not while the job's first email is held back: no code was sent (X2-2; `firstEmailHeld`).
   if (payload.scope !== "owner" || payload.via === "email" || !request?.contactEmail || request.captureRights.consent_revoked
-    || isInternalTestJob(request.answerSource) || request.answerSource.capture_withdrawal) return false;
+    || isInternalTestJob(request.answerSource) || request.answerSource.capture_withdrawal || firstEmailHeld(request.answerSource)) return false;
   const { posterProvenByAccount } = await import("../utils/describedJob");
   return !posterProvenByAccount(request.answerSource) && !browserHoldsSiteProof(req, payload.requestId, request.contactEmail);
 }
@@ -1799,10 +1805,12 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       if (addressProof) res.cookie(addressProof.name, addressProof.value, addressProofCookieOptions());
       // A described job is listed once its poster is proven (owner, 2026-11-29; `describedJob.ts`): the first proof sends it
       // to the approved companies at once, not at the sweep's next turn.
+      // The address is proven now: the first emails the daily limit held for its other unproven jobs go too (X2-2).
       const firstProof = !stored.poster_email_proof;
       void import("../utils/sitePoster").then(({ recordPosterEmailProof }) => recordPosterEmailProof(payload.requestId, email, stored))
-        .then(() => firstProof ? import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
-          : undefined)
+        .then(() => firstProof ? Promise.all([
+          import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId)),
+          releaseHeldFirstEmails(email)]) : undefined)
         .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not save the job's poster key"));
     }
     // The site's own page shows the offers that fit: once its offer-fits email is queued, this read tells the outbox the
