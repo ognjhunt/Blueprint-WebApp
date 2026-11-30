@@ -95,7 +95,7 @@ const { default: briefRouter } = await import("../routes/site-task-brief");
 const { default: worldsRouter } = await import("../routes/site-worlds");
 const { createCaptureUploadToken, verifyCaptureUploadToken } = await import("../utils/captureUploadToken");
 const { payloadPriceFindings, priceFindings } = await import("../../scripts/qa/price-statements");
-const { pilotRequestEmailIsCurrent, pilotRequestEmailKey } = await import("../utils/pilotOffers");
+const { PILOT_CONFIRM_SITE_MUST_ASK_AGAIN, pilotRequestEmailIsCurrent, pilotRequestEmailKey } = await import("../utils/pilotOffers");
 const { companyStateOf } = await import("../utils/companyJobPage");
 const { savedWalkthrough } = await import("../utils/siteWalkthrough");
 
@@ -1135,6 +1135,61 @@ describe("a company's Send that commits while the site's press is being recorded
     expect(billable()).toHaveLength(1);
     expect(state.docs.get(requestKey(NORTH))).toMatchObject({ origin: "company", state: "confirmed" });
     expect(await listTag(NORTH)).toBe("introduced");
+  });
+});
+
+// Decision 1 (owner, 2026-11-29; finding I-2): main refuses a press from a browser that never opened an emailed link, but a
+// request recorded before that rule was completed by the company's Confirm, giving the company the site's details on a
+// press that may have been a stranger's. Such a request now waits, with nothing written, until the site asks again from a
+// browser that opened an emailed link; that press records it afresh.
+describe("a request recorded before the emailed-link rule", () => {
+  /** A request as a press before the rule recorded it: no mark that the press passed the rule, and no revision. */
+  async function recordedBeforeTheRule() {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    expect((await requestPilot(offer.offerRef)).status).toBe(200);
+    const { siteProofHeld, offerRevision: _revision, ...before } = state.docs.get(requestKey(NORTH)) as Record<string, any>;
+    expect(siteProofHeld).toBe(true);
+    state.docs.set(requestKey(NORTH), before);
+    return offer;
+  }
+
+  it("is not completed by the company's Confirm or Send: nothing written, no introduction, no billable event", async () => {
+    await recordedBeforeTheRule();
+    const confirmed = await confirm(NORTH);
+    expect(confirmed.status, confirmed.raw).toBe(409);
+    expect(confirmed.body.error).toBe(PILOT_CONFIRM_SITE_MUST_ASK_AGAIN);
+    const sent = await sendOffer(NORTH);
+    expect(sent.status, sent.raw).toBe(409);
+    expect(sent.body.error).toBe(PILOT_CONFIRM_SITE_MUST_ASK_AGAIN);
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
+    expect(billable()).toEqual([]);
+    expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toBeUndefined();
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "requested" });
+  });
+
+  it("the site's press from a browser that opened an emailed link records it afresh, and the company's Confirm then introduces", async () => {
+    const offer = await recordedBeforeTheRule();
+    // The site's card reads it as no request, so its button is there to ask again.
+    const [card] = (await sitePilot())!.offers;
+    expect(card.offerRef).toBe(offer.offerRef);
+    expect(card).not.toHaveProperty("request");
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true });
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "requested", siteProofHeld: true, offerRevision: offer.revision });
+    // The company was emailed about the first press; the second sends no second email.
+    expect(pilotRequestEmails()).toHaveLength(1);
+    expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
+    expect(billable()).toHaveLength(1);
+  });
+
+  it("a press from a browser without the proof still records nothing over it", async () => {
+    const offer = await recordedBeforeTheRule();
+    const stranger = await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: offer.offerRef,
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerRevision: offer.revision });
+    expect(stranger.status, stranger.raw).toBe(403);
+    expect(state.docs.get(requestKey(NORTH))).not.toHaveProperty("siteProofHeld");
+    expect((await confirm(NORTH)).status).toBe(409);
+    expect(billable()).toEqual([]);
   });
 });
 
