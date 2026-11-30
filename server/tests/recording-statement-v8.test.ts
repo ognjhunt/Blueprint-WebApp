@@ -18,7 +18,8 @@ const { RECORDING_RIGHTS_STATEMENT_V6, RECORDING_RIGHTS_STATEMENT_V8 } = await i
 
 const V6 = "2026-11-23.v6";
 const V8 = "2026-11-30.v8";
-const AT = "2026-11-30T10:00:00.000Z";
+// In the past, so a grant recorded at it is current for every reader that checks the time.
+const AT = "2026-11-29T20:00:00.000Z";
 const grant = (version: string, extra: Record<string, unknown> = {}) => ({ granted: true, statement_version: version, recorded_at_iso: AT, ...extra });
 
 /** A video job shared under `version`, as the recording-consent route leaves it. */
@@ -37,6 +38,9 @@ describe("recording statement v8 shares exactly as v6", () => {
     expect(RECORDING_VERSIONS_THAT_SHARE).toContain(V6);
     expect(RECORDING_VERSION_PLACE_LEVEL[V8]).toBe(RECORDING_VERSION_PLACE_LEVEL[V6]);
     expect(hasCurrentRecordingConsent(grant(V8), Date.parse(AT) + 1)).toBe(true);
+    expect(hasCurrentRecordingConsent(grant(V8))).toBe(true);
+    expect(projectWebsiteCaptureRights(sharedUnder(V8))).toMatchObject({ derived_scene_generation_allowed: true, consent_status: "granted",
+      statement_version: V8 });
     expect(asV6(projectWebsiteCaptureRights(sharedUnder(V8)))).toEqual(projectWebsiteCaptureRights(sharedUnder(V6)));
   });
 
