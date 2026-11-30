@@ -250,7 +250,10 @@ describe("B. Your jobs, for a site without an account", () => {
   });
 
   it("sends at most three an hour for one job (one each twenty minutes)", async () => {
-    seedJob("j-1");
+    // A proven address, so the per-job limit is what is measured: an unproven one is also held to its per-address daily
+    // cap (owner decision 7; server/tests/site-link-email-caps.test.ts).
+    const { posterEmailKey } = await import("../utils/sitePoster");
+    seedJob("j-1", { extra: { poster_email_proof: { key: posterEmailKey(SITE_EMAIL), proven_at_iso: "2026-11-28T09:00:00.000Z" } } });
     const token = await ownerToken("j-1");
     vi.useFakeTimers({ toFake: ["Date"] });
     for (const minute of ["05", "06", "19", "25", "45", "59"]) {
