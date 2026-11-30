@@ -11,6 +11,16 @@ export const COMPANY_CHECK_SCHEMA = "company_check.v1" as const;
 export const COMPANY_CHECK_DECIDED_BY = "auto:company-check.v1";
 export const COMPANY_CHECK_DECISION_NOTE = "Approved by the published rule: work email at the website's domain, and the website shows the company deploys robots.";
 
+/**
+ * The rule as the owner's approvals page states it (owner, 2026-11-30; friction audit C-22): what `companyCheck.ts` does,
+ * including that a technology partner is never approved by it, and how an automatic approval is marked there.
+ */
+export const COMPANY_CHECK_OWNER_LINE = "The published rule approves a deployment company at once when its work email is at its website's "
+  + "domain and that website shows it deploys robots; those are marked auto-approved. Every other application, and every technology "
+  + "partner, waits for you here.";
+/** What an approved deployment company sees (AGENTS.md: a ready job is shown to every approved deployment company). */
+export const APPROVED_COMPANIES_SEE = "Approved deployment companies see every listed site job once signed in with a verified email and the current Terms accepted.";
+
 /** The rule as the application form states it. */
 export const COMPANY_CHECK_RULE_SENTENCE = "We approve a company at once when its work email is at its website's domain and the website shows it deploys robots. Otherwise we look ourselves.";
 
