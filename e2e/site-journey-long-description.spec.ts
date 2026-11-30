@@ -144,8 +144,9 @@ test("a 3,000-character description posts, is held for a phone number in its las
   const words = theJob.locator("blockquote");
   await expect(words).toContainText("The shift lead can show a visitor the line once we are introduced.", { timeout: 30_000 });
   const read = await words.evaluate(element => element.textContent ?? "");
-  // Every word, in its order: the screening reads a blank line between paragraphs as one space.
-  expect(read).toBe(CLEAN.replace(/\n\n/g, " "));
+  // Every word, in its order, in the site's paragraphs (the describe box's probes, 2026-11-30): the screening reads a
+  // blank line as one space, and the page puts the site's paragraphs back.
+  expect(read).toBe(CLEAN);
   expect(read).not.toContain(PHONE);
   const folded = await shownLines(words);
   expect(folded.shown).toBeGreaterThan(5.5);
