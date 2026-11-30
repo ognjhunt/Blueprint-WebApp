@@ -343,19 +343,25 @@ const RATE_LIMIT_MAX_IP = 10; // Max 10 submissions per IP per window
 // gmail.com (and every colleague at one company) after three submissions in
 // fifteen minutes, which is exactly the burst an outreach send produces.
 const RATE_LIMIT_MAX_EMAIL = 3; // Max 3 submissions per email address per window
-const RATE_LIMIT_PREFIX = "rl:inbound:";
+// v2: each window holds the request ids it counted (a hash, not a counter), so a copy of one request counts once (B-6).
+const RATE_LIMIT_PREFIX = "rl:inbound:v2:";
 const LOCAL_RATE_LIMIT_MAX_ENTRIES = 10_000;
 
-const localRateLimitStore = new Map<string, { count: number; resetAt: number }>();
+const localRateLimitStore = new Map<string, { count: number; members: Map<string, number>; resetAt: number }>();
 
 const rateLimitRedisClient = getRateLimitRedisClient();
 
+/** The request's place in this window: a request id already counted keeps its place, a new one takes the next. */
 const RATE_LIMIT_SCRIPT = `
-local current = redis.call("INCR", KEYS[1])
-if tonumber(current) == 1 then
-  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+local position = redis.call("HGET", KEYS[1], ARGV[2])
+if not position then
+  position = redis.call("HINCRBY", KEYS[1], "__count", 1)
+  redis.call("HSET", KEYS[1], ARGV[2], position)
+  if tonumber(position) == 1 then
+    redis.call("PEXPIRE", KEYS[1], ARGV[1])
+  end
 end
-return current
+return tonumber(position)
 `;
 
 // Valid budget buckets
@@ -409,11 +415,14 @@ function hashIp(ip: string): string {
 }
 
 /**
- * Check rate limit for a given key
+ * Check rate limit for a given key. `member` is the request id (hashed): identical copies of one request sent at the
+ * same moment, which all miss the existing-job read above, count once and share one answer (stress test B-6,
+ * owner-approved 2026-11-30); a request refused once stays refused in that window.
  */
 async function checkRateLimit(
   key: string,
-  maxCount: number
+  maxCount: number,
+  member: string,
 ): Promise<{ allowed: boolean; remaining: number }> {
   const pruneLocalRateLimitStore = (now: number) => {
     for (const [storeKey, record] of localRateLimitStore.entries()) {
@@ -445,13 +454,18 @@ async function checkRateLimit(
     const record = localRateLimitStore.get(key);
 
     if (!record || record.resetAt <= now) {
-      localRateLimitStore.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+      localRateLimitStore.set(key, { count: 1, members: new Map([[member, 1]]), resetAt: now + RATE_LIMIT_WINDOW_MS });
       return { allowed: true, remaining: maxCount - 1 };
     }
 
-    record.count += 1;
+    let position = record.members.get(member);
+    if (position === undefined) {
+      record.count += 1;
+      position = record.count;
+      record.members.set(member, position);
+    }
     const remaining = Math.max(maxCount - record.count, 0);
-    return { allowed: record.count <= maxCount, remaining };
+    return { allowed: position <= maxCount, remaining };
   };
 
   if (!rateLimitRedisClient || !isRedisCommandReady(rateLimitRedisClient)) {
@@ -464,11 +478,11 @@ async function checkRateLimit(
   try {
     const count = await withRedisTimeout(rateLimitRedisClient.eval(RATE_LIMIT_SCRIPT, {
       keys: [key],
-      arguments: [RATE_LIMIT_WINDOW_MS.toString()],
+      arguments: [RATE_LIMIT_WINDOW_MS.toString(), member],
     }));
-    const current = typeof count === "number" ? count : Number(count);
-    const remaining = Math.max(maxCount - current, 0);
-    return { allowed: current <= maxCount, remaining };
+    const position = typeof count === "number" ? count : Number(count);
+    const remaining = Math.max(maxCount - position, 0);
+    return { allowed: position <= maxCount, remaining };
   } catch (error) {
     logger.warn({ error }, "Redis rate limit check failed; using local inbound rate limit fallback");
     return checkLocalRateLimit();
@@ -1413,9 +1427,11 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // 5. Check rate limits. Not for a test job: it is not open intake.
     const emailDomain = emailLower.split("@")[1];
     if (!internalTest) {
+      const requestMember = hashIp(String(payload.requestId));
       const ipRateLimit = await checkRateLimit(
         `${RATE_LIMIT_PREFIX}ip:${ipHash}`,
-        RATE_LIMIT_MAX_IP
+        RATE_LIMIT_MAX_IP,
+        requestMember,
       );
       if (!ipRateLimit.allowed) {
         logger.warn({ ipHash }, "IP rate limit exceeded");
@@ -1430,7 +1446,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       const emailHash = hashIp(emailLower);
       const emailRateLimit = await checkRateLimit(
         `${RATE_LIMIT_PREFIX}email:${emailHash}`,
-        RATE_LIMIT_MAX_EMAIL
+        RATE_LIMIT_MAX_EMAIL,
+        requestMember,
       );
       if (!emailRateLimit.allowed && !await addressProven()) {
         logger.warn({ emailHash }, "Email address rate limit exceeded");

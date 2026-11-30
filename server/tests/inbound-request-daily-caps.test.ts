@@ -189,6 +189,19 @@ describe("durable daily intake caps", () => {
     expect((await (await started.post(site("guest-9", "guest-9@site.test"), "203.0.113.77")).json()).code).toBe("intake_ip_daily_limit");
   });
 
+  // Stress test B-6 (owner-approved, 2026-11-30): three identical copies of one job sent at the same moment each counted
+  // against the address's 15-minute limit, so the address's next, different job was refused.
+  it("counts identical copies of one job, sent at the same moment, once against the address's 15-minute limit", async () => {
+    const started = await start(); server = started.server;
+    const body = site("race-one", "race@site.test", { retryToken: "q".repeat(64) });
+    const racing = await Promise.all([started.post(body, "198.51.100.240"), started.post(body, "198.51.100.240"),
+      started.post(body, "198.51.100.240")]);
+    expect(racing.map(response => response.status).sort()).toEqual([200, 200, 201]);
+    expect((await started.post(site("race-two", "race@site.test"))).status).toBe(201);
+    expect((await started.post(site("race-three", "race@site.test"))).status).toBe(201);
+    expect((await started.post(site("race-four", "race@site.test"))).status).toBe(429);
+  });
+
   it("closes intake entirely when the global limit is 0", async () => {
     vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "0");
     const started = await start(); server = started.server;
