@@ -62,6 +62,13 @@ const retryAfterMs = (attempts: number) => Math.min(60_000 * 4 ** Math.max(0, at
 const BUDGET_DOC = "budget";
 /** The longest piece the model may point at, and the most pieces it may name. */
 const PIECE_MAX = 300;
+/**
+ * A piece of one letter the model may point at (F-3, owner 2026-11-29): a letter of a script written without capitals,
+ * such as a one-character Chinese surname, which is a whole name. A lone Latin letter (an initial, "x") is still ignored,
+ * as is any other piece shorter than two characters.
+ */
+const ONE_LETTER_NAME = /^(?![\p{Script=Latin}])\p{Lo}$/u;
+const usablePieceLength = (piece: string) => (piece.length >= 2 || ONE_LETTER_NAME.test(piece)) && piece.length <= PIECE_MAX;
 
 /** Whose budget a pass counts against: the site's, or one company's (by its id). */
 export type ScreeningBudget = "site" | `company:${string}`;
@@ -141,7 +148,7 @@ export function removalsOf(text: string, pieces: readonly unknown[]): { text: st
 /** `removalsOf`, with how many pieces of the writer's words it took out: none is an empty answer (`runOnce`). */
 function removalsCounted(text: string, pieces: readonly unknown[]): { text: string; unmatched: string[]; removed: number } {
   const usable = [...new Set(pieces.filter((piece): piece is string => typeof piece === "string")
-    .map(piece => piece.normalize("NFKC").trim()).filter(piece => piece.length >= 2 && piece.length <= PIECE_MAX)
+    .map(piece => piece.normalize("NFKC").trim()).filter(usablePieceLength)
     .filter(piece => piece !== REMOVED && !/^the (?:site|company)$/i.test(piece)))];
   const { folded, from, width } = foldWithMap(text);
   const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
@@ -172,7 +179,7 @@ function removalsCounted(text: string, pieces: readonly unknown[]): { text: stri
   const unmatched: string[] = [];
   for (const piece of usable) {
     const needle = foldPiece(piece);
-    if (needle.length < 2) continue;
+    if (needle.length < 2 && !ONE_LETTER_NAME.test(needle)) continue;
     let found = false;
     for (let at = folded.indexOf(needle); at >= 0; at = folded.indexOf(needle, at + 1)) {
       const end = at + needle.length;
@@ -415,8 +422,9 @@ type PassVerdict = { state: "done"; text: string } | { state: "failed"; reason: 
  * What one pass's answer means for `text`: its result, or why it fails closed. A piece the model named that is in the
  * text in no form, or nothing named for words an empty answer is not trusted for (`emptyAnswerDistrust`), fails it. An
  * answer that takes nothing out of the writer's words (no piece, or only pieces the code ignores: "the site", "[removed]",
- * one letter, not a string) is an empty answer (stress test lane F, 2026-11-29: `["the site"]` was trusted where `[]` was
- * not). A first empty answer that needs confirming fails as `UNCONFIRMED_EMPTY_ANSWER`, and the confirming pass follows.
+ * a lone letter of a script with capitals, not a string) is an empty answer (stress test lane F, 2026-11-29:
+ * `["the site"]` was trusted where `[]` was not). A first empty answer that needs confirming fails as
+ * `UNCONFIRMED_EMPTY_ANSWER`, and the confirming pass follows.
  */
 function passVerdict(text: string, pass: PassResult, failure: string | null, distrust: ReturnType<typeof emptyAnswerDistrust>,
   confirming: boolean): PassVerdict {
