@@ -200,6 +200,8 @@ describe("the company's pilot offer form", () => {
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
     const toggle = await screen.findByRole("switch", { name: "Introduce me as soon as a site asks" });
+    // Folded with the offer's other optional fields (owner, 2026-11-30; C-11): opened first.
+    fireEvent.click(screen.getByText("More about your offer (optional)", { selector: "summary" }));
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText(COMPANY_RESPONSE_STATEMENT)).toBeNull();
     fireEvent.click(toggle);

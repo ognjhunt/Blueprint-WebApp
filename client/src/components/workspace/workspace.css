@@ -1182,6 +1182,7 @@
   gap: 20px;
 }
 .ws-pilot-offer > label,
+.ws-offer-more-fields > label,
 .ws-pilot-offer [role="group"] > label {
   display: grid;
   gap: 6px;
@@ -1248,6 +1249,15 @@
   grid-column: 1 / -1;
   margin: 0;
 }
+
+/* On a phone the kinds of job run in two columns, so Publish is in the first screen under them (owner, 2026-11-30; C-11). */
+@media (max-width: 480px) {
+  .ws-pilot-offer fieldset.ws-option-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Every field but "Jobs you take", folded under one line (owner, 2026-11-30; C-11), laid out as the form is. */
+.ws-offer-more { border-block: 1px solid var(--ws-line); }
+.ws-offer-more > summary { padding: 12px 0; min-height: 48px; cursor: pointer; font-weight: 600; }
+.ws-offer-more-fields { display: grid; gap: 20px; padding: 8px 0 24px; }
 
 /* The offer form's one switch (owner, 2026-11-28), and the response line it applies under while on. */
 .ws-auto-introduce { display: grid; gap: 6px; }
