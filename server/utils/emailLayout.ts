@@ -63,6 +63,12 @@ export function emailGreeting(firstName?: string | null): string {
 
 const TEXT_FOOTER_MARKER = "\n\n--\n";
 
+/**
+ * The one line every email carrying the site's private job link (the owner link, which opens the job without a password)
+ * says, once, just above the link (finding G-07, owner 2026-11-29).
+ */
+export const SITE_PRIVATE_LINK_LINE = "This link opens your job without a password, so please don't forward it.";
+
 const INK = "#22251e";
 const MUTED = "#62645d";
 const GREEN = "#203d2e";

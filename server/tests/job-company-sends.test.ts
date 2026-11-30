@@ -270,8 +270,8 @@ describe("what the site receives", () => {
       .split("\n\n--\n")[0];
     // The company's own "Need more details" carries the question the site answers on its page; North's Interested
     // answer is one the site can ask to be introduced after, so the email says how.
-    expect(bodyOf(questionEvent)).toMatch(/^A deployment company needs more details about your job\. Read their question and answer it on your job page\.\n\nOpen your job:\nhttps:\/\/\S+$/);
-    expect(bodyOf("company_answered:B-interested")).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\.\n\nOpen your job:\n/);
+    expect(bodyOf(questionEvent)).toMatch(/^A deployment company needs more details about your job\. Read their question and answer it on your job page\.\n\nThis link opens your job without a password, so please don't forward it\.\n\nOpen your job:\nhttps:\/\/\S+$/);
+    expect(bodyOf("company_answered:B-interested")).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\.\n\nThis link opens your job without a password, so please don't forward it\.\n\nOpen your job:\n/);
     expect(rows.every(row => row.status === "sent")).toBe(true);
     expectNoCompanyIn("the site's emails", siteEmailText());
 

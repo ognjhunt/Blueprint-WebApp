@@ -23,7 +23,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { captureUploadUrlFor } from "./captureUploadToken";
 import { enqueueOutbox, type OutboxKind } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
-import { finePrintLast } from "./emailLayout";
+import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
 import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
 import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
@@ -66,7 +66,7 @@ export const SHARING_AND_HOW_TO_STOP = sharingAndHowToStop(undefined);
 type CopyContext = { outsideApprovedRegion: boolean; introductionOffered: boolean; questionOnPage: boolean; videoIn: boolean;
   companiesCanSee: CompaniesCanSee; described: DescribedEmailState | null };
 
-const PRIVATE_LINK = "This link opens your job without a password, so please don't forward it.";
+const PRIVATE_LINK = SITE_PRIVATE_LINK_LINE;
 /**
  * The job link email's middle, by whether the job's video is saved (`savedWalkthrough`, what every job page reads).
  * The start form saves the job and queues this email before its video uploads, so the email is read again when it
@@ -124,14 +124,14 @@ const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string
         ? `A deployment company needs more details about your job. ${questionOnPage
           ? "Read their question and answer it on your job page." : "Your job page has the details."}`
         : `${answered(detail)} ${introductionOffered ? "To meet them, press Accept on your job page." : "Your job page has the details."}`
-    }\n\nOpen your job:\n${url}`,
+    }\n\n${PRIVATE_LINK}\n\nOpen your job:\n${url}`,
   },
   // The site asked for an introduction (PACKAGE_E E6). Built only by `buildIntroductionMadeSiteNotification`, whose
   // body is the introduced company's details; this entry is its fallback and never names anyone. After an
   // introduction the job page shows the company's details (`projectSiteCompanyActivity`).
   introduction_made_site: {
     subject: "Meet the deployment company",
-    body: (url) => `We've given them your details. Their contact details are on your job page.\n\nOpen your job:\n${url}`,
+    body: (url) => `We've given them your details. Their contact details are on your job page.\n\n${PRIVATE_LINK}\n\nOpen your job:\n${url}`,
   },
 };
 
@@ -301,6 +301,8 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
     "",
     // A reply to this email goes to the company (`outboxSendIdentity`, `captureOutbox.ts`); the email also names its address.
     "We've given them your details. Write to them at the email above.",
+    "",
+    PRIVATE_LINK,
     "",
     `Open your job:\n${url}`,
   ];
