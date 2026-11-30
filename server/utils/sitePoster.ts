@@ -28,6 +28,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type SiteJobCard, type MoreFromSite } from "../../client/src/types/taskBrowse";
 import { decryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
+import { posterProven } from "./describedJob";
 import { loadCompanyJobAccess, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { jobThumbnailViewUrl } from "./jobThumbnailTicket";
 import { logger } from "../logger";
@@ -70,6 +71,33 @@ export function provenPosterKeys(record: Record<string, any> | null | undefined)
   const current = record[POSTER_EMAIL_KEY_FIELD];
   if (typeof proof === "string" && EMAIL_KEY.test(proof) && (current === undefined || current === proof)) keys.push(`e:${proof}`);
   return keys;
+}
+
+/** How many jobs carrying one address's key `emailProvenOnAJob` reads, per query. */
+export const PROVEN_ADDRESS_SCAN = 10;
+
+/**
+ * Whether this address is proven on one of its jobs already (stress test B-1, owner-approved 2026-11-30): a job that
+ * carries the address's keyed hash (`poster_email_key`) and whose poster is proven (`describedJob.posterProven`: it
+ * opened that job from a link that went only to this address, or the job is saved to an account whose email is
+ * verified). Such an address passes the limits kept for one address at intake. Read by the keyed hash only, a few jobs
+ * at most (the jobs carrying the key, then the jobs whose proof is for it); never the address, never logged. False when
+ * nothing can be read, so the limits then apply.
+ */
+export async function emailProvenOnAJob(email: string): Promise<boolean> {
+  const key = posterEmailKey(email);
+  if (!db || !key) return false;
+  const jobs = db.collection("inboundRequests");
+  try {
+    for (const query of [jobs.where(POSTER_EMAIL_KEY_FIELD, "==", key), jobs.where(`${POSTER_EMAIL_PROOF_FIELD}.key`, "==", key)]) {
+      const snapshot = await query.limit(PROVEN_ADDRESS_SCAN).get();
+      if (snapshot.docs.some(doc => { const data = doc.data() as Record<string, any>;
+        return data[POSTER_EMAIL_KEY_FIELD] === key && !isInternalTestJob(data) && posterProven(data); })) return true;
+    }
+  } catch (error) {
+    logger.warn({ error }, "Could not read whether an address is proven on one of its jobs; its limits apply");
+  }
+  return false;
 }
 
 /** The query that finds the jobs carrying one key. */

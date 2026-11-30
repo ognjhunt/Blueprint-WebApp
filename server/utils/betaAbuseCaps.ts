@@ -79,20 +79,26 @@ export function mailboxSubject(address: string): string {
 /**
  * One durable admission per intake. The request id is the idempotency key, so
  * a retried or racing submission of the same request is never charged twice.
+ *
+ * An address already proven on another of its jobs (`addressProven`, read only
+ * when the per-email cap would refuse; `sitePoster.emailProvenOnAJob`) passes
+ * that cap: a stranger typing a site's address cannot stop the site posting
+ * (stress test B-1 and I-5, owner-approved 2026-11-30). The global and per-IP
+ * caps still apply to it.
  */
-export function admitIntake(input: { requestId: string; clientIp: string; email: string; failClosed: boolean },
-  options: DailyCapOptions = {}): Promise<DailyCapDecision> {
+export async function admitIntake(input: { requestId: string; clientIp: string; email: string; failClosed: boolean;
+  addressProven?: () => Promise<boolean> }, options: DailyCapOptions = {}): Promise<DailyCapDecision> {
   const limits = intakeCapLimits(options.env ?? process.env);
-  return consumeDailyCaps({
-    scope: "inbound_intake",
-    idempotencyKey: input.requestId,
-    failClosed: input.failClosed,
-    caps: [
-      { name: "intake_global", limit: limits.global },
-      { name: "intake_ip", limit: limits.perIp, subject: input.clientIp },
-      { name: "intake_email", limit: limits.perEmail, subject: mailboxSubject(input.email) },
-    ],
-  }, options);
+  const caps = [
+    { name: "intake_global", limit: limits.global },
+    { name: "intake_ip", limit: limits.perIp, subject: input.clientIp },
+    { name: "intake_email", limit: limits.perEmail, subject: mailboxSubject(input.email) },
+  ];
+  const admit = (list: typeof caps) => consumeDailyCaps({ scope: "inbound_intake", idempotencyKey: input.requestId,
+    failClosed: input.failClosed, caps: list }, options);
+  const decision = await admit(caps);
+  if (decision.allowed || decision.cap !== "intake_email" || !input.addressProven || !await input.addressProven()) return decision;
+  return admit(caps.filter(cap => cap.name !== "intake_email"));
 }
 
 const CONTACT = "email hello@tryblueprint.io";
@@ -136,19 +142,20 @@ export type IntakeMessageAdmission = { send: true } | { send: false; reason: Int
  * admission per request and kind. Always fail closed: skipping an email is
  * cheap and the submit response still carries the private link.
  */
-export async function admitIntakeMessage(input: { requestId: string; recipient: string; kind: "confirmation" | "filmer_handoff" },
-  options: DailyCapOptions = {}): Promise<IntakeMessageAdmission> {
+export async function admitIntakeMessage(input: { requestId: string; recipient: string; kind: "confirmation" | "filmer_handoff";
+  /** The recipient is proven on another of its jobs: it passes the per-recipient cap, never the global one (B-1). */
+  addressProven?: () => Promise<boolean> }, options: DailyCapOptions = {}): Promise<IntakeMessageAdmission> {
   const limits = intakeEmailCapLimits(options.env ?? process.env);
   const recipient = input.recipient.includes("@") ? mailboxSubject(input.recipient) : input.recipient.replace(/[^\d+]/g, "");
-  const decision = await consumeDailyCaps({
-    scope: `intake_message_${input.kind}`,
-    idempotencyKey: input.requestId,
-    failClosed: true,
-    caps: [
-      { name: "intake_message_global", limit: limits.global },
-      { name: "intake_message_recipient", limit: limits.perRecipient, subject: recipient },
-    ],
-  }, options);
+  const caps = [
+    { name: "intake_message_global", limit: limits.global },
+    { name: "intake_message_recipient", limit: limits.perRecipient, subject: recipient },
+  ];
+  const admit = (list: typeof caps) => consumeDailyCaps({ scope: `intake_message_${input.kind}`, idempotencyKey: input.requestId,
+    failClosed: true, caps: list }, options);
+  let decision = await admit(caps);
+  if (!decision.allowed && decision.cap === "intake_message_recipient" && input.addressProven && await input.addressProven())
+    decision = await admit(caps.filter(cap => cap.name !== "intake_message_recipient"));
   if (decision.allowed) return { send: true };
   const reason: IntakeMessageSuppressionReason = decision.reason === "store_unavailable" ? "cap_store_unavailable"
     : decision.cap === "intake_message_recipient" ? "recipient_daily_limit" : "global_daily_limit";

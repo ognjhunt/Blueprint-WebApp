@@ -45,6 +45,7 @@ const { submitInboundRequest } = await import("../routes/inbound-request");
 const { sendEmail } = await import("../utils/email");
 const { deliverIntakeOpsNoticeAtIntake } = await import("../utils/intakeOpsNotice");
 const { sendFilmLinkHandoff } = await import("../utils/filmLinkHandoff");
+const { posterEmailKey } = await import("../utils/sitePoster");
 
 let ip = 0;
 const nextIp = () => `198.51.100.${++ip}`;
@@ -244,5 +245,89 @@ describe("intake messages to unverified addresses", () => {
     expect(sendFilmLinkHandoff).toHaveBeenCalledTimes(1);
     expect(sharedFakeFirestoreState.docs.get("inboundRequests/film-b")?.filmer_handoff_suppression)
       .toMatchObject({ kind: "filmer_handoff", reason: "recipient_daily_limit" });
+  });
+});
+
+// Stress test B-1, C-3, E-10 and I-5 (owner-approved, 2026-11-30): an address already proven on another of its jobs (that
+// job's poster opened a link that went only to the address, or the job is saved to a verified account) passes the limits
+// kept for one address: the 15-minute and daily posting limits and the daily first-email limit. The day's global limits
+// still apply to everyone. Found by the keyed hash on the job (`poster_email_key`), never by the address.
+describe("an address proven on another of its jobs", () => {
+  // One address per case: the 15-minute limit on one address is held in the process across cases.
+  let ADDRESS = "";
+  let addresses = 0;
+  beforeEach(() => { ADDRESS = `proven-${++addresses}@site.test`; });
+  const seedJob = (id: string, extra: Record<string, unknown>) => sharedFakeFirestoreState.docs.set(`inboundRequests/${id}`, {
+    requestId: id, request: { buyerType: "site_operator" }, poster_email_key: posterEmailKey(ADDRESS), ...extra });
+  const emailProof = () => ({ poster_email_proof: { key: posterEmailKey(ADDRESS), proven_at_iso: "2026-11-29T10:00:00.000Z" } });
+  const firstEmail = (id: string) => sharedFakeFirestoreState.docs.has(`captureOutbox/${id}:task_received`);
+
+  it("its third job of a day gets its first email, and the per-email posting cap does not refuse it", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT", "2");
+    seedJob("proven-earlier", emailProof());
+    const started = await start(); server = started.server;
+    for (const id of ["proven-1", "proven-2", "proven-3"]) {
+      const response = await started.post(site(id, ADDRESS));
+      expect(response.status, id).toBe(201);
+      expect(firstEmail(id), id).toBe(true);
+      expect(sharedFakeFirestoreState.docs.get(`inboundRequests/${id}`)?.intake_message_suppression, id).toBeUndefined();
+    }
+  });
+
+  it("a verified account's job proves its address too", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT", "2");
+    seedJob("account-earlier", { account_owner_uid: "uid-site", poster_account_verified: true });
+    const started = await start(); server = started.server;
+    for (const id of ["account-1", "account-2", "account-3"]) {
+      expect((await started.post(site(id, ADDRESS))).status, id).toBe(201);
+      expect(firstEmail(id), id).toBe(true);
+    }
+  });
+
+  it("passes the 15-minute limit on one address", async () => {
+    seedJob("burst-proven-earlier", emailProof());
+    const started = await start(); server = started.server;
+    for (const id of ["burst-proven-1", "burst-proven-2", "burst-proven-3", "burst-proven-4"])
+      expect((await started.post(site(id, ADDRESS))).status, id).toBe(201);
+  });
+
+  it("an unproven address is still held: a typed address, an unverified account, or a proof for another address", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT", "2");
+    seedJob("typed-earlier", {});
+    seedJob("unverified-earlier", { account_owner_uid: "uid-unverified" });
+    seedJob("other-proof-earlier", { poster_email_proof: { key: posterEmailKey("other@site.test"), proven_at_iso: "2026-11-29T10:00:00.000Z" } });
+    const started = await start(); server = started.server;
+    expect((await started.post(site("unproven-1", ADDRESS))).status).toBe(201);
+    expect((await started.post(site("unproven-2", ADDRESS))).status).toBe(201);
+    expect(firstEmail("unproven-1")).toBe(true);
+    expect(firstEmail("unproven-2")).toBe(true);
+    const third = await started.post(site("unproven-3", ADDRESS));
+    expect(third.status).toBe(429);
+    expect((await third.json()).code).toBe("intake_email_daily_limit");
+  });
+
+  it("an unproven address's third job of a day still gets no first email", async () => {
+    seedJob("typed-only", {});
+    const started = await start(); server = started.server;
+    for (const id of ["typed-1", "typed-2", "typed-3"]) expect((await started.post(site(id, ADDRESS))).status, id).toBe(201);
+    expect(firstEmail("typed-3")).toBe(false);
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/typed-3")?.intake_message_suppression)
+      .toMatchObject({ kind: "task_received", reason: "recipient_daily_limit" });
+  });
+
+  it("the day's global limits still apply to a proven address", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT", "1");
+    seedJob("global-earlier", emailProof());
+    const started = await start(); server = started.server;
+    expect((await started.post(site("global-1", ADDRESS))).status).toBe(201);
+    expect((await started.post(site("global-2", ADDRESS))).status).toBe(201);
+    expect(firstEmail("global-1")).toBe(true);
+    expect(firstEmail("global-2")).toBe(false);
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/global-2")?.intake_message_suppression)
+      .toMatchObject({ reason: "global_daily_limit" });
+    vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "2");
+    const refused = await started.post(site("global-3", ADDRESS));
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).code).toBe("intake_global_daily_limit");
   });
 });

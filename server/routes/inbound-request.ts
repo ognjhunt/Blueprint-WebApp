@@ -33,7 +33,7 @@ import { getRateLimitRedisClient, isRedisCommandReady, withRedisTimeout } from "
 import { encryptInboundRequestForStorage } from "../utils/field-encryption";
 import { createSiteClaimToken } from "../utils/request-review-auth";
 import { captureUploadUrlFor } from "../utils/captureUploadToken";
-import { POSTER_EMAIL_KEY_FIELD, posterEmailKey } from "../utils/sitePoster";
+import { POSTER_EMAIL_KEY_FIELD, emailProvenOnAJob, posterEmailKey } from "../utils/sitePoster";
 import {
   inferHandoffChannel,
   sendFilmLinkHandoff,
@@ -1402,6 +1402,13 @@ export async function submitInboundRequest(req: Request, res: Response) {
       }
     }
 
+    // An address already proven on another of its jobs passes the limits kept for one address: the 15-minute and daily
+    // posting limits and the daily first-email limit (stress test B-1 and I-5, owner-approved 2026-11-30), so a stranger
+    // typing a site's address can neither stop the site posting nor keep its link from it. Read once, by the keyed hash
+    // only (`emailProvenOnAJob`), and only when one of those limits would refuse. The day's global limits still apply.
+    let provenRead: Promise<boolean> | null = null;
+    const addressProven = () => (provenRead ??= emailProvenOnAJob(emailLower));
+
     // 5. Check rate limits. Not for a test job: it is not open intake.
     const emailDomain = emailLower.split("@")[1];
     if (!internalTest) {
@@ -1424,7 +1431,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
         `${RATE_LIMIT_PREFIX}email:${emailHash}`,
         RATE_LIMIT_MAX_EMAIL
       );
-      if (!emailRateLimit.allowed) {
+      if (!emailRateLimit.allowed && !await addressProven()) {
         logger.warn({ emailHash }, "Email address rate limit exceeded");
         return res.status(429).json({
           ok: false,
@@ -1691,7 +1698,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
       const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
-        failClosed: isProduction() });
+        failClosed: isProduction(), addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);
         res.set("Retry-After", String(refusal.retryAfterSeconds));
@@ -1938,9 +1945,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // the generic confirmation) to an address nobody has verified. Capped per
     // mailbox and per day so a stranger's inbox cannot be flooded through this
     // form; when withheld, the record says why and the response below still
-    // hands over the private link. Ops notices are not affected.
+    // hands over the private link. Ops notices are not affected. An address
+    // proven on another of its jobs passes the per-mailbox cap (B-1).
     const messageAdmission = capExempt || internalTest ? { send: true as const }
-      : await admitIntakeMessage({ requestId: payload.requestId, recipient: emailLower, kind: "confirmation" });
+      : await admitIntakeMessage({ requestId: payload.requestId, recipient: emailLower, kind: "confirmation", addressProven });
     const messageSuppression = messageAdmission.send ? null
       : intakeMessageSuppression(receiptUrl ? "task_received" : "confirmation", messageAdmission);
     if (messageSuppression) {
