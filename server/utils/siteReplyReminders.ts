@@ -24,10 +24,17 @@ const PAGE_SIZE = 200;
 const MAX_PAGES = 10;
 const PER_PASS = 10;
 
-/** The reminder's words: no company's name or words, only that one is waiting, and the private link. */
-export function siteReplyReminderCopy(url: string): { subject: string; body: string } {
+/**
+ * The reminder's words: no company's name or words, only that one is waiting, and the private link. It names the day the
+ * question was asked (`askedAtIso`), as the reminder can go later than three days after it, and claims no time when that
+ * day cannot be read (finding J-29, owner 2026-11-29).
+ */
+export function siteReplyReminderCopy(url: string, askedAtIso?: string | null): { subject: string; body: string } {
+  const asked = new Date(String(askedAtIso ?? ""));
+  const day = askedAtIso && !Number.isNaN(asked.getTime())
+    ? ` on ${asked.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}` : "";
   return { subject: "A company is waiting for your reply",
-    body: "A deployment company asked a question about your job three days ago and is waiting for your reply. "
+    body: `A deployment company asked a question about your job${day} and is waiting for your reply. `
       + `Answer it on your job page.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n${url}` };
 }
 
@@ -97,7 +104,8 @@ export async function remindUnansweredQuestions(nowMs = Date.now()): Promise<num
         const atIso = new Date(nowMs).toISOString();
         if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
           const { captureUploadUrlFor } = await import("./captureUploadToken");
-          const { subject, body } = siteReplyReminderCopy(captureUploadUrlFor(window.jobId, "owner", { via: "email" }));
+          const { subject, body } = siteReplyReminderCopy(captureUploadUrlFor(window.jobId, "owner", { via: "email" }),
+            typeof current?.askedAtIso === "string" ? current.askedAtIso : null);
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: window.jobId, kind: SITE_REPLY_REMINDER_KIND,
             to, subject, body }));
           tx.set(replyRef, { replyReminder: { questionId: window.questionId, queuedAtIso: atIso } }, { merge: true });
