@@ -25,10 +25,9 @@ For a session that picks this up. Newest first.
   paid-launch lock was held and the last deploy was 42 hours old. It puts
   gaps 24, 25 and the README half of gap 28 on the host, and another
   session's 3779. Recorded in the Pipeline's tracker (pull request 3780,
-  documents only, open). Every gap below has a merged fix with a test, or a
+  documents only, merged 15:19Z). Every gap below has a merged fix with a test, or a
   written reason it needs the owner. Open pull requests of this run: WebApp
-  1424 (held for the owner's money decision), this log (1413), Pipeline 3780
-  (tracker).
+  1424 (held for the owner's money decision) and this log (1413).
 - 2026-11-30 14:35Z. **All four open Pipeline fixes are merged**, each
   brought onto today's `main` first, with every check green on its head:
   3719 (`d373647`, gap 25; the review's money finding fixed and answered),
