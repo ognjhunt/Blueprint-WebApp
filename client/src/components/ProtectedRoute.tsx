@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { Loader2 } from "lucide-react";
@@ -10,8 +10,11 @@ interface ProtectedRouteProps {
   requireRoles?: AccessRole[];
 }
 
+/** How long a signed-in page waits for its account record before it says so (stress test M-2, 2026-11-30). */
+export const ACCOUNT_RECORD_WAIT_MS = 15_000;
+
 export default function ProtectedRoute({ children, requireRoles }: ProtectedRouteProps) {
-  const { currentUser, userData, tokenClaims, loading } = useAuth();
+  const { currentUser, userData, tokenClaims, loading, logout } = useAuth();
   const [location, setLocation] = useLocation();
   const search = useSearch();
   // Account privacy belongs to every authenticated account, including
@@ -56,7 +59,32 @@ export default function ProtectedRoute({ children, requireRoles }: ProtectedRout
     }
   }, [currentUser, userData, tokenClaims, loading, setLocation, requireRoles, isAccountPrivacy]);
 
-  if (loading || (!loading && currentUser && !userData && !isAccountPrivacy)) {
+  // A signed-in account whose record never arrives (an unreachable database, or an account left mid-sign-up) waited on
+  // the spinner for ever (stress test M-2). After a bounded wait the page says so, with a way forward.
+  const waitingForRecord = !loading && Boolean(currentUser) && !userData && !isAccountPrivacy;
+  const [recordLate, setRecordLate] = useState(false);
+  useEffect(() => {
+    setRecordLate(false);
+    if (!waitingForRecord) return;
+    const timer = window.setTimeout(() => setRecordLate(true), ACCOUNT_RECORD_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [waitingForRecord, currentUser]);
+
+  if (waitingForRecord && recordLate) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div role="alert" className="max-w-md space-y-4">
+          <p>We could not load your account. Reload the page to try again. If it keeps happening, sign out and sign in again, or email hello@tryblueprint.io.</p>
+          <div className="flex gap-3">
+            <button type="button" className="ms-button" onClick={() => window.location.reload()}>Reload</button>
+            <button type="button" className="ms-button" onClick={() => { void logout?.(); }}>Sign out</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loading || waitingForRecord) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
