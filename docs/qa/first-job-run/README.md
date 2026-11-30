@@ -18,6 +18,11 @@ The audit this follows is in pull request 1374
 
 For a session that picks this up. Newest first.
 
+- 2026-11-30 15:35Z. One more gap, found on this log's own pull request: its
+  `test` check went red on a random failure of the no-price email guard (gap
+  32). Fixed at the detector in pull request 1483 (open, checks running);
+  merge it when green, then merge `main` into this branch and merge this
+  log.
 - 2026-11-30 15:17Z. **The run is finished.** The host runs `b3eee9b` since
   15:16:00Z: the 15:00 UTC window deploy, request
   `20261130T150412Z-deploy-60ca04f2`, receipt
@@ -606,6 +611,7 @@ and its output, or an exact file and line. Each row gets its own pull request;
 | 29 | **The website stopped deploying.** `main`'s CI was cancelled on two merges in a row because `core-journey` hit its 25-minute limit while installing ffmpeg with apt from a slow mirror; the deploy runs only after a green `main`, so merged fixes (gaps 12 and 23) were not live. | `main` runs on `d44d8f3` and `22bfdf4`: `core-journey` cancelled at 25 min in "Install ffmpeg"; `/version.json` stayed at `2cb7a58`. | WebApp pull request 1433: the two intake specs use the ffmpeg binary the app already ships (`ffmpeg-static`, `e2e/helpers/ffmpegBinary.ts`); both apt steps are gone from the workflow. | merged 02:34Z (`19783e1`) |
 | 30 | A Pipeline check went red on a pull request whose code passes: every CI job downloads Python 3.12 from a GitHub release when it starts, and one download was refused. A failed job cannot be re-run from this session, so the fix waited on nothing it could change. Together with the apt time-out on `e70b35c` this is the second run-time download to hold a Pipeline fix today. | Run 45311821562, job 138169147925: `HTTP status client error (403 Forbidden)` for `cpython-3.12.12…tar.gz`; both scripts pass locally on the same commit. | Pipeline pull request 3718: the gating jobs keep the interpreter in the Actions cache (`cache-python` on the pinned uv set-up step); the release-signing job and the two release workflows keep their fresh download. | merged 2026-11-30 14:32Z (`b3eee9b`, pull request 3718). CI only; nothing to deploy. |
 | 31 | The site's status card has its own rule for "ready" and can still read a preparing line for a job whose room package is delivered. | Reported by the gap 26 worker: `server/utils/taskStatusProjection.ts:679-684`; not seen on job 1 (the card is quiet under an answer). | WebApp: the card reads the same stored fact as the page. | merged 2026-11-24 02:52Z (`6c70675`, pull request 1435); live. Every ending and every step asked of the site still comes ahead of "ready". |
+| 32 | The no-price email guard fails at random, about one CI run in 117, on changes that touch no email: it reads the unsubscribe link's random token as words, and now and then the token spells a currency code before a digit. It turned this log's own pull request red, and a red `test` on `main` holds the website's deploy. | CI run 46449013116, job 141954531327: `an amount of money: “…unsubscribe?token=…Tn2-usd8InCw…”`; measured on `main` `8ebcf77`: 39 of 300,000 built footers flagged; `server/utils/email-suppression.ts:46-48` (random IV). Two other guards read text with a random link token (`server/tests/pilot-offers.test.ts:406`, `server/tests/text-alerts.test.ts:360`). | WebApp pull request 1483: the price detector leaves out a link's query value of 24 or more unbroken characters; a shorter value and every word around the link are still read. Same measurement on the branch: 0 of 300,000. | open, checks running |
 
 Run by the pre-flight and found working: the Pipeline's real clip for a job
 under `2026-11-23.v6` is accepted by the website's real route (two sources,
