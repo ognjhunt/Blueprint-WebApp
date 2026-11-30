@@ -1019,7 +1019,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedPage = !described || describedStep === "video" ? null
     : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
-    : describedStep === "posted" ? <PostedState view={described} onContinue={() => leaveDescribedStep(null)} />
+    : describedStep === "posted" ? <PostedState view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
+      onContinue={() => leaveDescribedStep(null)} />
     : <div className="dj-page" data-testid="described-job">
       <StartProgress step={described.listed ? 2 : 1} />
       <h1>Your job</h1>
@@ -1053,7 +1054,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         <a className="ms-brand" href="/" aria-label="Blueprint home"><span className="ms-brand-mark" aria-hidden="true" />Blueprint</a>
         <a className="ms-back" href="/">Back to Blueprint</a>
       </header>
-      <div className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>
+      <main className="ms-container ms-capture-body" style={{ paddingBlock: "24px 48px", maxWidth: "680px" }}>
         <Helmet>
         <title>Your job | Blueprint</title>
         <meta name="robots" content="noindex,nofollow" />
@@ -1436,7 +1437,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {!answer && yourJobs}
       </>}
       </BareScreen>
-      </div>
+      </main>
     </div>
   );
 }

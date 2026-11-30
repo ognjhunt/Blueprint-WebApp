@@ -191,3 +191,25 @@ describe("a video over the upload limit (outreach audit D1, 2026-11-27)", () => 
     expect(await uploadSelfCaptureVideo(token, new File(["small here"], "big.mp4"))).toEqual({ status: "failed", message: VIDEO_TOO_LARGE });
   });
 });
+
+describe("a file the server does not take as a video (job-workflow stress test, 2026-11-29)", () => {
+  // The route refuses it before anything is stored (415): its sentence says what to send instead. "We couldn't confirm
+  // your video arrived. Keep the original file and check this page" after it would contradict it.
+  it.each([
+    ["not a video (video_content_not_recognized)", { code: "video_content_not_recognized",
+      error: "This file does not look like a video. Upload the .mov or .mp4 straight from your phone's camera." }],
+    ["an extension the route does not take", { error: "Upload a video straight from your phone — .mov or .mp4." }],
+  ])("%s: the server's refusal is the whole answer", async (_name, body) => {
+    xhrOutcome.status = 415;
+    xhrOutcome.body = body;
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ ok: true, captureReceived: false }) } as Response);
+    expect(await uploadSelfCaptureVideo(token, new File(["notes"], "notes.mp4"))).toEqual({ status: "failed", message: body.error });
+  });
+
+  it("an earlier video the server already holds still wins over the refusal", async () => {
+    xhrOutcome.status = 415;
+    xhrOutcome.body = { code: "video_content_not_recognized", error: "This file does not look like a video." };
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ captureReceived: true, state: "processing_ready" }) } as Response);
+    expect(await uploadSelfCaptureVideo(token, new File(["notes"], "notes.mp4"))).toEqual({ status: "done" });
+  });
+});

@@ -1024,6 +1024,20 @@ router.post("/:token/film-link/send", async (req: Request, res: Response) => {
     }
   }
 
+  // The filmer's address is as unverified as at intake, so each send takes the same daily message caps as the intake's
+  // own film-link handoff (`admitIntakeMessage`): a few a day to one address, inside the day's budget.
+  const { admitIntakeMessage } = await import("../utils/betaAbuseCaps");
+  const admission = await admitIntakeMessage({ requestId: payload.requestId, recipient: to, kind: "filmer_handoff", idempotencyKey: null });
+  if (!admission.send) {
+    return res.status(admission.reason === "cap_store_unavailable" ? 503 : 429).json({
+      ok: false,
+      code: admission.reason === "cap_store_unavailable" ? "handoff_failed" : "handoff_daily_limit",
+      error: admission.reason === "cap_store_unavailable" ? "That could not be sent. Copy the link and share it directly."
+        : "We can't send this link there again today. Copy the link and send it directly.",
+      filmUrl: captureUploadUrlFor(payload.requestId, "film"),
+    });
+  }
+
   const requestId = payload.requestId;
   const brief = await getBrief(requestId).catch(() => null);
 
@@ -1091,29 +1105,37 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
   });
   if (!requestId || !db) return reply();
   try {
-    const request = await readRequestForStatus(requestId).catch(() => null);
-    if (!request?.contactEmail) return reply();
-    const hour = new Date().toISOString().slice(0, 13);
-    await enqueueOutbox({
-      idempotencyKey: `${requestId}:fresh_link:${hour}`,
-      requestId,
-      kind: "fresh_link",
-      to: request.contactEmail,
-      subject: "Your new Blueprint job link",
-      // No greeting, like every other site job email (the start form asks for no name).
-      body: [
-        "Here is a fresh private link to your job. It opens your job without a password, so please don't forward it.",
-        `Open your job:\n${captureUploadUrlFor(requestId, "owner", { via: "email" })}`,
-      ].join("\n\n"),
-      // The same reply address as every other email to a site (hello@), not the operators' inbox.
-      replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
-    });
-    void deliverOutbox({ limit: 5 }).catch(() => undefined);
+    await emailFreshOwnerLink(requestId);
   } catch (error) {
     logger.warn({ error, requestId }, "Could not queue a fresh task link");
   }
   return reply();
 });
+
+/**
+ * One fresh owner link to the job's own address, marked as emailed (it proves the poster, `recordPosterEmailProof`), at
+ * most one an hour per job. Used by the expired-link page and by the described-job agreement below.
+ */
+async function emailFreshOwnerLink(requestId: string): Promise<void> {
+  const request = await readRequestForStatus(requestId).catch(() => null);
+  if (!request?.contactEmail) return;
+  const hour = new Date().toISOString().slice(0, 13);
+  await enqueueOutbox({
+    idempotencyKey: `${requestId}:fresh_link:${hour}`,
+    requestId,
+    kind: "fresh_link",
+    to: request.contactEmail,
+    subject: "Your new Blueprint job link",
+    // No greeting, like every other site job email (the start form asks for no name).
+    body: [
+      "Here is a fresh private link to your job. It opens your job without a password, so please don't forward it.",
+      `Open your job:\n${captureUploadUrlFor(requestId, "owner", { via: "email" })}`,
+    ].join("\n\n"),
+    // The same reply address as every other email to a site (hello@), not the operators' inbox.
+    replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
+  });
+  void deliverOutbox({ limit: 5 }).catch(() => undefined);
+}
 
 /**
  * "Your jobs" (owner, 2026-11-28): email the job's own address a link to the list of every job that address started
@@ -1170,11 +1192,14 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
   if (!db) return res.status(503).json({ error: "Your job could not be posted just now. Try again." });
   try {
     const { describedConsentWrite } = await import("../utils/jobSharedListing");
+    const { posterProven } = await import("../utils/describedJob");
     const ref = db.collection("inboundRequests").doc(payload.requestId);
     const brief = await getBrief(payload.requestId).catch(() => null);
+    let proven = true;
     const written = await db.runTransaction(async tx => {
       const record = (await tx.get(ref)).data();
       if (!record || isInternalTestJob(record)) return null;
+      proven = posterProven(record);
       const update = describedConsentWrite({ record, atIso: new Date().toISOString(),
         taskStatement: typeof brief?.summary === "string" ? brief.summary : null });
       if (update) tx.update(ref, update as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
@@ -1183,6 +1208,10 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
     if (!written) return res.status(409).json({ error: "This job cannot be posted this way.", code: "description_consent_unavailable" });
     void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
       .catch(() => undefined);
+    // Not proven yet, the job now waits on the emailed link and its page says to open it; a job started before
+    // 2026-11-29 holds only links that prove nothing (no `via`), so the press emails one that does (lane B, B-01).
+    if (!proven) await emailFreshOwnerLink(payload.requestId)
+      .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not email the job's link after the agreement"));
     return res.json({ ok: true });
   } catch (error) {
     logger.warn({ error, requestId: payload.requestId }, "Could not record the described-job statement");

@@ -133,16 +133,18 @@ export type IntakeMessageAdmission = { send: true } | { send: false; reason: Int
 /**
  * Whether an intake may message an address nobody has verified yet: the
  * first-touch confirmation, or the film-link handoff to a named filmer. One
- * admission per request and kind. Always fail closed: skipping an email is
- * cheap and the submit response still carries the private link.
+ * admission per request and kind, unless `idempotencyKey` is null: then every
+ * call counts (the job page's own film-link sends, each a new message). Always
+ * fail closed: skipping an email is cheap and the submit response still
+ * carries the private link.
  */
-export async function admitIntakeMessage(input: { requestId: string; recipient: string; kind: "confirmation" | "filmer_handoff" },
-  options: DailyCapOptions = {}): Promise<IntakeMessageAdmission> {
+export async function admitIntakeMessage(input: { requestId: string; recipient: string; kind: "confirmation" | "filmer_handoff";
+  idempotencyKey?: string | null }, options: DailyCapOptions = {}): Promise<IntakeMessageAdmission> {
   const limits = intakeEmailCapLimits(options.env ?? process.env);
   const recipient = input.recipient.includes("@") ? mailboxSubject(input.recipient) : input.recipient.replace(/[^\d+]/g, "");
   const decision = await consumeDailyCaps({
     scope: `intake_message_${input.kind}`,
-    idempotencyKey: input.requestId,
+    idempotencyKey: input.idempotencyKey === undefined ? input.requestId : input.idempotencyKey,
     failClosed: true,
     caps: [
       { name: "intake_message_global", limit: limits.global },

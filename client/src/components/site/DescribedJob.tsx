@@ -105,6 +105,11 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const last = useRef<JobFactsValue | null>(null);
+  // The next question replaces the answered one, with the chip pressed: focus moves to it, so the keyboard and a screen
+  // reader stay on the step (stress test, 2026-11-29: focus fell to the page's start after every tap).
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  const shown = useRef(index);
+  useEffect(() => { if (shown.current !== index) { shown.current = index; heading.current?.focus(); } }, [index]);
   const key = questions[index];
   const total = questions.length;
   // Nothing left to ask: the step is done as soon as it opens.
@@ -145,7 +150,7 @@ export function QuickTaps({ token, taskFamily, facts, onDone }: { token: string;
     <p className="dj-taps-count">{tapsStep(index + 1, total)}</p>
     <div className="dj-taps-head" key={key}>
       {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={28} /></span>}
-      <h1 id="dj-taps-question" tabIndex={-1}>{JOB_FACT_QUESTIONS[key]}</h1>
+      <h1 id="dj-taps-question" ref={heading} tabIndex={-1}>{JOB_FACT_QUESTIONS[key]}</h1>
     </div>
     {numeric && <form className="dj-taps-number" onSubmit={submitNumber}>
       <label><span className="dj-visually-hidden">{key === "maxLoadedWeightKg" ? "Weight" : numeric.unit}</span>
@@ -185,15 +190,21 @@ export function MailLine() {
   return <p className="dj-mail"><Mail size={18} aria-hidden="true" />{MAIL_LINE}</p>;
 }
 
-/** The end of the taps: one clear state with a tick, then the page below. */
-export function PostedState({ view, onContinue }: { view: DescribedView; onContinue: () => void }) {
+/**
+ * The end of the taps: one clear state with a tick, then the page below. Posted, it says what the status below says: no
+ * approved company can see jobs yet, while none can (`noCompanyCanSee`, the automatic send's own rule).
+ */
+export function PostedState({ view, noCompanyCanSee, onContinue }: { view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void }) {
   const posted = view.listed;
+  // It replaces the taps and the button that ended them: focus moves to its heading (stress test, 2026-11-29).
+  const heading = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
   return <section className="dj-posted" aria-live="polite">
     <StartProgress step={posted ? 2 : 1} />
     <span className={`dj-posted-tick${posted ? "" : " dj-posted-tick-wait"}`} aria-hidden="true">
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
-    <h1 tabIndex={-1}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
-    {posted ? <p className="dj-posted-line">{POSTED_LINE}</p> : view.waiting === "words"
+    <h1 ref={heading} tabIndex={-1}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
+    {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
       ? <p className="dj-posted-line">{REWORD_LINE}</p> : <p className="dj-posted-line">{MAIL_LINE}</p>}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
