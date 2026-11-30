@@ -64,6 +64,20 @@ describe("what a site reads of a company's own words before Accept", () => {
     expect(siteReasonOf(answer("We will visit. Will brings the drawings."), will)).toBe("We will visit. The company brings the drawings.");
   });
 
+  // Stress test, 2026-11-29: the company's own domain (its email's, its website's) is held, so it was taken out first and
+  // the email pattern no longer saw an address: "jane@stress-h.example" reached the site as "jane@[removed]".
+  it("an email at the company's own domain leaves no mailbox name behind", async () => {
+    expect(leaksIn([
+      ["Questions? Write to jane@stress-h.example.", ["jane"]],
+      ["Write to Jane.Doe@STRESS-H.EXAMPLE for the schedule.", ["Jane", "Doe"]],
+      ["Our ops@stress-h.example inbox answers within a day.", ["ops"]],
+      ["Email jane @ stress-h.example for drawings.", ["jane"]],
+    ], words => siteReasonOf(answer(words), identity) ?? "(no reason shown)")).toEqual([]);
+    // With the model pass taking out another name, nothing of the mailbox reaches the site either.
+    modelPassRemoves(["harbor robotics"]);
+    expect(await forSite("We did this at harbor robotics; write to jane@stress-h.example.")).toBe("We did this at [removed]; write to [removed].");
+  });
+
   it("with the model pass, a name the record does not hold goes too, and the patterns apply again after it", async () => {
     modelPassRemoves(["dana", "harbor robotics"]);
     expect(await forSite("We do this daily; ask for dana at harbor robotics.")).toBe("We do this daily; ask for [removed] at [removed].");

@@ -453,6 +453,19 @@ describe("the company's page for one job", () => {
     expect(screen.queryByText(/may not be approved/)).toBeNull();
   });
 
+  // Stress test, 2026-11-29: "Back to jobs" dropped the "Has a video" filter Find jobs had sent along.
+  it("keeps every Find jobs filter on Back to jobs, the video filter too", async () => {
+    window.history.replaceState({}, "", `/jobs/job-1?from=${encodeURIComponent("q=crate&video=1&fits=1")}`);
+    try {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+      render(<CompanyJob />);
+      const back = new URL((await screen.findByRole("link", { name: "Back to jobs" })).getAttribute("href")!, "https://blueprint.invalid");
+      expect(back.pathname).toBe("/contact/robot-team");
+      expect(Object.fromEntries(back.searchParams)).toEqual({ q: "crate", fits: "1", video: "1" });
+      expect(back.hash).toBe("#job-job-1");
+    } finally { window.history.replaceState({}, "", "/"); }
+  });
+
   it("tells an account that never applied that only approved companies see jobs, and how to apply", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ access: { status: "none", signedIn: true,
       emailVerified: true, allowed: false, staff: false } }) });

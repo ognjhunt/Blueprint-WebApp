@@ -189,7 +189,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   const browseQuery = new URLSearchParams();
   if (from && from.length <= 1200) {
     const previous = new URLSearchParams(from);
-    for (const key of ["q", "type", "region", "view", "test", "fits", SITE_FILTER_PARAM]) {
+    for (const key of ["q", "type", "region", "view", "test", "fits", "video", SITE_FILTER_PARAM]) {
       const value = previous.get(key);
       if (value) browseQuery.set(key, value.slice(0, 100));
     }
