@@ -20,7 +20,8 @@ import { captureUploadUrlFor } from "./captureUploadToken";
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast } from "./emailLayout";
 import { companyJobUrl } from "./jobCompanies";
-import { VIDEO_ASK_EMAIL, VIDEO_ADDED_EMAIL, VIDEO_ASK_NOT_SHARED } from "../../client/src/lib/videoAsk";
+import { VIDEO_ASK_EMAIL, VIDEO_ADDED_EMAIL, VIDEO_ASK_NOT_SHARED, VIDEO_ASK_VIDEO_IN, type VIDEO_ASK_VIDEO_CODES } from "../../client/src/lib/videoAsk";
+import { VIDEO_PREPARING } from "../../client/src/lib/companyJobPage";
 
 export const VIDEO_ASKS_COLLECTION = "videoAsks";
 
@@ -75,7 +76,7 @@ export function companyVideoAddedEmail(jobId: string, companyId: string, to: str
 
 export type AskForVideoResult =
   | { ok: true; already: boolean; askedAtIso: string; askers: number }
-  | { ok: false; status: 409; error: string };
+  | { ok: false; status: 409; error: string; code?: (typeof VIDEO_ASK_VIDEO_CODES)[number] };
 
 /**
  * A company's press. The caller checked the company as the answer route does (approved, a deployment company, the
@@ -94,8 +95,10 @@ export async function askForVideo(input: { taskId: string; companyId: string; no
   return store.runTransaction(async (tx): Promise<AskForVideoResult> => {
     const { record, access } = await loadCompanyJobAccess(taskId, undefined, tx);
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();
-    if (!record || !access.listed || !("described" in access && access.described) || !companyMaySeeJobs(company as never))
-      return { ok: false, status: 409, error: VIDEO_ASK_NOT_SHARED };
+    if (!record || !access.listed || !companyMaySeeJobs(company as never)) return { ok: false, status: 409, error: VIDEO_ASK_NOT_SHARED };
+    // A page opened before the site's video arrived (finding D-10): the video is in, or being prepared; nothing is written.
+    if (!("described" in access && access.described)) return { ok: false, status: 409, error: VIDEO_ASK_VIDEO_IN, code: "video_in" };
+    if (await describedVideoSaved(taskId, record)) return { ok: false, status: 409, error: VIDEO_PREPARING, code: "video_preparing" };
     const prior = (await tx.get(rowRef)).data();
     const summary = videoAskSummaryOf(record);
     if (prior && typeof prior.askedAtIso === "string") return { ok: true, already: true, askedAtIso: prior.askedAtIso, askers: summary.askers };

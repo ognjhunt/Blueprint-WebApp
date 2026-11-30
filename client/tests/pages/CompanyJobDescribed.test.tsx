@@ -50,6 +50,23 @@ describe("a described job on the company's page", () => {
     await waitFor(() => expect(within(panel).queryByRole("button", { name: "Ask for a video" })).toBeNull());
   });
 
+  // Stress test lane D (2026-11-29; finding D-10): pressed on a page opened before the site's video arrived, the company is
+  // told the video is in, and its page reads the job again (and then shows the video panel as it is now).
+  it.each([["video_in", "The site added a video."], ["video_preparing", "The video is being prepared."]])(
+    "says %s in the server's words and reads the job again", async (code, words) => {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) })
+        .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: words, code }) })
+        .mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: item({ video: { state: "preparing" }, videoAsk: undefined }) }) });
+      render(<CompanyJob />);
+      const panel = await screen.findByTestId("no-video-yet");
+      fireEvent.click(within(panel).getByRole("button", { name: "Ask for a video" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      expect((fetchMock.mock.calls[2] as [string])[0]).toContain("/api/site-worlds/jobs/job-1");
+      expect(await screen.findByText("The video is being prepared.")).toBeVisible();
+      expect(screen.queryByTestId("no-video-yet")).toBeNull();
+      expect(screen.queryByText("This job is not open for that any more.")).toBeNull();
+    });
+
   // Stress test, 2026-11-29 (finding C-1): a job opened from Find jobs with "Has a video" on went back to the whole list.
   it("keeps Find jobs' filters, Has a video among them, on Back to jobs", async () => {
     const site = `s-${"a".repeat(32)}`;

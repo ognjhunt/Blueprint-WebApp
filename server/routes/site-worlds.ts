@@ -169,7 +169,7 @@ router.post("/jobs/:taskId/video-ask", csrfProtection, verifyFirebaseToken, asyn
     if (!companyMaySeeJobs(access as never)) return res.status(403).json({ error: TERMS_PROMPT, code: TERMS_ACCEPTANCE_REQUIRED });
     const { askForVideo } = await import("../utils/videoAsks");
     const result = await askForVideo({ taskId: String(req.params.taskId), companyId });
-    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    if (!result.ok) return res.status(result.status).json({ error: result.error, ...(result.code ? { code: result.code } : {}) });
     return res.json({ ok: true, already: result.already, askedAtIso: result.askedAtIso });
   } catch { return res.status(503).json({ error: VIDEO_ASK_FAILED }); }
 });

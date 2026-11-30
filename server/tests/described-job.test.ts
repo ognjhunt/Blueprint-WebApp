@@ -410,6 +410,30 @@ describe("a described job whose video is saved and being prepared", () => {
   });
 });
 
+// Stress test lane D (2026-11-29; finding D-10, owner 2026-11-30): a press from a page opened before the site's video arrived
+// is told the video is in (or being prepared), and its page reads the job again; never that the job is not open.
+describe("Ask for a video from a page opened before the video arrived", () => {
+  it("is told the site added a video once the job's video is in, writing nothing", async () => {
+    patchJob(proven());
+    addVideo();
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true });
+    expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "The site added a video.", code: "video_in" } });
+    expect(jobDoc().video_ask).toBeUndefined();
+    expect(outbox().filter(row => row.kind === "site_video_asked")).toEqual([]);
+  });
+
+  it("is told the video is being prepared while it is, writing nothing", async () => {
+    patchJob({ ...proven(), request: { ...jobDoc().request, consent_attestation: VIDEO_GRANT } });
+    seams.received = true;
+    expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "The video is being prepared.", code: "video_preparing" } });
+    expect(jobDoc().video_ask).toBeUndefined();
+  });
+
+  it("is still told the job is not open on a job companies cannot see", async () => {
+    expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "This job is not open for that any more." } });
+  });
+});
+
 describe("Ask for a video", () => {
   it("emails the site once across companies, counts each company once, and emails each asker once when the video is in", async () => {
     patchJob(proven());

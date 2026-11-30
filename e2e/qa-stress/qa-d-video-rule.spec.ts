@@ -158,9 +158,8 @@ for (const when of ["before its clip", "after its clip"] as const) {
 }
 
 test("a stale company page: 'Ask for a video' pressed after the site's video is in", async ({ page, request, browser }) => {
-  // Finding D (P3, not fixed): the company is told "This job is not open for that any more." about a job that is open and
-  // now has its video (`askForVideo` answers every refusal with VIDEO_ASK_NOT_SHARED).
-  test.fail();
+  // Finding D-10, fixed (owner, 2026-11-30): the company was told "This job is not open for that any more." about a job that
+  // is open and now has its video. It is now told the site added a video, and its page reads the job again.
   test.setTimeout(240_000);
   const missing: string[] = [];
   await localOnly(page.context(), missing);
@@ -177,15 +176,20 @@ test("a stale company page: 'Ask for a video' pressed after the site's video is 
   await addVideo(page);
   expect((await tick(request, requestId)).finished).toBe(true);
   await publishCompanyClip(request, requestId);
+  const answered = A.page.waitForResponse(response => response.url().endsWith(`/api/site-worlds/jobs/${requestId}/video-ask`));
   await ask.click();
-  await expect(A.page.getByTestId("no-video-yet").getByRole("alert")).toBeVisible({ timeout: 30_000 });
-  const told = await A.page.getByTestId("no-video-yet").getByRole("alert").innerText();
+  const reply = await answered;
+  const told = await reply.json() as { error?: string; code?: string };
+  // The page reads the job again and shows the video where the panel was.
+  await expect(A.page.getByLabel("The site's video, without sound")).toBeVisible({ timeout: 30_000 });
+  await expect(A.page.getByTestId("no-video-yet")).toHaveCount(0);
   await shot(A.page, "stale-ask-after-video");
   note("stale-ask", { requestId, told, access: (await jobRecord(request, requestId)).access });
   await dumpOutbox(request, requestId, "stale-ask");
   await A.context.close();
   // The job is open, with a video: the company is not told the job is closed to it.
-  expect(told).not.toBe("This job is not open for that any more.");
+  expect(reply.status()).toBe(409);
+  expect(told).toEqual({ error: "The site added a video.", code: "video_in" });
   expect(missing.concat(A.missing)).toEqual([]);
 });
 

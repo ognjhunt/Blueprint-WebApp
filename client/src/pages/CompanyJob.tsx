@@ -35,7 +35,7 @@ import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_
 import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
-import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, videoAskedLine } from "@/lib/videoAsk";
+import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
 import { busyButton } from "@/lib/keepFocus";
 import { SEO } from "@/components/SEO";
 
@@ -443,6 +443,10 @@ function NoVideoYet({ user, jobId, askedAtIso, onChanged }: { user: User | null;
         credentials: "include", headers: await withFirebaseAuthHeaders(user, await withCsrfHeader({ "Content-Type": "application/json" })),
         body: "{}" });
       const body = await response.json().catch(() => null);
+      // The site's video arrived after this page opened (finding D-10): said in the server's words, and the job read again.
+      if ((VIDEO_ASK_VIDEO_CODES as readonly string[]).includes(body?.code) && typeof body?.error === "string") {
+        setMessage(body.error); onChanged(); return;
+      }
       if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : VIDEO_ASK_FAILED); return; }
       pressed.current = true;
       setAsked(typeof body.askedAtIso === "string" ? body.askedAtIso : new Date().toISOString());
