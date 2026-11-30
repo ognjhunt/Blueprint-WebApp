@@ -78,7 +78,7 @@ export const RECORDING_RIGHTS_STATEMENT_V8 =
  * On: they show and record v8.
  * The server accepts both either way, and reads a job under either the same way.
  */
-export const ADD_VIDEO_STATEMENT_V8 = false;
+export const ADD_VIDEO_STATEMENT_V8 = true;
 
 /**
  * The sentence "Add a video" shows above "Agree and continue", and the version its press records: one pair, never apart.

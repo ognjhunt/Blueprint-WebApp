@@ -533,7 +533,7 @@ describe("video first owner return", () => {
     // Nothing to withdraw yet: no recording permission given and no video, so "Stop using my video" is not offered.
     expect(screen.queryByText("Stop using my video")).toBeNull();
     expect(screen.queryByText("Withdraw recording permission")).toBeNull();
-    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V6);
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V8);
     expect(within(permission).queryByRole("checkbox")).toBeNull();
     expect(permission).not.toHaveTextContent(/robot teams/i);
     button.focus();
@@ -548,7 +548,7 @@ describe("video first owner return", () => {
     const posts = fetcher.mock.calls.filter(call => call[1]?.method === "POST");
     expect(posts).toHaveLength(1);
     expect(posts[0][0]).toContain("/recording-consent");
-    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ granted: true, statementVersion: "2026-11-23.v6" });
+    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({ granted: true, statementVersion: "2026-11-30.v8" });
     expect(videoUpload.send).not.toHaveBeenCalled();
     expect(videoUpload.retry).not.toHaveBeenCalled();
   });
@@ -1924,30 +1924,30 @@ describe("a described job's page", () => {
     expect(within(page).getByTestId("job-facts").compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.body).not.toHaveTextContent(/video is required|required to post/i);
     expect(screen.queryByRole("region", { name: "Confirm recording permission" })).toBeNull();
-    // "Add a video" opens today's filming step, with its own agreement (v6) beside its own button.
+    // "Add a video" opens today's filming step, with its own agreement (v8) beside its own button.
     fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
-    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V6);
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V8);
     expect(within(permission).getByRole("button", { name: "Agree and continue" })).toBeVisible();
     expect(window.location.search).toContain("step=video");
   });
 
-  // Owner, 2026-11-30 (finding D-6): "Add a video" shows recording statement v8 once it is turned on, word for word above
-  // "Agree and continue", and the press records v8. Until then it shows and records v6 (the test above).
-  it("with the add-video statement v8 on, shows it above its button and records v8", async () => {
-    addVideoSwitch.on = true;
+  // Owner, 2026-11-30 (finding D-6): "Add a video" shows recording statement v8, word for word above "Agree and continue",
+  // and the press records v8. With the switch off (a rollback) it shows and records v6.
+  it("with the add-video statement switched off, shows v6 above its button and records v6", async () => {
+    addVideoSwitch.on = false;
     const posts: Array<{ url: string; body: unknown }> = [];
     vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, askers: 0 }, posts));
     render(<SelfCaptureUpload />);
     const card = await screen.findByTestId("add-video-card");
     fireEvent.click(within(card).getByRole("button", { name: "Add a video" }));
     const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
-    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V8);
-    expect(permission).not.toHaveTextContent(RECORDING_RIGHTS_STATEMENT_V6);
-    expect(permission).not.toHaveTextContent(/By sending/);
+    expectAgreementLine(permission, RECORDING_RIGHTS_STATEMENT_V6);
+    expect(permission).not.toHaveTextContent(RECORDING_RIGHTS_STATEMENT_V8);
+    expect(permission).not.toHaveTextContent(/By continuing/);
     fireEvent.click(within(permission).getByRole("button", { name: "Agree and continue" }));
     await waitFor(() => expect(posts.filter(post => post.url.endsWith("/recording-consent"))).toHaveLength(1));
-    expect(posts.find(post => post.url.endsWith("/recording-consent"))!.body).toEqual({ granted: true, statementVersion: "2026-11-30.v8" });
+    expect(posts.find(post => post.url.endsWith("/recording-consent"))!.body).toEqual({ granted: true, statementVersion: "2026-11-23.v6" });
   });
 
   // Stress test 2026-11-29 (A-20): the page replaced the sentence's last punctuation with a full stop ("…?" read "….").
