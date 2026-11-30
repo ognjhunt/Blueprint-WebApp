@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { AddVideoCard, DescribedAgreement, DescribedJobStatus, EMAIL_HELD_LINE, FRESH_LINK_ASKED, MAIL_LINE, PostedState, QuickTaps,
+import { AddVideoCard, DescribedAgreement, DescribedJobStatus, EMAIL_HELD_LINE, FRESH_LINK_ASKED, HELD_AT_LABEL, MAIL_LINE, PostedState, QuickTaps,
   StartProgress, TAPS_MAX, quickTapQuestions, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DECISION_JOB_FACT_KEYS } from "@/lib/jobFacts";
@@ -228,6 +228,20 @@ describe("a described job's own pieces", () => {
     render(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, waiting: "proof", askers: 0 }} onChanged={() => undefined} />);
     expect(screen.queryByRole("button", { name: SEND_AGAIN_BUTTON })).toBeNull();
     expect(screen.queryByRole("button", { name: CHANGE_EMAIL_BUTTON })).toBeNull();
+  });
+
+  // The describe box's probes (2026-11-30): on a long held description the page did not say where the detail is.
+  it("quotes where a held description holds its detail, above the box to change it", () => {
+    const view = sanitizeDescribedView({ posted: true, listed: false, waiting: "words", askers: 0,
+      heldAt: ["For the layout, call our shift lead on 512-555-0147 any morning.", 7, "x".repeat(400)] })!;
+    expect(view.heldAt).toEqual(["For the layout, call our shift lead on 512-555-0147 any morning."]);
+    render(<DescribedJobStatus token="tok" view={view} sentence="Stack cartons. For the layout, call our shift lead on 512-555-0147 any morning."
+      onChanged={() => undefined} />);
+    const status = screen.getByTestId("described-status");
+    expect(within(status).getByText(HELD_AT_LABEL)).toBeInTheDocument();
+    expect(within(status).getByText("For the layout, call our shift lead on 512-555-0147 any morning.")).toBeInTheDocument();
+    // Only while it waits for its words.
+    expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "proof", askers: 0, heldAt: ["a"] })).not.toHaveProperty("heldAt");
   });
 
   // Stress test 2026-11-29 (H-22): "Save and post" was disabled while it saved and then replaced by the new status, so the

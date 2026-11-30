@@ -1639,7 +1639,7 @@ async function describedCompaniesRead(params: StatusAnswerParams) {
  * every other job.
  */
 async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true }) {
-  const { describedJobShares, postedAsDescribedJob } = await import("../utils/describedJob");
+  const { describedJobHeldExcerpts, describedJobShares, postedAsDescribedJob } = await import("../utils/describedJob");
   const { videoAskSummaryOf } = await import("../utils/videoAsks");
   const record = params.request as Record<string, any>;
   if (isInternalTestJob(record) || record.request?.buyerType !== "site_operator" || record.capture_withdrawal) return null;
@@ -1651,7 +1651,12 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
     // is on the job): the page says so and offers a new link instead of "Open the link we emailed you" (stress test B-1,
     // owner-approved 2026-11-30). One boolean: never the reason or the limit.
     const emailHeld = waiting === "proof" && Boolean(record.intake_message_suppression) && typeof record.intake_message_suppression === "object";
-    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(emailHeld ? { emailHeld: true as const } : {}), askers,
+    // Held for a detail in its words: the parts that hold it, quoted from the site's own description for its own page (the
+    // describe box's probes, 2026-11-30); the same words the page already shows the site, never sent to a company.
+    const summary = (params.brief as { summary?: unknown } | null)?.summary;
+    const heldAt = waiting === "words" ? describedJobHeldExcerpts(typeof summary === "string" ? summary : null) : [];
+    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(emailHeld ? { emailHeld: true as const } : {}),
+      ...(heldAt.length ? { heldAt } : {}), askers,
       videoReceived: params.videoReceived };
   }
   // A job started without a video under an older statement, in the United States: the page offers v7, once.

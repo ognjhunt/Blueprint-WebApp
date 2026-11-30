@@ -98,6 +98,54 @@ export function describedJobSentenceHold(sentence: string | null | undefined): D
   return identifyingDetailsRemoved(text, none) || (plain !== text && identifyingDetailsRemoved(plain, none)) ? "contact_detail" : null;
 }
 
+/** How many parts of a held description its page quotes, and how long a quote may be. */
+export const HELD_EXCERPTS_MAX = 3;
+const HELD_EXCERPT_LENGTH = 300;
+
+/**
+ * Where a held description holds the job, in the site's own words, for the site's own page only (the describe box's
+ * probes, 2026-11-30: on a long description "Take out phone numbers, emails, …" did not say where). The same rule as the
+ * hold (`describedJobSentenceHold`), run on each sentence, then on each pair of sentences next to each other (a detail
+ * written across a full stop, "acme . com"); a sentence too long to quote is narrowed to the stretch that holds it. At
+ * most `HELD_EXCERPTS_MAX` quotes, in the order written; the whole description, cut to a quote's length, when no part of
+ * it holds alone. Nothing for a description that is not held. It quotes the site its own words back: nothing new is
+ * shared, and nothing reaches a company.
+ */
+export function describedJobHeldExcerpts(sentence: string | null | undefined): string[] {
+  const text = String(sentence ?? "").trim();
+  if (!text || !describedJobSentenceHold(text)) return [];
+  const segments: Array<{ start: number; end: number }> = [];
+  let start = 0;
+  for (const boundary of text.matchAll(/(?<=[.!?])\s+|\s*\n\s*/gu)) {
+    if (text.slice(start, boundary.index).trim()) segments.push({ start, end: boundary.index! });
+    start = boundary.index! + boundary[0].length;
+  }
+  if (text.slice(start).trim()) segments.push({ start, end: text.length });
+  const quote = (from: number, to: number) => narrowed(text.slice(from, to).trim());
+  const single = segments.filter(segment => describedJobSentenceHold(text.slice(segment.start, segment.end)));
+  if (single.length) return single.slice(0, HELD_EXCERPTS_MAX).map(segment => quote(segment.start, segment.end));
+  const pairs: string[] = [];
+  for (let k = 0; k + 1 < segments.length && pairs.length < HELD_EXCERPTS_MAX; k += 1)
+    if (describedJobSentenceHold(text.slice(segments[k].start, segments[k + 1].end))) pairs.push(quote(segments[k].start, segments[k + 1].end));
+  return pairs.length ? pairs : [narrowed(text)];
+}
+
+/** A quote of at most `HELD_EXCERPT_LENGTH` characters: a longer part is narrowed to a stretch that holds on its own. */
+function narrowed(part: string): string {
+  if (part.length <= HELD_EXCERPT_LENGTH) return part;
+  const width = 200, step = 100;
+  for (let from = 0; from < part.length; from += step) {
+    const to = Math.min(part.length, from + width);
+    // Whole words at either end.
+    const left = from === 0 ? 0 : part.indexOf(" ", from) + 1 || from;
+    const right = to === part.length ? to : part.lastIndexOf(" ", to) > left ? part.lastIndexOf(" ", to) : to;
+    const stretch = part.slice(left, right).trim();
+    if (describedJobSentenceHold(stretch)) return `${left > 0 ? "…" : ""}${stretch}${right < part.length ? "…" : ""}`;
+    if (to === part.length) break;
+  }
+  return `${part.slice(0, HELD_EXCERPT_LENGTH).trimEnd()}…`;
+}
+
 /*
  * Owner decision 3 (2026-11-29; stress test lanes A and B): what holds a described job's sentence on top of the shared
  * redaction, read by the hold alone (the redaction other surfaces show is not widened): a precise place (coordinates as a

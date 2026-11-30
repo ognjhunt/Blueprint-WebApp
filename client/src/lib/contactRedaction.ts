@@ -109,6 +109,25 @@ const PRESENTATION_MARKS = /[︎️⃣]/g;
 
 /** "owner at site-plant dot com", "site-plant dot example": an address or a domain spelled out in words. */
 const SPELLED = /\b[A-Z0-9._%+-]+\s+(?:at|\(at\)|\[at\])\s+[A-Z0-9-]+(?:\s*(?:\s+dot\s+|\(dot\)|\[dot\]|\.)\s*[A-Z0-9-]+)*\s*(?:\s+dot\s+|\(dot\)|\[dot\]|\.)\s*[A-Z]{2,}\b/gi;
+/**
+ * The same under the current rules, without reading a sentence's end as a full stop in an address (the describe box's
+ * probes, 2026-11-30: "The line stops at noon. Stack 12 kg cartons." held a clean job as "stops@noon.stack"). A full stop
+ * between the parts counts only written tight ("acme.co.uk"); with a space beside it, only before a web ending written in
+ * small letters or capitals ("acme . com", "acme. COM"), never before a capitalised word, which starts a sentence ("noon.
+ * Store the totes"). "dot" in words counts as before. The Pipeline's rules of 2026-11-19 keep `SPELLED`, so no digest
+ * bound to a job's context changes.
+ */
+const SPELLED_ENDING = ["com", "net", "org", "io", "co", "us", "uk", "ca", "de", "fr", "eu", "info", "biz", "ai", "app", "dev",
+  "shop", "store", "site", "online", "tech", "me", "nl", "au", "example"];
+const SPELLED_JOIN = String.raw`(?:\s+dot\s+|\s*\(dot\)\s*|\s*\[dot\]\s*|\.)`;
+const SPELLED_TIGHT = new RegExp(String.raw`\b[A-Z0-9._%+-]+\s+(?:at|\(at\)|\[at\])\s+[A-Z0-9-]+(?:${SPELLED_JOIN}[A-Z0-9-]+)*`
+  + String.raw`(?:${SPELLED_JOIN}[A-Z]{2,}\b|\s*\.\s*(?:${SPELLED_ENDING.join("|")})\b)`, "gi");
+const spelledAddress = (match: string) => {
+  // A spaced full stop before a capitalised word ("noon. Store"): a sentence's end, not an address.
+  const spaced = /\s\.\s*(\p{L}+)$|\.\s+(\p{L}+)$/u.exec(match);
+  const ending = spaced?.[1] ?? spaced?.[2];
+  return ending && /^\p{Lu}\p{Ll}/u.test(ending) ? match : REMOVED;
+};
 const SPELLED_DOMAIN = /\b[A-Z0-9-]+(?:\s+dot\s+[A-Z0-9-]+)*\s+dot\s+(?:com|net|org|io|co|us|uk|ca|de|fr|eu|info|biz|ai|app|dev|shop|store|site|online|tech|me|nl|au|example)\b/gi;
 /** A domain with a space before its ending: "siteplant .com". */
 const SPACED_DOMAIN = /\b[a-z0-9-]+\s+\.(?:com|net|org|io|co|us|uk|ca|de|fr|eu|info|biz|ai|app|dev|shop|store|site|online|tech|me|nl|au)\b/gi;
@@ -177,8 +196,9 @@ function patternForm(text: string, rules: RedactionRules): string {
 export function removeContactDetails(text: string, rules: RedactionRules = CURRENT_REDACTION_RULES): string {
   const wide = widened(rules);
   let out = patternForm(text, rules)
-    .replace(EMAIL, REMOVED)
-    .replace(SPELLED, REMOVED)
+    .replace(EMAIL, REMOVED);
+  out = wide ? out.replace(SPELLED_TIGHT, spelledAddress) : out.replace(SPELLED, REMOVED);
+  out = out
     .replace(SPELLED_DOMAIN, REMOVED)
     .replace(SPACED_DOMAIN, REMOVED)
     .replace(LINK, REMOVED);
@@ -433,6 +453,46 @@ export function asWritten(original: string, redacted: string, rules: RedactionRu
   }
   out += before.slice(before.length - tail).map(keep).join("");
   return out.normalize("NFC");
+}
+
+/**
+ * The words as the other side reads them, with the writer's paragraphs back (the describe box's probes, 2026-11-30: a
+ * blank line between paragraphs reached a company as one space). The passes read and store the text with each blank line
+ * as one space, as before, so the text the name check read and every stored result's digest stay the same and nothing
+ * paid is bought again; only what is shown changes. A space in `shown` becomes a blank line where the writer left one
+ * in `original`, matched word for word on both sides of it: it only ever turns a space into a line break, so no word of
+ * the original comes back. Where the words beside it differ (a piece was taken out next to the break), the space stays.
+ */
+export function withParagraphBreaks(original: string, shown: string): string {
+  if (!shown || !/\n[^\S\n]*\n/.test(original)) return shown;
+  const key = (text: string) => /^\s+$/u.test(text) ? " " : text;
+  const before = tokens(original), after = tokens(shown);
+  const a = before.map(token => key(token.text)), b = after.map(token => key(token.text));
+  // Which token of `original` each token of `shown` is, where the diff keeps it.
+  const mapped: Array<number | null> = new Array(after.length).fill(null);
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) { mapped[head] = head; head += 1; }
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) {
+    mapped[b.length - 1 - tail] = a.length - 1 - tail;
+    tail += 1;
+  }
+  let i = head, j = head;
+  for (const run of editRuns(a.slice(head, a.length - tail), b.slice(head, b.length - tail))) {
+    const length = run.to - run.from;
+    if (run.op === "=") for (let k = 0; k < length; k += 1) mapped[j + k] = i + k;
+    if (run.op !== "+") i += length;
+    if (run.op !== "-") j += length;
+  }
+  const paragraph = (index: number) => /\n[^\S\n]*\n/.test(before[index].text);
+  const lined = (index: number, step: -1 | 1) => {
+    const neighbour = index + step, at = mapped[index]!;
+    return neighbour < 0 || neighbour >= after.length ? true : mapped[neighbour] === at + step;
+  };
+  return after.map((token, index) => {
+    const at = mapped[index];
+    return at !== null && b[index] === " " && paragraph(at) && lined(index, -1) && lined(index, 1) ? "\n\n" : token.text;
+  }).join("");
 }
 
 /**

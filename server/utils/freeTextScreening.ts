@@ -32,7 +32,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { REMOVED, asWritten, capitalisedWordsAfterFirst, foldedForPatterns, letterOContactRuns, removeIdentifyingDetails, removeNamesNotHeld,
-  type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
+  withParagraphBreaks, type KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
 
 export const FREE_TEXT_SCREENING_COLLECTION = "freeTextScreenings";
@@ -802,7 +802,10 @@ export function siteWordsStateForCompany(text: string, known: KnownSiteIdentity 
   const input = siteWordsDeterministic(text, known).trim();
   if (!input) return { state: "shown", text: "" };
   const screened = screenings.stateOf("site", input, "site");
-  return screened.state === "shown" ? { state: "shown", text: siteWordsDeterministic(screened.text, known).trim() } : screened;
+  // The site's paragraphs come back in what is shown only: the passes read, and are stored under, the text with each blank
+  // line as one space, as before (`withParagraphBreaks`; the describe box's probes, 2026-11-30).
+  return screened.state === "shown" ? { state: "shown", text: withParagraphBreaks(text, siteWordsDeterministic(screened.text, known).trim()) }
+    : screened;
 }
 
 /** `siteWordsStateForCompany`'s words, or "" while they are not shown. */
