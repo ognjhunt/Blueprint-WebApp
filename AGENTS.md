@@ -109,9 +109,12 @@ of them. A technology partner is never approved by the rule.
 Owner direction, 2026-11-28: the goal is more deployments, with fewer steps.
 The pages say "deployment", never "pilot", and "job" stays the main word; the
 code keeps its first names (`pilotOffers`, `PilotOffers`). An approved
-deployment company publishes one standing deployment offer: the kinds of job
-it takes, its limits and its own terms (`client/src/lib/pilotOffers.ts`,
-`server/utils/pilotOffers.ts`). A site's job page shows the offers that fit its
+deployment company publishes up to three standing deployment offers, one per
+kind of job (owner, 2026-11-30), each with the kinds of job it takes, its limits
+and its own terms (`client/src/lib/pilotOffers.ts`, `server/utils/pilotOffers.ts`,
+`server/utils/companyOffers.ts`); each is matched on its own, and for one job a
+site sees the one offer of a company that fits (if two fit, the one whose kinds
+match the job's kind, else the first). A site's job page shows the offers that fit its
 job on paper (`client/src/lib/pilotOfferFit.ts`: only what the site said and
 what the company says it takes; an answer the site has not given never rules an
 offer out). An introduction needs two agreements: the site's press under the

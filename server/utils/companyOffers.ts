@@ -1,0 +1,77 @@
+/**
+ * A deployment company's offers (owner, 2026-11-30: "Up to 3 offers: one per kind of job, each with its own limits and
+ * terms; a site sees the one that fits its job").
+ *
+ * One record per company, `pilotOffers/{companyId}`, as before: offer 1 in its top-level fields, exactly as a single offer
+ * was stored, so every offer saved before is offer 1 with no step for anyone; offers 2 and 3 in `moreOffers`, each with
+ * the same offer fields (kinds, limits, terms, published, revision, statement version, who saved it and when, and its own
+ * "introduce at once" choice); `morePublished` says whether any of them is published, so the published offers are found
+ * with two single-field queries (`publishedOfferRecords`). The company's own fields (booking link, robots, past work, its
+ * public page, its icon) stay at the top, once.
+ *
+ * Each offer is matched on its own (`pilotOfferFit.ts`). For one job a site sees one offer of a company: of the published
+ * offers that fit, the one whose kinds include the job's kind, else the first (`offerChosenForJob`). Requests, Accept this
+ * offer, "introduce at once", revisions and billable events then work for that offer exactly as for a single offer.
+ */
+import { pilotJobTypeOf, pilotOfferFit, type PilotFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { sanitizePilotOfferBody, type PilotOfferBody } from "../../client/src/lib/pilotOffers";
+
+type Data = Record<string, any>;
+/** The most offers a company publishes. */
+export const MAX_COMPANY_OFFERS = 3;
+export type OfferIndex = 1 | 2 | 3;
+/** One offer of a company: its number, its own stored fields (offer 1: the whole record) and its well-formed body. */
+export type StoredOffer = { index: OfferIndex; data: Data; body: PilotOfferBody };
+
+/** Every well-formed offer the record holds, offer 1 first. A malformed one is skipped, never shown. */
+export function storedOffersOf(stored: Data | undefined): StoredOffer[] {
+  if (!stored) return [];
+  const offers: StoredOffer[] = [];
+  const first = sanitizePilotOfferBody(stored);
+  if (first) offers.push({ index: 1, data: stored, body: first });
+  const more: unknown[] = Array.isArray(stored.moreOffers) ? stored.moreOffers.slice(0, MAX_COMPANY_OFFERS - 1) : [];
+  more.forEach((entry, at) => {
+    const body = entry && typeof entry === "object" ? sanitizePilotOfferBody(entry) : null;
+    if (body) offers.push({ index: (at + 2) as OfferIndex, data: entry as Data, body });
+  });
+  return offers;
+}
+
+export const publishedOffersOf = (stored: Data | undefined): StoredOffer[] =>
+  storedOffersOf(stored).filter(offer => offer.data.published === true);
+export const anyOfferPublished = (stored: Data | undefined): boolean => publishedOffersOf(stored).length > 0;
+
+/**
+ * The one offer of a company a site sees for its job: of its published offers that fit on paper, the one whose kinds
+ * include the job's kind, else the first. Null when none fits.
+ */
+export function offerChosenForJob(stored: Data | undefined, job: PilotFitJob): { offer: StoredOffer; fit: PilotFit } | null {
+  const fitting = publishedOffersOf(stored).map(offer => ({ offer, fit: pilotOfferFit(offer.body, job) })).filter(entry => entry.fit.fits);
+  const type = pilotJobTypeOf(job.kind, job.taskFamily);
+  return (type ? fitting.find(entry => entry.offer.body.kinds.includes(type)) : undefined) ?? fitting[0] ?? null;
+}
+
+const OFFERS = "pilotOffers";
+/**
+ * Every record with a published offer: offer 1 published (`published`), or offer 2 or 3 (`morePublished`). Two
+ * single-field queries, merged by company, in id order.
+ */
+export async function publishedOfferRecords(store: FirebaseFirestore.Firestore, limit: number, tx?: FirebaseFirestore.Transaction):
+  Promise<FirebaseFirestore.QueryDocumentSnapshot[]> {
+  const queries = [store.collection(OFFERS).where("published", "==", true).limit(limit),
+    store.collection(OFFERS).where("morePublished", "==", true).limit(limit)];
+  const results = tx ? [await tx.get(queries[0]), await tx.get(queries[1])] : await Promise.all(queries.map(query => query.get()));
+  const byId = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  for (const result of results) for (const doc of result.docs) if (!byId.has(doc.id)) byId.set(doc.id, doc);
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** The kinds and places a company's published offers take together, for its public page (never its terms). */
+export function publishedReach(stored: Data | undefined): { kinds: PilotOfferBody["kinds"]; states: string[] | "all_us" } | null {
+  const offers = publishedOffersOf(stored);
+  if (!offers.length) return null;
+  const kinds = [...new Set(offers.flatMap(offer => offer.body.kinds))];
+  const states = offers.some(offer => offer.body.limits.states === "all_us") ? "all_us"
+    : [...new Set(offers.flatMap(offer => offer.body.limits.states as string[]))].sort();
+  return { kinds, states };
+}

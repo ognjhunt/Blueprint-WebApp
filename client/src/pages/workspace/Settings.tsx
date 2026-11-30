@@ -27,7 +27,8 @@ function useOfferPublished(enabled: boolean): boolean | null {
     let active = true;
     withFirebaseAuthHeaders(currentUser).then(headers => fetch("/api/site-worlds/pilot-offer", { headers }))
       .then(response => response.ok ? response.json() : null)
-      .then(body => { if (active) setPublished(body ? body.offer?.published === true : null); })
+      .then(body => { if (active) setPublished(body ? body.offer?.published === true
+        || (Array.isArray(body.offers) && body.offers.some((line: { published?: unknown }) => line?.published === true)) : null); })
       .catch(() => undefined);
     return () => { active = false; };
   }, [enabled, currentUser?.uid]);

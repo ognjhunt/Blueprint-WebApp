@@ -9,7 +9,8 @@ them: sharing is the service, agreed once when the site posts the job, with no
 share button, no share setting and no pause. The site sees their responses: who will
 take the job, who will not, and why. Until responses exist the site sees the
 first look on paper, the deployment offers that fit its job and where the job
-stands. A deployment company publishes one standing deployment offer; the site
+stands. A deployment company publishes up to three standing deployment offers,
+one per kind of job (owner, 2026-11-30); for its job the site sees the one that fits; the site
 asks for it and the company confirms, or the company sends it and the site
 accepts, and the second press is the introduction (owner, 2026-11-28). The
 pages say "deployment", never "pilot". A company can ask for a video. The

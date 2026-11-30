@@ -1281,3 +1281,10 @@
 /* Which new jobs a company is emailed about (owner-approved, 2026-11-30; C-18). */
 .ws-job-email-choice { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
 .ws-job-email-choice > legend { margin-bottom: 6px; padding: 0; font-weight: 650; }
+/* A company's up to three deployment offers, one line each (owner, 2026-11-30). */
+.ws-offer-list ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; padding: 0; list-style: none; }
+.ws-offer-list a { display: grid; gap: 2px; min-width: 120px; padding: 8px 12px; border: 1px solid #d9ddd3; border-radius: 8px;
+  color: inherit; text-decoration: none; font-size: 13px; line-height: 1.3; }
+.ws-offer-list a[aria-current="page"] { border-color: #2b3127; box-shadow: inset 0 0 0 1px #2b3127; }
+.ws-offer-list a span { color: #6b7365; }
+.ws-offer-list .ws-offer-add { display: inline-flex; align-items: center; gap: 6px; min-width: 0; border-style: dashed; }

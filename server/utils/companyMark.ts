@@ -27,12 +27,13 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
-import { pilotOfferStatementNamesIcon, sanitizePilotOfferBody } from "../../client/src/lib/pilotOffers";
-import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { pilotOfferStatementNamesIcon } from "../../client/src/lib/pilotOffers";
+import type { PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { sameOrganization, websiteHost } from "./companyCheck";
 import { fetchPinnedPublicBytes, fetchPinnedPublicText, PublicFetchError, type PinnedFetchDeps } from "./publicFetchGuard";
 import { PNG, pngDigest, pngHeaderSize } from "./taskThumbnail";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
+import { anyOfferPublished, offerChosenForJob, publishedOfferRecords } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 
 export const COMPANY_MARKS_COLLECTION = "companyMarks";
@@ -278,7 +279,7 @@ export async function markFetchForSave(tx: Tx, input: { companyId: string; compa
 /** Whether a published offer's icon is owed now: under a statement that names it, fewer than three tries, a day apart. */
 export function markFetchDue(offer: Data | undefined, nowMs: number): boolean {
   const fetch = offer?.[MARK_FETCH_FIELD];
-  if (!offer || offer.published !== true || !pilotOfferStatementNamesIcon(offer.statementVersion)) return false;
+  if (!offer || !anyOfferPublished(offer) || !pilotOfferStatementNamesIcon(offer.statementVersion)) return false;
   if (!fetch || fetch.owed !== true || typeof fetch.host !== "string" || !fetch.host) return false;
   const attempts = Number.isInteger(fetch.attempts) ? fetch.attempts : 0;
   if (attempts >= COMPANY_MARK_MAX_ATTEMPTS) return false;
@@ -355,8 +356,8 @@ export async function sweepCompanyMarks(options: { now?: () => Date; deps?: Comp
   if (!db || isPullRequestPreview()) return summary;
   try {
     const nowMs = (options.now ?? (() => new Date()))().getTime();
-    const published = await db.collection(PILOT_OFFERS_COLLECTION).where("published", "==", true).limit(OFFER_READ_LIMIT).get();
-    const due = published.docs.filter(doc => COMPANY_ID.test(doc.id) && markFetchDue(doc.data(), nowMs))
+    const published = await publishedOfferRecords(db, OFFER_READ_LIMIT);
+    const due = published.filter(doc => COMPANY_ID.test(doc.id) && markFetchDue(doc.data(), nowMs))
       .sort((a, b) => String(a.data()[MARK_FETCH_FIELD]?.lastAttemptAtIso ?? "").localeCompare(String(b.data()[MARK_FETCH_FIELD]?.lastAttemptAtIso ?? ""))
         || a.id.localeCompare(b.id))
       .slice(0, COMPANY_MARK_SWEEP_EXAMINED_PER_PASS);
@@ -381,10 +382,10 @@ export async function sweepCompanyMarks(options: { now?: () => Date; deps?: Comp
  */
 export async function siteMarkFor(companyId: string, company: Data | undefined, offerStored: Data | undefined, fitJob: PilotFitJob):
   Promise<{ digest: string } | null> {
-  if (!offerStored || offerStored.published !== true || !pilotOfferStatementNamesIcon(offerStored.statementVersion)
+  if (!offerStored || !anyOfferPublished(offerStored) || !pilotOfferStatementNamesIcon(offerStored.statementVersion)
     || !companyMayOffer(companyId, company)) return null;
-  const offer = sanitizePilotOfferBody(offerStored);
-  if (!offer || !pilotOfferFit(offer, fitJob).fits) return null;
+  // One of its offers fits the job now (owner, 2026-11-30: up to three, each matched on its own).
+  if (!offerChosenForJob(offerStored, fitJob)) return null;
   const host = companyMarkHost(company);
   const stored = host ? await readCompanyMark(companyId) : null;
   return stored && stored.host === host ? { digest: stored.digest } : null;

@@ -25,7 +25,7 @@ export function company(tag: string, extra: Record<string, unknown> = {}) {
 }
 
 /** A job posted from its description, in Austin, Texas, under the v7 statement, its poster proven unless `unproven`. */
-export async function describedJobRecord(id: string, extra: Record<string, unknown> = {}, options: { unproven?: boolean } = {}) {
+export async function describedJobRecord(id: string, extra: Record<string, unknown> = {}, options: { unproven?: boolean; sentence?: string } = {}) {
   const [{ buildJobSharedListing }, { posterEmailKey }] = await Promise.all([import("../../utils/jobSharedListing"), import("../../utils/sitePoster")]);
   return {
     requestId: id,
@@ -35,7 +35,8 @@ export async function describedJobRecord(id: string, extra: Record<string, unkno
       siteLocation: `encrypted:${SITE.address}`, siteLocationMetadata: { formattedAddress: `encrypted:${SITE.address}`, country: "encrypted:US",
         state: "encrypted:Texas", city: "encrypted:Austin" },
       description_authority: { granted: true, statement_version: V7, recorded_at_iso: AT }, consent_attestation: null },
-    public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, descriptionStatementVersion: V7 }),
+    public_task_listing: buildJobSharedListing({ taskStatement: options.sentence ?? "Stack cartons onto the pallet", atIso: AT,
+      descriptionStatementVersion: V7 }),
     poster_email_key: posterEmailKey(SITE.email),
     ...(options.unproven ? {} : { poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: AT } }),
     ...extra,

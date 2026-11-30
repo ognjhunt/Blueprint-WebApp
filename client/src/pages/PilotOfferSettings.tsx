@@ -47,6 +47,19 @@ export const YOUR_PAGE_LINK = "See your company page";
 export const FORM_LISTED_LINE = "Anyone can see your company page: the jobs you take, where you work, your robots and your past work. Your terms are shown only to sites whose job fits.";
 /** The fold over every field but the one required (owner, 2026-11-30; friction audit C-11). */
 export const MORE_ABOUT_OFFER = "More about your offer (optional)";
+/** Up to three offers, one per kind of job (owner, 2026-11-30): the list over the form, and its one line for offers 2 and 3. */
+export const OFFERS_NAV_LABEL = "Your deployment offers";
+export const ADD_ANOTHER_OFFER = "Add another offer";
+export const OFFER_COMPANY_FIELDS_LINE = "Your booking link, robots and past work are on offer 1, and go with each of your offers.";
+const MAX_OFFERS = 3;
+type OfferLine = { index: number; published: boolean; kinds: OfferJobType[] };
+/** The offer the address names (`?offer=2` or `3`), else offer 1. */
+function offerIndexOfAddress(): 1 | 2 | 3 {
+  const named = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("offer");
+  return named === "2" ? 2 : named === "3" ? 3 : 1;
+}
+const offerPath = (index: number) => index === 1 ? "/settings/deployment-offer" : `/settings/deployment-offer?offer=${index}`;
+
 /** The smallest job an offer takes, and its own payment term (owner-approved, 2026-11-30). */
 export const SMALLEST_JOB_LEGEND = "Smallest job you take";
 export const SMALLEST_JOB_RATE_LABEL = "How often the job is done";
@@ -84,14 +97,14 @@ const newPastWork = (kinds: OfferJobType[]): PastWorkDraft => ({ kind: kinds[0] 
 const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(entry => entry !== item) : [...list, item];
 
 /**
- * "Your deployment offer" (owner, 2026-11-28), one press from the company's home (`/app`) and from its Settings: one
- * standing offer, published, edited or paused. Only "Jobs you take" is needed; every other field is folded under "More
+ * "Your deployment offer" (owner, 2026-11-28), one press from the company's home (`/app`) and from its Settings: up to
+ * three standing offers, one per kind of job (owner, 2026-11-30), each published, edited or paused on its own (`?offer=2`). Only "Jobs you take" is needed; every other field is folded under "More
  * about your offer (optional)", with its default, and Publish follows the one required field (owner, 2026-11-30; C-10, C-11).
  * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default:
  * "Introduce me as soon as a site asks", with the company's response line under it while it is on, word for word.
  */
 export const PILOT_OFFER_SEO_TITLE = "Your deployment offer | Blueprint";
-export const PILOT_OFFER_SEO_DESCRIPTION = "Your company's one deployment offer: the kinds of job it takes, where it works and its own terms. A site whose job fits sees it on its job page.";
+export const PILOT_OFFER_SEO_DESCRIPTION = "Your company's deployment offers, up to three: the kinds of job each takes, where it works and its own terms. A site whose job fits one sees it on its job page.";
 
 export default function PilotOfferSettings() {
   const { currentUser } = useAuth();
@@ -105,6 +118,9 @@ export default function PilotOfferSettings() {
   // The company's own website icon as sites see it, loaded with the sign-in and shown from memory (never its server).
   const [markSrc, setMarkSrc] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
+  // Which of the company's up to three offers this form edits, and each in one line (owner, 2026-11-30).
+  const [index] = useState(offerIndexOfAddress);
+  const [offers, setOffers] = useState<OfferLine[]>([]);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   // Every field but "Jobs you take" sits folded under `MORE_ABOUT_OFFER`; anything said about one of them opens it.
@@ -115,11 +131,13 @@ export default function PilotOfferSettings() {
     let active = true;
     let objectUrl: string | null = null;
     (async () => {
-      const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(currentUser) });
+      const response = await fetch(index > 1 ? `/api/site-worlds/pilot-offer?offer=${index}` : "/api/site-worlds/pilot-offer",
+        { headers: await withFirebaseAuthHeaders(currentUser) });
       const body = await response.json().catch(() => null);
       if (!active) return;
       if (!response.ok) { setRefusal(typeof body?.error === "string" ? body.error : PILOT_FORM_LOAD_FAILED); setState("refused"); return; }
       setOffer(body?.offer ?? null); setDraft(draftOf(body?.offer ?? null)); setStatement(body?.statement ?? null);
+      setOffers(Array.isArray(body?.offers) ? body.offers.filter((line: OfferLine) => Number.isInteger(line?.index) && Array.isArray(line.kinds)) : []);
       setWebsite(typeof body?.website === "string" ? body.website : null);
       setCompany(typeof body?.company?.name === "string" && body.company.name.trim() ? { name: body.company.name,
         website: typeof body.company.website === "string" ? body.company.website : null } : null);
@@ -144,9 +162,10 @@ export default function PilotOfferSettings() {
     if (draft.pays !== "nothing" && (range === null || range === "invalid")) { openMore(); setMessage(PILOT_FORM_PAYS_INVALID); return; }
     // The same rule as the server's (`acceptedBookingUrl`): empty removes the link.
     const bookingUrl = draft.bookingUrl.trim() ? acceptedBookingUrl(draft.bookingUrl, website) : null;
-    if (draft.bookingUrl.trim() && !bookingUrl) { openMore(); setMessage(BOOKING_LINK_REFUSED); return; }
-    // Spec 10: the robots and past work, only under a statement that lists them; the server screens every word again.
-    const lists = pilotOfferStatementLists(statement.version);
+    if (index === 1 && draft.bookingUrl.trim() && !bookingUrl) { openMore(); setMessage(BOOKING_LINK_REFUSED); return; }
+    // Spec 10: the robots and past work, only under a statement that lists them; the server screens every word again. They
+    // are the company's own, said once, on offer 1 (owner, 2026-11-30).
+    const lists = pilotOfferStatementLists(statement.version) && index === 1;
     const models = draft.models.map(model => model.trim()).filter(Boolean);
     const pastWork = draft.pastWork.filter(entry => entry.line.trim() || entry.url.trim());
     if (lists && pastWork.some(entry => !pastWorkYearOk(Number(entry.year)) || !/^\d{4}$/.test(entry.year.trim()))) { openMore(); setMessage(PAST_WORK_YEAR_REFUSED); return; }
@@ -170,7 +189,7 @@ export default function PilotOfferSettings() {
             pastWork: pastWork.map(entry => ({ kind: entry.kind, robot: entry.robot, year: Number(entry.year), line: entry.line.trim(),
               url: entry.url.trim() || null })) } : {}),
           // On, the switch is the company's Apply given in advance under its response line, shown under it: its version.
-          bookingUrl,
+          ...(index === 1 ? { bookingUrl } : { offerIndex: index }),
           // The switch's choice is sent only while the switch is shown (`autoIntroduceIsOffered`).
           ...(autoIntroduceIsOffered() ? { autoIntroduce: draft.autoIntroduce } : {}),
           ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) }) });
@@ -179,6 +198,8 @@ export default function PilotOfferSettings() {
       if (!response.ok || body?.ok !== true) { openMore(); setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
       // Saved; a past-work line that could not be checked for names yet is said so (E-3), never "Saved." alone.
       setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(typeof body.fieldError === "string" ? body.fieldError : PILOT_FORM_SAVED);
+      if (body.offer) setOffers(current => [...current.filter(line => line.index !== index),
+        { index, published: body.offer.published === true, kinds: body.offer.kinds }].sort((a, b) => a.index - b.index));
     } catch { setMessage(PILOT_FORM_FAILED); }
     finally { setSaving(false); }
   }
@@ -186,7 +207,7 @@ export default function PilotOfferSettings() {
   const set = (change: Partial<Draft>) => { setDraft(current => ({ ...current, ...change })); setMessage(""); };
   const setEntry = (index: number, change: Partial<PastWorkDraft>) =>
     set({ pastWork: draft.pastWork.map((entry, at) => at === index ? { ...entry, ...change } : entry) });
-  const lists = statement ? pilotOfferStatementLists(statement.version) : false;
+  const lists = statement ? pilotOfferStatementLists(statement.version) && index === 1 : false;
   const thisYear = new Date().getFullYear();
 
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
@@ -207,6 +228,17 @@ export default function PilotOfferSettings() {
         <a className="ws-link" href={companyPagePath(offer.publicSlug)} target="_blank" rel="noreferrer">{YOUR_PAGE_LINK}
           <ExternalLink size={13} aria-hidden="true" /></a></p>}
       <p>{PILOT_OFFER_FORM_LEAD}</p>
+      {/* Each of the company's offers in one line, this one marked, and the way to another while it has fewer than three. */}
+      {(offers.length > 0 || index > 1) && <nav className="ws-offer-list" aria-label={OFFERS_NAV_LABEL}><ul>
+        {offers.map(line => <li key={line.index}><a href={offerPath(line.index)} aria-current={line.index === index ? "page" : undefined}>
+          <strong>Offer {line.index}</strong>
+          <span>{line.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind]).join(", ")}{line.published ? "" : " · Paused"}</span></a></li>)}
+        {!offers.some(line => line.index === index) && <li><a href={offerPath(index)} aria-current="page"><strong>Offer {index}</strong>
+          <span>New</span></a></li>}
+        {offers.length < MAX_OFFERS && offers.some(line => line.index === index) && offers.length >= 1 && <li>
+          <a className="ws-offer-add" href={offerPath(offers.length + 1)}><Plus size={14} aria-hidden="true" />{ADD_ANOTHER_OFFER}</a></li>}
+      </ul></nav>}
+      {index > 1 && <p className="ws-note">{OFFER_COMPANY_FIELDS_LINE}</p>}
       {lists && <p className="ws-note">{FORM_LISTED_LINE}</p>}
       <p role="status">{!offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED}</p>
       {/* The one required field first, then Publish; the rest folded, each with its default (owner, 2026-11-30; C-11). A field
@@ -268,10 +300,10 @@ export default function PilotOfferSettings() {
         <label><input type="checkbox" checked={draft.paysOnceAtRate} aria-describedby="pilot-offer-rate-hint"
           onChange={() => set({ paysOnceAtRate: !draft.paysOnceAtRate })} /> {PAYS_ONCE_AT_RATE_COMPANY}</label>
         <p className="ws-note" id="pilot-offer-rate-hint">{PAYS_ONCE_AT_RATE_HINT}</p>
-        <label>{BOOKING_LINK_LABEL}
+        {index === 1 && <><label>{BOOKING_LINK_LABEL}
           <input type="url" inputMode="url" maxLength={BOOKING_URL_MAX} value={draft.bookingUrl} aria-describedby="pilot-offer-booking-hint"
             placeholder="https://" onChange={event => set({ bookingUrl: event.target.value })} /></label>
-        <p className="ws-note" id="pilot-offer-booking-hint">{BOOKING_LINK_HINT}</p>
+        <p className="ws-note" id="pilot-offer-booking-hint">{BOOKING_LINK_HINT}</p></>}
         {lists && <fieldset className="ws-offer-robots"><legend>{ROBOTS_LEGEND}</legend>
           <div className="ws-robot-choices">{ROBOT_KINDS.map(kind => <label key={kind} className="ws-robot-choice">
             <input type="checkbox" checked={draft.robotKinds.includes(kind)} onChange={() => set({ robotKinds: toggled(draft.robotKinds, kind) })} />

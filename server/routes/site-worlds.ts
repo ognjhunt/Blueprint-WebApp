@@ -193,7 +193,7 @@ async function pilotOfferCompany(res: Response): Promise<{ companyId: string; ac
 }
 
 /** The company's own pilot offer (owner, 2026-11-28), with the statement its form shows. */
-router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (_req, res) => {
+router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res) => {
   res.set("Cache-Control", "private, no-store");
   res.set("Vary", "Authorization");
   try {
@@ -203,7 +203,10 @@ router.get("/pilot-offer", csrfProtection, verifyFirebaseToken, async (_req, res
     const { companyOwnMark } = await import("../utils/companyMark");
     const mark = await companyOwnMark(company.companyId, company.access).catch(() => null);
     // The company's own website, for its own form's booking link check (`acceptedBookingUrl`).
-    return res.json({ offer: await readPilotOffer(company.companyId),
+    // One of the company's up to three offers (owner, 2026-11-30): `?offer=2` or `3`, else offer 1; and each in one line.
+    const index = req.query.offer === "2" ? 2 : req.query.offer === "3" ? 3 : 1;
+    const { readPilotOfferList } = await import("../utils/pilotOffers");
+    return res.json({ offer: await readPilotOffer(company.companyId, index), offers: await readPilotOfferList(company.companyId),
       ...(mark ? { mark: { digest: mark.digest } } : {}),
       // The statement the form shows and records now (spec 10: `.2`, which lists the company publicly).
       statement: { version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT },
@@ -231,7 +234,7 @@ router.get("/pilot-offer/mark", csrfProtection, verifyFirebaseToken, async (_req
   } catch { return res.status(404).end(); }
 });
 
-/** Publish, edit or pause the company's one pilot offer. */
+/** Publish, edit or pause one of the company's up to three deployment offers (owner, 2026-11-30). */
 router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const input = pilotOfferInputSchema.safeParse(req.body);
@@ -241,6 +244,10 @@ router.put("/pilot-offer", csrfProtection, verifyFirebaseToken, async (req, res)
     if (!company) return;
     const result = await savePilotOffer({ companyId: company.companyId, uid: company.uid, offer: input.data });
     if (!result.ok && result.reason === "booking_url_refused") return res.status(400).json({ error: BOOKING_LINK_REFUSED });
+    if (!result.ok && result.reason === "offer_index") {
+      const { OFFER_INDEX_REFUSED } = await import("../utils/pilotOffers");
+      return res.status(400).json({ error: OFFER_INDEX_REFUSED });
+    }
     // Spec 10: a robot model or past-work line with a contact detail or a name, or a link off the company's website.
     if (!result.ok && result.reason !== "company_not_approved") {
       const { PROFILE_REFUSAL_SENTENCES } = await import("../../client/src/lib/companyProfiles");
@@ -415,12 +422,13 @@ router.get("/tasks", async (req, res) => {
     if (!access.allowed) return res.json({ items: [], access });
     // No first look on a company's list (owner, 2026-11-25: companies know robots better than a paper check does).
     // A company's own offer is read once for the list; each card then says whether it fits and what passed (Part 1).
-    const { companyListOffer } = await import("../utils/pilotOffers");
-    const offer = viewer?.companyId && db ? await companyListOffer(viewer.companyId).catch(() => null) : null;
-    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offer },
+    const { companyListOffers } = await import("../utils/pilotOffers");
+    // Up to three offers, each matched on its own (owner, 2026-11-30): a card fits when any of them fits.
+    const offers = viewer?.companyId && db ? await companyListOffers(viewer.companyId).catch(() => []) : [];
+    const items = await listTaskBrowseCards(viewer?.companyId && db ? { offerMarks: { companyId: viewer.companyId, offers },
       siteGroups: { companyId: viewer.companyId } } : {});
     return res.json({ items: items.map(item => withViewerThumbnail(item, viewer?.companyId ?? null)), access,
-      ...(offer ? { offerPublished: true } : {}) });
+      ...(offers.length ? { offerPublished: true } : {}) });
   } catch { return res.status(503).json({ error: "The job library could not be loaded." }); }
 });
 

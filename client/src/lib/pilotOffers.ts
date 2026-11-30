@@ -1,6 +1,7 @@
 // The pages call this a deployment offer (owner, 2026-11-28); the code keeps its first name, "pilot offer".
 /**
- * Pilot offers (owner, 2026-11-28). An approved deployment company publishes one standing pilot offer: the kinds of job
+ * Pilot offers (owner, 2026-11-28). An approved deployment company publishes up to three standing pilot offers, one per kind
+ * of job (owner, 2026-11-30; `server/utils/companyOffers.ts`), each matched on its own. Each holds the kinds of job
  * it takes, a few limits in the site's own answer codes, and its pilot's terms. When a site's job fits the offer on paper
  * (`pilotOfferFit.ts`), the site's job page shows the company's name, its website and these terms, the same that an
  * applicant row shows. The site can ask for the pilot with one press; the company confirms on the job's page, which is
@@ -160,6 +161,8 @@ export interface PilotOfferTerms {
 export interface PilotOfferBody { kinds: OfferJobType[]; limits: PilotOfferLimits; terms: PilotOfferTerms }
 /** The company's own offer, as its form reads it back. */
 export interface PilotOfferView extends PilotOfferBody {
+  /** Which of the company's up to three offers this is (owner, 2026-11-30). */
+  offerIndex?: 1 | 2 | 3;
   published: boolean;
   revision: string;
   statementVersion: string;
@@ -477,8 +480,9 @@ export function sanitizePilotSheet(value: unknown): PilotSheet | null {
 /* ------------------------------------------------------------------ the company's side */
 
 export const PILOT_OFFER_FORM_HEADING = "Your deployment offer";
-export const PILOT_OFFER_FORM_LEAD = "Publish one deployment offer. When a site's job fits it on paper, the site sees your "
-  + "company's name, your website and these terms, and can ask for it. You can also send it from a job's page.";
+export const PILOT_OFFER_FORM_LEAD = "Publish up to three deployment offers, one per kind of job. When a site's job fits one on "
+  + "paper, the site sees your company's name, your website and that offer's terms, and can ask for it. You can also send it "
+  + "from a job's page.";
 export const PILOT_OFFER_PUBLISHED = "Your deployment offer is published.";
 export const PILOT_OFFER_PAUSED = "Your deployment offer is paused. No site sees it.";
 export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";

@@ -29,10 +29,9 @@ import { logger } from "../logger";
 import { isInternalTestJob } from "./internalTestJob";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
+import { offerChosenForJob, publishedOfferRecords } from "./companyOffers";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION, PILOT_REQUESTS_COLLECTION, pilotFitJobOf }
   from "./pilotOffers";
-import { pilotOfferFit } from "../../client/src/lib/pilotOfferFit";
-import { sanitizePilotOfferBody } from "../../client/src/lib/pilotOffers";
 import { SITE_OFFERS_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 
@@ -82,12 +81,12 @@ async function noticeHolds(tx: Tx, jobId: string): Promise<{ ok: true; to: strin
     await tx.get(jobRef.collection("introductions").limit(OFFER_READ_LIMIT))];
   if (!requests.empty) return { ok: false, reason: "offers_acted_on" };
   if (introductions.docs.some(doc => typeof doc.data()?.cancelledAtIso !== "string")) return { ok: false, reason: "introduced" };
-  const published = await tx.get(store.collection(PILOT_OFFERS_COLLECTION).where("published", "==", true).limit(OFFER_READ_LIMIT));
+  // Any published offer of a company, each matched on its own (owner, 2026-11-30: up to three; `companyOffers.ts`).
+  const published = await publishedOfferRecords(store, OFFER_READ_LIMIT, tx);
   const fitJob = await pilotFitJobOf(record, access.details.taskFamily);
   let fits = false;
-  for (const doc of [...published.docs].sort((a, b) => a.id.localeCompare(b.id))) {
-    const offer = sanitizePilotOfferBody(doc.data());
-    if (!offer || !pilotOfferFit(offer, fitJob).fits) continue;
+  for (const doc of published) {
+    if (!offerChosenForJob(doc.data(), fitJob)) continue;
     const company = (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(doc.id))).data();
     if (companyMayOffer(doc.id, company) && offerCompanyShownToSite(company)) { fits = true; break; }
   }

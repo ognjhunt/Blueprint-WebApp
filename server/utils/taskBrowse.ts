@@ -134,7 +134,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
  */
 export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean;
   /** A signed-in company: each card says whether its published offer (read once by the caller) fits, and what passed. */
-  offerMarks?: { companyId: string; offer: import("../../client/src/lib/pilotOffers").PilotOfferBody | null };
+  offerMarks?: { companyId: string; offers: readonly import("../../client/src/lib/pilotOffers").PilotOfferBody[] };
   /** A signed-in company: each card of a site with other listed jobs carries that site's reference for this company and
    * the count (`siteGroupsForList`), from the list's own records. */
   siteGroups?: { companyId: string } } = {}): Promise<TaskBrowseCard[]> {
@@ -154,7 +154,7 @@ export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boole
     const [card, headline, offerMarks] = await Promise.all([libraryCard(listed, record, session, brief),
       options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null,
       marks ? import("./pilotOffers").then(({ companyListMarks }) => companyListMarks(doc.id, marks.companyId,
-        record as unknown as Record<string, any>, listed.taskFamily, marks.offer)).catch(() => ({})) : {}]);
+        record as unknown as Record<string, any>, listed.taskFamily, marks.offers)).catch(() => ({})) : {}]);
     return { ...card, ...offerMarks, ...(headline ? { answerHeadline: headline } : {}) };
   }));
   // Only listed cards are grouped, so a job a company could not open is never counted (`sitePoster.ts`).

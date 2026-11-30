@@ -113,7 +113,9 @@ function DeploymentOfferRow() {
     (async () => {
       const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(currentUser) });
       const body = response.ok ? await response.json().catch(() => null) : null;
-      if (active) setOffer(!body?.offer ? "none" : body.offer.published ? "published" : "paused");
+      // Any of its up to three offers (owner, 2026-11-30): published when one is, paused when it has only paused ones.
+      const lines: Array<{ published?: unknown }> = Array.isArray(body?.offers) ? body.offers : body?.offer ? [body.offer] : [];
+      if (active) setOffer(!lines.length ? "none" : lines.some(line => line.published === true) ? "published" : "paused");
     })().catch(() => { if (active) setOffer("none"); });
     return () => { active = false; };
   }, [currentUser?.uid]);

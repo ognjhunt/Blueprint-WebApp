@@ -31,12 +31,13 @@ import {
   COMPANIES_PAGE_SIZE, COMPANY_SLUG, ROBOT_KINDS, acceptedOwnSiteUrl, profileTextForNameCheck, profileTextProblem, sanitizeOfferRobots, sanitizePastWork,
   type CompanyCard, type CompanyListPage, type CompanyProfileView, type OnBlueprintCounts, type RobotKind,
 } from "../../client/src/lib/companyProfiles";
-import { PILOT_OFFER_JOB_TYPES, pilotOfferStatementLists, sanitizePilotOfferBody, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
+import { PILOT_OFFER_JOB_TYPES, pilotOfferStatementLists, US_STATE_CODES, type OfferJobType } from "../../client/src/lib/pilotOffers";
 import { companyMadeIntroductions } from "./billableEvents";
 import { cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache";
 import { emailDomain, sameOrganization, websiteHost } from "./companyCheck";
 import { introductionAttemptOf } from "./jobIntroductionGate";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
+import { anyOfferPublished, publishedOfferRecords, publishedReach } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { companyProfileLineKey } from "./freeTextScreening";
 
@@ -54,8 +55,9 @@ function requireDb() {
 
 /** Whether the company is listed for anyone to see now (the rule at the top of this file). */
 export function isListable(companyId: string, company: Data | undefined, offer: Data | undefined): boolean {
-  return COMPANY_ID.test(companyId) && Boolean(offer) && offer!.published === true && pilotOfferStatementLists(offer!.statementVersion)
-    && Boolean(sanitizePilotOfferBody(offer)) && typeof offer!.publicSlug === "string" && COMPANY_SLUG.test(offer!.publicSlug)
+  // Any of its up to three offers published (owner, 2026-11-30; `companyOffers.ts`).
+  return COMPANY_ID.test(companyId) && Boolean(offer) && anyOfferPublished(offer) && pilotOfferStatementLists(offer!.statementVersion)
+    && typeof offer!.publicSlug === "string" && COMPANY_SLUG.test(offer!.publicSlug)
     && companyMayOffer(companyId, company) && offerCompanyShownToSite(company) !== null;
 }
 
@@ -132,8 +134,8 @@ interface Listed { companyId: string; company: Data; offer: Data; slug: string }
 /** Every listed company, in name order. Reads only. */
 async function readListed(): Promise<Listed[]> {
   const store = requireDb();
-  const published = await store.collection(PILOT_OFFERS_COLLECTION).where("published", "==", true).limit(OFFER_READ_LIMIT).get();
-  const candidates = published.docs.filter(doc => COMPANY_ID.test(doc.id) && pilotOfferStatementLists(doc.data()?.statementVersion));
+  const published = await publishedOfferRecords(store, OFFER_READ_LIMIT);
+  const candidates = published.filter(doc => COMPANY_ID.test(doc.id) && pilotOfferStatementLists(doc.data()?.statementVersion));
   const rows = await Promise.all(candidates.map(async doc => ({ companyId: doc.id, offer: doc.data() as Data,
     company: (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(doc.id).get()).data() as Data | undefined })));
   return rows.filter((row): row is Listed & { company: Data } => isListable(row.companyId, row.company, row.offer))
@@ -144,14 +146,15 @@ async function readListed(): Promise<Listed[]> {
 
 /** One card: exactly what the card shows. */
 async function cardOf(row: Listed): Promise<CompanyCard> {
-  const offer = sanitizePilotOfferBody(row.offer)!;
+  // The kinds and places of every published offer together (owner, 2026-11-30); never the terms.
+  const offer = publishedReach(row.offer)!;
   const shown = offerCompanyShownToSite(row.company)!;
   const counts = await onBlueprintCounts(row.companyId).catch(error => {
     logger.warn({ error }, "A company's introductions could not be counted; its card says nothing about them");
     return null;
   });
   return { slug: row.slug, name: shown.name, kinds: offer.kinds, robots: shownProfileFields(row.offer, row.company).robots.kinds,
-    states: offer.limits.states, ...await publicMarkUrl(row.companyId, row.company, row.slug),
+    states: offer.states, ...await publicMarkUrl(row.companyId, row.company, row.slug),
     ...(counts && counts.introductions > 0 ? { introductions: counts.introductions } : {}) };
 }
 
@@ -193,11 +196,11 @@ async function listedBySlug(slug: string): Promise<Listed | null> {
 
 /** The listed company's whole page, as anyone may read it: never its terms. */
 async function listedProfile(row: Listed, markUrl: { markUrl?: string }): Promise<CompanyProfileView> {
-  const offer = sanitizePilotOfferBody(row.offer)!;
+  const offer = publishedReach(row.offer)!;
   const shown = offerCompanyShownToSite(row.company)!;
   const fields = shownProfileFields(row.offer, row.company);
   return { name: shown.name, website: shown.website, domainChecked: companyDomainChecked(row.company), ...markUrl, listed: true,
-    kinds: offer.kinds, states: offer.limits.states, robots: fields.robots, pastWork: fields.pastWork,
+    kinds: offer.kinds, states: offer.states, robots: fields.robots, pastWork: fields.pastWork,
     onBlueprint: await onBlueprintCounts(row.companyId) };
 }
 
