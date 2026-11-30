@@ -240,7 +240,8 @@ test("5. the new-job email: one row for the approved company with Terms; GET, HE
   expect(await linkUsed(request, link)).toBe(false);
   const scannerLanded = (await scannerLoad(browser, link, "10.31.78.8")).replace(ORIGIN, "");
   observed.newJobScannerLanded = scannerLanded;
-  expect(scannerLanded).toBe(`/jobs/${job.requestId}`);
+  // The email links to the response section (6b, owner-approved 2026-11-30); the page keeps the fragment, never the link.
+  expect(scannerLanded).toBe(`/jobs/${job.requestId}#your-response`);
   expect((observed[`scanner /jobs/${job.requestId}`] as { redeems: string[] }).redeems).toEqual([]);
   expect(await linkUsed(request, link)).toBe(false);
 
