@@ -78,3 +78,35 @@ describe("the video-added sweep", () => {
     }
   });
 });
+
+// G-12 (owner, 2026-11-30): two presses of "Ask for a video" at once by one company (two tabs, a double click), while
+// other companies ask too, never answer 503: the press whose transaction loses to the other's answers as already asked.
+describe("two presses of Ask for a video at once (G-12)", () => {
+  it("answers the press that lost its transaction to the other as already asked, and records the ask once", async () => {
+    const { askForVideo } = await import("../utils/videoAsks");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    state.docs.set("inboundRequests/described-job", {});
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementationOnce(async () => {
+      // The other tab's press commits first; this one's transaction is then refused, as Firestore refuses one under
+      // contention or a create of a document that now exists.
+      expect(await askForVideo({ taskId: "described-job", companyId: COMPANY })).toMatchObject({ ok: true, already: false, askers: 1 });
+      throw Object.assign(new Error("10 ABORTED: Too much contention on these documents. Please try again."), { code: 10 });
+    });
+    try {
+      const second = await askForVideo({ taskId: "described-job", companyId: COMPANY });
+      expect(second).toMatchObject({ ok: true, already: true, askers: 1 });
+      expect(second.ok && second.askedAtIso).toBe((state.docs.get(`inboundRequests/described-job/${VIDEO_ASKS_COLLECTION}/${COMPANY}`) as any).askedAtIso);
+      expect((state.docs.get("inboundRequests/described-job") as any).video_ask.askers).toBe(1);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("still fails when the press's transaction failed and no ask was recorded", async () => {
+    const { askForVideo } = await import("../utils/videoAsks");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    state.docs.set("inboundRequests/described-job", {});
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockRejectedValueOnce(new Error("14 UNAVAILABLE"));
+    try {
+      await expect(askForVideo({ taskId: "described-job", companyId: COMPANY })).rejects.toThrow("UNAVAILABLE");
+    } finally { spy.mockRestore(); }
+  });
+});

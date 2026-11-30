@@ -81,12 +81,12 @@ export async function askForVideo(input: { taskId: string; companyId: string; no
   const [{ loadCompanyJobAccess }, { companyMaySeeJobs }] = await Promise.all([import("./teamJobAccess"), import("./companyTerms")]);
   const atIso = new Date(input.nowMs ?? Date.now()).toISOString();
   const jobRef = store.collection("inboundRequests").doc(taskId);
+  const rowRef = jobRef.collection(VIDEO_ASKS_COLLECTION).doc(companyId);
   return store.runTransaction(async (tx): Promise<AskForVideoResult> => {
     const { record, access } = await loadCompanyJobAccess(taskId, undefined, tx);
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();
     if (!record || !access.listed || !("described" in access && access.described) || !companyMaySeeJobs(company as never))
       return { ok: false, status: 409, error: VIDEO_ASK_NOT_SHARED };
-    const rowRef = jobRef.collection(VIDEO_ASKS_COLLECTION).doc(companyId);
     const prior = (await tx.get(rowRef)).data();
     const summary = videoAskSummaryOf(record);
     if (prior && typeof prior.askedAtIso === "string") return { ok: true, already: true, askedAtIso: prior.askedAtIso, askers: summary.askers };
@@ -101,6 +101,14 @@ export async function askForVideo(input: { taskId: string; companyId: string; no
     if (first && siteRow && !siteRow.exists && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to))
       tx.create(siteRef, buildOutboxEntry(siteVideoAskedEmail(taskId, to)));
     return { ok: true, already: false, askedAtIso: atIso, askers: summary.askers + 1 };
+  }).catch(async (error): Promise<AskForVideoResult> => {
+    // Two presses at once by one company (two tabs, a double click) while other companies ask too: this press's
+    // transaction may lose to the other's (contention, or a create of the row the other wrote). The ask the other
+    // recorded stands, so this press answers as already asked, never "could not be saved" (stress test lane G, G-12).
+    const prior = (await rowRef.get().catch(() => null))?.data();
+    if (typeof prior?.askedAtIso !== "string") throw error;
+    const askers = videoAskSummaryOf((await jobRef.get().catch(() => null))?.data()).askers;
+    return { ok: true, already: true, askedAtIso: prior.askedAtIso, askers };
   });
 }
 
