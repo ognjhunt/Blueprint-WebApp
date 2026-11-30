@@ -457,6 +457,12 @@ export interface CompanyJobPage {
   pendingQuestion?: { askedAtIso: string; replyByIso: string; reminded: boolean };
   /** The line under the form, and the version recorded with an answer. */
   responseStatement: { version: string; text: string };
+  /**
+   * This company's introduction on this job (owner-approved, C-2, 2026-11-30): when the site's press made it, when the
+   * company's introduction email went (null until it has) and how it was made. Never anything of the site: its details go
+   * to the company by email only. Absent with no introduction, or one cancelled before its email went.
+   */
+  introduction?: { requestedAtIso: string; emailedAtIso: string | null; path: import("../lib/siteIntroductions").IntroductionPath };
   /** The site asked for this company's pilot (owner, 2026-11-28): the company's own terms as of the request; nothing of the site. */
   pilotRequest?: import("../lib/pilotOffers").CompanyPilotRequest;
   /** Once the introduction from that request is made: the site's sentence and rule as this page shows them, and the terms. */

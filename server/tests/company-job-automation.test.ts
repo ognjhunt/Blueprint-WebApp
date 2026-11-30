@@ -1644,6 +1644,25 @@ describe("introductions (E6) and money (E7)", () => {
     expect(activity.entries[0]).not.toHaveProperty("introductionPending");
   });
 
+  // C-2 (owner-approved, 2026-11-30): an introduction made from Apply was invisible on the company's own job page. The page
+  // now says when it was made, how, and when its email went; never the site's details, which go by email only.
+  it("tells the introduced company on its job page when it was introduced and when its email went, and nothing of the site", async () => {
+    await interested(NORTH, SOUTH);
+    expect((await page(NORTH)).body.item).not.toHaveProperty("introduction");
+    expect(await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail, now: () => new Date("2026-11-12T15:00:00.000Z") })).toMatchObject({ ok: true });
+    const before = await page(NORTH);
+    expect(before.body.item.introduction).toEqual({ requestedAtIso: "2026-11-12T15:00:00.000Z", emailedAtIso: null, path: "accepted" });
+    expectNoSiteIn("the introduced company's page", before.raw);
+    await deliverOutbox({ limit: 50 });
+    const sentAtIso = outbox().find(row => row.kind === "introduction_made_company")!.sentAtIso;
+    const after = await page(NORTH);
+    expect(after.body.item.introduction).toEqual({ requestedAtIso: "2026-11-12T15:00:00.000Z", emailedAtIso: sentAtIso, path: "accepted" });
+    expectNoSiteIn("the introduced company's page after its email", after.raw);
+    // Another company on the same job: nothing of an introduction that is not its own.
+    expect((await page(SOUTH)).body.item).not.toHaveProperty("introduction");
+  });
+
   // X-9 (owner-approved, 2026-11-30): the introduction email linked to the password sign-in page while every other company
   // job email carries its one-use sign-in link for the job. It now carries the same link (`jobEmailUrl`): bound to this
   // company's approved record and its decision, and to this job, for a week, spent on the company's press.

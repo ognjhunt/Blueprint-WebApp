@@ -1,5 +1,6 @@
 import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
 import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
+import { INTRODUCTION_COMPANY_SUBJECTS } from "../../client/src/lib/companyJobActivity";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, outboxRecipientMatches, type OutboxStatus } from "./captureOutbox";
 import { rowAwaitsDelivery } from "./captureOutboxRetry";
@@ -225,17 +226,20 @@ export function openJobsEmail(params: { to: string; findJobsUrl?: string }) {
 /** The site's details as the introduction gives them to the one company the site chose (E6). */
 export interface IntroductionSiteDetails { name: string; contactName: string | null; email: string; phone: string | null; location: string | null }
 
-const INTRODUCED_ON_ASK_SUBJECT = "You're introduced to a site that asked for your offer";
-/** The company's subject and first line, by how the introduction was made (`IntroductionPath`): what happened, once. */
+/**
+ * The company's subject and first line, by how the introduction was made (`IntroductionPath`): what happened, once. The
+ * subjects are the ones its job page names (`INTRODUCTION_COMPANY_SUBJECTS`, C-2).
+ */
 function introductionCompanyLead(path: IntroductionPath, answerLabel: string): { subject: string; line: string } {
-  if (path === "asked") return { subject: INTRODUCED_ON_ASK_SUBJECT,
+  const subject = INTRODUCTION_COMPANY_SUBJECTS[path];
+  if (path === "asked") return { subject,
     line: "A site asked for your deployment offer on Blueprint, and you confirmed. Here are its details:" };
-  if (path === "auto") return { subject: INTRODUCED_ON_ASK_SUBJECT,
+  if (path === "auto") return { subject,
     line: "A site asked for your deployment offer on Blueprint, and you had chosen to be introduced as soon as a site asks. Here are its details:" };
-  if (path === "sent") return { subject: "A site accepted your deployment offer",
+  if (path === "sent") return { subject,
     line: "You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:" };
   // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
-  return { subject: "A site accepted your application", line: answerLabel === COMPANY_RESPONSE_LABELS.interested
+  return { subject, line: answerLabel === COMPANY_RESPONSE_LABELS.interested
     ? "You applied to a job on Blueprint, and the site accepted your application. Here are its details:"
     : `You answered "${answerLabel}" to a job on Blueprint, and the site accepted. Here are its details:` };
 }

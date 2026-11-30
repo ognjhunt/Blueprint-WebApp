@@ -7,7 +7,9 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { withCsrfHeader } from "@/lib/csrf";
 import { companyApplicationHref, companyJobReturnPath, companyJobSignInHref } from "@/lib/authReturnPath";
 import { CHARGE_MODELS, CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATE_LIMITS, ESTIMATE_UNITS, INTRODUCIBLE_RESPONSE_STATES, SIMILAR_JOBS, SIMILAR_JOBS_LABELS,
-  VISIT_NOTE_LIMIT, isApplicationEstimate, type ApplicationEstimate, type ChargeModel, type SimilarJobs } from "@/lib/companyResponses";
+  VISIT_NOTE_LIMIT, estimateInWords, isApplicationEstimate, type ApplicationEstimate, type ChargeModel, type SimilarJobs } from "@/lib/companyResponses";
+import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, WHAT_YOU_SENT_LABEL, introducedOnLine,
+  introductionSubjectLine } from "@/lib/companyJobActivity";
 import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, FIT_RESPONSE_STATES,
   COMPANY_ESTIMATE_STATEMENT_VERSIONS, companyQuestionOverdue, companyQuestionWaiting, companyResponseNeedsNote, type CompanyReplyDetails, type CompanyResponseState,
   type CompanyStartWindow } from "@/lib/companyResponses";
@@ -380,7 +382,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {page.aboutSite.length > 0 && <ul className="company-job-about" aria-label="About the site">
       {page.aboutSite.map(line => <li key={line}>{line}</li>)}</ul>}
     <div className="company-job-actions">
-      {user && <a className="ms-button" href={`#${COMPANY_RESPONSE_SECTION}`}>Apply or respond<ArrowDown size={16} aria-hidden="true" /></a>}
+      {/* Once introduced there is nothing to apply for (C-2): the button leads to what the response section says. */}
+      {user && <a className="ms-button" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}<ArrowDown size={16} aria-hidden="true" /></a>}
       {/* Seen in the browser first, with no download (owner, 2026-11-25). */}
       {page.simulation.state === "ready" && <a className="company-job-download" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
       {/* Named by the package's version and sized, so an old and a new package are never confused (owner, 2026-11-25). */}
@@ -877,10 +880,19 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
     } catch { setMessage("We could not reach Blueprint. Check your connection and try again."); }
     finally { setSaving(false); }
   }
+  const introduction = page.introduction;
+  // Introduced once the company's own introduction email has gone, as the site's page counts it (`jobIntroductionGate.ts`,
+  // H2). Until then the form stays: a changed answer still cancels the introduction before any detail is sent.
+  const introduced = introduction?.emailedAtIso ? { ...introduction, emailedAtIso: introduction.emailedAtIso } : null;
   // `your-response`: the stable id every email about a job links to (owner, 2026-11-30; X-8).
   return <section id={COMPANY_RESPONSE_SECTION} aria-label={formLabel} tabIndex={-1}>
     <h2 tabIndex={-1}>Your response</h2>
-    {mine && <p className="ms-field-hint">{mine.state === "interested" ? "You applied" : `You answered “${COMPANY_RESPONSE_LABELS[mine.state]}”`}{mine.updatedAtIso ? ` on ${dateInWords(mine.updatedAtIso)}` : ""}.
+    {/* Introduced (owner-approved, C-2, 2026-11-30): said first, in the introduction email's words, with that email's
+        subject. The site's details themselves go by email only. */}
+    {introduced && <p className="company-response-introduced" role="status">{introducedOnLine(dateInWords(introduced.emailedAtIso))} {INTRODUCED_EMAILED_LINE}</p>}
+    {introduction && !introduced && <p className="company-response-introduced" role="status">{INTRODUCTION_PENDING_LINE} {INTRODUCED_EMAILING_LINE}</p>}
+    {introduction && <p className="ms-field-hint">{introductionSubjectLine(introduction.path)}</p>}
+    {mine && !introduced && <p className="ms-field-hint">{mine.state === "interested" ? "You applied" : `You answered “${COMPANY_RESPONSE_LABELS[mine.state]}”`}{mine.updatedAtIso ? ` on ${dateInWords(mine.updatedAtIso)}` : ""}.
       {(mine.state === "interested" || mine.state === "tested_can_do")
         && !COMPANY_ESTIMATE_STATEMENT_VERSIONS.includes(mine.statementVersion ?? "")
         ? ` ${mine.state === "interested" ? "Send it again" : "Apply"} below so the site sees your company's name, website and any estimate with it.` : ""}</p>}
@@ -893,7 +905,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
         <div><dt>Answer from the site</dt><dd>{page.clarification.answer ?? (page.clarification.limitReached ? SITE_REPLY_LIMIT : SITE_REPLY_BEING_PREPARED)}</dd></div>
       </dl>
     </div>}
-    <form onSubmit={submit} className="ms-form" aria-label={formLabel}>
+    {introduced ? <WhatYouSent answer={mine} /> : <form onSubmit={submit} className="ms-form" aria-label={formLabel}>
       <fieldset className="company-answer-options"><legend>Will you apply for this job?</legend>
         {FIT_RESPONSE_STATES.map(state => <label key={state}><input type="radio" name="state" value={state} required
           checked={answer === state} onChange={() => choose(state)} /> {COMPANY_RESPONSE_LABELS[state]}</label>)}
@@ -953,6 +965,28 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       <button className="ms-button" {...busyButton(saving)} aria-describedby="company-answer-statement">{saving ? "Saving…" : "Send"}</button>
       {message && <p role="status" id="company-answer-message">{message}</p>}
       <p className="ms-field-hint" id="company-answer-statement">{page.responseStatement.text}</p>
-    </form>
+    </form>}
+  </section>;
+}
+
+/**
+ * Where the Apply form was, once the company is introduced (C-2): what it sent, read-only. Its own words and fields only;
+ * an estimate keeps its line that it is not a quote.
+ */
+function WhatYouSent({ answer }: { answer: CompanyJobPage["myAnswer"] }) {
+  if (!answer) return null;
+  const details = answer.details ?? {};
+  const estimate = details.chargeModel && details.estimate ? estimateInWords(details.chargeModel, details.estimate) : null;
+  const rows: Array<[string, string]> = [["Your answer", COMPANY_RESPONSE_LABELS[answer.state]]];
+  if (answer.inputs.trim()) rows.push(["Note to the site", answer.inputs.trim()]);
+  if (details.chargeModel) rows.push(["How you charge", CHARGE_MODEL_LABELS[details.chargeModel]]);
+  if (estimate) rows.push([ESTIMATE_LABEL, estimate]);
+  if (details.similarJobs) rows.push(["Similar jobs you have done", SIMILAR_JOBS_LABELS[details.similarJobs]]);
+  if (details.startWindow) rows.push(["Earliest start", COMPANY_START_LABELS[details.startWindow]]);
+  if (details.visitMustConfirm?.trim()) rows.push(["What a visit must confirm", details.visitMustConfirm.trim()]);
+  if (details.question?.trim()) rows.push(["Question for the site", details.question.trim()]);
+  return <section className="company-response-sent" aria-labelledby="company-response-sent">
+    <h3 id="company-response-sent">{WHAT_YOU_SENT_LABEL}</h3>
+    <dl className="company-response-facts">{rows.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
   </section>;
 }

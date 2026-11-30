@@ -693,6 +693,57 @@ function emailedLink(expMs: number) {
   return `${btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.signature-fixture`;
 }
 
+// C-2 (owner-approved, 2026-11-30): once introduced, the page says so at the top of the company's response, in the
+// introduction email's words, and shows what it sent instead of the Apply form. The site's details go by email only.
+describe("a job the company was introduced on", () => {
+  const applied = { state: "interested" as const, inputs: "One mobile arm on a cart.", updatedAtIso: "2026-11-29T09:00:00.000Z",
+    statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, details: { chargeModel: "per_hour" as const, estimate: { lowUsd: 45, highUsd: 60 },
+      similarJobs: "1_5" as const, startWindow: "within_month" as const, visitMustConfirm: "Floor space at the conveyor end." } };
+
+  it("says when it was introduced and that its email went, and shows what it sent instead of the form", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: applied,
+      introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: "2026-11-30T15:01:00.000Z", path: "accepted" } }) }) });
+    render(<CompanyJob />);
+    const respond = await screen.findByRole("region", { name: "Your response" });
+    expect(within(respond).getByText(/^Introduced on November 30, 2026\./).closest("p"))
+      .toHaveTextContent("Introduced on November 30, 2026. We emailed you the site's contact details.");
+    expect(within(respond).getByText("Look for the email “A site accepted your application”.")).toBeInTheDocument();
+    // The line comes first in the response.
+    expect(respond.querySelector("h2")!.nextElementSibling).toHaveTextContent(/^Introduced on November 30, 2026\./);
+    // No form to send again: what it sent, read-only.
+    expect(within(respond).queryByRole("form")).toBeNull();
+    expect(within(respond).queryByRole("radio")).toBeNull();
+    expect(within(respond).queryByRole("button", { name: "Send" })).toBeNull();
+    const sent = within(within(respond).getByRole("region", { name: "What you sent" }));
+    const value = (term: string) => sent.getByText(term).nextElementSibling;
+    expect(value("Your answer")).toHaveTextContent("Apply");
+    expect(value("Note to the site")).toHaveTextContent("One mobile arm on a cart.");
+    expect(value("How you charge")).toHaveTextContent("Per hour of work");
+    expect(value("Estimate before a site visit. Not a quote.")).toHaveTextContent(estimateInWords("per_hour", { lowUsd: 45, highUsd: 60 })!);
+    expect(value("Similar jobs you have done")).toHaveTextContent("1 to 5");
+    expect(value("Earliest start")).toHaveTextContent("Within a month");
+    expect(value("What a visit must confirm")).toHaveTextContent("Floor space at the conveyor end.");
+    // The way into the response no longer offers to apply.
+    expect(screen.queryByRole("link", { name: "Apply or respond" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Your response" })).toHaveAttribute("href", "#answer-this-job");
+  });
+
+  // Introduced once the company's email has gone (H2), as the site's page counts it: until then the company can still
+  // change its answer, which cancels the introduction before any detail is sent, so the form stays.
+  it("says the email is on its way before it has gone, keeps the form until then, and names an offer introduction's email", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: applied,
+      introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: null, path: "asked" } }) }) });
+    render(<CompanyJob />);
+    const respond = await screen.findByRole("region", { name: "Your response" });
+    expect(within(respond).getByText("You and the site are being introduced. We are emailing you the site's contact details."))
+      .toHaveAttribute("role", "status");
+    expect(within(respond).queryByText(/Introduced on/)).toBeNull();
+    expect(within(respond).getByText("Look for the email “You're introduced to a site that asked for your offer”.")).toBeInTheDocument();
+    expect(within(respond).getByRole("form", { name: "Your response" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Apply or respond" })).toBeInTheDocument();
+  });
+});
+
 describe("a signed-out visitor on a job's page (C-3, owner-approved 2026-11-30)", () => {
   beforeEach(() => { window.history.replaceState(null, "", "/jobs/job-1"); });
 
