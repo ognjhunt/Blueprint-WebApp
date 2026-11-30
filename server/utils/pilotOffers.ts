@@ -292,8 +292,10 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     const revision = pilotOfferRevision(body);
     // The company's website icon, owed when a published offer has no copy for the website's host (`companyMark.ts`).
     // Read before any write; it never fails the save.
-    const morePublished = (index === 1 ? priorMore : priorMore.map((entry, at) => at === index - 2 ? { published: input.offer.published } : entry))
-      .some(entry => entry?.published === true);
+    // Whether offer 2 or 3 is published once this save is written (a new offer included), for the published-offer query.
+    const nextMore: Data[] = [...priorMore];
+    if (index > 1) nextMore[index - 2] = { published: input.offer.published };
+    const morePublished = nextMore.some(entry => entry?.published === true);
     const offer1Published = index === 1 ? input.offer.published : prior?.published === true;
     const markFetch = await markFetchForSave(tx, { companyId: input.companyId, company, prior, published: offer1Published || morePublished,
       statementVersion: index === 1 ? input.offer.statementVersion : prior?.statementVersion, atIso });

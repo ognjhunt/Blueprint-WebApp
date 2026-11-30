@@ -152,6 +152,13 @@ describe("up to three offers, one per kind of job", () => {
     expect(await siteOffers("req-pallet")).toEqual([]);
   });
 
+  it("a new second offer is found while offer 1 is paused", async () => {
+    await save(offer(["palletizing"], {}, { published: false }));
+    await save({ ...offer(["cleaning"], { weeks: 8 }), offerIndex: 2 });
+    expect(stored().morePublished).toBe(true);
+    expect((await siteOffers("req-clean"))[0]?.offer.terms.weeks).toBe(8);
+  });
+
   it("when two fit, chooses the one whose kinds match the job's kind, else the first", () => {
     const body = (kinds: string[], weeks: number) => ({ ...offer(kinds, { weeks }) });
     const two = { ...body(["other"], 1), moreOffers: [body(["palletizing"], 2)], morePublished: true };
