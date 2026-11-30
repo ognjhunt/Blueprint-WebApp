@@ -26,7 +26,7 @@ async function everyEmail(): Promise<Email[]> {
     { siteOfferNoticeCopy }, { siteReplyReminderCopy }, { clarificationEmailBody, CLARIFICATION_SUBJECT },
     { withdrawalCompanyBody, withdrawalCompanyOpenedBody, WITHDRAWAL_COMPANY_SUBJECT }, { pilotRequestEmail },
     { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, introductionCompanyEmail },
-    { signInLinkEmail }, { buildOutcomeQuestionEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl }] = await Promise.all([
+    { signInLinkEmail }, { buildOutcomeQuestionEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl, companyJobSignInUrl }] = await Promise.all([
     import("../utils/taskLifecycleNotifications"), import("../utils/videoAsks"), import("../utils/siteOfferNotice"),
     import("../utils/siteReplyReminders"), import("../utils/jobClarifications"), import("../utils/withdrawalCompanyNotice"),
     import("../utils/pilotOffers"), import("../utils/robotTeamAccessEmails"), import("../utils/companySignInLink"),
@@ -57,7 +57,7 @@ async function everyEmail(): Promise<Email[]> {
   site("site_reply_reminder", siteReplyReminderCopy(ownerUrl));
   site("site_action_needed", buildSiteActionNotification({ requestId: JOB, to: SITE.email,
     ask: { key: "k", title: "Your job is waiting for its video", nextStep: "Film or upload one full round of the job from this link." } }));
-  toCompany("company_video_added", companyVideoAddedEmail(JOB, COMPANY_ID, COMPANY.email));
+  toCompany("company_video_added", companyVideoAddedEmail(JOB, COMPANY_ID, COMPANY.email, jobUrl));
   toCompany("job_clarification", { subject: CLARIFICATION_SUBJECT, body: clarificationEmailBody(jobUrl) });
   toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyBody("November 29, 2026", "Move materials") });
   toCompany("job_withdrawn_company", { subject: WITHDRAWAL_COMPANY_SUBJECT, body: withdrawalCompanyOpenedBody("November 29, 2026", "Move materials") });
@@ -69,7 +69,7 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("company_simulation_ready", simulationReadyEmail({ to: COMPANY.email, jobUrl, title: "Move materials" }));
   toCompany("robot_team_sign_in_link", signInLinkEmail(company, "token-fixture"));
   toCompany("introduction_made_company", introductionCompanyEmail({ site: { name: SITE.place, contactName: null, email: SITE.email, phone: null,
-    location: SITE.place }, jobUrl, contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place" }), true);
+    location: SITE.place }, jobUrl: companyJobSignInUrl(JOB), contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place" }), true);
   site("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "site", otherSideName: COMPANY.company }), true);
   toCompany("job_outcome_question", buildOutcomeQuestionEmail({ requestId: JOB, companyId: COMPANY_ID, side: "company",
     otherSideName: `the site at ${SITE.place}` }), true);
@@ -118,8 +118,10 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     expect(linkOf("site_video_asked")[0]).toMatch(/\/capture-upload\/[^/?]+\?step=video$/);
     for (const kind of ["task_received", "company_answered", "site_offers_fit", "site_reply_reminder", "introduction_made_site"])
       expect(linkOf(kind).find(url => url.includes("/capture-upload/")), kind).toMatch(/\/capture-upload\/[^/?\s]+$/);
-    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "company_simulation_ready", "introduction_made_company"])
+    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "company_simulation_ready"])
       expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
+    // G-6: the introduction email carries the site's details and may be forwarded: sign-in with the job next, no credential.
+    expect(linkOf("introduction_made_company")[0]).toBe(`${ORIGIN}/sign-in?next=${encodeURIComponent(`/jobs/${JOB}`)}`);
     // Find jobs, from an email a company reads signed out, goes through sign-in (G-3).
     expect(emails.filter(email => email.kind === "robot_team_new_task" && /Find jobs:/.test(email.body))
       .map(email => email.body.match(/Find jobs:\n(\S+)/)![1])).toEqual([`${ORIGIN}/sign-in?next=%2Fcontact%2Frobot-team`]);

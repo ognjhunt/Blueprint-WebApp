@@ -53,11 +53,15 @@ export function siteVideoAskedEmail(jobId: string, to: string) {
     body: finePrintLast(`${VIDEO_ASK_EMAIL.line}\n\n${VIDEO_ASK_EMAIL.button}:\n${addVideoUrlFor(jobId)}`) };
 }
 
-/** One asking company's email once the video is in. */
-export function companyVideoAddedEmail(jobId: string, companyId: string, to: string) {
+/**
+ * One asking company's email once the video is in. `jobUrl` is the job's page with that company's one-use sign-in link
+ * for it (`jobEmailUrl`, as the new-job email; G-6, owner, 2026-11-30), so a company opening it signed out is signed in
+ * on the way.
+ */
+export function companyVideoAddedEmail(jobId: string, companyId: string, to: string, jobUrl: string) {
   return { idempotencyKey: companyVideoAddedKey(jobId, companyId), requestId: jobId, kind: COMPANY_VIDEO_ADDED_KIND, to,
     subject: VIDEO_ADDED_EMAIL.subject, replyTo: "hello@tryblueprint.io",
-    body: finePrintLast(`${VIDEO_ADDED_EMAIL.line}\n\n${VIDEO_ADDED_EMAIL.button}:\n${companyJobUrl(jobId)}`) };
+    body: finePrintLast(`${VIDEO_ADDED_EMAIL.line}\n\n${VIDEO_ADDED_EMAIL.button}:\n${jobUrl}`) };
 }
 
 export type AskForVideoResult =
@@ -112,7 +116,7 @@ export async function notifyVideoAskersIfVideoIn(requestId: string): Promise<{ q
     const { record, access } = await loadCompanyJobAccess(requestId);
     if (!record || !videoAskSummaryOf(record).videoAddedNoticeOwed) return { queued: 0 };
     if (!access.listed || ("described" in access && access.described)) return { queued: 0 };
-    const { companyMaySeeJobs } = await import("./companyTerms");
+    const [{ companyMaySeeJobs }, { jobEmailUrl }] = await Promise.all([import("./companyTerms"), import("./jobAutoSend")]);
     const asks = await store.collection("inboundRequests").doc(requestId).collection(VIDEO_ASKS_COLLECTION).limit(500).get();
     let queued = 0;
     for (const ask of asks.docs) {
@@ -121,7 +125,9 @@ export async function notifyVideoAskersIfVideoIn(requestId: string): Promise<{ q
       const email = String(company?.email ?? "").trim().toLowerCase();
       if (!companyMaySeeJobs(company as never) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
       const ref = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(companyVideoAddedKey(requestId, ask.id));
-      try { await ref.create(buildOutboxEntry(companyVideoAddedEmail(requestId, ask.id, email))); queued += 1; }
+      const jobUrl = jobEmailUrl(companyJobUrl(requestId), requestId, { id: ask.id, email,
+        revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null });
+      try { await ref.create(buildOutboxEntry(companyVideoAddedEmail(requestId, ask.id, email, jobUrl))); queued += 1; }
       catch (error) { if ((error as { code?: unknown })?.code !== 6) throw error; }
     }
     await store.collection("inboundRequests").doc(requestId).set({ [VIDEO_ASK_FIELD]: { video_added_notice_owed: false } }, { merge: true });

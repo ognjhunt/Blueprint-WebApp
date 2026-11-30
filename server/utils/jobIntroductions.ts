@@ -25,7 +25,7 @@ import { CHARGE_MODELS, COMPANY_ESTIMATE_STATEMENT_VERSIONS, COMPANY_RESPONSE_LA
   isApplicationEstimate, type AcceptedEstimate, type CompanyResponseState } from "../../client/src/lib/companyResponses";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { billableEventRef, buildIntroductionBillableEvent, writeIntroductionBillableEvent } from "./billableEvents";
-import { COMPANY_RESPONSES_COLLECTION, INTRODUCTIONS_COLLECTION, answerConsentsToIntroduction, companyJobUrl,
+import { COMPANY_RESPONSES_COLLECTION, INTRODUCTIONS_COLLECTION, answerConsentsToIntroduction, companyJobSignInUrl,
   storedAliases } from "./jobCompanies";
 import { companyMayActOnJob } from "./companyTerms";
 import { INTERNAL_TEST_SITE_NAME, internalTestCompanyEmail, internalTestPairAccessOptions } from "./internalTestCompany";
@@ -248,7 +248,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     writeIntroductionBillableEvent(tx, buildIntroductionBillableEvent(input.requestId, companyId, requestedAtIso, attempt,
       { test: isInternalTestJob(record) }));
     if (!companyRow.exists && EMAIL.test(companyEmail)) {
-      const message = introductionCompanyEmail({ site, jobUrl: companyJobUrl(input.requestId), contactName: companyShared.contactName,
+      const message = introductionCompanyEmail({ site, jobUrl: companyJobSignInUrl(input.requestId), contactName: companyShared.contactName,
         answerLabel: COMPANY_RESPONSE_LABELS[answer!.state as CompanyResponseState],
         // The word of the sentence the site agreed to: "the place you gave us", or the older "address".
         placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address", path });

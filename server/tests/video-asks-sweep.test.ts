@@ -54,4 +54,27 @@ describe("the video-added sweep", () => {
     // A job still waiting stays owed, so its askers are emailed when its video does arrive.
     expect((state.docs.get("inboundRequests/described-01") as any).video_ask.video_added_notice_owed).toBe(true);
   });
+
+  // G-6 (owner, 2026-11-30): "The site added a video" carries that company's one-use sign-in link for the job, as the
+  // new-job email does (`jobEmailUrl`), so a company opening it signed out is signed in on the way.
+  it("links each asking company's 'The site added a video' with its own one-use sign-in link for that job", async () => {
+    const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
+    const { notifyVideoAskersIfVideoIn } = await import("../utils/videoAsks");
+    const OTHER = "d".repeat(64);
+    state.docs.set(`robotTeamAccess/${COMPANY}`, { status: "approved", email: "north@example.test", decidedAtIso: "2026-11-02T00:00:00.000Z" });
+    state.docs.set(`robotTeamAccess/${OTHER}`, { status: "approved", email: "south@example.test", decidedAtIso: "2026-11-03T00:00:00.000Z" });
+    state.docs.set("inboundRequests/video-in", { ...owed, video_ask: { ...owed.video_ask, askers: 2 } });
+    for (const id of [COMPANY, OTHER])
+      state.docs.set(`inboundRequests/video-in/${VIDEO_ASKS_COLLECTION}/${id}`, { schemaVersion: 1, companyId: id, askedAtIso: "2026-11-29T10:00:00.000Z" });
+    expect(await notifyVideoAskersIfVideoIn("video-in")).toEqual({ queued: 2 });
+    for (const [id, email, revision] of [[COMPANY, "north@example.test", "2026-11-02T00:00:00.000Z"], [OTHER, "south@example.test", "2026-11-03T00:00:00.000Z"]]) {
+      const row = state.docs.get(`captureOutbox/${companyVideoAddedKey("video-in", id)}`) as Record<string, any>;
+      expect(row.to).toBe(email);
+      const link = new URL(/\nOpen the job:\n(\S+)/.exec(row.body)?.[1] ?? /https?:\/\/\S+\/jobs\/\S+/.exec(row.body)![0]);
+      expect(link.pathname).toBe("/jobs/video-in");
+      const payload = verifyAccountSignInToken(link.searchParams.get("link")!)!;
+      // Each link is that company's alone: its address, its record and its decision, and this job.
+      expect(payload).toMatchObject({ kind: "account_sign_in", email, sourceId: id, revision, job: "video-in" });
+    }
+  });
 });

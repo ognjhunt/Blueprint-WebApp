@@ -341,6 +341,23 @@ describe("the company's page for one job (E3)", () => {
     expect(outbox().find(row => row.kind === "job_clarification")).toMatchObject({ status: "sent" });
   });
 
+  // G-6 (owner, 2026-11-30): "The site answered your question" carries that company's one-use sign-in link for the job,
+  // as the new-job email does (`jobEmailUrl`), so a company opening it signed out is signed in on the way.
+  it("links 'The site answered your question' with the company's own one-use sign-in link for that job", async () => {
+    expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+    const reply = state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>;
+    const token = createCaptureUploadToken({ requestId: ID, captureId: CAPTURE, sceneId: `site-${ID}`, scope: "owner" });
+    expect((await realFetch(`${base}/api/site-task-brief/${token}/clarifications`, { method: "POST",
+      headers: { "content-type": "application/json", cookie: "csrf_token=e2-test", "x-csrf-token": "e2-test" },
+      body: JSON.stringify({ alias: "A", questionId: reply.questionId, answer: "12 cartons per minute." }) })).status).toBe(200);
+    const notice = outbox().find(row => row.kind === "job_clarification")!;
+    expect(notice.body).toMatch(/^Read it on the job page\.\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=\S+$/);
+    const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
+    const payload = verifyAccountSignInToken(decodeURIComponent(/\?link=(\S+)$/.exec(notice.body)![1]))!;
+    expect(payload).toMatchObject({ kind: "account_sign_in", email: NORTH.email, sourceId: sha(NORTH.email), revision: NORTH.decidedAtIso, job: ID });
+    expect(payload.exp * 1000 - Date.now()).toBeGreaterThan(6 * 24 * 3600 * 1000);
+  });
+
   // Owner, 2026-11-23: every job has a thumbnail, a frame of its video until the Pipeline renders its simulation.
   it("makes the job's thumbnail from its company clip, serves it to approved companies, and drops it on withdrawal", async () => {
     const thumbnail = await import("../utils/jobThumbnail");
@@ -1348,7 +1365,8 @@ describe("introductions (E6) and money (E7)", () => {
     const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
     expect(toCompany).toMatchObject({ key: `${ID}:introduction_made_company:${companyId}`, to: NORTH.email,
       subject: "A site accepted your application", replyTo: SITE.email });
-    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/jobs/${ID}`]) expect(toCompany.body).toContain(detail);
+    for (const detail of [SITE.name, `${SITE.first} ${SITE.last}`, SITE.email, SITE.address, `/sign-in?next=${encodeURIComponent(`/jobs/${ID}`)}`])
+      expect(toCompany.body).toContain(detail);
     // The company's email goes first (H2), so it says the site's email is on its way, not that it has gone (J2).
     // A reply reaches Blueprint (dispatch sends Reply-To hello@), so it says where to write instead (decision 9).
     expect(toCompany.body).toContain("We are sending the site your company's name and your contact details now. Write to them at the email above.");
@@ -1382,6 +1400,22 @@ describe("introductions (E6) and money (E7)", () => {
     expect(activity.entries).toEqual([expect.objectContaining({ alias: "Company A", canIntroduce: false,
       introducedAtIso: sentAtIso, company: { name: NORTH.company, contactName: NORTH.name, email: NORTH.email, website: NORTH.website } })]);
     expect(activity.entries[0]).not.toHaveProperty("introductionPending");
+  });
+
+  // G-6 (owner, 2026-11-30): the company's introduction email holds the site's contact details and may be forwarded, so
+  // its job link carries no credential: sign-in, with the job as the next step, on the app's own origin.
+  it("links the company's introduction email to sign-in with the job next, and no credential", async () => {
+    await interested(NORTH);
+    expect(await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
+      { siteEmail, now: () => new Date("2026-11-12T15:00:00.000Z") })).toMatchObject({ ok: true });
+    const toCompany = outbox().find(row => row.kind === "introduction_made_company")!;
+    const link = new URL(/\nOpen the job:\n(\S+)\n/.exec(toCompany.body)![1]);
+    const { companyJobUrl } = await import("../utils/jobCompanies");
+    expect(link.origin).toBe(new URL(companyJobUrl(ID)).origin);
+    expect(link.pathname).toBe("/sign-in");
+    expect([...link.searchParams.keys()]).toEqual(["next"]);
+    expect(link.searchParams.get("next")).toBe(`/jobs/${ID}`);
+    expect(toCompany.body).not.toMatch(/[?&](link|token|invitation)=/);
   });
 
   // Owner, 2026-11-23: an answer under the current line shows the site the company's name and website, never its

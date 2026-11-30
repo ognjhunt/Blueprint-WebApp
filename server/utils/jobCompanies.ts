@@ -133,6 +133,14 @@ export function companyJobUrl(requestId: string): string {
   const origin = (process.env.VITE_PUBLIC_APP_URL?.trim() || process.env.APP_URL?.trim() || "https://tryblueprint.io").replace(/\/+$/, "");
   return `${origin}/jobs/${encodeURIComponent(requestId)}`;
 }
+/**
+ * Sign-in with the job's page as its next step (G-6, owner, 2026-11-30), for an email that carries the site's contact
+ * details and may be forwarded (the introduction): no credential in it, unlike the one-use link (`jobEmailUrl`).
+ */
+export function companyJobSignInUrl(requestId: string): string {
+  const job = new URL(companyJobUrl(requestId));
+  return `${job.origin}/sign-in?next=${encodeURIComponent(job.pathname)}`;
+}
 /** Kept name: the address an operator gives a company is now the job's own page. */
 export const libraryJobUrl = companyJobUrl;
 

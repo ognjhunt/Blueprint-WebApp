@@ -16,7 +16,7 @@
  * Runs through the slot runner with `--emu` (see BRIEF-COMMON.md). Synthetic data only.
  */
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, VIDEO, csrf, decide, firestoreDoc, localOnly, outbox } from "../helpers/journey";
+import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, VIDEO, companyBrowser, csrf, decide, firestoreDoc, localOnly, outbox } from "../helpers/journey";
 import { acceptTerms, answer, applyOnly, approvedCompany, audit, companyCall, companyG, deliverAll, dumpRows, EVIDENCE, findAll,
   harnessPost, introduce, linksOf, local, offerBody, outboxAll, postJob, proveFromEmail, publishOffer, requestOffer, save, siteStatus,
   uniqueMail, withdraw, type Mail, type Row, type Site } from "./qa-g-lib";
@@ -294,7 +294,12 @@ test("G-video: the ask-for-a-video email's link opens the add-video step; the as
     const companyPage = await other.newPage();
     await companyPage.goto(local(linksOf(row.body)[0]));
     await companyPage.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
-    openings[company.name.split(" ")[0]] = { landed: shortPath(companyPage.url()), heading: await companyPage.locator("h1").first().innerText().catch(() => null) };
+    // G-6: the company's one-use sign-in link for this job, as the new-job email carries.
+    const link = new URL(linksOf(row.body)[0]);
+    const token = link.searchParams.get("link");
+    const payload = token ? JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")) : null;
+    openings[company.name.split(" ")[0]] = { landed: shortPath(companyPage.url()), heading: await companyPage.locator("h1").first().innerText().catch(() => null),
+      linkFor: payload ? { company: payload.sourceId === company.companyId, job: payload.job === site.requestId } : null };
     await companyPage.screenshot({ path: `${EVIDENCE}/screens/video-added-link-${company.name.split(" ")[0].toLowerCase()}.png`, fullPage: true });
     await other.close();
   }
@@ -311,6 +316,9 @@ test("G-video: the ask-for-a-video email's link opens the add-video step; the as
   expect.soft(added.map(row => row.to.toLowerCase()).sort()).toEqual([A.email, B.email].map(email => email.toLowerCase()).sort());
   expect.soft(again).toEqual([]);
   expect.soft(askedAfter?.status, "D-4: the site's ask for a video is not sent once its video is saved").toBe("cancelled");
+  // G-6: "The site added a video" opened signed out leads to sign-in for that job, with that company's own link.
+  for (const opening of Object.values(openings)) expect.soft(opening).toMatchObject({ heading: "Sign in to see this job",
+    linkFor: { company: true, job: true } });
 });
 
 /**
@@ -547,17 +555,30 @@ test("G-once: double presses, two tabs and overlapping delivery passes send each
   expect.soft(after.every(row => row.attempts <= 1)).toBe(true);
 });
 
-/**
- * G-8 (needs owner): "The site answered your question. Read it on the job page." goes while the company cannot read the
- * answer yet, because the name check over the site's reply has not succeeded (the provider fails). Asserts the correct
- * behaviour (the email waits); marked failing until the owner decides how it should wait.
- */
-test("G-8: the company is told the site answered only once it can read the answer", async ({ request }) => {
-  test.fail(true, "G-8 needs owner: job_clarification is delivered while the company's page shows no answer");
-  test.setTimeout(300_000);
-  const S = String(Number(stamp) + 13);
-  const company = await approvedCompany(request, companyG("willow", S, 20));
-  const site = await postJob(request, { email: `site-g-g8-${S}@example.test` });
+/** A browser with no account signed in, as a company opening its email; the app's Firebase SDK on the emulators. */
+async function signedOutContext(browser: Browser, ip: string, missing: string[]): Promise<BrowserContext> {
+  const context = await freshContext(browser, ip, missing);
+  await context.addInitScript(firestore => {
+    Object.assign(globalThis, { __FIREBASE_DEFAULTS__: { emulatorHosts: { firestore } } });
+  }, FIRESTORE_EMULATOR);
+  return context;
+}
+/** Whether an emailed one-use sign-in link was spent (its use marker, `companySignInLink.ts`). */
+const linkSpent = async (request: Parameters<typeof outbox>[0], url: string) => {
+  const token = new URL(url).searchParams.get("link")!;
+  const jti = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")).jti as string;
+  return Boolean(await firestoreDoc(request, `companySignInLinkUses/${jti}`));
+};
+const linkPayload = (url: string) => {
+  const token = new URL(url).searchParams.get("link");
+  return token ? JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")) as Record<string, unknown> : null;
+};
+
+/** A company asks a question on a fresh described job, and the site answers it: what both see, and the outbox rows. */
+async function questionAnswered(request: Parameters<typeof outbox>[0], S: string, word: string, index: number,
+  options: { redactorFails?: number } = {}) {
+  const company = await approvedCompany(request, companyG(word, S, index));
+  const site = await postJob(request, { email: `site-g-${word}-${S}@example.test` });
   await proveFromEmail(request, site);
   await expect.poll(() => listedNow(request, site.requestId), { timeout: 30_000 }).toBe(true);
   await harnessPost(request, "auto-send");
@@ -566,52 +587,160 @@ test("G-8: the company is told the site answered only once it can read the answe
   await deliverAll(request, 1);
   const reply = await firestoreDoc(request, `inboundRequests/${site.requestId}/robotTeamInterest/${company.companyId}`);
   const aliases = (await firestoreDoc(request, `inboundRequests/${site.requestId}`))?.company_aliases as Record<string, string>;
-  expect((await request.post(`${ORIGIN}/api/reliability/redactor-fails?calls=20`)).ok()).toBe(true);
+  if (options.redactorFails) expect((await request.post(`${ORIGIN}/api/reliability/redactor-fails?calls=${options.redactorFails}`)).ok()).toBe(true);
+  const saved = await request.post(`${ORIGIN}/api/site-task-brief/${site.emailedToken}/clarifications`, { headers: await csrf(request),
+    data: { alias: aliases[company.companyId], questionId: reply?.questionId, answer: "About nine kilos at most, all sealed." } });
+  const rows = async () => (await outbox(request, site.requestId)).filter(item => item.kind === "job_clarification");
+  const companyReads = async () => findAll((await companyCall(request, company, "GET", `/api/site-worlds/jobs/${site.requestId}`)).body,
+    "clarification").map(item => item.clarification?.answer ?? null);
+  return { company, site, aliases, questionId: String(reply?.questionId), saved: { status: saved.status(), body: await saved.json().catch(() => null) },
+    rows, companyReads };
+}
+
+/**
+ * G-8 (owner, 2026-11-30: fixed as recommended): "The site answered your question. Read it on the job page." is queued
+ * only once the company can read the answer, from the point the name check over the site's reply succeeds; while it is
+ * pending or failing (the provider does not answer) no email is queued or sent.
+ */
+test("G-8: the company is told the site answered only once it can read the answer", async ({ request }) => {
+  test.setTimeout(400_000);
+  test.fail(true, "G-8: not fixed yet at this commit");
+  const S = String(Number(stamp) + 13);
+  let job: Awaited<ReturnType<typeof questionAnswered>>;
+  const result: Record<string, unknown> = {};
   try {
-    const saved = await request.post(`${ORIGIN}/api/site-task-brief/${site.emailedToken}/clarifications`, { headers: await csrf(request),
-      data: { alias: aliases[company.companyId], questionId: reply?.questionId, answer: "About nine kilos at most, all sealed." } });
-    const savedBody = await saved.json().catch(() => null);
-    const row = (await outbox(request, site.requestId)).find(item => item.kind === "job_clarification");
-    const sent = await deliverAll(request, 2);
-    const pageRead = await companyCall(request, company, "GET", `/api/site-worlds/jobs/${site.requestId}`);
-    const result = { saved: saved.status(), savedBody, queued: Boolean(row), emailBody: row?.body.split("\n")[0] ?? null,
-      sentToCompany: sent.filter(mail => mail.to.includes(company.email.toLowerCase())).map(mail => mail.subject),
-      companyReads: findAll(pageRead.body, "clarification").map(item => item.clarification) };
-    save("g8-clarification-before-name-check.json", result);
-    expect(result.companyReads.some(item => item?.answer === null)).toBe(true);
-    expect(result.sentToCompany, "no 'The site answered your question' while the company reads no answer").toEqual([]);
+    job = await questionAnswered(request, S, "willow", 20, { redactorFails: 50 });
+    result.saved = job.saved;
+    result.queuedWhileFailing = (await job.rows()).length;
+    result.sentWhileFailing = (await deliverAll(request, 2)).filter(mail => mail.to.includes(job.company.email.toLowerCase())).map(mail => mail.subject);
+    result.companyReadsWhileFailing = await job.companyReads();
+    // The site's page is read meanwhile (a read starts the pass again once it is due): still nothing queued.
+    await siteStatus(request, job.site.emailedToken!);
+    result.queuedAfterSiteReadWhileFailing = (await job.rows()).length;
+  } finally {
+    await request.post(`${ORIGIN}/api/reliability/redactor-fails?calls=0`);
+  }
+  // The provider answers again. A failed pass is tried again a minute on, by the next read of either page.
+  const started = Date.now();
+  await expect.poll(async () => { await siteStatus(request, job.site.emailedToken!); return (await job.rows()).length; },
+    { timeout: 180_000, intervals: [5_000] }).toBe(1);
+  result.queuedAfterMs = Date.now() - started;
+  result.companyReadsAfter = await job.companyReads();
+  result.row = (await job.rows()).map(row => ({ status: row.status, subject: row.subject, firstLine: row.body.split("\n")[0] }));
+  const sent = (await deliverAll(request, 2)).filter(mail => mail.to.includes(job.company.email.toLowerCase())).map(mail => mail.subject);
+  // More reads of both pages and more passes queue and send nothing more.
+  await siteStatus(request, job.site.emailedToken!);
+  await job.companyReads();
+  const again = (await deliverAll(request, 2)).filter(mail => mail.to.includes(job.company.email.toLowerCase())).map(mail => mail.subject);
+  Object.assign(result, { sent, again, rowsAtEnd: (await job.rows()).map(row => row.status) });
+  save("g8-clarification-after-name-check.json", result);
+  expect(job.saved).toMatchObject({ status: 200, body: { answer: null, pending: true } });
+  expect(result.queuedWhileFailing, "no email queued while the name check over the reply is failing").toBe(0);
+  expect(result.sentWhileFailing).toEqual([]);
+  expect(result.companyReadsWhileFailing).toContain(null);
+  expect(result.queuedAfterSiteReadWhileFailing).toBe(0);
+  expect(result.companyReadsAfter).toContain("About nine kilos at most, all sealed.");
+  expect(sent).toEqual(["The site answered your question"]);
+  expect(again).toEqual([]);
+  expect(result.rowsAtEnd).toEqual(["sent"]);
+});
+
+/** G-8: a row queued before the name check over the reply succeeded (as the code before the fix queued it) never goes. */
+test("G-8: a 'The site answered your question' row queued before the company can read the answer is not delivered", async ({ request }) => {
+  test.setTimeout(300_000);
+  test.fail(true, "G-8: not fixed yet at this commit");
+  const S = String(Number(stamp) + 15);
+  try {
+    const job = await questionAnswered(request, S, "rowan", 25, { redactorFails: 50 });
+    const key = `job_clarification:${job.site.requestId}:${job.company.companyId}:${job.questionId}`;
+    const now = new Date().toISOString();
+    const str = (value: string) => ({ stringValue: value });
+    const written = await request.patch(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/captureOutbox/${encodeURIComponent(key)}`,
+      { headers: { Authorization: "Bearer owner" }, data: { fields: { idempotencyKey: str(key), requestId: str(job.site.requestId),
+        kind: str("job_clarification"), to: str(job.company.email.toLowerCase()), subject: str("The site answered your question"),
+        body: str(`Read it on the job page.\n\nOpen the job:\n${ORIGIN}/jobs/${job.site.requestId}`), replyTo: { nullValue: null },
+        status: str("pending"), attempts: { integerValue: "0" }, createdAtIso: str(now), createdAt: { timestampValue: now },
+        sentAtIso: { nullValue: null }, lastError: { nullValue: null } } } });
+    expect(written.ok(), await written.text()).toBe(true);
+    const sent = (await deliverAll(request, 2)).filter(mail => mail.to.includes(job.company.email.toLowerCase())).map(mail => mail.subject);
+    const rows = (await job.rows()).map(row => row.status);
+    const companyReads = await job.companyReads();
+    save("g8-row-queued-before-name-check.json", { saved: job.saved, sent, rows, companyReads });
+    expect(companyReads).toContain(null);
+    expect(sent, "a row queued before the company can read the answer is not sent").toEqual([]);
+    expect(rows).toEqual(["cancelled"]);
   } finally {
     await request.post(`${ORIGIN}/api/reliability/redactor-fails?calls=0`);
   }
 });
 
 /**
- * G-6 (needs owner): "The site answered your question" links to the plain job page, which an approved company opening its
- * email signed out sees as "Apply to see this job". Asserts it lands on sign-in; marked failing until the owner decides.
+ * G-6 (owner, 2026-11-30: fixed as recommended): "The site answered your question" and "The site added a video" carry the
+ * company's one-use sign-in link for that job (`jobEmailUrl`, as the new-job email), so a company opening its email
+ * signed out is signed in on the way; the introduction email, which carries the site's details and may be forwarded,
+ * links to sign-in with the job as its next step and no credential. ("The site added a video" is opened in G-video.)
  */
 test("G-6: a company email's job link leads an approved company signed out to sign in, not to apply", async ({ request, browser }) => {
-  test.fail(true, "G-6 needs owner: job_clarification, company_video_added and introduction_made_company link to /jobs/<id> with no sign-in");
-  test.setTimeout(300_000);
+  test.setTimeout(400_000);
   const missing: string[] = [];
   const S = String(Number(stamp) + 17);
-  const company = await approvedCompany(request, companyG("yew", S, 23));
-  const site = await postJob(request, { email: `site-g-g6-${S}@example.test` });
-  await proveFromEmail(request, site);
-  await expect.poll(() => listedNow(request, site.requestId), { timeout: 30_000 }).toBe(true);
-  expect((await answer(request, company, site.requestId, "needs_something", "How heavy is the heaviest carton?")).status).toBe(200);
-  const reply = await firestoreDoc(request, `inboundRequests/${site.requestId}/robotTeamInterest/${company.companyId}`);
-  const aliases = (await firestoreDoc(request, `inboundRequests/${site.requestId}`))?.company_aliases as Record<string, string>;
-  await request.post(`${ORIGIN}/api/site-task-brief/${site.emailedToken}/clarifications`, { headers: await csrf(request),
-    data: { alias: aliases[company.companyId], questionId: reply?.questionId, answer: "About nine kilos at most, all sealed." } });
-  const row = (await outbox(request, site.requestId)).find(item => item.kind === "job_clarification");
-  expect(row).toBeTruthy();
-  const context = await freshContext(browser, company.ip, missing);
+  const job = await questionAnswered(request, S, "yew", 23);
+  const { company, site } = job;
+  // Another company, approved but not yet under the current Terms: it may not see jobs.
+  const other = await approvedCompany(request, companyG("hazel", S, 24), { terms: false });
+  await expect.poll(async () => (await job.rows()).length, { timeout: 30_000 }).toBe(1);
+  const clarificationLink = linksOf((await job.rows())[0].body)[0];
+  const result: Record<string, unknown> = { clarificationLink: shortPath(clarificationLink), payload: { ...linkPayload(clarificationLink), email: "<company>" } };
+  expect(new URL(clarificationLink).pathname).toBe(`/jobs/${site.requestId}`);
+  expect(linkPayload(clarificationLink)).toMatchObject({ email: company.email.toLowerCase(), sourceId: company.companyId, job: site.requestId });
+
+  // Another company, signed in as itself, opens it: it is not signed in as the company the link was made for, sees no
+  // job, and the link stays unspent.
+  const { context: otherContext, page: otherPage } = await companyBrowser(browser, other, missing, site.requestId, { acceptTerms: false });
+  await otherPage.goto(local(clarificationLink));
+  await otherPage.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
+  await otherPage.waitForTimeout(2_000);
+  result.otherCompany = { landed: shortPath(otherPage.url()), heading: await otherPage.locator("h1").first().innerText().catch(() => null),
+    responseForm: await otherPage.getByRole("form", { name: "Your response" }).count(), linkSpent: await linkSpent(request, clarificationLink) };
+  await otherPage.screenshot({ path: `${EVIDENCE}/screens/g6-clarification-link-other-company.png`, fullPage: true });
+  await otherContext.close();
+
+  // The company itself opens it signed out: one press signs it in and opens the job with the site's answer.
+  const context = await signedOutContext(browser, company.ip, missing);
   const page = await context.newPage();
-  await page.goto(local(linksOf(row!.body)[0]));
-  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
-  const heading = await page.locator("h1").first().innerText().catch(() => "");
-  save("g6-clarification-link.json", { link: shortPath(linksOf(row!.body)[0]), landed: shortPath(page.url()), heading });
+  await page.goto(local(clarificationLink));
+  await expect(page.getByRole("heading", { name: "Sign in to see this job" })).toBeVisible({ timeout: 30_000 });
+  result.clarificationHeading = await page.locator("h1").first().innerText();
   await page.screenshot({ path: `${EVIDENCE}/screens/g6-clarification-link.png`, fullPage: true });
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("form", { name: "Your response" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("About nine kilos at most, all sealed.").first()).toBeVisible({ timeout: 30_000 });
+  result.afterSignIn = { landed: shortPath(page.url()), linkSpent: await linkSpent(request, clarificationLink) };
+  await page.screenshot({ path: `${EVIDENCE}/screens/g6-clarification-signed-in.png`, fullPage: true });
   await context.close();
-  expect(heading).not.toBe("Apply to see this job");
+
+  // The company applies, the site accepts: the introduction email links to sign-in with the job next, and no credential.
+  expect((await answer(request, company, site.requestId, "interested", "We move sealed cartons like these every day.")).status).toBe(200);
+  expect((await introduce(request, site.emailedToken!, job.aliases[company.companyId])).status).toBe(200);
+  const intro = (await outbox(request, site.requestId)).find(row => row.kind === "introduction_made_company");
+  expect(intro).toBeTruthy();
+  const introLink = linksOf(intro!.body).find(url => new URL(url).origin === new URL(ORIGIN).origin)!;
+  result.introductionLink = shortPath(introLink);
+  const parsed = new URL(introLink);
+  expect(parsed.pathname).toBe("/sign-in");
+  expect([...parsed.searchParams.keys()]).toEqual(["next"]);
+  expect(parsed.searchParams.get("next")).toBe(`/jobs/${site.requestId}`);
+  const introContext = await signedOutContext(browser, company.ip, missing);
+  const introPage = await introContext.newPage();
+  await introPage.goto(local(introLink));
+  await introPage.locator("#email").fill(company.email);
+  await introPage.locator("#password").fill(company.password);
+  await introPage.screenshot({ path: `${EVIDENCE}/screens/g6-introduction-link.png`, fullPage: true });
+  await introPage.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(introPage).toHaveURL(new RegExp(`/jobs/${site.requestId}$`), { timeout: 30_000 });
+  result.introductionLanded = shortPath(introPage.url());
+  await introContext.close();
+  save("g6-company-email-links.json", { ...result, missing });
+  expect(result.otherCompany).toMatchObject({ responseForm: 0, linkSpent: false });
+  expect(result.afterSignIn).toMatchObject({ landed: `/jobs/${site.requestId}`, linkSpent: true });
 });

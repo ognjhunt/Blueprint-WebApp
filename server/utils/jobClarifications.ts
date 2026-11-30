@@ -37,6 +37,14 @@ export function clarificationOnReply(reply: Data | undefined, questionId: string
 export const CLARIFICATION_SUBJECT = "The site answered your question";
 export const clarificationEmailBody = (jobUrl: string) => `Read it on the job page.\n\nOpen the job:\n${jobUrl}`;
 
+/**
+ * The email's link (G-6, owner, 2026-11-30): the job's page with this company's one-use sign-in link for it, minted as the
+ * new-job email mints it (`jobEmailUrl`: bound to the company's approved record and its decision, and to this job).
+ */
+const clarificationJobUrl = (mint: typeof import("./jobAutoSend").jobEmailUrl, jobId: string, companyId: string, email: string,
+  company: Data | undefined) => mint(companyJobUrl(jobId), jobId, { id: companyId, email,
+  revision: typeof company?.decidedAtIso === "string" ? company.decidedAtIso : null });
+
 const noticeKey = (jobId: string, companyId: string, questionId: string) =>
   `job_clarification:${jobId}:${companyId}:${questionId}`;
 
@@ -50,7 +58,8 @@ const noticeKey = (jobId: string, companyId: string, questionId: string) =>
 export async function answerCompanyQuestion(input: { jobId: string; alias: string; questionId: string; answer: string }) {
   if (!db) throw new Error("firestore_unavailable");
   const store = db;
-  const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  const [{ buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION }, { jobEmailUrl }] = await Promise.all([import("./captureOutbox"),
+    import("./jobAutoSend")]);
   let known: KnownSiteIdentity | null = null;
   const saved = await store.runTransaction(async tx => {
     // An internal test job is read for Blueprint's internal test company when that is the company asked about
@@ -88,7 +97,7 @@ export async function answerCompanyQuestion(input: { jobId: string; alias: strin
     tx.update(replyRef, { siteClarification: { questionId: question.id, text: sanitized, answeredAtIso: new Date().toISOString() } });
     if (!alreadyQueued && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: key, requestId: input.jobId, kind: "job_clarification",
-        to: email, subject: CLARIFICATION_SUBJECT, body: clarificationEmailBody(companyJobUrl(input.jobId)) }));
+        to: email, subject: CLARIFICATION_SUBJECT, body: clarificationEmailBody(clarificationJobUrl(jobEmailUrl, input.jobId, companyId, email, company)) }));
     }
     return { status: "saved", answer: sanitized, described: "described" in access && access.described === true } as const;
   });
