@@ -18,7 +18,7 @@ The audit this follows is in pull request 1374
 
 For a session that picks this up. Newest first.
 
-- 2026-11-30 15:20Z. **The run is finished.** The host runs `b3eee9b` since
+- 2026-11-30 15:17Z. **The run is finished.** The host runs `b3eee9b` since
   15:16:00Z: the 15:00 UTC window deploy, request
   `20261130T150412Z-deploy-60ca04f2`, receipt
   `iteration_b3eee9b22130_door.json`; before it the door queue was empty, no
