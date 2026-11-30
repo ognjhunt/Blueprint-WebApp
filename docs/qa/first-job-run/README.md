@@ -604,7 +604,7 @@ comes out as a sound-free H.264 clip; the emulator journey on the 1410 branch.
 - Render: the website's service is on the starter plan; reading a large video now re-encodes it there (gap 20).
 - Done by the owner before 2026-11-30 (gap 27): the website's worker now reaches the Pipeline with the withdrawal notice, and the host's approval for withdrawal deletions reads `valid`. The test job's withdrawal is acknowledged.
 - **Money, to decide (gap 18):** does the video reading's spend count on the job's $40 cap? Your decision of 2026-11-20, as the code records it, says the first look and brief reading stay outside every job's cap and count as account overhead. Pull request 1418 (merged 2026-11-23, to stop unbounded paid re-reads) made the reading's own admission check the job's cap, and pull request 1424 would make every other admission count it too. Stricter either way, but both cannot be the rule.
-- OpenAI credit (asked 2026-11-23 17:47Z): the test job's room was built and shipped on 2026-11-24, so calls were being answered again by then; not re-checked since.
+- OpenAI credit (asked 2026-11-23 17:47Z): **unverified** whether it was added. The test job's room shipped without its scale under the 15:35Z rule, which needed no OpenAI call, so the job says nothing either way.
 - **To void:** the test introduction's billable event,
   `billableEvents/introduction-capture-ceba4511-bfca-4a22-8fdc-0ffae40d27c3-246f01597c9c…`
   (made 2026-11-23T18:00:28Z, status `recorded_no_price`). It is between the
