@@ -129,12 +129,16 @@ describe("agreeing to v8 on a described job records the Terms and Privacy accept
     expect(none.outcome === "held" ? null : none.listing).toEqual({ terms_acceptance: expect.objectContaining({ terms_version: TERMS_VERSION, accepted_at: AT }) });
   });
 
-  it("is what v6 records there, and the acceptance besides", () => {
+  // Finding D-07 (owner, 2026-11-29): v6 begins "By sending, you agree to our Terms and Privacy Policy" too, and it is the
+  // sentence "Add a video" shows while v8 is off, so on a described job it records the same acceptance v8 records.
+  it("is what v6 records there, the acceptance included", () => {
     const v8 = press(described(), V8);
     const v6 = press(described(), V6);
-    expect(v6).toEqual({ outcome: "granted", unpause: false, listing: null,
-      request: { consent_attestation: { granted: true, statement_version: V6, recorded_at_iso: AT, recorded_by: "signed_owner_link" } } });
-    expect(v8.outcome === "held" ? null : asV6(v8.request)).toEqual(v6.outcome === "held" ? null : v6.request);
+    expect(v6).toEqual({ outcome: "granted", unpause: false,
+      request: { consent_attestation: { granted: true, statement_version: V6, recorded_at_iso: AT, recorded_by: "signed_owner_link" } },
+      listing: { terms_acceptance: { accepted_terms: true, terms_version: TERMS_VERSION, privacy_version: PRIVACY_VERSION, terms_url: "/terms",
+        privacy_url: "/privacy", accepted_at: AT, accepted_from_ip_hash: null }, terms_acceptance_earlier: [postedTerms] } });
+    expect(asV6(v8)).toEqual(v6);
   });
 
   it("on a job with no listing record yet, records what v6 records: the listing record and the acceptance once", () => {

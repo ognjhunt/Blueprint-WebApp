@@ -425,10 +425,13 @@ describe("description-only owner can explicitly authorize future footage", () =>
       terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
     expect(after.terms_acceptance_earlier).toEqual([posted]);
   });
-  it("a described job agreeing to v6 records the grant and leaves its acceptance from posting as it was", async () => {
-    const { before, after } = await describedJobAgrees("req-v6-described", "2026-11-23.v6");
-    expect(after.terms_acceptance).toEqual(before.terms_acceptance);
-    expect(after.terms_acceptance_earlier).toBeUndefined();
+  // Finding D-07 (owner, 2026-11-29): v6, the sentence "Add a video" shows while v8 is off, says "By sending, you agree to
+  // our Terms and Privacy Policy" too, so it records the acceptance as v8 does.
+  it("a described job agreeing to v6 records it with the current Terms and Privacy acceptance, the earlier one kept", async () => {
+    const { after, posted } = await describedJobAgrees("req-v6-described", "2026-11-23.v6");
+    expect(after.terms_acceptance).toEqual({ accepted_terms: true, terms_version: DESCRIBE_FIRST_VERSION, privacy_version: DESCRIBE_FIRST_VERSION,
+      terms_url: "/terms", privacy_url: "/privacy", accepted_at: after.request.consent_attestation.recorded_at_iso, accepted_from_ip_hash: null });
+    expect(after.terms_acceptance_earlier).toEqual([posted]);
   });
   it.each(["2026-09-18.v1", "2026-11-02.v2", "2026-11-11.v3"])("an older job (%s) taking v4 records v4, keeps the older grant and is shared", async older => {
     const requestId = `req-v4-older-${older.replace(/\W/g, "-")}`;
