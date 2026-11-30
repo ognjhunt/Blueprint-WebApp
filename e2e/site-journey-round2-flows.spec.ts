@@ -168,16 +168,20 @@ test("after an introduction: each side's answer is recorded whatever the other s
   const questions = async () => (await outbox(request, requestId)).filter(row => row.kind === "job_outcome_question");
   await sweep(t0 + 14 * DAY_MS + 3_600_000);
   const day14 = await questions();
-  expect(day14.length).toBe(4);
+  // Each company its own question; the site one email about both (X-3, owner-approved 2026-11-30).
+  expect(day14.length).toBe(3);
   const linkFor = (row: { body: string }, label: string) => new RegExp(`${label}:\\n(\\S+)`).exec(row.body)?.[1] ?? null;
   const [aId, bId] = [a, b].map(company => companyIdOf(company.email));
   const toCompany = (id: string, email: string) => day14.find(row => row.to === email.toLowerCase() && row.idempotencyKey.includes(`${id}:company`))!;
-  const siteAbout = (id: string) => day14.find(row => row.idempotencyKey.includes(`${id}:site`))!;
+  const siteRound = day14.find(row => row.idempotencyKey.includes(":site-round:"))!;
+  expect(siteRound.subject).toBe("How did it go with the 2 companies you met?");
+  // The site's section about one company: its name, then its five answers.
+  const siteAbout = (company: { name: string }) => ({ body: siteRound.body.split(`\n\n${company.name}\n\n`)[1] ?? "" });
   // Company A says Not going ahead; then the site, on its own day-14 link about A, says Not going ahead too, with a
   // reason: both are recorded, each on its own.
   const companyAnswer = await request.post(linkFor(toCompany(aId, a.email), "Not going ahead")!, { maxRedirects: 0 });
   expect(companyAnswer.headers().location).toMatch(/\?answer=not_going_ahead$/);
-  const siteAnswer = await request.post(`${linkFor(siteAbout(aId), "Not going ahead")!}?reason=timing`, { maxRedirects: 0 });
+  const siteAnswer = await request.post(`${linkFor(siteAbout(a), "Not going ahead")!}?reason=timing`, { maxRedirects: 0 });
   expect(siteAnswer.status()).toBe(303);
   // Never the other side's answer: the site is thanked for its own.
   expect(siteAnswer.headers().location).toMatch(/\?answer=not_going_ahead&reason=timing$/);
@@ -190,8 +194,11 @@ test("after an introduction: each side's answer is recorded whatever the other s
   await sweep(t0 + 45 * DAY_MS + 3_600_000);
   await sweep(t0 + 90 * DAY_MS + 3_600_000);
   await sweep(t0 + 120 * DAY_MS);
-  const keys = (await questions()).map(row => row.idempotencyKey.split(":").slice(-3).join(":")).sort();
-  expect(keys).toEqual([`${aId}:company:d14`, `${aId}:site:d14`, `${bId}:company:d14`, `${bId}:site:d14`, `${bId}:site:d45`, `${bId}:site:d90`].sort());
+  const rows = await questions();
+  const keys = rows.filter(row => !row.idempotencyKey.includes(":site-round:")).map(row => row.idempotencyKey.split(":").slice(-3).join(":")).sort();
+  // After day 14 the site is asked about B alone, in B's own email; nothing more about A.
+  expect(keys).toEqual([`${aId}:company:d14`, `${bId}:company:d14`, `${bId}:site:d45`, `${bId}:site:d90`].sort());
+  expect(rows.filter(row => row.idempotencyKey.includes(":site-round:"))).toHaveLength(1);
   for (const item of browsers) await item.context.close();
   expect(missing).toEqual([]);
 });

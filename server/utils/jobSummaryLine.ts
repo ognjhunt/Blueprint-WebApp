@@ -281,6 +281,30 @@ export async function readSummaryLine(jobId: string, text: string,
 }
 
 /**
+ * The summary line of the sentence a company reads of this job now, for the new-job email's subject (owner-approved
+ * 2026-11-30, X-10): the stored one, or a pass started now and waited for at most `waitMs`. Null when there is none (the
+ * name check over the sentence has not succeeded, the feature is off, the site removed it, the pass refused or did not
+ * answer in time). Never throws.
+ */
+export async function summaryLineForNewJob(jobId: string, waitMs = 5_000): Promise<JobSummaryFields | null> {
+  if (!db || !jobSummaryLineOn() || !JOB_ID.test(jobId)) return null;
+  try {
+    const now = await companyReadSentenceNow(jobId);
+    if (!now) return null;
+    const read = await readSummaryLine(jobId, now.text, { start: false, known: now.known, siteSentence: now.siteSentence });
+    if (read) return read.fields;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = await Promise.race([requestSummaryLine(jobId, now.text),
+      new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), waitMs); timer.unref?.(); })]);
+    if (timer) clearTimeout(timer);
+    return waited ? checkJobSummaryFields(waited, now.text, now.known) : null;
+  } catch (error) {
+    logger.warn({ err: error, requestId: jobId }, "Could not read the job's summary line for its new-job email");
+    return null;
+  }
+}
+
+/**
  * The site's one press (owner link only; `POST /api/site-task-brief/:token/summary-line/remove`): the summary picked from
  * this exact text is removed for every reader at once and the removal is stored, so no new pass reads that text, and it
  * is stored against the site's own sentence too (F-6), so it holds however that sentence is screened later. A pass under

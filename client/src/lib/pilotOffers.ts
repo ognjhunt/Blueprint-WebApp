@@ -276,7 +276,11 @@ export function pilotUnknownLine(fact: PilotFitFact, offer: PilotOfferBody, weig
  * Where the site's request stands, as its page reads it. `offered`: the company sent its offer to the job first (Part 1,
  * owner 2026-11-28), and it still stands; the site's Accept then makes the introduction.
  */
-export const PILOT_REQUEST_STATES = ["requested", "question", "declined", "confirmed", "refused", "offered"] as const;
+/**
+ * `ended`: the site asked, and the company did not answer within `PILOT_REQUEST_ENDS_AFTER_DAYS` (owner-approved
+ * 2026-11-30, finding X-5): the request no longer stands, and the site's card says so.
+ */
+export const PILOT_REQUEST_STATES = ["requested", "question", "declined", "confirmed", "refused", "offered", "ended"] as const;
 export type PilotRequestState = (typeof PILOT_REQUEST_STATES)[number];
 
 /** The pilot sheet: what each side said, as of the request. No signature, no acceptance, no new statement. */
@@ -367,6 +371,8 @@ const pilotDate = (value: string) => {
     : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 };
 export const pilotRequestedLine = (atIso: string) => `Requested ${pilotDate(atIso)}. Waiting for the company.`;
+/** A request the company did not answer in time (`ended`): no button on this card, the site asks another company. */
+export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() || "The company"} did not answer. You can ask another company.`;
 /** An offer the company sent to the site's job. */
 export const pilotOfferedLine = (atIso: string) => `Offered to you ${pilotDate(atIso)}.`;
 export const ACCEPT_OFFER_LABEL = "Accept this offer";
@@ -579,6 +585,18 @@ export const PILOT_REQUEST_EMAIL_SUBJECT = "A site asked for your deployment off
 export const PILOT_REQUEST_EMAIL_BODY = "A site asked for the deployment offer you publish on Blueprint. Open the job to confirm, ask a "
   + "question or say it is not a fit. The terms are on the job's page.";
 export const PILOT_REQUEST_EMAIL_LINE = "You get this email because you published a deployment offer. You can pause your offer in Settings.";
+/**
+ * The site's request waits on the company (owner-approved 2026-11-30, finding X-5): one reminder to the company 3 days
+ * after the request, and 14 days after it, still unanswered, the request ends (`server/utils/pilotRequestWaits.ts`).
+ */
+export const PILOT_REQUEST_REMINDER_AFTER_DAYS = 3;
+export const PILOT_REQUEST_ENDS_AFTER_DAYS = 14;
+/** The one reminder to the company: no figure, no site detail, the job's one-use link. */
+export const PILOT_REQUEST_REMINDER_SUBJECT = "A site is waiting to hear from you";
+const emailDay = (atIso: string) => new Date(atIso).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+export const pilotRequestReminderBody = (requestedAtIso: string, endsAtIso: string) => `A site asked for your deployment offer on `
+  + `${emailDay(requestedAtIso)} and is waiting to hear from you. Open the job to confirm, ask a question or say it is not a fit. `
+  + `If you do not answer by ${emailDay(endsAtIso)}, the request ends.`;
 
 /** Which of the site's size answers fit under a size limit, and which hours answers meet an hours limit (by order). */
 export const SIZE_ORDER: readonly string[] = JOB_FACT_CHOICES.size.map(choice => choice.code).filter(code => code !== "unsure");

@@ -4,6 +4,7 @@ import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
+import { SITE_RESPONSES_SECTION } from "@/lib/jobPageSections";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
@@ -15,6 +16,7 @@ import {
   INTRODUCE_LABEL, INTRODUCTION_CANCELLED, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_STATEMENT_CHANGED, INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, introduceSentence, introducedOn, introductionRequested, isIntroductionPath, isIntroductionStatementVersion,
   isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE,
 } from "@/lib/siteIntroductions";
+import { ProofRefusal } from "@/components/site/ProofCode";
 import type { SimulationProof as SimulationProofView } from "@/lib/simulationProof";
 import {
   BareBack, BareButton, BareDone, BareFine, BareGroup, BareLabel, BareLead, BareLinks, BareMenu, BareNotice, BareRows, BareSureness, BareTicks,
@@ -650,7 +652,9 @@ function CompanyEntries({ token, activity, onIntroduced, posted }: { token: stri
             {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
           </BareButton>)}
         {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
-        {entry.kind === "answered" && errorFor(entry) && <p role="alert">{errorFor(entry)}</p>}
+        {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+        {entry.kind === "answered" && errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
+          : <p role="alert">{errorFor(entry)}</p>)}
       </li>)}
     </ul>}
   </>;
@@ -738,8 +742,9 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   else body = <BareGroup><BareLead>{NOT_SHARED_YET}</BareLead></BareGroup>;
   // The tracker, while the job is being posted or is posted; a withdrawn, closed or hidden job says so instead.
   const tracked = !ends && (sharing.state === "visible" || sharing.state === "preparing");
-  return <section className="site-answer-section site-company-panel" aria-labelledby="site-job-companies">
-    <h2 id="site-job-companies">{SECTION_COMPANIES}</h2>
+  // `responses`: the stable id an email about an application or a question links to (owner, 2026-11-30; X-8).
+  return <section id={SITE_RESPONSES_SECTION} className="site-answer-section site-company-panel" aria-labelledby="site-job-companies">
+    <h2 id="site-job-companies" tabIndex={-1}>{SECTION_COMPANIES}</h2>
     {tracked && <JobTracker sharing={sharing} activity={activity} />}
     {body}
   </section>;
@@ -773,6 +778,17 @@ export interface SiteAnswerProps {
   yourJobs?: ReactNode;
   /** The optional text alerts' row (owner, 2026-11-28), below Applicants, only while the feature is on. */
   textAlerts?: ReactNode;
+  /**
+   * Applicants are shown above, before the job's other sections, because something there waits on the site (owner,
+   * 2026-11-30; S-11): not drawn again here.
+   */
+  companiesAbove?: boolean;
+}
+
+/** Whether the site ended the job, and how, as the answer's phase says it (one rule for Applicants wherever it is drawn). */
+export function endedBySiteOf(answer: SiteAnswerView, outlook: JobOutlook | null): "withdrawn" | "closed" | null {
+  const phase: JobPhase = answer.state === "reading" || outlook?.phase === "reading" ? "reading" : outlook?.phase ?? "building";
+  return phase === "ended_by_site" ? (outlook?.reason === "permission_withdrawn" ? "withdrawn" : "closed") : null;
 }
 
 /**
@@ -781,7 +797,7 @@ export interface SiteAnswerProps {
  */
 export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, onUpdateVideo, quietAction = false,
   onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers,
-  yourJobs, textAlerts }: SiteAnswerProps) {
+  yourJobs, textAlerts, companiesAbove = false }: SiteAnswerProps) {
   const pick = answer.state === "ready" ? answer.pick : null;
   // The phase is the server's (one decision for the page, sharing and emails). When unsure, the job is still being
   // worked on (review, 2026-11-11): with no outlook the page says the packet is being built and offers no button.
@@ -793,8 +809,8 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   // An answer that cannot be checked stays as it is, unless the job is still being built or its simulation is ready.
   const cannot = answer.state === "cannot_assess" && phase !== "building" && phase !== "simulation_ready";
 
-  const endedBySite = phase === "ended_by_site" ? (outlook?.reason === "permission_withdrawn" ? "withdrawn" as const : "closed" as const) : null;
-  const companies = <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies} onChanged={onIntroductionRequested} ended={endedBySite} />;
+  const endedBySite = endedBySiteOf(answer, outlook);
+  const companies = companiesAbove ? null : <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies} onChanged={onIntroductionRequested} ended={endedBySite} />;
 
   // Section 2: the first look: its one headline sentence, and everything else behind "Why" (owner, 2026-11-28).
   let firstLook: ReactNode;

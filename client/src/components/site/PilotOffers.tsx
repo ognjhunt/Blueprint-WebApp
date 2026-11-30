@@ -4,10 +4,12 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, introduceSentence,
   isIntroductionStatementVersion } from "@/lib/siteIntroductions";
+import { ProofRefusal } from "@/components/site/ProofCode";
 import {
   ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
-  companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotOfferedLine, pilotRequestedLine, pilotUnknownLine,
+  companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotNoAnswerLine, pilotOfferedLine, pilotRequestedLine,
+  pilotUnknownLine,
   type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
@@ -17,10 +19,11 @@ import { websiteHost } from "@/lib/companyMark";
 import { CompanyProfile } from "@/components/site/CompanyProfile";
 import { BACK_TO_JOB, COMPANY_PROFILE_LOAD_FAILED, sanitizeCompanyProfile, type CompanyProfileView } from "@/lib/companyProfiles";
 import { onOpenCompanyProfile } from "@/lib/companyProfileOpener";
+import { SITE_OFFERS_SECTION } from "@/lib/jobPageSections";
 
 /** The mark beside where a request stands. Decoration: the line says it in words. */
 const STATE_ICONS: Readonly<Record<PilotRequestState, LucideIcon>> = { requested: Clock, question: MessageCircle, declined: CircleX,
-  confirmed: CircleCheck, refused: CircleAlert, offered: Send };
+  confirmed: CircleCheck, refused: CircleAlert, offered: Send, ended: CircleAlert };
 
 
 /** Where one request stands, in one line. */
@@ -36,6 +39,8 @@ function requestLine(offer: SitePilotOffer): string | null {
     case "confirmed": return request.introducedAtIso ? pilotConfirmedLine(request.introducedAtIso)
       : sent ? PILOT_ACCEPTED_PENDING : PILOT_CONFIRMED_PENDING;
     case "refused": return sent ? PILOT_ACCEPT_REFUSED_LINE : PILOT_REFUSED_LINE;
+    // Asked, and the company did not answer in time (X-5): the request ended; the site can ask another company.
+    case "ended": return pilotNoAnswerLine(offer.company.name);
   }
   return null;
 }
@@ -190,7 +195,8 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
     const action = <>
       {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
       {button && actionOf(offer)}
-      {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
+      {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+        : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
     </>;
     return <div className="cp-overlay" onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <div className="cp-drawer" role="dialog" aria-modal="true" aria-labelledby="cp-name">
@@ -208,8 +214,9 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
   }
   // "Approved companies can still see your job" is not true of a draft: with nothing that fits, the section is not shown.
   if (waiting && pilot.offers.length === 0) return null;
-  return <section className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
-    <h2 id="site-job-pilot-offers">{PILOT_OFFERS_HEADING}</h2>
+  // `offers`: the stable id an email about an offer links to (owner, 2026-11-30; X-8).
+  return <section id={SITE_OFFERS_SECTION} className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
+    <h2 id="site-job-pilot-offers" tabIndex={-1}>{PILOT_OFFERS_HEADING}</h2>
     {pilot.offers.length === 0 ? <p className="bare-helper">{noCompanyCanSee ? PILOT_OFFERS_NONE_NO_COMPANY : PILOT_OFFERS_NONE}</p> : <>
       <p className="bare-helper">{PILOT_OFFERS_LEAD}</p>
       <ul className="site-job-company-entries" aria-label="Deployment offers">
@@ -237,7 +244,9 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
               <StateIcon size={15} aria-hidden="true" />{line}</p>}
             {button && actionOf(offer)}
             {sheet && <PilotSheet sheet={sheet} />}
-            {errors[offer.offerRef] && <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>}
+            {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+            {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+              : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
           </li>;
         })}
       </ul>

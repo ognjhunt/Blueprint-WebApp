@@ -1,5 +1,6 @@
 import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
 import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
+import { INTRODUCTION_COMPANY_SUBJECTS } from "../../client/src/lib/companyJobActivity";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, outboxRecipientMatches, type OutboxStatus } from "./captureOutbox";
 import { rowAwaitsDelivery } from "./captureOutboxRetry";
@@ -152,9 +153,10 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
 }
 
 /**
- * The new-job email (package E, E4), like a load alert: the job's title (`jobHeadline`: what is done to what, from the
- * video reading, else the kind of job), how often and how long when the site said, and the country. Never the site's
- * name, place, contact or sentence. A job without a kind ("Other") or a country leaves that line out.
+ * The new-job email (package E, E4), like a load alert: the job's title (its summary line's action and item when it has one,
+ * `summaryLineForNewJob`, owner-approved 2026-11-30, X-10; else `jobHeadline`: what is done to what, from the video
+ * reading, else the kind of job), how often and how long when the site said, and the country. Never the site's name,
+ * place, contact or sentence. A job without a kind ("Other") or a country leaves that line out.
  */
 export const NEW_JOB_EMAIL_SUBJECT = "New job on Blueprint";
 // True of a job sent with its description only as of a filmed one (statement v5 lists both). The answers themselves
@@ -207,12 +209,16 @@ export function simulationReadyEmail(params: { to: string; jobUrl: string; title
 export const OPEN_JOBS_EMAIL_SUBJECT = "Jobs on Blueprint you can open now";
 export const OPEN_JOBS_EMAIL_BODY = "Sites posted jobs before you could see them. Open Find jobs to see each job packet and respond.";
 
-/** Sent once per company (`emailOpenJobsToCompany`), with the Find jobs link only. */
-export function openJobsEmail(params: { to: string }) {
+/**
+ * Sent once per company (`emailOpenJobsToCompany`), with the Find jobs link only: the company's one-use sign-in link with
+ * Find jobs next (`findJobsEmailUrl`, X-9), else plain sign-in with Find jobs next.
+ */
+export function openJobsEmail(params: { to: string; findJobsUrl?: string }) {
   return {
     subject: OPEN_JOBS_EMAIL_SUBJECT,
     // Through sign-in, as the approval email's "Find jobs": read signed out, Find jobs leads with "Apply to see jobs".
-    body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:", `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
+    body: appendCommercialEmailFooter({ text: [OPEN_JOBS_EMAIL_BODY, "", "Find jobs:",
+      params.findJobsUrl ?? `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`, "",
       NEW_JOB_ALERTS_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
   };
 }
@@ -220,17 +226,20 @@ export function openJobsEmail(params: { to: string }) {
 /** The site's details as the introduction gives them to the one company the site chose (E6). */
 export interface IntroductionSiteDetails { name: string; contactName: string | null; email: string; phone: string | null; location: string | null }
 
-const INTRODUCED_ON_ASK_SUBJECT = "You're introduced to a site that asked for your offer";
-/** The company's subject and first line, by how the introduction was made (`IntroductionPath`): what happened, once. */
+/**
+ * The company's subject and first line, by how the introduction was made (`IntroductionPath`): what happened, once. The
+ * subjects are the ones its job page names (`INTRODUCTION_COMPANY_SUBJECTS`, C-2).
+ */
 function introductionCompanyLead(path: IntroductionPath, answerLabel: string): { subject: string; line: string } {
-  if (path === "asked") return { subject: INTRODUCED_ON_ASK_SUBJECT,
+  const subject = INTRODUCTION_COMPANY_SUBJECTS[path];
+  if (path === "asked") return { subject,
     line: "A site asked for your deployment offer on Blueprint, and you confirmed. Here are its details:" };
-  if (path === "auto") return { subject: INTRODUCED_ON_ASK_SUBJECT,
+  if (path === "auto") return { subject,
     line: "A site asked for your deployment offer on Blueprint, and you had chosen to be introduced as soon as a site asks. Here are its details:" };
-  if (path === "sent") return { subject: "A site accepted your deployment offer",
+  if (path === "sent") return { subject,
     line: "You sent your deployment offer to a job on Blueprint, and the site accepted it. Here are its details:" };
   // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.
-  return { subject: "A site accepted your application", line: answerLabel === COMPANY_RESPONSE_LABELS.interested
+  return { subject, line: answerLabel === COMPANY_RESPONSE_LABELS.interested
     ? "You applied to a job on Blueprint, and the site accepted your application. Here are its details:"
     : `You answered "${answerLabel}" to a job on Blueprint, and the site accepted. Here are its details:` };
 }

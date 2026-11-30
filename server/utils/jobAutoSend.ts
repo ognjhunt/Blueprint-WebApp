@@ -22,10 +22,10 @@ import { companyMaySeeJobs } from "./companyTerms";
 import { newJobEmail, openJobsEmail } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { companyJobHeadline, countryOf, knownSiteIdentity } from "./companyJobPage";
+import { companyJobHeadline, countryOf, knownSiteIdentity, siteSentenceForCompany } from "./companyJobPage";
 import { loadScreenings, screenAndWait } from "./freeTextScreening";
 import { readJobFacts } from "./jobFacts";
-import { rateInWords } from "../../client/src/lib/companyJobPage";
+import { rateInWords, summaryLineTitle } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS, suppressedForJobAlerts } from "./newJobAlerts";
@@ -33,6 +33,9 @@ import { createAutomationLeaderLease, type AutomationLeaderLease } from "./autom
 import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./request-review-auth";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { CUSTOMER_JOB_EMAIL_IDENTITY } from "./emailLayout";
+import { COMPANY_RESPONSE_SECTION, toSection } from "../../client/src/lib/jobPageSections";
+import { summaryLineForNewJob } from "./jobSummaryLine";
+import { appOrigin } from "./appOrigin";
 
 export const AUTO_SEND_FIELD = "company_auto_send";
 
@@ -75,10 +78,19 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
   // title names the kind of job only.
   let screenings = await loadScreenings(requestId);
   const before = await loadCompanyJobAccess(requestId).catch(() => null);
+  let summary: Awaited<ReturnType<typeof summaryLineForNewJob>> = null;
   if (before?.record && before.access.listed) {
     const known = await knownSiteIdentity(before.record).catch(() => null);
     companyJobHeadline(before.record, before.access.details.taskFamily, jobTitleForDisplay(before.access.details.title), known, screenings);
+    // The site's sentence as companies read it too, for its summary line (below): its name check runs now, as at the first
+    // company's read. Not for a described job whose name check is off: it is read through the deterministic passes alone.
+    const { describedJobModelScreening } = await import("./describedJob");
+    if (!("described" in before.access && before.access.described === true) || describedJobModelScreening())
+      siteSentenceForCompany(before.brief, known, screenings);
     if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 5_000)) screenings = await loadScreenings(requestId);
+    // The job named by its own summary line in the email's subject (owner-approved 2026-11-30, X-10): the name-checked words a
+    // company already reads on its page, never the sentence; the title as before when there is none.
+    summary = await summaryLineForNewJob(requestId, 5_000);
   }
   const result = await store.runTransaction(async (tx): Promise<AutoSendResult> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
@@ -110,7 +122,8 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     // The job's title and how often it runs, as its page leads with them (`companyJobHeadline`, `rateInWords`); the
     // reading's object name only when the site's identity can be read and the model pass over it has succeeded.
     const known = await knownSiteIdentity(record).catch(() => null);
-    const title = companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
+    const title = summary ? summaryLineTitle(summary)
+      : companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), known, screenings);
     const often = rateInWords(readJobFacts(record));
     for (const company of companies) {
       tx.set(jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
@@ -199,10 +212,24 @@ export async function sendJobToInternalTestCompany(requestId: string, now: () =>
  * company's approved record and its decision, so a withdrawn or re-decided approval ends it.
  */
 export function jobEmailUrl(jobUrl: string, jobId: string, company: { id: string; email: string; revision: string | null }): string {
-  if (!company.revision) return jobUrl;
+  // Every email about a job lands on the company's response to it (`#your-response`; owner, 2026-11-30; X-8).
+  if (!company.revision) return toSection(jobUrl, COMPANY_RESPONSE_SECTION);
   const token = createAccountSignInToken({ email: company.email, sourceId: company.id, revision: company.revision, job: jobId },
     JOB_EMAIL_SIGN_IN_TTL_SECONDS);
-  return `${jobUrl}?link=${encodeURIComponent(token)}`;
+  return toSection(`${jobUrl}?link=${encodeURIComponent(token)}`, COMPANY_RESPONSE_SECTION);
+}
+
+/**
+ * Find jobs with this company's one-use sign-in link (owner-approved, X-9, 2026-11-30), for its email about every job open
+ * to it: bound to its approved record and its decision as `jobEmailUrl`'s link is, with no job, so the sign-in page returns
+ * it to Find jobs (`next`). Plain sign-in with Find jobs next when the record has no decision to bind to.
+ */
+export function findJobsEmailUrl(company: { id: string; email: string; revision: string | null }): string {
+  const findJobs = `${appOrigin()}/sign-in?next=%2Fcontact%2Frobot-team`;
+  if (!company.revision) return findJobs;
+  const token = createAccountSignInToken({ email: company.email, sourceId: company.id, revision: company.revision },
+    JOB_EMAIL_SIGN_IN_TTL_SECONDS);
+  return `${findJobs}&link=${encodeURIComponent(token)}`;
 }
 
 /** Best effort, for a caller at the moment a job may have become listed: never throws. */
@@ -256,7 +283,8 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
     }
     const jobId = jobIds[0];
     if (!jobId) return false;
-    const message = openJobsEmail({ to: email });
+    const message = openJobsEmail({ to: email, findJobsUrl: findJobsEmailUrl({ id: companyId, email,
+      revision: typeof company.decidedAtIso === "string" ? company.decidedAtIso : null }) });
     await ref.create(buildOutboxEntry({ idempotencyKey: ref.id, requestId: jobId, kind: "robot_team_new_task", to: email,
       subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
       jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId, companyId, jobIds } }));
@@ -296,8 +324,8 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
- * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), and at most
- * five owed company website icons (`companyMark.ts`).
+ * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the one
+ * reminder of an unopened job link (`jobLinkReminder.ts`), and at most five owed company website icons (`companyMark.ts`).
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -315,6 +343,9 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
+        // The one reminder a guest's described job is owed 24 hours after posting while its link is unopened (X-1).
+        await import("./jobLinkReminder").then(({ sweepJobLinkReminders }) => sweepJobLinkReminders())
+          .catch(error => logger.warn({ err: error }, "Job link reminder sweep failed; it will retry"));
         // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
         await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
           .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));

@@ -15,7 +15,11 @@
  *   changing a published offer sets `automationState/siteOfferNotices.dueAtIso` (`savePilotOffer`), which the automatic-send
  *   worker's sweep (`sweepSiteOfferNotices`) answers by walking the shared jobs one page a pass with a stored cursor. The
  *   walk also runs when the last full walk ended more than six hours ago. Idle, a pass costs one read.
- * - Sent: the outbox re-checks at dispatch (`siteOfferNoticeIsCurrent`) that all of it is still true.
+ * - Sent: the outbox re-checks at dispatch (`siteOfferNoticeIsCurrent`) that all of it is still true, and that the site has
+ *   not opened its job page since the fit was found (owner-approved 2026-11-30, finding X-4): the page lists the offers that
+ *   fit, so an email saying so would tell the site what it already saw. The site's page read records the first such view on
+ *   the marker (`seenAtIso`, `recordSiteOfferNoticeSeen`), and the row waits `SITE_OFFER_NOTICE_HOLD_MS` before its first
+ *   try, so a page already open (it reads its status every few seconds) is seen first.
  *
  * The email is built as the reply reminder's is (`siteReplyReminders.ts`): the job's private owner link, the same
  * from/reply identity, the site's own address from its record.
@@ -29,6 +33,7 @@ import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION, PILO
   from "./pilotOffers";
 import { pilotOfferFit } from "../../client/src/lib/pilotOfferFit";
 import { sanitizePilotOfferBody } from "../../client/src/lib/pilotOffers";
+import { SITE_OFFERS_SECTION, toSection } from "../../client/src/lib/jobPageSections";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 
 export const SITE_OFFER_NOTICE_KIND = "site_offers_fit" as const;
@@ -36,6 +41,8 @@ export const siteOfferNoticeKey = (jobId: string) => `${SITE_OFFER_NOTICE_KIND}:
 export const SITE_OFFER_NOTICE_FIELD = "site_offer_notice";
 /** The sweep's state: when an offer changed (`dueAtIso`), where the walk stands, and when the last full walk ended. */
 export const SITE_OFFER_NOTICES_DOC = "automationState/siteOfferNotices";
+/** How long the notice waits before its first try: a job page already open reads its status first (X-4). */
+export const SITE_OFFER_NOTICE_HOLD_MS = 2 * 60 * 1000;
 /** A full walk also runs this long after the last one ended, for a job that became listed with no send to trigger it. */
 export const SITE_OFFER_WALK_EVERY_MS = 6 * 60 * 60 * 1000;
 
@@ -110,14 +117,15 @@ export async function queueSiteOfferNotice(jobId: string, now: () => Date = () =
     if ((await tx.get(outboxRef)).exists) return { queued: false, reason: "already_queued" };
     const holds = await noticeHolds(tx, jobId);
     if (!holds.ok) return { queued: false, reason: holds.reason };
-    const { subject, body } = siteOfferNoticeCopy(captureUploadUrlFor(jobId, "owner", { via: "email" }));
+    // To the offers that fit (`#offers`; owner, 2026-11-30; X-8).
+    const { subject, body } = siteOfferNoticeCopy(toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }), SITE_OFFERS_SECTION));
     const queuedAtIso = now().toISOString();
     // Its text twin, to a site whose texts are on (owner, 2026-11-28; `textOutbox.ts`). Read before any write.
     const { planTextAlert } = await import("./textOutbox");
     const text = await planTextAlert(tx, { kind: "site_offer_fits", requestId: jobId, recipientId: jobId,
       recipientRecord: holds.record, emailKey: outboxRef.id });
-    tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: jobId, kind: SITE_OFFER_NOTICE_KIND,
-      to: holds.to, subject, body }));
+    tx.create(outboxRef, { ...buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: jobId, kind: SITE_OFFER_NOTICE_KIND,
+      to: holds.to, subject, body }), nextAttemptAtMs: Date.parse(queuedAtIso) + SITE_OFFER_NOTICE_HOLD_MS });
     text?.();
     tx.set(jobRef, { [SITE_OFFER_NOTICE_FIELD]: { schemaVersion: 1, queuedAtIso } }, { merge: true });
     return { queued: true, queuedAtIso };
@@ -199,5 +207,30 @@ export async function siteOfferNoticeIsCurrent(entry: { kind: string; requestId:
   if (entry.kind !== SITE_OFFER_NOTICE_KIND) return true;
   if (!db || !entry.requestId || entry.idempotencyKey !== siteOfferNoticeKey(entry.requestId)) return false;
   const holds = await noticeHolds(tx, entry.requestId);
-  return holds.ok && holds.to === String(entry.to ?? "").trim().toLowerCase();
+  // The site opened its job page after the fit was found: it has seen the offers (X-4).
+  return holds.ok && holds.to === String(entry.to ?? "").trim().toLowerCase() && !siteSawOffers(holds.record[SITE_OFFER_NOTICE_FIELD]);
+}
+
+/** The marker says the site opened its job page at or after the fit was found. */
+function siteSawOffers(marker: unknown): boolean {
+  const { queuedAtIso, seenAtIso } = (marker && typeof marker === "object" ? marker : {}) as { queuedAtIso?: unknown; seenAtIso?: unknown };
+  return typeof queuedAtIso === "string" && typeof seenAtIso === "string" && seenAtIso >= queuedAtIso;
+}
+
+/**
+ * The site's own job page read (its owner link, `GET /api/site-task-brief/:token/status`): when the job's offer-fits notice
+ * is queued and the page was not read since, records the first read after it (`seenAtIso` on the marker), once. `record`
+ * is the job as the read loaded it. Best effort: never throws, and writes nothing in a preview.
+ */
+export async function recordSiteOfferNoticeSeen(jobId: string, record: Data | null | undefined, now: () => Date = () => new Date()):
+  Promise<boolean> {
+  const marker = record?.[SITE_OFFER_NOTICE_FIELD];
+  if (!db || isPullRequestPreview() || !marker || typeof marker.queuedAtIso !== "string" || siteSawOffers(marker)) return false;
+  try {
+    await db.collection("inboundRequests").doc(jobId).set({ [SITE_OFFER_NOTICE_FIELD]: { seenAtIso: now().toISOString() } }, { merge: true });
+    return true;
+  } catch (error) {
+    logger.warn({ error, requestId: jobId }, "Could not record that the site saw its offers");
+    return false;
+  }
 }

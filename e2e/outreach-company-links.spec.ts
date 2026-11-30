@@ -240,7 +240,8 @@ test("5. the new-job email: one row for the approved company with Terms; GET, HE
   expect(await linkUsed(request, link)).toBe(false);
   const scannerLanded = (await scannerLoad(browser, link, "10.31.78.8")).replace(ORIGIN, "");
   observed.newJobScannerLanded = scannerLanded;
-  expect(scannerLanded).toBe(`/jobs/${job.requestId}`);
+  // The email links to the response section (6b, owner-approved 2026-11-30); the page keeps the fragment, never the link.
+  expect(scannerLanded).toBe(`/jobs/${job.requestId}#your-response`);
   expect((observed[`scanner /jobs/${job.requestId}`] as { redeems: string[] }).redeems).toEqual([]);
   expect(await linkUsed(request, link)).toBe(false);
 
@@ -252,6 +253,28 @@ test("5. the new-job email: one row for the approved company with Terms; GET, HE
   await human.page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(human.page.getByRole("form", { name: "Your response" })).toBeVisible({ timeout: 30_000 });
   expect(await linkUsed(request, link)).toBe(true);
+
+  // C-3, X-21 (owner-approved, 2026-11-30): the same email opened again on another device. The used link says so and one
+  // press emails a new sign-in link to the company's own address; that link opens this job. No application form.
+  const again = await freshPage(browser, C.ip);
+  await again.page.goto(link);
+  await again.page.getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 30_000 });
+  await expect(again.page.getByRole("heading", { level: 1, name: "This link has been used." })).toBeVisible({ timeout: 30_000 });
+  await expect(again.page.getByRole("form", { name: "Deployment company application" })).toHaveCount(0);
+  observed.newJobLinkSecondUse = await mainText(again.page);
+  expect(observed.newJobLinkSecondUse as string).not.toContain(C.email);
+  await again.page.getByRole("button", { name: "Email me a new sign-in link" }).click();
+  await expect(again.page.getByRole("status")).toContainText("we have emailed it a new sign-in link", { timeout: 15_000 });
+  const fresh = (await outboxTo(request, C.email)).filter(row => row.kind === "robot_team_sign_in_link");
+  expect(fresh).toHaveLength(1);
+  const freshLink = urlIn(fresh[0].body, /\/sign-in\?link=/);
+  await again.context.close();
+  const back = await freshPage(browser, C.ip);
+  await back.page.goto(freshLink);
+  await back.page.getByRole("button", { name: "Sign in with this link" }).click({ timeout: 30_000 });
+  await expect(back.page).toHaveURL(new RegExp(`/jobs/${job.requestId}$`), { timeout: 30_000 });
+  await expect(back.page.getByRole("form", { name: "Your response" })).toBeVisible({ timeout: 30_000 });
+  await back.context.close();
   await human.page.goto("/contact/robot-team");
   await human.page.waitForTimeout(3_000);
   observed.findJobsOne = await mainText(human.page);

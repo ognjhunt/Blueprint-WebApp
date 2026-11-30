@@ -722,24 +722,23 @@ test("G-6: a company email's job link leads an approved company signed out to si
   await page.screenshot({ path: `${EVIDENCE}/screens/g6-clarification-signed-in.png`, fullPage: true });
   await context.close();
 
-  // The company applies, the site accepts: the introduction email links to sign-in with the job next, and no credential.
+  // The company applies, the site accepts: the introduction email carries the company's one-use sign-in link for the job,
+  // as its other job emails do (X-9, owner-approved 2026-11-30); one press signs it in and opens the job.
   expect((await answer(request, company, site.requestId, "interested", "We move sealed cartons like these every day.")).status).toBe(200);
   expect((await introduce(request, site.emailedToken!, job.aliases[company.companyId])).status).toBe(200);
   const intro = (await outbox(request, site.requestId)).find(row => row.kind === "introduction_made_company");
   expect(intro).toBeTruthy();
   const introLink = linksOf(intro!.body).find(url => new URL(url).origin === new URL(ORIGIN).origin)!;
   result.introductionLink = shortPath(introLink);
-  const parsed = new URL(introLink);
-  expect(parsed.pathname).toBe("/sign-in");
-  expect([...parsed.searchParams.keys()]).toEqual(["next"]);
-  expect(parsed.searchParams.get("next")).toBe(`/jobs/${site.requestId}`);
+  expect(new URL(introLink).pathname).toBe(`/jobs/${site.requestId}`);
+  expect(linkPayload(introLink)).toMatchObject({ email: company.email.toLowerCase(), sourceId: company.companyId, job: site.requestId });
   const introContext = await signedOutContext(browser, company.ip, missing);
   const introPage = await introContext.newPage();
   await introPage.goto(local(introLink));
-  await introPage.locator("#email").fill(company.email);
-  await introPage.locator("#password").fill(company.password);
+  await expect(introPage.getByRole("heading", { name: "Sign in to see this job" })).toBeVisible({ timeout: 30_000 });
   await introPage.screenshot({ path: `${EVIDENCE}/screens/g6-introduction-link.png`, fullPage: true });
   await introPage.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(introPage.getByRole("region", { name: "The job" })).toBeVisible({ timeout: 30_000 });
   await expect(introPage).toHaveURL(new RegExp(`/jobs/${site.requestId}$`), { timeout: 30_000 });
   result.introductionLanded = shortPath(introPage.url());
   await introContext.close();

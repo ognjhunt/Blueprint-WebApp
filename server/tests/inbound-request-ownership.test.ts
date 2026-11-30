@@ -97,18 +97,19 @@ async function saveWithoutFirstEmail(baseUrl: string, requestId: string) {
 }
 
 describe("atomic inbound request ownership", () => {
-  it("saves a consented video-first guest job without a site name, address, company or description", async () => {
+  // The place is required (owner, 2026-11-30; S-7): a typed city, and still no street address, company or description.
+  it("saves a consented video-first guest job with a typed city and no street address, company or description", async () => {
     const { server, baseUrl } = await start();
     try {
-      const body = { ...payload("video-no-address", "owner@example.test"), company: undefined,
-        siteName: "", siteLocation: "", taskStatement: "", taskDescription: "", hasExistingFootage: true,
+      const body = { ...payload("video-no-address", "owner@example.test"), company: undefined, siteLocationMetadata: undefined,
+        siteName: "Austin, TX", siteLocation: "Austin, TX", taskStatement: "", taskDescription: "", hasExistingFootage: true,
         descriptionOnly: false, acceptedTerms: true, retryToken: "a".repeat(64) };
       const response = await fetch(`${baseUrl}/`, { method: "POST",
         headers: { "content-type": "application/json", "x-forwarded-for": `192.0.2.${++syntheticIpSuffix}` }, body: JSON.stringify(body) });
       expect(response.status).toBe(201);
       expect((await response.json()).captureUrl).toContain("/capture-upload/");
       const saved = sharedFakeFirestoreState.docs.get("inboundRequests/video-no-address")!;
-      expect(saved.request).toMatchObject({ siteName: "", siteLocation: "", capture_region: "us", taskStatement: "" });
+      expect(saved.request).toMatchObject({ siteName: "Austin, TX", siteLocation: "Austin, TX", capture_region: "us", taskStatement: "" });
       expect(saved.capture_owner_uid).toMatch(/^site-job-[a-f0-9]{40}$/);
       expect(saved.account_owner_uid).toBeUndefined();
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
@@ -303,9 +304,14 @@ describe("saved intake first-email recovery", () => {
       });
       expect(response.status).toBe(200);
       expect((await response.json()).captureUrl).toContain("/capture-upload/");
-      expect(sharedFakeFirestoreState.docs.get("captureOutbox/recover-first-email:task_received"))
-        .toMatchObject({ to: body.email, status: "pending", attempts: 0 });
-      expect(sharedFakeFirestoreState.docs.get("inboundRequests/recover-first-email")).toEqual(saved);
+      const repaired = sharedFakeFirestoreState.docs.get("captureOutbox/recover-first-email:task_received") as Record<string, string>;
+      expect(repaired).toMatchObject({ to: body.email, status: "pending", attempts: 0 });
+      // The repaired email carries its own 6-digit code (S-2, owner-approved 2026-11-30): the job gains only that code's
+      // keyed hash, and nothing the retry's changed answers say.
+      expect(repaired.body).toMatch(/enter this code: \d{6}\./);
+      expect(sharedFakeFirestoreState.docs.get("inboundRequests/recover-first-email")).toEqual({ ...saved,
+        poster_email_codes: [...(saved as Record<string, any>).poster_email_codes ?? [],
+          { h: expect.stringMatching(/^[a-f0-9]{64}$/), exp_ms: expect.any(Number) }] });
       expect(vi.mocked(sendEmail).mock.calls).toHaveLength(sendsBeforeRetry);
     } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
   });

@@ -1,0 +1,85 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CompanyJobPage } from "@/types/taskBrowse";
+import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
+import { PILOT_OFFER_STATEMENT_VERSION } from "@/lib/pilotOffers";
+
+/**
+ * Owner, 2026-11-30 (friction audit C-12): a company's Apply form starts from its published deployment offer where both ask
+ * the same thing, "How you charge" (the offer's "How you charge after the first stage") and "Earliest start", said so
+ * beside them, and both stay its own to change for the job.
+ */
+const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test" } }));
+vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth, useAuth: () => auth }));
+vi.mock("@/lib/firebaseAuthHeaders", () => ({ withFirebaseAuthHeaders: async (user: unknown, headers: Record<string, string> = {}) =>
+  user ? { ...headers, Authorization: "Bearer test-token" } : headers }));
+vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "X-CSRF-Token": "local-test" }) }));
+vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }), Link: ({ href, children }: { href: string; children: unknown }) =>
+  <a href={href}>{children as never}</a> }));
+
+const { default: CompanyJob, FROM_YOUR_OFFER } = await import("@/pages/CompanyJob");
+
+const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
+  schemaVersion: "company_job_page.v1", id: "job-1", title: "Carton palletizing opportunity", taskFamily: "Pallet handling",
+  headline: "Stack cartons on pallets", headlineFacts: [], fitSummary: [], simulationStatus: null, visitMustConfirm: [], aboutSite: [],
+  publishedAtIso: "2026-11-12T10:00:00.000Z", sentence: "Stack cartons onto the pallet.", jobFacts: [], country: "United States",
+  video: { state: "preparing" }, simulation: { state: "not_finished" }, simulationDownload: { state: "not_finished" }, myAnswer: null,
+  packetFacts: null, responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }, ...overrides });
+const offer = (published: boolean) => ({ kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+  terms: { weeks: 4, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "one_to_three_months", afterPilot: "subscription" },
+  published, revision: "r", statementVersion: PILOT_OFFER_STATEMENT_VERSION, updatedAtIso: "2026-11-28T10:00:00.000Z" });
+const sent: unknown[] = [];
+function serve(page: CompanyJobPage, ownOffer: unknown) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/site-worlds/pilot-offer") return { ok: true, status: 200, json: async () => ({ offer: ownOffer }) };
+    if (url.endsWith("/interest")) { sent.push(JSON.parse(String(init?.body))); return { ok: true, status: 200, json: async () => ({ nextAction: "Saved." }) }; }
+    return { ok: true, status: 200, json: async () => ({ item: page }) };
+  }));
+}
+const selected = (select: HTMLElement) => (select as HTMLSelectElement).selectedOptions[0]?.textContent;
+beforeEach(() => { sent.length = 0; });
+afterEach(() => vi.unstubAllGlobals());
+
+describe("a company's Apply form and its published offer", () => {
+  it("starts How you charge and Earliest start from the offer, says so, and sends what the company leaves or changes", async () => {
+    serve(item(), offer(true));
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    fireEvent.click(within(form).getByLabelText("Apply", { exact: true }));
+    const charge = within(form).getByLabelText("How you charge");
+    await waitFor(() => expect(selected(charge)).toBe("Monthly subscription"));
+    const start = within(form).getAllByLabelText("Earliest start")[0];
+    expect(selected(start)).toBe("In 1–3 months");
+    expect(within(form).getByText(FROM_YOUR_OFFER)).toBeVisible();
+    expect(charge).toHaveAccessibleDescription(FROM_YOUR_OFFER);
+    // Still the company's own: changed for this job, and sent as changed.
+    fireEvent.change(start, { target: { value: "within_month" } });
+    expect(selected(start)).toBe("Within a month");
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ state: "interested", details: { chargeModel: "subscription", startWindow: "within_month" } });
+  });
+
+  it("starts from nothing when the offer is paused or there is none", async () => {
+    for (const ownOffer of [offer(false), null]) {
+      serve(item(), ownOffer);
+      const { unmount } = render(<CompanyJob />);
+      const form = await screen.findByRole("form", { name: "Your response" });
+      fireEvent.click(within(form).getByLabelText("Apply", { exact: true }));
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(selected(within(form).getByLabelText("How you charge"))).toBe("Not specified");
+      expect(selected(within(form).getAllByLabelText("Earliest start")[0])).toBe("Not specified");
+      expect(within(form).queryByText(FROM_YOUR_OFFER)).toBeNull();
+      unmount();
+    }
+  });
+
+  it("never replaces what an earlier answer gave", async () => {
+    serve(item({ myAnswer: { state: "interested", inputs: "We stack cartons.", details: { chargeModel: "per_hour" },
+      updatedAtIso: "2026-11-27T10:00:00.000Z", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }), offer(true));
+    render(<CompanyJob />);
+    const form = await screen.findByRole("form", { name: "Your response" });
+    await waitFor(() => expect(selected(within(form).getAllByLabelText("Earliest start")[0])).toBe("In 1–3 months"));
+    expect(selected(within(form).getByLabelText("How you charge"))).toBe("Per hour of work");
+  });
+});

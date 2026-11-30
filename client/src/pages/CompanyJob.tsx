@@ -7,7 +7,9 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { withCsrfHeader } from "@/lib/csrf";
 import { companyApplicationHref, companyJobReturnPath, companyJobSignInHref } from "@/lib/authReturnPath";
 import { CHARGE_MODELS, CHARGE_MODEL_LABELS, ESTIMATE_LABEL, ESTIMATE_LIMITS, ESTIMATE_UNITS, INTRODUCIBLE_RESPONSE_STATES, SIMILAR_JOBS, SIMILAR_JOBS_LABELS,
-  VISIT_NOTE_LIMIT, isApplicationEstimate, type ApplicationEstimate, type ChargeModel, type SimilarJobs } from "@/lib/companyResponses";
+  VISIT_NOTE_LIMIT, estimateInWords, isApplicationEstimate, type ApplicationEstimate, type ChargeModel, type SimilarJobs } from "@/lib/companyResponses";
+import { INTRODUCED_EMAILED_LINE, INTRODUCED_EMAILING_LINE, INTRODUCTION_PENDING_LINE, JOB_CARD_TAG_LABELS, WHAT_YOU_SENT_LABEL,
+  introductionSubjectLine, jobCardTagOf, offerActivityOf } from "@/lib/companyJobActivity";
 import { COMPANY_QUESTION_LIMIT, COMPANY_RESPONSE_LABELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, FIT_RESPONSE_STATES,
   COMPANY_ESTIMATE_STATEMENT_VERSIONS, companyQuestionOverdue, companyQuestionWaiting, companyResponseNeedsNote, type CompanyReplyDetails, type CompanyResponseState,
   type CompanyStartWindow } from "@/lib/companyResponses";
@@ -25,7 +27,9 @@ import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { BROWSE_JOBS_PATH, DEPLOYMENT_COMPANIES_ONLY_LINE, type LibraryAccess } from "@/lib/robotTeamAccess";
-import { CompanySignInLinkFailure, readSignInLinkFromAddress, SIGN_IN_LINK_ENDED, SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
+import { askForCompanySignInLink, CompanySignInLinkFailure, EMAIL_LINK_LABEL, emailedLinkShape, LINK_ASK_FAILED, LINK_EXPIRED_HEADING,
+  LINK_UNREADABLE_HEADING, LINK_USED_HEADING, NEW_LINK_BY_EMAIL, NEW_LINK_LABEL, NEW_LINK_TO_ITS_ADDRESS, readSignInLinkFromAddress,
+  SIGN_IN_TRY_AGAIN, signInWithCompanyLink, stripSignInLinkFromAddress } from "@/lib/companySignInLink";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { COMPANY } from "@/data/company";
 import { PILOT_COMPANY_CONFIRMED_PENDING, PILOT_COMPANY_DECLINED, PILOT_COMPANY_DECLINED_SENT, PILOT_COMPANY_QUESTION,
@@ -38,12 +42,25 @@ import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_
 import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
 import { busyButton } from "@/lib/keepFocus";
 import { SEO } from "@/components/SEO";
+import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
+import { useLandOnSection } from "@/lib/useLandOnSection";
+
+/** Beside "How you charge" and "Earliest start" while they hold the company's published offer's own answers (C-12). */
+export const FROM_YOUR_OFFER = "How you charge and Earliest start are filled in from your deployment offer. Change them for this job if you need to.";
+/** The section an email about the job links to (`toSection`). */
+const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
 
 /**
  * The job page for a visitor who is not signed in: what the job holds and how to see it (owner, 2026-11-23). No first
  * look: it is the site's own, and the company's page does not show it (owner, 2026-11-25).
  */
-export const GATE_HEADING = "Apply to see this job";
+/**
+ * Signed out with no link (owner-approved, C-3, 2026-11-30): an approved company whose session ended reads the emailed
+ * sign-in link to this job first; a new company's application follows, under its own heading.
+ */
+export const GATE_SIGN_IN_LINE = "Approved deployment company? We email you a sign-in link to this job. No password needed.";
+export const GATE_PASSWORD_LINE = "Have a password?";
+export const GATE_APPLY_HEADING = "New deployment company? Apply to see jobs";
 export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deployment companies Blueprint approves. Approved companies see:";
 export const GATE_UNLOCKS = [
   // A video is optional (owner, 2026-11-29): a job posted from its description has none until its site adds one.
@@ -85,6 +102,36 @@ function PublicJobFacts({ jobId }: { jobId: string }) {
     return () => { active = false; };
   }, [jobId]);
   return facts ? <p className="company-job-gate-facts">{facts}</p> : null;
+}
+
+/**
+ * "Email me a sign-in link" on a job's page (owner-approved, C-3 and X-21, 2026-11-30): with a used or expired emailed
+ * link, one press, the new link going to that link's own address, which the page never shows; otherwise one Email field.
+ * Either way the new link opens this job, and the answer is the server's, the same for any address or link.
+ */
+function SignInLinkAsk({ jobId, link, label }: { jobId: string; link: string | null; label: string }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const next = companyJobReturnPath(`/jobs/${jobId}`);
+  async function ask(event?: React.FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    if (!link && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setProblem(email.trim() ? "Enter a valid email address." : "Enter your email."); return; }
+    setBusy(true); setProblem(null); setAnswer(null);
+    try { setAnswer(await askForCompanySignInLink(link ? { link } : { email: email.trim() }, next) || null); }
+    catch (error) { setProblem(error instanceof Error && error.message ? error.message : LINK_ASK_FAILED); }
+    finally { setBusy(false); }
+  }
+  const said = <>{answer && <p role="status">{answer}</p>}{problem && <p role="alert" id={`company-job-link-ask-${link ? "link" : "email"}`}>{problem}</p>}</>;
+  if (link) return <div className="company-job-link-ask">
+    <button type="button" className="ms-button" onClick={() => void ask()} disabled={busy}>{busy ? "Sending…" : label}</button>{said}</div>;
+  return <form className="ms-form company-job-link-ask" aria-label={label} onSubmit={event => void ask(event)} noValidate method="post">
+    <label>Email<input type="email" name="email" autoComplete="email" autoCapitalize="none" inputMode="email" maxLength={320} value={email}
+      onChange={event => { setEmail(event.target.value); setProblem(null); }} aria-invalid={problem ? true : undefined}
+      aria-describedby={problem ? "company-job-link-ask-email" : undefined} /></label>
+    <button type="submit" className="ms-button" disabled={busy}>{busy ? "Sending…" : label}</button>{said}</form>;
 }
 
 /** The job library: the signed-in list on the companies' page, at its own section. */
@@ -259,6 +306,11 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     return () => clearTimeout(timer);
   }, [state, videoUrl, downloadUrl, viewerContentUrl, refreshTickets, refreshFailures]);
 
+  // An emailed link (`#your-response`, owner 2026-11-30; X-8) lands on the company's response once the job is on the page:
+  // on Confirm when the site asked for its offer and waits on it, else on the response form.
+  useLandOnSection(COMPANY_SECTIONS, state === "ready",
+    () => document.querySelector<HTMLElement>(".company-pilot-request[data-awaits-confirm]"));
+
   if (state === "loading") return <div className="bare-screen company-job"><p role="status">Loading…</p></div>;
   if (state === "signed_out" && link && linkState === "unused") return <div className="bare-screen company-job">
     <h1>{LINK_SIGN_IN_HEADING}</h1><p>{LINK_SIGN_IN_LINE}</p>
@@ -266,17 +318,35 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <button type="button" className="ms-button" onClick={spendLink}>Sign in</button></div>;
   if (state === "terms" && user) return <div className="bare-screen company-job"><h1>{TERMS_HEADING}</h1>
     <CompanyTermsPrompt user={user} onAccepted={() => setRetry(retry + 1)} /></div>;
+  // An emailed link that was used or has expired (owner-approved, C-3 and X-21, 2026-11-30): one press emails a new one
+  // to the address it was made for, back to this job. Never the application form: the link went to an approved company.
+  if (state === "signed_out" && link && linkState === "ended") {
+    const shape = emailedLinkShape(link);
+    // A link past the server's renewal window asks for the email, as an unreadable one does.
+    const renewable = Boolean(shape?.renewable);
+    return <div className="bare-screen company-job company-job-gate">
+      <h1>{!shape ? LINK_UNREADABLE_HEADING : shape.expired ? LINK_EXPIRED_HEADING : LINK_USED_HEADING}</h1>
+      <p>{renewable ? NEW_LINK_TO_ITS_ADDRESS : NEW_LINK_BY_EMAIL}</p>
+      <SignInLinkAsk jobId={jobId} link={renewable ? link : null} label={NEW_LINK_LABEL} />
+      <p className="company-job-gate-other">{GATE_PASSWORD_LINE} <a href={signInHref}>Sign in</a></p>
+      <p className="company-job-gate-other">New deployment company? <a href={companyApplicationHref(jobId)}>Apply to see jobs</a></p></div>;
+  }
   // Signed out (owner, 2026-11-23: a tap on a public live job): what the job holds, the one step to see it, and the way
-  // back here. Nothing of the job itself is shown: the site agreed to share it with approved companies only.
-  // The form is right here, pointed back at this job (research, 2026-11-23: ask at the point of acting, keep the place).
-  if (state === "signed_out") return <div className="bare-screen company-job company-job-gate"><h1>{GATE_HEADING}</h1>
-    {linkState === "ended" && <p role="status">{SIGN_IN_LINK_ENDED.replace(" on this page.", " on the sign-in page.")}</p>}
+  // back here. Nothing of the job itself is shown: the site agreed to share it with approved companies only. An approved
+  // company whose session ended asks for its emailed link first (C-3); a new company's application follows, right here,
+  // pointed back at this job (research, 2026-11-23: ask at the point of acting, keep the place).
+  if (state === "signed_out") return <div className="bare-screen company-job company-job-gate"><h1>{LINK_SIGN_IN_HEADING}</h1>
     <PublicJobFacts jobId={jobId} />
-    <p>{GATE_WHAT_YOU_SEE}</p>
-    <ul aria-label="What an approved company sees">{GATE_UNLOCKS.map(line => <li key={line}>{line}</li>)}</ul>
-    <p className="ms-field-hint">{GATE_RETURN}</p>
-    <div className="company-job-gate-form"><PartnerApplication returnToJob={`/jobs/${jobId}`} heading="Your company" /></div>
-    <p>Already approved? <a href={signInHref}>Sign in</a></p></div>;
+    <p>{GATE_SIGN_IN_LINE}</p>
+    <SignInLinkAsk jobId={jobId} link={null} label={EMAIL_LINK_LABEL} />
+    <p className="company-job-gate-other">{GATE_PASSWORD_LINE} <a href={signInHref}>Sign in</a></p>
+    <section className="company-job-gate-apply" aria-labelledby="company-job-gate-apply">
+      <h2 id="company-job-gate-apply">{GATE_APPLY_HEADING}</h2>
+      <p>{GATE_WHAT_YOU_SEE}</p>
+      <ul aria-label="What an approved company sees">{GATE_UNLOCKS.map(line => <li key={line}>{line}</li>)}</ul>
+      <p className="ms-field-hint">{GATE_RETURN}</p>
+      <div className="company-job-gate-form"><PartnerApplication returnToJob={`/jobs/${jobId}`} heading="Your company" /></div>
+    </section></div>;
   if (state === "missing" && access && (access.status === "applied" || (access.status === "approved" && !access.emailVerified)))
     return <div className="bare-screen company-job"><RobotTeamEarlyAccess access={access} email={user?.email ?? null}
       returnTo={companyJobReturnPath(`/jobs/${jobId}`) ?? JOB_LIBRARY_URL} onVerified={() => setRetry(value => value + 1)} /></div>;
@@ -314,7 +384,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {page.aboutSite.length > 0 && <ul className="company-job-about" aria-label="About the site">
       {page.aboutSite.map(line => <li key={line}>{line}</li>)}</ul>}
     <div className="company-job-actions">
-      {user && <a className="ms-button" href="#answer-this-job">Apply or respond<ArrowDown size={16} aria-hidden="true" /></a>}
+      {/* Once introduced there is nothing to apply for (C-2): the button leads to what the response section says. */}
+      {user && <a className="ms-button" href={`#${COMPANY_RESPONSE_SECTION}`}>{page.introduction?.emailedAtIso ? "Your response" : "Apply or respond"}<ArrowDown size={16} aria-hidden="true" /></a>}
       {/* Seen in the browser first, with no download (owner, 2026-11-25). */}
       {page.simulation.state === "ready" && <a className="company-job-download" href={page.simulation.viewerUrl}><Eye size={16} aria-hidden="true" />View the simulation</a>}
       {/* Named by the package's version and sized, so an old and a new package are never confused (owner, 2026-11-25). */}
@@ -533,7 +604,8 @@ function PilotRequestBanner({ user, page, onChanged }: { user: User; page: Compa
   const terms = request?.terms ?? page.pilotOfferFit?.terms;
   const note = request?.state === "question" ? (sent ? PILOT_COMPANY_QUESTION_SENT : PILOT_COMPANY_QUESTION)
     : request?.state === "declined" ? (sent ? PILOT_COMPANY_DECLINED_SENT : PILOT_COMPANY_DECLINED) : null;
-  return <section className="company-pilot-request" aria-label="Your deployment offer">
+  // The site asked and waits on this company's Confirm: an email's `#your-response` lands here, on the press it is about.
+  return <section className="company-pilot-request" aria-label="Your deployment offer" data-awaits-confirm={asked || undefined}>
     <h2><HeadingIcon size={18} aria-hidden="true" />{heading}</h2>
     {request?.state === "offered" && request.offeredAtIso && <p className="pilot-status pilot-status-offered" role="status">
       <Clock size={15} aria-hidden="true" />{pilotOfferSentLine(request.offeredAtIso)}</p>}
@@ -750,6 +822,37 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
   };
   const edited = (field: AnswerField) => { if (invalid?.field === field) setInvalid(null); };
   function choose(state: CompanyResponseState) { setAnswer(state); setMessage(""); setInvalid(null); }
+  // Owner, 2026-11-30 (friction audit C-12): an application starts from the company's published deployment offer where both
+  // ask the same thing, its "How you charge after the first stage" and "Earliest start", once Apply is chosen; only a
+  // field still empty is filled (an earlier answer's own value stays), and both stay the company's to change for the job.
+  const [offerTerms, setOfferTerms] = useState<{ chargeModel: ChargeModel; startWindow: CompanyStartWindow } | null>(null);
+  const filledFromOffer = useRef(false);
+  const applying = answer !== null && INTRODUCIBLE_RESPONSE_STATES.includes(answer);
+  // Read once, when Apply is first chosen: a page only looked at asks nothing more.
+  const offerRead = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    if (!applying || offerRead.current) return;
+    offerRead.current = true;
+    (async () => {
+      const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(user) });
+      const terms = response.ok ? (await response.json().catch(() => null))?.offer : null;
+      if (!mounted.current || terms?.published !== true) return;
+      const chargeModel = terms.terms?.afterPilot, startWindow = terms.terms?.earliestStart;
+      if ((CHARGE_MODELS as readonly string[]).includes(chargeModel) && (COMPANY_START_WINDOWS as readonly string[]).includes(startWindow))
+        setOfferTerms({ chargeModel, startWindow });
+    })().catch(() => undefined);
+  }, [applying, user]);
+  useEffect(() => {
+    if (filledFromOffer.current || !offerTerms || !applying) return;
+    filledFromOffer.current = true;
+    setDetails(current => ({ ...current, chargeModel: current.chargeModel ?? offerTerms.chargeModel,
+      startWindow: current.startWindow ?? offerTerms.startWindow }));
+  }, [offerTerms, applying]);
+  const fromOffer = (field: "chargeModel" | "startWindow") => filledFromOffer.current && offerTerms !== null
+    && details[field] === offerTerms[field];
+  const fromOfferProps = (field: "chargeModel" | "startWindow") => fromOffer(field) ? { "aria-describedby": "company-from-offer-hint" } : {};
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (saving || !answer) return;
@@ -779,12 +882,36 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
     } catch { setMessage("We could not reach Blueprint. Check your connection and try again."); }
     finally { setSaving(false); }
   }
-  return <section id="answer-this-job" aria-label={formLabel} tabIndex={-1}>
-    <h2>Your response</h2>
-    {mine && <p className="ms-field-hint">{mine.state === "interested" ? "You applied" : `You answered “${COMPANY_RESPONSE_LABELS[mine.state]}”`}{mine.updatedAtIso ? ` on ${dateInWords(mine.updatedAtIso)}` : ""}.
-      {(mine.state === "interested" || mine.state === "tested_can_do")
-        && !COMPANY_ESTIMATE_STATEMENT_VERSIONS.includes(mine.statementVersion ?? "")
-        ? ` ${mine.state === "interested" ? "Send it again" : "Apply"} below so the site sees your company's name, website and any estimate with it.` : ""}</p>}
+  const introduction = page.introduction;
+  // Introduced once the company's own introduction email has gone, as the site's page counts it (`jobIntroductionGate.ts`,
+  // H2). Until then the form stays: a changed answer still cancels the introduction before any detail is sent.
+  const introduced = introduction?.emailedAtIso ? { ...introduction, emailedAtIso: introduction.emailedAtIso } : null;
+  // What the company did on this job, in its Find jobs card's tag (owner-approved, C-13, 2026-11-30): the same function
+  // over the same records, with the answer just saved. The site's request and a fit are said by the offer banner above.
+  const tagged = jobCardTagOf({ introduced: Boolean(introduced), answer: mine ? { state: mine.state, atIso: mine.updatedAtIso } : null,
+    videoAskedAtIso: page.videoAsk?.askedAtIso ?? null, offer: offerActivityOf(page.pilotRequest) });
+  const own = tagged && tagged.tag !== "asked" && tagged.tag !== "fits" ? tagged : null;
+  const ownDate = own?.atIso ? dateInWords(own.atIso) : "";
+  // An answer from before 2026-11-25, when the form offered tested answers, reads as it was given (owner, 2026-11-25).
+  const tested = mine?.state === "tested_can_do" || mine?.state === "tested_cannot_yet";
+  const applyAgain = Boolean(mine && (mine.state === "interested" || mine.state === "tested_can_do")
+    && !COMPANY_ESTIMATE_STATEMENT_VERSIONS.includes(mine.statementVersion ?? ""));
+  // `your-response`: the stable id every email about a job links to (owner, 2026-11-30; X-8).
+  return <section id={COMPANY_RESPONSE_SECTION} aria-label={formLabel} tabIndex={-1}>
+    <h2 tabIndex={-1}>Your response</h2>
+    {/* Introduced (owner-approved, C-2, 2026-11-30): said first, in the introduction email's words, with that email's
+        subject. The site's details themselves go by email only. */}
+    {introduced ? <p className="company-response-status company-response-introduced" role="status">
+      <strong className="company-response-tag">{JOB_CARD_TAG_LABELS.introduced}</strong>
+      {` on ${dateInWords(introduced.emailedAtIso)}. `}{INTRODUCED_EMAILED_LINE}</p>
+    : own && <p className="company-response-status"><strong className={`company-response-tag company-response-tag-${own.tag}`}>{JOB_CARD_TAG_LABELS[own.tag]}</strong>
+      {ownDate ? ` on ${ownDate}.` : "."}</p>}
+    {introduction && !introduced && <p className="company-response-introduced" role="status">{INTRODUCTION_PENDING_LINE} {INTRODUCED_EMAILING_LINE}</p>}
+    {introduction && <p className="ms-field-hint">{introductionSubjectLine(introduction.path)}</p>}
+    {mine && !introduced && (tested || applyAgain) && <p className="ms-field-hint">{[tested
+      ? `You answered “${COMPANY_RESPONSE_LABELS[mine.state]}”${mine.updatedAtIso ? ` on ${dateInWords(mine.updatedAtIso)}` : ""}.` : "",
+      applyAgain ? `${mine.state === "interested" ? "Send it again" : "Apply"} below so the site sees your company's name, website and any estimate with it.` : ""]
+      .filter(Boolean).join(" ")}</p>}
     {page.pendingQuestion && <p className="ms-field-hint" role="status">{Date.parse(page.pendingQuestion.replyByIso) <= Date.now()
       ? companyQuestionOverdue(dateInWords(page.pendingQuestion.replyByIso), page.pendingQuestion.reminded)
       : companyQuestionWaiting(dateInWords(page.pendingQuestion.askedAtIso), dateInWords(page.pendingQuestion.replyByIso))}</p>}
@@ -794,7 +921,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
         <div><dt>Answer from the site</dt><dd>{page.clarification.answer ?? (page.clarification.limitReached ? SITE_REPLY_LIMIT : SITE_REPLY_BEING_PREPARED)}</dd></div>
       </dl>
     </div>}
-    <form onSubmit={submit} className="ms-form" aria-label={formLabel}>
+    {introduced ? <WhatYouSent answer={mine} /> : <form onSubmit={submit} className="ms-form" aria-label={formLabel}>
       <fieldset className="company-answer-options"><legend>Will you apply for this job?</legend>
         {FIT_RESPONSE_STATES.map(state => <label key={state}><input type="radio" name="state" value={state} required
           checked={answer === state} onChange={() => choose(state)} /> {COMPANY_RESPONSE_LABELS[state]}</label>)}
@@ -807,7 +934,8 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       {answer && INTRODUCIBLE_RESPONSE_STATES.includes(answer) && <fieldset className="company-application" aria-describedby="company-application-hint">
         <legend>Your application at a glance</legend>
         <p className="ms-field-hint" id="company-application-hint">The site compares these side by side. Every field is optional.</p>
-        <label>How you charge<select value={details.chargeModel ?? ""}
+        {(fromOffer("chargeModel") || fromOffer("startWindow")) && <p className="ms-field-hint" id="company-from-offer-hint">{FROM_YOUR_OFFER}</p>}
+        <label>How you charge<select value={details.chargeModel ?? ""} {...fromOfferProps("chargeModel")}
           onChange={event => setDetails({ ...details, chargeModel: (event.target.value || undefined) as ChargeModel | undefined })}>
           <option value="">Not specified</option>
           {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}
@@ -828,7 +956,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
           <option value="">Not specified</option>
           {SIMILAR_JOBS.map(band => <option key={band} value={band}>{SIMILAR_JOBS_LABELS[band]}</option>)}
         </select></label>
-        <label>Earliest start<select value={details.startWindow ?? ""}
+        <label>Earliest start<select value={details.startWindow ?? ""} {...fromOfferProps("startWindow")}
           onChange={event => setDetails({ ...details, startWindow: event.target.value as CompanyStartWindow || undefined })}>
           <option value="">Not specified</option>
           {COMPANY_START_WINDOWS.map(window => <option key={window} value={window}>{COMPANY_START_LABELS[window]}</option>)}
@@ -853,6 +981,28 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       <button className="ms-button" {...busyButton(saving)} aria-describedby="company-answer-statement">{saving ? "Saving…" : "Send"}</button>
       {message && <p role="status" id="company-answer-message">{message}</p>}
       <p className="ms-field-hint" id="company-answer-statement">{page.responseStatement.text}</p>
-    </form>
+    </form>}
+  </section>;
+}
+
+/**
+ * Where the Apply form was, once the company is introduced (C-2): what it sent, read-only. Its own words and fields only;
+ * an estimate keeps its line that it is not a quote.
+ */
+function WhatYouSent({ answer }: { answer: CompanyJobPage["myAnswer"] }) {
+  if (!answer) return null;
+  const details = answer.details ?? {};
+  const estimate = details.chargeModel && details.estimate ? estimateInWords(details.chargeModel, details.estimate) : null;
+  const rows: Array<[string, string]> = [["Your answer", COMPANY_RESPONSE_LABELS[answer.state]]];
+  if (answer.inputs.trim()) rows.push(["Note to the site", answer.inputs.trim()]);
+  if (details.chargeModel) rows.push(["How you charge", CHARGE_MODEL_LABELS[details.chargeModel]]);
+  if (estimate) rows.push([ESTIMATE_LABEL, estimate]);
+  if (details.similarJobs) rows.push(["Similar jobs you have done", SIMILAR_JOBS_LABELS[details.similarJobs]]);
+  if (details.startWindow) rows.push(["Earliest start", COMPANY_START_LABELS[details.startWindow]]);
+  if (details.visitMustConfirm?.trim()) rows.push(["What a visit must confirm", details.visitMustConfirm.trim()]);
+  if (details.question?.trim()) rows.push(["Question for the site", details.question.trim()]);
+  return <section className="company-response-sent" aria-labelledby="company-response-sent">
+    <h3 id="company-response-sent">{WHAT_YOU_SENT_LABEL}</h3>
+    <dl className="company-response-facts">{rows.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
   </section>;
 }

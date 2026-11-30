@@ -90,6 +90,25 @@ describe("partner application roles", () => {
     for (const key of ["supportedSystems", "pilotPackage", "testSite", "fit"]) expect(record, key).not.toHaveProperty(key);
   });
 
+  // Owner, 2026-11-30 (friction audit C-6): a website typed without https:// ("arm.example") is the company's website too,
+  // stored with https://; still only a public host (I-15), and never another scheme.
+  it("takes a website typed without https://, stores it with https://, and still refuses one that is not a public website", async () => {
+    const post = (website: string, email: string) => fetch(`${base}/api/robot-team-access/apply`, { method: "POST",
+      headers: { ...CSRF, "content-type": "application/json" }, body: JSON.stringify({ ...form, email, website }) });
+    for (const [typed, stored, email] of [["arm.example", "https://arm.example", "ada@arm.example"],
+      ["www.arm-two.example/robots", "https://www.arm-two.example/robots", "ada@arm-two.example"],
+      ["  HTTP://arm-three.example  ", "HTTP://arm-three.example", "ada@arm-three.example"]] as const) {
+      expect((await post(typed, email)).status, typed).toBe(202);
+      expect(state.docs.get(`${early.ROBOT_TEAM_ACCESS_COLLECTION}/${early.accessRecordId(email)}`), typed).toMatchObject({ website: stored });
+    }
+    const before = state.docs.size;
+    for (const website of ["localhost", "127.0.0.1:8080", "10.0.0.1", "intranet", "wa.me/14155550199", "ftp://arm.example", "mailto:ada@arm.example"]) {
+      const response = await post(website, "eve@arm.example");
+      expect(response.status, website).toBe(400);
+    }
+    expect(state.docs.size).toBe(before);
+  });
+
   it("rejects unsafe website schemes rather than storing clickable script links", async () => {
     const response = await fetch(`${base}/api/robot-team-access/apply`, { method: "POST", headers: { ...CSRF, "content-type": "application/json" },
       body: JSON.stringify({ ...form, website: "javascript:alert(1)", partnerRole: "technology" }) });

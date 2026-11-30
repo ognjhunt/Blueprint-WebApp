@@ -3,12 +3,21 @@
  *
  * Fourteen, 45 and 90 days after a site asked for an introduction, each side gets one email: "How did
  * it go with {the other side's name}?", one sentence, and five signed links, one per answer (`OUTCOME_STATES`: no
- * contact yet, we met, a site visit booked or done, a pilot or deployment agreed, not going ahead). A click opens a
+ * contact yet, we met, a site visit booked or done, a pilot or deployment agreed, not going ahead). The site gets one
+ * email per round per job (owner-approved 2026-11-30, X-3): when one of its introductions on a job is owed a question, the
+ * email asks about every introduction on that job whose own date falls within the next `SITE_ROUND_GATHER_MS` (7 days) and
+ * that was not asked for that date, one section of five links per company (`queueSiteOutcomeRound`); a round about one
+ * introduction is that introduction's own email, as before. Each introduction it asks about is marked
+ * (`siteOutcomeAsked.d{day}`), so it is asked once per date. A company still gets its own email per introduction. A click opens a
  * confirm page (a GET records nothing: email scanners follow links); its one press records the answer, and on "Not
  * going ahead" each of its buttons is one reason from a closed list (`NOT_GOING_AHEAD_REASONS`) or none. Recording
  * appends `{ by, state, atIso, reason? }` to the introduction's `outcomes` array and sets `latestOutcomeBySide`
  * (`{ site?, company? }`, each `{ state, atIso, reason }`, `reason` null when none), the latest answer of each side.
  * Nothing here is a billable event or touches one.
+ *
+ * One record (owner-approved 2026-11-30, X-3): the site's emailed "Site visit booked or done" and "Deployment agreed" set
+ * the marks its job page shows (`progress.visitAtIso`, `progress.pilotAtIso`), and its page marks are recorded as its
+ * answers (`markIntroductionProgress`), so an answer given in either place shows in the other.
  *
  * An internal test job (owner, 2026-11-25) is asked only about its introduction to Blueprint's internal test company,
  * and only at the internal test inbox (both sides of that introduction are that inbox); the signed internal route can
@@ -29,7 +38,7 @@ import { enqueueOutbox } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import {
   INTRODUCTIONS_SUBCOLLECTION, JOB_OUTCOME_QUESTION_KIND, dueOutcomeQuestionDay, introductionTakesOutcomeQuestions, outcomeQuestionKey,
-  outcomeQuestionsEnded, outcomesOf, type IntroductionLike, type OutcomeQuestionDay, type OutcomeRecord,
+  outcomeQuestionsEnded, outcomesOf, siteOutcomeRoundKey, type IntroductionLike, type OutcomeQuestionDay, type OutcomeRecord,
 } from "./jobOutcomeGate";
 import { isInternalTestInbox, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
@@ -88,6 +97,16 @@ export function buildOutcomeQuestionEmail(params: { requestId: string; companyId
     body: `${outcomeQuestionSentence(params.otherSideName)}\n\n${links.join("\n\n")}` };
 }
 
+/** The site's one email about several introductions on its job (X-3): a section of five links per company, by name. */
+export function buildSiteOutcomeRoundEmail(params: { requestId: string; companies: ReadonlyArray<{ companyId: string; name: string }>;
+  nowMs?: number }): { subject: string; body: string } {
+  const companies = [...params.companies].sort((a, b) => a.name.localeCompare(b.name));
+  const sections = companies.map(company => [company.name, ...outcomeAnswerLinks({ requestId: params.requestId,
+    companyId: company.companyId, side: "site", nowMs: params.nowMs }).map(link => `${link.label}:\n${link.url}`)].join("\n\n"));
+  return { subject: `How did it go with the ${companies.length} companies you met?`,
+    body: `Press one answer under each company to tell us what happened with it.\n\n${sections.join("\n\n")}` };
+}
+
 async function plain(value: unknown): Promise<string | null> {
   if (value === null || value === undefined) return null;
   try {
@@ -117,6 +136,12 @@ async function recipientsOf(introduction: IntroductionLike): Promise<Array<{ sid
 /* ------------------------------------------------------------------- sweep */
 
 export interface OutcomeSweepSummary { examined: number; queued: number }
+
+/**
+ * How far ahead a site's round reaches (X-3): an introduction whose own date for the site falls within this of a round
+ * that is due is asked in it, so introductions made days apart are asked in one email.
+ */
+export const SITE_ROUND_GATHER_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SWEEP_PAGE = 200;
 
@@ -172,6 +197,7 @@ export async function sweepOutcomeQuestions(options: { now?: Date } = {}): Promi
   if (!db) return summary;
   const nowMs = (options.now ?? new Date()).getTime();
   const jobs = new Map<string, Record<string, unknown> | null>();
+  const siteRounds = new Set<string>();
   for await (const intro of introductions()) {
     summary.examined += 1;
     const where = introductionPath(intro.path);
@@ -189,12 +215,87 @@ export async function sweepOutcomeQuestions(options: { now?: Date } = {}): Promi
       const company = record && isInternalTestJob(record)
         ? (await db.collection("robotTeamAccess").doc(where.companyId).get()).data() as Record<string, unknown> | undefined : undefined;
       if (!introductionTakesOutcomeQuestions(record, where.companyId, company)) continue;
-      summary.queued += await queueOwedQuestions(where.requestId, where.companyId, intro.data, record!, dueFor, nowMs);
+      // The company's own question here; the site's, one per round per job, below (X-3).
+      summary.queued += await queueOwedQuestions(where.requestId, where.companyId, intro.data, record!,
+        side => side === "company" ? dueFor(side) : null, nowMs);
+      const siteDay = dueFor("site");
+      if (siteDay !== null && typeof (intro.data as { siteOutcomeAsked?: Record<string, unknown> }).siteOutcomeAsked?.[`d${siteDay}`] !== "string")
+        siteRounds.add(where.requestId);
     } catch (error) {
       logger.warn({ error, requestId: where.requestId }, "Could not queue an outcome question; the next sweep tries again");
     }
   }
+  for (const requestId of siteRounds) {
+    try { summary.queued += await queueSiteOutcomeRound(requestId, nowMs); }
+    catch (error) { logger.warn({ error, requestId }, "Could not queue the site's outcome questions; the next sweep tries again"); }
+  }
   return summary;
+}
+
+/** Whether the site was already asked about this introduction for this date: its mark, or its own email from before. */
+async function siteAskedFor(tx: FirebaseFirestore.Transaction, requestId: string, companyId: string, intro: Record<string, any>,
+  day: OutcomeQuestionDay): Promise<boolean> {
+  if (typeof intro.siteOutcomeAsked?.[`d${day}`] === "string") return true;
+  const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  return (await tx.get(db!.collection(CAPTURE_OUTBOX_COLLECTION).doc(outcomeQuestionKey(requestId, companyId, "site", day)))).exists;
+}
+
+/**
+ * The site's questions on one job (X-3), in one transaction: when one introduction is owed the site's question now, one
+ * email asks about every introduction on the job that takes questions and whose own next date falls within
+ * `SITE_ROUND_GATHER_MS`, not yet asked for that date. One introduction: its own email and key, as before; several: one
+ * email, a section per company, keyed by the set (`siteOutcomeRoundKey`). Each one asked is marked for its date. On an
+ * internal test job only the internal test company's introduction is asked about, and only at the internal test inbox.
+ * Returns how many emails were queued.
+ */
+export async function queueSiteOutcomeRound(requestId: string, nowMs: number): Promise<number> {
+  if (!db) return 0;
+  const store = db;
+  const jobRef = store.collection("inboundRequests").doc(requestId);
+  const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
+  return store.runTransaction(async tx => {
+    const record = (await tx.get(jobRef)).data() as Record<string, unknown> | undefined;
+    if (!record) return 0;
+    const intros = (await tx.get(jobRef.collection(INTRODUCTIONS_SUBCOLLECTION).limit(SWEEP_PAGE))).docs;
+    const asked: Array<{ ref: FirebaseFirestore.DocumentReference; companyId: string; day: OutcomeQuestionDay; dueNow: boolean;
+      to: string; name: string }> = [];
+    for (const doc of intros) {
+      const data = (doc.data() ?? {}) as Record<string, any>;
+      const company = isInternalTestJob(record) ? (await tx.get(store.collection("robotTeamAccess").doc(doc.id))).data() : undefined;
+      if (!introductionTakesOutcomeQuestions(record, doc.id, company)) continue;
+      const day = dueOutcomeQuestionDay(data, nowMs + SITE_ROUND_GATHER_MS, "site");
+      if (day === null || await siteAskedFor(tx, requestId, doc.id, data, day)) continue;
+      const site = (await recipientsOf(data)).find(recipient => recipient.side === "site");
+      if (!site || (isInternalTestJob(record) && !isInternalTestInbox(site.to))) continue;
+      asked.push({ ref: doc.ref, companyId: doc.id, day, dueNow: dueOutcomeQuestionDay(data, nowMs, "site") === day, to: site.to,
+        name: site.otherSideName });
+    }
+    // A round goes only when one of its questions is due now; each address gets its own (one, on every real job).
+    const rounds = [...new Set(asked.map(item => item.to))].map(to => asked.filter(item => item.to === to))
+      .filter(round => round.some(item => item.dueNow));
+    const rows: Array<{ round: typeof asked; key: string; email: { subject: string; body: string };
+      ref: FirebaseFirestore.DocumentReference; exists: boolean }> = [];
+    for (const round of rounds) {
+      const one = round.length === 1;
+      const key = one ? outcomeQuestionKey(requestId, round[0].companyId, "site", round[0].day) : siteOutcomeRoundKey(requestId, round);
+      const email = one ? buildOutcomeQuestionEmail({ requestId, companyId: round[0].companyId, side: "site", otherSideName: round[0].name, nowMs })
+        : buildSiteOutcomeRoundEmail({ requestId, companies: round.map(item => ({ companyId: item.companyId, name: item.name })), nowMs });
+      const ref = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key);
+      rows.push({ round, key, email, ref, exists: (await tx.get(ref)).exists });
+    }
+    // Every read is above; the writes follow.
+    let queued = 0;
+    for (const { round, key, email, ref, exists } of rows) {
+      if (!exists) {
+        tx.create(ref, { ...buildOutboxEntry({ idempotencyKey: key, requestId, kind: JOB_OUTCOME_QUESTION_KIND, to: round[0].to,
+          subject: email.subject, body: email.body }),
+          ...(round.length > 1 ? { outcomeRound: round.map(item => ({ companyId: item.companyId, day: item.day })) } : {}) });
+        queued += 1;
+      }
+      for (const item of round) tx.set(item.ref, { siteOutcomeAsked: { [`d${item.day}`]: key } }, { merge: true });
+    }
+    return queued;
+  });
 }
 
 export function startJobOutcomeQuestionWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}): () => void {
@@ -228,8 +329,24 @@ export type OutcomeAnswerResult =
       finalAlready?: OutcomeState }
   | { ok: false; reason: "invalid_link" | "not_found" | "closed" | "store_unavailable" };
 
+/** The page's mark each emailed answer of the site's is (X-3): a visit, or a deployment agreed. */
+const PAGE_MARK_OF: Partial<Record<OutcomeState, "visitAtIso" | "pilotAtIso">> = { site_visit: "visitAtIso", pilot_agreed: "pilotAtIso" };
+/** The answers the site's page marks are (`markIntroductionProgress`), the other way. */
+export const OUTCOME_OF_PAGE_MARK: Readonly<Record<"visit" | "pilot", OutcomeState>> = { visit: "site_visit", pilot: "pilot_agreed" };
+
+/**
+ * The introduction's page marks with the site's emailed answer in them, or null when it changes none: the date it answered
+ * for a mark not set yet; a mark already set keeps its own date.
+ */
+function progressWithAnswer(intro: Record<string, any>, state: OutcomeState, now: Date): Record<string, unknown> | null {
+  const field = PAGE_MARK_OF[state];
+  const prior = intro.progress && typeof intro.progress === "object" ? intro.progress as Record<string, unknown> : {};
+  if (!field || typeof prior[field] === "string") return null;
+  return { ...prior, [field]: now.toISOString(), updatedAtIso: now.toISOString(), markedBy: "site" };
+}
+
 /** The latest answer of each side, as stored beside `outcomes`: every field written, `reason` null when none. */
-function latestBySide(outcomes: unknown[]): LatestOutcomeBySide {
+export function latestBySide(outcomes: unknown[]): LatestOutcomeBySide {
   const latest = latestOutcome({ outcomes });
   const out: LatestOutcomeBySide = {};
   for (const side of ["site", "company"] as const) {
@@ -277,7 +394,9 @@ export async function recordOutcomeAnswer(token: string, now = new Date(), optio
     const reason = payload.state === "not_going_ahead" && isNotGoingAheadReason(options.reason) ? options.reason : null;
     const entry = { by: payload.by, state: payload.state, atIso: now.toISOString(), ...(reason ? { reason } : {}), link } as OutcomeRecord;
     const outcomes = [...existing, entry];
-    tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) });
+    // One record (X-3): the site's "Site visit booked or done" or "Deployment agreed" is also the mark its job page shows.
+    const progress = payload.by === "site" && typeof data.cancelledAtIso !== "string" ? progressWithAnswer(data, payload.state, now) : null;
+    tx.update(introRef, { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes), ...(progress ? { progress } : {}) });
     return { ok: true, state: payload.state, recorded: true, ...(reason ? { notGoingAheadReason: reason } : {}) };
   });
 }

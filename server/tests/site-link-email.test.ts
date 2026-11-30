@@ -1,0 +1,252 @@
+// @vitest-environment node
+/**
+ * A wrong or ignored email no longer strands a job (stress test S-1, owner-approved 2026-11-30), OFFLINE: the real site
+ * routes (the status read, "Send it again", "Wrong address? Change it") and the outbox's check at dispatch, against the
+ * fake Firestore; no email is delivered.
+ *
+ * - The page the job was posted from (its owner link was handed to the browser, never emailed) shows the address the link
+ *   went to, in full, while the poster is unproven; an emailed link, a film link and a proven job are shown none.
+ * - "Send it again" queues the job's link email (`task_received`, the kind of its first email) to its own address again,
+ *   answers the same whatever happens, and stops at the limits one address has.
+ * - "Wrong address? Change it" works only from that page, only while the poster is unproven: the job's contact email and
+ *   its keyed hash become the new address's, the link email goes there, a link emailed to the old address proves nothing
+ *   from then on and a link email still queued to it is cancelled when it would go. After proof it is refused.
+ */
+import express from "express";
+import { createServer, type Server } from "node:http";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { CHANGE_EMAIL_NOT_HERE, CHANGE_EMAIL_PROVEN, CHANGE_EMAIL_TOO_MANY } from "../../client/src/lib/jobLinkEmail";
+import { EMAIL_REFUSAL_SENTENCES } from "../../client/src/lib/emailAddress";
+
+vi.mock("../../client/src/lib/firebaseAdmin", async () => {
+  const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
+  return { default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP", delete: () => FAKE_FIELD_DELETE } } },
+    dbAdmin: sharedFakeFirestore, authAdmin: null, storageAdmin: null };
+});
+const logged = vi.hoisted(() => ({ lines: [] as unknown[] }));
+vi.mock("../logger", () => {
+  const keep = (...args: unknown[]) => { logged.lines.push(args); };
+  return { logger: { info: vi.fn(keep), warn: vi.fn(keep), error: vi.fn(keep), debug: vi.fn(keep) } };
+});
+vi.mock("../utils/field-encryption", async importOriginal => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  return { ...actual, decryptFieldValue: vi.fn(async (value: unknown) => typeof value === "string" || value == null
+    ? String(value ?? "").replace(/^encrypted:/, "") : actual.decryptFieldValue(value as never)) };
+});
+vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from this test"); }) }));
+vi.mock("../utils/siteWalkthrough", async importOriginal => ({ ...await importOriginal<typeof import("../utils/siteWalkthrough")>(),
+  savedWalkthrough: vi.fn(async () => ({ upload: { captureReceived: false, uploadState: "none" }, received: false, uploadState: "none" })) }));
+
+const { default: briefRouter } = await import("../routes/site-task-brief");
+const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
+const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+const { posterEmailKey } = await import("../utils/sitePoster");
+const { resetSiteLinkEmailLimitForTests } = await import("../utils/siteLinkEmailLimit");
+const { __resetDurableDailyCapsForTests } = await import("../utils/durableDailyCaps");
+const { enqueueTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
+const { taskLifecycleNotificationIsCurrent } = await import("../utils/taskLifecycleNotificationAuthority");
+const { decryptFieldValue } = await import("../utils/field-encryption");
+
+const ID = "req-link-email";
+const AT = "2026-11-30T09:00:00.000Z";
+const TYPO = "site.owner@exmaple.test";
+const RIGHT = "site.owner@example.test";
+
+function describedJob(extra: Record<string, unknown> = {}) {
+  return {
+    requestId: ID,
+    contact: { email: `encrypted:${TYPO}` },
+    request: { buyerType: "site_operator", capture_mode: "self_capture", capture_region: "us", siteLocation: "encrypted:Austin, Texas",
+      siteLocationMetadata: { country: "encrypted:US", state: "encrypted:Texas", city: "encrypted:Austin" },
+      description_authority: { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: AT }, consent_attestation: null },
+    public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, descriptionStatementVersion: "2026-11-29.v7" }),
+    poster_email_key: posterEmailKey(TYPO),
+    ...extra,
+  };
+}
+
+let server: Server;
+let base = "";
+const CSRF = { "content-type": "application/json", cookie: "csrf_token=link-email-test", "x-csrf-token": "link-email-test" };
+async function call(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {
+  const response = await fetch(`${base}${url}`, { method, headers: { ...CSRF, ...headers },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const raw = await response.text();
+  return { status: response.status, raw, body: JSON.parse(raw || "null") as Record<string, any>, setCookies: response.headers.getSetCookie() };
+}
+/** The owner link the start form hands to the posting browser: never emailed. */
+const postingToken = (scope: "owner" | "film" = "owner") =>
+  createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope });
+/** An owner link as a job email carries it. */
+const emailedToken = () =>
+  createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner", via: "email" });
+async function statusRead(token: string, cookie = "") {
+  const read = await call("GET", `/api/site-task-brief/${token}/status`, undefined, cookie ? { cookie } : {});
+  expect(read.status, read.raw).toBe(200);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  return read;
+}
+const jobDoc = () => state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+const linkRows = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/"))
+  .map(([key, value]) => ({ key: key.slice("captureOutbox/".length), ...(value as Record<string, any>) }))
+  .filter(row => row.kind === "task_received");
+const sendAgain = (token = postingToken()) => call("POST", `/api/site-task-brief/${token}/link-email`, {});
+const changeTo = (email: string, token = postingToken()) => call("POST", `/api/site-task-brief/${token}/contact-email`, { email });
+/** The `/capture-upload/` token in an outbox row's body. */
+const tokenIn = (body: string) => /\/capture-upload\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/.exec(body)?.[1] ?? "";
+
+beforeEach(async () => {
+  state.docs.clear();
+  logged.lines = [];
+  resetSiteLinkEmailLimitForTests();
+  __resetDurableDailyCapsForTests();
+  vi.stubEnv("FIELD_ENCRYPTION_MASTER_KEY", Buffer.alloc(32, 7).toString("base64"));
+  vi.stubEnv("FIELD_ENCRYPTION_KMS_KEY_NAME", "");
+  vi.stubEnv("BLUEPRINT_DESCRIBED_JOB_NAME_CHECK", "off");
+  state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet", confirmedAtIso: AT });
+  state.docs.set(`inboundRequests/${ID}`, describedJob());
+  const app = express();
+  app.use(express.json());
+  app.use("/api/site-task-brief", briefRouter);
+  server = createServer(app);
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", () => resolve()));
+  const address = server.address();
+  base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
+});
+
+describe("the page the job was posted from shows the address the link went to", () => {
+  it("in full, while the poster is unproven; never to an emailed link, a film link or a proven job", async () => {
+    const posting = await statusRead(postingToken());
+    expect(posting.body.companyStatus.described).toMatchObject({ waiting: "proof", sentTo: TYPO });
+    // An emailed link proves the poster as it opens: it is shown no address (and the read proves the job).
+    const emailed = await call("GET", `/api/site-task-brief/${emailedToken()}/status`);
+    expect(emailed.body.companyStatus.described).not.toHaveProperty("sentTo");
+    expect((await call("GET", `/api/site-task-brief/${postingToken("film")}/status`)).raw).not.toContain(TYPO);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(jobDoc().poster_email_proof).toBeTruthy();
+    const proven = await statusRead(postingToken());
+    expect(proven.raw).not.toContain(TYPO);
+    // Nothing logs the address.
+    expect(JSON.stringify(logged.lines)).not.toContain(TYPO);
+  });
+
+  it("not on a job saved to an account, nor on an internal test job", async () => {
+    state.docs.set(`inboundRequests/${ID}`, describedJob({ account_owner_uid: "uid-unverified" }));
+    expect((await statusRead(postingToken())).raw).not.toContain(TYPO);
+  });
+});
+
+describe("Send it again", () => {
+  it("queues the job's link email to its own address again, answers the same, and stops at the address's daily limit", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
+    const first = await sendAgain();
+    expect(first.status, first.raw).toBe(202);
+    expect(linkRows()).toHaveLength(1);
+    expect(linkRows()[0]).toMatchObject({ to: TYPO, kind: "task_received" });
+    expect(linkRows()[0].key).toMatch(new RegExp(`^${ID}:task_received:again-`));
+    // It carries a fresh 6-digit code (S-2), stored on the job as a keyed hash only.
+    expect(linkRows()[0].body).toMatch(/enter this code: \d{6}\./);
+    expect(jobDoc().poster_email_codes).toHaveLength(1);
+    // A second press in the same minute is the same email.
+    expect((await sendAgain()).body).toEqual(first.body);
+    expect(linkRows()).toHaveLength(1);
+    // The next minute: a second email, the second this unproven address may get in a day.
+    vi.setSystemTime(new Date("2026-11-30T10:01:00.000Z"));
+    expect((await sendAgain()).body).toEqual(first.body);
+    expect(linkRows()).toHaveLength(2);
+    // Then the daily limit holds it back, and the answer is the same.
+    vi.setSystemTime(new Date("2026-11-30T10:02:00.000Z"));
+    expect((await sendAgain()).body).toEqual(first.body);
+    expect(linkRows()).toHaveLength(2);
+  });
+
+  it("stops at three emails an hour to one address, across presses", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_PER_RECIPIENT_DAILY_LIMIT", "20");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    for (let minute = 0; minute < 5; minute += 1) {
+      vi.setSystemTime(new Date(`2026-11-30T11:0${minute}:00.000Z`));
+      expect((await sendAgain()).status).toBe(202);
+    }
+    expect(linkRows()).toHaveLength(3);
+  });
+
+  it("sends nothing once the poster is proven, and nothing for a film link", async () => {
+    expect((await sendAgain(postingToken("film"))).status).toBe(403);
+    await statusRead(emailedToken());
+    expect(jobDoc().poster_email_proof).toBeTruthy();
+    expect((await sendAgain()).status).toBe(202);
+    expect(linkRows()).toEqual([]);
+  });
+});
+
+describe("Wrong address? Change it", () => {
+  it("only from the page the job was posted from, with an address the start form would take", async () => {
+    const fromEmail = await changeTo(RIGHT, emailedToken());
+    expect(fromEmail.status).toBe(403);
+    expect(fromEmail.body).toMatchObject({ code: "contact_email_not_here", error: CHANGE_EMAIL_NOT_HERE });
+    const bad = await changeTo("not an address");
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ field: "email", error: EMAIL_REFUSAL_SENTENCES.invalid });
+    expect(String(await decryptFieldValue(jobDoc().contact.email))).toBe(TYPO);
+    expect(linkRows()).toEqual([]);
+  });
+
+  it("sets the job's address, emails the link there, and a link emailed to the old address proves nothing from then on", async () => {
+    // The first email, to the mistyped address, still queued; and a link that went there earlier.
+    await enqueueTaskLifecycleNotification({ requestId: ID, milestone: "task_received" });
+    const [old] = linkRows();
+    expect(old.to).toBe(TYPO);
+    const oldLink = tokenIn(old.body);
+    expect(oldLink).toBeTruthy();
+    await new Promise(resolve => setTimeout(resolve, 5));
+
+    const changed = await changeTo(` ${RIGHT.toUpperCase()} `);
+    expect(changed.status, changed.raw).toBe(200);
+    expect(changed.body).toEqual({ ok: true, sentTo: RIGHT });
+    expect(String(await decryptFieldValue(jobDoc().contact.email))).toBe(RIGHT);
+    expect(jobDoc().poster_email_key).toBe(posterEmailKey(RIGHT));
+    expect(jobDoc().contact.email).not.toContain(RIGHT);
+    const fresh = linkRows().find(row => row.to === RIGHT);
+    expect(fresh).toBeTruthy();
+    expect(fresh!.key).toMatch(new RegExp(`^${ID}:task_received:changed-`));
+
+    // The row still queued to the old address is cancelled when it would go; the new one goes.
+    expect(await taskLifecycleNotificationIsCurrent(old as never)).toBe(false);
+    expect(await taskLifecycleNotificationIsCurrent(fresh as never)).toBe(true);
+
+    // The old address's link opens the job but proves nothing, and marks no browser.
+    const opened = await statusRead(oldLink);
+    expect(opened.setCookies.filter(cookie => cookie.startsWith("bp_site_") || cookie.startsWith("bp_addr_"))).toEqual([]);
+    expect(jobDoc().poster_email_proof).toBeUndefined();
+    expect(opened.raw).not.toContain(RIGHT);
+    // The posting page shows the new address.
+    expect((await statusRead(postingToken())).body.companyStatus.described).toMatchObject({ waiting: "proof", sentTo: RIGHT });
+
+    // The new address's link proves the poster and marks its browser; from then on the address cannot change here.
+    const proved = await statusRead(tokenIn(fresh!.body));
+    expect(proved.setCookies.some(cookie => cookie.startsWith("bp_site_"))).toBe(true);
+    expect(jobDoc().poster_email_proof).toMatchObject({ key: posterEmailKey(RIGHT) });
+    const late = await changeTo("someone.else@example.test");
+    expect(late.status).toBe(409);
+    expect(late.body).toMatchObject({ code: "contact_email_proven", error: CHANGE_EMAIL_PROVEN });
+    expect(String(await decryptFieldValue(jobDoc().contact.email))).toBe(RIGHT);
+    expect(JSON.stringify(logged.lines)).not.toMatch(/example\.test|exmaple\.test/);
+  });
+
+  it("is refused on a job saved to an account, and after three changes", async () => {
+    state.docs.set(`inboundRequests/${ID}`, describedJob({ account_owner_uid: "uid-unverified" }));
+    expect((await changeTo(RIGHT)).body).toMatchObject({ code: "contact_email_not_here", error: CHANGE_EMAIL_NOT_HERE });
+    state.docs.set(`inboundRequests/${ID}`, describedJob());
+    for (const n of [1, 2, 3]) expect((await changeTo(`site${n}@example.test`)).status).toBe(200);
+    const fourth = await changeTo("site4@example.test");
+    expect(fourth.status).toBe(409);
+    expect(fourth.body).toMatchObject({ code: "contact_email_too_many", error: CHANGE_EMAIL_TOO_MANY });
+  });
+});

@@ -1,6 +1,8 @@
 import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
+import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
+import { PILOT_OFFER_FORM_LEAD, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_OFFER_SETTINGS_LINK } from "@/lib/pilotOffers";
 import { useWorkspace } from "@/lib/workspace";
 import { Frame, ActionLink, Empty, Feedback, Tag } from "@/components/workspace/WorkspaceUI";
 import type { WorkspaceTask } from "@/types/workspace";
@@ -93,6 +95,41 @@ function VerifyToSeeJobs() {
   );
 }
 
+/** Where the company's offer form is: one press from its home. */
+export const DEPLOYMENT_OFFER_PATH = "/settings/deployment-offer";
+
+/**
+ * "Your deployment offer" (owner, 2026-11-30; friction audit C-10): on a company's home, one press to its offer, "Publish
+ * one" while it has none and "Edit" once it has one, with where the offer stands. The offer is read with the company's
+ * own sign-in, as its form reads it; until that read answers the row has no press, so it never says the wrong one.
+ */
+function DeploymentOfferRow() {
+  const currentUser = useOptionalAuth()?.currentUser ?? null;
+  const [offer, setOffer] = useState<"reading" | "none" | "published" | "paused">("reading");
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    (async () => {
+      const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(currentUser) });
+      const body = response.ok ? await response.json().catch(() => null) : null;
+      if (active) setOffer(!body?.offer ? "none" : body.offer.published ? "published" : "paused");
+    })().catch(() => { if (active) setOffer("none"); });
+    return () => { active = false; };
+  }, [currentUser?.uid]);
+  const has = offer === "published" || offer === "paused";
+  return (
+    <section className="ws-section ws-offer-row">
+      <h2>{PILOT_OFFER_SETTINGS_LINK}</h2>
+      <p className="ws-note">{offer === "published" ? PILOT_OFFER_PUBLISHED : offer === "paused" ? PILOT_OFFER_PAUSED : PILOT_OFFER_FORM_LEAD}</p>
+      {offer !== "reading" && (
+        <ActionLink href={DEPLOYMENT_OFFER_PATH}>
+          {has ? "Edit" : "Publish one"}<span className="sr-only">{has ? " your deployment offer" : " deployment offer"}</span>
+        </ActionLink>
+      )}
+    </section>
+  );
+}
+
 export default function Overview() {
   const query = useWorkspace(),
     currentUser = useOptionalAuth()?.currentUser ?? null,
@@ -130,6 +167,7 @@ export default function Overview() {
           See the jobs sites have sent and answer each one.
         </Empty>
       )}
+      {!site && query.data && <DeploymentOfferRow />}
     </Frame>
   );
 }

@@ -45,6 +45,8 @@ import { automationBatch } from "./automationBatch";
 import { taskLifecycleNotificationIsCurrent } from "./taskLifecycleNotificationAuthority";
 import { clarificationNoticeIsCurrent } from "./jobClarifications";
 import { replyReminderIsCurrent, SITE_QUESTION_WAIT_MAX_MS, siteQuestionNoticeWaits } from "./siteReplyReminders";
+import { applicationReminderIsCurrent } from "./siteApplicationReminders";
+import { answersDigestCheck, isAnswersDigestKey } from "./siteAnswerDigest";
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { sendEmail } from "./email";
@@ -70,6 +72,9 @@ export type OutboxKind =
   | "account_notice"
   /** Site: we have its job, with the private link to its job page. */
   | "task_received"
+  /** Site: one reminder, 24 hours after posting, while its described job still waits for its link to be opened
+   * (stress test X-1, owner-approved 2026-11-30; `jobLinkReminder.ts`). */
+  | "job_link_reminder"
   /** Site: a fresh private link to its job page, asked for from an expired one (its way back in, like a password reset). */
   | "fresh_link"
   /** Site: the link to its list of all its jobs, asked for from one job's page; to the job's own email, no job detail
@@ -77,7 +82,8 @@ export type OutboxKind =
   | "your_jobs"
   /** Site: its job went to the approved deployment companies (package E, E4): once per job, with the count. */
   | "job_sent"
-  /** Site: a deployment company answered about its job: once per company and answer. */
+  /** Site: a deployment company answered about its job: once per company and answer; the answers given within 15 minutes
+   * after the last one go as one digest row of this kind (`siteAnswerDigest.ts`, X-2). */
   | "company_answered"
   /** Site: it asked to meet a company; the company's details (E6): once per introduction. */
   | "introduction_made_site"
@@ -96,9 +102,12 @@ export type OutboxKind =
   | "job_clarification"
   /** Site: a company's question is still unanswered at its reply date; once per question (`siteReplyReminders.ts`). */
   | "site_reply_reminder"
+  /** Site: companies' applications have waited three days on its press; once per job and waiting set
+   * (`siteApplicationReminders.ts`). */
+  | "site_application_reminder"
   /** Company: the site asked to meet it; the site's details (E6): once per introduction. */
   | "introduction_made_company"
-  /** Both sides, at 14, 45 and 90 days after an introduction: what happened (E8). */
+  /** Both sides, at 14, 45 and 90 days after an introduction: what happened (E8); the site one email per round per job (X-3). */
   | "job_outcome_question"
   /** Company: a job it was sent was withdrawn; delete any copy (the site's recording statement asks it; `withdrawalCompanyNotice.ts`). */
   | "job_withdrawn_company"
@@ -106,6 +115,8 @@ export type OutboxKind =
   | "company_simulation_ready"
   /** Company: a site asked for the pilot its standing offer describes; once per job (owner, 2026-11-28; `pilotOffers.ts`). */
   | "pilot_requested_company"
+  /** Company: the site's request still unanswered after 3 days; once per request (owner-approved 2026-11-30; `pilotRequestWaits.ts`). */
+  | "pilot_request_reminder"
   /** Site: a deployment offer first fits its job; once per job, no company named (owner, 2026-11-28; `siteOfferNotice.ts`). */
   | "site_offers_fit"
   /** Site: a company first asked to see a video of its described job; once per job, no company named (owner, 2026-11-29;
@@ -117,8 +128,12 @@ export type OutboxKind =
    * application and notice, link-only (`ownerApplicationNotice.ts`). */
   | "ops_access_application";
 
-/** `held`: the site's "Meet {company}" email, waiting for the company's introduction email to be sent (H2). */
-export type OutboxStatus = "pending" | "claimed" | "dispatching" | "unknown" | "sent" | "failed" | "cancelled" | "review_required" | "held";
+/**
+ * `held`: the site's "Meet {company}" email, waiting for the company's introduction email to be sent (H2). `combined`: a
+ * site's answer email told in the window's one digest instead (`siteAnswerDigest.ts`, X-2); never sent itself.
+ */
+export type OutboxStatus = "pending" | "claimed" | "dispatching" | "unknown" | "sent" | "failed" | "cancelled" | "review_required" | "held"
+  | "combined";
 
 export interface OutboxEntry {
   idempotencyKey: string;
@@ -456,14 +471,19 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
   const queued = doc.data() as OutboxEntry;
   const bodyNow = queued.kind === "task_received" && queued.status === "pending"
     ? await import("./taskLifecycleNotifications").then(module => module.jobLinkBodyNow(queued)).catch(() => null) : null;
+  // The answers' digest is built again from the answers still true when it goes (`siteAnswerDigest.ts`, X-2).
+  const digestNow = queued.kind === "company_answered" && queued.status === "pending" && isAnswersDigestKey(queued.requestId, queued.idempotencyKey)
+    ? await import("./siteAnswerDigest").then(module => module.answersDigestNow(queued)).catch(() => null) : null;
+  const messageNow: { subject?: string; body: string; extra?: Row } | null = bodyNow !== null ? { body: bodyNow } : digestNow;
   const claim = await store.runTransaction(async tx => {
     const current = (await tx.get(doc.ref)).data() as OutboxEntry | undefined;
     const nowMs = Date.now();
     if (current?.status === "pending") {
       if (!attemptIsDue(current, nowMs)) return null;
-      // Only over the exact body it was read from, on a row still never tried.
-      const entry = bodyNow && current.body === queued.body && !current.attempts ? { ...current, body: bodyNow } : current;
-      tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { body: entry.body }), deliveryToken: token,
+      // Only over the exact words it was read from, on a row still never tried.
+      const entry = messageNow && current.body === queued.body && current.subject === queued.subject && !current.attempts
+        ? { ...current, subject: messageNow.subject ?? current.subject, body: messageNow.body } : current;
+      tx.set(doc.ref, { status: "claimed", ...(entry === current ? {} : { subject: entry.subject, body: entry.body, ...(messageNow?.extra ?? {}) }), deliveryToken: token,
         deliveryDigest: messageDigest(entry), deliveryLeaseUntilMs: nowMs + DELIVERY_LEASE_MS }, { merge: true });
       return { entry, uncertain: false };
     }
@@ -533,7 +553,7 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentCaptureNotice = await taskLifecycleNotificationIsCurrent(entry, tx);
       const currentJobAlert = await jobAlertIsCurrent(entry, tx);
       const currentClarification = await clarificationNoticeIsCurrent(entry, tx);
-      const currentReplyReminder = await replyReminderIsCurrent(entry, tx);
+      const currentReplyReminder = await replyReminderIsCurrent(entry, tx) && await applicationReminderIsCurrent(entry, tx);
       const introduction = await introductionEmailCheck(entry, tx);
       const currentIntroduction = introduction.current;
       // The site's "Meet {company}" waits for the company's email to be sent (H2). Not an attempt, not a cancellation.
@@ -555,6 +575,17 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);
         return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
+      }
+      // The answers' digest says exactly what is true when it goes (X-2; `answersDigestCheck`): built again on the next pass
+      // when an answer changed, waiting while a question it carries is not on the site's page yet, cancelled when none is left.
+      if (!uncertain) {
+        const digest = await answersDigestCheck(entry, tx);
+        if (digest === "none") return stop({ status: "cancelled", ...clearedIntroductionDetails(entry) }, "notice_not_current");
+        if (digest === "wait" || digest === "changed") {
+          tx.set(doc.ref, { status: "pending", lastError: digest === "wait" ? "waiting_for_question_check" : "answers_changed_since_built",
+            nextAttemptAtMs: Date.now() + (digest === "wait" ? 60_000 : 0) }, { merge: true });
+          return false;
+        }
       }
       // The site's question email waits until its page shows the company's question (G-03; `siteQuestionNoticeWaits`):
       // not an attempt, not a cancellation, checked again in a minute; past its longest wait it is cancelled, never sent.

@@ -14,6 +14,7 @@
  * outbox delivers a test job's question to that inbox only (`internalTestRowMayBeDelivered`). An answer is never a
  * billable event and changes none.
  */
+import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { FINAL_OUTCOME_STATES, isNotGoingAheadReason, isOutcomeState, type NotGoingAheadReason, type OutcomeState }
   from "../../client/src/lib/jobOutcomeStates";
@@ -106,6 +107,26 @@ export function outcomeQuestionKey(requestId: string, companyId: string, side: O
   return `job-outcome-question:${requestId}:${companyId}:${side}:d${day}`;
 }
 
+/**
+ * The site's one email for a round that asks about several introductions on one job (owner-approved 2026-11-30, X-3): its
+ * id is fixed by the job and the set of introductions and dates it asks about (`outcomeRound` on its row), so it is
+ * queued once. A round about one introduction keeps that introduction's own key (`outcomeQuestionKey`).
+ */
+export function siteOutcomeRoundKey(requestId: string, round: ReadonlyArray<{ companyId: string; day: OutcomeQuestionDay }>): string {
+  const set = round.map(item => `${item.companyId}:d${item.day}`).sort().join("\n");
+  return `job-outcome-question:${requestId}:site-round:${createHash("sha256").update(set).digest("hex").slice(0, 32)}`;
+}
+export function isSiteOutcomeRoundKey(requestId: string, key: string): boolean {
+  return /^[a-f0-9]{32}$/.test(key.slice(`job-outcome-question:${requestId}:site-round:`.length))
+    && key.startsWith(`job-outcome-question:${requestId}:site-round:`);
+}
+/** A round row's introductions and dates, as written on it; only well-formed entries. */
+export function outcomeRoundOf(value: unknown): Array<{ companyId: string; day: OutcomeQuestionDay }> {
+  return (Array.isArray(value) ? value : []).filter((item): item is { companyId: string; day: OutcomeQuestionDay } =>
+    Boolean(item) && typeof item.companyId === "string" && item.companyId.length > 0 && !item.companyId.includes("/")
+    && (OUTCOME_QUESTION_DAYS as readonly number[]).includes(item.day));
+}
+
 /** The company and side a stored key names, given the job it was queued for. */
 export function parseOutcomeQuestionKey(requestId: string, key: string): { companyId: string; side: OutcomeSide; day: OutcomeQuestionDay } | null {
   const prefix = `job-outcome-question:${requestId}:`;
@@ -121,9 +142,26 @@ export function parseOutcomeQuestionKey(requestId: string, key: string): { compa
  * not withdrawn; to the company, only while it is an approved deployment company. On an internal test job, only for its
  * introduction to the internal test company (both sides).
  */
-export async function outcomeQuestionIsCurrent(entry: { kind: string; requestId: string; idempotencyKey?: string },
+export async function outcomeQuestionIsCurrent(entry: { kind: string; requestId: string; idempotencyKey?: string; outcomeRound?: unknown },
   tx?: FirebaseFirestore.Transaction): Promise<boolean> {
   if (entry.kind !== JOB_OUTCOME_QUESTION_KIND) return true;
+  // The site's one email about several introductions (X-3): while the site may still be asked, and at least one of them
+  // still takes its questions (an answer on a link of one that ended records nothing more, as for its own email).
+  if (entry.idempotencyKey && isSiteOutcomeRoundKey(entry.requestId, entry.idempotencyKey)) {
+    if (!db) throw new Error("job_outcome_store_unavailable");
+    const round = outcomeRoundOf(entry.outcomeRound);
+    if (!round.length || siteOutcomeRoundKey(entry.requestId, round) !== entry.idempotencyKey) return false;
+    const jobRef = db.collection("inboundRequests").doc(entry.requestId);
+    const job = tx ? await tx.get(jobRef) : await jobRef.get();
+    const record = job.exists ? job.data() as Record<string, unknown> : null;
+    if (!await jobTakesOutcomeQuestions(entry.requestId, record, tx)) return false;
+    for (const { companyId } of round) {
+      const introRef = jobRef.collection(INTRODUCTIONS_SUBCOLLECTION).doc(companyId);
+      const intro = tx ? await tx.get(introRef) : await introRef.get();
+      if (intro.exists && !outcomeQuestionsEnded(intro.data() as IntroductionLike, "site")) return true;
+    }
+    return false;
+  }
   const parsed = entry.idempotencyKey ? parseOutcomeQuestionKey(entry.requestId, entry.idempotencyKey) : null;
   if (!parsed) return false;
   if (!db) throw new Error("job_outcome_store_unavailable");

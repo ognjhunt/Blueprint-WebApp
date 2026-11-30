@@ -5,6 +5,7 @@ import { AddVideoCard, DescribedAgreement, DescribedJobStatus, EMAIL_HELD_LINE, 
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DECISION_JOB_FACT_KEYS } from "@/lib/jobFacts";
 import { JobFacts } from "@/components/site/JobFacts";
+import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_BUTTON, changedTo, mailSentTo, sendAgainAsked } from "@/lib/jobLinkEmail";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
@@ -178,6 +179,55 @@ describe("a described job's own pieces", () => {
     expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0 })).toMatchObject({ emailHeld: true });
     expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "proof", emailHeld: "recipient_daily_limit", askers: 0 }))
       .not.toHaveProperty("emailHeld");
+  });
+
+  // Stress test S-1 (owner-approved, 2026-11-30): a mistyped address stranded the job, and nothing showed the address. The
+  // page the job was posted from shows it in full, with "Send it again" and "Wrong address? Change it".
+  it("shows the address the link went to, sends it again and changes it, on the status and the posted state", async () => {
+    const calls: Array<{ url: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init?.body ?? "null")) });
+      return url.endsWith("/contact-email") ? new Response(JSON.stringify({ ok: true, sentTo: "site.owner@example.test" }), { status: 200 })
+        : new Response(JSON.stringify({ ok: true }), { status: 202 });
+    }));
+    const onChanged = vi.fn();
+    const view = { posted: true, listed: false, waiting: "proof" as const, askers: 0, sentTo: "site.owner@exmaple.test" };
+    expect(sanitizeDescribedView(view)).toMatchObject({ sentTo: "site.owner@exmaple.test" });
+    expect(sanitizeDescribedView({ ...view, sentTo: "not an address" })).not.toHaveProperty("sentTo");
+    expect(sanitizeDescribedView({ ...view, waiting: "words" })).not.toHaveProperty("sentTo");
+    render(<DescribedJobStatus token="tok" view={view} onChanged={onChanged} />);
+    const status = screen.getByTestId("described-status");
+    expect(status).toHaveTextContent(`Check your email${MAIL_LINE}${mailSentTo("site.owner@exmaple.test")}`);
+    fireEvent.click(within(status).getByRole("button", { name: SEND_AGAIN_BUTTON }));
+    await waitFor(() => expect(within(status).getByRole("status")).toHaveTextContent(sendAgainAsked("site.owner@exmaple.test")));
+    expect(calls).toEqual([{ url: "/api/site-task-brief/tok/link-email", body: {} }]);
+    expect(sendAgainAsked("x@example.test")).not.toMatch(/on its way|sent you|will/i);
+
+    fireEvent.click(within(status).getByRole("button", { name: CHANGE_EMAIL_BUTTON }));
+    const field = within(status).getByLabelText(CHANGE_EMAIL_LABEL);
+    expect(field).toHaveFocus();
+    // An address the start form would refuse is refused here first, with its sentence, and nothing is sent.
+    fireEvent.change(field, { target: { value: "not an address" } });
+    fireEvent.click(within(status).getByRole("button", { name: CHANGE_EMAIL_SAVE }));
+    expect(within(status).getByRole("alert")).toHaveTextContent("Check your email address.");
+    expect(calls).toHaveLength(1);
+    fireEvent.change(field, { target: { value: " Site.Owner@Example.test " } });
+    fireEvent.click(within(status).getByRole("button", { name: CHANGE_EMAIL_SAVE }));
+    await waitFor(() => expect(status).toHaveTextContent(changedTo("site.owner@example.test")));
+    expect(calls[1]).toEqual({ url: "/api/site-task-brief/tok/contact-email", body: { email: "site.owner@example.test" } });
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("shows the address controls on the posted state of an unproven job, and none without the address", () => {
+    const view = { posted: true, listed: false, waiting: "proof" as const, askers: 0, sentTo: "site.owner@exmaple.test" };
+    const { unmount } = render(<PostedState token="tok" view={view} onContinue={() => undefined} />);
+    expect(screen.getByText(mailSentTo("site.owner@exmaple.test"))).toBeVisible();
+    expect(screen.getByRole("button", { name: SEND_AGAIN_BUTTON })).toBeVisible();
+    expect(screen.getByRole("button", { name: CHANGE_EMAIL_BUTTON })).toBeVisible();
+    unmount();
+    render(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, waiting: "proof", askers: 0 }} onChanged={() => undefined} />);
+    expect(screen.queryByRole("button", { name: SEND_AGAIN_BUTTON })).toBeNull();
+    expect(screen.queryByRole("button", { name: CHANGE_EMAIL_BUTTON })).toBeNull();
   });
 
   // Stress test 2026-11-29 (H-22): "Save and post" was disabled while it saved and then replaced by the new status, so the

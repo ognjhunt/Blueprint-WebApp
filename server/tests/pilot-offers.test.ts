@@ -403,6 +403,8 @@ describe("the site's request", () => {
     expect(row).toMatchObject({ to: NORTH.email, subject: "A site asked for your deployment offer", status: "pending",
       idempotencyKey: pilotRequestEmailKey(ID, sha(NORTH.email)) });
     expect(row.body).toContain(`/jobs/${ID}?link=`);
+    // It lands on the company's response, where Confirm is (owner, 2026-11-30; X-8).
+    expect(row.body).toMatch(new RegExp(`/jobs/${ID}\\?link=[^\\s#]+#your-response$`, "m"));
     expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
     expect(row.body).not.toMatch(/5,000|8,000|\d+ weeks|Austin|Texas|owner@/);
     const current = () => sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(row as never, tx as never));
@@ -413,6 +415,75 @@ describe("the site's request", () => {
     state.docs.set(`inboundRequests/${ID}`, job);
     state.docs.delete(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`);
     expect(await current()).toBe(false);
+  });
+});
+
+// X-5 (owner-approved 2026-11-30): a request the company never answers gets one reminder to the company at 3 days, with its
+// one-use sign-in link to the job, and ends at 14 days: the site's card says the company did not answer, and the company is
+// told nothing more.
+describe("a request the company does not answer (X-5)", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const waitKey = (record: { email: string }) => `pilotRequestWaits/${ID}__${sha(record.email)}`;
+  const reminders = () => docsUnder("captureOutbox/").filter(row => row.kind === "pilot_request_reminder");
+
+  it("reminds the company once at 3 days with its one-use job link, then ends the request at 14 days", async () => {
+    const { sweepPilotRequestWaits, pilotRequestWaitIsCurrent } = await import("../utils/pilotRequestWaits");
+    await putOffer(NORTH);
+    const first = await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect(first.status, first.raw).toBe(200);
+    const asked = Date.parse(first.body.requestedAtIso);
+    expect(state.docs.get(waitKey(NORTH))).toMatchObject({ state: "open", requestedAtIso: first.body.requestedAtIso,
+      remindAtIso: new Date(asked + 3 * DAY_MS).toISOString(), endAtIso: new Date(asked + 14 * DAY_MS).toISOString() });
+    expect(await sweepPilotRequestWaits(asked + 3 * DAY_MS - 1)).toEqual({ reminded: 0, ended: 0 });
+    expect(await sweepPilotRequestWaits(asked + 3 * DAY_MS)).toEqual({ reminded: 1, ended: 0 });
+    expect(await sweepPilotRequestWaits(asked + 4 * DAY_MS)).toEqual({ reminded: 0, ended: 0 });
+    expect(reminders()).toHaveLength(1);
+    const [row] = reminders();
+    expect(row).toMatchObject({ to: NORTH.email, subject: "A site is waiting to hear from you", status: "pending" });
+    expect(row.body).toContain("A site asked for your deployment offer on ");
+    expect(row.body).toContain("Open the job to confirm, ask a question or say it is not a fit.");
+    expect(row.body).toMatch(new RegExp(`Open the job:\\nhttps?://\\S+/jobs/${ID}\\?link=\\S+`));
+    expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
+    expect(row.body).not.toMatch(/5,000|8,000|\d+ weeks|Austin|Texas|owner@/);
+    expect(row.body.replace(/https?:\/\/\S+/g, "")).not.toMatch(/\bpilot/i);
+    const current = () => sharedFakeFirestore.runTransaction(tx => pilotRequestEmailIsCurrent(row as never, tx as never));
+    expect(await current()).toBe(true);
+    // Fourteen days on, still unanswered: the request ends. The site's card says so, with no button; the company's page
+    // reads no request, its Confirm finds none, and no email goes to anyone.
+    const before = docsUnder("captureOutbox/").length;
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS)).toEqual({ reminded: 0, ended: 1 });
+    expect(await sweepPilotRequestWaits(asked + 15 * DAY_MS)).toEqual({ reminded: 0, ended: 0 });
+    expect(docsUnder("captureOutbox/")).toHaveLength(before);
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)).toMatchObject({ state: "ended" });
+    expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "ended", requestedAtIso: first.body.requestedAtIso });
+    expect(await current()).toBe(false);
+    expect(await sharedFakeFirestore.runTransaction(tx => pilotRequestWaitIsCurrent(row as never, tx as never))).toBe(false);
+    expect((await companyPage(NORTH)).pilotRequest).toBeUndefined();
+    expect((await confirm(NORTH)).body.error).toBe("The site has not asked for your deployment offer on this job. Use the form to apply.");
+    expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
+    expect(docsUnder("billableEvents/")).toEqual([]);
+  });
+
+  it("sends nothing and ends nothing once the company answered, and stops for a held job", async () => {
+    const { sweepPilotRequestWaits } = await import("../utils/pilotRequestWaits");
+    await putOffer(NORTH);
+    await putOffer(SOUTH);
+    const offers = (await sitePilot())!.offers;
+    const byName = (name: string) => offers.find(offer => offer.company.name === name)!.offerRef;
+    const north = await requestPilot(byName("North Robotics"));
+    await requestPilot(byName("South Robotics"));
+    const asked = Date.parse(north.body.requestedAtIso);
+    // North asks a question: it answered. South's job is then held when its date comes.
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "needs_something", inputs: "How tall is the pallet?",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH))).status).toBe(200);
+    const job = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, { ...job, operator_listing_hold: { held: true, atIso: "2026-11-28T00:00:00.000Z", by: "ops" } });
+    expect(await sweepPilotRequestWaits(asked + 3 * DAY_MS + 60_000)).toEqual({ reminded: 0, ended: 0 });
+    for (const record of [NORTH, SOUTH]) expect(state.docs.get(waitKey(record))).toMatchObject({ state: "closed" });
+    state.docs.set(`inboundRequests/${ID}`, job);
+    expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS + 60_000)).toEqual({ reminded: 0, ended: 0 });
+    expect(reminders()).toEqual([]);
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)).toMatchObject({ state: "requested" });
   });
 });
 
@@ -876,6 +947,8 @@ describe("the company's Send my offer", () => {
     const second = await sendOffer(NORTH);
     expect(second.body).toMatchObject({ ok: true, offeredAtIso: first.body.offeredAtIso, already: true });
     expect(siteAnsweredEmails()).toHaveLength(1);
+    // The site's email lands on Applicants, where the application is (owner, 2026-11-30; X-8).
+    expect(siteAnsweredEmails()[0].body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
     expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toEqual([]);
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
     expect(docsUnder("billableEvents/")).toEqual([]);
@@ -1027,15 +1100,17 @@ describe("the company's job list marks", () => {
     await putOffer(NORTH);
     const listed = await library(NORTH);
     expect(listed.offerPublished).toBe(true);
-    expect(listed.items[0]).toMatchObject({ id: ID, offerFit: "fits" });
+    // The card's one tag (C-13, 2026-11-30): the fit, then the offer the company sent, then the introduction.
+    expect(listed.items[0]).toMatchObject({ id: ID, offerFit: "fits", tag: "fits" });
     expect(listed.items[0]).not.toHaveProperty("offerState");
     await sendOffer(NORTH);
-    expect((await library(NORTH)).items[0]).toMatchObject({ offerFit: "fits", offerState: "sent" });
+    expect((await library(NORTH)).items[0]).toMatchObject({ offerFit: "fits", offerState: "sent", tag: "sent" });
     await requestPilot((await sitePilot())!.offers[0].offerRef);
-    expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "introduced" });
-    // Nothing of the site: the card carries what a company with no offer reads, and the two marks.
+    markIntroductionSent(NORTH);
+    expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "introduced", tag: "introduced" });
+    // Nothing of the site: the card carries what a company with no offer reads, and the three marks.
     const marked = (await library(NORTH)).items[0], plain = (await library(SOUTH)).items[0];
-    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState"].sort());
+    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState", "tag"].sort());
     expect(JSON.stringify(marked)).not.toMatch(/QUOKKA|owner@/);
   });
 
@@ -1399,7 +1474,9 @@ describe("the site's one email when a deployment offer fits its job", () => {
     // The job's private owner link, built as the reply reminder builds it, and nothing after it.
     const link = row.body.split("\n").pop()!;
     expect(row.body).toBe(notice.siteOfferNoticeCopy(link).body);
-    expect(verifyCaptureUploadToken(decodeURIComponent(link.split("/").pop()!.split("?")[0]))).toMatchObject({ requestId: ID, scope: "owner" });
+    expect(verifyCaptureUploadToken(decodeURIComponent(link.split("/").pop()!.split(/[?#]/)[0]))).toMatchObject({ requestId: ID, scope: "owner" });
+    // It lands on the offers that fit (owner, 2026-11-30; X-8).
+    expect(link).toMatch(/\/capture-upload\/[^/?#\s]+#offers$/);
     expect(row.body).not.toMatch(/North|Robotics|north\.example|\$|\d+ weeks|5,000|8,000|\bpilot\b/i);
     expect(priceFindings(`${row.subject}\n${row.body}`)).toEqual([]);
     expect(jobDoc().site_offer_notice).toMatchObject({ schemaVersion: 1, queuedAtIso: expect.any(String) });
@@ -1442,6 +1519,33 @@ describe("the site's one email when a deployment offer fits its job", () => {
     expect(await notice.queueSiteOfferNotice(ID)).toEqual({ queued: false, reason: "suppressed" });
     expect(offerNotices()).toEqual([]);
     expect(jobDoc()).not.toHaveProperty("site_offer_notice");
+  });
+
+  // X-4 (owner-approved 2026-11-30): the site's page lists the offers that fit; once the site opened it after the fit was
+  // found, the email would tell it what it saw, so it is not delivered (checked at dispatch, as other notices are).
+  it("is not delivered once the site opened its job page after the fit was found, and waits before its first try", async () => {
+    await putOffer(NORTH);
+    // A page read before the fit was found records nothing.
+    await siteStatus();
+    expect(jobDoc()).not.toHaveProperty("site_offer_notice");
+    const queued = await notice.queueSiteOfferNotice(ID);
+    expect(queued).toMatchObject({ queued: true });
+    const [row] = offerNotices();
+    expect(row.nextAttemptAtMs).toBe(Date.parse((queued as { queuedAtIso: string }).queuedAtIso) + notice.SITE_OFFER_NOTICE_HOLD_MS);
+    expect(await noticeCurrent(row)).toBe(true);
+    // A film-only link is not the site's job page.
+    expect((await call("GET", `/api/site-task-brief/${token("film")}/status`)).status).toBe(200);
+    await vi.waitFor(async () => expect(await noticeCurrent(row)).toBe(true));
+    expect(jobDoc().site_offer_notice).not.toHaveProperty("seenAtIso");
+    // The site opens its page: the offers are in front of it, and the email is not sent.
+    const page = await siteStatus();
+    expect(page.body.companyStatus.pilotOffers.offers).toHaveLength(1);
+    await vi.waitFor(() => expect(jobDoc().site_offer_notice).toMatchObject({ seenAtIso: expect.any(String) }));
+    expect(await noticeCurrent(row)).toBe(false);
+    const { deliverOutbox } = await import("../utils/captureOutbox");
+    state.docs.set(row.key, { ...(state.docs.get(row.key) as Record<string, unknown>), nextAttemptAtMs: 0 });
+    await deliverOutbox({ limit: 50 });
+    expect(offerNotices()[0]).toMatchObject({ status: "cancelled" });
   });
 
   it("is cancelled at dispatch once it stops being true", async () => {

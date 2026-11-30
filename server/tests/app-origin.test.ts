@@ -33,11 +33,12 @@ describe("the app's origin in every generated link (G-7)", () => {
 
   it("puts every link builder on the one origin", async () => {
     const [{ EARLY_ACCESS_REQUIRED }, { appBaseUrl }, { evaluationResultWebsiteUrl }, { posterJobsUrlFor }, { captureUploadUrlFor },
-      { companyJobUrl, companyJobSignInUrl }] = await Promise.all([import("../utils/robotTeamEarlyAccess"),
+      { companyJobUrl }, { findJobsEmailUrl }] = await Promise.all([import("../utils/robotTeamEarlyAccess"),
       import("../utils/intakeOpsNotice"), import("../utils/evaluationReadyRunContract"), import("../utils/posterJobsToken"),
-      import("../utils/captureUploadToken"), import("../utils/jobCompanies")]);
+      import("../utils/captureUploadToken"), import("../utils/jobCompanies"), import("../utils/jobAutoSend")]);
     for (const url of [EARLY_ACCESS_REQUIRED.apply, `${appBaseUrl()}/admin/jobs`, evaluationResultWebsiteUrl("record-1"),
-      posterJobsUrlFor(`e1-${"a".repeat(64)}`), captureUploadUrlFor("job-1"), companyJobUrl("job-1"), companyJobSignInUrl("job-1")])
+      posterJobsUrlFor(`e1-${"a".repeat(64)}`), captureUploadUrlFor("job-1"), companyJobUrl("job-1"),
+      findJobsEmailUrl({ id: "a".repeat(64), email: "team@example.test", revision: "2026-11-02T00:00:00.000Z" })])
       expect(new URL(url).origin, url).toBe(CANONICAL);
   });
 });

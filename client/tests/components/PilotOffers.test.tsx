@@ -186,6 +186,8 @@ describe("the site's pilot offers", () => {
       "The company said not a fit: We do not lift over 20 kg."],
     [{ state: "confirmed" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed. We are emailing you both each other's contact details."],
     [{ state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed, but the introduction could not be made. See Applicants."],
+    // X-5 (owner-approved 2026-11-30): unanswered 14 days on, the request ended; the site asks another company.
+    [{ state: "ended" as const, requestedAtIso: "2026-11-13T10:00:00.000Z" }, "North Robotics did not answer. You can ask another company."],
   ])("says where a request stands, with no button: %o", (request, line) => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ request })])} />);
     expect(screen.getByRole("status")).toHaveTextContent(line);

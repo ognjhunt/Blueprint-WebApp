@@ -6,7 +6,7 @@ import { Button, Card, Eyebrow, StatusChip } from "@/components/blueprint";
 import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
-import { companyCheckReasonWords, type CompanyCheck } from "@/lib/companyCheck";
+import { APPROVED_COMPANIES_SEE, COMPANY_CHECK_OWNER_LINE, companyCheckReasonWords, type CompanyCheck } from "@/lib/companyCheck";
 
 type Application = {
   id: string;
@@ -93,8 +93,9 @@ function linkedApplicationId(): string | null {
 function libraryLine(library: Library | undefined) {
   if (!library) return null;
   const listed = library.listedTaskCount === null ? "The task library could not be read" : `${library.listedTaskCount} site task${library.listedTaskCount === 1 ? "" : "s"} listed`;
-  // No application is approved automatically: the server's `autoApproveMinimumTasks()` is always null.
-  return `${listed}. No application is approved automatically; each is decided here.`;
+  // The published rule's automatic approval is said in the header (`COMPANY_CHECK_OWNER_LINE`); the task-count rule
+  // (`autoApproveMinimumTasks()`) is always null and approves nothing.
+  return `${listed}.`;
 }
 
 /**
@@ -289,8 +290,7 @@ export default function AdminRobotTeamAccess() {
             <Eyebrow tone="brass" rule>Deployment companies</Eyebrow>
             <h1 className="mt-5 font-display text-4xl font-semibold tracking-[0.005em] text-runway-text">Company applications</h1>
             <p className="mt-3 max-w-2xl text-sm leading-7 text-runway-mute">
-              Is this a real robot deployment company? If so, press Approve.
-              Approved companies see only the site jobs shared with their team after signing in with a verified email.
+              Is this a real robot deployment company? If so, press Approve. {COMPANY_CHECK_OWNER_LINE} {APPROVED_COMPANIES_SEE}
             </p>
             {libraryLine(query.data?.library) ? <p className="mt-2 max-w-2xl text-sm text-runway-text">{libraryLine(query.data?.library)}</p> : null}
           </div>

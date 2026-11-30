@@ -86,6 +86,17 @@
 .dj-status-line { margin: 0; font-size: 16px; }
 .dj-mail { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 16px; line-height: 1.4; }
 .dj-mail svg { flex: 0 0 auto; margin-top: 2px; color: var(--bare-amber, #8a6d1f); }
+/* The address the link went to, "Send it again" and "Wrong address? Change it" (S-1) */
+.dj-mail-to { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; }
+.dj-mail-to .dj-status-line { overflow-wrap: anywhere; }
+.dj-mail-to .dj-skip { align-self: flex-start; margin-top: 0; padding: 8px 0; }
+.dj-posted .dj-mail-to { align-items: center; margin-top: 16px; }
+.dj-posted .dj-mail-to .dj-skip { align-self: center; }
+.dj-posted .dj-mail-to .bare-button { margin-top: 4px; }
+.dj-change-email { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; text-align: left; }
+.dj-change-email label { font-size: 15px; font-weight: 600; }
+.dj-change-email input { min-height: 48px; padding: 0 12px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 10px; font: inherit;
+  font-size: 16px; box-sizing: border-box; width: 100%; background: #fff; }
 .dj-reword { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .dj-reword textarea { min-height: 72px; padding: 12px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 10px; font: inherit;
   font-size: 16px; box-sizing: border-box; width: 100%; }
@@ -123,3 +134,13 @@
 /* Home: the small aside under the three steps */
 .bare-home .bare-home-aside { display: inline-flex; align-items: center; gap: 6px; margin: 12px 0 0; padding: 4px 10px; border-radius: 999px;
   background: #e9efe6; color: #203d2e; font-size: 14px; font-weight: 600; }
+
+/* The 6-digit code from the job's link email (S-2): on the job page, and beside a press refused for lack of proof */
+.proof-code { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 420px; margin-top: 8px; }
+.proof-code label { font-size: 15px; font-weight: 600; }
+.proof-code-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.proof-code-row input { flex: 1 1 140px; min-width: 0; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--bare-rule, #cfd1c8);
+  border-radius: 10px; font: inherit; font-size: 20px; letter-spacing: 4px; font-variant-numeric: tabular-nums; background: #fff;
+  box-sizing: border-box; }
+.proof-code-row .bare-button { flex: 0 0 auto; margin-top: 0; }
+.proof-refusal { display: flex; flex-direction: column; gap: 4px; }

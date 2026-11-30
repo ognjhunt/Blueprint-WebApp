@@ -10,6 +10,9 @@
  * for the job and its current contact email (`siteProofCookieFor`), and Accept, "Request this deployment" and "Accept this
  * offer" refuse a browser without it (`siteProofHolds`), before anything is recorded.
  *
+ * Typing the 6-digit code from that email on the job page sets the same marks (stress test S-2, owner-approved
+ * 2026-11-30; `posterEmailCode.ts`), so the tab a job was posted from can press once the site has the email anywhere.
+ *
  * Nothing else changes: a job proven by its signed-in account (`posterProvenByAccount`) and an internal test job press as
  * before, and a job with no record is left to the routes' own refusal. The cookie holds keyed hashes only (never the
  * address or the job id), and nothing here is logged.
@@ -54,6 +57,11 @@ export async function siteProofHolds(req: Pick<Request, "headers">, requestId: s
   const record = snapshot.data() as Record<string, any>;
   if (isInternalTestJob(record) || posterProvenByAccount(record)) return true;
   const email = String(await decryptFieldValue(record.contact?.email ?? "") ?? "").trim();
+  return browserHoldsSiteProof(req, requestId, email);
+}
+
+/** Whether this request's browser holds the job's mark for its current contact email (`email`, already read). */
+export function browserHoldsSiteProof(req: Pick<Request, "headers">, requestId: string, email: string): boolean {
   const expected = siteProofCookieValue(requestId, posterEmailKey(email));
   const held = parseCookies(req.headers.cookie)[siteProofCookieName(requestId)];
   return Boolean(expected && typeof held === "string" && same(held, expected));

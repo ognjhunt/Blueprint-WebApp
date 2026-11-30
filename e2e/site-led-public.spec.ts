@@ -35,10 +35,15 @@ test("on a small phone both entry points are visible before scrolling", async ({
   await start.click();
   await expect(page.getByRole("form", { name: "Start a job" })).toBeVisible();
   await companies.click();
-  // Find jobs opens on what a company gets; the sample job comes before the application.
+  // Find jobs leads with what a company does next (owner, 2026-11-30; C-4): "Apply to see jobs", to the application, and
+  // "Already approved? Sign in"; the sample job comes after them, before the application.
   await expect(page.getByRole("heading", { name: "Find jobs for the robots you deploy.", level: 1 })).toBeInViewport();
-  await expect(page.getByRole("link", { name: "See a sample job" })).toBeInViewport();
-  await page.getByRole("link", { name: "See jobs", exact: true }).click();
+  const intro = page.locator(".bare-company-intro");
+  await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toBeInViewport();
+  await expect(intro.getByRole("link", { name: "Apply to see jobs", exact: true })).toHaveAttribute("href", "#partner-application");
+  await expect(intro.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
+  await expect(page.getByRole("link", { name: "See a sample job" })).toHaveAttribute("href", "#sample-job");
+  await page.goto("/contact/robot-team");
   await expect(page.getByRole("heading", { name: "Apply to see jobs", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
 });

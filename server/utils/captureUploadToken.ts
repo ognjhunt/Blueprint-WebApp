@@ -60,6 +60,12 @@ interface CaptureUploadTokenPayload {
    * Absent on every link handed to a browser directly.
    */
   via?: "email";
+  /**
+   * When an emailed link was made, in milliseconds (`via: "email"` links only, 2026-11-30). A job whose contact email
+   * changed after it (`contactEmailChangedAtMs`, `siteLinkEmail.ts`) went to the old address: it opens the job as before
+   * and proves nothing. Absent on links made before this field: they are older than any change.
+   */
+  iat?: number;
   exp: number;
 }
 
@@ -134,7 +140,7 @@ export function createCaptureUploadToken(params: {
     sceneId: params.sceneId,
     scope: params.scope ?? "owner",
     ...(params.supplement ? { supplement: params.supplement } : {}),
-    ...(params.via === "email" ? { via: "email" as const } : {}),
+    ...(params.via === "email" ? { via: "email" as const, iat: Date.now() } : {}),
     exp: Math.floor(Date.now() / 1000) + (params.ttlSeconds ?? CAPTURE_UPLOAD_TOKEN_TTL_SECONDS),
   };
   const serialized = JSON.stringify(payload);
@@ -193,8 +199,9 @@ export function verifyCaptureUploadToken(token: string): CaptureUploadTokenPaylo
   // Absent or unrecognised scope reads as `owner`, because every link minted
   // before this field existed was the submitter's own. A `film` link is only
   // ever one we deliberately narrowed.
-  const { via, ...rest } = payload;
-  return { ...rest, scope: payload.scope === "film" ? "film" : "owner", ...(via === "email" ? { via } : {}) };
+  const { via, iat, ...rest } = payload;
+  return { ...rest, scope: payload.scope === "film" ? "film" : "owner",
+    ...(via === "email" ? { via, ...(Number.isFinite(iat) ? { iat } : {}) } : {}) };
 }
 
 /**

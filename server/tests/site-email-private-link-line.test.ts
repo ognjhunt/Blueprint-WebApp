@@ -41,7 +41,8 @@ describe("the one line every email with the site's private link carries", () => 
     const { siteOfferNoticeCopy } = await import("../utils/siteOfferNotice");
     const { siteReplyReminderCopy } = await import("../utils/siteReplyReminders");
     const { buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
-    for (const body of [siteOfferNoticeCopy(URL).body, siteReplyReminderCopy(URL).body,
+    const { applicationReminderCopy } = await import("../utils/siteApplicationReminders");
+    for (const body of [siteOfferNoticeCopy(URL).body, siteReplyReminderCopy(URL).body, applicationReminderCopy(URL, 2).body,
       buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: "owner@site.example.test", captureUrl: URL,
         captureRegion: "us" }).body]) expect(once(body)).toBe(1);
   });

@@ -101,6 +101,24 @@ export function createAccountSignInToken(link: Omit<AccountSignInPayload, "kind"
 }
 
 export function verifyAccountSignInToken(token: string): AccountSignInPayload | null {
+  return readAccountSignInToken(token, 0);
+}
+
+/**
+ * How long after its own expiry a sign-in link still names the address a new one goes to (C-3, X-21, owner-approved
+ * 2026-11-30): "Email me a new sign-in link" on a used or expired link. It signs nobody in.
+ */
+export const ACCOUNT_SIGN_IN_RENEWAL_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * A sign-in link we made, used or not and expired up to `ACCOUNT_SIGN_IN_RENEWAL_SECONDS` ago: only for asking a new one
+ * for the address it was made for, never for signing in (`verifyAccountSignInToken` is that).
+ */
+export function readAccountSignInTokenForRenewal(token: string): AccountSignInPayload | null {
+  return readAccountSignInToken(token, ACCOUNT_SIGN_IN_RENEWAL_SECONDS);
+}
+
+function readAccountSignInToken(token: string, graceSeconds: number): AccountSignInPayload | null {
   try {
     const parts = String(token || "").split(".");
     if (parts.length !== 2) return null;
@@ -108,7 +126,7 @@ export function verifyAccountSignInToken(token: string): AccountSignInPayload | 
     const actual = Buffer.from(parts[1]), expected = Buffer.from(signPayload(serialized));
     if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
     const payload = JSON.parse(serialized) as AccountSignInPayload;
-    if (payload.kind !== "account_sign_in" || !Number.isFinite(payload.exp) || payload.exp * 1000 <= Date.now()
+    if (payload.kind !== "account_sign_in" || !Number.isFinite(payload.exp) || (payload.exp + graceSeconds) * 1000 <= Date.now()
       || typeof payload.email !== "string" || !payload.email.includes("@")
       || typeof payload.sourceId !== "string" || !/^[a-f0-9]{64}$/.test(payload.sourceId)
       || typeof payload.revision !== "string" || !payload.revision

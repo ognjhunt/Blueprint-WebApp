@@ -37,7 +37,7 @@ test("sign-in and the signed-out job page: Forgot password? and the gate's Priva
     await page.goto("/sign-in");
     await expectTarget(`Forgot password? at ${width}`, page.getByRole("link", { name: "Forgot password?" }));
     await page.goto(`/jobs/qa-ui-${stamp}`);
-    await expect(page.getByRole("heading", { level: 1, name: "Apply to see this job" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeVisible({ timeout: 30_000 });
     await expectTarget(`the gate's Privacy Policy at ${width}`, page.locator(".company-job-gate-form").getByRole("link", { name: "Privacy Policy" }));
   }
   expect(missing).toEqual([]);

@@ -1,0 +1,150 @@
+/**
+ * A wrong or ignored email no longer strands a job (stress test S-1, owner-approved 2026-11-30).
+ *
+ * A job posted by a site without an account is listed only once its poster opens a link we emailed to the address it
+ * typed (`describedJob.posterProven`). A mistyped address stranded the job for good, and nothing showed the address. Now,
+ * while the poster is unproven, the site's own page (the link the start form handed to the posting browser) shows the
+ * address in full, with two presses:
+ *
+ * - "Send it again" (`sendJobLinkAgain`): the same link email the job got first (`task_received`), queued again;
+ * - "Wrong address? Change it" (`changeJobContactEmail`): only while the poster is unproven and only from that page,
+ *   never from an emailed link and never on an account's job. It sets the job's contact email (encrypted, as the intake
+ *   stores it) and its keyed hash, records when it changed (`CONTACT_EMAIL_CHANGED_AT_FIELD`), and sends the link email
+ *   to the new address. A link proves only for the address the job holds: an emailed link made before the change went to
+ *   the old address and proves nothing from then on (`emailedLinkProves`), its browser mark no longer matches (the mark
+ *   is keyed by the job's current address, `siteProof.ts`), and a link email still queued to the old address is
+ *   cancelled when it would go (`taskLifecycleNotificationAuthority.ts`). After proof the address cannot change here.
+ *
+ * Every email here is bounded by the limits one address has: three an hour across every job and kind
+ * (`siteLinkEmailLimit.ts`) and the daily first-touch limit for an address nobody has proven (`admitIntakeMessage`,
+ * which an address proven on another of its jobs passes per recipient, as at posting). Each press answers the same
+ * whether its email went or was held back, so it tells nobody anything about an address. Nothing here logs an address.
+ */
+import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { logger } from "../logger";
+import { admitIntakeMessage } from "./betaAbuseCaps";
+import { deliverOutbox } from "./captureOutbox";
+import { posterProven } from "./describedJob";
+import { decryptFieldValue, encryptFieldValue } from "./field-encryption";
+import { isInternalTestJob } from "./internalTestJob";
+import { JOB_LINK_REMINDER_FIELD, jobLinkReminderFields } from "./jobLinkReminder";
+import { POSTER_EMAIL_CODES_FIELD } from "./posterEmailCode";
+import { takeSiteLinkEmail } from "./siteLinkEmailLimit";
+import { POSTER_EMAIL_KEY_FIELD, POSTER_EMAIL_PROOF_FIELD, emailProvenOnAJob, posterEmailKey } from "./sitePoster";
+import { enqueueTaskLifecycleNotification } from "./taskLifecycleNotifications";
+import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
+
+/** When the job's contact email last changed here, in milliseconds. Emailed links made before it prove nothing. */
+export const CONTACT_EMAIL_CHANGED_AT_FIELD = "contact_email_changed_at_ms";
+/** How many times the job's contact email changed here. */
+export const CONTACT_EMAIL_CHANGES_FIELD = "contact_email_changes";
+/** An honest site corrects a typo once or twice; each change sends an email to an address nobody has proven. */
+export const CONTACT_EMAIL_CHANGES_MAX = 3;
+
+type Data = Record<string, any>;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Whether an owner link proves the poster's address: it went only to the job's email (`via: "email"`), and it was made
+ * after the job's contact email last changed (its `iat`). A job whose email never changed here proves as before, whatever
+ * the link's age; a link with no `iat` is older than any change.
+ */
+export function emailedLinkProves(payload: { via?: "email"; iat?: number }, record: Data | null | undefined): boolean {
+  if (payload.via !== "email") return false;
+  const changedAt = record?.[CONTACT_EMAIL_CHANGED_AT_FIELD];
+  if (typeof changedAt !== "number" || !Number.isFinite(changedAt)) return true;
+  return typeof payload.iat === "number" && payload.iat > changedAt;
+}
+
+/** The job is a site's, not a test, not withdrawn, and not saved to an account. */
+function guestSiteJob(record: Data | undefined): record is Data {
+  return Boolean(record) && record!.request?.buyerType === "site_operator" && !isInternalTestJob(record)
+    && !record!.capture_withdrawal && !projectWebsiteCaptureRights(record).consent_revoked;
+}
+const accountJob = (record: Data) => typeof record.account_owner_uid === "string" && Boolean(record.account_owner_uid.trim());
+
+/**
+ * Queue the job's link email to `to` again (`task_received`, the kind of its first email, under its own key), within the
+ * limits one address has. True when a new email was queued. The hourly slot goes back when nothing was queued; the daily
+ * admission is keyed by the row, so a second press in the same minute counts once.
+ */
+async function queueLinkEmail(requestId: string, to: string, eventId: string): Promise<boolean> {
+  const giveBack = await takeSiteLinkEmail(to);
+  if (!giveBack) return false;
+  let queued = false;
+  try {
+    const safeEvent = eventId.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
+    const admission = await admitIntakeMessage({ requestId, recipient: to, kind: "confirmation",
+      idempotencyKey: `${requestId}:task_received:${safeEvent}`, addressProven: () => emailProvenOnAJob(to) });
+    if (admission.send) queued = (await enqueueTaskLifecycleNotification({ requestId, milestone: "task_received", eventId: safeEvent })).enqueued;
+  } finally {
+    if (!queued) await giveBack();
+  }
+  if (queued) void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  return queued;
+}
+
+const minuteSlot = (now = new Date()) => now.toISOString().slice(0, 16);
+
+/**
+ * "Send it again": the job's link email to its own address again, while its poster is unproven. Nothing for a job that
+ * is proven, withdrawn, an internal test job or has no address. The caller answers the same whatever happens.
+ */
+export async function sendJobLinkAgain(requestId: string): Promise<void> {
+  if (!db) return;
+  const record = (await db.collection("inboundRequests").doc(requestId).get()).data();
+  if (!guestSiteJob(record) || posterProven(record)) return;
+  const to = String(await decryptFieldValue(record.contact?.email ?? "") ?? "").trim().toLowerCase();
+  if (!EMAIL.test(to)) return;
+  await queueLinkEmail(requestId, to, `again-${minuteSlot()}`);
+}
+
+export type ContactEmailChange = { ok: true } | { ok: false; reason: "proven" | "not_here" | "too_many" };
+
+/**
+ * "Wrong address? Change it": the job's contact email becomes `email` (already checked by the start form's rule), and the
+ * link email goes to it. Refused once the poster is proven, on an account's job or a job that is not a guest site's, and
+ * after `CONTACT_EMAIL_CHANGES_MAX` changes. The same address as now is not a change: its link email is sent again.
+ */
+export async function changeJobContactEmail(requestId: string, email: string): Promise<ContactEmailChange> {
+  if (!db) throw new Error("contact_email_store_unavailable");
+  const store = db;
+  const next = email.trim().toLowerCase();
+  const key = posterEmailKey(next);
+  if (!key) return { ok: false, reason: "not_here" };
+  const ref = store.collection("inboundRequests").doc(requestId);
+  const encrypted = await encryptFieldValue(next);
+  const outcome = await store.runTransaction(async tx => {
+    const record = (await tx.get(ref)).data();
+    if (!guestSiteJob(record) || accountJob(record)) return "not_here" as const;
+    if (posterProven(record)) return "proven" as const;
+    const current = String(await decryptFieldValue(record.contact?.email ?? "") ?? "").trim().toLowerCase();
+    if (current === next) return "same" as const;
+    const changes = Number(record[CONTACT_EMAIL_CHANGES_FIELD]) || 0;
+    if (changes >= CONTACT_EMAIL_CHANGES_MAX) return "too_many" as const;
+    const remove = admin.firestore.FieldValue.delete();
+    tx.set(ref, {
+      contact: { email: encrypted },
+      [POSTER_EMAIL_KEY_FIELD]: key,
+      [CONTACT_EMAIL_CHANGED_AT_FIELD]: Date.now(),
+      [CONTACT_EMAIL_CHANGES_FIELD]: changes + 1,
+      // A proof recorded for any other address never counts for this one; the held-back first email was the old address's.
+      [POSTER_EMAIL_PROOF_FIELD]: remove,
+      intake_message_suppression: remove,
+      // Codes went to the old address with its links: none counts for the new one (each is bound to its address anyway).
+      [POSTER_EMAIL_CODES_FIELD]: remove,
+      // The one reminder of an unopened link counts from the new address's first email (`jobLinkReminder.ts`).
+      ...(record[JOB_LINK_REMINDER_FIELD] ? {} : jobLinkReminderFields(Date.now())),
+    }, { merge: true });
+    return "changed" as const;
+  });
+  if (outcome !== "changed" && outcome !== "same") return { ok: false, reason: outcome };
+  // A link made in the same millisecond as the change would read as older than it: the new one is made after.
+  if (outcome === "changed") await new Promise(resolve => setTimeout(resolve, 2));
+  try {
+    await queueLinkEmail(requestId, next, `${outcome === "changed" ? "changed" : "again"}-${minuteSlot()}`);
+  } catch (error) {
+    logger.warn({ error, requestId }, "The changed address's link email was not queued");
+  }
+  return { ok: true };
+}

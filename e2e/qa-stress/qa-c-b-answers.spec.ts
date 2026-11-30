@@ -90,12 +90,13 @@ test("each answer's words reach the site with names, a lower-case business and c
   // One delivery pass: what the mail provider would have been handed (to and subject only).
   const delivered = await deliverOutbox(request);
   log("answers", { step: "delivered", delivered });
+  // The subject says what the answer is (X-2, owner-approved 2026-11-30).
   for (const answer of cases) expect.soft(delivered.filter(mail => mail.to.includes(answer.job.email)).map(mail => mail.subject))
-    .toContain("A deployment company answered");
+    .toContainEqual(expect.stringMatching(/^A deployment company (applied to|asked a question about|said|answered)/));
   // The company's page shows its own answer back, words as it typed them (they are its own).
   await page.goto(`/jobs/${jobs[0].requestId}`);
   await expect(page.getByRole("form", { name: "Your response" })).toBeVisible({ timeout: 60_000 });
-  await expect.soft(page.getByText(/^You applied on /)).toBeVisible();
+  await expect.soft(page.getByText(/^Applied on /)).toBeVisible();
   await dumpOutbox(request, "answers-words", jobs);
   await context.close();
   for (const job of jobs) await job.context.close();

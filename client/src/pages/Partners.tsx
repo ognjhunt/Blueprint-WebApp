@@ -1,5 +1,7 @@
 import { useEffect } from "react";
-import { BareBig, BareScreen } from "@/components/bare/Bare";
+import { BareBig, BareButton, BareScreen } from "@/components/bare/Bare";
+import { useOptionalAuth } from "@/contexts/AuthContext";
+import { BROWSE_JOBS_PATH, jobLibrarySignInHref } from "@/lib/robotTeamAccess";
 import { SEO } from "@/components/SEO";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { SampleJob } from "@/components/site/SampleJob";
@@ -8,10 +10,13 @@ import { PILOT_OFFER_FIND_JOBS_LINE } from "@/lib/pilotOffers";
 import { FIND_JOBS_PATH, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE } from "@/lib/publicCopy";
 
 /**
- * Find jobs (/jobs; /partners shows the same page): the live jobs, as anyone may see them (`LiveJobs`), what an
- * approved deployment company gets, shown with one sample job, then the one application. The header's "Find jobs" link lands here (owner, 2026-11-20).
+ * Find jobs (/jobs; /partners shows the same page): what a company does next, first (owner, 2026-11-30; friction audit
+ * C-4: "Apply to see jobs", which goes to the application, and "Already approved? Sign in"), then the live jobs, as anyone
+ * may see them (`LiveJobs`), what an approved deployment company gets, shown with one sample job, then the one
+ * application. The header's "Find jobs" link lands here (owner, 2026-11-20).
  */
 export default function Partners() {
+  const signedIn = Boolean(useOptionalAuth()?.currentUser);
   // The page loads after the browser has looked for the anchor, so /jobs#sample-job opens on the sample here.
   useEffect(() => {
     if (window.location.hash === "#sample-job") document.getElementById("sample-job")?.scrollIntoView?.({ block: "start" });
@@ -22,8 +27,13 @@ export default function Partners() {
       <div className="bare-company">
         <BareScreen className="bare-company-intro">
           <BareBig as="h1" sub="Review real jobs, each with the site's description and answers, and a video where it added one. Apply to the ones you can do; when a site accepts you, we introduce you both.">{PARTNERS_TITLE}</BareBig>
+          <div className="bare-company-next">
+            <BareButton href="#partner-application">Apply to see jobs</BareButton>
+            {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
+            <p className="bare-company-access">Already approved? {signedIn
+              ? <a href={BROWSE_JOBS_PATH}>See jobs</a> : <a href={jobLibrarySignInHref()}>Sign in</a>}</p>
+          </div>
           <p className="bare-company-access"><a href="#sample-job">See a sample job</a></p>
-          <p className="bare-company-access">Already approved? <a href="/contact/robot-team">See jobs</a>.</p>
           <p className="bare-company-access">{PILOT_OFFER_FIND_JOBS_LINE}</p>
         </BareScreen>
         <LiveJobs />

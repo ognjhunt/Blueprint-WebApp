@@ -70,11 +70,13 @@ const createdMs = (record: Record<string, any>) => {
   return Number.isFinite(ms) ? ms : 0;
 };
 
-/** The poster's jobs, newest first; `thumbnailPath` is where the list page loads each job's picture. */
-export async function listPosterJobs(posterKey: string, thumbnailPath: (jobId: string) => string): Promise<PosterJobRow[]> {
+/**
+ * The jobs this poster still owns, newest first, read a page at a time before anything is left out or put in order: a
+ * limit taken first would let withdrawn or older records crowd out the newest job (`server/AGENTS.md`: page relevant
+ * history). The "Your jobs" page and "Email me links to my jobs" both read through here.
+ */
+export async function posterOwnedJobs(posterKey: string): Promise<Array<{ id: string; record: Record<string, any> }>> {
   if (!db) throw new Error("poster_jobs_store_unavailable");
-  // Every record of this poster is read, a page at a time, before anything is left out or put in order: a limit taken
-  // first would let withdrawn or older records crowd out the newest job (`server/AGENTS.md`: page relevant history).
   const docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
   const matching = db.collection("inboundRequests").where(POSTER_EMAIL_KEY_FIELD, "==", posterKey).orderBy("__name__");
   for (let page = 0; page < POSTER_JOBS_MAX_PAGES; page += 1) {
@@ -83,9 +85,14 @@ export async function listPosterJobs(posterKey: string, thumbnailPath: (jobId: s
     docs.push(...snapshot.docs);
     if (snapshot.docs.length < POSTER_JOBS_PAGE) break;
   }
-  const owned = docs.map(doc => ({ id: doc.id, record: doc.data() as Record<string, any> }))
+  return docs.map(doc => ({ id: doc.id, record: doc.data() as Record<string, any> }))
     .filter(job => posterOwnsJob(job.record, posterKey))
-    .sort((a, b) => createdMs(b.record) - createdMs(a.record) || a.id.localeCompare(b.id))
+    .sort((a, b) => createdMs(b.record) - createdMs(a.record) || a.id.localeCompare(b.id));
+}
+
+/** The poster's jobs, newest first; `thumbnailPath` is where the list page loads each job's picture. */
+export async function listPosterJobs(posterKey: string, thumbnailPath: (jobId: string) => string): Promise<PosterJobRow[]> {
+  const owned = (await posterOwnedJobs(posterKey))
     // The page shows the newest; a poster with more than this is far past anything seen (the read above is the guard).
     .slice(0, POSTER_JOBS_CAP);
   return Promise.all(owned.map(async ({ id, record }): Promise<PosterJobRow> => {

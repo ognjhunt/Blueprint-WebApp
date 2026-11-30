@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ExternalLink, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 import { AppShell } from "@/components/blueprint/app/AppShell";
@@ -44,6 +44,8 @@ export const PAST_WORK_LINE_LABEL = "What you did, in one line";
 export const PAST_WORK_LINK_FIELD = "Link on your website (optional)";
 export const YOUR_PAGE_LINK = "See your company page";
 export const FORM_LISTED_LINE = "Anyone can see your company page: the jobs you take, where you work, your robots and your past work. Your terms are shown only to sites whose job fits.";
+/** The fold over every field but the one required (owner, 2026-11-30; friction audit C-11). */
+export const MORE_ABOUT_OFFER = "More about your offer (optional)";
 
 type PastWorkDraft = { kind: OfferJobType; robot: RobotKind; year: string; line: string; url: string };
 
@@ -74,7 +76,9 @@ const newPastWork = (kinds: OfferJobType[]): PastWorkDraft => ({ kind: kinds[0] 
 const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(entry => entry !== item) : [...list, item];
 
 /**
- * "Your deployment offer" (owner, 2026-11-28), from the company's Settings: one standing offer, published, edited or paused.
+ * "Your deployment offer" (owner, 2026-11-28), one press from the company's home (`/app`) and from its Settings: one
+ * standing offer, published, edited or paused. Only "Jobs you take" is needed; every other field is folded under "More
+ * about your offer (optional)", with its default, and Publish follows the one required field (owner, 2026-11-30; C-10, C-11).
  * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default:
  * "Introduce me as soon as a site asks", with the company's response line under it while it is on, word for word.
  */
@@ -95,6 +99,9 @@ export default function PilotOfferSettings() {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  // Every field but "Jobs you take" sits folded under `MORE_ABOUT_OFFER`; anything said about one of them opens it.
+  const more = useRef<HTMLDetailsElement>(null);
+  const openMore = () => { if (more.current) more.current.open = true; };
   useEffect(() => {
     if (!currentUser) return;
     let active = true;
@@ -124,19 +131,19 @@ export default function PilotOfferSettings() {
   async function save(published: boolean) {
     if (!currentUser || !statement || saving) return;
     if (!draft.kinds.length) { setMessage(PILOT_FORM_KINDS_REQUIRED); return; }
-    if (!draft.allStates && !draft.states.length) { setMessage(PILOT_FORM_STATES_REQUIRED); return; }
+    if (!draft.allStates && !draft.states.length) { openMore(); setMessage(PILOT_FORM_STATES_REQUIRED); return; }
     const range = draft.pays === "nothing" ? null : typedEstimate(draft.pays === "once" ? "purchase" : "subscription", draft.low, draft.high);
-    if (draft.pays !== "nothing" && (range === null || range === "invalid")) { setMessage(PILOT_FORM_PAYS_INVALID); return; }
+    if (draft.pays !== "nothing" && (range === null || range === "invalid")) { openMore(); setMessage(PILOT_FORM_PAYS_INVALID); return; }
     // The same rule as the server's (`acceptedBookingUrl`): empty removes the link.
     const bookingUrl = draft.bookingUrl.trim() ? acceptedBookingUrl(draft.bookingUrl, website) : null;
-    if (draft.bookingUrl.trim() && !bookingUrl) { setMessage(BOOKING_LINK_REFUSED); return; }
+    if (draft.bookingUrl.trim() && !bookingUrl) { openMore(); setMessage(BOOKING_LINK_REFUSED); return; }
     // Spec 10: the robots and past work, only under a statement that lists them; the server screens every word again.
     const lists = pilotOfferStatementLists(statement.version);
     const models = draft.models.map(model => model.trim()).filter(Boolean);
     const pastWork = draft.pastWork.filter(entry => entry.line.trim() || entry.url.trim());
-    if (lists && pastWork.some(entry => !pastWorkYearOk(Number(entry.year)) || !/^\d{4}$/.test(entry.year.trim()))) { setMessage(PAST_WORK_YEAR_REFUSED); return; }
+    if (lists && pastWork.some(entry => !pastWorkYearOk(Number(entry.year)) || !/^\d{4}$/.test(entry.year.trim()))) { openMore(); setMessage(PAST_WORK_YEAR_REFUSED); return; }
     if (lists && pastWork.some(entry => entry.url.trim() && !acceptedOwnSiteUrl(entry.url, website))) {
-      setMessage(PROFILE_REFUSAL_SENTENCES.past_work_link); return;
+      openMore(); setMessage(PROFILE_REFUSAL_SENTENCES.past_work_link); return;
     }
     const sitePays = draft.pays === "nothing" || !range || range === "invalid" ? { kind: "nothing" as const }
       : { kind: draft.pays, low: range.lowUsd, high: range.highUsd };
@@ -159,7 +166,8 @@ export default function PilotOfferSettings() {
           ...(autoIntroduceIsOffered() ? { autoIntroduce: draft.autoIntroduce } : {}),
           ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) }) });
       const body = await response.json().catch(() => null);
-      if (!response.ok || body?.ok !== true) { setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
+      // A refusal by the server may name any field, most of them folded: the fold opens with it.
+      if (!response.ok || body?.ok !== true) { openMore(); setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
       // Saved; a past-work line that could not be checked for names yet is said so (E-3), never "Saved." alone.
       setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(typeof body.fieldError === "string" ? body.fieldError : PILOT_FORM_SAVED);
     } catch { setMessage(PILOT_FORM_FAILED); }
@@ -192,11 +200,16 @@ export default function PilotOfferSettings() {
       <p>{PILOT_OFFER_FORM_LEAD}</p>
       {lists && <p className="ws-note">{FORM_LISTED_LINE}</p>}
       <p role="status">{!offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED}</p>
-      <form className="ws-form ws-section ws-pilot-offer" onSubmit={submit} aria-label={PILOT_OFFER_FORM_HEADING}>
+      {/* The one required field first, then Publish; the rest folded, each with its default (owner, 2026-11-30; C-11). A field
+          the browser itself refuses (the weeks) opens the fold, so its message is never hidden. */}
+      <form className="ws-form ws-section ws-pilot-offer" onSubmit={submit} onInvalidCapture={openMore} aria-label={PILOT_OFFER_FORM_HEADING}>
         <fieldset className="ws-option-columns"><legend>Jobs you take</legend>
           {PILOT_OFFER_JOB_TYPES.map(kind => <label key={kind}><input type="checkbox" checked={draft.kinds.includes(kind)}
             onChange={() => set({ kinds: toggled(draft.kinds, kind) })} /> {PILOT_OFFER_JOB_TYPE_LABELS[kind]}</label>)}
         </fieldset>
+        <details className="ws-offer-more" ref={more}>
+        <summary>{MORE_ABOUT_OFFER}</summary>
+        <div className="ws-offer-more-fields">
         <label>Heaviest item you handle, in kg (leave empty for no limit)
           <input inputMode="decimal" value={draft.maxKg} onChange={event => set({ maxKg: event.target.value })} /></label>
         <label>Largest item you handle<select value={draft.maxSide} onChange={event => set({ maxSide: event.target.value as PilotSizeLimit | "" })}>
@@ -283,6 +296,8 @@ export default function PilotOfferSettings() {
             onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_LABEL}</label>
           {draft.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">{COMPANY_RESPONSE_STATEMENT}</p>}
         </div>}
+        </div>
+        </details>
         <div className="ws-form-actions">
           <button className="ws-primary" disabled={saving} aria-describedby="pilot-offer-statement">
             {saving ? "Saving…" : offer?.published ? "Save changes" : "Publish"}</button>

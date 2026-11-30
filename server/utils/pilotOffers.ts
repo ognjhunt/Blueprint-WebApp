@@ -44,6 +44,7 @@ import {
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { jobCardTagOf, type JobCardTag } from "../../client/src/lib/companyJobActivity";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
 import {
@@ -63,6 +64,7 @@ import { jobReadingOf } from "./siteRobotFit";
 import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
 import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
+import { pilotRequestWaitIsCurrent, PILOT_REQUEST_REMINDER_KIND, recordPilotRequestWait } from "./pilotRequestWaits";
 
 export const PILOT_OFFERS_COLLECTION = "pilotOffers";
 export const PILOT_REQUESTS_COLLECTION = "pilotRequests";
@@ -386,14 +388,15 @@ export function pressedBeforeEmailedLinkRule(request: Data | undefined, job: Dat
  */
 export function pilotRequestStateOf(request: Data, answer: Data | undefined, introduced = false,
   cancelReason: string | null = null): PilotRequestState {
-  const stored = request.state === "confirmed" || request.state === "refused" ? request.state
+  const stored = request.state === "confirmed" || request.state === "refused" || request.state === "ended" ? request.state
     : request.state === "offered" ? "offered" : "requested";
   if (stored === "confirmed" && cancelReason !== null) return "refused";
   if (stored === "confirmed") return stored;
   // The site met the company under Applicants instead (a sent offer, a request the company answered through its form,
   // or one refused before): the introduction stands, so it reads as made, with its sheet (stress test 2026-11-29).
   if (introduced) return "confirmed";
-  if (stored === "refused") return stored;
+  // Asked, and the company did not answer in time (`pilotRequestWaits.ts`, X-5): ended, whatever it answers later.
+  if (stored === "refused" || stored === "ended") return stored;
   const since = stored === "offered" ? instant(request.offeredAtIso) : instant(request.requestedAtIso);
   const answeredAfter = instant(answer?.updatedAtIso) && since && String(answer!.updatedAtIso) >= since;
   if (answeredAfter && answer?.state === "declined") return "declined";
@@ -576,7 +579,7 @@ export async function companyForOfferRef(jobId: string, offerRef: string): Promi
 }
 
 /** The company's address when it may be emailed about the site's request: keyed by it, and never suppressed. */
-async function requestEmailRecipient(tx: Tx, companyId: string, company: Data | undefined): Promise<string | null> {
+export async function requestEmailRecipient(tx: Tx, companyId: string, company: Data | undefined): Promise<string | null> {
   const store = requireDb();
   const email = String(company?.email ?? "").trim().toLowerCase();
   if (!EMAIL.test(email) || accessRecordId(email) !== companyId) return null;
@@ -670,6 +673,8 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const requestedAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, offerRevision: pilotOfferRevision(offer), offerSnapshot: offer, requestedAtIso,
       introductionStatementVersion: statementVersion, state: "requested", ...(input.siteProofHeld ? { siteProofHeld: true } : {}) });
+    // Its wait on the company: one reminder after 3 days, and the end after 14 (`pilotRequestWaits.ts`, X-5).
+    recordPilotRequestWait(tx, { jobId: input.requestId, companyId, requestedAtIso });
     if (applied) return { ok: true, requestedAtIso, applied: { statementVersion, answerAtIso: String(answer?.updatedAtIso ?? ""),
       terms: offer.terms } };
     if (agreement) return { ok: true, requestedAtIso, auto: { ...agreement, offer } };
@@ -883,10 +888,24 @@ export function parsePilotRequestEmailKey(jobId: string, key: string | undefined
  */
 export async function pilotRequestEmailIsCurrent(entry: { kind: string; requestId: string; to: string; idempotencyKey?: string },
   tx: Tx): Promise<boolean> {
+  // The reminder about the same request (`pilotRequestWaits.ts`): the same check, and it must still be that request.
+  if (entry.kind === PILOT_REQUEST_REMINDER_KIND) return pilotRequestWaitIsCurrent(entry, tx);
   if (entry.kind !== PILOT_REQUEST_EMAIL_KIND) return true;
   const companyId = parsePilotRequestEmailKey(entry.requestId, entry.idempotencyKey);
   if (!companyId || !db) return false;
-  const jobRef = db.collection(JOBS).doc(entry.requestId);
+  return pilotRequestStillWaits(tx, entry.requestId, companyId, entry.to);
+}
+
+/**
+ * The site's request to this company still waits on it: the request reads `requested`, the job is still listed and not
+ * withdrawn and not an internal test job, the company may still offer and is still at the address its record is keyed by
+ * (`to`; with null, only whether the request itself waits), and that address is not suppressed. With `requestedAtIso`,
+ * only that request. Reads only.
+ */
+export async function pilotRequestStillWaits(tx: Tx, jobId: string, companyId: string, to: string | null,
+  requestedAtIso?: string): Promise<boolean> {
+  if (!db) return false;
+  const jobRef = db.collection(JOBS).doc(jobId);
   const job = (await tx.get(jobRef)).data();
   if (!job) return false;
   const request = (await tx.get(jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId))).data();
@@ -896,11 +915,15 @@ export async function pilotRequestEmailIsCurrent(entry: { kind: string; requestI
   // Met under Applicants meanwhile: the introduction stands and the request no longer waits on the company.
   const stands = introductionOutcomeOf((await tx.get(jobRef.collection("introductions").doc(companyId))).data()).kind === "stands";
   const recipient = await requestEmailRecipient(tx, companyId, company);
-  const { access } = await loadCompanyJobAccess(entry.requestId, job, tx);
+  const { access } = await loadCompanyJobAccess(jobId, job, tx);
   const { projectWebsiteCaptureRights } = await import("./websiteCaptureRights");
-  return Boolean(request) && pilotRequestStateOf(request!, answer, stands) === "requested" && access.listed && !isInternalTestJob(job)
-    && !projectWebsiteCaptureRights(job).consent_revoked && !job.capture_withdrawal
-    && companyMayOffer(companyId, company) && recipient !== null && recipient === String(entry.to ?? "").trim().toLowerCase();
+  const waits = Boolean(request) && pilotRequestStateOf(request!, answer, stands) === "requested" && access.listed && !isInternalTestJob(job)
+    // That very request, and one that passed the emailed-link rule (a request from before it waits for the site's new press).
+    && (requestedAtIso === undefined || (request!.requestedAtIso === requestedAtIso && !pressedBeforeEmailedLinkRule(request, job)))
+    && !projectWebsiteCaptureRights(job).consent_revoked && !job.capture_withdrawal;
+  // Without an address, whether the request itself still waits; with one, whether an email about it may go there.
+  return to === null ? waits
+    : waits && companyMayOffer(companyId, company) && recipient !== null && recipient === String(to ?? "").trim().toLowerCase();
 }
 
 /* ------------------------------------------------------------------ the company's side */
@@ -913,7 +936,8 @@ export async function companyPilotRequestOf(jobId: string, companyId: string, an
   const snapshot = sanitizePilotOfferBody(stored?.offerSnapshot);
   const requestedAtIso = instant(stored?.requestedAtIso);
   const offeredAtIso = stored?.origin === "company" ? instant(stored.offeredAtIso) : null;
-  if (!stored || !snapshot || (!requestedAtIso && !offeredAtIso)) return null;
+  // A request that ended unanswered (X-5): the company is told nothing more, and its page reads no request.
+  if (!stored || !snapshot || (!requestedAtIso && !offeredAtIso) || stored.state === "ended") return null;
   const outcome = await introductionOutcome(jobId, companyId);
   const state = pilotRequestStateOf(stored, answer, outcome.kind === "stands", cancelReasonOf(outcome));
   const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
@@ -971,7 +995,8 @@ export async function confirmPilotRequest(input: { taskId: string; companyId: st
   const request = (await requestRef.get()).data();
   const snapshot = sanitizePilotOfferBody(request?.offerSnapshot);
   // An offer the company sent itself waits for the site: there is no press of the site's to confirm.
-  if (!request || !snapshot || !instant(request.requestedAtIso) || request.origin === "company") return { ok: false, reason: "no_request" };
+  if (!request || !snapshot || !instant(request.requestedAtIso) || request.origin === "company" || request.state === "ended")
+    return { ok: false, reason: "no_request" };
   // The site's press must have passed the emailed-link rule (`pressedBeforeEmailedLinkRule`): a request recorded before it
   // waits, with nothing written, until the site asks again from a browser that opened an emailed link.
   if (pressedBeforeEmailedLinkRule(request, (await jobRef.get()).data()))
@@ -1053,7 +1078,8 @@ export async function sendPilotOffer(input: { taskId: string; companyId: string;
     return confirmed.ok ? { ok: true, introduced: confirmed.introduced, confirmed: true, ...(confirmed.refusal ? { refusal: confirmed.refusal } : {}) }
       : { ok: false, reason: confirmed.reason === "answer_refused" ? "answer_refused" : "no_offer", error: confirmed.error };
   };
-  if (prior && prior.origin !== "company" && instant(prior.requestedAtIso)) return asConfirm();
+  // A request that ended unanswered (X-5) no longer stands: the company's offer is sent afresh.
+  if (prior && prior.origin !== "company" && instant(prior.requestedAtIso) && prior.state !== "ended") return asConfirm();
   if (prior?.origin === "company" && prior.state === "confirmed") {
     // Introduced while its introduction stands; one the gate cancelled is reported as not made, for its reason.
     const outcome = await introductionOutcome(input.taskId, input.companyId);
@@ -1076,7 +1102,7 @@ export async function sendPilotOffer(input: { taskId: string; companyId: string;
     const current = (await tx.get(requestRef)).data();
     if (!again.ok) return again;
     // The site asked meanwhile: its request stands, and nothing is written over it.
-    if (current && current.origin !== "company" && instant(current.requestedAtIso)) return "site_asked";
+    if (current && current.origin !== "company" && instant(current.requestedAtIso) && current.state !== "ended") return "site_asked";
     const offeredAtIso = now().toISOString();
     tx.set(requestRef, { schemaVersion: 1, origin: "company", offerRevision: pilotOfferRevision(again.offer),
       offerSnapshot: again.offer, offeredAtIso, state: "offered" });
@@ -1099,7 +1125,8 @@ export async function companyOfferFitFor(jobId: string, companyId: string, recor
     store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
     store.collection(JOBS).doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get()]);
   const offer = sanitizePilotOfferBody(offerStored);
-  if (!offer || offerStored?.published !== true || request.exists || !companyMayOffer(companyId, company)) return null;
+  if (!offer || offerStored?.published !== true || (request.exists && request.data()?.state !== "ended") || !companyMayOffer(companyId, company))
+    return null;
   if (await introductionStands(jobId, companyId)) return null;
   return pilotOfferFit(offer, await pilotFitJobOf(record, taskFamily)).fits ? { terms: offer.terms } : null;
 }
@@ -1114,21 +1141,36 @@ export async function companyListOffer(companyId: string): Promise<PilotOfferBod
 }
 
 /**
- * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, and what has
- * passed between them on it, from its own request record and the job's introduction to it. Nothing of the site.
+ * One job card's marks for that company (`/api/site-worlds/tasks`): whether its offer fits the job on paper, what has
+ * passed between them on it, from its own request record and the job's introduction to it, and the one tag for what the
+ * company already did on the job (owner-approved, C-13, 2026-11-30: `jobCardTagOf`, from its own answer, its "Ask for a
+ * video", its offer and the introduction). Nothing of the site.
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offer: PilotOfferBody | null):
-  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced" }> {
+  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
-  const [request, outcome] = await Promise.all([
-    store.collection(JOBS).doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
-    introductionOutcome(jobId, companyId)]);
+  const jobRef = store.collection(JOBS).doc(jobId);
+  const [request, outcome, answer, videoAsk] = await Promise.all([
+    jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
+    introductionOutcome(jobId, companyId),
+    jobRef.collection("robotTeamInterest").doc(companyId).get().then(snap => snap.data()),
+    import("./videoAsks").then(({ VIDEO_ASKS_COLLECTION }) => jobRef.collection(VIDEO_ASKS_COLLECTION).doc(companyId).get())
+      .then(snap => snap.data()).catch(() => undefined)]);
   // A confirmed request whose introduction was cancelled reads as refused: no tag, as for any refused request.
   const cancelledConfirmed = request?.state === "confirmed" && outcome.kind === "cancelled";
   const offerState = (request?.state === "confirmed" && !cancelledConfirmed) || (request && outcome.kind === "stands") ? "introduced" as const
     : request?.origin === "company" && request.state === "offered" ? "sent" as const
-    : request && request.origin !== "company" && request.state !== "refused" && !cancelledConfirmed ? "asked" as const : undefined;
+    : request && request.origin !== "company" && request.state !== "refused" && request.state !== "ended" && !cancelledConfirmed
+      ? "asked" as const : undefined;
   const fits = offer ? pilotOfferFit(offer, await pilotFitJobOf(record, taskFamily)).fits : false;
-  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}) };
+  // Introduced once the company's introduction email has gone (`introductionMadeAtIso`), as its job page and the site's
+  // page count it; before that its own latest action stands.
+  const made = outcome.kind === "stands" ? await introductionMadeAtIso(jobId, companyId) : null;
+  const tagged = jobCardTagOf({ introduced: made !== null,
+    answer: typeof answer?.state === "string" ? { state: answer.state, atIso: instant(answer.updatedAtIso) } : null,
+    videoAskedAtIso: instant(videoAsk?.askedAtIso),
+    offer: offerState === "sent" ? { state: "sent", atIso: instant(request?.offeredAtIso) }
+      : offerState === "asked" ? { state: "asked", atIso: instant(request?.requestedAtIso) } : null, fits });
+  return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}) };
 }

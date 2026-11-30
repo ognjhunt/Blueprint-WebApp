@@ -6,6 +6,10 @@
  *   every five minutes (a repeat inside that window adds nothing; the earlier link still works).
  * - The link is a signed token (`createAccountSignInToken`): 15 minutes, bound to the approved record and its decision
  *   revision, and spent on first use (a create-only marker per token id). A withdrawn or re-decided approval ends it.
+ * - Asked for with a job to return to (the sign-in page's `next`, or a job page), the link names that job, so it opens
+ *   it on any device (C-3, X-21, owner-approved 2026-11-30).
+ * - "Email me a new sign-in link" on a used or expired emailed link (C-3, X-21): the new link goes to the address the old
+ *   one was made for, never one the press names, with the same answer and under the same limit as one asked for by email.
  * - Redeeming it signs that address's account in with a Firebase custom token, the helper the invitation already uses.
  *   A verified account with a password or Google keeps them; an unverified account loses its password (it may not be
  *   the inbox owner's); an address with no account yet gets one, with no password.
@@ -14,7 +18,7 @@ import { authAdmin, dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { EMAIL_SIGN_OFF, emailGreeting } from "./emailLayout";
-import { createAccountSignInToken, verifyAccountSignInToken } from "./request-review-auth";
+import { createAccountSignInToken, readAccountSignInTokenForRenewal, verifyAccountSignInToken } from "./request-review-auth";
 import { accessRecordId, normalizeAccessEmail, ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { appOrigin } from "./appOrigin";
 
@@ -51,8 +55,17 @@ export function signInLinkEmail(record: RobotTeamAccessRecord, token: string) {
   };
 }
 
-/** Queue a sign-in link if `email` is an approved company's address. Says nothing about whether it is. */
-export async function requestCompanySignInLink(email: string, nowMs = Date.now()): Promise<void> {
+/** The job a return path names (`/jobs/<id>`), for the link to open; null for any other path. */
+export function signInLinkJobOf(next: string | null | undefined): string | null {
+  const path = companyJobReturnPath(next ?? null);
+  return path ? path.slice("/jobs/".length) : null;
+}
+
+/**
+ * Queue a sign-in link if `email` is an approved company's address. Says nothing about whether it is. With `job`, the
+ * link opens that job. One link per address in each five minutes, whatever job it was asked from.
+ */
+export async function requestCompanySignInLink(email: string, nowMs = Date.now(), options: { job?: string | null } = {}): Promise<void> {
   if (!db) throw new Error("firestore_unavailable");
   const store = db;
   const address = normalizeAccessEmail(email);
@@ -65,11 +78,25 @@ export async function requestCompanySignInLink(email: string, nowMs = Date.now()
     const record = (await tx.get(recordRef)).data() as RobotTeamAccessRecord | undefined;
     if (!approved(record) || normalizeAccessEmail(record.email) !== address) return;
     if ((await tx.get(outboxRef)).exists) return;
-    const token = createAccountSignInToken({ email: address, sourceId: recordId, revision: record.decidedAtIso! });
+    const token = createAccountSignInToken({ email: address, sourceId: recordId, revision: record.decidedAtIso!,
+      ...(options.job ? { job: options.job } : {}) });
     const message = signInLinkEmail(record, token);
     tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxId, requestId: `robot-team-access:${recordId}`,
       kind: "robot_team_sign_in_link", to: address, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io" }));
   });
+}
+
+/**
+ * "Email me a new sign-in link" on an emailed link that was used or has expired (C-3, X-21): a fresh link for the address
+ * the old one was made for, if it is still an approved company's, through `requestCompanySignInLink` (the same limit and
+ * the same silence). Nothing for a link we did not make. The new link opens `job`, else the old link's job.
+ */
+export async function requestCompanySignInLinkAgain(link: string, nowMs = Date.now(), options: { job?: string | null } = {}): Promise<void> {
+  const payload = readAccountSignInTokenForRenewal(link);
+  if (!payload) return;
+  const address = normalizeAccessEmail(payload.email);
+  if (accessRecordId(address) !== payload.sourceId) return;
+  await requestCompanySignInLink(address, nowMs, { job: options.job ?? payload.job ?? null });
 }
 
 /** Spend the link and return a custom token for its address's account, creating one with no password if none exists. */

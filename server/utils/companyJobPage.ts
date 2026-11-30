@@ -400,6 +400,25 @@ export async function summaryLineForCompany(requestId: string, sentence: string,
   return (await readSummaryLine(requestId, sentence, { known, siteSentence }))?.fields ?? null;
 }
 
+/**
+ * This company's introduction on this job, as its own page says it (owner-approved, C-2, 2026-11-30): when the site's press
+ * made it, when the company's introduction email went (null until it has) and how it was made. Nothing of the site: its
+ * details go by email only. None for an introduction cancelled at dispatch, or none at all.
+ */
+export async function companyIntroductionOf(requestId: string, companyId: string): Promise<CompanyJobPage["introduction"]> {
+  if (!db) return undefined;
+  const instant = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
+  const intro = (await db.collection("inboundRequests").doc(requestId).collection("introductions").doc(companyId).get()).data();
+  const requestedAtIso = instant(intro?.requestedAtIso);
+  if (!intro || typeof intro.cancelledAtIso === "string" || !requestedAtIso) return undefined;
+  const [{ CAPTURE_OUTBOX_COLLECTION }, { introductionAttemptOf, introductionCompanyKey }, { isIntroductionPath }] = await Promise.all([
+    import("./captureOutbox"), import("./jobIntroductionGate"), import("../../client/src/lib/siteIntroductions")]);
+  const row = (await db.collection(CAPTURE_OUTBOX_COLLECTION).doc(introductionCompanyKey(requestId, companyId,
+    introductionAttemptOf(intro))).get()).data();
+  return { requestedAtIso, emailedAtIso: row?.status === "sent" ? instant(row.sentAtIso) ?? requestedAtIso : null,
+    path: isIntroductionPath(intro.path) ? intro.path : "accepted" };
+}
+
 /** The page payload for one viewer, or null when the job is not listed (refused alike with a job that does not exist). */
 export async function loadCompanyJobPage(requestId: string, viewer: { companyId: string }): Promise<CompanyJobPage | null> {
   if (!db) throw new Error("company_job_store_unavailable");
@@ -414,13 +433,14 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   if ("described" in access && access.described === true)
     return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief);
   const { captureId } = siteWalkthroughIdentity(requestId, record);
-  const [answerRow, country, known, about, stage, screenings] = await Promise.all([
+  const [answerRow, country, known, about, stage, screenings, introduction] = await Promise.all([
     db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
     companyPlaceOf(record),
     knownSiteIdentity(record).catch(() => null),
     aboutTheSite(requestId),
     import("./taskBrowse").then(({ libraryJobStage }) => libraryJobStage(requestId, record)).catch(() => null),
     loadScreenings(requestId),
+    companyIntroductionOf(requestId, viewer.companyId),
   ]);
   const facts = readJobFacts(record);
   const storedFacts = storedPacketFacts(session?.website_preparation);
@@ -556,6 +576,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
       askedAtIso: String(answerRow!.questionAskedAtIso), replyByIso: replyByIso(answerRow!.questionAskedAtIso)!,
       reminded: answerRow?.replyReminder?.questionId === question.id } } : {}),
     responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
+    ...(introduction ? { introduction } : {}),
     ...(pilot ? { pilotRequest: pilot.request } : {}),
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),
@@ -578,13 +599,14 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
 async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyId: string }, record: Record<string, any>,
   details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined): Promise<CompanyJobPage> {
   const jobRef = db!.collection("inboundRequests").doc(requestId);
-  const [answerRow, country, known, about, askRow] = await Promise.all([
+  const [answerRow, country, known, about, askRow, introduction] = await Promise.all([
     jobRef.collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
     companyPlaceOf(record),
     knownSiteIdentity(record).catch(() => null),
     aboutTheSite(requestId),
     import("./videoAsks").then(({ VIDEO_ASKS_COLLECTION }) => jobRef.collection(VIDEO_ASKS_COLLECTION).doc(viewer.companyId).get())
       .then(doc => doc.data()).catch(() => undefined),
+    companyIntroductionOf(requestId, viewer.companyId),
   ]);
   const facts = readJobFacts(record);
   const taskFamily = details.taskFamily;
@@ -669,6 +691,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
       askedAtIso: String(answerRow!.questionAskedAtIso), replyByIso: replyByIso(answerRow!.questionAskedAtIso)!,
       reminded: answerRow?.replyReminder?.questionId === question.id } } : {}),
     responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT },
+    ...(introduction ? { introduction } : {}),
     ...(pilot ? { pilotRequest: pilot.request } : {}),
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),

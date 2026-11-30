@@ -968,7 +968,9 @@ describe("capture-first workspace intake", () => {
     captureMode: "self_capture", captureRegion: "us", hasExistingFootage: false,
     consentAttestation: { granted: true, statementVersion: "2026-09-18.v1" },
   };
-  it.each([undefined, "", "   "])("keeps a self-recorded site's omitted location unknown (%s)", async siteLocation => {
+  // The route makes up no place: an omitted one is passed on as empty, and the intake refuses it with the place named
+  // (owner, 2026-11-30; S-7: `inbound-request.test.ts`, `site-footage-brief-confirmation-journey.test.ts`).
+  it.each([undefined, "", "   "])("passes a self-recorded site's omitted location on as empty, never made up (%s)", async siteLocation => {
     expect((await api("/capture-start", "site-1", { ...capture, siteLocation, taskStatement: "", hasExistingFootage: true })).status).toBe(201);
     expect(state.intakes.at(-1).body).toMatchObject({ siteName: "", siteLocation: "", captureRegion: "us", taskStatement: "" });
   });

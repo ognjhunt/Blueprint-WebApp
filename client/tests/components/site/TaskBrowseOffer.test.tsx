@@ -44,6 +44,35 @@ describe("the job list and the company's offer", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
   });
 
+  // C-13 (owner-approved, 2026-11-30): each card says what the company already did on it, in one tag, the latest.
+  it("tags each card with what the company did on it, one tag a card, over a fit", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, offerPublished: true, items: [
+      card({ id: "a", headline: "Job A", offerFit: "fits", tag: "applied" }),
+      card({ id: "b", headline: "Job B", tag: "not_a_fit" }),
+      card({ id: "c", headline: "Job C", tag: "asked_question" }),
+      card({ id: "d", headline: "Job D", tag: "asked_video" }),
+      card({ id: "e", headline: "Job E", offerFit: "fits", tag: "introduced" }),
+      card({ id: "f", headline: "Job F", offerFit: "fits" }),
+    ] }) });
+    render(<TaskBrowse />);
+    const row = async (name: string) => (await screen.findByRole("heading", { name })).closest("li")!;
+    const tags = async (name: string) => Array.from((await row(name)).querySelectorAll(".opportunity-label-offer")).map(tag => tag.textContent);
+    expect(await tags("Job A")).toEqual(["Applied"]);
+    expect(await tags("Job B")).toEqual(["Not a fit"]);
+    expect(await tags("Job C")).toEqual(["Asked a question"]);
+    expect(await tags("Job D")).toEqual(["Asked for a video"]);
+    expect(await tags("Job E")).toEqual(["Introduced"]);
+    expect(await tags("Job F")).toEqual(["Fits your offer"]);
+    for (const name of ["Job A", "Job B", "Job C", "Job D", "Job E"]) {
+      const icons = (await row(name)).querySelectorAll(".opportunity-label-offer svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]).toHaveAttribute("aria-hidden", "true");
+    }
+    // The fit filter still reads the fit, whatever the tag says.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Fits my offer" }));
+    expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Job A", "Job E", "Job F"]);
+  });
+
   it("offers no filter to a company with no published offer", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [card()] }) });
     render(<TaskBrowse />);

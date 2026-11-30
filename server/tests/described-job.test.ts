@@ -425,12 +425,13 @@ describe("a described job whose first email was held back", () => {
   const rawStatus = async () => JSON.stringify((await siteStatus()).body);
 
   it("is said to its page as one boolean, only while the job waits for its poster's proof", async () => {
+    // The page the job was posted from also shows the address the link went to (S-1, owner-approved 2026-11-30).
     expect((await siteStatus()).body.companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", askers: 0,
-      videoReceived: false });
+      videoReceived: false, sentTo: SITE.email });
     patchJob(held);
     const raw = await rawStatus();
     expect(JSON.parse(raw).companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0,
-      videoReceived: false });
+      videoReceived: false, sentTo: SITE.email });
     for (const secret of ["recipient_daily_limit", "global_daily_limit", "intake_message_suppression", "suppression"]) expect(raw).not.toContain(secret);
     patchJob(proven());
     expect((await siteStatus()).body.companyStatus.described).not.toHaveProperty("emailHeld");
@@ -583,6 +584,8 @@ describe("Ask for a video", () => {
     patchJob(proven());
     const first = await askVideo(NORTH);
     expect(first).toMatchObject({ status: 200, body: { ok: true, already: false } });
+    // C-13: a company that has not asked has no tag on its card.
+    expect(((await list(SOUTH)).body.items as Array<Record<string, any>>).find(card => card.id === ID)).not.toHaveProperty("tag");
     expect((await askVideo(NORTH)).body).toMatchObject({ ok: true, already: true });
     expect((await askVideo(SOUTH)).body).toMatchObject({ ok: true, already: false });
     expect(jobDoc().video_ask).toMatchObject({ askers: 2, video_added_notice_owed: true });
@@ -593,6 +596,9 @@ describe("Ask for a video", () => {
     for (const name of [NORTH.company, SOUTH.company, "North", "South"]) expect(toSite[0].body).not.toContain(name);
     expect(await videoAskNoticeIsCurrent({ kind: "site_video_asked", requestId: ID, idempotencyKey: toSite[0].key })).toBe(true);
     expect((await page()).body.item.videoAsk.askedAtIso).toBe(first.body.askedAtIso);
+    // C-13 (owner-approved, 2026-11-30): the asker's card says so.
+    const cardOf = async (record: { email: string }) => ((await list(record)).body.items as Array<Record<string, any>>).find(card => card.id === ID);
+    expect((await cardOf(NORTH))?.tag).toBe("asked_video");
     // No video yet: nothing to tell the askers.
     expect(await notifyVideoAskersIfVideoIn(ID)).toEqual({ queued: 0 });
     // The site adds a video: its own recording agreement, then the company clip.
@@ -699,7 +705,11 @@ describe("the job link email of a described job", () => {
     expect(posted.body).toContain("Your job is posted. You can add a video any time.");
     const waiting = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
       companiesCanSee: true, described: { proven: false } });
-    expect(waiting.body).toContain("One step left: open your job from this link to put it in front of approved deployment companies.");
+    // The one step left is in its subject and its first line (stress test X-1, owner-approved 2026-11-30).
+    expect(waiting.subject).toBe("One step left: put your job in front of companies");
+    expect(waiting.body.split("\n")[0]).toBe("Your job is not in front of deployment companies until you open the link below.");
+    expect(waiting.body).toContain("Open your job from this link to put it in front of approved deployment companies.");
+    expect(posted.subject).toBe("Your Blueprint job link");
     for (const message of [posted, waiting]) {
       expect(message.body).not.toMatch(/video is required|required/i);
       expect(message.body).not.toMatch(/\$|price/i);

@@ -9,7 +9,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => ({ dbAdmin: (await imp
   authAdmin: auth, storageAdmin: null, default: { firestore: { FieldValue: { serverTimestamp: () => "SERVER_TIMESTAMP" } } } }));
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
 
-const { requestCompanySignInLink, redeemCompanySignInLink } = await import("../utils/companySignInLink");
+const { requestCompanySignInLink, requestCompanySignInLinkAgain, redeemCompanySignInLink } = await import("../utils/companySignInLink");
 const { createAccountInvitationToken, createAccountSignInToken } = await import("../utils/request-review-auth");
 const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
 const router = (await import("../routes/robot-team-access")).default;
@@ -129,6 +129,58 @@ describe("using a sign-in link", () => {
     const invitation = createAccountInvitationToken({ email, workspaceType: "robot_team", sourceId: id, revision: approved.decidedAtIso });
     for (const bad of [invitation, `${token}x`, "", "a.b"]) await expect(redeemCompanySignInLink(bad)).rejects.toMatchObject({ status: 403 });
     expect(auth.createCustomToken).not.toHaveBeenCalled();
+  });
+});
+
+// C-3, X-21 (owner-approved, 2026-11-30): an approved company whose emailed job link was used or has expired was met with
+// "Apply to see this job". One press now emails a new link to the address the old one was made for, and it opens the job.
+describe("a new sign-in link for a used or expired one, and a link that opens its job", () => {
+  const jobLink = () => createAccountSignInToken({ email, sourceId: id, revision: approved.decidedAtIso, job: "req-e2" }, 7 * 24 * 3600);
+  beforeEach(() => auth.getUserByEmail.mockResolvedValue({ uid: "existing-user", emailVerified: true }));
+
+  it("a link asked for from a job's page opens that job, on any device", async () => {
+    await requestCompanySignInLink(email, Date.now(), { job: "req-e2" });
+    expect(await redeemCompanySignInLink(linkFrom(outbox()[0].body))).toMatchObject({ returnTo: "/jobs/req-e2" });
+  });
+
+  it("emails a new link to the old link's own address once it was used, and the new one opens the job", async () => {
+    const old = jobLink();
+    await redeemCompanySignInLink(old);
+    await expect(redeemCompanySignInLink(old)).rejects.toMatchObject({ status: 403 });
+    await requestCompanySignInLinkAgain(old);
+    expect(outbox()).toHaveLength(1);
+    expect(outbox()[0]).toMatchObject({ kind: "robot_team_sign_in_link", to: email, subject: "Your Blueprint sign-in link" });
+    expect(await redeemCompanySignInLink(linkFrom(outbox()[0].body))).toMatchObject({ returnTo: "/jobs/req-e2" });
+  });
+
+  it("does the same for a link that expired up to 30 days ago, and nothing after that", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-01T00:00:00.000Z") });
+    const old = jobLink();
+    vi.setSystemTime(Date.parse("2026-11-30T00:00:00.000Z"));
+    await expect(redeemCompanySignInLink(old)).rejects.toMatchObject({ status: 403 });
+    await requestCompanySignInLinkAgain(old, Date.now());
+    expect(outbox()).toHaveLength(1);
+    vi.setSystemTime(Date.parse("2026-12-10T00:00:00.000Z"));
+    await requestCompanySignInLinkAgain(old, Date.now());
+    expect(outbox()).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
+  it("sends nothing for a link we did not make, of another kind, or whose company is no longer approved", async () => {
+    const invitation = createAccountInvitationToken({ email, workspaceType: "robot_team", sourceId: id, revision: approved.decidedAtIso });
+    const other = createAccountSignInToken({ email: "someone@else.example", sourceId: id, revision: approved.decidedAtIso });
+    for (const bad of [`${jobLink()}x`, "a.b", "", invitation, other]) await requestCompanySignInLinkAgain(bad);
+    state.docs.set(`robotTeamAccess/${id}`, { ...approved, status: "declined" } as never);
+    await requestCompanySignInLinkAgain(jobLink());
+    expect(outbox()).toEqual([]);
+  });
+
+  it("is held to the address's one link in five minutes, however it is asked", async () => {
+    const now = Date.parse("2026-11-30T10:00:00.000Z");
+    await requestCompanySignInLink(email, now);
+    await requestCompanySignInLinkAgain(jobLink(), now + 60_000);
+    await requestCompanySignInLinkAgain(jobLink(), now + 120_000);
+    expect(outbox()).toHaveLength(1);
   });
 });
 

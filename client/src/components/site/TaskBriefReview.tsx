@@ -106,6 +106,8 @@ function optionLabel(fieldId: string, value: string): string {
  * review asks for one sentence instead of showing it.
  */
 const PLACEHOLDER_SUMMARY = "Your site task";
+/** Who confirmed, when no name is given: the site, through its private link (the reword form records the same). */
+const SITE_CONFIRMER = "site";
 
 export function TaskBriefReview(props: {
   token: string;
@@ -116,7 +118,8 @@ export function TaskBriefReview(props: {
   onConfirmed?: (brief: DraftedBrief) => void;
 }) {
   const [state, setState] = useState<State>({ status: "reviewing" });
-  const [name, setName] = useState(props.brief.confirmedAtSubmission ? "" : props.brief.confirmedBy ?? "");
+  const [name, setName] = useState(props.brief.confirmedAtSubmission || props.brief.confirmedBy === SITE_CONFIRMER ? ""
+    : props.brief.confirmedBy ?? "");
   // The job is screened and prepared from this sentence (audit N3).
   const placeholderSummary = !props.brief.summary.trim() || props.brief.summary.trim() === PLACEHOLDER_SUMMARY;
   const [summary, setSummary] = useState(placeholderSummary ? "" : props.brief.summary);
@@ -217,7 +220,6 @@ export function TaskBriefReview(props: {
   function problem(): string | null {
     if (!summary.trim()) return "Describe the job in one sentence, so we know what the robot should do.";
     if (summary.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return jobDescriptionTooLong(summary.trim().length);
-    if (!name.trim()) return "Please add your name so we know who confirmed this.";
     if (touchedSuccess.current && !successUnknown && !successDefinition.trim() && (successRate || cycleTimeSeconds)) return "Describe which outcome the edited target measures, or leave the targets open.";
     return null;
   }
@@ -285,7 +287,9 @@ export function TaskBriefReview(props: {
         credentials: "include",
         headers: await withCsrfHeader({ "Content-Type": "application/json" }),
         body: JSON.stringify({
-          confirmedBy: name.trim(),
+          // A name is optional (owner, 2026-11-30; S-4): the private link already says who confirms. Without one, the
+          // confirmation is recorded as the site's, as the reword form records it.
+          confirmedBy: name.trim() || SITE_CONFIRMER,
           answers: confirmedBrief.operatorAnswers,
           unknown: confirmedBrief.operatorUnknown,
           ...(confirmedBrief.successCriteria ? { successCriteria: confirmedBrief.successCriteria } : {}),
@@ -598,9 +602,8 @@ export function TaskBriefReview(props: {
       )}
 
       <label htmlFor="confirm-name">
-        <span>Your name</span>
-        <span className="ms-field-hint">So we know who confirmed the job.</span>
-        <input id="confirm-name" type="text" value={name} onChange={(event) => setName(event.target.value)} required maxLength={200} />
+        <span>Your name (optional)</span>
+        <input id="confirm-name" type="text" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} autoComplete="name" />
       </label>
 
       {state.status === "failed" && (

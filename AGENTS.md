@@ -32,9 +32,17 @@ that has not been given. A job is posted from its description (owner,
 optional: the site can add one any time, and a company can ask for one ("Ask
 for a video"); the simulation is built when a company asks and a video exists.
 A job reaches companies once its site agreed to share it, its poster is proven
-(signed in with a verified email, or opened the link we emailed) and its sentence passes the
+(signed in with a verified email, or opened the link we emailed, or typed the
+6-digit code that email carries on the job page) and its sentence passes the
 screening (`server/utils/describedJob.ts`); a video, when added, joins the job
-sound-free. A listed described job's words get the name check a video job's words get
+sound-free. While its poster is unproven, the page the job was posted from shows
+the address the link went to, in full, with "Send it again" and "Wrong address?
+Change it", each within the limits one address has; a link proves only for the
+address the job holds, and once the poster is proven the address cannot change
+there (owner, 2026-11-30; `server/utils/siteLinkEmail.ts`). The first email's
+subject says the job is not in front of companies until its link is opened;
+if it is still unopened a day after posting, one reminder goes, within the
+same limits (`server/utils/jobLinkReminder.ts`). A listed described job's words get the name check a video job's words get
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It is the only thing a
 described job spends on. `BLUEPRINT_DESCRIBED_JOB_NAME_CHECK` set to exactly
@@ -48,7 +56,10 @@ error.
 The job's summary line (owner, 2026-11-29): each listed job is also shown in
 one standard shape, as four chips (action, item, from, to) labelled "Summary
 by Blueprint, from the site's words", beside the site's own sentence, never in
-its place, on the company's job page, its Find jobs card and the PDF. It is
+its place, on the company's job page, its Find jobs card and the PDF; the
+new-job email names the job by its action and item ("New job on Blueprint:
+Stack sealed cartons"), else by its title as before (owner-approved
+2026-11-30). It is
 picked, not written: the `job_summary_line` lane reads only the sentence
 exactly as companies already read it (after the name check), and plain code
 keeps the four phrases only when every word is a word of that text
@@ -63,6 +74,10 @@ one successful pass per text, at most 20 passes per job
 
 No deployment company is required to test in the simulation. When
 several are interested the site decides which of them to meet. After an introduction both sides are asked, at 14, 45 and 90 days, what happened; the answer is recorded on the job.
+The site gets one email per round per job, listing every company it was
+introduced to there, and its job page's marks ("Site visit", "Deployment
+agreed") and its emailed answers are one record: an answer given in either
+place shows in the other (owner-approved 2026-11-30; `server/utils/jobOutcomes.ts`).
 
 Sharing is the service. A site that posts a job agrees once, in the statement
 it accepts (description statement `2026-11-29.v7` for a job posted from its
@@ -78,7 +93,7 @@ and contact details are never shared without asking the site first. A
 withdrawal removes the job from every company's view at once. A copy a company
 already saved cannot be taken back; the company is asked to delete it.
 
-No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off. People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address may press what shares contact details or records a billable event (Accept, Request this deployment, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
+No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off. People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address, or typed the 6-digit code from that email on the job page (single use, at most 24 hours, stored as a keyed hash, five wrong tries per job an hour; owner, 2026-11-30, `server/utils/posterEmailCode.ts`), may press what shares contact details or records a billable event (Accept, Request this deployment, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
 approved companies on its own, the site presses Accept (or "Request this
 deployment", or "Accept this offer"), and the follow-up questions are sent.
 
@@ -108,8 +123,9 @@ makes it, with the same billable event (`requestIntroduction`, nowhere else).
 After it both pages show a deployment sheet: a summary of what each side said,
 not an agreement. A company's terms are its own, given before a site visit: not
 a quote, and Blueprint does not check or guarantee them. A site is emailed once
-per job when an offer first fits it, with no company's name and no figure
-(`server/utils/siteOfferNotice.ts`). The simulation of a site is built when an
+per job when an offer first fits it, with no company's name and no figure,
+unless it opened its job page after the fit was found and before the email
+goes (`server/utils/siteOfferNotice.ts`). The simulation of a site is built when an
 approved company asks for it on a job with a video (`server/utils/simulationRequest.ts`);
 one request builds it for every company, and until then the job has its
 sound-free video. A company can ask while the job is listed: the first request
@@ -146,19 +162,37 @@ and served from Blueprint beside that company's offer (`server/utils/companyMark
 a site's browser never calls a company's server, and the initials show whenever
 there is no clean copy.
 
+Waits on the other side's press (owner-approved, 2026-11-30). An application
+(or a sent offer) the site has not acted on 3 days after it was given gets one
+reminder email to the site, naming how many companies wait, once per job per
+waiting set; none for a job withdrawn, held or an internal test job, or once
+the site acted on the job (`server/utils/siteApplicationReminders.ts`). A
+site's "Request this deployment" that the company has not answered (no Confirm,
+question or "not a fit") gets one reminder email to the company 3 days after the
+request, with its one-use sign-in link to the job; still unanswered 14 days
+after the request, the request ends: the site's card says the company did not
+answer and that it can ask another company, and the company is told nothing
+more (`server/utils/pilotRequestWaits.ts`). The site's email about a company's
+answer says in its subject what the answer is; the first goes at once, and the
+answers given in the 15 minutes after it go as one email at the end of that
+window (`server/utils/siteAnswerDigest.ts`).
+
 A site with many jobs (owner, 2026-11-28; `server/utils/sitePoster.ts`). Two jobs
 are the same site's only when they have the same proven poster: the same
 account, or the same contact email once the poster has opened that job from a
-link that went only to that address (`poster_email_proof`; a typed address
-proves nothing). Keys are compared on the server and never sent or logged;
+link that went only to that address, or typed the code that went with it
+(`poster_email_proof`; a typed address proves nothing). Keys are compared on the server and never sent or logged;
 never a place, a video or a name. A company sees, on a listed job, "This site
 has N other jobs", how many share its stored place, and small cards, and on
 Find jobs a "1 of N from one site" chip and filter, keyed by a per-company
 reference; only jobs that company could open itself are ever counted, never
 the site's name or address, and internal test jobs are never linked. A site's
 job page says once that companies see its listed jobs side by side. A site
-without an account presses "Your jobs" on any of its job pages and we email its
-own address a sealed 30-day link to the list of all its jobs
+without an account presses "Your jobs" on any of its job pages, or types its
+email under "Email me links to my jobs" on the sign-in page (the same answer
+whether or not the address has jobs, within the address's and the network's
+limits; owner, 2026-11-30, `yourJobsByEmail.ts`), and we email its own address a
+sealed 30-day link to the list of all its jobs
 (`posterJobsToken.ts`, `posterJobsList.ts`, `/your-jobs/:token`); one job's link
 never opens the list, and each "Open" makes a fresh link to that one job.
 

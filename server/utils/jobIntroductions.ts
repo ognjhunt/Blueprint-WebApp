@@ -14,7 +14,8 @@
  *   rows hold the details in plain text until each is sent or cancelled, when `captureOutbox.ts` clears them),
  *   outcomes: [] }` (`outcomes` is appended to by the outcome questions, E8; never rewritten here);
  * - the billable event (E7, `billableEvents.ts`): no price, nothing charged;
- * - the email to the company (`introduction_made_company`), with the site's details and the job link;
+ * - the email to the company (`introduction_made_company`), with the site's details and the job link: the company's own
+ *   one-use sign-in link for the job, as its other job emails carry (`jobEmailUrl`; owner-approved, X-9, 2026-11-30);
  * - the email to the site (`introduction_made_site`), with the company's details, in the site side's words.
  *
  * This is the only place the site's name and contact details go to a company, and only to the one it chose.
@@ -25,7 +26,7 @@ import { CHARGE_MODELS, COMPANY_ESTIMATE_STATEMENT_VERSIONS, COMPANY_RESPONSE_LA
   isApplicationEstimate, type AcceptedEstimate, type CompanyResponseState } from "../../client/src/lib/companyResponses";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { billableEventRef, buildIntroductionBillableEvent, writeIntroductionBillableEvent } from "./billableEvents";
-import { COMPANY_RESPONSES_COLLECTION, INTRODUCTIONS_COLLECTION, answerConsentsToIntroduction, companyJobSignInUrl,
+import { COMPANY_RESPONSES_COLLECTION, INTRODUCTIONS_COLLECTION, answerConsentsToIntroduction, companyJobUrl,
   storedAliases } from "./jobCompanies";
 import { companyMayActOnJob } from "./companyTerms";
 import { INTERNAL_TEST_SITE_NAME, internalTestCompanyEmail, internalTestPairAccessOptions } from "./internalTestCompany";
@@ -172,6 +173,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
   const now = deps.now ?? (() => new Date());
   const decrypt = deps.decrypt ?? defaultDecrypt;
   const siteEmail = deps.siteEmail ?? await defaultSiteEmail();
+  const { jobEmailUrl } = await import("./jobAutoSend");
   const letter = aliasLetterOf(input.alias);
   const path: IntroductionPath = isIntroductionPath(input.path) ? input.path : "accepted";
   const jobRef = store.collection("inboundRequests").doc(input.requestId);
@@ -256,7 +258,11 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     writeIntroductionBillableEvent(tx, buildIntroductionBillableEvent(input.requestId, companyId, requestedAtIso, attempt,
       { test: isInternalTestJob(record) }));
     if (!companyRow.exists && EMAIL.test(companyEmail)) {
-      const message = introductionCompanyEmail({ site, jobUrl: companyJobSignInUrl(input.requestId), contactName: companyShared.contactName,
+      // The job's page with this company's one-use sign-in link for it (X-9): bound to its approved record, its decision and
+      // this job, spent only on the company's press (`CompanyJob.tsx`), and ended by a withdrawn or re-decided approval.
+      const jobUrl = jobEmailUrl(companyJobUrl(input.requestId), input.requestId, { id: companyId, email: companyEmail,
+        revision: typeof company.decidedAtIso === "string" ? company.decidedAtIso : null });
+      const message = introductionCompanyEmail({ site, jobUrl, contactName: companyShared.contactName,
         answerLabel: COMPANY_RESPONSE_LABELS[answer!.state as CompanyResponseState],
         // The word of the sentence the site agreed to: "the place you gave us", or the older "address".
         placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address", path });
@@ -313,7 +319,15 @@ export async function markIntroductionProgress(input: { requestId: string; alias
     const keep = Object.fromEntries(INTRODUCTION_STEPS.map(step => `${step}AtIso`)
       .filter(key => key !== field && typeof prior[key] === "string").map(key => [key, prior[key] as string]));
     const progress = { ...keep, ...(input.done ? { [field]: typeof prior[field] === "string" ? prior[field] : now().toISOString() } : {}) };
-    tx.update(ref, { progress: { ...progress, updatedAtIso: now().toISOString(), markedBy: "site" } });
+    // One record (owner-approved 2026-11-30, X-3): a new mark is also the site's answer to "How did it go?", as if pressed
+    // in its email ("Site visit booked or done", "Deployment agreed"), unless the site already gave its final answer.
+    const { OUTCOME_OF_PAGE_MARK, latestBySide, LATEST_OUTCOME_FIELD } = await import("./jobOutcomes");
+    const { outcomeQuestionsEnded } = await import("./jobOutcomeGate");
+    const answered = input.done && typeof prior[field] !== "string" && !outcomeQuestionsEnded({ outcomes: intro.outcomes }, "site");
+    const outcomes = answered ? [...(Array.isArray(intro.outcomes) ? intro.outcomes : []),
+      { by: "site", state: OUTCOME_OF_PAGE_MARK[input.step], atIso: String(progress[field]), source: "page" }] : null;
+    tx.update(ref, { progress: { ...progress, updatedAtIso: now().toISOString(), markedBy: "site" },
+      ...(outcomes ? { outcomes, [LATEST_OUTCOME_FIELD]: latestBySide(outcomes) } : {}) });
     return { ok: true, progress: Object.fromEntries(Object.entries(progress).filter(([key]) => key === "visitAtIso" || key === "pilotAtIso")) };
   });
 }

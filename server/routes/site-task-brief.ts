@@ -10,7 +10,8 @@ import { siteJobBriefPayload } from "../../client/src/lib/jobBrief";
 import { loadFirstLookWords } from "../utils/firstLookTable";
 import { INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, INTRODUCTION_STATEMENT_CHANGED, isIntroductionStatementVersion,
   isIntroductionRefusalReason, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, type IntroductionRefusalReason } from "../../client/src/lib/siteIntroductions";
-import { addressProofCookieFor, addressProofCookieOptions, siteProofCookieFor, siteProofCookieOptions, siteProofHolds } from "../utils/siteProof";
+import { addressProofCookieFor, addressProofCookieOptions, browserHoldsSiteProof, siteProofCookieFor, siteProofCookieOptions,
+  siteProofHolds } from "../utils/siteProof";
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { isWebsiteCaptureId } from "../utils/websiteCaptureIdentity";
 import { loadCurrentSiteAdvisory } from "../utils/siteAssessmentPublic";
@@ -107,6 +108,9 @@ import { footageArrivedBeforeAccount, savedWalkthrough } from "../utils/siteWalk
 import { projectWebsiteCaptureRights } from "../utils/websiteCaptureRights";
 import { handoffEmailValid, sendFilmLinkHandoff } from "../utils/filmLinkHandoff";
 import { takeSiteLinkEmail } from "../utils/siteLinkEmailLimit";
+import { changeJobContactEmail, emailedLinkProves, sendJobLinkAgain } from "../utils/siteLinkEmail";
+import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "../../client/src/lib/emailAddress";
+import { CHANGE_EMAIL_FAILED, CHANGE_EMAIL_REFUSALS, PROOF_CODE_FAILED, PROOF_CODE_REFUSALS } from "../../client/src/lib/jobLinkEmail";
 import { loadSceneScreening } from "../utils/sceneScreening";
 import { teamJobAccess } from "../utils/teamJobAccess";
 import { passMarkForJob } from "../utils/pilotRecommendationEvidence";
@@ -1186,8 +1190,9 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
  * job (one per twenty minutes), and three an hour to one address across every job (`siteLinkEmailLimit.ts`). The email
  * carries one line and the link, no job detail.
  */
-export const YOUR_JOBS_EMAIL_SUBJECT = "Your jobs on Blueprint";
-export const YOUR_JOBS_EMAIL_LINE = "Here is the link to all your jobs on Blueprint. It opens them without a password for 30 days, so please don't forward it.";
+// The email's words live beside the list link, so the sign-in page's "Email me links to my jobs" sends the same email.
+import { YOUR_JOBS_EMAIL_LINE, YOUR_JOBS_EMAIL_SUBJECT } from "../utils/posterJobsToken";
+export { YOUR_JOBS_EMAIL_LINE, YOUR_JOBS_EMAIL_SUBJECT };
 router.post("/:token/your-jobs", async (req: Request, res: Response) => {
   const reply = () => res.status(202).json({ ok: true, message: YOUR_JOBS_SENT });
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
@@ -1221,6 +1226,84 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
     logger.warn({ error, requestId: payload.requestId }, "Could not queue a site's list of jobs");
   }
   return reply();
+});
+
+/**
+ * "Send it again" (stress test S-1, owner-approved 2026-11-30): the job's link email to its own address again, while its
+ * poster is unproven, within the limits one address has (`siteLinkEmail.ts`). Any owner link of the job; the answer is the
+ * same whatever happens, so it says nothing about the address or whether an email went.
+ */
+router.post("/:token/link-email", csrfProtection, async (req: Request, res: Response) => {
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
+  if (payload.scope !== "owner") return res.status(403).json({ error: "This link is for recording only.", code: "capture_token_film_only" });
+  try {
+    await sendJobLinkAgain(payload.requestId);
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not queue the job's link email again");
+  }
+  return res.status(202).json({ ok: true });
+});
+
+/**
+ * "Got the email on another device? Enter the 6-digit code" (stress test S-2, owner-approved 2026-11-30). Any owner link of
+ * the job. A correct code proves the poster exactly as opening the emailed link does (`posterEmailCode.ts`: the proof is
+ * recorded in the same transaction that takes the code off the job), and this browser gets the same per-job and per-address
+ * marks the status read sets for an emailed link, so it may press Accept, "Request this deployment" and "Accept this offer".
+ * Five wrong tries per job per hour, then "Too many tries".
+ */
+const posterCodeSchema = z.object({ code: z.string().max(20) }).strict();
+router.post("/:token/email-code", csrfProtection, async (req: Request, res: Response) => {
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
+  if (payload.scope !== "owner") return res.status(403).json({ error: "This link is for recording only.", code: "capture_token_film_only" });
+  const body = posterCodeSchema.safeParse(req.body ?? {});
+  try {
+    const { confirmPosterEmailCode } = await import("../utils/posterEmailCode");
+    const result = await confirmPosterEmailCode(payload.requestId, body.success ? body.data.code : "");
+    if (!result.ok) {
+      const code = result.reason === "too_many" ? "poster_code_too_many" as const : "poster_code_wrong" as const;
+      return res.status(result.reason === "too_many" ? 429 : 400).json({ ok: false, code, error: PROOF_CODE_REFUSALS[code] });
+    }
+    const proof = siteProofCookieFor(payload.requestId, result.email);
+    if (proof) res.cookie(proof.name, proof.value, siteProofCookieOptions());
+    const addressProof = addressProofCookieFor(result.email);
+    if (addressProof) res.cookie(addressProof.name, addressProof.value, addressProofCookieOptions());
+    // As the emailed link's first open: a described job is sent to the approved companies at once.
+    if (result.firstProof) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+      .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not send the job to companies after its code"));
+    return res.json({ ok: true });
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not check a job's emailed code");
+    return res.status(503).json({ ok: false, code: "poster_code_unavailable", error: PROOF_CODE_FAILED });
+  }
+});
+
+/**
+ * "Wrong address? Change it" (stress test S-1, owner-approved 2026-11-30): only from the page the job was posted from (an
+ * owner link handed to the browser, never an emailed one), only while the poster is unproven. The new address is checked
+ * by the start form's own rule, becomes the job's contact email, and gets the link email within its limits; emailed links
+ * made before it prove nothing from then on (`siteLinkEmail.ts`). The answer is the same whether its email went or not.
+ */
+const contactEmailSchema = z.object({ email: z.string().max(320) }).strict();
+router.post("/:token/contact-email", csrfProtection, async (req: Request, res: Response) => {
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
+  if (payload.scope !== "owner") return res.status(403).json({ error: "This link is for recording only.", code: "capture_token_film_only" });
+  if (payload.via === "email")
+    return res.status(403).json({ ok: false, code: "contact_email_not_here", error: CHANGE_EMAIL_REFUSALS.contact_email_not_here });
+  const body = contactEmailSchema.safeParse(req.body ?? {});
+  const checked = checkEmail(body.success ? body.data.email : "");
+  if (!checked.ok) return res.status(400).json({ ok: false, code: checked.reason, field: "email", error: EMAIL_REFUSAL_SENTENCES[checked.reason] });
+  try {
+    const result = await changeJobContactEmail(payload.requestId, checked.email);
+    if (result.ok) return res.json({ ok: true, sentTo: checked.email });
+    const code = `contact_email_${result.reason}` as const;
+    return res.status(409).json({ ok: false, code, error: CHANGE_EMAIL_REFUSALS[code] });
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not change the job's contact email");
+    return res.status(503).json({ ok: false, code: "contact_email_unavailable", error: CHANGE_EMAIL_FAILED });
+  }
 });
 
 // Owner decision 2026-10-29: the job is drafted from the video; when the footage
@@ -1635,6 +1718,32 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
 }
 
 /**
+ * The page the job was posted from, while its poster is unproven (stress test S-1, owner-approved 2026-11-30): an owner link
+ * that was handed to the browser, never emailed, of a guest site's job with an address. Only there is the address shown in
+ * full (the site typed it in this browser), with "Send it again" and "Wrong address? Change it". An emailed link proves
+ * the poster as it opens, or went to an address the job no longer holds, so it is never shown the address.
+ */
+function postingPageOf(payload: { scope?: string; via?: "email" }, request: Awaited<ReturnType<typeof readRequestForStatus>>):
+  request is NonNullable<typeof request> & { contactEmail: string } {
+  return payload.scope === "owner" && payload.via !== "email" && Boolean(request?.contactEmail) && !request!.account_owner_uid
+    && !isInternalTestJob(request!.answerSource) && !request!.captureRights.consent_revoked;
+}
+
+/**
+ * Whether the job page offers "Got the email on another device? Enter the 6-digit code" (stress test S-2, owner-approved
+ * 2026-11-30): an owner link that was handed to the browser (an emailed one marks the browser as it opens), of a site's
+ * job with an address that needs the browser's mark (not proven by its signed-in account, not a test), from a browser that
+ * does not hold it.
+ */
+async function codeEntryOffered(req: Request, payload: { scope?: string; via?: "email"; requestId: string },
+  request: Awaited<ReturnType<typeof readRequestForStatus>>): Promise<boolean> {
+  if (payload.scope !== "owner" || payload.via === "email" || !request?.contactEmail || request.captureRights.consent_revoked
+    || isInternalTestJob(request.answerSource) || request.answerSource.capture_withdrawal) return false;
+  const { posterProvenByAccount } = await import("../utils/describedJob");
+  return !posterProvenByAccount(request.answerSource) && !browserHoldsSiteProof(req, payload.requestId, request.contactEmail);
+}
+
+/**
  * One deadline, from the start of a status request, for the parts of its response the page renders without: the
  * site advisory, the first-look words and the outlook. When it passes, each part not ready yet is null and the
  * response goes out with the status. The status itself, the simulation link, the consent and rights fields and the
@@ -1672,8 +1781,10 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     ]);
     // The poster's email on this job is proven when this owner link went only to that address (`sitePoster.ts`): its
     // keyed hash and the moment, once. A link handed to the browser writes nothing here. Never the address itself.
-    if (payload.scope === "owner" && verifiedPayload.via === "email" && request?.contactEmail && !request.captureRights.consent_revoked
-      && !isInternalTestJob(request.answerSource)) {
+    // A link made before the job's contact email last changed went to the old address: it proves nothing (stress test S-1,
+    // owner-approved 2026-11-30; `siteLinkEmail.ts`).
+    if (payload.scope === "owner" && emailedLinkProves(verifiedPayload, request?.answerSource) && request?.contactEmail
+      && !request.captureRights.consent_revoked && !isInternalTestJob(request.answerSource)) {
       const email = request.contactEmail, stored = request.answerSource as Record<string, any>;
       // And this browser is the one that opened it: its presses for the job are the site's own (`siteProof.ts`).
       const proof = siteProofCookieFor(payload.requestId, email);
@@ -1689,6 +1800,11 @@ router.get("/:token/status", async (req: Request, res: Response) => {
           : undefined)
         .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not save the job's poster key"));
     }
+    // The site's own page shows the offers that fit: once its offer-fits email is queued, this read tells the outbox the
+    // site saw them, so that email is not sent (X-4, `siteOfferNotice.ts`). Best effort; it never fails the read.
+    if (payload.scope === "owner" && request && !request.captureRights.consent_revoked)
+      void import("../utils/siteOfferNotice").then(({ recordSiteOfferNoticeSeen }) => recordSiteOfferNoticeSeen(payload.requestId, request.answerSource))
+        .catch(() => undefined);
     // A job link authenticates the same job after a video update. Current
     // progress follows the selected immutable revision; old receipts remain.
     if (request?.active_capture_id) payload = { ...payload, captureId: request.active_capture_id };
@@ -1925,7 +2041,13 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       successThresholds: payload.scope === "owner" && !request?.captureRights.consent_revoked ? successThresholds : null,
       // Which robot most likely fits the job, for the owner only: a fit check against published specifications.
       answer: ownerAnswer && companyStatus ? { ...ownerAnswer, sharing: companyStatus.sharing, companies: companyStatus.companies } : ownerAnswer,
-      companyStatus,
+      // This browser does not hold the job's mark, and the job needs one: the page offers the 6-digit code (S-2). Not on an
+      // emailed link, whose own open marks the browser (or which went to an address the job no longer holds).
+      ...(await codeEntryOffered(req, verifiedPayload, request) ? { proofCodeEntry: true } : {}),
+      // While its poster is unproven, the page it was posted from shows the address the link went to (S-1).
+      companyStatus: companyStatus?.described && "waiting" in companyStatus.described && companyStatus.described.waiting === "proof"
+        && postingPageOf(verifiedPayload, request)
+        ? { ...companyStatus, described: { ...companyStatus.described, sentTo: request.contactEmail } } : companyStatus,
       // The site's tap answers to the few quick questions (PACKAGE_E E1), for the owner only.
       jobFacts: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? readJobFacts(request.answerSource) : null,
       // What the video reading says the job is and handles: the quick questions choose themselves by its kind and name

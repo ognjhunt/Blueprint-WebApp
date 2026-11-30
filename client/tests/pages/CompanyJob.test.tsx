@@ -43,8 +43,21 @@ const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
   packetFacts: { object: ["Starts: about 54 cm above the floor."], measured: ["Registration residual: 8 cm."],
     estimated: ["Weight: about 3.1 kg (0.34 to 28 kg). An estimate, not weighed."] },
   responseStatement: { version: COMPANY_RESPONSE_STATEMENT_VERSION, text: COMPANY_RESPONSE_STATEMENT }, ...overrides });
+/** The response section's first line: what the company did, its card's tag first (C-13), or the introduction (C-2). */
+async function responseLine() {
+  const respond = await screen.findByRole("region", { name: "Your response" });
+  const line = respond.querySelector(".company-response-status");
+  expect(line, "the response section's status line").not.toBeNull();
+  expect(line!.querySelector(".company-response-tag")).not.toBeNull();
+  return line as HTMLElement;
+}
 const fetchMock = vi.fn();
-beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); auth.currentUser = { uid: "u1", email: "team@example.test" }; });
+// The company's own offer, read once when Apply is chosen (owner, 2026-11-30; C-12): none here, answered apart from the job's
+// own calls so each test reads those in order (`CompanyApplyFromOffer.test.tsx` covers a published one).
+const NO_OFFER = { ok: true, status: 200, json: async () => ({ offer: null }) };
+beforeEach(() => { fetchMock.mockReset(); vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+  url === "/api/site-worlds/pilot-offer" ? Promise.resolve(NO_OFFER) : fetchMock(url, init));
+  auth.currentUser = { uid: "u1", email: "team@example.test" }; });
 
 describe("the company's page for one job", () => {
   it("shows the packet's parts and sends an answer with the recorded line", async () => {
@@ -263,14 +276,15 @@ describe("the company's page for one job", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: { state: "needs_something",
       inputs: "A second gripper.", updatedAtIso: "2026-11-12T10:00:00.000Z", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }) }) });
     render(<CompanyJob />);
-    expect(await screen.findByText(/You answered “Need more details” on November 12, 2026\./)).toBeInTheDocument();
+    // C-13 (owner-approved, 2026-11-30): the response section says what the company did in its card's tag.
+    expect(await responseLine()).toHaveTextContent(/^Asked a question on November 12, 2026\.$/);
     const form = screen.getByRole("form", { name: "Your response" });
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, nextAction: "Saved." }) });
     fireEvent.click(within(form).getByLabelText("Apply"));
     fireEvent.submit(form);
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
-    expect(screen.getByText(/^You applied on /)).toBeInTheDocument();
-    expect(screen.queryByText(/You answered “Need more details”/)).toBeNull();
+    expect(await responseLine()).toHaveTextContent(/^Applied on /);
+    expect(screen.queryByText(/Asked a question on/)).toBeNull();
   });
 
   it("keeps the answer on record when a new one is refused", async () => {
@@ -282,7 +296,7 @@ describe("the company's page for one job", () => {
     fireEvent.click(within(form).getByLabelText("Apply"));
     fireEvent.submit(form);
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Your answer was not saved."));
-    expect(screen.getByText(/You answered “Need more details” on November 12, 2026\./)).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Asked a question on November 12, 2026\.$/);
   });
 
   // Owner, 2026-11-25 ("update the answer line too"): an application under the 2026-11-23.2 line already shares the
@@ -292,7 +306,7 @@ describe("the company's page for one job", () => {
       myAnswer: { state: "interested", inputs: "We do this every day.", updatedAtIso: "2026-11-24T10:00:00.000Z",
         statementVersion: "company-response-2026-11-23.2" } }) }) });
     const { unmount } = render(<CompanyJob />);
-    expect(await screen.findByText("You applied on November 24, 2026.")).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Applied on November 24, 2026\.$/);
     expect(screen.queryByText(/Send it again below/)).toBeNull();
     unmount();
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({
@@ -312,6 +326,7 @@ describe("the company's page for one job", () => {
     const { unmount } = render(<CompanyJob />);
     expect(await screen.findByText("You answered “Tested it: can do” on November 12, 2026. Apply below so the site sees your company's name, "
       + "website and any estimate with it.")).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Applied on November 12, 2026\.$/);
     let form = screen.getByRole("form", { name: "Your response" });
     expect(within(form).getAllByRole("radio").map(radio => radio.getAttribute("value"))).toEqual(["interested", "declined", "needs_something"]);
     for (const radio of within(form).getAllByRole("radio")) expect(radio).not.toBeChecked();
@@ -323,6 +338,7 @@ describe("the company's page for one job", () => {
         statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }) }) });
     render(<CompanyJob />);
     expect(await screen.findByText("You answered “Tested it: cannot yet” on November 13, 2026.")).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Not a fit on November 13, 2026\.$/);
     form = screen.getByRole("form", { name: "Your response" });
     for (const radio of within(form).getAllByRole("radio")) expect(radio).not.toBeChecked();
     // Applying is the change that makes it one the site can accept.
@@ -332,7 +348,8 @@ describe("the company's page for one job", () => {
     await waitFor(() => expect(within(form).getByRole("status")).toHaveTextContent("Saved."));
     // The third request: the two page loads, then the answer.
     expect(JSON.parse(String((fetchMock.mock.calls[2] as [string, RequestInit])[1].body))).toMatchObject({ state: "interested" });
-    expect(screen.getByText(/^You applied on /)).toBeInTheDocument();
+    expect(await responseLine()).toHaveTextContent(/^Applied on /);
+    expect(screen.queryByText(/You answered “Tested it/)).toBeNull();
   });
 
   // Owner, 2026-11-25: rows chosen for this job by its brief, each saying where its value comes from.
@@ -414,7 +431,8 @@ describe("the company's page for one job", () => {
     auth.currentUser = null;
     render(<CompanyJob />);
     // A tap on a public live job (owner, 2026-11-23): what the job holds, the one step to see it, and the way back here.
-    expect(await screen.findByRole("heading", { name: "Apply to see this job" })).toBeInTheDocument();
+    // An approved company whose session ended reads the emailed link first; the application follows (C-3, 2026-11-30).
+    expect(await screen.findByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeInTheDocument();
     const main = within(screen.getByRole("main"));
     const signInHref = "/sign-in?next=%2Fjobs%2Fjob-1";
     // The four-field application is right here, pointed back at this job (no extra page to find).
@@ -680,6 +698,108 @@ describe("the job summary download (owner, 2026-11-25)", () => {
   });
 });
 
+/** An emailed sign-in link as the server shapes it (`createAccountSignInToken`): its payload, readable, and a signature. */
+function emailedLink(expMs: number) {
+  const payload = { email: "team@example.test", sourceId: "a".repeat(64), revision: "2026-11-02T00:00:00.000Z", job: "job-1",
+    kind: "account_sign_in", jti: "b".repeat(32), exp: Math.floor(expMs / 1000) };
+  return `${btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.signature-fixture`;
+}
+
+// C-2 (owner-approved, 2026-11-30): once introduced, the page says so at the top of the company's response, in the
+// introduction email's words, and shows what it sent instead of the Apply form. The site's details go by email only.
+describe("what the company did, in its response section", () => {
+  it("says it asked for a video, in its card's words, when that is the latest thing it did", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ described: true, video: { state: "none" },
+      videoAsk: { askedAtIso: "2026-11-29T10:00:00.000Z" },
+      myAnswer: { state: "interested", inputs: "", updatedAtIso: "2026-11-28T10:00:00.000Z", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } }) }) });
+    render(<CompanyJob />);
+    expect(await responseLine()).toHaveTextContent(/^Asked for a video on November 29, 2026\.$/);
+    expect((await responseLine()).querySelector(".company-response-tag")).toHaveTextContent("Asked for a video");
+  });
+
+  it("says nothing of its own before it has done anything", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    render(<CompanyJob />);
+    const respond = await screen.findByRole("region", { name: "Your response" });
+    expect(respond.querySelector(".company-response-status")).toBeNull();
+  });
+});
+
+describe("a job the company was introduced on", () => {
+  const applied = { state: "interested" as const, inputs: "One mobile arm on a cart.", updatedAtIso: "2026-11-29T09:00:00.000Z",
+    statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, details: { chargeModel: "per_hour" as const, estimate: { lowUsd: 45, highUsd: 60 },
+      similarJobs: "1_5" as const, startWindow: "within_month" as const, visitMustConfirm: "Floor space at the conveyor end." } };
+
+  it("says when it was introduced and that its email went, and shows what it sent instead of the form", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: applied,
+      introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: "2026-11-30T15:01:00.000Z", path: "accepted" } }) }) });
+    render(<CompanyJob />);
+    const respond = await screen.findByRole("region", { name: "Your response" });
+    expect(await responseLine()).toHaveTextContent(/^Introduced on November 30, 2026\. We emailed you the site's contact details\.$/);
+    expect(within(respond).getByText("Look for the email “A site accepted your application”.")).toBeInTheDocument();
+    // The line comes first in the response.
+    expect(respond.querySelector("h2")!.nextElementSibling).toBe(await responseLine());
+    // No form to send again: what it sent, read-only.
+    expect(within(respond).queryByRole("form")).toBeNull();
+    expect(within(respond).queryByRole("radio")).toBeNull();
+    expect(within(respond).queryByRole("button", { name: "Send" })).toBeNull();
+    const sent = within(within(respond).getByRole("region", { name: "What you sent" }));
+    const value = (term: string) => sent.getByText(term).nextElementSibling;
+    expect(value("Your answer")).toHaveTextContent("Apply");
+    expect(value("Note to the site")).toHaveTextContent("One mobile arm on a cart.");
+    expect(value("How you charge")).toHaveTextContent("Per hour of work");
+    expect(value("Estimate before a site visit. Not a quote.")).toHaveTextContent(estimateInWords("per_hour", { lowUsd: 45, highUsd: 60 })!);
+    expect(value("Similar jobs you have done")).toHaveTextContent("1 to 5");
+    expect(value("Earliest start")).toHaveTextContent("Within a month");
+    expect(value("What a visit must confirm")).toHaveTextContent("Floor space at the conveyor end.");
+    // The way into the response no longer offers to apply.
+    expect(screen.queryByRole("link", { name: "Apply or respond" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Your response" })).toHaveAttribute("href", "#your-response");
+  });
+
+  // Introduced once the company's email has gone (H2), as the site's page counts it: until then the company can still
+  // change its answer, which cancels the introduction before any detail is sent, so the form stays.
+  it("says the email is on its way before it has gone, keeps the form until then, and names an offer introduction's email", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ myAnswer: applied,
+      introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: null, path: "asked" } }) }) });
+    render(<CompanyJob />);
+    const respond = await screen.findByRole("region", { name: "Your response" });
+    expect(within(respond).getByText("You and the site are being introduced. We are emailing you the site's contact details."))
+      .toHaveAttribute("role", "status");
+    // Its own latest action stands until then, as on its card.
+    expect(await responseLine()).toHaveTextContent(/^Applied on November 29, 2026\.$/);
+    expect(within(respond).queryByText(/Introduced on/)).toBeNull();
+    expect(within(respond).getByText("Look for the email “You're introduced to a site that asked for your offer”.")).toBeInTheDocument();
+    expect(within(respond).getByRole("form", { name: "Your response" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Apply or respond" })).toBeInTheDocument();
+  });
+});
+
+describe("a signed-out visitor on a job's page (C-3, owner-approved 2026-11-30)", () => {
+  beforeEach(() => { window.history.replaceState(null, "", "/jobs/job-1"); });
+
+  it("leads with the emailed sign-in link to this job; the application for a new company follows it", async () => {
+    auth.currentUser = null;
+    render(<CompanyJob />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Sign in to see this job" })).toBeInTheDocument();
+    const ask = screen.getByRole("form", { name: "Email me a sign-in link" });
+    const apply = screen.getByRole("heading", { name: "New deployment company? Apply to see jobs" });
+    expect(ask.compareDocumentPosition(apply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Deployment company application" })).toBeInTheDocument();
+    const message = "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes.";
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ ok: true, message }) });
+    fireEvent.click(within(ask).getByRole("button", { name: "Email me a sign-in link" }));
+    expect(within(ask).getByText("Enter your email.")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    fireEvent.change(within(ask).getByLabelText("Email"), { target: { value: "team@example.test" } });
+    fireEvent.click(within(ask).getByRole("button", { name: "Email me a sign-in link" }));
+    expect(await within(ask).findByRole("status")).toHaveTextContent(message);
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(path).toBe("/api/robot-team-access/sign-in-link");
+    expect(JSON.parse(String(init.body))).toEqual({ email: "team@example.test", next: "/jobs/job-1" });
+  });
+});
+
 describe("opening a job from its email", () => {
   beforeEach(() => { linkSignIn.mockReset(); window.history.replaceState(null, "", "/jobs/job-1?link=emailed-token&from=q%3Dx"); });
 
@@ -714,15 +834,71 @@ describe("opening a job from its email", () => {
     expect(window.location.search).toBe("?from=q%3Dx");
   });
 
-  it("says the link no longer works and offers sign-in when it was used or expired", async () => {
+  // C-3, X-21 (owner-approved, 2026-11-30): an approved company that opened a used or expired emailed link was met with
+  // "Apply to see this job" and the new-company form. One press now emails a new link to the address the old one was made
+  // for, which the page never shows, and the new link opens this job.
+  it("says the link has been used and emails a new one to its own address in one press, back to this job", async () => {
     auth.currentUser = null;
+    const token = emailedLink(Date.now() + 3 * 24 * 3600_000);
+    window.history.replaceState(null, "", `/jobs/job-1?link=${encodeURIComponent(token)}`);
     // The server said the link itself has ended (sign_in_link_invalid).
     linkSignIn.mockRejectedValue(new CompanySignInLinkFailure("This sign-in link no longer works.", true));
+    const answer = "If the address this link was sent to still belongs to an approved deployment company, we have emailed it a new sign-in link. It works once, for 15 minutes.";
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ ok: true, message: answer }) });
     render(<CompanyJob />);
     fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
-    expect(await screen.findByText("Apply to see this job", { selector: "h1" })).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toBe("This sign-in link no longer works. Ask for a new one on the sign-in page.");
-    expect(screen.getAllByRole("link", { name: "Sign in" }).some(link => link.getAttribute("href")?.startsWith("/sign-in"))).toBe(true);
+    expect(await screen.findByRole("heading", { level: 1, name: "This link has been used." })).toBeInTheDocument();
+    const main = within(screen.getByRole("main"));
+    // Never the application form for a company that is approved; a new company's way in stays, as a link.
+    expect(main.queryByRole("form", { name: "Deployment company application" })).toBeNull();
+    expect(main.queryByText("Apply to see this job")).toBeNull();
+    expect(main.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs?next=%2Fjobs%2Fjob-1#partner-application");
+    expect(main.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fjobs%2Fjob-1");
+    // One press, no field: the address is the link's own, and the page never shows it.
+    expect(main.queryByRole("textbox")).toBeNull();
+    expect(screen.getByRole("main")).not.toHaveTextContent("team@example.test");
+    fireEvent.click(main.getByRole("button", { name: "Email me a new sign-in link" }));
+    expect(await main.findByText(answer)).toBeInTheDocument();
+    const [path, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(path).toBe("/api/robot-team-access/sign-in-link");
+    expect(JSON.parse(String(init.body))).toEqual({ link: token, next: "/jobs/job-1" });
+    expect(linkSignIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("says an expired link has expired, and asks for the email when the link cannot be read", async () => {
+    auth.currentUser = null;
+    linkSignIn.mockRejectedValue(new CompanySignInLinkFailure("This sign-in link no longer works.", true));
+    window.history.replaceState(null, "", `/jobs/job-1?link=${encodeURIComponent(emailedLink(Date.now() - 3600_000))}`);
+    const expired = render(<CompanyJob />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This link has expired." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Email me a new sign-in link" })).toBeInTheDocument();
+    expired.unmount();
+    // "emailed-token" is no link of ours: one email field, the same answer for any address.
+    window.history.replaceState(null, "", "/jobs/job-1?link=emailed-token");
+    render(<CompanyJob />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This link no longer works." })).toBeInTheDocument();
+    const ask = within(screen.getByRole("form", { name: "Email me a new sign-in link" }));
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ ok: true, message: "If that address belongs to an approved deployment company, we have emailed it a sign-in link. It works once, for 15 minutes." }) });
+    fireEvent.change(ask.getByLabelText("Email"), { target: { value: "team@example.test" } });
+    fireEvent.click(ask.getByRole("button", { name: "Email me a new sign-in link" }));
+    expect(await ask.findByRole("status")).toHaveTextContent("If that address belongs to an approved deployment company");
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ email: "team@example.test", next: "/jobs/job-1" });
+  });
+
+  // Review of #1484: a link that expired more than 30 days ago is past what the server renews (it sends nothing for it),
+  // so the page asks for the email, as for a link it cannot read, instead of a press that never sends.
+  it("asks for the email when the link expired too long ago to be renewed", async () => {
+    auth.currentUser = null;
+    linkSignIn.mockRejectedValue(new CompanySignInLinkFailure("This sign-in link no longer works.", true));
+    window.history.replaceState(null, "", `/jobs/job-1?link=${encodeURIComponent(emailedLink(Date.now() - 31 * 24 * 3600_000))}`);
+    render(<CompanyJob />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This link has expired." })).toBeInTheDocument();
+    const ask = within(screen.getByRole("form", { name: "Email me a new sign-in link" }));
+    expect(ask.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveTextContent("Enter your company's email");
   });
 
   // Review, 2026-11-27: a failure for the moment keeps the link; only the server's sign_in_link_invalid ends it.
@@ -742,6 +918,6 @@ describe("opening a job from its email", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     await waitFor(() => expect(linkSignIn).toHaveBeenCalledTimes(3));
     expect(linkSignIn.mock.calls.every(([link]) => link === "emailed-token")).toBe(true);
-    expect(screen.queryByText("Apply to see this job", { selector: "h1" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "This link has been used." })).toBeNull();
   });
 });

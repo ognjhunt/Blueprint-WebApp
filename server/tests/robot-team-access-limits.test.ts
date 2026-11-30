@@ -19,6 +19,7 @@ vi.mock("../middleware/verifyFirebaseToken", () => ({
 }));
 vi.mock("../utils/companyTerms", () => ({ recordCompanyTermsAcceptance: vi.fn(async () => true) }));
 vi.mock("../utils/companySignInLink", () => ({ requestCompanySignInLink: vi.fn(async () => undefined),
+  requestCompanySignInLinkAgain: vi.fn(async () => undefined), signInLinkJobOf: () => null,
   redeemCompanySignInLink: vi.fn(), CompanySignInLinkError: class extends Error {} }));
 vi.mock("../utils/jobAutoSend", () => ({ emailOpenJobsToCompany: vi.fn(async () => false) }));
 vi.mock("../utils/slack", () => ({ notifySlackRobotTeamAccessApplication: vi.fn(async () => ({ sent: true })) }));
