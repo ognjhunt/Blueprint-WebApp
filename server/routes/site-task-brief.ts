@@ -1391,7 +1391,7 @@ router.post("/:token/task-statement", async (req: Request, res: Response) => {
     return res.status(400).json({ error: JOB_DESCRIPTION_TOO_LONG, code: "task_statement_too_long" });
   }
   if (!summary || isPlaceholderSummary(summary)) {
-    return res.status(400).json({ error: "Describe the job in one line.", code: "task_statement_invalid" });
+    return res.status(400).json({ error: "Say what the robot should do.", code: "task_statement_invalid" });
   }
   try {
     const named = await nameUnnamedTask({ requestId: payload.requestId, summary });
@@ -1466,10 +1466,10 @@ router.post("/:token/confirm", async (req: Request, res: Response) => {
     });
 
     // Footage alone does not say what the robot should do. The site is asked
-    // for one sentence, and nothing is recorded until it gives one.
+    // to describe the job, and nothing is recorded until it does.
     if (result === "summary_required") {
       return res.status(400).json({
-        error: "Describe the job in one sentence, for example “Pick up each carton and place it at the end of the table.”",
+        error: "Describe the job, for example “Pick up each carton and place it at the end of the table.”",
         code: "task_brief_summary_required",
         field: "summary",
       });

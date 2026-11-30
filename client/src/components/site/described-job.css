@@ -30,6 +30,19 @@
 .dj-field .bare-field { margin: 0; }
 .dj-field .bare-textarea, .dj-field .bare-input, .dj-field input[type="text"] { min-height: 48px; font-size: 17px; }
 .dj-field .bare-helper { margin-top: 6px; }
+/* The job, described (owner, 2026-11-30: "as descriptive as possible"): a roomy box that grows with the text from five
+   lines (`BareGrowingTextarea`), then the error or, near the limit, the counter, then one helper line, what helps (quiet,
+   never required) and the line the typing confirms. */
+.dj-field .bare-textarea-grows { min-height: 0; line-height: 1.45; resize: vertical; overflow-y: hidden; }
+.dj-field .bare-textarea-grows::placeholder { color: #767870; opacity: 1; }
+.dj-describe .bare-field-error { margin-top: 6px; }
+.dj-describe-count { text-align: right; font-variant-numeric: tabular-nums; }
+.dj-describe-help p { margin: 0; }
+.dj-describe-help .dj-describe-helps-title { margin-top: 8px; font-weight: 600; color: var(--bare-ink, #22251e); }
+.dj-describe-helps { margin: 2px 0 0; padding-left: 18px; list-style: disc; }
+.dj-describe-helps li { margin: 0; display: list-item; }
+.dj-describe-helps li + li { margin-top: 2px; }
+.dj-describe-help .dj-describe-confirms { margin-top: 8px; }
 .dj-account-line { padding: 12px 0; margin: 0; }
 .dj-more { margin-top: 16px; }
 .dj-start .bare-button { min-height: 56px; font-size: 18px; border-radius: 10px; }

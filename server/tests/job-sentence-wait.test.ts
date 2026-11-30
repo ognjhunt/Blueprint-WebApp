@@ -67,9 +67,9 @@ describe("a job waiting for its sentence: one decision", () => {
       preparation: { state: "awaiting_inputs", geometryOnlyEnd: false }, scene: null, proof: null, awaitsSiteSentence: true, simulationRequest });
     for (const state of ["can_ask", "cannot_ask"] as const)
       expect(asked(state)).toMatchObject({ phase: "waiting_on_site", reason: "task_not_named",
-        sentence: "Tell us in one sentence what the robot should do." });
+        sentence: "Tell us what the robot should do." });
     for (const state of ["not_on_request", "asked"] as const)
-      expect(asked(state).sentence).toBe("Tell us in one sentence what the robot should do, so we can build the simulation of your job.");
+      expect(asked(state).sentence).toBe("Tell us what the robot should do, so we can build the simulation of your job.");
   });
 
   // Review, 2026-11-12: the wait ends when the site has answered, even before it confirms its brief.
@@ -109,12 +109,12 @@ describe("the page once the site has named its job", () => {
     const base = { briefDrafted: true, briefConfirmed: false, hasStoredCapture: true, stage: null, coversScene: null,
       missingViews: [], supplementWouldFinish: false, preparationOutcome: taskNotNamedOutcome(`sha256:${"a".repeat(64)}`) };
     const asking = projectTaskStatus(base as never);
-    expect(asking).toMatchObject({ headline: "Tell us the job in one sentence" });
+    expect(asking).toMatchObject({ headline: "Tell us what the job is" });
     const named = projectTaskStatus({ ...base, siteNamedTask: true } as never);
-    expect(named.headline).toBe("We have your job's sentence");
+    expect(named.headline).toBe("We have your job's description");
     expect(named.outcome).toMatchObject({ actionOwner: "blueprint",
       // Rewritten (review, 2026-11-12): "starting" overstated it.
-      reason: "We have your job's sentence and will start building its simulation.",
+      reason: "We have your job's description and will start building its simulation.",
       nextStep: "Nothing more is needed from you." });
     expect(named.operatorAction).toBeNull();
   });

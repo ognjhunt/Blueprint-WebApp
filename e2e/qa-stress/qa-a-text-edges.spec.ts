@@ -56,8 +56,8 @@ const CASES = [
 ];
 /** A-13, fixed (owner-approved): a sentence with no letter in it is asked for on the form like an empty one. */
 const NO_WORDS = [
-  guest("emoji-only", "🧹🧽✨", "Other", { refusedWith: "Say what the robot should do in one sentence." }),
-  guest("punctuation-only", "...!!!???", "Other", { refusedWith: "Say what the robot should do in one sentence." }),
+  guest("emoji-only", "🧹🧽✨", "Other", { refusedWith: "Say what the robot should do." }),
+  guest("punctuation-only", "...!!!???", "Other", { refusedWith: "Say what the robot should do." }),
 ];
 const OVER = [
   guest("limit-over", sentenceOf(MAX + 1), "Palletizing"),
@@ -135,7 +135,7 @@ test("posting matrix: a sentence with no letter in it is asked for on the form, 
       const { result, context } = await postJob(browser, request, job, RUN, missing);
       await context.close();
       expect.soft(result.posted, `${job.id}: not posted`).toBe(false);
-      expect.soft(result.refusedOnForm, `${job.id}: asked for the sentence`).toBe("Say what the robot should do in one sentence.");
+      expect.soft(result.refusedOnForm, `${job.id}: asked for the description`).toBe("Say what the robot should do.");
     }
     const headers = { ...(await csrf(request)), "Content-Type": "application/json", "X-Forwarded-For": "10.1.2.251" };
     const requestId = `qa-a-no-words-${Date.now()}`;

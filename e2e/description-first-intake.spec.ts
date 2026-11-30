@@ -30,12 +30,12 @@ for (const device of ["desktop", "mobile"] as const) {
 
       await page.goto("/contact/site-operator");
       const save = page.getByRole("button", { name: "Post my job", exact: true });
-      await expect(page.getByText("One sentence, the place and your email. No video needed.", { exact: true })).toBeVisible();
+      await expect(page.getByText("The job in your own words, the place and your email. No video needed.", { exact: true })).toBeVisible();
       await expect(page.locator("#start-footage")).toHaveCount(0);
       await page.locator("#start-location").fill("Austin");
       await page.locator("#start-region").selectOption("us");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
-      await page.getByLabel("The job in one sentence").fill("Move cartons from a conveyor onto a pallet.");
+      await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
       await save.click();
       await expect(page.getByText("The response was lost.", { exact: true })).toBeVisible();
       await page.reload();

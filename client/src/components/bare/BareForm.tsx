@@ -5,7 +5,7 @@
  * Styles: ./bare-public.css (loaded once in main.tsx). Like Bare.tsx, these parts carry no words of their own;
  * every word is passed in by the screen.
  */
-import { useId, type ChangeEvent, type InputHTMLAttributes, type ReactNode,
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, type ChangeEvent, type InputHTMLAttributes, type ReactNode,
   type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 
 /** The screen's one filled button as a form submit, with its busy label and the line directly under it. */
@@ -58,6 +58,57 @@ export function BareSelect(props: SelectHTMLAttributes<HTMLSelectElement>) {
 
 export function BareTextarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea {...props} className={props.className ? `bare-textarea ${props.className}` : "bare-textarea"} />;
+}
+
+/**
+ * A textarea that grows with its text (owner, 2026-11-30: a site describes its job "as descriptive as possible"): never
+ * shorter than `rows` lines, never taller than `maxRows`, after which it scrolls inside, so the fields under it stay a
+ * short scroll away. It is measured after every render, on every keystroke and when the window resizes; with no layout
+ * to read (no line height or scroll height), its height is left to `rows`. A person can still drag it taller. Returns the
+ * ref for the textarea and its `onChange`, which measures first and then calls the given one.
+ */
+export function useGrowingTextarea<T extends HTMLTextAreaElement>(rows: number, maxRows: number,
+  onChange?: (event: ChangeEvent<T>) => void) {
+  const box = useRef<T | null>(null);
+  const fit = useCallback(() => {
+    const element = box.current;
+    if (!element || typeof window === "undefined") return;
+    const style = window.getComputedStyle(element);
+    const line = parseFloat(style.lineHeight);
+    const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+    const border = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+    if (!Number.isFinite(line) || line <= 0) return;
+    // Empty, it is `rows` lines whatever its example says (a long placeholder does not stretch it).
+    if (!element.value) {
+      element.style.height = `${rows * line + padding + border}px`;
+      element.style.overflowY = "hidden";
+      return;
+    }
+    // Measured at its natural height, keeping the page where it was (a shrinking box can move the page under the reader).
+    const scrolledTo = window.scrollY;
+    element.style.height = "auto";
+    if (element.scrollHeight <= 0) { element.style.height = ""; return; }
+    const content = element.scrollHeight - padding;
+    const tallest = maxRows * line;
+    element.style.height = `${Math.min(Math.max(content, rows * line), tallest) + padding + border}px`;
+    element.style.overflowY = content > tallest ? "auto" : "hidden";
+    if (window.scrollY !== scrolledTo) window.scrollTo({ top: scrolledTo });
+  }, [rows, maxRows]);
+  useLayoutEffect(fit);
+  useEffect(() => {
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [fit]);
+  return { ref: box, onChange: (event: ChangeEvent<T>) => { fit(); onChange?.(event); } };
+}
+
+/** `BareTextarea` that grows with its text (`useGrowingTextarea`), from `rows` lines (5) to `maxRows` (18). */
+export function BareGrowingTextarea({ rows = 5, maxRows = 18, onChange, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  rows?: number; maxRows?: number;
+}) {
+  const grows = useGrowingTextarea<HTMLTextAreaElement>(rows, maxRows, onChange);
+  return <textarea {...props} ref={grows.ref} rows={rows} onChange={grows.onChange}
+    className={props.className ? `bare-textarea bare-textarea-grows ${props.className}` : "bare-textarea bare-textarea-grows"} />;
 }
 
 /**

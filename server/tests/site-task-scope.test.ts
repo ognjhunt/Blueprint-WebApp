@@ -345,10 +345,10 @@ describe("a job we cannot score", () => {
     expect(status.operatorAction).toBeNull();
   });
 
-  it("asks for one sentence when it could not tell what the job is, and names no kind of job and no scored list", () => {
-    expect(UNCLEAR_BRIEF_ASK.headline).toMatch(/one sentence/i);
+  it("asks what the job is when it could not tell, and names no kind of job and no scored list", () => {
+    expect(UNCLEAR_BRIEF_ASK.headline).toBe("Tell us what the job is.");
     expect(UNCLEAR_BRIEF_ASK.headline).not.toMatch(/robot teams?/i);
-    expect(UNCLEAR_BRIEF_ASK.nextStep).toBe("Write it in one sentence in your job description and confirm it.");
+    expect(UNCLEAR_BRIEF_ASK.nextStep).toBe("Say what the robot should do in your job description and confirm it.");
     expect(Object.values(UNCLEAR_BRIEF_ASK).join(" ")).not.toMatch(/brief|evaluate/i);
     expect(Object.values(UNCLEAR_BRIEF_ASK).join(" ")).not.toMatch(/kind|evaluators? cover|picking up one rigid object/i);
     const page = (extra: Record<string, unknown>) => projectTaskStatus(taskStatusInputFrom({

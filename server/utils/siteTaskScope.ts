@@ -365,9 +365,9 @@ export function taskScopeRecord(verdict: SiteTaskScopeVerdict, screenedAtIso: st
  * shape is said nowhere: an accepted job of any kind is told what every accepted job is told.
  */
 export const UNCLEAR_BRIEF_ASK = {
-  headline: "Tell us the job in one sentence.",
+  headline: "Tell us what the job is.",
   detail: "We couldn't tell what the job is from your description.",
-  nextStep: "Write it in one sentence in your job description and confirm it.",
+  nextStep: "Say what the robot should do in your job description and confirm it.",
 } as const;
 
 /** Whether a stored scope reading asks the site for its job's sentence (`UNCLEAR_BRIEF_ASK`). */

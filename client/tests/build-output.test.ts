@@ -90,7 +90,7 @@ describe("build output", () => {
   it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
-    expect(html).toContain("A sentence, the place and a few taps.");
+    expect(html).toContain("Your own words, the place and a few taps.");
     expect(html).toContain("Open the link we email you, and approved companies see your job. Any offers that fit show on your page.");
     expect(html).toContain("Add a video any time.");
     expect(html).not.toContain("Film one full round on your phone");
@@ -388,8 +388,8 @@ describe("build output", () => {
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
     expect(browserJavaScript).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
-    // The start form asks for the job's sentence on its first screen (owner, 2026-11-20).
-    expect(browserJavaScript).toContain("Say what the robot should do in one sentence.");
+    // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
+    expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });
 
   // Spec 10: the list of deployment companies, prerendered in the shared shell with a plain title and description, and

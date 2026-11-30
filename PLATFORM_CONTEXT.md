@@ -2,8 +2,9 @@
 
 ## Read this before the shared block
 
-Owner directions, 2026-11-12 and 2026-11-29: a site posts a job by describing
-it: a sentence, the place and an email; a video is optional. Blueprint turns
+Owner directions, 2026-11-12, 2026-11-29 and 2026-11-30: a site posts a job by
+describing it: a description, as detailed as the site likes, the place and an
+email; a video is optional. Blueprint turns
 the job into a job packet that any robot deployment company can evaluate
 without visiting, sends it to deployment companies Blueprint has approved, and
 tells the site who will take the job and on what evidence. The simulation of

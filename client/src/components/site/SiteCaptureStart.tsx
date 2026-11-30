@@ -27,9 +27,9 @@ import { StartProgress } from "@/components/site/DescribedJob";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
-import { BareCheck, BareField, BareFile, BareInput, BareProgress, BareSelect, BareSubmit, BareTextarea, describedBy } from "@/components/bare/BareForm";
+import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSelect, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
-import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
+import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import {
   CAPTURE_VIDEO_ACCEPT,
   captureTokenFromUrl,
@@ -105,7 +105,28 @@ const restoredCountryAsked = (draft: { location?: string; regionManuallySet: boo
 
 /** The draft store's refusal when another tab changed the draft (`freezeSiteCaptureRecovery`): plain, so shown as is. */
 const DRAFT_CHANGED_IN_ANOTHER_TAB = /^This draft was changed in another tab\./;
-const TASK_MISSING = "Say what the robot should do in one sentence.";
+/** Said under the description box when the button is pressed with nothing in it (owner, 2026-11-30: never "one sentence"). */
+const TASK_MISSING = "Say what the robot should do.";
+/**
+ * The description field's words (owner, 2026-11-30: "the site should be able to be as descriptive as possible ... the more
+ * details, the better"). Nothing here is required beyond saying what the robot should do.
+ */
+export const DESCRIBE_LABEL = "Describe the job";
+export const DESCRIBE_SUB = "The job in your own words, the place and your email. No video needed.";
+export const DESCRIBE_HELPER = "The more you tell companies, the better they can answer.";
+export const DESCRIBE_HELPS_TITLE = "What helps";
+export const DESCRIBE_HELPS = [
+  "What the robot handles: its size, its weight and how it is packed",
+  "Where it picks things up and where it puts them down",
+  "How often, and for how long",
+  "Anything unusual",
+] as const;
+export const DESCRIBE_EXAMPLE = [
+  "For example:",
+  "Pick up each sealed carton (about 16 × 12 × 10 inches, up to 25 lb) from the end of the packing conveyor and stack it on the pallet by the dock door, five layers high, labels facing out.",
+  "About 300 cartons an hour, over two 8-hour shifts.",
+  "The conveyor stops if a carton is not taken off within 20 seconds.",
+].join("\n");
 
 export const STATEMENTS_CHANGED = "The wording on this form has changed since you last pressed the button. Read it, then press the button again.";
 
@@ -325,14 +346,17 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [countryAsked, setCountryAsked] = useState(restoredCountryAsked(initial.draft));
   // Why we cannot send to the typed email, said under the field (checked here first, then by the server).
   const [emailError, setEmailError] = useState<string | null>(null);
-  // A sentence, the place and an email (owner, 2026-11-30; S-7): the place is asked for under its field.
+  // A description, the place and an email (owner, 2026-11-30; S-7): the place is asked for under its field.
   const [placeError, setPlaceError] = useState<string | null>(null);
-  // The one sentence the job needs, said under its field when the button is pressed without it.
-  // A restored sentence over the limit says so at once (stress test A-7): the draft keeps it as typed.
+  // What the job needs, said under its field when the button is pressed without it.
+  // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
   const [taskError, setTaskError] = useState<string | null>(() => {
     const length = initial.draft.task.trim().length;
     return length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null;
   });
+  // The description's length as the routes count it, for the counter shown only near the limit (owner, 2026-11-30).
+  const [taskLength, setTaskLength] = useState(() => initial.draft.task.trim().length);
+  const taskCount = jobDescriptionCount(taskLength);
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
   const [emailHint, setEmailHint] = useState<string | null>(null);
@@ -392,6 +416,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     setPending(other.pending);
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
+      setTaskLength(String(other.draft.task ?? "").trim().length);
       setFootage(null); setResetVersion(value => value + 1);
     }
   }
@@ -441,7 +466,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       setStorageAvailable(true);
       recovery.current = fresh;
       requestId.current = fresh.requestId; retryToken.current = fresh.retryToken;
-      setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null); setTaskError(null); setClaudeConsent(false); setSolAgentsConsent(false);
+      setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null); setTaskError(null); setTaskLength(0); setClaudeConsent(false); setSolAgentsConsent(false);
       setUnsentHere(false);
       setMethod("phone"); setRegion(""); setRegionManuallySet(false); setRegionPlace(null); setPlaceParts(null); setCountryMissing(false); setCountryAsked(false);
       setFootage(null); setFootageError(null); setCaptureReceived(false);
@@ -893,7 +918,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <BareBack href="/" />
         <StartProgress step={0} />
         <h1>Start a job</h1>
-        <p className="dj-start-sub">One sentence, the place and your email. No video needed.</p>
+        <p className="dj-start-sub">{DESCRIBE_SUB}</p>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
@@ -925,20 +950,34 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         )}
 
         <div className="dj-card">
-        {/* The job in one sentence (owner, 2026-11-20): a job reaches deployment companies only with it. */}
+        {/* The job, described (owner, 2026-11-20: a job reaches deployment companies only with it; 2026-11-30: "as descriptive
+            as possible"). A roomy box that grows with the text, one helper line, what helps (never required), a counter only
+            near the limit, and the recorded statement that typing it confirms, word for word. */}
         <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><FileText size={20} /></span>
-          <BareField label="The job in one sentence" htmlFor="start-task" error={taskError}
-            helper={<>What should the robot do? Typing it confirms: “{TASK_CONFIRMATION_STATEMENT}”</>}>
-            <BareTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={2} required
-              aria-describedby={describedBy("start-task", { helper: true, error: taskError })} aria-invalid={taskError ? true : undefined}
+          <div className="bare-field dj-describe">
+            <label className="bare-label" htmlFor="start-task">{DESCRIBE_LABEL}</label>
+            <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={5} maxRows={18} required
+              aria-describedby={[taskError ? "start-task-error" : taskCount ? "start-task-count" : null, "start-task-help"].filter(Boolean).join(" ")}
+              aria-invalid={taskError ? true : undefined}
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
+                setTaskLength(length);
                 if (length > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(length));
                 else if (taskError) setTaskError(null);
               }}
-              placeholder="For example, put each packed carton at the end of the table" />
-          </BareField>
+              placeholder={DESCRIBE_EXAMPLE} />
+            {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
+              : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
+            <div className="bare-helper dj-describe-help" id="start-task-help">
+              <p>{DESCRIBE_HELPER}</p>
+              <p className="dj-describe-helps-title" id="start-task-helps-title">{DESCRIBE_HELPS_TITLE}</p>
+              <ul className="dj-describe-helps" aria-labelledby="start-task-helps-title">
+                {DESCRIBE_HELPS.map(line => <li key={line}>{line}</li>)}
+              </ul>
+              <p className="dj-describe-confirms">Typing it confirms: “{TASK_CONFIRMATION_STATEMENT}”</p>
+            </div>
+          </div>
         </div>
 
         <div className="dj-field">
@@ -1050,7 +1089,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               <details className="bare-disclosure" data-agreeing>
                 <summary style={{ fontSize: 15 }}>What you're agreeing to</summary>
                 <div className="bare-disclosure-body">
-                  <BareLabel>The job in one sentence</BareLabel>
+                  <BareLabel>Your description of the job</BareLabel>
                   <blockquote className="bare-quote">“{TASK_CONFIRMATION_STATEMENT}”</blockquote>
                   <BareLabel>Your details</BareLabel>
                   <p>{AGREEING_ALSO_LINE}</p>

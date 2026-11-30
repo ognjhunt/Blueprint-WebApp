@@ -33,6 +33,7 @@ import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { ProofCodeForm } from "@/components/site/ProofCode";
 import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_BUTTON,
   SEND_AGAIN_FAILED, changedTo, mailSentTo, sendAgainAsked } from "@/lib/jobLinkEmail";
+import { BareGrowingTextarea } from "@/components/bare/BareForm";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
@@ -379,9 +380,11 @@ export const REWORD_SAVE_CHANGE = "Save";
 export const REWORD_SAVED = "Saved.";
 
 /**
- * The sentence, reworded in place (the brief's own confirm route, which keeps every other answer). It asks for nothing but
- * the sentence: the emailed link already says who is changing it. The held sentence's fix ("Reword your job", "Save and
- * post"), and "Change my job description" on any job posted from its description (owner, 2026-11-30; friction audit S-4).
+ * The description, reworded in place (the brief's own confirm route, which keeps every other answer). It asks for
+ * nothing but the description: the emailed link already says who is changing it. The held description's fix ("Reword your
+ * job", "Save and post"), and "Change my job description" on any job posted from its description (owner, 2026-11-30;
+ * friction audit S-4). It may be long (owner, 2026-11-30: up to 5,000 characters), so its box grows with it as the start
+ * form's does.
  */
 export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label = STATUS_REWORD, saveLabel = REWORD_SAVE, savedLine }: {
   token: string; sentence: string; onSaved: (sentence: string) => void; id?: string; label?: string; saveLabel?: string;
@@ -407,8 +410,8 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
     finally { setBusy(false); }
   }
   return <form className="dj-reword" onSubmit={save} aria-label={label}>
-    <label className="dj-visually-hidden" htmlFor={id}>The job in one sentence</label>
-    <textarea id={id} rows={2} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
+    <label className="dj-visually-hidden" htmlFor={id}>Describe the job</label>
+    <BareGrowingTextarea id={id} rows={4} maxRows={14} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
     <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : saveLabel}</button>
     {saved && savedLine && <p className="dj-status-line" role="status">{savedLine}</p>}
     {error && <p className="dj-error" role="alert">{error}</p>}

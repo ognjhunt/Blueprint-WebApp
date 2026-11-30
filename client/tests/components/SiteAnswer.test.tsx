@@ -185,10 +185,10 @@ describe("the job page's sections, bare bones", () => {
   });
 
   // Review, 2026-11-12: a job waiting for its sentence asks for it, and offers nothing else.
-  it("asks for the job in one sentence while the job waits on the site, with no button", () => {
+  it("asks what the robot should do while the job waits on the site, with no button", () => {
     render(<SiteAnswer token="owner-token" answer={readyAnswer} proof={null}
-      outlook={{ phase: "waiting_on_site", reason: "task_not_named", sentence: "Tell us in one sentence what the robot should do, so we can build the simulation of your job." }} />);
-    expect(screen.getByText("Tell us in one sentence what the robot should do, so we can build the simulation of your job.")).toBeVisible();
+      outlook={{ phase: "waiting_on_site", reason: "task_not_named", sentence: "Tell us what the robot should do, so we can build the simulation of your job." }} />);
+    expect(screen.getByText("Tell us what the robot should do, so we can build the simulation of your job.")).toBeVisible();
     // Sharing is the service: no share step while the job waits for its sentence.
     expect(within(companies()).getByText(NOT_SHARED_YET)).toBeVisible();
     expect(screen.queryByRole("button", { name: FIND })).toBeNull();

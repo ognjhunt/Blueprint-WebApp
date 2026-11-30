@@ -326,7 +326,7 @@ describe("a site that sends footage with no description", () => {
 
     const refused = await postConfirmation(token);
     expect(refused.status).toBe(400);
-    expect(await refused.json()).toMatchObject({ code: "task_brief_summary_required", error: expect.stringMatching(/one sentence/i) });
+    expect(await refused.json()).toMatchObject({ code: "task_brief_summary_required", error: expect.stringMatching(/^Describe the job, for example/) });
     // Nothing was recorded: no attestation, no screen, no reply.
     expect(doc(`inboundRequests/${jobId}`).site_task_brief_confirmed_at).toBeUndefined();
     expect(doc(`inboundRequests/${jobId}`).site_task_scope).toBeUndefined();

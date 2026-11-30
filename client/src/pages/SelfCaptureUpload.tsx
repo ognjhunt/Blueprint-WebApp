@@ -993,10 +993,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
                 }}>
                   {/* When the page is asking for the sentence, the label asks too; "Optional" only for a correction. */}
                   <label htmlFor="task-statement">{status?.outlook?.phase === "waiting_on_site"
-                    ? "In one line, what should the robot do?"
+                    ? "What should the robot do?"
                     : answer
-                    ? "Optional: if we read the job wrong, say in one line what the robot should do."
-                    : "We could not tell the job from your video. In one line, what should the robot do?"}</label>
+                    ? "Optional: if we read the job wrong, say what the robot should do."
+                    : "We could not tell the job from your video. What should the robot do?"}</label>
                   {/* The same limit as the start form and the editor (`JOB_DESCRIPTION_MAX_LENGTH`), said, never cut off. */}
                   <textarea id="task-statement" rows={2} value={taskStatement} required
                     aria-invalid={taskStatementTooLong || undefined} aria-describedby={taskStatementTooLong ? "task-statement-too-long" : undefined}

@@ -13,7 +13,7 @@ who will take the job and on what evidence. The site is the user and pays
 nothing. The deployment company is the customer. Deployment companies will
 pay; how is not decided, and no price is stated anywhere. Each introduction is recorded as a billable event. Nothing is charged and no price is stated until the owner sets one.
 
-The packet holds the site's own sentence for the job, its answers and its
+The packet holds the site's own description of the job, its answers and its
 constraints, the video when the site adds one, with the site's rights
 recorded, the first look on paper (which kinds of robot most likely fit, from
 published specifications and a cited track record), the simulation of the site
@@ -28,12 +28,18 @@ job, who will not, and why. Until responses exist the site sees the first look
 and the deployment offers that fit its job on paper, and is told plainly where the
 job stands: not yet sent, sent and waiting, or no response yet. Nothing promises a response
 that has not been given. A job is posted from its description (owner,
-2026-11-29): a sentence, the place, an email and a few taps. A video is
+2026-11-29): a description, as detailed as the site likes (owner, 2026-11-30),
+the place, an email and a few taps. The start form asks the site to "Describe
+the job" in a box that grows with the text, says what helps (what the robot
+handles, where it picks up and puts down, how often and for how long, anything
+unusual; never required) and shows a counter only near the 5,000-character
+limit; nothing a site or a company reads asks for one sentence
+(`client/tests/jobDescriptionWords.guard.test.ts`). A video is
 optional: the site can add one any time, and a company can ask for one ("Ask
 for a video"); the simulation is built when a company asks and a video exists.
 A job reaches companies once its site agreed to share it, its poster is proven
 (signed in with a verified email, or opened the link we emailed, or typed the
-6-digit code that email carries on the job page) and its sentence passes the
+6-digit code that email carries on the job page) and its description passes the
 screening (`server/utils/describedJob.ts`); a video, when added, joins the job
 sound-free. While its poster is unproven, the page the job was posted from shows
 the address the link went to, in full, with "Send it again" and "Wrong address?
@@ -230,7 +236,7 @@ capped. All of it is dark unless Twilio is configured and
 `BLUEPRINT_TEXT_ALERTS=on`; the Privacy Policy must say Blueprint texts, and a
 sender must be registered, before the switch is turned on.
 
-This repo is the site side: post a job with a sentence, the place and an
+This repo is the site side: post a job with a description, the place and an
 email, answer a few taps, see the first look, the deployment offers that fit,
 where the job stands and the responses, and add a video any time. A person who
 works at the site films the job on their own phone through this repo when it

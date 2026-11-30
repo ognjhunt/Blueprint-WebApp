@@ -888,7 +888,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
     : phase === "building" ? ((outlook?.reason === "step_failed" || outlook?.reason === "simulation_on_request"
       || outlook?.reason === "simulation_not_built") && outlook.sentence ? outlook.sentence : SIMULATION_BUILDING)
     : phase === "simulation_ready" ? SIMULATION_READY
-    : phase === "waiting_on_site" ? outlook?.sentence ?? "Tell us in one sentence what the robot should do, so we can build the simulation of your job."
+    : phase === "waiting_on_site" ? outlook?.sentence ?? "Tell us what the robot should do, so we can build the simulation of your job."
     : notRun;
   // What a ready simulation holds, in the facts a company reads (outreach audit D2, 2026-11-27): the room without the
   // job's object, or no success rule. The site's rule is then said as its own words, not as what the simulation checks.

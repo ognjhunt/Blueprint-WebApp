@@ -14,10 +14,10 @@ describe("intake-first site signup", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
   // Stress test 2026-11-29 (C-9): /signup said "Send a video of the job first." A job is posted from its description
-  // (owner, 2026-11-29): a sentence, the place and an email; a video is optional.
-  it("says a job starts with a sentence, the place and an email, never a video", () => {
+  // (owner, 2026-11-29; as detailed as the site likes, 2026-11-30): a description, the place and an email; a video is optional.
+  it("says a job starts with a description, the place and an email, never a video", () => {
     render(<BusinessSignUpFlow />);
-    expect(screen.getByText("A job starts with one sentence, the place and your email. You can save it to an account after.")).toBeInTheDocument();
+    expect(screen.getByText("A job starts with a description, the place and your email. You can save it to an account after.")).toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/video/i);
   });
   it("preserves intake attribution without forwarding credentials or an arbitrary redirect", () => {

@@ -33,26 +33,35 @@ test("prerendered intake stays inactive while its scripts are unavailable", asyn
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
 });
 
-// Bare bones (owner, 2026-11-11; describe first, 2026-11-29): the first screen is the sentence, where the job is and an
-// email, with no video field (a video is added on the job page); "Post my job" follows them, and the optional details
-// open in place.
-test("phone: the first screen holds the sentence, where the job is and the email, then the button, and no video", async ({ page }) => {
+// Bare bones (owner, 2026-11-11; describe first, 2026-11-29): the job described, where the job is and an email, with no
+// video field (a video is added on the job page); "Post my job" follows them, and the optional details open in place.
+// Owner, 2026-11-30 ("the site should be able to be as descriptive as possible"): the description box is roomy, at least
+// five lines at 390 px, with what helps under it, so the first screen holds the description and the place and the email
+// follow it a short scroll down.
+test("phone: the first screen holds a roomy description box; the place, the email and the button follow, and no video", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
   await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
   const post = page.getByRole("button", { name: "Post my job", exact: true });
   await expect(post).toBeVisible();
-  // The three fields fit the first screen (as the video field, the form's first, did before).
+  // The description box, five lines tall, is on the first screen; the email follows within the next one.
   await expect.poll(async () => {
-    const box = await page.locator("#start-email").boundingBox();
+    const box = await page.locator("#start-task").boundingBox();
     return box ? box.y + box.height : Infinity;
   }).toBeLessThan(844);
+  const lines = await page.locator("#start-task").evaluate(element => {
+    const style = getComputedStyle(element);
+    return (element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
+  });
+  expect(lines).toBeGreaterThanOrEqual(4.9);
+  const email = await page.locator("#start-email").boundingBox();
+  expect(email!.y + email!.height).toBeLessThan(2 * 844);
   await expect(page.locator("#start-footage")).toHaveCount(0);
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /I have a video|Send video|Next: film the job/ })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Where is the job?" })).toBeVisible();
   await expect(page.locator("#start-email")).toBeVisible();
-  // The job's sentence is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details.
+  // The job is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details.
   await expect(page.locator("#start-task")).toBeVisible();
   await expect(page.locator("#start-success")).toBeHidden();
   // The optional details open in place, a drop-down on the same screen and address (owner, 2026-11-12).

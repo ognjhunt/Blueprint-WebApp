@@ -40,9 +40,9 @@ export const WITHDRAW_JOB_LABEL = "Withdraw my job";
 
 /**
  * The site's step for a job whose simulation is built only if a company asks for one (owner, 2026-11-28), while none is
- * asked for: its sentence, with no promise of a simulation (finding J-28, owner 2026-11-29).
+ * asked for: its description, with no promise of a simulation (finding J-28, owner 2026-11-29).
  */
-export const TASK_NOT_NAMED_ON_REQUEST = "Tell us in one sentence what the robot should do.";
+export const TASK_NOT_NAMED_ON_REQUEST = "Tell us what the robot should do.";
 
 /** The reason sentences, said the same on the page and in the email. */
 export const OUTLOOK_SENTENCES: Readonly<Record<Exclude<JobOutlookReason, "run_held" | "run_ended">, string>> = {
@@ -53,7 +53,7 @@ export const OUTLOOK_SENTENCES: Readonly<Record<Exclude<JobOutlookReason, "run_h
   authority_ended: "The time for this job ran out.",
   // An ended authority the Pipeline gives no reason for: true, and no claim about why.
   job_ended: "This job has ended.",
-  task_not_named: "Tell us in one sentence what the robot should do, so we can build the simulation of your job.",
+  task_not_named: "Tell us what the robot should do, so we can build the simulation of your job.",
   // A run the window's end stopped while it was under way.
   window_ended_during_test: "The time for this job ran out.",
   no_grant: "We have not built a simulation for this job.",

@@ -22,6 +22,7 @@ import {
 } from "@/lib/accountAuth";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
+import { useGrowingTextarea } from "@/components/bare/BareForm";
 
 type Basis = "description" | "observation" | "measurement" | "assumption";
 
@@ -123,6 +124,8 @@ export function TaskBriefReview(props: {
   // The job is screened and prepared from this sentence (audit N3).
   const placeholderSummary = !props.brief.summary.trim() || props.brief.summary.trim() === PLACEHOLDER_SUMMARY;
   const [summary, setSummary] = useState(placeholderSummary ? "" : props.brief.summary);
+  // A description may run to 5,000 characters (owner, 2026-11-30): its box grows with it, as the start form's does.
+  const summaryGrows = useGrowingTextarea<HTMLTextAreaElement>(4, 16, (event) => setSummary(event.target.value));
   const summaryTooLong = summary.trim().length > JOB_DESCRIPTION_MAX_LENGTH;
   const [successDefinition, setSuccessDefinition] = useState(props.brief.successCriteria?.successDefinition ?? "");
   const [successRate, setSuccessRate] = useState(props.brief.successCriteria?.successRate?.toString() ?? "");
@@ -218,7 +221,7 @@ export function TaskBriefReview(props: {
   }
 
   function problem(): string | null {
-    if (!summary.trim()) return "Describe the job in one sentence, so we know what the robot should do.";
+    if (!summary.trim()) return "Describe the job, so we know what the robot should do.";
     if (summary.trim().length > JOB_DESCRIPTION_MAX_LENGTH) return jobDescriptionTooLong(summary.trim().length);
     if (touchedSuccess.current && !successUnknown && !successDefinition.trim() && (successRate || cycleTimeSeconds)) return "Describe which outcome the edited target measures, or leave the targets open.";
     return null;
@@ -431,7 +434,7 @@ export function TaskBriefReview(props: {
       </p>
 
       <label htmlFor="brief-summary">
-        <span>What is the job, in one sentence?</span>
+        <span>Describe the job</span>
         <span className="ms-field-hint">
           {placeholderSummary
             ? "Your video shows the work area, not what the robot should do. For example: “Pick up each carton and place it at the end of the table.”"
@@ -441,7 +444,7 @@ export function TaskBriefReview(props: {
         </span>
         {/* A textarea with no `maxLength`: a long description is shown whole and can be edited anywhere, and one over the
             limit is said under the box, never cut off. */}
-        <textarea id="brief-summary" rows={3} value={summary} onChange={(event) => setSummary(event.target.value)} required
+        <textarea id="brief-summary" rows={4} value={summary} ref={summaryGrows.ref} onChange={summaryGrows.onChange} required
           aria-invalid={summaryTooLong || undefined} aria-describedby={summaryTooLong ? "brief-summary-too-long" : undefined} />
         {summaryTooLong && <span id="brief-summary-too-long" className="ms-field-hint" role="alert">
           {jobDescriptionTooLong(summary.trim().length)}</span>}

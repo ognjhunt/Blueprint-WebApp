@@ -178,9 +178,9 @@ it("opens the optional details and the statements in place, on the same screen a
     const agreeing = screen.getByText("What you're agreeing to", { selector: "summary" }).closest("details")!;
     expect(details).not.toHaveAttribute("open");
     expect(agreeing).not.toHaveAttribute("open");
-    // The sentence is asked on the screen itself, never inside the optional details (owner, 2026-11-20).
-    expect(screen.getByLabelText(/The job in one sentence/)).toBeVisible();
-    expect(screen.getByLabelText(/The job in one sentence/).closest("details")).toBeNull();
+    // The job is asked on the screen itself, never inside the optional details (owner, 2026-11-20).
+    expect(screen.getByLabelText("Describe the job")).toBeVisible();
+    expect(screen.getByLabelText("Describe the job").closest("details")).toBeNull();
     expect(screen.getByLabelText(/What counts as success/)).not.toBeVisible();
 
     fireEvent.click(screen.getByText("Add details", { selector: "summary" }));
@@ -543,7 +543,7 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   expect(task).toBeRequired();
   expect(task.closest("details")).toBeNull();
   expect(task).toBeVisible();
-  expect(screen.getByLabelText(/The job in one sentence/)).toBe(task);
+  expect(screen.getByLabelText("Describe the job")).toBe(task);
   // Typing the sentence is the confirmation, so its recorded statement is shown under the field, word for word.
   expect(document.querySelector("#start-task-help")).toHaveTextContent(`Typing it confirms: “${TASK_CONFIRMATION_STATEMENT}”`);
   expect(document.querySelector("#start-task-confirmation")).toBeNull();
@@ -567,7 +567,86 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   expect(upload.send).not.toHaveBeenCalled();
 });
 
-it("starts the film-on-a-phone path with only a sentence, the place, a country and an email", async () => {
+// Owner, 2026-11-30: "we need to stop just asking for 1 sentence - the site should be able to be as descriptive as
+// possible". The field invites detail: its label, a roomy box, one helper line, what helps (never required), a realistic
+// example, a counter only near the limit, and no word anywhere about one sentence. The recorded statement typing
+// confirms stays under it, word for word.
+describe("the job's description invites detail", () => {
+  it("asks to describe the job in a roomy box, says what helps, and never asks for one sentence", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const task = screen.getByLabelText("Describe the job") as HTMLTextAreaElement;
+    expect(task).toBe(document.querySelector("#start-task"));
+    expect(task.tagName).toBe("TEXTAREA");
+    expect(Number(task.getAttribute("rows"))).toBeGreaterThanOrEqual(5);
+    expect(task).not.toHaveAttribute("maxlength");
+    // A realistic example over several lines.
+    expect(task.placeholder.split("\n").length).toBeGreaterThanOrEqual(3);
+    expect(task.placeholder).toMatch(/^For example:/);
+    expect(task.placeholder).toMatch(/\b(?:lb|inches)\b/);
+    expect(screen.getByText("The job in your own words, the place and your email. No video needed.")).toBeVisible();
+    const help = document.querySelector("#start-task-help")!;
+    expect(help).toHaveTextContent("The more you tell companies, the better they can answer.");
+    const helps = within(help as HTMLElement).getByRole("list", { name: "What helps" });
+    expect(within(helps).getAllByRole("listitem").map(item => item.textContent)).toEqual([
+      "What the robot handles: its size, its weight and how it is packed",
+      "Where it picks things up and where it puts them down",
+      "How often, and for how long",
+      "Anything unusual",
+    ]);
+    // The recorded statement typing confirms, word for word, as before.
+    expect(help).toHaveTextContent(`Typing it confirms: “${TASK_CONFIRMATION_STATEMENT}”`);
+    expect(task.getAttribute("aria-describedby")!.split(" ")).toContain("start-task-help");
+    // No counter until the text nears the limit.
+    expect(document.querySelector("#start-task-count")).toBeNull();
+    expect(screen.getByRole("form").textContent).not.toMatch(/sentence|in one line/i);
+  });
+
+  it("shows a counter only once the description nears the limit, and the limit's line once it is over", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
+    describeTask("Stack each carton onto the pallet. ".repeat(100).slice(0, 4499));
+    expect(document.querySelector("#start-task-count")).toBeNull();
+    describeTask("Stack each carton onto the pallet. ".repeat(140).slice(0, 4600));
+    expect(document.querySelector("#start-task-count")).toHaveTextContent("4,600 of 5,000 characters");
+    expect(task.getAttribute("aria-describedby")!.split(" ")).toContain("start-task-count");
+    describeTask("x".repeat(5000));
+    expect(document.querySelector("#start-task-count")).toHaveTextContent("5,000 of 5,000 characters");
+    expect(document.querySelector("#start-task-error")).toBeNull();
+    describeTask("x".repeat(5001));
+    expect(document.querySelector("#start-task-count")).toBeNull();
+    expect(document.querySelector("#start-task-error")).toHaveTextContent("Your description is 5,001 characters. Shorten it to 5,000 characters or fewer.");
+  });
+
+  it("grows the box with the text, from five lines, and scrolls inside it past its tallest", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
+    // The browser's layout, which the test environment does not compute: a 24 px line and 12 px padding top and bottom.
+    let content = 3 * 24;
+    Object.defineProperty(task, "scrollHeight", { configurable: true, get: () => content + 24 });
+    const style = window.getComputedStyle(task);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(element => element === task
+      ? { ...style, lineHeight: "24px", paddingTop: "12px", paddingBottom: "12px", borderTopWidth: "1px", borderBottomWidth: "1px" } as CSSStyleDeclaration
+      : style);
+    content = 12 * 24;
+    describeTask("Stack each carton onto the pallet.\n".repeat(12));
+    expect(task.style.height).toBe(`${12 * 24 + 24 + 2}px`);
+    expect(task.style.overflowY).toBe("hidden");
+    content = 40 * 24;
+    describeTask("Stack each carton onto the pallet.\n".repeat(40));
+    expect(task.style.height).toBe(`${18 * 24 + 24 + 2}px`);
+    expect(task.style.overflowY).toBe("auto");
+    content = 2 * 24;
+    describeTask("Stack cartons.");
+    expect(task.style.height).toBe(`${5 * 24 + 24 + 2}px`);
+    // Empty, it is five lines, however long its example is.
+    content = 13 * 24;
+    describeTask("");
+    expect(task.style.height).toBe(`${5 * 24 + 24 + 2}px`);
+    vi.mocked(window.getComputedStyle).mockRestore();
+  });
+});
+
+it("starts the film-on-a-phone path with only a description, the place, a country and an email", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: "/capture-upload/phone.signed" } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
@@ -595,13 +674,13 @@ it("asks for the sentence under its field and sends nothing until it is given", 
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
-  expect(await screen.findByText("Say what the robot should do in one sentence.")).toHaveAttribute("id", "start-task-error");
+  expect(await screen.findByText("Say what the robot should do.")).toHaveAttribute("id", "start-task-error");
   expect(task).toHaveAttribute("aria-invalid", "true");
   await waitFor(() => expect(document.activeElement).toBe(task));
   expect(postsTo("/api/inbound-request")).toHaveLength(0);
   // Typing clears the ask; the next press sends the job.
   describeTask("Move sealed cartons to the dock");
-  expect(screen.queryByText("Say what the robot should do in one sentence.")).toBeNull();
+  expect(screen.queryByText("Say what the robot should do.")).toBeNull();
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock");
@@ -621,7 +700,7 @@ it("asks for the sentence when it has no letter in it, and sends nothing until i
   for (const words of ["...!!!???", "🧹🧽✨", "  12 / 34  "]) {
     describeTask(words);
     fireEvent.submit(screen.getByRole("form"));
-    expect(await screen.findByText("Say what the robot should do in one sentence.")).toHaveAttribute("id", "start-task-error");
+    expect(await screen.findByText("Say what the robot should do.")).toHaveAttribute("id", "start-task-error");
     expect(task).toHaveAttribute("aria-invalid", "true");
   }
   expect(postsTo("/api/inbound-request")).toHaveLength(0);
@@ -1283,7 +1362,7 @@ describe("guest intake without account ceremony", () => {
     if(url.includes("/status")) return {ok:true,json:async()=>({captureReceived:false,uploadState:"not_received"})};
     return photon([]);
   }); }
-  // Owner, 2026-11-29: a guest posts with a sentence, the place and an email; a video is added on the job page.
+  // Owner, 2026-11-29: a guest posts with a description, the place and an email; a video is added on the job page.
   function fillGuest() {
     void video;
     fireEvent.change(document.querySelector("#start-location")!,{target:{value:"Austin, TX"}});
@@ -1663,7 +1742,7 @@ describe("an email we cannot send to", () => {
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.change(askCountry(), { target: { value: "us" } });
     fireEvent.submit(screen.getByRole("form"));
-    expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do in one sentence.");
+    expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do.");
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
     expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(0);
   });

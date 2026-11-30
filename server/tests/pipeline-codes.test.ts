@@ -72,14 +72,14 @@ describe("a job waiting for its sentence", () => {
     windowEnded: false, noGrantEnded: false, preparation: { state: "awaiting_inputs", geometryOnlyEnd: false }, scene: null, proof: null };
   it("waits on the site: not building, not an ending, no answer", () => {
     expect(jobOutlook({ ...base, awaitsSiteSentence: true })).toEqual({ phase: "waiting_on_site", reason: "task_not_named",
-      sentence: "Tell us in one sentence what the robot should do, so we can build the simulation of your job." });
+      sentence: "Tell us what the robot should do, so we can build the simulation of your job." });
     expect(jobOutlook({ ...base, awaitsSiteSentence: true, windowEnded: true }).phase).toBe("no_test");
     expect(jobOutlook(base).phase).toBe("building");
   });
   it("says so on the page from the Atlas preview, never as a processing failure", () => {
     const outcome = projectAtlasPreparationOutcome({ state: "needs_input", reason: TASK_NOT_NAMED_REASON,
       preview_digest: `sha256:${"a".repeat(64)}` } as never);
-    expect(outcome).toMatchObject({ title: "Tell us the job in one sentence", actionOwner: "site", category: "insufficient_evidence" });
+    expect(outcome).toMatchObject({ title: "Tell us what the job is", actionOwner: "site", category: "insufficient_evidence" });
   });
   it("names the unseen object from the site's own words when it can, else says the object the job moves", () => {
     expect(recaptureSentences("website_task_object_not_observed", "the red bin").reason).toBe("We could not find the red bin in your video.");

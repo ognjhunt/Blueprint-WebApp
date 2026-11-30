@@ -459,15 +459,15 @@ export function jobAwaitsItsSentence(record: Record<string, any> | null | undefi
 
 /** The job waits for its sentence: the site names it on its job page. Not a failure, and not ours to fix. */
 export const TASK_NOT_NAMED_SENTENCES = {
-  title: "Tell us the job in one sentence",
-  reason: "We need one sentence saying what the robot should do before we can build the simulation of your job.",
+  title: "Tell us what the job is",
+  reason: "We need to know what the robot should do before we can build the simulation of your job.",
   nextStep: "Write it in the box on your job page, for example “Pick up each box and put it on the shelf.” Once you send it, we'll start building the simulation of your site.",
 } as const;
 /** The site has given its sentence and the Pipeline has not re-read the job yet. Ours, not the site's. */
 export const TASK_NAMED_SENTENCES = {
-  title: "We have your job's sentence",
+  title: "We have your job's description",
   // Not "starting": the Pipeline picks the job up on its own next read (review, 2026-11-12).
-  reason: "We have your job's sentence and will start building its simulation.",
+  reason: "We have your job's description and will start building its simulation.",
   nextStep: "Nothing more is needed from you.",
 } as const;
 export function taskNamedOutcome(): TaskOutcome {

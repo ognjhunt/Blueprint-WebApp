@@ -34,8 +34,8 @@ describe("the site's stopped attempt", () => {
     expect(screen.getByText("Nothing is needed from you. Your video is saved; you don't need to send it again.")).toBeInTheDocument();
   });
   it("labels the site's own next step, and only that one", () => {
-    render(<TaskOutcomeNotice outcome={{ category: "insufficient_evidence", basis: "missing_evidence", title: "Tell us the job in one sentence",
-      reason: "We need one sentence.", scope: "", nextStep: "Write it in the box on your job page.", actionOwner: "site", evidence: [] }} />);
+    render(<TaskOutcomeNotice outcome={{ category: "insufficient_evidence", basis: "missing_evidence", title: "Tell us what the job is",
+      reason: "We need to know what the robot should do.", scope: "", nextStep: "Write it in the box on your job page.", actionOwner: "site", evidence: [] }} />);
     expect(screen.getByText("Next:")).toBeInTheDocument();
     expect(screen.getByText(/Write it in the box on your job page\./)).toBeInTheDocument();
   });

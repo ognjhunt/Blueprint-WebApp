@@ -138,7 +138,7 @@ describe("a described job's own pieces", () => {
     rerender(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, waiting: "words", askers: 0 }} sentence="Call 512-555-0199"
       onChanged={() => undefined} />);
     expect(screen.getByTestId("described-status")).toHaveTextContent("Reword your job");
-    expect(screen.getByRole("textbox", { name: "The job in one sentence" })).toHaveValue("Call 512-555-0199");
+    expect(screen.getByRole("textbox", { name: "Describe the job" })).toHaveValue("Call 512-555-0199");
     expect(document.body).not.toHaveTextContent(/video is required|required/i);
   });
 
@@ -238,7 +238,7 @@ describe("a described job's own pieces", () => {
     const onChanged = vi.fn();
     const words = { posted: true, listed: false, waiting: "words" as const, askers: 0 };
     const { rerender } = render(<DescribedJobStatus token="tok" view={words} sentence="Call 512-555-0199" onChanged={onChanged} />);
-    fireEvent.change(screen.getByRole("textbox", { name: "The job in one sentence" }), { target: { value: "Move the totes to the dock." } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Describe the job" }), { target: { value: "Move the totes to the dock." } });
     const save = screen.getByRole("button", { name: "Save and post" });
     save.focus();
     fireEvent.click(save);
