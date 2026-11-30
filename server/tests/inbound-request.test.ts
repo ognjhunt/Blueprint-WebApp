@@ -1452,10 +1452,29 @@ describe("the bot trap", () => {
       const requestId = `bot-trap-${crypto.randomUUID()}`;
       const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...buildPayload(requestId, "owner@example.com"), honeypot: "https://spam.example" }) });
-      expect(response.status).toBe(202);
-      expect(await response.json()).toMatchObject({ ok: true });
+      // Stress test I-7 (owner-approved, 2026-11-30): a 202 without the job links told a bot it was caught. The trap now
+      // answers with a real post's status and shape, its links pointing nowhere usable.
+      expect(response.status).toBe(201);
+      const body = await response.json();
+      expect(Object.keys(body).sort()).toEqual(["captureUrl", "claimUrl", "ok", "requestId", "siteSubmissionId", "status"]);
+      expect(body).toMatchObject({ ok: true, requestId, siteSubmissionId: requestId, status: "submitted" });
+      expect(body.captureUrl).toMatch(/\/capture-upload\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      expect(body.claimUrl).toMatch(/^\/claim\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+      const { verifyCaptureUploadToken, requestIdFromExpiredCaptureUploadToken } = await import("../utils/captureUploadToken");
+      const { verifySiteClaimToken } = await import("../utils/request-review-auth");
+      const captureToken = String(body.captureUrl).split("/capture-upload/")[1];
+      expect(verifyCaptureUploadToken(captureToken)).toBeNull();
+      expect(requestIdFromExpiredCaptureUploadToken(captureToken)).toBeNull();
+      expect(verifySiteClaimToken(String(body.claimUrl).slice("/claim/".length))).toBeNull();
       expect(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)).toBeFalsy();
       expect(sendEmail).not.toHaveBeenCalled();
+      // Whatever the trap holds, the answer is the same shape.
+      for (const honeypot of [1, true, [], {}]) {
+        const other = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...buildPayload(`bot-trap-${crypto.randomUUID()}`, "owner@example.com"), honeypot }) });
+        expect(other.status).toBe(201);
+        expect(Object.keys(await other.json()).sort()).toEqual(["captureUrl", "claimUrl", "ok", "requestId", "siteSubmissionId", "status"]);
+      }
     } finally { await stopServer(server); }
   });
 });

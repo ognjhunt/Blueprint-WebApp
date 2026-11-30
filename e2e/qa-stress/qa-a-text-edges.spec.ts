@@ -150,7 +150,8 @@ test("posting matrix: the honeypot field saves nothing", async ({ browser, reque
     saved: Boolean(record), url: page.url(), screen: screen.slice(0, 1200) }, null, 2));
   await context.close();
   expect(body.honeypot).toBe("bot");
-  expect(response.status()).toBe(202);
+  // The trap answers as a real post does (stress test I-7): the status and shape of a saved job, links that open nothing.
+  expect(response.status()).toBe(201);
   expect(record).toBeNull();
   expect(missing).toEqual([]);
 });

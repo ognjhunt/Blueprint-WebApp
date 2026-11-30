@@ -281,6 +281,12 @@ function intakeRetryTokenHash(value: unknown): string | null {
 }
 
 /** Issued automatically after intake, never contingent on qualification or staff review. */
+/** A link of a real one's shape whose signature is random bytes: it opens nothing (the bot trap's answer, I-7). */
+function decoyLink(link: string): string {
+  const at = link.lastIndexOf(".");
+  return at < 0 ? link : `${link.slice(0, at + 1)}${crypto.randomBytes(32).toString("base64url")}`;
+}
+
 function siteClaimUrl(buyerType: string, requestId: string, owned = false): string | null {
   return buyerType === "site_operator" && !owned ? `/claim/${createSiteClaimToken(requestId)}` : null;
 }
@@ -1037,11 +1043,20 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // 1. Check honeypot (anti-bot)
     if (payload.honeypot) {
       logger.warn("Honeypot triggered - likely bot submission");
-      // Return success to not reveal detection
-      return res.status(HTTP_STATUS.ACCEPTED).json({
+      // Return success to not reveal detection: a real post's status and shape, its job links signed with random bytes
+      // so they open nothing (stress test I-7, owner-approved 2026-11-30). Nothing is saved, counted or sent.
+      const trapId = typeof payload.requestId === "string" && REQUEST_ID_PATTERN.test(payload.requestId) ? payload.requestId : crypto.randomUUID();
+      const siteTrap = normalizeBuyerType(payload.buyerType) === "site_operator";
+      let links: { claimUrl: string | null; captureUrl: string | null } = { claimUrl: null, captureUrl: null };
+      try {
+        if (siteTrap) links = { claimUrl: decoyLink(`/claim/${createSiteClaimToken(trapId)}`), captureUrl: decoyLink(captureUploadUrlFor(trapId)) };
+      } catch { /* no signing secret: the links stay null, as a real post's would */ }
+      return res.status(HTTP_STATUS.CREATED).json({
         ok: true,
-        requestId: payload.requestId || "fake-id",
+        requestId: trapId,
+        siteSubmissionId: trapId,
         status: "submitted",
+        ...links,
       } satisfies SubmitInboundRequestResponse);
     }
 
