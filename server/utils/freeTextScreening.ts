@@ -53,6 +53,11 @@ export type ScreeningWriter = "site" | "company";
 export const SCREENING_PASSES_PER_JOB = 1_000;
 export const SCREENING_PASSES_PER_SITE = 300;
 export const SCREENING_PASSES_PER_COMPANY = 100;
+/**
+ * The most passes one writer's exact text may have (decision 4, owner 2026-11-29): a text that keeps failing stops drawing
+ * on its writer's budget. It is then held at the limit (`text_passes`), never shown.
+ */
+export const SCREENING_PASSES_PER_TEXT = 10;
 /** How long a page waits for a pass before it shows the words as not ready yet. */
 export const SCREENING_WAIT_MS = 8_000;
 /** A claimed pass that has not ended in this long is taken as lost (the process stopped) and may be claimed again. */
@@ -129,10 +134,15 @@ function foldPiece(piece: string): string {
  * it names nothing of the writer's (stress test 2026-11-29: "removed" or "site" matched inside them and counted as an answer). */
 const REDACTION_WORDS = /^(?:removed|(?:the )?(?:site|company))$/;
 
+/** Letters of the scripts written without spaces between words (Chinese, Japanese, Thai): a piece is matched inside a run
+ * of them (decision 4, owner 2026-11-29). Never Latin or another spaced script, so a compound word is not cut. */
+const UNSPACED = /[\p{Script_Extensions=Han}\p{Script_Extensions=Hiragana}\p{Script_Extensions=Katakana}\p{Script_Extensions=Thai}]/u;
+
 /**
  * The model's answer applied: each piece it named becomes "[removed]" wherever it occurs in the text, matched on both
  * sides folded (`foldChar`: case, accents, quote marks, dashes, "&" and "and", spacing) and mapped back to the text's
- * own characters; whole words only at a piece's ends ("Joe" is not taken out of "Joey"). Nothing else changes, so the
+ * own characters; whole words only at a piece's ends ("Joe" is not taken out of "Joey"), except beside a letter of a script written
+ * without spaces (`UNSPACED`). Nothing else changes, so the
  * result never holds a word the text did not. `unmatched` lists the usable pieces found nowhere: the caller then fails
  * the pass closed, as a name the model saw may still be in the text.
  */
@@ -142,6 +152,8 @@ export function removalsOf(text: string, pieces: readonly unknown[]): { text: st
     .filter(piece => piece !== REMOVED && !REDACTION_WORDS.test(foldPiece(piece))))];
   const { folded, from, width } = foldWithMap(text);
   const isWord = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
+  // Two letters side by side are one word, unless either is of a script written without spaces (`UNSPACED`).
+  const joined = (a: string | undefined, b: string | undefined) => isWord(a) && isWord(b) && !UNSPACED.test(a!) && !UNSPACED.test(b!);
   const ranges: Array<[number, number]> = [];
   const unmatched: string[] = [];
   for (const piece of usable) {
@@ -152,8 +164,8 @@ export function removalsOf(text: string, pieces: readonly unknown[]): { text: st
     let found = false;
     for (let at = folded.indexOf(needle); at >= 0; at = folded.indexOf(needle, at + 1)) {
       const end = at + needle.length;
-      if (isWord(needle[0]) && isWord(folded[at - 1])) continue;
-      if (isWord(needle[needle.length - 1]) && isWord(folded[end])) continue;
+      if (joined(needle[0], folded[at - 1])) continue;
+      if (joined(needle[needle.length - 1], folded[end])) continue;
       ranges.push([from[at], from[end - 1] + width[end - 1]]);
       found = true;
     }
@@ -313,7 +325,7 @@ async function passMaximumUsd(writer: ScreeningWriter, text: string, check: stri
 }
 
 /** Why words cannot be read now and will not be by waiting: a pass count, or the job's spending cap. */
-export type ScreeningLimit = "writer_passes" | "job_passes" | "job_spending_cap";
+export type ScreeningLimit = "writer_passes" | "job_passes" | "job_spending_cap" | "text_passes";
 
 type Claim = { state: "done"; text: string }
   | { state: "claimed"; attempts: number; reservationId: string; token: string; confirming: boolean }
@@ -353,6 +365,7 @@ async function claimPass(jobId: string, key: string, writer: ScreeningWriter, bu
     };
     const reservationId = `free_text_redaction-${key}-${attempts + 1}`;
     const hold = await planJobLaneReservation(tx, jobId, { lane: "free_text_redaction", reservationId, maximumUsd });
+    if (attempts >= SCREENING_PASSES_PER_TEXT) return limited("text_passes");
     if (count(writerBudget?.passes) >= budgetCapOf(budget)) return limited("writer_passes");
     if (count(jobBudget?.passes) >= SCREENING_PASSES_PER_JOB) return limited("job_passes");
     if (hold.state !== "fits") return limited("job_spending_cap");
@@ -511,7 +524,7 @@ export const DETERMINISTIC_ONLY: () => Screenings = () => ({
   shown: (_writer, text) => removeNamesNotHeld(text),
 });
 
-const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap"];
+const LIMITS: readonly ScreeningLimit[] = ["writer_passes", "job_passes", "job_spending_cap", "text_passes"];
 
 /** The most texts held at a limit read back to say so; any more read as not ready (they stay unread either way). */
 const LIMIT_ROWS_READ = 500;

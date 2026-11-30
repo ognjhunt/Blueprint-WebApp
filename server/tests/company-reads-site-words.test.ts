@@ -21,7 +21,8 @@ vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.
 
 const { removeIdentifyingDetails, removeNamesNotHeld } = await import("../../client/src/lib/contactRedaction");
 const { applyRemovals, emptyAnswerDistrusted, loadScreenings, removalsOf, screenText, siteWordsDeterministic, siteWordsForCompany,
-  siteWordsStateForCompany, SCREENING_PASSES_PER_COMPANY, SCREENING_PASSES_PER_JOB, useFreeTextRedactor } = await import("../utils/freeTextScreening");
+  siteWordsStateForCompany, SCREENING_PASSES_PER_COMPANY, SCREENING_PASSES_PER_JOB, useFreeTextRedactor, screeningKey, SCREENING_PASSES_PER_TEXT } =
+  await import("../utils/freeTextScreening");
 import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 
 const JOB = "job-words-1";
@@ -289,6 +290,46 @@ describe("what a company reads of a site's own words", () => {
     expect(removalsOf("김씨에게 상자를 옮기라고 하세요", ["김"]).unmatched).toEqual(["김"]);
     useFreeTextRedactor(async () => ["J."]);
     expect(await screenText(JOB, "site", "Ask Jo at the dock.")).toBeNull();
+  });
+
+  // Decision 4 (owner, 2026-11-29; stress test F-03): in Chinese, Japanese and Thai, written without spaces, a name is
+  // matched inside the run of letters (before, the pass failed closed on every try); in a script written with spaces it
+  // stays a whole word, so a German compound is never cut.
+  it.each([
+    ["请找王师傅搬箱子", "王师傅", "请找[removed]搬箱子"],
+    ["请找王师傅搬箱子", "王", "请找[removed]师傅搬箱子"],
+    ["田中さんに箱を運んでもらう", "田中", "[removed]さんに箱を運んでもらう"],
+    ["ถามสมชายเรื่องกล่อง", "สมชาย", "ถาม[removed]เรื่องกล่อง"],
+    ["请找Joe搬箱子", "Joe", "请找[removed]搬箱子"],
+  ])("matches a name inside a word in a script written without spaces: %s", async (typed, piece, expected) => {
+    expect(removalsOf(typed, [piece])).toEqual({ text: expected, unmatched: [] });
+    useFreeTextRedactor(async () => [piece]);
+    expect(await screenText(JOB, "site", typed)).toBe(expected);
+  });
+
+  it("never inside a word written with spaces: a German compound fails closed, a Latin name stays a whole word", () => {
+    expect(removalsOf("Kartons aus dem Müllerlager stapeln.", ["Müller"]).unmatched).toEqual(["Müller"]);
+    expect(applyRemovals("Joey asked joe and JOE.", ["Joe"])).toBe("Joey asked [removed] and [removed].");
+    expect(removalsOf("김씨에게 상자를 옮기라고 하세요", ["김"]).unmatched).toEqual(["김"]);
+  });
+
+  it("stops at 10 passes for one writer's text: then the limit, never the words", async () => {
+    let calls = 0;
+    useFreeTextRedactor(async () => { calls += 1; return null; });
+    const text = "Stack the totes for dave at bay 4.";
+    const path = `inboundRequests/${JOB}/freeTextScreenings/${screeningKey("site", text)}`;
+    for (let read = 0; read < 14; read += 1) {
+      expect(await screenText(JOB, "site", text)).toBeNull();
+      const row = state.docs.get(path) as Record<string, any> | undefined;
+      // Each failed pass may be tried again at once (its back-off is not waited out here).
+      if (row?.status === "failed") state.docs.set(path, { ...row, endedAtMs: 0 });
+    }
+    expect(SCREENING_PASSES_PER_TEXT).toBe(10);
+    expect(calls).toBe(10);
+    expect(state.docs.get(path)).toMatchObject({ status: "limit", limit: "text_passes", attempts: 10 });
+    expect(state.docs.get(`inboundRequests/${JOB}/freeTextScreenings/budget-site`)).toMatchObject({ passes: 10 });
+    expect((await loadScreenings(JOB)).stateOf("site", text)).toEqual({ state: "limit", limit: "text_passes" });
+    expect(siteWordsForCompany(text, known, await loadScreenings(JOB))).toBe("");
   });
 
   // A review of PR #1437: one shared count let one company's edits use up the whole job.
