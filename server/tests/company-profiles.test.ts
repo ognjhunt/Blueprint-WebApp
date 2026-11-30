@@ -130,8 +130,10 @@ async function siteStatus() {
 }
 const sitePilot = async () => (await siteStatus()).body.companyStatus?.pilotOffers as { offers: Array<Record<string, any>>; introductionStatementVersion: string } | undefined;
 async function requestPilot(offerRef: string, options: { scope?: "owner" | "film"; statementVersion?: string } = {}) {
+  // The revision of the terms the card shows now (owner, 2026-11-29: a press without it is refused).
+  const offerRevision = (await sitePilot())?.offers.find(offer => offer.offerRef === offerRef)?.revision;
   return call("POST", `/api/site-task-brief/${token(options.scope)}/pilot-requests`, { offerRef,
-    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION, ...(offerRevision ? { offerRevision } : {}) });
 }
 const confirm = (record: { email: string }) => call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`,
   { decision: "confirm", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(record));

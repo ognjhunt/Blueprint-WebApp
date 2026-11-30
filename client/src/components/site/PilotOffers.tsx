@@ -100,8 +100,9 @@ export function PilotOffers({ token, pilot, onChanged, onAddVideo }: { token: st
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/pilot-requests`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer",
-        // The version of the sentence shown under the button: pressing it is the agreement that sentence records.
-        body: JSON.stringify({ offerRef, statementVersion }),
+        // The version of the sentence shown under the button: pressing it is the agreement that sentence records. And the
+        // revision of the terms the card shows: the press is refused if they changed since (owner, 2026-11-29).
+        body: JSON.stringify({ offerRef, statementVersion, offerRevision: pilot.offers.find(offer => offer.offerRef === offerRef)?.revision }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || result?.ok !== true) {

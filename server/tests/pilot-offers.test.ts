@@ -130,9 +130,11 @@ async function siteStatus() {
   return result;
 }
 const sitePilot = async () => (await siteStatus()).body.companyStatus?.pilotOffers as { offers: Array<Record<string, any>>; introductionStatementVersion: string } | undefined;
-async function requestPilot(offerRef: string, options: { scope?: "owner" | "film"; statementVersion?: string } = {}) {
+/** The site's press, carrying the revision of the terms its card shows now unless the test names one (owner, 2026-11-29). */
+async function requestPilot(offerRef: string, options: { scope?: "owner" | "film"; statementVersion?: string; offerRevision?: string } = {}) {
+  const offerRevision = options.offerRevision ?? (await sitePilot())?.offers.find(offer => offer.offerRef === offerRef)?.revision;
   return call("POST", `/api/site-task-brief/${token(options.scope)}/pilot-requests`, { offerRef,
-    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    statementVersion: options.statementVersion ?? INTRODUCTION_REQUEST_STATEMENT_VERSION, ...(offerRevision ? { offerRevision } : {}) });
 }
 const confirm = (record: { email: string }) => call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`,
   { decision: "confirm", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(record));
@@ -226,7 +228,8 @@ describe("the offers a site sees", () => {
     expect(pilot!.introductionStatementVersion).toBe(INTRODUCTION_REQUEST_STATEMENT_VERSION);
     const raw = JSON.stringify(pilot);
     for (const hidden of [sha(NORTH.email), NORTH.email, NORTH.name, "north.example/", "calendly", "bookingUrl"]) expect(raw).not.toContain(hidden);
-    expect(Object.keys(offer).sort()).toEqual(["company", "offer", "offerRef", "unknown"]);
+    // And the digest of the terms the card shows, which the press carries (owner, 2026-11-29).
+    expect(Object.keys(offer).sort()).toEqual(["company", "offer", "offerRef", "revision", "unknown"]);
   });
 
   it("never shows a paused offer, one that does not fit, or one of a company that lost its approval or its Terms", async () => {
@@ -279,7 +282,7 @@ describe("a draft saved without its video", () => {
       expect(pilot).toMatchObject({ waitingForListing: true, introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
       expect(pilot).not.toHaveProperty("needsVideo");
       expect(pilot.offers.map((offer: Record<string, any>) => offer.company.name)).toEqual(["North Robotics"]);
-      expect(Object.keys(pilot.offers[0]).sort()).toEqual(["company", "offer", "offerRef", "unknown"]);
+      expect(Object.keys(pilot.offers[0]).sort()).toEqual(["company", "offer", "offerRef", "revision", "unknown"]);
       // The listing rule is unchanged: the job is in no company's list, its page is closed to them, and a press is refused.
       expect(JSON.stringify((await call("GET", "/api/site-worlds/tasks", undefined, signIn(NORTH))).body)).not.toContain(ID);
       expect((await call("GET", `/api/site-worlds/jobs/${ID}`, undefined, signIn(NORTH))).status).not.toBe(200);
@@ -431,7 +434,7 @@ describe("Introduce me as soon as a site asks", () => {
     const south = offers.find(offer => offer.company.name === "South Robotics")!;
     expect(north.introducesAtOnce).toBe(true);
     expect(south).not.toHaveProperty("introducesAtOnce");
-    expect(Object.keys(north).sort()).toEqual(["company", "introducesAtOnce", "offer", "offerRef", "unknown"]);
+    expect(Object.keys(north).sort()).toEqual(["company", "introducesAtOnce", "offer", "offerRef", "revision", "unknown"]);
     expect(JSON.stringify(offers)).not.toMatch(/uid-|autoIntroduce|company-response/);
   });
 
@@ -923,7 +926,7 @@ describe("a company's sent offer that lands while the site presses (fault A, the
       return runTransaction.call(sharedFakeFirestore, update);
     };
     let press: Awaited<ReturnType<typeof requestPilot>>;
-    try { press = await requestPilot(offer.offerRef); }
+    try { press = await requestPilot(offer.offerRef, { offerRevision: offer.revision }); }
     finally { (sharedFakeFirestore as { runTransaction: unknown }).runTransaction = runTransaction; }
     expect(sent!.body, sent!.raw).toEqual({ ok: true, offeredAtIso: expect.any(String) });
     expect(press.body, press.raw).toMatchObject({ ok: true, introduced: true });
@@ -932,6 +935,66 @@ describe("a company's sent offer that lands while the site presses (fault A, the
     expect(state.docs.get(requestKey(NORTH))).toMatchObject({ origin: "company", offeredAtIso: sent!.body.offeredAtIso, state: "confirmed" });
     // The company already gave its agreement by sending: it is not emailed to confirm a request.
     expect(pilotRequestEmails()).toEqual([]);
+  });
+});
+
+describe("the terms the site pressed beside (owner decision 5, 2026-11-29)", () => {
+  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const CHANGED = "The company changed its terms after this page opened. Read the new terms, then press again if you still want this deployment.";
+  function nothingWritten() {
+    expect(docsUnder(`inboundRequests/${ID}/pilotRequests/`)).toEqual([]);
+    expect(pilotRequestEmails()).toEqual([]);
+    expect(introductionDocs()).toEqual([]);
+    expect(billable()).toEqual([]);
+    expect(docsUnder(`inboundRequests/${ID}/robotTeamInterest/`)).toEqual([]);
+  }
+
+  it("refuses a press beside terms the company changed since: nothing written, sent or billed, and the page reads them again", async () => {
+    await putOffer(NORTH);
+    const [shown] = (await sitePilot())!.offers;
+    expect(shown.revision).toMatch(/^[a-f0-9]{64}$/);
+    expect((await putOffer(NORTH, { ...OFFER, terms: { ...OFFER.terms, weeks: 9 } })).status).toBe(200);
+    const press = await requestPilot(shown.offerRef, { offerRevision: shown.revision });
+    expect(press.status, press.raw).toBe(409);
+    expect(press.body).toMatchObject({ ok: false, reason: "offer_changed", error: CHANGED });
+    nothingWritten();
+    const [again] = (await sitePilot())!.offers;
+    expect(again.offer.terms.weeks).toBe(9);
+    expect(again.revision).not.toBe(shown.revision);
+    expect((await requestPilot(again.offerRef, { offerRevision: again.revision })).body).toMatchObject({ ok: true });
+    expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "requested", offerSnapshot: { terms: { weeks: 9 } } });
+  });
+
+  it("refuses it with Introduce me as soon as a site asks on: no Apply, no introduction, no billable event", async () => {
+    await putOffer(NORTH, AUTO);
+    const [shown] = (await sitePilot())!.offers;
+    expect((await putOffer(NORTH, { ...AUTO, terms: { ...OFFER.terms, sitePays: { kind: "monthly", low: 9000, high: 12000 } } })).status).toBe(200);
+    const press = await requestPilot(shown.offerRef, { offerRevision: shown.revision });
+    expect(press.body, press.raw).toMatchObject({ ok: false, reason: "offer_changed" });
+    nothingWritten();
+  });
+
+  it("refuses a press with no revision (a page from before), and an Accept beside other terms than the offer as sent", async () => {
+    await putOffer(NORTH);
+    const [shown] = (await sitePilot())!.offers;
+    const old = await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: shown.offerRef,
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    expect(old.status, old.raw).toBe(409);
+    expect(old.body).toMatchObject({ ok: false, reason: "offer_changed" });
+    nothingWritten();
+    // A sent offer: the card shows the terms as sent, and keeps them when the live offer changes after.
+    expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
+    const [offered] = (await sitePilot())!.offers;
+    await putOffer(NORTH, { ...OFFER, terms: { ...OFFER.terms, weeks: 12 } });
+    const [stillSent] = (await sitePilot())!.offers;
+    expect(stillSent.revision).toBe(offered.revision);
+    expect(stillSent.offer.terms.weeks).toBe(6);
+    expect((await requestPilot(offered.offerRef, { offerRevision: "0".repeat(64) })).body).toMatchObject({ ok: false, reason: "offer_changed" });
+    expect((await requestPilot(offered.offerRef, { offerRevision: "" })).body).toMatchObject({ ok: false, reason: "offer_changed" });
+    expect(introductionDocs()).toEqual([]);
+    expect(billable()).toEqual([]);
+    expect((await requestPilot(offered.offerRef, { offerRevision: stillSent.revision })).body).toMatchObject({ ok: true, introduced: true });
+    expect(billable()).toHaveLength(1);
   });
 });
 
