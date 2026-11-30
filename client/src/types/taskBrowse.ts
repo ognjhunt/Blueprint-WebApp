@@ -239,7 +239,8 @@ const NOT_CLEANING = /\bclean ?rooms?\b|\bwashing machines?\b/g;
  * come out of, the thing loaded ("Load the CNC machine with blanks") or tended. "Press" the verb, and words that only start
  * like a machine ("pressure"), are not one.
  */
-const MACHINE = String.raw`(?:cnc(?: (?:machines?|lathes?|mills?|routers?))?|lathes?|(?:punch |stamping |hydraulic )?press(?:es)?(?: brakes?)?|press brakes?|(?:injection )?mou?ld(?:ing)? machines?|milling machines?)`;
+// A mill and a laser cutter are machines tended too (decision 13, owner 2026-11-29).
+const MACHINE = String.raw`(?:cnc(?: (?:machines?|lathes?|mills?|routers?))?|lathes?|(?:punch |stamping |hydraulic )?press(?:es)?(?: brakes?)?|press brakes?|(?:injection )?mou?ld(?:ing)? machines?|milling machines?|mills?|laser(?:[ -]cutt(?:er|ing machine)s?|s)?)`;
 const THE = String.raw`(?:(?:a|an|the|each|every|our) )?`;
 const MACHINE_TENDING_WORDS = new RegExp([
   String.raw`\b(?:machine|cnc|press|lathe)[ -]tend(?:ing)?\b`,
@@ -248,6 +249,8 @@ const MACHINE_TENDING_WORDS = new RegExp([
   String.raw`\b(?:put|place|feed|insert)\w*\b.{0,55}\b(?:into|in) ${THE}${MACHINE}\b`,
   String.raw`\b(?:take|remove|pull)\w*\b.{0,55}\b(?:from|out of|off) ${THE}${MACHINE}\b`,
   String.raw`\b(?:un)?load(?:s|ed|ing)? ${THE}${MACHINE}\b`,
+  // Running or operating one (decision 13): "Run the press", "Operate the laser cutter".
+  String.raw`\b(?:run|runs|running|ran|operat(?:e|es|ed|ing))\b ${THE}${MACHINE}\b`,
 ].join("|"));
 
 /**
@@ -313,6 +316,12 @@ const MOVES_ELSEWHERE = new RegExp(MOVE_VERB);
  */
 const PACKED_ITEM = /\b(?:(?:the|a|an|each|every|all|any|our|its|their|these|those|this|that|some|full|fully|freshly|newly|already|\d+)\s+(?:pre-?)?|pre-?)pack(?:ed|aged)\b/g;
 
+/**
+ * A packing table, station, line, hall, area or bench is a place, not packing (decision 13, owner 2026-11-29: "Move boxes
+ * from the packing table to the shelf" was filed as packaging). Taken out before the packing words are read.
+ */
+const PACKING_PLACE = /\bpack(?:ing|aging)[ -](?:tables?|stations?|lines?|halls?|areas?|benche?s?)\b/g;
+
 /** Use the site's description to select a fixed category. No description text crosses into the listing. */
 export function anonymizedOpportunityDraft(description: string): TaskListingDetails {
   // One line, whatever the site typed: the start form's box takes a newline, and the patterns below read across words
@@ -325,12 +334,15 @@ export function anonymizedOpportunityDraft(description: string): TaskListingDeta
   if (/\bde-?palleti[sz]\w*\b/.test(text) || DEPALLETIZING_WORDS.test(text)) return categoryDraft(categories.depalletizing);
   // Building a pallet: stacking things on one, or putting, placing, lifting, loading or moving things onto one (stress test,
   // 2026-11-29: "Put each 25 kg bag of flour onto the pallet" was pallet handling). Pallets moved as the load are not.
-  if (/\bpalleti[sz]\w*\b|\bstack\w*\b.{0,70}\b(?:on|onto) (?:\w+ ){0,3}pallets?\b|\b(?:put|plac|lift|load|set|mov|transfer)\w*\b(?:(?!\bpallets?\b).){0,70}\bonto (?:\w+ ){0,3}pallets?\b/.test(text)) {
+  // Putting, placing, lifting, loading or setting things on a pallet too (decision 13, owner 2026-11-29), not on a pallet
+  // rack (a shelf), a pallet jack or truck (a tool), or with the pallet itself as the load.
+  if (/\bpalleti[sz]\w*\b|\bstack\w*\b.{0,70}\b(?:on|onto) (?:\w+ ){0,3}pallets?\b|\b(?:put|plac|lift|load|set|mov|transfer)\w*\b(?:(?!\bpallets?\b).){0,70}\bonto (?:\w+ ){0,3}pallets?\b/.test(text)
+    || /\b(?:put|plac|lift|load|set)\w*\b(?:(?!\bpallets?\b).){0,70}\bon (?:\w+ ){0,3}pallets?\b(?![ -]?(?:racks?|racking|jacks?|trucks?|wrap\w*))/.test(text)) {
     return categoryDraft(/\b(?:cartons?|box(?:es)?)\b/.test(text) ? categories.cartonPalletizing : categories.palletizing);
   }
   if (UNLOADING_WORDS.test(text) && !/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.unloading);
-  // Packing words, without those that only say what the item is (`PACKED_ITEM`).
-  const packingText = text.replace(PACKED_ITEM, " ");
+  // Packing words, without those that only say what the item is (`PACKED_ITEM`) or name a place (`PACKING_PLACE`).
+  const packingText = text.replace(PACKED_ITEM, " ").replace(PACKING_PLACE, " ");
   if (CASE_PACKING_WORDS.test(packingText)) return categoryDraft(categories.casePacking);
   if (/\binspect\w*\b|\bquality (?:check|control)\b/.test(text)) return categoryDraft(categories.inspection);
   if (/\b(?:dish(?:es)?|dishwashers?)\b/.test(text)) return categoryDraft(categories.dishes);
