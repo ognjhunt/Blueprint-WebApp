@@ -74,7 +74,9 @@ describe("site-content route", () => {
       expect(JSON.stringify(payload.pages)).not.toMatch(/\$\s?\d/);
       expect(JSON.stringify(payload)).not.toMatch(/compare delivery proposals|full evaluation|join by invitation|evaluated free when invited/);
       expect(JSON.stringify(payload)).not.toContain("books it in one step");
-      expect(JSON.stringify(payload)).toContain("anyone can post a job");
+      // Stress test 2026-11-29 (J-21; owner-approved words): a site outside the United States is saved, never listed.
+      expect(JSON.stringify(payload)).toContain("anyone at a site in the United States can post a job");
+      expect(JSON.stringify(payload)).not.toContain("anyone can post a job");
       expect(JSON.stringify(payload)).not.toMatch(/\$2,500|No pilot, no fee/);
       // Page and offer copy never speaks of matching sites to teams.
       const offerCopy = JSON.stringify([
