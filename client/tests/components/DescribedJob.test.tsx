@@ -78,6 +78,23 @@ describe("a described job's own pieces", () => {
     expect(screen.getByRole("spinbutton")).toHaveValue(null);
   });
 
+  it("puts focus on the next question after a tap, so a keyboard or screen reader stays on the step (stress test, 2026-11-29)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, jobFacts: { weight: "5_15kg", updatedAtIso: "2026-11-29T10:00:00.000Z" } }), { status: 200 })));
+    render(<QuickTaps token="tok" taskFamily="Material handling" facts={null} onDone={() => undefined} />);
+    const first = screen.getByRole("heading", { level: 1 }).textContent;
+    const chip = within(screen.getByRole("group")).getAllByRole("button")[0];
+    chip.focus();
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe(first));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("puts focus on the posted state's heading when it replaces the taps (stress test, 2026-11-29)", () => {
+    render(<PostedState view={{ posted: true, listed: false, waiting: "proof", askers: 0 }} onContinue={() => undefined} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Your job is saved." })).toHaveFocus();
+  });
+
   it("ends in one clear state with a tick when posted, or the mail line while the emailed link is unopened", () => {
     const onContinue = vi.fn();
     const { unmount } = render(<PostedState view={{ posted: true, listed: true, askers: 0 }} onContinue={onContinue} />);

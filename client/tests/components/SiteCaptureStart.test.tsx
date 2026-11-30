@@ -419,6 +419,18 @@ describe("SiteCaptureStart and the country", () => {
     await waitFor(() => expect(document.activeElement).toBe(region()));
     expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(0);
   });
+
+  // Stress test, 2026-11-29: the sentence and email fields are marked invalid with their error; the country was not.
+  it("marks the country invalid while its error shows, and clears the mark once one is chosen", async () => {
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Pack cartons");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin" } });
+    fireEvent.submit(screen.getByRole("form"));
+    expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
+    expect(region()).toHaveAttribute("aria-invalid", "true");
+    chooseCountry("non_us");
+    expect(region()).not.toHaveAttribute("aria-invalid");
+  });
 });
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: account.user, loading: account.loading }) }));

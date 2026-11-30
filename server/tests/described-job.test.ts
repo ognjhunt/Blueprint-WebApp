@@ -331,6 +331,43 @@ describe("the listing rule for a described job", () => {
     expect((await realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`, { method: "POST", headers: csrf,
       body: JSON.stringify({ statementVersion: V7 }) })).status).toBe(409);
   });
+
+  it("an older job whose poster is not proven: the press emails the job's own address the link its page says to open", async () => {
+    // Started before 2026-11-29: every link it was sent proves nothing (no `via`), so the press must send one that does.
+    state.docs.set(`inboundRequests/${ID}`, { ...describedJob({}, { description_authority: { granted: true,
+      statement_version: "2026-11-11.v3", recorded_at_iso: AT } }), public_task_listing: undefined });
+    const { sendEmail } = await import("../utils/email");
+    vi.mocked(sendEmail).mockClear();
+    const agreed = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`, { method: "POST", headers: csrf,
+      body: JSON.stringify({ statementVersion: V7 }) });
+    expect(agreed.status).toBe(200);
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "poster_not_proven" });
+    const sent = await vi.waitFor(() => {
+      const calls = vi.mocked(sendEmail).mock.calls.map(([message]) => message as unknown as { to: string | string[]; text?: string });
+      const link = calls.filter(message => [message.to].flat().includes(SITE.email))
+        .map(message => String(message.text ?? "").match(/\/capture-upload\/([A-Za-z0-9_.-]+)/)?.[1]).find(Boolean);
+      if (!link) throw new Error("no link emailed yet");
+      return link;
+    }, { timeout: 3_000 });
+    // That link proves the poster: the job is listed (its page read as `siteStatus` reads it, no video).
+    const { savedWalkthrough } = await import("../utils/siteWalkthrough");
+    vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: false, uploadState: "none",
+      upload: { captureReceived: false, uploadState: "none" } }) as never);
+    expect((await realFetch(`${base}/api/site-task-brief/${sent}/status`)).status).toBe(200);
+    vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: seams.received,
+      uploadState: seams.received ? "processing_ready" : "none" }) as never);
+    await vi.waitFor(async () => expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true), { timeout: 3_000 });
+  });
+
+  it("an older job whose poster is proven already: the press lists it and emails nothing", async () => {
+    state.docs.set(`inboundRequests/${ID}`, { ...describedJob(proven(), { description_authority: { granted: true,
+      statement_version: "2026-11-11.v3", recorded_at_iso: AT } }), public_task_listing: undefined });
+    const agreed = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`, { method: "POST", headers: csrf,
+      body: JSON.stringify({ statementVersion: V7 }) });
+    expect(agreed.status).toBe(200);
+    expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
+    expect(outbox().filter(row => row.kind === "fresh_link")).toEqual([]);
+  });
 });
 
 // Stress test B-1 (owner-approved, 2026-11-30): its page said "Open the link we emailed you" though the daily email limits
@@ -619,6 +656,13 @@ describe("the job link email of a described job", () => {
     for (const message of [posted, waiting]) {
       expect(message.body).not.toMatch(/video is required|required/i);
       expect(message.body).not.toMatch(/\$|price/i);
+    }
+    // A sentence that holds the job is listed only once reworded, proven poster or not (stress test 2026-11-29, lane G).
+    for (const proven of [true, false]) {
+      const held = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+        companiesCanSee: true, described: { proven, held: true } });
+      expect(held.body).toContain("Your job is saved. Take out phone numbers, emails, links and street addresses. Then companies can see it.");
+      expect(held.body).not.toMatch(/Your job is posted|put it in front of approved deployment companies/);
     }
   });
 });

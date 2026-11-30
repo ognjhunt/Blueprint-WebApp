@@ -64,9 +64,14 @@ for (const [index, boundary] of ["acknowledged-upload", "browser-kill-after-stor
                     intakeBodies.push(request.postData()!);
                 }
             });
-            context.on("response", async (response) => {
-                if (new URL(response.url()).pathname === "/api/inbound-request" && response.ok())
-                    savedUrl = (await response.json()).captureUrl;
+            // The saved job's address is read from the response before the page gets it: the page leaves for the job page as
+            // soon as it has the response, and a body read from a "response" listener after that can be gone ("No resource
+            // with given identifier found", which failed this journey on main on 2026-11-29).
+            await context.route("**/api/inbound-request", async (route) => {
+                if (route.request().method() !== "POST") return route.fallback();
+                const response = await route.fetch();
+                if (response.ok()) savedUrl = ((await response.json().catch(() => null)) as { captureUrl?: string } | null)?.captureUrl ?? savedUrl;
+                await route.fulfill({ response });
             });
             return context.newPage();
         };

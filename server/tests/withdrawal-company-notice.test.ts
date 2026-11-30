@@ -137,4 +137,19 @@ describe("the withdrawal's deletion notice to companies", () => {
     expect(await withdrawalNoticeIsCurrent({ kind: "job_withdrawn_company", requestId: ID })).toBe(false);
     expect(await withdrawalNoticeIsCurrent({ kind: "listing_live", requestId: ID })).toBe(true);
   });
+
+  // Stress test 2026-11-29 (lane G): a job posted from its description (v7) has no video and no simulation, yet every
+  // company it went to could save its job summary, the PDF of its page. The Terms promise "we ask any company that saved
+  // a copy to delete it", so the notice names that copy too, for every job, sent or opened.
+  it("asks for every copy a company could save, its job summary too: a described job has no video to delete", async () => {
+    const record = state.docs.get(`inboundRequests/${ID}`) as Record<string, any>;
+    record.request = { ...record.request, consent_attestation: null,
+      description_authority: { granted: true, statement_version: "2026-11-29.v7", recorded_at_iso: "2026-11-29T10:00:00.000Z" } };
+    state.docs.set("robotTeamAccess/late", company("Late"));
+    state.docs.set(`inboundRequests/${ID}/companyViews/late`, { openedAtIso: "2026-11-29T11:00:00.000Z" });
+    await recordWebsiteCaptureWithdrawal({ requestId: ID, requestedBy: "signed_owner_link", authorize: () => undefined });
+    const notices = rows().filter(row => row.kind === "job_withdrawn_company");
+    expect(notices.map(row => row.to)).toEqual(expect.arrayContaining(["north@co.example", "late@co.example"]));
+    for (const row of notices) expect(row.body).toMatch(/ If you saved its job summary, its video or its simulation, delete your copy now\.$/);
+  });
 });

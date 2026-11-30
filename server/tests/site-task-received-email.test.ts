@@ -177,4 +177,31 @@ describe("the first event email", () => {
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
     }
   });
+
+  // Stress test 2026-11-29 (lane G): a job posted from its description whose sentence holds a phone number, an email, a
+  // link or a street address is not listed until it is reworded (`describedJobSentenceHold`). Its job link email said
+  // "One step left: open your job from this link to put it in front of approved deployment companies", and opening the
+  // link put it in front of no one. The email says what the job page says instead.
+  it("tells a described job whose sentence holds a contact detail to reword it, never that the link posts it", async () => {
+    const { server, baseUrl } = await start();
+    try {
+      const response = await fetch(`${baseUrl}/`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...payload("held-described", "held-described@example.test"), captureRegion: "us",
+          taskStatement: "Call 512 555 0199, then stack the cartons onto the pallet.",
+          taskDescription: "Call 512 555 0199, then stack the cartons onto the pallet.",
+          consentAttestation: null, descriptionOnly: true, acceptedTerms: true,
+          descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } }),
+      });
+      expect(response.status).toBe(201);
+      const row = sharedFakeFirestoreState.docs.get("captureOutbox/held-described:task_received") as Record<string, string>;
+      expect(row.body).not.toContain("put it in front of approved deployment companies");
+      expect(row.body).not.toContain("Your job is posted.");
+      expect(row.body).toContain("Your job is saved. Take out phone numbers, emails, links and street addresses. Then companies can see it.");
+      expect(row.body).toContain("/capture-upload/");
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  });
 });

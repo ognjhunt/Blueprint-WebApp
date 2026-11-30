@@ -145,20 +145,22 @@ export type IntakeMessageAdmission = { send: true } | { send: false; reason: Int
 /**
  * Whether an intake may message an address nobody has verified yet: the
  * first-touch confirmation, or the film-link handoff to a named filmer. One
- * admission per request and kind. Always fail closed: skipping an email is
- * cheap and the submit response still carries the private link.
+ * admission per request and kind, unless `idempotencyKey` is null: then every
+ * call counts (the job page's own film-link sends, each a new message). Always
+ * fail closed: skipping an email is cheap and the submit response still
+ * carries the private link.
  */
 export async function admitIntakeMessage(input: { requestId: string; recipient: string; kind: "confirmation" | "filmer_handoff";
   /** The recipient is proven on another of its jobs: it passes the per-recipient cap, never the global one (B-1). */
-  addressProven?: () => Promise<boolean> }, options: DailyCapOptions = {}): Promise<IntakeMessageAdmission> {
+  addressProven?: () => Promise<boolean>; idempotencyKey?: string | null }, options: DailyCapOptions = {}): Promise<IntakeMessageAdmission> {
   const limits = intakeEmailCapLimits(options.env ?? process.env);
   const recipient = input.recipient.includes("@") ? mailboxSubject(input.recipient) : input.recipient.replace(/[^\d+]/g, "");
   const caps = [
     { name: "intake_message_global", limit: limits.global },
     { name: "intake_message_recipient", limit: limits.perRecipient, subject: recipient },
   ];
-  const admit = (list: typeof caps) => consumeDailyCaps({ scope: `intake_message_${input.kind}`, idempotencyKey: input.requestId,
-    failClosed: true, caps: list }, options);
+  const admit = (list: typeof caps) => consumeDailyCaps({ scope: `intake_message_${input.kind}`,
+    idempotencyKey: input.idempotencyKey === undefined ? input.requestId : input.idempotencyKey, failClosed: true, caps: list }, options);
   let decision = await admit(caps);
   if (!decision.allowed && decision.cap === "intake_message_recipient" && input.addressProven && await input.addressProven())
     decision = await admit(caps.filter(cap => cap.name !== "intake_message_recipient"));

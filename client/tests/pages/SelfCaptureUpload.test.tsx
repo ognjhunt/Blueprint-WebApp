@@ -493,6 +493,16 @@ describe("video first owner return", () => {
     expect(screen.queryByRole("region", { name: "Confirm your job brief" })).not.toBeInTheDocument();
     expect(videoUpload.send).not.toHaveBeenCalled();
   });
+  // Stress test, 2026-11-29: the job page had a header and no main landmark, so a screen reader could not jump to the job.
+  it("holds the job page in one main landmark, under its header", async () => {
+    vi.stubGlobal("fetch", ownerFetch(true));
+    render(<SelfCaptureUpload />);
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    const main = screen.getByRole("main");
+    expect(main).toContainElement(permission);
+    expect(main).not.toContainElement(screen.getByRole("link", { name: "Blueprint home" }));
+  });
+
   it("foregrounds required recording permission and keeps its grant explicit", async () => {
     // The job's status is read (a no-video job waits for it before any filming step: stress test lane H, 2026-11-29), and
     // it is a video-first job: no described view.
@@ -1874,7 +1884,8 @@ describe("the site's answer leads its job page", () => {
  * Nothing on it says a video is required. Straight after posting (`?step=taps`) the quick questions come first, alone.
  */
 describe("a described job's page", () => {
-  function describedFetch(view: Record<string, unknown>, posts: Array<{ url: string; body: unknown }> = []) {
+  function describedFetch(view: Record<string, unknown>, posts: Array<{ url: string; body: unknown }> = [],
+    sharing: Record<string, unknown> = { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z" }) {
     return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (init?.method === "POST") {
@@ -1890,8 +1901,7 @@ describe("a described job's page", () => {
       if (url === `/api/site-task-brief/${TOKEN}/status`) return Promise.resolve({ ok: true, json: async () => ({ ok: true, scope: "owner",
         captureReceived: false, answer: null, jobFacts: null,
         status: { decision: "record", headline: "A recording is the next step.", operatorAction: null, missingViews: [], nextUpdateIso: null },
-        companyStatus: { descriptionOnly: true, taskFamily: "Palletizing", sharing: { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z" },
-          described: view } }) });
+        companyStatus: { descriptionOnly: true, taskFamily: "Palletizing", sharing, described: view } }) });
       return mockFetch()(input);
     });
   }
@@ -1961,6 +1971,20 @@ describe("a described job's page", () => {
     fireEvent.click(screen.getByRole("button", { name: "See my job" }));
     expect(await screen.findByTestId("described-job")).toBeVisible();
     expect(window.location.search).not.toContain("step=");
+  });
+
+  // Stress test, 2026-11-29 (lane A): a job posted at once (a verified account) before any deployment company was approved
+  // ended its taps on "Approved companies can see it.", and the status under it said no approved company can see jobs yet.
+  it("ends the taps on the truth when no approved company can see jobs yet", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, askers: 0 }, [],
+      { state: "visible", sharedAtIso: "2026-11-29T10:00:00Z", noCompanyCanSee: true }));
+    render(<SelfCaptureUpload />);
+    expect(await screen.findByRole("progressbar")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
+    expect(await screen.findByRole("heading", { name: "Your job is posted." })).toBeVisible();
+    expect(screen.getByText("No approved company can see jobs yet. Your job shows here when one can.")).toBeVisible();
+    expect(screen.queryByText("Approved companies can see it. Offers that fit show on your page.")).toBeNull();
   });
 });
 

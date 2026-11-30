@@ -98,7 +98,8 @@ describe("recording-rights statement", () => {
     expect(terms).not.toMatch(/early trial|robot software/i);
     expect(START_FORM_SHORT_CONSENT).toBe(true);
     // The sharing has its own clause in the Terms (and its own statement, v4); the older sentence names none.
-    expect(terms).toContain("Starting a job means that, once it has its video, we share it with robot deployment companies we've approved");
+    // Since Terms 2026-11-29.1 a job is posted from its description and shared with or without a video.
+    expect(terms).toContain("Posting a job means that we share it with robot deployment companies we've approved");
     expect(RECORDING_RIGHTS_STATEMENT).not.toMatch(/robot teams?|job card|anonymi[sz]ed|partner|listing/i);
   });
 });

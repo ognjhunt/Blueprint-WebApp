@@ -429,10 +429,12 @@ export function siteReasonOf(answer: Data | null | undefined, identity: KnownSit
   const words = typeof answer!.inputs === "string" ? answer!.inputs.trim().slice(0, REASON_MAX) : "";
   if (!words) return null;
   try {
-    // A web address whose host was taken out leaves no path behind ("[removed]/contact" is "[removed]").
+    // A web address whose host was taken out leaves no path behind ("[removed]/contact" is "[removed]"), and an email at
+    // the company's own domain no mailbox name ("jane@[removed]" is "[removed]"; stress test, 2026-11-29).
     // A name the record does not hold is the model pass's to judge before the site reads it (owner, 2026-11-27).
     const shown = asWritten(words, removeIdentifyingDetails(words, identity, { nameAs: "company" }))
-      .replace(/\[removed\]\/\S*?(?=[.,;:!?)]*(?:\s|$))/g, REMOVED).trim();
+      .replace(/\[removed\]\/\S*?(?=[.,;:!?)]*(?:\s|$))/g, REMOVED)
+      .replace(/(?:\[removed\]|[\p{L}\p{N}\p{M}._%+'’-])+[^\S\n]*@[^\S\n]*\[removed\]/gu, REMOVED).trim();
     const left = shown.split(REMOVED).join(" ").replace(/\bthe company\b/gi, " ").replace(/[^\p{L}\p{N}]+/gu, "");
     return left.length >= 3 ? shown : null;
   } catch (error) {

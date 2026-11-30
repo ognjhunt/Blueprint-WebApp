@@ -181,14 +181,23 @@ export function outboxSendIdentity(entry: { kind: string; replyTo?: string | nul
   return { ...CUSTOMER_JOB_EMAIL_IDENTITY, replyTo };
 }
 /**
+ * The HTML footer's line about replies. An introduction's reply goes to the other side (`outboxSendIdentity`), so its
+ * footer must not say a reply reaches Blueprint (stress test 2026-11-29, lanes G and J); every other email keeps the
+ * default line.
+ */
+export function outboxFooterNote(entry: { kind: string; replyTo?: string | null }): string | undefined {
+  const { replyTo } = outboxSendIdentity(entry);
+  return replyTo === CUSTOMER_JOB_EMAIL_IDENTITY.replyTo ? undefined
+    : `A reply to this email goes to the other side of this introduction, not to Blueprint. Questions for Blueprint: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
+}
+
+/**
  * The text and HTML parts of a row's email. A commercial footer (the new-job email's) stays in the text part; the HTML
- * part shows its link as "Unsubscribe". Under an introduction email whose reply goes to the other side
- * (`outboxSendIdentity`), the HTML footer does not say a reply reaches Blueprint (stress test lane G, 2026-11-29).
+ * part shows its link as "Unsubscribe", and its reply line is `outboxFooterNote`'s.
  */
 export function outboxEmailParts(entry: { kind: string; replyTo?: string | null; subject: string; body: string }) {
-  const repliesToOtherSide = outboxSendIdentity(entry).replyTo !== CUSTOMER_JOB_EMAIL_IDENTITY.replyTo;
-  return brandedEmail({ subject: entry.subject, text: entry.body, unsubscribeUrl: commercialUnsubscribeUrl(entry.body),
-    ...(repliesToOtherSide ? { footerNote: `Questions for Blueprint? Write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.` } : {}) });
+  return brandedEmail({ subject: entry.subject, text: entry.body, footerNote: outboxFooterNote(entry),
+    unsubscribeUrl: commercialUnsubscribeUrl(entry.body) });
 }
 
 /** The digest a sent or cancelled row keeps in place of its recipient, so an identity check can still match it. */
