@@ -400,8 +400,9 @@ reply and no application.
 > Hello [FIRST NAME],
 >
 > I wrote on [DATE] about jobs on Blueprint. In one line: a site films a
-> recurring job, and approved deployment companies review its job packet and
-> answer without a visit. [STATE LINE, as in the first message.]
+> recurring job, and approved deployment companies know from its job packet
+> whether a site visit is worth it; the visit confirms. [STATE LINE, as in
+> the first message.]
 >
 > The sample job and the application are at https://tryblueprint.io/jobs.
 > Nothing is charged today.

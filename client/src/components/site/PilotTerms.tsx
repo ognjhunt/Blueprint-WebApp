@@ -1,6 +1,6 @@
-import { CalendarClock, CircleDollarSign, LayoutGrid, Package, Plug, Repeat, Timer, Truck, User, Warehouse, Wifi, type LucideIcon }
+import { CalendarClock, CircleDollarSign, Gauge, LayoutGrid, Package, Plug, Repeat, Timer, Truck, User, Warehouse, Wifi, type LucideIcon }
   from "lucide-react";
-import { SITE_PROVIDES_LABELS, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms, type PilotTermKey, type PilotTermsReader,
+import { SITE_PROVIDES_LABELS, paysOnceAtRateLine, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms, type PilotTermKey, type PilotTermsReader,
   type SiteProvides } from "@/lib/pilotOffers";
 
 const TERM_ICONS: Readonly<Record<PilotTermKey, LucideIcon>> = { weeks: Timer, pays: CircleDollarSign, start: CalendarClock, after: Repeat };
@@ -44,14 +44,18 @@ export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: 
         </div>;
       })}
     </dl>
-    {terms.siteProvides.length > 0 && <div className="pilot-provides">
-      <span className="pilot-provides-label">{provides}</span>
-      <ul aria-label={provides}>
-        {terms.siteProvides.map(item => {
-          const Icon = PROVIDES_ICONS[item];
-          return <li key={item}><Icon size={13} aria-hidden="true" />{SITE_PROVIDES_LABELS[item]}</li>;
-        })}
-      </ul>
+    {(terms.paysOnceAtRate || terms.siteProvides.length > 0) && <div className="pilot-terms-extra">
+      {/* The company's own term (owner-approved, 2026-11-30): the site reads it in exactly these words. */}
+      {terms.paysOnceAtRate && <p className="pilot-term-rate"><Gauge size={13} aria-hidden="true" />{paysOnceAtRateLine(reader)}</p>}
+      {terms.siteProvides.length > 0 && <div className="pilot-provides">
+        <span className="pilot-provides-label">{provides}</span>
+        <ul aria-label={provides}>
+          {terms.siteProvides.map(item => {
+            const Icon = PROVIDES_ICONS[item];
+            return <li key={item}><Icon size={13} aria-hidden="true" />{SITE_PROVIDES_LABELS[item]}</li>;
+          })}
+        </ul>
+      </div>}
     </div>}
   </div>;
 }

@@ -5,6 +5,9 @@
  * - records one `companySends` row per approved deployment company, `sentBy: "system"`, id `system-<companyId>`;
  * - queues the new-job email (kind `robot_team_new_task`) to each of those companies that has not turned job emails
  *   off and is not suppressed (`companyWantsJobEmails`, owner 2026-11-20); the dispatch gate (`jobAlertIsCurrent`) re-checks listing, approval, preference and suppression;
+ *   by the company's choice in Settings (owner-approved, 2026-11-30; finding C-18, `companyJobEmailChoice`), only a job that
+ *   fits one of its published deployment offers on paper (every job while it has none, and its email says why), and held
+ *   for its one email a day instead (`jobDigest.ts`);
  * The site gets no email of its own here: its job link email already said where the job goes (to approved deployment
  *   companies once posted), and how to stop (ledger AL38, 2026-11-23).
  * - writes `company_auto_send = { schemaVersion: 1, sentAtIso, count }` on the job, so it happens once.
@@ -19,7 +22,7 @@ import { logger } from "../logger";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { COMPANY_SENDS_COLLECTION, companyJobUrl } from "./jobCompanies";
 import { companyMaySeeJobs } from "./companyTerms";
-import { newJobEmail, openJobsEmail } from "./robotTeamAccessEmails";
+import { newJobEmail, openJobsEmail, type NewJobEmailScope } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { companyJobHeadline, countryOf, knownSiteIdentity, siteSentenceForCompany } from "./companyJobPage";
@@ -28,7 +31,11 @@ import { readJobFacts } from "./jobFacts";
 import { rateInWords, summaryLineTitle } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS, suppressedForJobAlerts } from "./newJobAlerts";
+import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS,
+  suppressedForJobAlerts } from "./newJobAlerts";
+import { companyPublishedOffers, PILOT_OFFERS_COLLECTION, pilotFitJobOf } from "./pilotOffers";
+import { pilotOfferFit } from "../../client/src/lib/pilotOfferFit";
+import { holdForDigest, readDigestHold, type DigestHold } from "./jobDigest";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./request-review-auth";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
@@ -104,8 +111,12 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       .filter(companyRowMaySeeJobs)
       .sort((a, b) => a.id.localeCompare(b.id));
     if (!companies.length) return { sent: false, reason: "no_companies" };
-    // Reads first: each company's saved preference and suppression, and the site's notice row.
-    const emailed: Array<{ id: string; email: string; revision: string | null }> = [];
+    // Reads first: each company's saved preference and suppression, its own offer when it chose only jobs that fit it, and
+    // its digest of the day when it chose one email a day (owner-approved, 2026-11-30; finding C-18).
+    const sentAtIso = now().toISOString();
+    const fitJob = await pilotFitJobOf(record as Record<string, any>, access.details.taskFamily);
+    const emailed: Array<{ id: string; email: string; revision: string | null; scope: NewJobEmailScope;
+      digest: DigestHold | null }> = [];
     for (const company of companies) {
       const email = String(company.data.email ?? "").trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
@@ -114,9 +125,20 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       if (!companyWantsJobEmails(company.data, user)) continue;
       const suppression = (await tx.get(store.collection("email_suppressions").doc(email))).data();
       if (suppressedForJobAlerts(suppression)) continue;
-      emailed.push({ id: company.id, email, revision: typeof company.data.decidedAtIso === "string" ? company.data.decidedAtIso : null });
+      const choice = companyJobEmailChoice(company.data, user);
+      // Only jobs that fit its offer: a job that fits none of its published offers gets no email (it is still in front
+      // of the company on Find jobs); with no published offer it gets every job, and its email says why.
+      let scope: NewJobEmailScope = "every";
+      if (choice.jobs === "fits_offer") {
+        const offers = companyPublishedOffers((await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(company.id))).data(),
+          company.id, company.data as unknown as Record<string, any>);
+        if (offers.length && !offers.some(offer => pilotOfferFit(offer, fitJob).fits)) continue;
+        scope = offers.length ? "fits" : "fits_no_offer";
+      }
+      const digest = choice.digest ? await readDigestHold(tx, company.id, sentAtIso) : null;
+      emailed.push({ id: company.id, email, revision: typeof company.data.decidedAtIso === "string" ? company.data.decidedAtIso : null,
+        scope, digest });
     }
-    const sentAtIso = now().toISOString();
     const jobUrl = companyJobUrl(requestId);
     const country = await countryOf(record);
     // The job's title and how often it runs, as its page leads with them (`companyJobHeadline`, `rateInWords`); the
@@ -130,15 +152,22 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
         sentAtIso, sentBy: "system", sentByEmail: null });
     }
     for (const company of emailed) {
+      // One email a day instead: the job joins the company's digest of the day (`jobDigest.ts`), with the lines its own
+      // email would carry; the digest goes once the day is over.
+      if (company.digest) {
+        holdForDigest(tx, company.digest, { jobId: requestId, kind: access.details.taskFamily, country, title, facts: often },
+          company.scope === "fits");
+        continue;
+      }
       const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(jobUrl, requestId, company), kind: access.details.taskFamily,
-        country, title, facts: often });
+        country, title, facts: often, scope: company.scope });
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(requestId, company.id)), buildOutboxEntry({
         idempotencyKey: newJobAlertKey(requestId, company.id), requestId, kind: "robot_team_new_task", to: company.email,
         subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
         jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId: requestId, companyId: company.id } }));
     }
     tx.set(jobRef, { [AUTO_SEND_FIELD]: { schemaVersion: 1, sentAtIso, count: companies.length } }, { merge: true });
-    return { sent: true, count: companies.length, emailed: emailed.length, sentAtIso };
+    return { sent: true, count: companies.length, emailed: emailed.filter(company => !company.digest).length, sentAtIso };
   });
   // The job is now in front of companies: if a deployment offer already fits it, the site is told once
   // (`siteOfferNotice.ts`). Best effort; it never throws into the send, and the sweep catches a lost call.
@@ -325,7 +354,8 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
  * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the one
- * reminder of an unopened job link (`jobLinkReminder.ts`), and at most five owed company website icons (`companyMark.ts`).
+ * reminder of an unopened job link (`jobLinkReminder.ts`), the daily digests of new jobs (`jobDigest.ts`), and at most five
+ * owed company website icons (`companyMark.ts`).
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -349,6 +379,9 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
         // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
         await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
           .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));
+        // The daily digests of new jobs whose day is over (owner-approved, 2026-11-30; `jobDigest.ts`).
+        await import("./jobDigest").then(({ sweepJobDigests }) => sweepJobDigests())
+          .catch(error => logger.warn({ err: error }, "Job digest sweep failed; it will retry"));
         // A deployment company's own website icon, owed since its offer was published (`companyMark.ts`).
         await import("./companyMark").then(({ sweepCompanyMarks }) => sweepCompanyMarks())
           .catch(error => logger.warn({ err: error }, "Company icon sweep failed; it will retry"));

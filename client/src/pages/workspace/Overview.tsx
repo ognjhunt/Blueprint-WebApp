@@ -5,6 +5,7 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { PILOT_OFFER_FORM_LEAD, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_OFFER_SETTINGS_LINK } from "@/lib/pilotOffers";
 import { useWorkspace } from "@/lib/workspace";
 import { Frame, ActionLink, Empty, Feedback, Tag } from "@/components/workspace/WorkspaceUI";
+import { Link } from "wouter";
 import type { WorkspaceTask } from "@/types/workspace";
 
 /**
@@ -112,7 +113,9 @@ function DeploymentOfferRow() {
     (async () => {
       const response = await fetch("/api/site-worlds/pilot-offer", { headers: await withFirebaseAuthHeaders(currentUser) });
       const body = response.ok ? await response.json().catch(() => null) : null;
-      if (active) setOffer(!body?.offer ? "none" : body.offer.published ? "published" : "paused");
+      // Any of its up to three offers (owner, 2026-11-30): published when one is, paused when it has only paused ones.
+      const lines: Array<{ published?: unknown }> = Array.isArray(body?.offers) ? body.offers : body?.offer ? [body.offer] : [];
+      if (active) setOffer(!lines.length ? "none" : lines.some(line => line.published === true) ? "published" : "paused");
     })().catch(() => { if (active) setOffer("none"); });
     return () => { active = false; };
   }, [currentUser?.uid]);
@@ -130,22 +133,71 @@ function DeploymentOfferRow() {
   );
 }
 
+/** The company's home, after approval (owner-approved, 2026-11-30): how many live jobs fit its offer, or the way to one. */
+export const PUBLISH_OFFER_TO_SEE_FITS = "Publish your deployment offer to see the jobs that fit it";
+export const NO_JOB_FITS_YET = "No live job fits your deployment offer yet.";
+export const liveJobsFitLine = (count: number) => `${count} live ${count === 1 ? "job fits" : "jobs fit"} your deployment offer`;
+/** Find jobs with its "Fits my offer" filter on (`TaskBrowse`'s `fits=1`). */
+export const FITTING_JOBS_PATH = `${BROWSE_JOBS_PATH}?fits=1`;
+
+type CompanyFit = { state: "reading" | "not_approved" } | { state: "no_offer" } | { state: "offer"; count: number };
+/**
+ * What an approved deployment company's offer finds now: Find jobs' own list with the company's sign-in, so the count is
+ * exactly the cards its "Fits my offer" filter shows (`offerFit`, the fit on paper of `pilotOfferFit.ts`). Nothing for a
+ * company that is not approved (or not yet under the current Terms), or while the list cannot be read.
+ */
+function useCompanyFit(enabled: boolean): CompanyFit {
+  const currentUser = useOptionalAuth()?.currentUser ?? null;
+  const [fit, setFit] = useState<CompanyFit>({ state: "reading" });
+  useEffect(() => {
+    if (!enabled || !currentUser) return;
+    let active = true;
+    (async () => {
+      const response = await fetch("/api/site-worlds/tasks", { headers: await withFirebaseAuthHeaders(currentUser) });
+      const body = response.ok ? await response.json().catch(() => null) : null;
+      if (!active) return;
+      if (!body || body.access?.allowed !== true || !Array.isArray(body.items)) { setFit({ state: "not_approved" }); return; }
+      setFit(body.offerPublished === true
+        ? { state: "offer", count: body.items.filter((item: { offerFit?: unknown }) => item?.offerFit === "fits").length }
+        : { state: "no_offer" });
+    })().catch(() => { if (active) setFit({ state: "not_approved" }); });
+    return () => { active = false; };
+  }, [enabled, currentUser?.uid]);
+  return fit;
+}
+
+/** The line itself: the count, linked to the filtered list; or, with no offer, the one primary action. */
+function JobsThatFit({ fit }: { fit: CompanyFit }) {
+  if (fit.state === "no_offer") return <section className="ws-section ws-fits-row">
+    <ActionLink href={DEPLOYMENT_OFFER_PATH} primary>{PUBLISH_OFFER_TO_SEE_FITS}</ActionLink>
+  </section>;
+  if (fit.state !== "offer") return null;
+  return <section className="ws-section ws-fits-row">
+    {fit.count > 0 ? <p><Link className="ws-link ws-fits-link" href={FITTING_JOBS_PATH}>{liveJobsFitLine(fit.count)}</Link></p>
+      : <p className="ws-note">{NO_JOB_FITS_YET}</p>}
+  </section>;
+}
+
 export default function Overview() {
   const query = useWorkspace(),
     currentUser = useOptionalAuth()?.currentUser ?? null,
     site = query.data?.role === "site_operator",
     tasks = (query.data?.tasks || []).filter((task) => !task.archived);
+  const fit = useCompanyFit(Boolean(query.data) && !site);
+  // With no published offer, publishing it is the company's one primary action; Find jobs stays one press away.
+  const publishFirst = !site && fit.state === "no_offer";
   return (
     <Frame
       query={query}
       active="overview"
       title={site ? "Your jobs" : "Overview"}
       action={
-        <ActionLink href={site ? "/contact/site-operator" : BROWSE_JOBS_PATH} primary>
+        <ActionLink href={site ? "/contact/site-operator" : BROWSE_JOBS_PATH} primary={!publishFirst}>
           {site ? "Start a job" : BROWSE_JOBS_LABEL}
         </ActionLink>
       }
     >
+      {!site && query.data && <JobsThatFit fit={fit} />}
       {tasks.length ? (
         <section>
           {!site && (
@@ -163,7 +215,7 @@ export default function Overview() {
           A job starts with a description, the place and your email. Jobs saved to your account open from here.
         </Empty>
       ) : (
-        <Empty title="Jobs from sites" href={BROWSE_JOBS_PATH} action={BROWSE_JOBS_LABEL}>
+        <Empty title="Jobs from sites" href={publishFirst ? undefined : BROWSE_JOBS_PATH} action={BROWSE_JOBS_LABEL}>
           See the jobs sites have sent and answer each one.
         </Empty>
       )}

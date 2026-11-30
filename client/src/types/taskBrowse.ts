@@ -71,6 +71,8 @@ export interface TaskBrowseCard extends TaskListingDetails {
    */
   siteRef?: string;
   siteJobs?: number;
+  /** The "Validated" line's facts (owner-approved, 2026-11-30; `client/src/lib/jobValidated.ts`): only what a company reads. */
+  validated?: import("../lib/jobValidated").ValidatedFacts;
 }
 /** One small card of "More from this site": only what the job's own page already shows a company. */
 export interface SiteJobCard {
@@ -476,6 +478,8 @@ export interface CompanyJobPage {
   pilotOfferFit?: { terms: import("../lib/pilotOffers").PilotOfferTerms };
   /** The site's other listed jobs, as counts and small cards (`server/utils/sitePoster.ts`); absent when it has none. */
   moreFromSite?: MoreFromSite;
+  /** The "Validated" line's facts, as on the job's Find jobs card (`client/src/lib/jobValidated.ts`). */
+  validated?: import("../lib/jobValidated").ValidatedFacts;
 }
 
 /** A live job as anyone reads it on /jobs (`server/utils/taskBrowse.ts`, `listPublicLiveJobs`). */

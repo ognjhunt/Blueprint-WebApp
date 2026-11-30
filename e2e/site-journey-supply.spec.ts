@@ -1,0 +1,133 @@
+/**
+ * Supply, end to end in a browser (owner, 2026-11-30: make it much easier for deployment companies to find real, validated
+ * deployment opportunities): what only a browser shows of the batch.
+ *
+ * - The "Validated" line on the company's job page and on its Find jobs card, at 1280 and at 390 px (one line that wraps,
+ *   no sideways scroll on a phone).
+ * - Settings' new-job email choice: "Only jobs that fit my deployment offer" says, with no published offer, that every job
+ *   still comes; "Daily digest instead of one email per job"; both kept after a reload.
+ * - The company's home before and after its offer: "Publish your deployment offer to see the jobs that fit it", then "1 live
+ *   job fits your deployment offer", which opens Find jobs filtered to it.
+ * - The offer form's two optional fields (the smallest job, "The site pays only once it runs at the agreed rate"), and the
+ *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
+ *
+ * Harness: real handlers on the Firebase emulators (`scripts/qa/answer-journey-local-app.ts`). Synthetic data only.
+ * Screenshots: `QA_EVIDENCE_DIR` (default the supply worker's evidence folder).
+ */
+import { test, expect, type Page } from "@playwright/test";
+import path from "node:path";
+import { ORIGIN, companyBrowser, csrf } from "./helpers/journey";
+import { approvedCompany, postDescribed, proveByEmail, qaCompany, tap } from "./qa-stress/qa-e-helpers";
+import { PRIVACY_VERSION, TERMS_VERSION } from "../client/src/lib/legalAcceptance";
+
+const SHOTS = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-30-fix/supply";
+const shot = (page: Page, name: string) => page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: true });
+const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+test("a company sees why a job is real, narrows its job emails, and publishes an offer with the new terms", async ({ browser, request }) => {
+  test.setTimeout(300_000);
+  const stamp = String(Date.now()).slice(-8);
+  const missing: string[] = [];
+  const site = await postDescribed(browser, missing, { n: 61, stamp, place: "Columbus, Ohio",
+    task: "Stack sealed cartons onto the pallet at the end of the packing line." });
+  for (const [key, code] of [["funding", "approved"], ["deciderRole", "decide"], ["timing", "3_months"], ["perHour", "60_300"]] as const)
+    await tap(site, key, code);
+  const company = qaCompany("cobalt", stamp);
+  const token = await approvedCompany(request, company);
+  await proveByEmail(request, site);
+  // The company's account set up as a deployment company, as its own setup page would.
+  const setup = await request.post(`${ORIGIN}/api/workspace/setup`, { headers: { ...await csrf(request), Authorization: `Bearer ${token}`,
+    "X-Forwarded-For": company.ip }, data: { workspaceType: "robot_team", name: company.contact, organization: company.name,
+    acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION } });
+  expect(setup.status(), await setup.text()).toBeLessThan(300);
+  const { context, page } = await companyBrowser(browser, company, missing, site.requestId, { acceptTerms: false,
+    viewport: { width: 1280, height: 900 } });
+
+  // 1. The Validated line on the job page and on the Find jobs card, wide and on a phone.
+  const expected = ["Poster's email verified", "Approved to go ahead", "Poster decides", "Wanted within three months", "Posted today"];
+  const jobLine = page.getByRole("list", { name: "Validated" });
+  await expect(jobLine).toBeVisible({ timeout: 30_000 });
+  for (const part of expected) await expect(jobLine).toContainText(part);
+  await expect(jobLine).toContainText(/\d+ questions? answered/);
+  await shot(page, "supply-validated-job-1280");
+  await page.goto("/contact/robot-team");
+  const card = page.locator(`#job-${site.requestId}`);
+  const cardLine = card.getByRole("list", { name: "Validated" });
+  await expect(cardLine).toBeVisible({ timeout: 30_000 });
+  for (const part of expected) await expect(cardLine).toContainText(part);
+  await card.screenshot({ path: path.join(SHOTS, "supply-validated-card-1280.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cardLine).toBeVisible();
+  expect(await noSidewaysScroll(page)).toBe(true);
+  const box = await cardLine.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await card.screenshot({ path: path.join(SHOTS, "supply-validated-card-390.png") });
+
+  // 2. Settings: only jobs that fit, with no published offer yet, and the daily digest; kept after a reload.
+  await page.goto("/settings");
+  const emails = page.locator("form").filter({ has: page.getByRole("heading", { name: "Emails" }) });
+  await expect(emails).toBeVisible({ timeout: 30_000 });
+  await emails.getByRole("radio", { name: "Only jobs that fit my deployment offer" }).check();
+  await expect(emails.getByRole("note")).toContainText("You have no published deployment offer, so we email you about every new job");
+  await emails.getByRole("checkbox", { name: "Daily digest instead of one email per job" }).check();
+  const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace/update-preferences"));
+  await emails.getByRole("button", { name: "Save email choices" }).click();
+  expect((await saved).status()).toBe(200);
+  await shot(page, "supply-settings-job-emails-390");
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Only jobs that fit my deployment offer" })).toBeChecked({ timeout: 30_000 });
+  await expect(page.getByRole("checkbox", { name: "Daily digest instead of one email per job" })).toBeChecked();
+  expect(await noSidewaysScroll(page)).toBe(true);
+
+  // 3. Home, with no offer: publishing one is the one primary action.
+  await page.goto("/app");
+  const publish = page.getByRole("link", { name: "Publish your deployment offer to see the jobs that fit it" });
+  await expect(publish).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("a.ws-primary")).toHaveCount(1);
+  await shot(page, "supply-home-no-offer-390");
+
+  // 4. The offer form's two optional fields, then Publish.
+  await page.goto("/settings/deployment-offer");
+  const form = page.getByRole("form", { name: "Your deployment offer" });
+  await expect(form).toBeVisible({ timeout: 30_000 });
+  await form.getByRole("checkbox", { name: "Palletizing" }).check();
+  await form.getByRole("checkbox", { name: "Pick and place" }).check();
+  await form.getByText("More about your offer (optional)").click();
+  const smallest = form.getByRole("group", { name: "Smallest job you take" });
+  await smallest.getByLabel("How often the job is done").selectOption("60_300");
+  await form.getByRole("checkbox", { name: "The site pays only once it runs at the agreed rate" }).check();
+  await smallest.scrollIntoViewIfNeeded();
+  await shot(page, "supply-offer-form-fields-390");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await shot(page, "supply-offer-form-fields-1280");
+  const published = page.waitForResponse(response => response.url().endsWith("/api/site-worlds/pilot-offer") && response.request().method() === "PUT");
+  await form.getByRole("button", { name: "Publish" }).click();
+  expect((await published).status()).toBe(200);
+  await expect(form.getByRole("status").last()).toHaveText("Saved.");
+
+  // 5. Home with the offer: the count, linking to Find jobs filtered to it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/app");
+  const fits = page.getByRole("link", { name: /^\d+ live jobs? fits? your deployment offer$/ });
+  await expect(fits).toBeVisible({ timeout: 30_000 });
+  await shot(page, "supply-home-fits-390");
+  await fits.click();
+  await expect(page).toHaveURL(/\/contact\/robot-team\?fits=1/);
+  await expect(page.getByRole("checkbox", { name: "Fits my offer" })).toBeChecked({ timeout: 30_000 });
+  await expect(page.locator(`#job-${site.requestId}`)).toBeVisible();
+
+  // 6. The site reads the term on its offer card, in its own words.
+  await site.page.setViewportSize({ width: 390, height: 844 });
+  await site.page.goto(site.jobUrl);
+  const term = site.page.getByText("You pay only once it runs at the agreed rate");
+  await expect(term).toBeVisible({ timeout: 60_000 });
+  await term.scrollIntoViewIfNeeded();
+  await shot(site.page, "supply-site-offer-card-term-390");
+  expect(await noSidewaysScroll(site.page)).toBe(true);
+
+  await context.close();
+  await site.context.close();
+  expect(missing).toEqual([]);
+});

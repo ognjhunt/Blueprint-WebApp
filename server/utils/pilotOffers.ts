@@ -2,6 +2,10 @@
  * Pilot offers (owner, 2026-11-28): the one path that saves a company's standing offer, shows a site the offers that fit
  * its job on paper, records the site's request, and turns the company's confirmation into an introduction.
  *
+ * Up to three offers per company, one per kind of job (owner, 2026-11-30; `companyOffers.ts`): offer 1 is the record's top
+ * level, as a single offer always was; offers 2 and 3 are in `moreOffers`, with `morePublished`. For one job a site sees the
+ * one offer of a company that fits (`offerChosenForJob`), and everything below works for that offer.
+ *
  * Records (Admin SDK only; the client never reads them, so the rules' catch-all denial covers them):
  * - `pilotOffers/{companyId}`: `{ schemaVersion: 1, companyId, published, revision, kinds, limits, terms, statementVersion,
  *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch?, robots?, pastWork?, pastWorkChecked?, publicSlug? }`. The
@@ -38,12 +42,14 @@ import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOW
 import {
   PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
   pilotOfferStatementLists,
-  PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
+  PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_REQUEST_EMAIL_SUBJECT, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, sanitizePilotOfferBody,
   type CompanyPilotRequest, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, publishedOfferRecords, publishedOffersOf, storedOffersOf,
+  type OfferIndex } from "./companyOffers";
 import { jobCardTagOf, type JobCardTag } from "../../client/src/lib/companyJobActivity";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
 import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses";
@@ -96,6 +102,8 @@ export const pilotOfferInputSchema = z.object({
     maxKg: z.number().min(PILOT_MAX_KG_MIN).max(PILOT_MAX_KG_MAX).nullable(),
     maxSide: z.enum(PILOT_SIZE_LIMITS).nullable(),
     minHours: z.enum(PILOT_HOURS_LIMITS).nullable(),
+    // The smallest job by rate (owner-approved, 2026-11-30): optional, absent or null for none.
+    minRate: z.enum(PILOT_RATE_LIMITS).nullable().optional(),
     states: z.union([z.literal("all_us"), z.array(z.string().refine(code => US_STATE_CODES.includes(code))).min(1)
       .max(US_STATE_CODES.length).refine(unique)]),
   }).strict(),
@@ -106,6 +114,8 @@ export const pilotOfferInputSchema = z.object({
     siteProvides: z.array(z.enum(SITE_PROVIDES)).max(SITE_PROVIDES.length).refine(unique),
     earliestStart: z.enum(COMPANY_START_WINDOWS),
     afterPilot: z.enum(CHARGE_MODELS),
+    // "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): optional.
+    paysOnceAtRate: z.boolean().optional(),
   }).strict(),
   // The statement the company read under the form: the current one (`.2`, which lists the company publicly), or `.1`
   // from a form loaded before it, which shows nothing more than `.1` says and carries no robots or past work.
@@ -131,12 +141,17 @@ export const pilotOfferInputSchema = z.object({
   // The company's booking link (Part E): checked against its own website when saved (`acceptedBookingUrl`). Null or
   // empty removes it; absent leaves it as it was.
   bookingUrl: z.string().max(2000).nullable().optional(),
+  // Which of the company's up to three offers this is (owner, 2026-11-30; `companyOffers.ts`). Absent: offer 1.
+  offerIndex: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
 }).strict().refine(offer => offer.autoIntroduce !== true || offer.autoIntroduceStatementVersion !== undefined,
   { path: ["autoIntroduceStatementVersion"], message: "The response line's version is required." })
   // Robots and past work are shown only under a statement that says so: a form under `.1` may not send them.
   .refine(offer => pilotOfferStatementLists(offer.statementVersion) || (offer.robots === undefined && offer.pastWork === undefined),
     { path: ["statementVersion"], message: "Robots and past work are published under the current statement." });
 export type PilotOfferInput = z.infer<typeof pilotOfferInputSchema>;
+
+/** A fourth offer, or a later offer before the one before it (owner, 2026-11-30: up to three, in order). */
+export const OFFER_INDEX_REFUSED = "You can publish up to three deployment offers, one after another. Reload the page and try again.";
 
 /** Why an offer was refused, naming the part that failed. */
 export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: ReadonlyArray<PropertyKey> }>): string {
@@ -145,6 +160,7 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
   if (field === "statementVersion" || field === "autoIntroduceStatementVersion")
     return "The wording on this page has changed. Reload the page, read it, then save again.";
   if (field === "kinds") return "Choose at least one kind of job you take.";
+  if (field === "offerIndex") return OFFER_INDEX_REFUSED;
   if (field === "robots") return ROBOTS_REFUSED;
   if (field === "pastWork") {
     if (detail === undefined || issues[0].code === "too_big" && issues[0].path.length === 1) return PAST_WORK_TOO_MANY;
@@ -173,13 +189,19 @@ const snapshotRevisionOf = (request: Data | undefined): string | null => {
   return snapshot ? pilotOfferRevision(snapshot) : null;
 };
 
-/** The stored offer as its company's form reads it, or null. */
-export function pilotOfferViewOf(stored: Data | undefined): PilotOfferView | null {
-  const body = sanitizePilotOfferBody(stored);
-  if (!stored || !body) return null;
-  return { ...body, published: stored.published === true, revision: String(stored.revision ?? ""),
-    statementVersion: String(stored.statementVersion ?? ""), updatedAtIso: String(stored.updatedAtIso ?? ""),
-    autoIntroduce: stored.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null,
+/**
+ * The stored offer as its company's form reads it, or null: offer 1 by default, else offer `index` (owner, 2026-11-30;
+ * `companyOffers.ts`). The company's own fields (booking link, robots, past work, its page) are read from the record once.
+ */
+export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1): PilotOfferView | null {
+  const chosen = storedOffersOf(record).find(offer => offer.index === index);
+  if (!record || !chosen) return null;
+  const stored = record;
+  const own = chosen.data;
+  const body = chosen.body;
+  return { ...body, offerIndex: index, published: own.published === true, revision: String(own.revision ?? ""),
+    statementVersion: String(own.statementVersion ?? ""), updatedAtIso: String(own.updatedAtIso ?? ""),
+    autoIntroduce: own.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null,
     // Spec 10: only under a statement that lists them; the company's own form reads them back, with its page's address.
     ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
       ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}) };
@@ -209,14 +231,30 @@ export function companyMayOffer(companyId: string, company: Data | undefined): b
     && !isInternalTestCompanyRow(companyId, company);
 }
 
-export async function readPilotOffer(companyId: string): Promise<PilotOfferView | null> {
+/**
+ * A company's published offers, from its stored offer record: none unless it may offer (`companyMayOffer`). Read where a
+ * job is matched to the company's own offers (its new-job emails, `jobAutoSend.ts`).
+ */
+export function companyPublishedOffers(stored: Data | undefined, companyId: string, company: Data | undefined): PilotOfferBody[] {
+  if (!companyMayOffer(companyId, company)) return [];
+  return publishedOffersOf(stored).map(offer => offer.body);
+}
+
+export async function readPilotOffer(companyId: string, index: OfferIndex = 1): Promise<PilotOfferView | null> {
   const store = requireDb();
-  return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data());
+  return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data(), index);
+}
+
+/** Each of the company's offers in one line, for its form's list: its number, whether it is published, its kinds. */
+export async function readPilotOfferList(companyId: string): Promise<Array<{ index: OfferIndex; published: boolean; kinds: string[] }>> {
+  const store = requireDb();
+  return storedOffersOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data())
+    .map(offer => ({ index: offer.index, published: offer.data.published === true, kinds: offer.body.kinds }));
 }
 
 /** `pastWorkUnchecked`: a past-work line the model name check could not read now is saved and shown to nobody (E-3). */
 export type SavePilotOfferResult = { ok: true; offer: PilotOfferView; pastWorkUnchecked?: true }
-  | { ok: false; reason: "company_not_approved" | "booking_url_refused" | ProfileRefusal };
+  | { ok: false; reason: "company_not_approved" | "booking_url_refused" | "offer_index" | ProfileRefusal };
 
 /** Save the company's offer: re-checks the company in the same transaction as the write. */
 export async function savePilotOffer(input: { companyId: string; uid: string; offer: PilotOfferInput },
@@ -235,6 +273,13 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     if (!companyMayOffer(input.companyId, company)) return { ok: false, reason: "company_not_approved" };
     const body = sanitizePilotOfferBody(input.offer);
     if (!body) throw new Error("pilot_offer_invalid");
+    // Offers 2 and 3 (owner, 2026-11-30): each after the one before it, beside offer 1, which they never change.
+    const index: OfferIndex = input.offer.offerIndex ?? 1;
+    const held = storedOffersOf(prior);
+    const priorMore: Data[] = Array.isArray(prior?.moreOffers) ? prior!.moreOffers.slice(0, MAX_COMPANY_OFFERS - 1) : [];
+    if (index > 1 && (!held.some(offer => offer.index === 1) || index - 2 > priorMore.length)) return { ok: false, reason: "offer_index" };
+    // The fields this offer's own record holds: offer 1's are the record's top level, as a single offer's always were.
+    const own: Data | undefined = index === 1 ? prior : priorMore[index - 2];
     // The booking link, checked against the company's own website as its record holds it now.
     const typedLink = input.offer.bookingUrl;
     const bookingUrl = typedLink === undefined ? (typeof prior?.bookingUrl === "string" ? prior.bookingUrl : null)
@@ -247,20 +292,43 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     const revision = pilotOfferRevision(body);
     // The company's website icon, owed when a published offer has no copy for the website's host (`companyMark.ts`).
     // Read before any write; it never fails the save.
-    const markFetch = await markFetchForSave(tx, { companyId: input.companyId, company, prior, published: input.offer.published,
-      statementVersion: input.offer.statementVersion, atIso });
+    // Whether offer 2 or 3 is published once this save is written (a new offer included), for the published-offer query.
+    const nextMore: Data[] = [...priorMore];
+    if (index > 1) nextMore[index - 2] = { published: input.offer.published };
+    const morePublished = nextMore.some(entry => entry?.published === true);
+    const offer1Published = index === 1 ? input.offer.published : prior?.published === true;
+    const markFetch = await markFetchForSave(tx, { companyId: input.companyId, company, prior, published: offer1Published || morePublished,
+      statementVersion: index === 1 ? input.offer.statementVersion : prior?.statementVersion, atIso });
     // The switch: on records who agreed, under which line, when, and for which offer; off clears nothing but the flag.
-    const priorAuto = Object.fromEntries(AUTO_INTRODUCE_FIELDS.filter(field => typeof prior?.[field] === "string")
-      .map(field => [field, prior![field] as string]));
+    const priorAuto = Object.fromEntries(AUTO_INTRODUCE_FIELDS.filter(field => typeof own?.[field] === "string")
+      .map(field => [field, own![field] as string]));
     const auto = input.offer.autoIntroduce === true && autoIntroduceIsOffered() ? { autoIntroduce: true, autoIntroduceStatementVersion: input.offer.autoIntroduceStatementVersion,
       autoIntroduceAtIso: atIso, autoIntroduceByUid: input.uid, autoIntroduceRevision: revision }
-      : { ...priorAuto, autoIntroduce: input.offer.autoIntroduce === false ? false : prior?.autoIntroduce === true };
+      : { ...priorAuto, autoIntroduce: input.offer.autoIntroduce === false ? false : own?.autoIntroduce === true };
+    if (index > 1) {
+      // Offer 2 or 3: its own fields in `moreOffers`; the record's top level (offer 1 and the company's own fields) as it was,
+      // but for the booking link, robots and past work when the form sent them.
+      const extra = { published: input.offer.published, revision, ...body, statementVersion: input.offer.statementVersion,
+        acceptedByUid: input.uid, updatedAtIso: atIso, ...auto,
+        ...(input.offer.published ? { publishedAtIso: typeof own?.publishedAtIso === "string" ? own.publishedAtIso : atIso }
+          : typeof own?.publishedAtIso === "string" ? { publishedAtIso: own.publishedAtIso } : {}) };
+      const moreOffers = [...priorMore];
+      moreOffers[index - 2] = extra;
+      const record = { ...prior, bookingUrl, ...profile.fields, moreOffers, morePublished,
+        ...(markFetch ? { [MARK_FETCH_FIELD]: markFetch } : {}) };
+      tx.set(ref, record);
+      resetPublicCompaniesCache();
+      if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
+      return { ok: true, offer: pilotOfferViewOf(record, index)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
+    }
     const stored = { schemaVersion: 1, companyId: input.companyId, published: input.offer.published, revision,
       ...body, statementVersion: input.offer.statementVersion, acceptedByUid: input.uid, updatedAtIso: atIso, ...auto, bookingUrl,
       ...profile.fields,
       ...(markFetch ? { [MARK_FETCH_FIELD]: markFetch } : {}),
       ...(input.offer.published ? { publishedAtIso: typeof prior?.publishedAtIso === "string" ? prior.publishedAtIso : atIso }
-        : typeof prior?.publishedAtIso === "string" ? { publishedAtIso: prior.publishedAtIso } : {}) };
+        : typeof prior?.publishedAtIso === "string" ? { publishedAtIso: prior.publishedAtIso } : {}),
+      // Offers 2 and 3 stay as they were (owner, 2026-11-30).
+      ...(priorMore.length ? { moreOffers: priorMore, morePublished } : {}) };
     tx.set(ref, stored);
     // The public list reads again on its next request (`companyProfiles.ts`).
     resetPublicCompaniesCache();
@@ -470,7 +538,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   const jobRef = store.collection(JOBS).doc(jobId);
   const [published, requests, introductions, { introductionStatementVersionOf }, fitJob, { siteSentenceSource, siteSuccessRuleSource },
     { storedAliases, COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
-    store.collection(PILOT_OFFERS_COLLECTION).where("published", "==", true).limit(OFFER_READ_LIMIT).get(),
+    publishedOfferRecords(store, OFFER_READ_LIMIT),
     jobRef.collection(PILOT_REQUESTS_COLLECTION).limit(OFFER_READ_LIMIT).get(),
     jobRef.collection("introductions").limit(OFFER_READ_LIMIT).get(),
     import("./jobIntroductions"), pilotFitJobOf(record, input.taskFamily), import("./companyJobPage"), import("./jobCompanies")]);
@@ -481,8 +549,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   const requested = new Map(requests.docs.map(doc => [doc.id, doc.data() as Data]));
   const outcomes = new Map(introductions.docs.map(doc => [doc.id, introductionOutcomeOf(doc.data() as Data)]));
   const introduced = new Set([...outcomes].filter(([, outcome]) => outcome.kind === "stands").map(([id]) => id));
-  const ids = [...new Set([...published.docs.map(doc => doc.id), ...requested.keys()])].filter(id => COMPANY_ID.test(id)).sort();
-  const offers = new Map(published.docs.map(doc => [doc.id, doc.data() as Data]));
+  const ids = [...new Set([...published.map(doc => doc.id), ...requested.keys()])].filter(id => COMPANY_ID.test(id)).sort();
+  const offers = new Map(published.map(doc => [doc.id, doc.data() as Data]));
   const aliases = storedAliases(record);
   const words = { sentence: siteSentenceSource(input.brief), done: siteSuccessRuleSource(input.brief) || null };
   const shown: SitePilotOffer[] = [];
@@ -522,14 +590,14 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     }
     // A company the site already accepted is met through its application, not offered again here.
     if (introduced.has(companyId) || !companyMayOffer(companyId, company)) continue;
-    const offer = sanitizePilotOfferBody(offers.get(companyId));
-    if (!offer) continue;
-    const fit = pilotOfferFit(offer, fitJob);
-    if (!fit.fits) continue;
-    // Only a boolean of the company's switch, for the tag: nothing else of it.
+    // The one offer of the company that fits this job (owner, 2026-11-30; `offerChosenForJob`).
+    const chosen = offerChosenForJob(offers.get(companyId), fitJob);
+    if (!chosen) continue;
+    const { offer: { body: offer, data: own }, fit } = chosen;
+    // Only a boolean of the company's switch for that offer, for the tag: nothing else of it.
     shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
-      ...(autoIntroduceAgreement(offers.get(companyId), offer) ? { introducesAtOnce: true as const } : {}),
+      ...(autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
       ...await markOf(companyId, company) });
   }
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
@@ -572,9 +640,9 @@ export type PilotRequestResult = { ok: true; requestedAtIso: string; already?: t
 export async function companyForOfferRef(jobId: string, offerRef: string): Promise<string | null> {
   const store = requireDb();
   const [published, requests] = await Promise.all([
-    store.collection(PILOT_OFFERS_COLLECTION).where("published", "==", true).limit(OFFER_READ_LIMIT).get(),
+    publishedOfferRecords(store, OFFER_READ_LIMIT),
     store.collection(JOBS).doc(jobId).collection(PILOT_REQUESTS_COLLECTION).limit(OFFER_READ_LIMIT).get()]);
-  const ids = new Set([...published.docs, ...requests.docs].map(doc => doc.id).filter(id => COMPANY_ID.test(id)));
+  const ids = new Set([...published, ...requests.docs].map(doc => doc.id).filter(id => COMPANY_ID.test(id)));
   return [...ids].find(id => pilotOfferRef(jobId, id) === offerRef) ?? null;
 }
 
@@ -650,11 +718,12 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     if (prior && prior.state !== "refused" && instant(prior.requestedAtIso) && !unproven)
       return { ok: true, requestedAtIso: String(prior.requestedAtIso), already: true };
     if (intro && typeof intro.cancelledAtIso !== "string") return { ok: false, reason: "already_introduced" };
-    const offer = sanitizePilotOfferBody(offerStored);
-    if (!offer || offerStored?.published !== true || !companyMayOffer(companyId, company) || !offerCompanyShownToSite(company))
+    if (!anyOfferPublished(offerStored) || !companyMayOffer(companyId, company) || !offerCompanyShownToSite(company))
       return { ok: false, reason: "offer_unavailable" };
-    const fitJob = await pilotFitJobOf(record, access.details.taskFamily);
-    if (!pilotOfferFit(offer, fitJob).fits) return { ok: false, reason: "offer_unavailable" };
+    // The one offer of the company that fits this job, as the site's page chose it (owner, 2026-11-30; `offerChosenForJob`).
+    const chosen = offerChosenForJob(offerStored, await pilotFitJobOf(record, access.details.taskFamily));
+    if (!chosen) return { ok: false, reason: "offer_unavailable" };
+    const offer = chosen.offer.body;
     // The terms beside the button must be the offer's terms now: a page read before the company changed them is refused.
     if (input.offerRevision !== pilotOfferRevision(offer)) return { ok: false, reason: "offer_changed" };
     // The sentence beside the button must be the one true for this job (`introductionStatementVersionFor`).
@@ -665,7 +734,7 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const applied = answerConsentsToIntroduction(answer);
     // A company that introduces as soon as a site asks: its Apply and the introduction follow this press, and the
     // email about the request is queued only if they do not go ahead (`introduceAtOnce`).
-    const agreement = applied ? null : autoIntroduceAgreement(offerStored, offer);
+    const agreement = applied ? null : autoIntroduceAgreement(chosen.offer.data, offer);
     // Every read before any write, as a transaction requires.
     const recipient = queued || agreement || applied ? null : await requestEmailRecipient(tx, companyId, company);
     // The email's text twin, to a company whose texts are on (owner, 2026-11-28; `textOutbox.ts`): read before any write.
@@ -1046,15 +1115,16 @@ async function sentOfferCheck(tx: Tx, taskId: string, companyId: string):
   const company = (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
   if (!companyMayOffer(companyId, company)) return { ok: false, reason: "company_not_approved" };
   const offerStored = (await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(companyId))).data();
-  const offer = sanitizePilotOfferBody(offerStored);
-  if (!offer || offerStored?.published !== true) return { ok: false, reason: "no_offer" };
+  if (!anyOfferPublished(offerStored)) return { ok: false, reason: "no_offer" };
   const stored = (await tx.get(jobRef)).data() ?? null;
   if (stored && (projectWebsiteCaptureRights(stored).consent_revoked || stored.capture_withdrawal)) return { ok: false, reason: "withdrawn" };
   const { record, access } = await loadCompanyJobAccess(taskId, stored, tx);
   if (!record || !access.listed || isInternalTestJob(record)) return { ok: false, reason: "not_listed" };
   if (await introductionStands(taskId, companyId, tx)) return { ok: false, reason: "already_introduced" };
-  if (!pilotOfferFit(offer, await pilotFitJobOf(record, access.details.taskFamily)).fits) return { ok: false, reason: "offer_does_not_fit" };
-  return { ok: true, offer };
+  // The one offer of the company that fits this job (owner, 2026-11-30; `offerChosenForJob`).
+  const chosen = offerChosenForJob(offerStored, await pilotFitJobOf(record, access.details.taskFamily));
+  if (!chosen) return { ok: false, reason: "offer_does_not_fit" };
+  return { ok: true, offer: chosen.offer.body };
 }
 
 /**
@@ -1124,20 +1194,20 @@ export async function companyOfferFitFor(jobId: string, companyId: string, recor
     store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
     store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
     store.collection(JOBS).doc(jobId).collection(PILOT_REQUESTS_COLLECTION).doc(companyId).get()]);
-  const offer = sanitizePilotOfferBody(offerStored);
-  if (!offer || offerStored?.published !== true || (request.exists && request.data()?.state !== "ended") || !companyMayOffer(companyId, company))
+  if (!anyOfferPublished(offerStored) || (request.exists && request.data()?.state !== "ended") || !companyMayOffer(companyId, company))
     return null;
   if (await introductionStands(jobId, companyId)) return null;
-  return pilotOfferFit(offer, await pilotFitJobOf(record, taskFamily)).fits ? { terms: offer.terms } : null;
+  // The one offer of the company that fits this job (owner, 2026-11-30; `offerChosenForJob`).
+  const chosen = offerChosenForJob(offerStored, await pilotFitJobOf(record, taskFamily));
+  return chosen ? { terms: chosen.offer.body.terms } : null;
 }
 
-/** A company's own offer, read once for its job list: null unless it may offer and the offer is published. */
-export async function companyListOffer(companyId: string): Promise<PilotOfferBody | null> {
+/** A company's own published offers, read once for its job list: none unless it may offer (owner, 2026-11-30: up to three). */
+export async function companyListOffers(companyId: string): Promise<PilotOfferBody[]> {
   const store = requireDb();
   const [offerStored, company] = await Promise.all([store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
     store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(snap => snap.data())]);
-  const offer = sanitizePilotOfferBody(offerStored);
-  return offer && offerStored?.published === true && companyMayOffer(companyId, company) ? offer : null;
+  return companyPublishedOffers(offerStored, companyId, company);
 }
 
 /**
@@ -1146,7 +1216,7 @@ export async function companyListOffer(companyId: string): Promise<PilotOfferBod
  * company already did on the job (owner-approved, C-13, 2026-11-30: `jobCardTagOf`, from its own answer, its "Ask for a
  * video", its offer and the introduction). Nothing of the site.
  */
-export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offer: PilotOfferBody | null):
+export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly PilotOfferBody[]):
   Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
@@ -1163,7 +1233,9 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     : request?.origin === "company" && request.state === "offered" ? "sent" as const
     : request && request.origin !== "company" && request.state !== "refused" && request.state !== "ended" && !cancelledConfirmed
       ? "asked" as const : undefined;
-  const fits = offer ? pilotOfferFit(offer, await pilotFitJobOf(record, taskFamily)).fits : false;
+  // Fits when any of the company's published offers fits on paper (owner, 2026-11-30: each offer matched on its own).
+  const fitJob = offers.length ? await pilotFitJobOf(record, taskFamily) : null;
+  const fits = fitJob !== null && offers.some(offer => pilotOfferFit(offer, fitJob).fits);
   // Introduced once the company's introduction email has gone (`introductionMadeAtIso`), as its job page and the site's
   // page count it; before that its own latest action stands.
   const made = outcome.kind === "stands" ? await introductionMadeAtIso(jobId, companyId) : null;

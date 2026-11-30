@@ -7,7 +7,7 @@ import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { SampleJob } from "@/components/site/SampleJob";
 import { LiveJobs } from "@/components/site/LiveJobs";
 import { PILOT_OFFER_FIND_JOBS_LINE } from "@/lib/pilotOffers";
-import { FIND_JOBS_PATH, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE } from "@/lib/publicCopy";
+import { FIND_JOBS_PATH, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 
 /**
  * Find jobs (/jobs; /partners shows the same page): what a company does next, first (owner, 2026-11-30; friction audit
@@ -26,7 +26,7 @@ export default function Partners() {
     <div className="bare-page bare-forms">
       <div className="bare-company">
         <BareScreen className="bare-company-intro">
-          <BareBig as="h1" sub="Review real jobs, each with the site's description and answers, and a video where it added one. Apply to the ones you can do; when a site accepts you, we introduce you both.">{PARTNERS_TITLE}</BareBig>
+          <BareBig as="h1" sub={`Review real jobs, each with the site's description and answers, and a video where it added one. ${VISIT_WORTH_IT_LINE} Apply to the ones you can do; when a site accepts you, we introduce you both.`}>{PARTNERS_TITLE}</BareBig>
           <div className="bare-company-next">
             <BareButton href="#partner-application">Apply to see jobs</BareButton>
             {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
