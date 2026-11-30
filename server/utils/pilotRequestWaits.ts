@@ -9,7 +9,8 @@
  * nothing billable is written by either step.
  *
  * The site is told once, by email, in the transaction that ends the request (owner-approved 2026-11-30, finding X2-8):
- * "<Company> did not answer your request", with its owner link to the offers on its job page (`#offers`), only when
+ * "A company did not answer your request" (naming no company, as no site email does before an introduction; its job page
+ * shows which), with its owner link to the offers on its job page (`#offers`), only when
  * another company's offer fits its job and the site has not asked that company yet (`endedNoticeHolds`); with no such
  * offer, no email. One per request (`pilotRequestEndedSiteKey`), to the site's own unsuppressed address, and checked again
  * at dispatch (`pilotRequestEndedNoticeIsCurrent`): cancelled once the job is withdrawn, held or no longer listed, the
@@ -60,11 +61,14 @@ export function pilotRequestEndedSiteKey(jobId: string, companyId: string, reque
  * The site's email when its request ended unanswered (X2-8): the company's name as the site's offer card shows it, the
  * one thing to do, and the private owner link to the offers that fit. No figure, no other company named.
  */
-export function pilotRequestEndedSiteEmail(params: { companyName: string; jobUrl: string }): { subject: string; body: string } {
-  const name = params.companyName.trim() || "A deployment company";
-  return { subject: `${name} did not answer your request`,
-    body: `${name} did not answer your request for its deployment offer. Other deployment offers fit your job: open it to ask `
-      + `another company.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${params.jobUrl}` };
+/**
+ * The site's email that its request ended. It names no company: before an introduction a site's emails name none
+ * (`email-kinds-audit.test.ts`), and the site's job page, which the link opens, shows which company it asked.
+ */
+export function pilotRequestEndedSiteEmail(params: { jobUrl: string }): { subject: string; body: string } {
+  return { subject: "A company did not answer your request",
+    body: "The deployment company you asked did not answer your request for its deployment offer. Other deployment offers "
+      + `fit your job: open it to ask another company.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${params.jobUrl}` };
 }
 
 /**
@@ -218,7 +222,7 @@ export async function sweepPilotRequestWaits(nowMs = Date.now()): Promise<{ remi
             { state: "ended", endedAtIso: atIso }, { merge: true });
           tx.set(waitRef, { state: "ended", endedAtIso: atIso }, { merge: true });
           if (endedRef && endedNotice) {
-            const message = pilotRequestEndedSiteEmail({ companyName: endedNotice.name,
+            const message = pilotRequestEndedSiteEmail({
               jobUrl: toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }), SITE_OFFERS_SECTION) });
             tx.create(endedRef, buildOutboxEntry({ idempotencyKey: endedRef.id, requestId: jobId, kind: PILOT_REQUEST_ENDED_SITE_KIND,
               to: endedNotice.to, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));

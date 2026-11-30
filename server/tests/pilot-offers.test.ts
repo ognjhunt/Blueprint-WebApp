@@ -486,8 +486,10 @@ describe("a request the company does not answer (X-5)", () => {
     expect(await sweepPilotRequestWaits(asked + 14 * DAY_MS)).toEqual({ reminded: 0, ended: 1 });
     expect(endedNotices()).toHaveLength(1);
     const [row] = endedNotices();
-    expect(row).toMatchObject({ to: SITE.email, subject: "North Robotics did not answer your request", status: "pending" });
-    expect(row.body.startsWith("North Robotics did not answer your request for its deployment offer. Other deployment offers fit your job: "
+    // It names no company, as no site email does before an introduction; the job page shows which.
+    expect(row).toMatchObject({ to: SITE.email, subject: "A company did not answer your request", status: "pending" });
+    expect(row.body).not.toContain("North Robotics");
+    expect(row.body.startsWith("The deployment company you asked did not answer your request for its deployment offer. Other deployment offers fit your job: "
       + "open it to ask another company.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n")).toBe(true);
     // Its owner link, as the site's other emails carry it, to the offers that fit (`#offers`).
     const link = /Open your job:\n(\S+)$/.exec(row.body)?.[1] ?? "";

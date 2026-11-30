@@ -68,8 +68,8 @@ async function everyEmail(): Promise<Email[]> {
   site("site_offers_fit", siteOfferNoticeCopy(ownerUrl));
   site("site_reply_reminder", siteReplyReminderCopy(ownerUrl));
   for (const count of [1, 3]) site("site_application_reminder", applicationReminderCopy(ownerUrl, count));
-  // X2-8 (owner-approved 2026-11-30): it names the company the site asked, as the site's offer card already does.
-  site("pilot_request_ended_site", pilotRequestEndedSiteEmail({ companyName: COMPANY.company, jobUrl: toSection(ownerUrl, SITE_OFFERS_SECTION) }));
+  // X2-8 (owner-approved 2026-11-30): it names no company, as no site email does before an introduction.
+  site("pilot_request_ended_site", pilotRequestEndedSiteEmail({ jobUrl: toSection(ownerUrl, SITE_OFFERS_SECTION) }));
   site("site_action_needed", buildSiteActionNotification({ requestId: JOB, to: SITE.email,
     ask: { key: "k", title: "Your job is waiting for its video", nextStep: "Film or upload one full round of the job from this link." } }));
   toCompany("company_video_added", companyVideoAddedEmail(JOB, COMPANY_ID, COMPANY.email, jobUrl));
@@ -127,10 +127,8 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
   it("carries nothing of the site to a company, and names no company to the site, before an introduction", async () => {
     for (const email of (await everyEmail()).filter(item => !item.afterIntroduction)) {
       const words = `${email.subject}\n${email.body}`.toLowerCase();
-      // The site's email that its request ended names the company it asked by the name its offer card shows (X2-8); never
-      // its contact details or its person.
       const secrets = email.to === "company" ? [SITE.email, "testfield", SITE.sentence, SITE.name, SITE.contact]
-        : [...(email.kind === "pilot_request_ended_site" ? [] : [COMPANY.company]), COMPANY.email, COMPANY.name, "north-plant"];
+        : [COMPANY.company, COMPANY.email, COMPANY.name, "north-plant"];
       for (const secret of secrets) expect(words, `${email.kind} carries ${secret}`).not.toContain(secret.toLowerCase());
     }
   });
