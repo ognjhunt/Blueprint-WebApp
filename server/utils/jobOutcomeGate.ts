@@ -5,8 +5,9 @@
  *
  * A question is owed 14, 45 and 90 days after the introduction (the dates `AGENTS.md` states), once per side per date;
  * none to a side once it answered "Not going ahead" (or, while it was offered, "Installed") itself (the other side's
- * answer never ends its questions), and none after the site withdrew ("Stop using my video"). A site closing its job, or
- * the job leaving the companies' list, does not end them: the introduction was already made.
+ * answer never ends its questions), and none queued after the site withdrew ("Stop using my video"); the company's
+ * questions already queued then still go (G-11, owner, 2026-11-30), the site's do not. A site closing its job, or the job
+ * leaving the companies' list, does not end them: the introduction was already made.
  *
  * An internal test job (owner, 2026-11-25) takes questions only about its introduction to Blueprint's internal test
  * company (`introductionTakesOutcomeQuestions`); both sides of that introduction are the internal test inbox, and the
@@ -116,8 +117,9 @@ export function parseOutcomeQuestionKey(requestId: string, key: string): { compa
 
 /**
  * The outbox's check before it sends a row: true for every other kind; for an outcome question, true
- * only while the introduction exists, the side it goes to has given no final answer and the site has not withdrawn. On
- * an internal test job, only for its introduction to the internal test company (both sides).
+ * only while the introduction exists and the side it goes to has given no final answer; to the site, only while it has
+ * not withdrawn; to the company, only while it is an approved deployment company. On an internal test job, only for its
+ * introduction to the internal test company (both sides).
  */
 export async function outcomeQuestionIsCurrent(entry: { kind: string; requestId: string; idempotencyKey?: string },
   tx?: FirebaseFirestore.Transaction): Promise<boolean> {
@@ -142,6 +144,9 @@ export async function outcomeQuestionIsCurrent(entry: { kind: string; requestId:
       && !outcomeQuestionsEnded(intro.data() as IntroductionLike, parsed.side);
     if (!isApprovedDeploymentCompanyRecord(companyRecord)) return false;
   }
-  if (!await jobTakesOutcomeQuestions(entry.requestId, record, tx)) return false;
+  // After the site withdraws its job, the site is asked nothing more; a question already queued to the company about the
+  // introduction already made still goes (G-11, owner, 2026-11-30): the company holds the site's details already, and its
+  // answer is recorded (`recordOutcomeAnswer`). None is queued after the withdrawal (`introductionTakesOutcomeQuestions`).
+  if (parsed.side === "site" && !await jobTakesOutcomeQuestions(entry.requestId, record, tx)) return false;
   return !outcomeQuestionsEnded(intro.data() as IntroductionLike, parsed.side);
 }

@@ -501,6 +501,9 @@ test("G-stale: an email whose reason has gone is not delivered", async ({ reques
   expect.soft(statusOfCase(results.newJobThenUnsubscribed)).toBe("cancelled");
   expect.soft(statusOfCase(results.videoAskThenWithdrawn)).toBe("cancelled");
   expect.soft(statusOfCase(results.jobLinkThenWithdrawn)).toBe("cancelled");
+  // G-11 (owner, 2026-11-30): after the site withdraws, the company's question already queued still goes; the site's does not.
+  expect.soft((results.outcomeThenWithdrawn as { after?: Array<{ side: string; status?: string }> })?.after
+    ?.map(item => `${item.side}:${item.status}`).sort()).toEqual(["company:sent", "site:cancelled"]);
   expect.soft(missing).toEqual([]);
 });
 

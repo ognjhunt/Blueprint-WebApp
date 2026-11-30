@@ -455,6 +455,45 @@ describe("the outbox's check before it sends", () => {
   });
 });
 
+// G-11 (owner, 2026-11-30): a site that withdraws its job after an introduction ends its own questions, as before; the
+// company's questions already queued still go (it holds the site's details already), and its answer is recorded.
+describe("outcome questions after the site withdraws its job (G-11)", () => {
+  const withdrawals = [{ capture_withdrawal: { requested_at_iso: at(20).toISOString() } },
+    { request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: at(20).toISOString() } } }];
+  const entry = (side: "site" | "company") => ({ kind: "job_outcome_question", requestId: "req-1",
+    idempotencyKey: outcomeQuestionKey("req-1", "co-1", side, 14) });
+
+  it("still sends the company's question already queued, and not the site's", async () => {
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "approved", partnerRole: "deployment" });
+    seedIntro();
+    for (const withdrawal of withdrawals) {
+      seedJob("req-1", withdrawal);
+      expect(await outcomeQuestionIsCurrent(entry("site"))).toBe(false);
+      expect(await outcomeQuestionIsCurrent(entry("company"))).toBe(true);
+    }
+    // Still not to a company that is no longer approved, nor once it gave its own final answer.
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "declined", partnerRole: "deployment" });
+    expect(await outcomeQuestionIsCurrent(entry("company"))).toBe(false);
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "approved", partnerRole: "deployment" });
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "not_going_ahead", atIso: at(21).toISOString() }] });
+    expect(await outcomeQuestionIsCurrent(entry("company"))).toBe(false);
+  });
+
+  it("records the company's answer, still refuses the site's once it withdrew its permission, and queues no new question", async () => {
+    sharedFakeFirestoreState.docs.set("robotTeamAccess/co-1", { status: "approved", partnerRole: "deployment" });
+    for (const withdrawal of withdrawals) {
+      seedJob("req-1", withdrawal); seedIntro();
+      expect(await recordOutcomeAnswer(createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "company", state: "met",
+        nowMs: at(14).getTime() }), at(21))).toEqual({ ok: true, state: "met", recorded: true });
+      expect(intro().outcomes.map((row: Record<string, unknown>) => row.by)).toEqual(["company"]);
+      expect((await sweepOutcomeQuestions({ now: at(45) })).queued).toBe(0);
+    }
+    // The site's own answer, as before: refused once it withdrew its permission.
+    expect(await recordOutcomeAnswer(createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "site", state: "met",
+      nowMs: at(14).getTime() }), at(21))).toEqual({ ok: false, reason: "closed" });
+  });
+});
+
 describe("GET and POST /api/job-outcomes/:token", () => {
   let server: Server;
   let baseUrl: string;
