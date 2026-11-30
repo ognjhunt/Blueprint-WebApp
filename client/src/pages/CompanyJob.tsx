@@ -322,10 +322,12 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
   // to the address it was made for, back to this job. Never the application form: the link went to an approved company.
   if (state === "signed_out" && link && linkState === "ended") {
     const shape = emailedLinkShape(link);
+    // A link past the server's renewal window asks for the email, as an unreadable one does.
+    const renewable = Boolean(shape?.renewable);
     return <div className="bare-screen company-job company-job-gate">
       <h1>{!shape ? LINK_UNREADABLE_HEADING : shape.expired ? LINK_EXPIRED_HEADING : LINK_USED_HEADING}</h1>
-      <p>{shape ? NEW_LINK_TO_ITS_ADDRESS : NEW_LINK_BY_EMAIL}</p>
-      <SignInLinkAsk jobId={jobId} link={shape ? link : null} label={NEW_LINK_LABEL} />
+      <p>{renewable ? NEW_LINK_TO_ITS_ADDRESS : NEW_LINK_BY_EMAIL}</p>
+      <SignInLinkAsk jobId={jobId} link={renewable ? link : null} label={NEW_LINK_LABEL} />
       <p className="company-job-gate-other">{GATE_PASSWORD_LINE} <a href={signInHref}>Sign in</a></p>
       <p className="company-job-gate-other">New deployment company? <a href={companyApplicationHref(jobId)}>Apply to see jobs</a></p></div>;
   }

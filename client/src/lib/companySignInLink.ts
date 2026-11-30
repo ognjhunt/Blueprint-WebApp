@@ -47,7 +47,13 @@ export const LINK_ASK_FAILED = "The link could not be sent. Try again.";
  * What the page can read of an emailed sign-in link without trusting it: whether it is shaped as ours and has expired.
  * The server checks its signature before anything is sent; the page never shows the address inside it.
  */
-export function emailedLinkShape(link: string, nowMs = Date.now()): { expired: boolean } | null {
+/**
+ * How long after it expires a link can still ask for a new one (the server's `ACCOUNT_SIGN_IN_RENEWAL_SECONDS`): past it,
+ * the server sends nothing for the link, so the page asks for the email instead (review of #1484).
+ */
+export const LINK_RENEWAL_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function emailedLinkShape(link: string, nowMs = Date.now()): { expired: boolean; renewable: boolean } | null {
   try {
     const [body, signature] = link.split(".");
     if (!body || !signature || link.split(".").length !== 2) return null;
@@ -55,7 +61,7 @@ export function emailedLinkShape(link: string, nowMs = Date.now()): { expired: b
     const payload = JSON.parse(json) as { kind?: unknown; email?: unknown; exp?: unknown };
     if (payload.kind !== "account_sign_in" || typeof payload.email !== "string" || !payload.email.includes("@")
       || typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) return null;
-    return { expired: payload.exp * 1000 <= nowMs };
+    return { expired: payload.exp * 1000 <= nowMs, renewable: payload.exp * 1000 + LINK_RENEWAL_MS > nowMs };
   } catch { return null; }
 }
 

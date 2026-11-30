@@ -887,6 +887,20 @@ describe("opening a job from its email", () => {
     expect(JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))).toEqual({ email: "team@example.test", next: "/jobs/job-1" });
   });
 
+  // Review of #1484: a link that expired more than 30 days ago is past what the server renews (it sends nothing for it),
+  // so the page asks for the email, as for a link it cannot read, instead of a press that never sends.
+  it("asks for the email when the link expired too long ago to be renewed", async () => {
+    auth.currentUser = null;
+    linkSignIn.mockRejectedValue(new CompanySignInLinkFailure("This sign-in link no longer works.", true));
+    window.history.replaceState(null, "", `/jobs/job-1?link=${encodeURIComponent(emailedLink(Date.now() - 31 * 24 * 3600_000))}`);
+    render(<CompanyJob />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This link has expired." })).toBeInTheDocument();
+    const ask = within(screen.getByRole("form", { name: "Email me a new sign-in link" }));
+    expect(ask.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByRole("main")).toHaveTextContent("Enter your company's email");
+  });
+
   // Review, 2026-11-27: a failure for the moment keeps the link; only the server's sign_in_link_invalid ends it.
   it("keeps the link after a 503 or a lost connection and offers the press again", async () => {
     auth.currentUser = null;
