@@ -212,7 +212,6 @@ const NAME_CASES: Array<[string, string[], string]> = [
   ["Give the boxes to the Garcias.", ["Garcias"], "Give the boxes to the [removed]."],
   ["Ask Maria, then stack 3 boxes.", ["Maria"], "Ask [removed], then stack 3 boxes."],
   ["Stack boxes for (Maria) at dock 3.", ["Maria"], "Stack boxes for ([removed]) at dock 3."],
-  ["Ask Mark to mark the boxes.", ["Mark"], "Ask [removed] to [removed] the boxes."],
 ];
 /** Typed with look-alike or invisible characters: the deterministic pass hands the model the plain form. */
 const PLAIN_CASES: Array<[string, string, string]> = [
@@ -299,6 +298,33 @@ describe("names, the name check on: a company never reads a name the model point
     const opened = await page();
     expect(opened.item.successRule).toBe("done when dispatch at [removed] says so.");
     expect(script.redactorInputs.filter(input => input.text.includes("O199")).map(input => input.check)).toEqual([undefined, ["O199"]]);
+  });
+
+  // F-15 (fixed, owner 2026-11-29): the model's piece was taken out everywhere in any case, so "Ask Mark to mark the
+  // boxes" read "Ask [removed] to [removed] the boxes". A name that is also a common word, named with a capital, is now
+  // taken out only where the text writes it with one, when it does anywhere; a piece in lower case, any other name, or one
+  // the text writes in lower case only, everywhere as before.
+  it("F-15: a name that is also a common word is taken out only where the model named it", async () => {
+    setSentence("Ask Mark to mark the boxes.");
+    script.redactor = copiesNames(["Mark"]);
+    expect((await page()).item.sentence).toBe("Ask [removed] to mark the boxes.");
+    const { removalsOf } = await import("../utils/freeTextScreening");
+    expect(removalsOf("Ask MARK to mark the boxes.", ["Mark"]).text).toBe("Ask [removed] to mark the boxes.");
+    expect(removalsOf("ask mark about it, mark knows.", ["Mark"]).text).toBe("ask [removed] about it, [removed] knows.");
+    expect(removalsOf("Ask Mark to mark the boxes.", ["mark"]).text).toBe("Ask [removed] to [removed] the boxes.");
+    expect(removalsOf("Harbor Fresh boxes and harbor fresh crates.", ["Harbor Fresh"]).text).toBe("[removed] boxes and [removed] crates.");
+    // A name that is no common word goes wherever it occurs, in any case, as before.
+    expect(removalsOf("Joey asked joe and JOE.", ["Joe"]).text).toBe("Joey asked [removed] and [removed].");
+  });
+
+  it("F-15: \"Ask\" and other ordinary imperative first words stay when the name after them is taken out with the check off", async () => {
+    const { describedJobWordsForCompany } = await import("../utils/describedJob");
+    const none = { names: [], addresses: [], contacts: [] };
+    expect(describedJobWordsForCompany("Ask Maria about the boxes.", none)).toBe("Ask [removed] about the boxes.");
+    expect(describedJobWordsForCompany("Tell Dana Whitfield when the pallet is full.", none)).toBe("Tell [removed] when the pallet is full.");
+    expect(describedJobWordsForCompany("Call Maria before stacking.", none)).toBe("Call [removed] before stacking.");
+    // A business at the start is still taken out whole.
+    expect(describedJobWordsForCompany("Acme Foods needs the boxes stacked.", none)).toBe("[removed] needs the boxes stacked.");
   });
 
   // F-3 (fixed, owner 2026-11-29): a piece of one character was ignored, so a one-character name the model pointed at

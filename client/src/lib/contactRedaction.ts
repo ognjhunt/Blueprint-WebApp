@@ -866,7 +866,10 @@ const SENTENCE_STARTERS = new Set(["a", "an", "the", "we", "i", "our", "us", "yo
   "sweep", "mop", "cut", "slice", "trim", "assemble", "seal", "tape", "bag", "palletize", "palletise", "depalletize",
   "depalletise", "kit", "pour", "mix", "cook", "fry", "bake", "flip", "serve", "hang", "polish", "sand", "paint", "weld",
   "grind", "drill", "deburr", "return", "rotate", "turn", "align", "arrange", "organize", "organise", "set", "grab", "keep",
-  "use", "run", "operate", "start", "stop", "repeat", "replace", "swap", "shelve", "dispose", "discard", "refill", "hand"]);
+  "use", "run", "operate", "start", "stop", "repeat", "replace", "swap", "shelve", "dispose", "discard", "refill", "hand",
+  // Ordinary imperative first words before a name (stress test lane F, F-15: "Ask Maria about the boxes" read "[removed]
+  // about the boxes" with the name check off): the word stays, the name after it goes.
+  "ask", "tell", "call", "contact", "see", "talk", "speak", "meet", "email", "message", "text", "show", "send", "give"]);
 
 /** A capitalised word ("Acme", "Joe's", "Coca-Cola", "ACME"); a word with a digit in it is never one ("B2B", "M8"). */
 const CAPITALISED_WORD = /(?<![\p{L}\p{N}'’&-])\p{Lu}(?:\p{L}|['’&-](?=\p{L}))*(?![\p{L}\p{N}])/gu;

@@ -69,6 +69,19 @@ const PIECE_MAX = 300;
  */
 const ONE_LETTER_NAME = /^(?![\p{Script=Latin}])\p{Lo}$/u;
 const usablePieceLength = (piece: string) => (piece.length >= 2 || ONE_LETTER_NAME.test(piece)) && piece.length <= PIECE_MAX;
+/**
+ * Names that are also common English words (F-15): named with a capital, such a name is taken out where the text writes
+ * it with a capital, and the word in lower case is left ("Ask Mark to mark the boxes"). Every other name is taken out
+ * wherever it occurs, in any case, as before ("joe" with "Joe").
+ */
+const COMMON_WORD_NAMES = new Set(["mark", "will", "bill", "rose", "hope", "grace", "faith", "joy", "june", "may", "april",
+  "august", "frank", "art", "dawn", "eve", "iris", "ivy", "jack", "lily", "max", "pat", "ray", "rich", "rob", "sandy", "sky",
+  "summer", "sunny", "wade", "jade", "ruby", "pearl", "amber", "autumn", "heather", "holly", "daisy", "cliff", "dale", "drew",
+  "glen", "grant", "guy", "hunter", "chase", "chip", "chuck", "dean", "earl", "herb", "jay", "lance", "miles", "nick", "norm",
+  "penny", "rod", "rusty", "ward", "win", "carol", "crystal", "ginger", "honey", "olive", "sage", "star", "violet", "willow",
+  "brook", "cash", "clay", "forest", "gray", "grey", "hazel", "king", "page", "reed", "river", "skip", "stone", "storm",
+  "baker", "cook", "mason", "fisher", "miller", "turner", "potter", "brown", "green", "white", "black", "young", "bell",
+  "hill", "wood", "price", "rice", "lane", "park", "marsh", "bush", "major"]);
 
 /** Whose budget a pass counts against: the site's, or one company's (by its id). */
 export type ScreeningBudget = "site" | `company:${string}`;
@@ -180,16 +193,20 @@ function removalsCounted(text: string, pieces: readonly unknown[]): { text: stri
   for (const piece of usable) {
     const needle = foldPiece(piece);
     if (needle.length < 2 && !ONE_LETTER_NAME.test(needle)) continue;
-    let found = false;
+    const hits: Array<[number, number]> = [];
     for (let at = folded.indexOf(needle); at >= 0; at = folded.indexOf(needle, at + 1)) {
       const end = at + needle.length;
       if (joined(needle[0], folded[at - 1])) continue;
       if (joined(needle[needle.length - 1], folded[end])) continue;
-      const range: [number, number] = [from[at], throughMarks(from[end - 1] + width[end - 1])];
-      found = true;
-      if (!insidePlaceholder(range[0], range[1])) ranges.push(widened(range));
+      hits.push([from[at], throughMarks(from[end - 1] + width[end - 1])]);
     }
-    if (!found) unmatched.push(piece);
+    if (!hits.length) { unmatched.push(piece); continue; }
+    // A name that is also a common word (`COMMON_WORD_NAMES`), named with a capital ("Mark"), is taken out only where the
+    // text writes it with one, when it does anywhere: the word in lower case ("to mark the boxes") is the common word
+    // (F-15, owner 2026-11-29). Any other piece, a piece in lower case, or one the text holds in lower case only: everywhere.
+    const capital = (range: [number, number]) => /\p{Lu}/u.test(text.slice(range[0], range[1]));
+    const named = /\p{Lu}/u.test(piece) && COMMON_WORD_NAMES.has(needle) && hits.some(capital) ? hits.filter(capital) : hits;
+    for (const range of named) if (!insidePlaceholder(range[0], range[1])) ranges.push(widened(range));
   }
   // Merged, then replaced from the end, so earlier offsets hold.
   const merged = ranges.sort((a, b) => a[0] - b[0]).reduce<Array<[number, number]>>((list, range) => {
