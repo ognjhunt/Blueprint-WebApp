@@ -192,4 +192,23 @@ describe("a company's name, website and estimate carry no contact detail to the 
     expect(applicationRefusal(site.error!.issues)).toBe(APPLICATION_WEBSITE_NOT_OWN);
     expect(applicationSchema.safeParse({ ...base, website: "tel:+14155550199" }).success).toBe(false);
   });
+
+  // Stress test I-15 (owner-approved, 2026-11-30): https://127.0.0.1:<port>, https://localhost and 10.0.0.1 were taken as a
+  // company's website and shown to sites as it. A website is a public host: loopback, private, link-local and local
+  // names are refused at the form, with the same sentence.
+  it.each(["https://localhost", "https://localhost:4183/", "https://app.localhost", "https://127.0.0.1:4183", "https://127.1",
+    "http://10.0.0.1", "https://192.168.1.20", "https://172.16.0.5", "https://[::1]:8080", "https://[fd00::1]", "https://intranet",
+    "https://printer.local", "https://robots.internal", "https://2130706433", "https://0x7f000001"])(
+    "the application form refuses %s as the company's website", website => {
+      const base = { name: "Ada", email: "ada@zed.example", company: "Zed Robotics", website };
+      const parsed = applicationSchema.safeParse(base);
+      expect(parsed.success).toBe(false);
+      expect(applicationRefusal(parsed.error!.issues)).toBe(APPLICATION_WEBSITE_NOT_OWN);
+      expect(applicantWebsiteOrigin(website)).toBeNull();
+    });
+
+  it("takes a public company website", () => {
+    for (const website of ["https://zed.example", "https://www.zed-robotics.com/about", "http://zed.example", "https://robots.example.test"])
+      expect(applicationSchema.safeParse({ name: "Ada", email: "ada@zed.example", company: "Zed Robotics", website }).success, website).toBe(true);
+  });
 });

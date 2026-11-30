@@ -6,8 +6,9 @@
  * - The name holds no contact detail: no phone number, email, handle or web address other than the company's own
  *   website's ("Covariant.ai" with https://covariant.ai is its name). An application with one is refused; a name stored
  *   before this rule that holds one is not shown, and the site reads the company's letter.
- * - The website is the company's own: an http or https address whose host is not a way to message or call someone
- *   (wa.me, t.me, m.me …) or a link shortener, with no phone number in its host. The site reads only its origin
+ * - The website is the company's own: an http or https address at a public host (never an IP address, localhost or
+ *   another local-only name) that is not a way to message or call someone (wa.me, t.me, m.me …) or a link shortener,
+ *   with no phone number in its host. The site reads only its origin
  *   ("https://acme.example"), never a path, a query or a port.
  */
 import { containsContactDetails } from "./contactRedaction";
@@ -39,11 +40,23 @@ function httpHost(website: string): { protocol: string; host: string } | null {
 
 const bare = (host: string) => host.replace(/^www\./, "");
 
+/** Names that only ever reach a computer on the same network, never a company's public website. */
+const LOCAL_HOST_SUFFIX = /(?:^|\.)(?:localhost|local|localdomain|internal|intranet|lan|home\.arpa|onion)$/;
+
+/**
+ * A host no public website lives at (stress test I-15, owner-approved 2026-11-30: https://127.0.0.1:<port>,
+ * https://localhost and 10.0.0.1 were taken as a company's website): an IP address in any spelling (the URL parser
+ * writes decimal and hex IPv4 as dotted quads; IPv6 keeps its brackets), a name with no dot, or a local-only name.
+ */
+const notPublicHost = (host: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.startsWith("[") || host.includes(":")
+  || !host.includes(".") || LOCAL_HOST_SUFFIX.test(host);
+
 /** Why a website address is not one a site may read as the company's own, or null when it is. */
-export function applicantWebsiteProblem(website: unknown): "not_a_website" | "contact_or_shortener" | "phone_in_address" | null {
+export function applicantWebsiteProblem(website: unknown): "not_a_website" | "not_public" | "contact_or_shortener" | "phone_in_address" | null {
   if (typeof website !== "string") return "not_a_website";
   const parsed = httpHost(website);
   if (!parsed) return "not_a_website";
+  if (notPublicHost(parsed.host)) return "not_public";
   const host = bare(parsed.host);
   if (CONTACT_OR_SHORTENER_HOSTS.some(blocked => host === blocked || host.endsWith(`.${blocked}`))) return "contact_or_shortener";
   // A host with seven digits or more may be a phone number (or an IP address): never a company's website as a site reads it.
