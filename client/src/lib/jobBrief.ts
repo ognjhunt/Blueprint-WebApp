@@ -20,12 +20,20 @@
  * every model reading of the site's video and sentence is, before a company reads them (`server/utils/companyJobPage.ts`).
  * A brief with fewer than three rows that can be shown is not used: the catalog's rows are shown instead
  * (`fitSummary` in `companyJobPage.ts`).
+ *
+ * The site's quick questions adapt to its job (owner, 2026-11-30): the brief is written at posting from the site's
+ * description and place, before any video, and its questions are the site's (`adaptiveTapSequence` in
+ * `client/src/lib/adaptiveTaps.ts`). So the code also keeps, each checked here: at most five rows that ask the site; a
+ * short line under each of its own questions saying why companies ask it (`why`); at most two follow-ups in all, each on
+ * one of its own questions and asked only once the site taps one of the choices it names (`follow_up`); for a job with
+ * no video reading, the kind of job and its main object read from the description (`sentenceReading`); and a concise
+ * title for companies (`title`, owner 2026-11-30), screened like the brief's other words before a company reads it.
  */
 import { z } from "zod";
 import type { FitSummaryRow } from "./companyJobPage";
 import {
-  CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, isJobFactKey,
-  jobFactLabel, sanitizeJobFacts, type JobFactKey, type JobFacts,
+  CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, READER_JOB_KINDS,
+  isJobFactKey, jobFactLabel, sanitizeJobFacts, type JobFactKey, type JobFacts, type ReaderJobKind,
 } from "./jobFacts";
 
 export const JOB_BRIEF_SCHEMA_VERSION = "job_brief.v1";
@@ -40,6 +48,16 @@ export const JOB_BRIEF_CHOICES_MIN = 2;
 export const JOB_BRIEF_CHOICES_MAX = CUSTOM_JOB_FACT_CHOICES_MAX;
 /** A row's id: snake_case, at most 32 characters (the key of its answer under `job_facts.custom`). */
 export const JOB_BRIEF_ID = CUSTOM_JOB_FACT_ID;
+/** The most rows that ask the site something (a catalog question or one of the brief's own): two to five (owner, 2026-11-30). */
+export const JOB_BRIEF_QUESTIONS_MAX = 5;
+/** The most follow-ups in one brief, each on one of its own questions. */
+export const JOB_BRIEF_FOLLOW_UPS_MAX = 2;
+/** The longest line under one of the brief's own questions saying why companies ask it. */
+export const JOB_BRIEF_WHY_MAX = 90;
+/** The longest name of the job's main object read from the site's description. */
+export const JOB_BRIEF_OBJECT_MAX = 60;
+/** The longest title for companies (owner, 2026-11-30: "the 'title' can be made more concise by AI"). */
+export const JOB_BRIEF_TITLE_MAX = 64;
 
 /**
  * The video reading's numeric and closed-list estimates a row may name (`job_estimates` in
@@ -53,11 +71,21 @@ export type JobBriefEstimateField = (typeof JOB_BRIEF_ESTIMATE_FIELDS)[number];
 export const JOB_BRIEF_EVIDENCE = ["site_answer", "video_estimate", "site_sentence", "ask_site"] as const;
 export type JobBriefEvidence = (typeof JOB_BRIEF_EVIDENCE)[number];
 
+/**
+ * One more question on one of the brief's own questions, asked only once the site taps one of the choices in `when`
+ * (each exactly one of its question's choices). Its answer is kept under `job_facts.custom` by its own id, as its
+ * question's is, and a company reads it as a row of its own under that question.
+ */
+export type JobBriefFollowUp = { id: string; label: string; when: string[]; question: string; choices: string[]; why?: string };
+
 export type JobBriefRow = { id: string; label: string } & (
   | { evidence: "site_answer"; answer_key: JobFactKey }
   | { evidence: "video_estimate"; estimate_fields: JobBriefEstimateField[] }
   | { evidence: "site_sentence"; quote: string }
-  | { evidence: "ask_site"; question: string; choices: string[] });
+  | { evidence: "ask_site"; question: string; choices: string[]; why?: string; follow_up?: JobBriefFollowUp });
+
+/** For a job with no video reading: the kind of job and its main object as the brief read them from the site's description. */
+export type JobBriefSentenceReading = { kind: ReaderJobKind | null; object: string | null };
 
 /** The brief as the job record stores it (`job_brief`): its rows, when they were written and from which inputs. */
 export interface StoredJobBrief {
@@ -66,6 +94,10 @@ export interface StoredJobBrief {
   generatedAtIso: string;
   /** The digest of the inputs it was written from (`jobBriefDigest` in `server/utils/jobBrief.ts`); a changed input is a new brief. */
   inputDigest: string;
+  /** The kind and object read from the description, for a job written without a video reading; absent otherwise. */
+  sentenceReading?: JobBriefSentenceReading;
+  /** A concise title for companies (`sanitizeJobBriefTitle`); absent when none was kept. */
+  title?: string;
 }
 
 /* ---------------------------------------------------------------------------------------------- words it may not use */
@@ -96,7 +128,8 @@ const jobBriefRowSchema = z.discriminatedUnion("evidence", [
   z.object({ evidence: z.literal("video_estimate"), estimate_fields: z.array(z.string()).min(1).max(JOB_BRIEF_ESTIMATE_FIELDS.length * 2) }),
   z.object({ evidence: z.literal("site_sentence"), quote: oneLine(JOB_BRIEF_QUOTE_MAX) }),
   z.object({ evidence: z.literal("ask_site"), question: oneLine(JOB_BRIEF_QUESTION_MAX),
-    choices: z.array(z.string()).min(JOB_BRIEF_CHOICES_MIN).max(JOB_BRIEF_CHOICES_MAX + 2) }),
+    choices: z.array(z.string()).min(JOB_BRIEF_CHOICES_MIN).max(JOB_BRIEF_CHOICES_MAX + 2), why: z.unknown().optional(),
+    follow_up: z.unknown().optional() }),
 ]).and(z.object({ id: z.string().regex(JOB_BRIEF_ID), label: oneLine(JOB_BRIEF_LABEL_MAX) }));
 
 /** A choice the code adds itself: the site's page always offers "Not sure". */
@@ -123,6 +156,88 @@ export const JOB_BRIEF_QUOTE_MAX_SHARE = 0.8;
 export function quoteRepeatsSentence(quote: string, sentence: string): boolean {
   const whole = folded(sentence).replace(/[.!?]+$/u, "");
   return whole.length > 0 && folded(quote).replace(/[.!?]+$/u, "").length >= JOB_BRIEF_QUOTE_MAX_SHARE * whole.length;
+}
+
+/** A capitalised word after the first, which reads as a name (a short acronym in capitals aside). */
+function capitalisedInside(text: string): boolean {
+  const later = text.replace(/^\s*\S+/, "");
+  return [...later.matchAll(/\p{Lu}\p{L}*/gu)].some(match => !/^\p{Lu}{2,3}s?$/u.test(match[0]));
+}
+
+/**
+ * The line under one of the brief's own questions saying why companies ask it, or null: one line of at most 90
+ * characters in sentence case, with no figure (a reason, never a number nobody gave) and no money, identity or robot make.
+ */
+export function sanitizeWhyLine(raw: unknown): string | null {
+  if (typeof raw !== "string" || /[\r\n]/.test(raw)) return null;
+  const text = raw.replace(/\s+/g, " ").trim();
+  if (!text || text.length > JOB_BRIEF_WHY_MAX || /\p{N}/u.test(text) || capitalisedInside(text) || jobBriefWordsRefused(text)) return null;
+  return text;
+}
+
+/** Two to four distinct short choices with no refused word, "Not sure" left to the code; null when they are not. */
+function cleanChoices(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length < JOB_BRIEF_CHOICES_MIN || raw.length > JOB_BRIEF_CHOICES_MAX + 2) return null;
+  const choices: string[] = [];
+  for (const choice of raw) {
+    const text = typeof choice === "string" ? choice.replace(/\s+/g, " ").trim() : "";
+    if (!text || text.length > JOB_BRIEF_CHOICE_MAX || jobBriefWordsRefused(text)) return null;
+    if (NOT_SURE_LIKE.test(text) || choices.some(other => folded(other) === folded(text))) continue;
+    choices.push(text);
+  }
+  return choices.length >= JOB_BRIEF_CHOICES_MIN && choices.length <= JOB_BRIEF_CHOICES_MAX ? choices : null;
+}
+
+/**
+ * A follow-up on one of the brief's own questions, or null: its own snake_case id (not its question's), a label as a
+ * row's label is checked, a question and choices as the row's own are, a why-line when one passes, and `when`: the
+ * question's choices that ask it, each one of them exactly (case and spacing aside), kept in the question's words.
+ */
+export function sanitizeJobBriefFollowUp(raw: unknown, parent: { id: string; choices: readonly string[] }): JobBriefFollowUp | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  const line = (text: unknown, max: number) => typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+  const id = typeof value.id === "string" ? value.id : "";
+  if (!JOB_BRIEF_ID.test(id) || id === parent.id) return null;
+  const label = line(value.label, JOB_BRIEF_LABEL_MAX), question = line(value.question, JOB_BRIEF_QUESTION_MAX);
+  if (!label || label.length > JOB_BRIEF_LABEL_MAX || /\p{N}/u.test(label) || jobBriefWordsRefused(label)) return null;
+  if (!question || question.length > JOB_BRIEF_QUESTION_MAX || jobBriefWordsRefused(question)) return null;
+  const choices = cleanChoices(value.choices);
+  if (!choices) return null;
+  const when = (Array.isArray(value.when) ? value.when : []).flatMap(item => {
+    const match = typeof item === "string" ? parent.choices.find(choice => folded(choice) === folded(item)) : undefined;
+    return match ? [match] : [];
+  }).filter((choice, index, list) => list.indexOf(choice) === index);
+  if (!when.length || when.length >= parent.choices.length) return null;
+  const why = sanitizeWhyLine(value.why);
+  return { id, label, when, question, choices, ...(why ? { why } : {}) };
+}
+
+/**
+ * The kind of job and its main object as the brief read them from the site's description, for a job with no video
+ * reading; null when neither passes. The kind is one the video reading can give (`READER_JOB_KINDS`). The object is a
+ * short noun phrase in lower case, with no figure and no refused word, that the description holds (case and spacing
+ * aside), so it names nothing the site did not write.
+ */
+export function sanitizeSentenceReading(raw: { kind?: unknown; object?: unknown }, sentence: string): JobBriefSentenceReading | null {
+  const kind = (READER_JOB_KINDS as readonly unknown[]).includes(raw.kind) ? raw.kind as ReaderJobKind : null;
+  const text = typeof raw.object === "string" ? raw.object.replace(/\s+/g, " ").trim() : "";
+  const object = text.length >= 2 && text.length <= JOB_BRIEF_OBJECT_MAX && !/\p{Lu}|\p{N}/u.test(text) && /\p{L}/u.test(text)
+    && !jobBriefWordsRefused(text) && quoteInSentence(text, sentence) ? text : null;
+  return kind || object ? { kind, object } : null;
+}
+
+/**
+ * A concise title for the job as companies read it ("Move sealed cartons from conveyor to cart"), or null: one line of
+ * three to 64 characters in sentence case, beginning with a letter, with no figure (none the site did not give), no
+ * closing full stop, and no money, identity or robot make. The site's identity is screened on the company's page.
+ */
+export function sanitizeJobBriefTitle(raw: unknown): string | null {
+  if (typeof raw !== "string" || /[\r\n]/.test(raw)) return null;
+  const text = raw.replace(/\s+/g, " ").trim().replace(/[.]+$/u, "").trim();
+  if (text.length < 3 || text.length > JOB_BRIEF_TITLE_MAX || !/^\p{Lu}/u.test(text) || /\p{N}/u.test(text) || capitalisedInside(text)
+    || jobBriefWordsRefused(text)) return null;
+  return text;
 }
 
 /**
@@ -154,32 +269,45 @@ export function sanitizeJobBriefRow(raw: unknown, context: { sentence?: string; 
       return { ...base, evidence: "site_sentence", quote: row.quote };
     case "ask_site": {
       if (jobBriefWordsRefused(row.question)) return null;
-      const choices: string[] = [];
-      for (const choice of row.choices) {
-        const text = typeof choice === "string" ? choice.replace(/\s+/g, " ").trim() : "";
-        if (!text || text.length > JOB_BRIEF_CHOICE_MAX || jobBriefWordsRefused(text)) return null;
-        if (NOT_SURE_LIKE.test(text) || choices.some(other => folded(other) === folded(text))) continue;
-        choices.push(text);
-      }
-      return choices.length >= JOB_BRIEF_CHOICES_MIN && choices.length <= JOB_BRIEF_CHOICES_MAX
-        ? { ...base, evidence: "ask_site", question: row.question, choices } : null;
+      const choices = cleanChoices(row.choices);
+      if (!choices) return null;
+      // A why-line or a follow-up that does not pass is left out; the question stays.
+      const why = sanitizeWhyLine(row.why);
+      const followUp = row.follow_up === undefined ? null : sanitizeJobBriefFollowUp(row.follow_up, { id: row.id, choices });
+      return { ...base, evidence: "ask_site", question: row.question, choices, ...(why ? { why } : {}),
+        ...(followUp ? { follow_up: followUp } : {}) };
     }
   }
 }
 
 /**
  * The rows of a model's answer, or of a stored brief, that may be used: each one checked (`sanitizeJobBriefRow`), the
- * first of any repeated id and the first row for each catalog question kept, at most six, in the model's order.
+ * first of any repeated id and the first row for each catalog question kept, at most six, in the model's order; of them
+ * at most five ask the site (`JOB_BRIEF_QUESTIONS_MAX`), and at most two carry a follow-up (`JOB_BRIEF_FOLLOW_UPS_MAX`).
  */
 export function sanitizeJobBriefRows(raw: unknown, context: { sentence?: string; estimates?: ReadonlySet<JobBriefEstimateField> } = {}):
   JobBriefRow[] {
   if (!Array.isArray(raw)) return [];
   const rows: JobBriefRow[] = [];
+  const ids = new Set<string>();
+  let asks = 0, followUps = 0;
   for (const item of raw.slice(0, JOB_BRIEF_MAX_ROWS * 3)) {
     if (rows.length >= JOB_BRIEF_MAX_ROWS) break;
-    const row = sanitizeJobBriefRow(item, context);
-    if (!row || rows.some(other => other.id === row.id)) continue;
-    if (row.evidence === "site_answer" && rows.some(other => other.evidence === "site_answer" && other.answer_key === row.answer_key)) continue;
+    let row = sanitizeJobBriefRow(item, context);
+    if (!row || ids.has(row.id)) continue;
+    const key = row.evidence === "site_answer" ? row.answer_key : null;
+    if (key && rows.some(other => other.evidence === "site_answer" && other.answer_key === key)) continue;
+    // At most five rows ask the site, and at most two follow-ups in all, each with an id no other row or follow-up has.
+    const asksSite = row.evidence === "site_answer" || row.evidence === "ask_site";
+    if (asksSite && asks >= JOB_BRIEF_QUESTIONS_MAX) continue;
+    // A follow-up whose id another row or follow-up has is left out (an answer under that id would mean two things).
+    if (row.evidence === "ask_site" && row.follow_up && (followUps >= JOB_BRIEF_FOLLOW_UPS_MAX || ids.has(row.follow_up.id))) {
+      const { follow_up: _dropped, ...rest } = row;
+      row = rest;
+    }
+    if (row.evidence === "ask_site" && row.follow_up) { followUps += 1; ids.add(row.follow_up.id); }
+    if (asksSite) asks += 1;
+    ids.add(row.id);
     rows.push(row);
   }
   return rows;
@@ -191,7 +319,12 @@ export function sanitizeStoredJobBrief(value: unknown): StoredJobBrief | null {
   const raw = value as Record<string, unknown>;
   if (raw.schemaVersion !== JOB_BRIEF_SCHEMA_VERSION || typeof raw.inputDigest !== "string" || !/^[a-f0-9]{64}$/.test(raw.inputDigest)) return null;
   const generatedAtIso = typeof raw.generatedAtIso === "string" && !Number.isNaN(Date.parse(raw.generatedAtIso)) ? raw.generatedAtIso : "";
-  return { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows: sanitizeJobBriefRows(raw.rows), generatedAtIso, inputDigest: raw.inputDigest };
+  const stored = raw.sentenceReading && typeof raw.sentenceReading === "object" ? raw.sentenceReading as Record<string, unknown> : null;
+  // The object was checked against the description it was read from when it was written; here its shape again.
+  const sentenceReading = stored ? sanitizeSentenceReading(stored, typeof stored.object === "string" ? stored.object : "") : null;
+  const title = sanitizeJobBriefTitle(raw.title);
+  return { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows: sanitizeJobBriefRows(raw.rows), generatedAtIso, inputDigest: raw.inputDigest,
+    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}) };
 }
 
 /* ------------------------------------------------------------------------------------------- values, written by code */
@@ -273,7 +406,10 @@ export function jobBriefWords(brief: StoredJobBrief): string[] {
     add(row.label);
     if (row.evidence === "site_sentence") add(row.quote);
     if (row.evidence === "ask_site") row.choices.forEach(add);
+    if (row.evidence === "ask_site" && row.follow_up) { add(row.follow_up.label); row.follow_up.choices.forEach(add); }
   }
+  // The title for companies is screened in the same pass (`companyBriefTitle` on the server).
+  if (brief.title) add(brief.title);
   return words;
 }
 
@@ -338,8 +474,18 @@ export interface JobBriefCompanyInputs {
 export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBriefCompanyInputs): FitSummaryRow[] | null {
   if (!brief) return null;
   const answers = sanitizeJobFacts(inputs.facts);
-  const rows = brief.rows.map(row => companyRow(row, inputs, answers)).filter((row): row is FitSummaryRow => row !== null);
-  if (rows.length < JOB_BRIEF_MIN_ROWS) return null;
+  const shown = brief.rows.map(row => ({ row, shown: companyRow(row, inputs, answers) }));
+  if (shown.filter(item => item.shown !== null).length < JOB_BRIEF_MIN_ROWS) return null;
+  // A follow-up is read under its question, only once the site tapped a choice that asks it.
+  const rows = shown.flatMap(({ row, shown: item }): FitSummaryRow[] => {
+    if (!item) return [];
+    const follow = row.evidence === "ask_site" ? row.follow_up : undefined;
+    const tapped = row.evidence === "ask_site" ? answers?.custom?.[row.id] : undefined;
+    if (!follow || typeof tapped !== "number" || !follow.when.includes(row.evidence === "ask_site" ? row.choices[tapped] : "")) return [item];
+    const followRow = companyRow({ id: follow.id, label: follow.label, evidence: "ask_site", question: follow.question, choices: follow.choices },
+      inputs, answers);
+    return followRow ? [item, followRow] : [item];
+  });
   const asked = new Set(brief.rows.flatMap(row => row.evidence === "site_answer" ? [row.answer_key] : []));
   const isDecision = (key: JobFactKey) => (DECISION_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
   const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && !isDecision(key) && answers?.[key] && answers[key] !== "unsure").flatMap(key => {
@@ -367,24 +513,37 @@ export function jobBriefShowable(brief: StoredJobBrief | null, inputs: Pick<JobB
 
 /* ------------------------------------------------------------------------------------- the questions the site is asked */
 
+/** A follow-up as the site's page receives it: asked once the site taps a choice whose index is in `on`. */
+export type JobBriefFollowUpQuestion = { id: string; question: string; choices: string[]; why?: string; on: number[] };
+
 /** One question on the site's job page: a catalog question by its key, or one of the brief's own with its choices. */
-export type JobBriefQuestion = { kind: "catalog"; key: JobFactKey } | { kind: "custom"; id: string; question: string; choices: string[] };
+export type JobBriefQuestion = { kind: "catalog"; key: JobFactKey }
+  | { kind: "custom"; id: string; question: string; choices: string[]; why?: string; followUp?: JobBriefFollowUpQuestion };
 
 /** The questions a brief asks the site, in its order: the catalog questions it reads answers from, and its own. */
 export function jobBriefQuestions(brief: StoredJobBrief): JobBriefQuestion[] {
   return brief.rows.flatMap((row): JobBriefQuestion[] => row.evidence === "site_answer" ? [{ kind: "catalog", key: row.answer_key }]
-    : row.evidence === "ask_site" ? [{ kind: "custom", id: row.id, question: row.question, choices: [...row.choices] }] : []);
+    : row.evidence === "ask_site" ? [{ kind: "custom", id: row.id, question: row.question, choices: [...row.choices],
+      ...(row.why ? { why: row.why } : {}),
+      ...(row.follow_up ? { followUp: { id: row.follow_up.id, question: row.follow_up.question, choices: [...row.follow_up.choices],
+        ...(row.follow_up.why ? { why: row.follow_up.why } : {}),
+        on: row.follow_up.when.map(choice => row.choices.indexOf(choice)).filter(index => index >= 0) } } : {}) }] : []);
 }
 
 /** "Not sure", offered with every one of the brief's own questions. */
 export const JOB_BRIEF_NOT_SURE = NOT_SURE_LABEL;
 
-/** The brief's questions as the site's job page receives them: a short version to key the walk by, and the questions. */
-export interface SiteJobBrief { version: string; questions: JobBriefQuestion[] }
+/**
+ * The brief's questions as the site's job page receives them: a short version to key the walk by, the questions, and for
+ * a job with no video reading the kind and object the brief read from the description (the catalog's questions name the
+ * object, as they name a video reading's).
+ */
+export interface SiteJobBrief { version: string; questions: JobBriefQuestion[]; reading?: { kind: ReaderJobKind | null; object: string | null; others: string[] } }
 
 /** The site's payload for a current brief (`siteJobBriefOf` on the server). */
 export function siteJobBriefPayload(brief: StoredJobBrief): SiteJobBrief {
-  return { version: brief.inputDigest.slice(0, 16), questions: jobBriefQuestions(brief) };
+  return { version: brief.inputDigest.slice(0, 16), questions: jobBriefQuestions(brief),
+    ...(brief.sentenceReading ? { reading: { ...brief.sentenceReading, others: [] } } : {}) };
 }
 
 /** The status read's `jobBrief`, or null: a short version and well-formed questions only, as any payload is read. */
@@ -400,9 +559,19 @@ export function sanitizeSiteJobBrief(value: unknown): SiteJobBrief | null {
       continue;
     }
     if (question?.kind !== "custom") continue;
-    const row = sanitizeJobBriefRow({ id: question.id, label: "Question", evidence: "ask_site", question: question.question, choices: question.choices });
-    if (row?.evidence === "ask_site" && !questions.some(other => other.kind === "custom" && other.id === row.id))
-      questions.push({ kind: "custom", id: row.id, question: row.question, choices: row.choices });
+    const row = sanitizeJobBriefRow({ id: question.id, label: "Question", evidence: "ask_site", question: question.question, choices: question.choices,
+      why: question.why });
+    if (row?.evidence !== "ask_site" || questions.some(other => other.kind === "custom" && other.id === row.id)) continue;
+    const follow = question.followUp as Record<string, unknown> | null | undefined;
+    const on = Array.isArray(follow?.on) ? follow!.on.filter((index): index is number => Number.isInteger(index) && (index as number) >= 0
+      && (index as number) < row.choices.length) : [];
+    const followUp = follow ? sanitizeJobBriefFollowUp({ ...follow, label: "Question", when: on.map(index => row.choices[index]) },
+      { id: row.id, choices: row.choices }) : null;
+    questions.push({ kind: "custom", id: row.id, question: row.question, choices: row.choices, ...(row.why ? { why: row.why } : {}),
+      ...(followUp ? { followUp: { id: followUp.id, question: followUp.question, choices: followUp.choices,
+        ...(followUp.why ? { why: followUp.why } : {}), on: followUp.when.map(choice => row.choices.indexOf(choice)) } } : {}) });
   }
-  return { version: raw.version, questions };
+  const reading = raw.reading && typeof raw.reading === "object" ? raw.reading as Record<string, unknown> : null;
+  const read = reading ? sanitizeSentenceReading(reading, typeof reading.object === "string" ? reading.object : "") : null;
+  return { version: raw.version, questions, ...(read ? { reading: { ...read, others: [] } } : {}) };
 }

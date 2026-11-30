@@ -6,14 +6,15 @@ export type { PublicLiveJob } from "../../client/src/types/taskBrowse";
 import { jobCardAnswerShared, loadJobCardAnswerHeadline } from "./jobCardAnswer";
 import { loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceOf, type TeamJobAccess, type TeamJobAccessContext } from "./teamJobAccess";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
+import { companyBriefTitle, companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, siteSentenceSource,
+  summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { describedJobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
 import { KINDS_OF_JOB_TYPE } from "../../client/src/lib/jobFacts";
 import { jobReadingOf } from "./siteRobotFit";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { storedCompanySimulation } from "./websiteCompanySimulation";
-import { loadScreenings, screenAndWait, screenInBackground } from "./freeTextScreening";
+import { loadScreenings, NOTHING_SCREENED, screenAndWait, screenInBackground, type Screenings } from "./freeTextScreening";
 import { siteGroupsForList } from "./sitePoster";
 
 /**
@@ -73,6 +74,12 @@ export async function libraryJobStage(id: string, record: Record<string, any>): 
   }
 }
 
+/** The job's brief while it was written from what the record holds now, for its title (`companyBriefTitle`); null otherwise. */
+async function currentJobBrief(record: Record<string, any>, brief: FirebaseFirestore.DocumentData | undefined) {
+  const { jobBriefOfRecord } = await import("./jobBrief");
+  try { return jobBriefOfRecord(record, brief).current; } catch { return null; }
+}
+
 async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   session?: FirebaseFirestore.DocumentData, brief?: FirebaseFirestore.DocumentData,
   /** How long one card's own read waits for a model pass its sentence still needs; the whole list waits for none. */
@@ -80,37 +87,43 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   const { captureId } = siteWalkthroughIdentity(card.id, record);
   // A described job (owner, 2026-11-29): no video yet; its words as its page reads them (`describedJob.ts`).
   if (card.described) {
-    const [country, known, { describedJobModelScreening, describedJobWordsForCompany }, { siteSentenceSource }] = await Promise.all([
-      companyPlaceOf(record), knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage")]);
-    let sentence: string;
+    const [country, known, { describedJobModelScreening, describedJobWordsForCompany }, { siteSentenceSource }, jobBrief] = await Promise.all([
+      companyPlaceOf(record), knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage"), currentJobBrief(record, brief)]);
+    let sentence: string, briefTitle: string | null;
     // The name check off: the deterministic screening alone. On (the default): the sentence as a video job's card reads
-    // it, empty until the model pass over it has succeeded, which starts now.
-    if (!describedJobModelScreening()) sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
-    else {
+    // it, empty until the model pass over it has succeeded, which starts now. The brief's title goes the same way.
+    if (!describedJobModelScreening()) {
+      sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+      briefTitle = companyBriefTitle(jobBrief, known, NOTHING_SCREENED(), true);
+    } else {
+      const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results), title: companyBriefTitle(jobBrief, known, results) });
       const screenings = await loadScreenings(card.id);
-      sentence = siteSentenceForCompany(brief, known, screenings);
+      let words = read(screenings);
       if (screenings.missing.length && screeningWaitMs > 0) {
-        if (await screenAndWait(card.id, screenings.missing, screeningWaitMs))
-          sentence = siteSentenceForCompany(brief, known, await loadScreenings(card.id));
+        if (await screenAndWait(card.id, screenings.missing, screeningWaitMs)) words = read(await loadScreenings(card.id));
       } else screenInBackground(card.id, screenings.missing);
+      ({ sentence, title: briefTitle } = words);
     }
     const summaryLine = await summaryLineForCompany(card.id, sentence, known, siteSentenceSource(brief));
     return { ...card, region: card.region || country || "", sentence, ...(summaryLine ? { summaryLine } : {}),
       simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
-      // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
-      headline: describedJobHeadline(card.taskFamily, jobTitleForDisplay(card.title), summaryLine), headlineFacts: rateInWords(readJobFacts(record)) };
+      // The brief's concise title once screened (owner, 2026-11-30); else the category title, or for a job the reading
+      // cannot place its summary's action and item (`describedJobHeadline`).
+      headline: briefTitle ?? describedJobHeadline(card.taskFamily, jobTitleForDisplay(card.title), summaryLine),
+      headlineFacts: rateInWords(readJobFacts(record)) };
   }
   const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
-  const [country, simulationStage, known, screenings] = await Promise.all([
+  const [country, simulationStage, known, screenings, jobBrief] = await Promise.all([
     companyPlaceOf(record),
     simulationDownloadAvailable ? "simulation_built" as const : libraryJobStage(card.id, record),
     knownSiteIdentity(record).catch(() => null),
     loadScreenings(card.id),
+    currentJobBrief(record, brief),
   ]);
-  // The site's sentence, and the title's object name from the video reading, only once the model pass over each has
-  // succeeded (`siteWordsForCompany`, `companyJobHeadline`); else it starts now.
+  // The site's sentence, and the title (the brief's own, else the object name from the video reading), only once the
+  // model pass over each has succeeded (`siteWordsForCompany`, `companyJobHeadline`); else it starts now.
   const read = (results: typeof screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
-    headline: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results) });
+    headline: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results, jobBrief) });
   let words = read(screenings);
   if (screenings.missing.length && screeningWaitMs > 0) {
     if (await screenAndWait(card.id, screenings.missing, screeningWaitMs)) words = read(await loadScreenings(card.id));

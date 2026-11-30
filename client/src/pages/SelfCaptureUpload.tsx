@@ -87,6 +87,8 @@ type TaskStatus = {
   jobReading?: JobReading | null;
   /** The job brief's questions, asked in place of the catalog's while the brief is used (`client/src/lib/jobBrief.ts`). */
   jobBrief?: SiteJobBrief | null;
+  /** Whether the brief may still land: the quick taps after posting wait a few seconds for it (owner, 2026-11-30). */
+  jobBriefPending?: boolean;
   /** The first look as the Pipeline's published table words it, for the owner only. */
   firstLookTable?: FirstLookWords | null;
   /** What the delivered simulation holds (`simulationContentsOf`), for the owner only; null before one is delivered. */
@@ -673,6 +675,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             jobFacts: data.scope === "owner" ? data.jobFacts ?? null : null,
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
             jobBrief: data.scope === "owner" ? sanitizeSiteJobBrief(data.jobBrief) : null,
+            jobBriefPending: data.scope === "owner" && data.jobBriefPending === true,
             firstLookTable: data.scope === "owner" && data.firstLookTable && Array.isArray(data.firstLookTable.rows) ? data.firstLookTable : null,
             simulationContents: data.scope === "owner" ? readSimulationContents(data.simulationContents) : null,
             captureReceived: data.captureReceived === true,
@@ -1077,7 +1080,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it while the page can take one (S-2).
   const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh };
-  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts) : false;
+  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief) : false;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
@@ -1104,7 +1107,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // job's status is read (owner, 2026-11-30; X-8).
   useLandOnSection(SITE_SECTIONS, currentStatusKnown && view === "main");
   const describedPage = !described || describedStep === "video" ? null
-    : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts}
+    : describedStep === "taps" ? <QuickTaps token={token} taskFamily={taskFamily} facts={status?.jobFacts} brief={status?.jobBrief ?? null}
+      briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
       onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
@@ -1119,8 +1123,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         sentence={brief?.summary ?? null} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} />
       {!describedActFirst && describedOffers}
       {!describedActFirst && describedResponses}
-      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described`} token={token} facts={status?.jobFacts as never}
-        taskFamily={taskFamily} reading={null} brief={null} onSaved={refresh} />}
+      {/* The brief's questions once it lands (owner, 2026-11-30), here and not as a second interruption of the taps. */}
+      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token}
+        facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
+        onSaved={refresh} />}
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
       {textAlerts}
       {settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}

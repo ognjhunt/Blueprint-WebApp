@@ -54,8 +54,10 @@ subject says the job is not in front of companies until its link is opened;
 if it is still unopened a day after posting, one reminder goes, within the
 same limits (`server/utils/jobLinkReminder.ts`). A listed described job's words get the name check a video job's words get
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
-one cap, and nobody reads them until that pass succeeds. It is the only thing a
-described job spends on. A job's description may run to 5,000 characters (owner,
+one cap, and nobody reads them until that pass succeeds. It and the job brief
+(below, with the lesson a company's answer on the job teaches the next brief)
+are the only things a described job spends on (owner, 2026-11-30), each under
+the job's one $40 cap. A job's description may run to 5,000 characters (owner,
 2026-11-30; `JOB_DESCRIPTION_MAX_LENGTH`), and the hold and the name check read
 every character before anyone else does. A pass is still held at the adapters'
 input ceiling, which a description stays far below, so what a pass is held at and
@@ -160,7 +162,31 @@ offer needs the job to be listed, never a video. Every job is also asked three
 things a company's first call asks: whether the job is approved to go ahead,
 the site's part in the decision and how many people do the job on a shift
 (`DECISION_JOB_FACT_KEYS`: fixed choices, never a figure or a name, and never
-in the task context, the brief or anything sent to the Pipeline). The first
+in the task context, the brief or anything sent to the Pipeline).
+
+The quick questions adapt to the job (owner, 2026-11-30). When a job is posted,
+with or without a video, its job brief (`server/utils/jobBrief.ts`) is started at
+once from the site's description, after the identity pass, and its city and
+state; the post never waits for it. The brief, one small-tier model call, reads
+the kind of job and its main object from the description (a video reading,
+when it lands, wins and the brief is written again), chooses two to five
+questions (a catalog question wherever one fits, since offers are matched on
+those answers; its own where none does; nothing the description already says),
+each of its own with one line on why companies ask it, at most two follow-ups
+asked only after the choice that asks them, and a concise title that a company
+reads on its Find jobs card and the job's page once screened like the brief's
+other words. The site is asked when it wants the job first (no model needed),
+then the brief's questions, then the three above (`adaptiveTapSequence` in
+`client/src/lib/adaptiveTaps.ts`); a brief not ready a few seconds after that
+first question leaves today's questions for the visit, and the job page asks the
+brief's once it lands. Choices only, never free text. Each run is held against
+the job's one $40 cap; a run from a description alone for a poster not yet
+proven also counts against a daily limit across such jobs
+(`BLUEPRINT_JOB_BRIEF_UNPROVEN_DAILY_LIMIT`, 40 by default); past either, or with
+`BLUEPRINT_JOB_BRIEF_AT_POSTING` set to exactly `off`, the site gets today's
+fixed questions for the job's kind and companies the catalog's rows. A company's
+"Need more details" or "Not a fit" on a job with no video teaches the next job
+of the kind the brief read (`server/utils/jobBriefLessons.ts`). The first
 look is one sentence with the rest behind "Why"; the deployment sheet is
 folded. A company may give a booking link with its offer (its own website's
 host or a listed scheduling service, `acceptedBookingUrl`); the site gets it

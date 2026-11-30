@@ -4,7 +4,9 @@
  * Built field by field. It reads the site's own sentence (the brief's summary), the site's quick answers (`job_facts`),
  * the country (decrypted from the place's country alone, else the capture region; with the state or city only under a
  * statement listed in `RECORDING_VERSION_PLACE_LEVEL`), the job packet's media identities and the Pipeline's facts
- * about the job's object (`packetFactsForCompany`). Not the first look: it stays on the site's own pages (owner,
+ * about the job's object (`packetFactsForCompany`), and the job's brief (`server/utils/jobBrief.ts`: its rows as "At a
+ * glance" and, since 2026-11-30 (owner), its concise title as the heading, each word screened as the site's words are,
+ * `companyFitSummary`, `companyBriefTitle`). Not the first look: it stays on the site's own pages (owner,
  * 2026-11-25). It never reads the site's name, typed address, email, phone or the submitter's name, so none can
  * reach the payload; plant-and-prove tests keep it so. Media are tickets bound to this viewer, re-checked on every
  * request (`companyMediaAllowed`).
@@ -143,6 +145,17 @@ async function placeField(stored: unknown): Promise<string | null> {
 }
 
 /**
+ * The city and state the site gave for its job, as the job brief reads them for context (`server/utils/jobBrief.ts`): the
+ * structured fields only, each a place-shaped name (`placeField`) or null; never the address, postal code or typed place.
+ * Null when neither is on record.
+ */
+export async function jobCityState(record: Record<string, any>): Promise<{ city: string | null; state: string | null } | null> {
+  const metadata = record.request?.siteLocationMetadata;
+  const [city, state] = await Promise.all([placeField(metadata?.city), placeField(metadata?.state)]);
+  return city || state ? { city, state } : null;
+}
+
+/**
  * The place as a company reads it: the country (`countryOf`), with the state, or the city and state, before it only
  * when the recording statement the site accepted is listed in `RECORDING_VERSION_PLACE_LEVEL`. Reads only the
  * structured city and state fields, never the address, postal code, typed place, site name or coordinates. A field that
@@ -278,23 +291,52 @@ function companyJobObject(name: string | null, known: KnownSiteIdentity, screeni
  */
 export function companyFitSummary(input: { jobBrief: StoredJobBrief | null; estimates: JobBriefEstimates | null; sentence: string;
   facts: Partial<JobFacts> | null; taskFamily: string; reading: Pick<JobReading, "kind" | "object" | "others"> | null;
-  estimated: ReadonlySet<JobFactKey> }, known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED()): FitSummaryRow[] {
+  estimated: ReadonlySet<JobFactKey> }, known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED(),
+  deterministicOnly = false): FitSummaryRow[] {
   const catalog = () => fitSummary(input.facts, input.taskFamily, input.reading, input.estimated);
   if (!input.jobBrief || !known) return catalog();
-  const words = jobBriefWords(input.jobBrief).filter(text => deterministicPassesKeep(text, known));
-  const screened = modelPassKeeps(words, screenings);
-  if (screened.state !== "shown") return catalog();
-  const kept = new Set(words.filter((_, index) => screened.kept[index]));
+  const kept = briefWordsKept(input.jobBrief, known, screenings, deterministicOnly);
+  if (!kept) return catalog();
   return jobBriefFitSummary(input.jobBrief, { facts: input.facts, estimates: input.estimates, sentence: input.sentence,
     estimated: input.estimated, shown: text => kept.has(text), objectRow: fitObjectRow(input.reading) }) ?? catalog();
 }
 
 /**
+ * The brief's words (its labels, quotes, choices and title, `jobBriefWords`) a company may read, or null while the model
+ * pass over them has not succeeded: each one the site's identity leaves untouched and the model pass keeps whole, read as
+ * one text so one pass covers them all, the fit summary and the title alike. `deterministicOnly` (a described job with
+ * the name check off, `describedJobModelScreening`): the deterministic screening a described job's words get then
+ * (`describedJobWordsForCompany`) in place of the model pass, and nothing is spent.
+ */
+function briefWordsKept(brief: StoredJobBrief, known: KnownSiteIdentity, screenings: Screenings, deterministicOnly: boolean): Set<string> | null {
+  const words = jobBriefWords(brief).filter(text => deterministicPassesKeep(text, known)
+    && (!deterministicOnly || describedJobWordsForCompany(text, known) === text.trim()));
+  if (deterministicOnly) return new Set(words);
+  const screened = modelPassKeeps(words, screenings);
+  return screened.state === "shown" ? new Set(words.filter((_, index) => screened.kept[index])) : null;
+}
+
+/**
+ * The brief's concise title for companies (owner, 2026-11-30: "the 'title' can be made more concise by AI (for deployment
+ * companies to see)"), or null: only from a brief written from what the record holds now, and only once the screening of
+ * the brief's words keeps it whole (`briefWordsKept`). Null leaves today's title, built from the job's kind and object.
+ */
+export function companyBriefTitle(jobBrief: StoredJobBrief | null, known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED(),
+  deterministicOnly = false): string | null {
+  if (!jobBrief?.title || !known) return null;
+  return briefWordsKept(jobBrief, known, screenings, deterministicOnly)?.has(jobBrief.title) ? jobBrief.title : null;
+}
+
+/**
  * The job's title from the video reading (`jobHeadline`), with the object's name only as `companyJobObject` allows: no
- * name at all without the site's identity, or while the model pass over it has not succeeded.
+ * name at all without the site's identity, or while the model pass over it has not succeeded. With the job's current
+ * brief given, its concise title instead once screened (`companyBriefTitle`).
  */
 export function companyJobHeadline(record: Record<string, any>, taskFamily: string, fallback: string,
-  known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED()): string {
+  known: KnownSiteIdentity | null, screenings: Screenings = NOTHING_SCREENED(), jobBrief: StoredJobBrief | null = null): string {
+  // The brief's own title once it is screened (`companyBriefTitle`); the title built from the reading otherwise.
+  const titled = companyBriefTitle(jobBrief, known, screenings);
+  if (titled) return titled;
   const reading = jobReadingOf(record);
   const object = known ? companyJobObject(reading?.object ?? null, known, screenings) : null;
   return jobHeadline({ kind: reading?.kind ?? null, object, actions: readingActionsOf(record), taskFamily, fallback });
@@ -477,7 +519,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
       successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
       clarification: clarification === undefined ? undefined : siteReplyStateForCompany(clarification, known, results),
       packet,
-      headline: companyJobHeadline(record, taskFamily, jobTitleForDisplay(access.details.title), known, results),
+      headline: companyJobHeadline(record, taskFamily, jobTitleForDisplay(access.details.title), known, results, jobBrief.current),
       // The job's brief, else the questions the site's page asked, chosen the same way, "Not stated" where the site
       // skipped one; the object's name only as `companyJobObject` allows it (`companyFitSummary`).
       fit: companyFitSummary({ jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts,
@@ -612,26 +654,39 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const taskFamily = details.taskFamily;
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
+  // The job's brief, written at posting from the site's description (owner, 2026-11-30), when it was written from what the
+  // record holds now; a job with none gets one written in the background, never waited for (the catalog's rows meanwhile).
+  const { jobBriefOfRecord, requestJobBrief } = await import("./jobBrief");
+  const jobBrief = jobBriefOfRecord(record, brief);
+  if (jobBrief.wanted) requestJobBrief(requestId);
+  const fitInput = { jobBrief: jobBrief.current, estimates: null, sentence: jobBrief.sentence, facts, taskFamily, reading: null,
+    estimated: new Set<JobFactKey>() };
   // The name check off: the deterministic screening alone, nothing spent. On (`describedJobModelScreening`, the default):
   // the sentence, the success rule and the reply as a video job's page reads them (`siteSentenceForCompany`,
   // `siteWordsStateForCompany`, `siteReplyStateForCompany`), empty or not ready until the model pass has succeeded for
-  // the exact text, which is started here, waiting a little.
+  // the exact text, which is started here, waiting a little. The brief's words (its rows and title) go the same way.
   let sentence: string, successRead: ReturnType<typeof siteWordsStateForCompany>, replyRead: ReturnType<typeof siteReplyStateForCompany> | null;
+  let fit: FitSummaryRow[], briefTitle: string | null;
   if (!describedJobModelScreening()) {
     sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
     successRead = known ? { state: "shown", text: describedJobWordsForCompany(siteSuccessRuleSource(brief), known) } : { state: "pending" };
     const text = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
     replyRead = text === null ? null : { state: "shown", text };
+    fit = companyFitSummary(fitInput, known, NOTHING_SCREENED(), true);
+    briefTitle = companyBriefTitle(jobBrief.current, known, NOTHING_SCREENED(), true);
   } else {
     const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
       successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
-      reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results) });
+      reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results),
+      fit: companyFitSummary(fitInput, known, results), title: companyBriefTitle(jobBrief.current, known, results) });
     const screenings = await loadScreenings(requestId);
     let words = read(screenings);
     if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000)) words = read(await loadScreenings(requestId));
     sentence = words.sentence;
     successRead = words.successRule;
     replyRead = words.reply;
+    fit = words.fit;
+    briefTitle = words.title;
   }
   const reply = replyRead?.state === "shown" ? replyRead.text : null;
   // As on a video job's page: the rule once shown; while the site gave one that is not shown yet, said so, never its words.
@@ -657,8 +712,9 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     schemaVersion: "company_job_page.v1",
     id: requestId,
     title: details.title,
-    // The category title, or for a job the reading cannot place its summary's action and item (`describedJobHeadline`).
-    headline: describedJobHeadline(taskFamily, jobHeadline({ kind: null, object: null, actions: [], taskFamily,
+    // The brief's concise title once screened (owner, 2026-11-30); else the category title, or for a job the reading
+    // cannot place its summary's action and item (`describedJobHeadline`).
+    headline: briefTitle ?? describedJobHeadline(taskFamily, jobHeadline({ kind: null, object: null, actions: [], taskFamily,
       fallback: jobTitleForDisplay(details.title) }), summaryLine),
     headlineFacts: rateInWords(facts),
     taskFamily,
@@ -668,7 +724,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     ...(successRule ? { successRule } : {}),
     ...(successRulePending ? { successRulePending: true as const } : {}),
     jobFacts: jobFactsInWords(facts, taskFamily, null),
-    fitSummary: fitSummary(facts, taskFamily, null, new Set()),
+    // The brief's rows once its words are screened, else the catalog's rows (`companyFitSummary`).
+    fitSummary: fit,
     country,
     video: videoSaved ? { state: "preparing" } : { state: "none" },
     described: true,

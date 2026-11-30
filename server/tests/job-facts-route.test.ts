@@ -220,3 +220,40 @@ describe("a tap on a question of the job's brief", () => {
     expect((await tap({ custom: "how_often_moved", code: 0, version: shown() })).status).toBe(200);
   });
 });
+
+// Owner, 2026-11-30: the quick taps after posting wait a few seconds for the job's brief, reading its questions quickly.
+describe("GET /api/job-facts/:token/questions", () => {
+  async function questions(token = owner()) {
+    const response = await fetch(`${baseUrl}/api/job-facts/${token}/questions`);
+    return { status: response.status, body: await response.json() as Record<string, any> };
+  }
+  const SENTENCE = "Palletize the cartons from the packing line onto wooden pallets.";
+  const ROWS = [
+    { id: "heaviest_carton", label: "Heaviest carton", evidence: "site_answer", answer_key: "maxLoadedWeightKg" },
+    { id: "facing_one_way", label: "Which way cartons face", evidence: "ask_site", question: "Do the cartons face one way?",
+      choices: ["Yes", "No"], why: "Facing one way needs a robot that can find the label." },
+    { id: "hours_a_day", label: "Hours a day", evidence: "site_answer", answer_key: "hours" },
+  ];
+
+  it("says a brief may land while one can be written, then gives its questions, and reads nothing for another link", async () => {
+    sharedFakeFirestoreState.docs.set("siteTaskBriefs/req-1", { summary: SENTENCE });
+    const { resetJobBriefForTests, useJobBriefWriter, ensureJobBrief } = await import("../utils/jobBrief");
+    resetJobBriefForTests();
+    // No model and no scripted writer: none can come, so the taps ask today's questions at once.
+    expect(await questions()).toMatchObject({ status: 200, body: { ok: true, jobBrief: null, jobBriefPending: false } });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    useJobBriefWriter(async () => { await held; return { rows: ROWS, kind: "palletizing", object: "cartons" }; });
+    expect(await questions()).toMatchObject({ status: 200, body: { ok: true, jobBrief: null, jobBriefPending: true } });
+    release();
+    await ensureJobBrief("req-1");
+    const read = await questions();
+    expect(read).toMatchObject({ status: 200, body: { ok: true, jobBriefPending: false, jobBrief: {
+      reading: { kind: "palletizing", object: "cartons", others: [] },
+      questions: [{ kind: "catalog", key: "maxLoadedWeightKg" }, { kind: "custom", id: "facing_one_way",
+        why: "Facing one way needs a robot that can find the label." }, { kind: "catalog", key: "hours" }] } } });
+    expect(JSON.stringify(read.body)).not.toMatch(/Keep Me Site/);
+    expect((await questions(film())).status).toBe(403);
+    resetJobBriefForTests();
+  });
+});

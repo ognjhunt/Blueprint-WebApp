@@ -67,8 +67,10 @@ describe("the job brief through the runtime", () => {
     expect(created).toHaveBeenCalledTimes(1);
     const request = created.mock.calls[0][0];
     const { getTaskModelByProvider } = await import("../agents/provider-config");
+    // 3,000 since the rows also carry the site's questions, their why-lines and follow-ups, a kind, an object and a title
+    // (owner, 2026-11-30).
     expect(request).toMatchObject({ model: getTaskModelByProvider("free_text_redaction").openai_responses, reasoning: { effort: "low" },
-      max_output_tokens: 2_000 });
+      max_output_tokens: 3_000 });
     expect(request.model).not.toBe("a-large-model");
     // Text only: no file, image or video part in what was sent.
     expect(JSON.stringify(request)).not.toMatch(/input_file|input_image|input_video|file_id|https?:\/\//);

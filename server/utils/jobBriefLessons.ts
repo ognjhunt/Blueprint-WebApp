@@ -11,7 +11,9 @@
  * What it reads: the company's own words about its answer (for "Need more details" its question, for "Not a fit" its
  * note), only when the company gave them on its job page under a current line, after the deterministic pass took out
  * what Blueprint holds of the company's identity (`siteReasonOf`) and then of the site's (`siteWordsDeterministic`); the
- * kind of job the video reading gave; and the topics already kept for that kind. A job with no kind teaches nothing.
+ * kind of job the video reading gave, or for a job with no video reading the kind its job brief read from the site's
+ * description (owner, 2026-11-30: "Let jobs without a video feed the learning loop too"; `sentenceReading` in
+ * `client/src/lib/jobBrief.ts`); and the topics already kept for that kind. A job with no kind either way teaches nothing.
  *
  * What it keeps (`jobBriefLessons/<kind>`, Admin SDK only): the checked lesson and nothing else. A question passes the
  * word checks (`jobBriefLessonQuestionRefused`: money, identity, a robot's make, a place, a figure, a capitalised word),
@@ -166,6 +168,35 @@ export async function lessonsForJobBrief(kind: ReaderJobKind | null): Promise<Jo
     logger.warn({ err: error, kind }, "The job brief's lessons could not be read; the brief is written without them");
     return [];
   }
+}
+
+/** The most lessons of each kind a brief written with no kind yet reads (`lessonsForJobBriefOfAnyKind`). */
+export const JOB_BRIEF_LESSONS_PER_KIND_WITHOUT_KIND = 3;
+
+/**
+ * For a brief written from a description alone, before any kind is known: the top lessons of every kind, at most three
+ * of each, each named by its kind; the brief reads those of the kind it gives (`server/agents/tasks/job-brief.ts`). None
+ * when the stores cannot be read.
+ */
+export async function lessonsForJobBriefOfAnyKind(): Promise<Array<JobBriefLessonForBrief & { kind: ReaderJobKind }>> {
+  try {
+    const stores = await Promise.all(READER_JOB_KINDS.map(kind => loadJobBriefLessonStore(kind)));
+    return stores.flatMap(store => jobBriefLessonsForBrief(store, JOB_BRIEF_LESSONS_PER_KIND_WITHOUT_KIND).map(lesson => ({ ...lesson, kind: store.kind })));
+  } catch (error) {
+    logger.warn({ err: error }, "The job brief's lessons could not be read; the brief is written without them");
+    return [];
+  }
+}
+
+/**
+ * The kind a lesson from this job is kept under: the video reading's, else the one the job's brief read from the site's
+ * description; null when neither gives one.
+ */
+export async function lessonKindOf(record: Data): Promise<ReaderJobKind | null> {
+  const reading = jobReadingOf(record)?.kind ?? null;
+  if (reading) return reading;
+  const { storedJobBriefOf } = await import("./jobBrief");
+  return storedJobBriefOf(record)?.sentenceReading?.kind ?? null;
 }
 
 /** Every kind's lessons, for staff (`GET /api/admin/jobs/brief-lessons`): the checked lessons, the reasons in words. */
@@ -372,7 +403,7 @@ async function learnOnce(jobId: string, companyId: string): Promise<JobBriefLess
     store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get(), runRefOf(jobId, companyId).get()]
     .map(read => read.then(snap => snap.data() as Data | undefined)));
   if (!record || !answer || !answerMayTeach(record, companyId, company, answer)) return null;
-  const kind = jobReadingOf(record)?.kind ?? null;
+  const kind = await lessonKindOf(record);
   const answerKind = lessonAnswerOf(answer.state);
   if (!kind || !answerKind) return null;
   // Without the site's identity the company's words cannot go through the site's pass: nothing is sent this time.

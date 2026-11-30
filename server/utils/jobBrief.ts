@@ -1,43 +1,53 @@
 /**
- * The job brief on a site's job (`job_brief`, `client/src/lib/jobBrief.ts`): written once by the `job_brief` lane when
- * the video reading lands, and again only when what it was written from changes.
+ * The job brief on a site's job (`job_brief`, `client/src/lib/jobBrief.ts`): written at posting, from the site's
+ * description and place before any video (owner, 2026-11-30: the site's quick questions adapt to its job, from the moment
+ * it posts), again when the video reading lands, and again only when what it was written from changes. Its rows are the
+ * company's "At a glance" and the site's quick questions (`client/src/lib/adaptiveTaps.ts`).
  *
- * What it is written from is only what the job record already holds: the site's sentence and success rule, the video
- * reading (kind, object, other items, the link reading's summary and what it could not see, the estimates), the site's
- * quick answers and the catalog of quick questions; and the lessons from companies' answers on earlier jobs of the same
- * kind (`jobBriefLessons.ts`). Text only, on the small tier at low effort. The digest of those inputs (`jobBriefDigest`)
- * is stored with the brief; a brief whose digest no longer matches is not used, and a new one is written. The site's
- * quick answers are sent as context but are not in the digest, so answering a question never rewrites the questions
- * being answered. Nor are the lessons: a brief already written stays as it is when the lessons of its kind change (no
- * job's brief is written again because another company answered another job); the next brief written reads them.
+ * What it is written from is only what the job record already holds: the site's description and success rule, the city
+ * and state it gave, the video reading when there is one (kind, object, other items, the link reading's summary and what
+ * it could not see, the estimates), the site's quick answers and the catalog of quick questions; and the lessons from
+ * companies' answers on earlier jobs of the same kind (`jobBriefLessons.ts`; with no reading yet, the top lessons of every
+ * kind, each named by its kind, and the brief reads those of the kind it gives). Text only, on the small tier at low
+ * effort. The digest of those inputs (`jobBriefDigest`) is stored with the brief; a brief whose digest no longer matches
+ * is not used, and a new one is written. The site's quick answers are sent as context but are not in the digest, so
+ * answering a question never rewrites the questions being answered. Nor are the lessons or the place: a brief already
+ * written stays as it is when the lessons of its kind change; the next brief written reads them. A video reading, when it
+ * lands, is in the digest, so it wins over the kind and object the brief read from the description: the brief is written
+ * again from it.
  *
- * When it runs: the coverage review starts it once the walkthrough's reading is stored (`captureCoverageReview.ts`), and
- * the company's job page and the site's job page start it, without waiting, for a job that has a reading and no current
- * brief (an older job, a changed sentence, a run that was lost). One run per job at a time, in this process and across
+ * When it runs: the posting route starts it once the job is saved (`inbound-request.ts`), without waiting; the coverage
+ * review starts it once the walkthrough's reading is stored (`captureCoverageReview.ts`); the company's job page, the
+ * site's job page and its quick questions start it, without waiting, for a job with no current brief (an older job, a
+ * changed description, a new reading, a run that was lost). One run per job at a time, in this process and across
  * processes (the claim on the job record); a lost claim is taken again after three minutes.
  *
  * Money (a hard stop): before each run, its most possible cost is held against the job's one $40 cap with every ledger of
  * the job counted, in the transaction that claims it (`jobLaneSpend.ts`), and settled at the cost the run reports. A run
- * the cap leaves no room for does not start; the job pages show the catalog's rows, as without a brief. A job has at most
- * `JOB_BRIEF_RUNS_PER_JOB` runs ever, and each set of inputs at most `JOB_BRIEF_ATTEMPTS_PER_INPUT`. With no provider the
- * policy permits configured, no run starts and nothing is held or counted.
+ * the cap leaves no room for does not start; the job pages show the catalog's rows and today's questions, as without a
+ * brief. A job has at most `JOB_BRIEF_RUNS_PER_JOB` runs ever, and each set of inputs at most
+ * `JOB_BRIEF_ATTEMPTS_PER_INPUT`. A run from the description alone for a job whose poster is not proven yet also counts
+ * against a daily limit across all such jobs (`jobBriefUnprovenDailyLimit`), since anyone can post. With no provider the
+ * policy permits configured, or `BLUEPRINT_JOB_BRIEF_AT_POSTING` set to exactly "off" for a job with no reading, no run
+ * starts and nothing is held or counted.
  *
  * Privacy (a hard stop): nothing is written for a job whose site withdrew its permission, and the site's words go to the
  * model only after the deterministic pass took out what the website knows of its identity. What a company reads of the
- * brief is screened again on its page (`server/utils/companyJobPage.ts`).
+ * brief, its title included, is screened again on its page (`server/utils/companyJobPage.ts`).
  */
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import {
-  JOB_BRIEF_MIN_ROWS, JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, jobBriefShowable, sanitizeJobBriefRows, sanitizeStoredJobBrief,
-  type JobBriefEstimateField, type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
+  JOB_BRIEF_MIN_ROWS, JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, jobBriefShowable, sanitizeJobBriefRows, sanitizeJobBriefTitle,
+  sanitizeSentenceReading, sanitizeStoredJobBrief, siteJobBriefPayload, type JobBriefEstimateField, type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
 } from "../../client/src/lib/jobBrief";
 // The catalog the brief is written from is the one before the three every job is asked (`DECISION_JOB_FACT_KEYS`): the
 // brief never reads them, and no brief's digest moves for them.
 import { KIND_JOB_FACT_KEYS as JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, jobFactLabel, type JobReading } from "../../client/src/lib/jobFacts";
 import type { JobBriefInput } from "../agents/tasks/job-brief";
 import { logger } from "../logger";
-import { siteSentenceSource, siteSuccessRuleSource } from "./companyJobPage";
+import { jobCityState, siteSentenceSource, siteSuccessRuleSource } from "./companyJobPage";
+import { posterProven } from "./describedJob";
 import { siteWordsDeterministic } from "./freeTextScreening";
 import { JOB_FACTS_FIELD, readJobFacts } from "./jobFacts";
 import { knownSiteIdentity } from "./siteIdentity";
@@ -56,8 +66,34 @@ export const JOB_BRIEF_ATTEMPTS_PER_INPUT = 3;
 const CLAIM_LOST_AFTER_MS = 3 * 60_000;
 /** After a failed run, the next for the same inputs is allowed after one minute, then four, then sixteen. */
 const retryAfterMs = (attempts: number) => Math.min(60_000 * 4 ** Math.max(0, attempts - 1), 6 * 60 * 60_000);
-/** After the job's spending cap left no room, it is looked at again after this long (costs no paid call). */
+/** After the job's spending cap (or the daily limit) left no room, it is looked at again after this long (costs no paid call). */
 const CAP_RECHECK_AFTER_MS = 60 * 60_000;
+
+/**
+ * Whether a job with no video reading gets its brief from its description (owner, 2026-11-30): on unless
+ * `BLUEPRINT_JOB_BRIEF_AT_POSTING` is exactly "off", read at each call. Off: such a job has no brief, its site is asked
+ * today's questions for its kind and its companies read the catalog's rows, exactly as before; a job with a video reading
+ * still gets its brief as before.
+ */
+export function jobBriefAtPosting(): boolean {
+  return process.env.BLUEPRINT_JOB_BRIEF_AT_POSTING !== "off";
+}
+
+/**
+ * The most runs a day, across all jobs, of a brief written from a description alone for a job whose poster is not proven
+ * yet (`posterProven`): anyone can post, and an unproven guest's posts count only toward the per-address intake caps.
+ * 40 by default, the number of first emails a day the intake may send to addresses not yet proven
+ * (`INTAKE_EMAIL_CAP_DEFAULTS.global`): a poster who is not sent its link today cannot be proven today either. Each run
+ * stays held against its own job's $40 cap too. `BLUEPRINT_JOB_BRIEF_UNPROVEN_DAILY_LIMIT` sets it (0 closes it). Past
+ * it the job gets today's questions until its poster is proven, or the next day.
+ */
+export const JOB_BRIEF_UNPROVEN_DAILY_DEFAULT = 40;
+export function jobBriefUnprovenDailyLimit(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = String(env.BLUEPRINT_JOB_BRIEF_UNPROVEN_DAILY_LIMIT ?? "").trim();
+  const parsed = raw ? Number(raw) : NaN;
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : JOB_BRIEF_UNPROVEN_DAILY_DEFAULT;
+}
+const UNPROVEN_DAILY_CAP = "job_brief_unproven";
 
 /* ------------------------------------------------------------------------------------------------- what it reads */
 
@@ -71,6 +107,8 @@ interface JobBriefSources {
   /** A usable link reading's summary and what it could not see; absent on walkthrough readings. */
   summary: string | null;
   notEvidenced: string[];
+  /** No video was read: the brief is written from the description alone (and reads the kind and object from it). */
+  descriptionOnly: boolean;
 }
 
 /**
@@ -89,8 +127,12 @@ function sourcesOf(record: Record<string, any> | null | undefined, brief: { summ
   JobBriefSources | null {
   if (!record) return null;
   const sentence = siteSentenceSource(brief);
-  const reading = jobReadingOf(record)
-    ?? (readingFoundNothing(record) && !isPlaceholderSummary(sentence) && sentence.trim() ? { kind: null, object: null, others: [] } : null);
+  const described = Boolean(sentence.trim()) && !isPlaceholderSummary(sentence);
+  const read = jobReadingOf(record);
+  const foundNothing = !read && readingFoundNothing(record);
+  // With no reading at all, the brief is written from the site's description (owner, 2026-11-30), unless switched off.
+  const descriptionOnly = !read && !foundNothing;
+  const reading = read ?? (described && (foundNothing || jobBriefAtPosting()) ? { kind: null, object: null, others: [] } : null);
   if (!reading) return null;
   const found = videoEvidence({ request: record, brief: null, measurements: null })?.estimates ?? null;
   const link = usableReading(record.site_video_evidence);
@@ -105,6 +147,7 @@ function sourcesOf(record: Record<string, any> | null | undefined, brief: { summ
     summary: words(link?.summary, 2000),
     notEvidenced: (Array.isArray(link?.not_evidenced) ? link.not_evidenced : []).map(item => words(item, 300))
       .filter((item): item is string => Boolean(item)).slice(0, 12),
+    descriptionOnly,
   };
 }
 
@@ -127,7 +170,7 @@ const count = (value: unknown) => Number.isInteger(value) && (value as number) >
  * failed run waiting for its retry or out of attempts, or a limit (the job's runs, or its spending cap, looked at again
  * after an hour). Read before anything is decrypted or held, and again inside the claim's transaction.
  */
-function runWaits(run: Record<string, any> | null | undefined, digest: string, nowMs: number): "busy" | "limit" | null {
+function runWaits(run: Record<string, any> | null | undefined, digest: string, nowMs: number, proven = false): "busy" | "limit" | null {
   if (!run || typeof run !== "object") return null;
   const same = run.inputDigest === digest;
   const attempts = same ? count(run.attempts) : 0;
@@ -137,7 +180,9 @@ function runWaits(run: Record<string, any> | null | undefined, digest: string, n
   // The job's runs are a limit for good; its spending cap is looked at again after an hour, as an earlier hold may
   // have settled lower.
   if (count(run.total) >= JOB_BRIEF_RUNS_PER_JOB) return "limit";
-  if (same && run.status === "limit" && nowMs - Date.parse(String(run.limitAtIso ?? "")) < CAP_RECHECK_AFTER_MS) return "limit";
+  // The daily limit for unproven posters is looked at again at once when the poster is proven since.
+  if (same && run.status === "limit" && !(run.limit === "unproven_daily" && proven)
+    && nowMs - Date.parse(String(run.limitAtIso ?? "")) < CAP_RECHECK_AFTER_MS) return "limit";
   return null;
 }
 
@@ -160,8 +205,25 @@ export function jobBriefOfRecord(record: Record<string, any> | null | undefined,
   const stored = storedJobBriefOf(record);
   const digest = jobBriefDigest(sources);
   const current = stored && stored.inputDigest === digest ? stored : null;
-  return { current, wanted: !current && runWaits(record?.[JOB_BRIEF_RUN_FIELD], digest, Date.now()) === null,
+  return { current, wanted: !current && runWaits(record?.[JOB_BRIEF_RUN_FIELD], digest, Date.now(), posterProven(record)) === null,
     estimates: sources.estimates, sentence: sources.sentence };
+}
+
+/**
+ * Whether the job's brief may still land for the site's page to wait for (the quick taps after posting wait a few
+ * seconds for it, `QuickTaps`): no current brief, a model it may be written by, and a run under way or one that may start
+ * now. False when none can come now (no description, switched off, a limit, a failed run waiting its retry): the page
+ * asks today's questions at once.
+ */
+export async function jobBriefPending(record: Record<string, any> | null | undefined,
+  brief: { summary?: unknown; successCriteria?: any } | null | undefined): Promise<boolean> {
+  const sources = sourcesOf(record, brief);
+  if (!sources || !record || projectWebsiteCaptureRights(record).consent_revoked) return false;
+  const digest = jobBriefDigest(sources);
+  if (storedJobBriefOf(record)?.inputDigest === digest || !(await writerAvailable())) return false;
+  const run = record[JOB_BRIEF_RUN_FIELD];
+  const running = run?.inputDigest === digest && run.status === "running" && Date.now() - Number(run.claimedAtMs ?? 0) < CLAIM_LOST_AFTER_MS;
+  return running || runWaits(run, digest, Date.now(), posterProven(record)) === null;
 }
 
 /**
@@ -172,6 +234,25 @@ export function siteJobBriefOf(record: Record<string, any> | null | undefined,
   brief: { summary?: unknown; successCriteria?: any } | null | undefined): StoredJobBrief | null {
   const read = jobBriefOfRecord(record, brief);
   return read.current && jobBriefShowable(read.current, read) ? read.current : null;
+}
+
+/**
+ * The site's quick questions as its page reads them quickly (`GET /api/job-facts/:token/questions`): the brief's while it
+ * is current and used (`siteJobBriefOf`), whether one may still land (`jobBriefPending`), and the answers so far. A job
+ * with no current brief gets one started, without waiting, as the status read does. Null for no such job; nothing for a
+ * site that withdrew.
+ */
+export async function siteQuestionsRead(requestId: string): Promise<{ jobBrief: ReturnType<typeof siteJobBriefPayload> | null;
+  jobBriefPending: boolean; jobFacts: ReturnType<typeof readJobFacts> } | null> {
+  if (!db) throw new Error("store_unavailable");
+  const [snapshot, brief] = await Promise.all([db.collection("inboundRequests").doc(requestId).get(), getBrief(requestId)]);
+  const record = snapshot.data() as Record<string, any> | undefined;
+  if (!record) return null;
+  if (projectWebsiteCaptureRights(record).consent_revoked) return { jobBrief: null, jobBriefPending: false, jobFacts: null };
+  if (jobBriefOfRecord(record, brief).wanted) requestJobBrief(requestId);
+  const shown = siteJobBriefOf(record, brief);
+  return { jobBrief: shown ? siteJobBriefPayload(shown) : null, jobBriefPending: shown ? false : await jobBriefPending(record, brief),
+    jobFacts: readJobFacts(record) };
 }
 
 /* ------------------------------------------------------------------------------------------------- the model's input */
@@ -188,7 +269,7 @@ const ESTIMATE_VALUES: ReadonlyArray<[JobBriefEstimateField, (estimates: JobBrie
  * the lessons of the job's kind as read (context only: not in the digest).
  */
 function taskInputOf(record: Record<string, any>, sources: JobBriefSources, known: Parameters<typeof siteWordsDeterministic>[1],
-  lessons: JobBriefInput["lessons"]): JobBriefInput {
+  lessons: JobBriefInput["lessons"], place: JobBriefInput["place"] = null): JobBriefInput {
   const plain = (text: string) => siteWordsDeterministic(text, known).replace(/\s+/g, " ").trim();
   const facts = readJobFacts(record);
   const videoEstimates: JobBriefInput["videoEstimates"] = {};
@@ -199,6 +280,7 @@ function taskInputOf(record: Record<string, any>, sources: JobBriefSources, know
   return {
     sentence: plain(sources.sentence),
     successRule: plain(sources.successRule) || null,
+    place,
     reading: { kind: sources.reading.kind, object: sources.reading.object ? plain(sources.reading.object) || null : null,
       others: sources.reading.others.map(plain).filter(Boolean), summary: sources.summary ? plain(sources.summary) || null : null,
       notEvidenced: sources.notEvidenced.map(plain).filter(Boolean) },
@@ -220,7 +302,7 @@ function taskInputOf(record: Record<string, any>, sources: JobBriefSources, know
  * also say what it cost (`costUsd`); otherwise it costs nothing.
  */
 export type JobBriefWriter = (input: JobBriefInput, requestId: string) =>
-  Promise<unknown[] | { rows: unknown; costUsd?: number } | null>;
+  Promise<unknown[] | { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; costUsd?: number } | null>;
 
 let writerOverride: JobBriefWriter | null = null;
 /** Unit tests and the local journey harness only: a scripted writer in place of the model. Null puts the model back. */
@@ -234,22 +316,51 @@ async function writerAvailable(): Promise<boolean> {
   return getStructuredProviderOrder("job_brief").length > 0;
 }
 
-type RunResult = { rows: unknown; costUsd: number | null; basis: "reported_usage" | "no_provider_request" | "scripted" };
+type RunResult = { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; costUsd: number | null;
+  basis: "reported_usage" | "no_provider_request" | "scripted" };
 
 async function runWriter(input: JobBriefInput, requestId: string): Promise<RunResult> {
   if (writerOverride) {
     const answer = await writerOverride(input, requestId);
-    const rows = Array.isArray(answer) ? answer : answer && typeof answer === "object" ? answer.rows : null;
-    const cost = !Array.isArray(answer) && answer && typeof answer.costUsd === "number" ? answer.costUsd : 0;
-    return { rows, costUsd: cost, basis: "scripted" };
+    if (Array.isArray(answer) || !answer || typeof answer !== "object") return { rows: Array.isArray(answer) ? answer : null, costUsd: 0, basis: "scripted" };
+    return { rows: answer.rows, kind: answer.kind, object: answer.object, title: answer.title,
+      costUsd: typeof answer.costUsd === "number" ? answer.costUsd : 0, basis: "scripted" };
   }
   const [{ runAgentTask }, { runCostUsd }] = await Promise.all([import("../agents/runtime"), import("./jobLaneSpend")]);
-  const result = await runAgentTask<JobBriefInput, { job_brief?: unknown }>({
+  const result = await runAgentTask<JobBriefInput, { job_brief?: unknown; job_kind?: unknown; job_object?: unknown; job_title?: unknown }>({
     kind: "job_brief", input, metadata: { request_id: requestId },
   }, { dispatchQueuedOnFinish: false, privacyRequestBinding: { request_id: requestId } });
   const costUsd = runCostUsd(result as { artifacts?: Record<string, unknown> });
-  return { rows: result.status === "completed" ? result.output?.job_brief ?? null : null, costUsd,
+  const output = result.status === "completed" ? result.output : null;
+  return { rows: output?.job_brief ?? null, kind: output?.job_kind, object: output?.job_object, title: output?.job_title, costUsd,
     basis: costUsd === 0 ? "no_provider_request" : "reported_usage" };
+}
+
+/**
+ * Count one run from a description alone for a job whose poster is not proven against the day's limit
+ * (`jobBriefUnprovenDailyLimit`), once per job and set of inputs a day. False when the limit is reached or cannot be
+ * read (it fails closed: the job gets today's questions); the claim then records the limit, looked at again in an hour,
+ * or at once when the poster is proven.
+ */
+async function takeUnprovenDailyRun(requestId: string, digest: string): Promise<boolean> {
+  const { consumeDailyCaps } = await import("./durableDailyCaps");
+  const decision = await consumeDailyCaps({ scope: "job_brief_unproven", idempotencyKey: `${requestId}:${digest.slice(0, 32)}`,
+    failClosed: true, caps: [{ name: UNPROVEN_DAILY_CAP, limit: jobBriefUnprovenDailyLimit() }] });
+  return decision.allowed;
+}
+
+/** The daily limit for unproven posters left no room: recorded on the claim, unless a run is under way for these inputs. */
+async function recordUnprovenLimit(requestId: string, digest: string, nowMs: number) {
+  const store = db!;
+  const ref = store.collection("inboundRequests").doc(requestId);
+  await store.runTransaction(async tx => {
+    const record = (await tx.get(ref)).data();
+    if (!record) return;
+    const run = record[JOB_BRIEF_RUN_FIELD] ?? {};
+    if (run.inputDigest === digest && run.status === "running") return;
+    tx.set(ref, { [JOB_BRIEF_RUN_FIELD]: { ...run, inputDigest: digest, status: "limit", limit: "unproven_daily",
+      limitAtIso: new Date(nowMs).toISOString() } }, { mergeFields: [JOB_BRIEF_RUN_FIELD] });
+  });
 }
 
 type Claim = { state: "claimed"; token: string; reservationId: string } | { state: "current"; brief: StoredJobBrief }
@@ -269,7 +380,7 @@ async function claimRun(requestId: string, digest: string, maximumUsd: number, n
     const stored = storedJobBriefOf(record);
     if (stored?.inputDigest === digest) return { state: "current", brief: stored };
     const run = record[JOB_BRIEF_RUN_FIELD] ?? {};
-    const waits = runWaits(run, digest, nowMs);
+    const waits = runWaits(run, digest, nowMs, posterProven(record));
     if (waits) return { state: waits };
     const attempts = run.inputDigest === digest ? count(run.attempts) : 0, total = count(run.total);
     const atIso = new Date(nowMs).toISOString();
@@ -290,10 +401,21 @@ async function claimRun(requestId: string, digest: string, maximumUsd: number, n
   });
 }
 
+type AskedQuestion = { question: string; choices: string[] };
+/** The brief's own questions by id: each row that asks the site, and each follow-up. */
+function askedById(rows: readonly JobBriefRow[] | undefined): Map<string, AskedQuestion> {
+  const asked = new Map<string, AskedQuestion>();
+  for (const row of rows ?? []) if (row.evidence === "ask_site") {
+    asked.set(row.id, row);
+    if (row.follow_up) asked.set(row.follow_up.id, row.follow_up);
+  }
+  return asked;
+}
+
 /** Whether an answer to a question of the old brief still means the same in the new one: same id, question and choices. */
-function sameQuestion(before: JobBriefRow | undefined, after: JobBriefRow | undefined): boolean {
-  return before?.evidence === "ask_site" && after?.evidence === "ask_site" && before.question === after.question
-    && before.choices.length === after.choices.length && before.choices.every((choice, index) => choice === after.choices[index]);
+function sameQuestion(before: AskedQuestion | undefined, after: AskedQuestion | undefined): boolean {
+  return Boolean(before && after) && before!.question === after!.question
+    && before!.choices.length === after!.choices.length && before!.choices.every((choice, index) => choice === after!.choices[index]);
 }
 
 /**
@@ -317,8 +439,8 @@ async function endRun(requestId: string, token: string, end: { brief: StoredJobB
     const before = storedJobBriefOf(record);
     const facts = record[JOB_FACTS_FIELD];
     const custom = facts && typeof facts === "object" && facts.custom && typeof facts.custom === "object" ? facts.custom as Record<string, unknown> : null;
-    const kept = custom ? Object.fromEntries(Object.entries(custom).filter(([id]) =>
-      sameQuestion(before?.rows.find(row => row.id === id), end.brief.rows.find(row => row.id === id)))) : null;
+    const [was, now] = [askedById(before?.rows), askedById(end.brief.rows)];
+    const kept = custom ? Object.fromEntries(Object.entries(custom).filter(([id]) => sameQuestion(was.get(id), now.get(id)))) : null;
     const pruned = custom && kept && Object.keys(kept).length !== Object.keys(custom).length;
     tx.set(ref, {
       [JOB_BRIEF_FIELD]: end.brief,
@@ -365,17 +487,25 @@ async function writeOnce(requestId: string): Promise<StoredJobBrief | null> {
   const digest = jobBriefDigest(sources);
   const stored = storedJobBriefOf(record);
   if (stored?.inputDigest === digest) return stored;
-  if (runWaits(record[JOB_BRIEF_RUN_FIELD], digest, Date.now())) return null;
+  const proven = posterProven(record);
+  if (runWaits(record[JOB_BRIEF_RUN_FIELD], digest, Date.now(), proven)) return null;
   // Without the site's identity its words cannot go through the deterministic pass: nothing is sent this time.
   const known = await knownSiteIdentity(record).catch(() => null);
   if (!known) return null;
-  const [{ jobBriefTask }, { laneRunMaximumUsd, settleJobLaneSpend }, { lessonsForJobBrief }] = await Promise.all([
+  const [{ jobBriefTask }, { laneRunMaximumUsd, settleJobLaneSpend }, { lessonsForJobBrief, lessonsForJobBriefOfAnyKind }] = await Promise.all([
     import("../agents/tasks/job-brief"), import("./jobLaneSpend"), import("./jobBriefLessons")]);
-  // The lessons of the job's kind as they are now: read for this run only, never part of the digest.
-  const input = taskInputOf(record, sources, known, await lessonsForJobBrief(sources.reading.kind));
+  // The lessons of the job's kind as they are now (with no kind yet, the top ones of every kind, each named by its kind):
+  // read for this run only, never part of the digest.
+  const lessons = sources.reading.kind ? await lessonsForJobBrief(sources.reading.kind) : await lessonsForJobBriefOfAnyKind();
+  const input = taskInputOf(record, sources, known, lessons, await jobCityState(record));
   const maximumUsd = await laneRunMaximumUsd("job_brief", Buffer.byteLength(jobBriefTask.build_prompt(input), "utf8"),
     { scripted: Boolean(writerOverride) });
   if (maximumUsd === null) return null;
+  // Anyone can post: a run from the description alone for a poster not proven yet counts against the day's limit too.
+  if (sources.descriptionOnly && !proven && !(await takeUnprovenDailyRun(requestId, digest))) {
+    await recordUnprovenLimit(requestId, digest, Date.now());
+    return null;
+  }
   const claim = await claimRun(requestId, digest, maximumUsd, Date.now());
   if (claim.state === "current") return claim.brief;
   if (claim.state !== "claimed") return null;
@@ -388,7 +518,13 @@ async function writeOnce(requestId: string): Promise<StoredJobBrief | null> {
   if (result.rows === null || result.rows === undefined) { await endRun(requestId, claim.token, { failed: failure ?? "no_answer" }); return null; }
   const rows = sanitizeJobBriefRows(result.rows, { sentence: input.sentence, estimates: new Set(estimateFieldsMade(sources.estimates)) });
   if (rows.length < JOB_BRIEF_MIN_ROWS) { await endRun(requestId, claim.token, { failed: "too_few_rows" }); return null; }
-  const written: StoredJobBrief = { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows, generatedAtIso: new Date().toISOString(), inputDigest: digest };
+  // With no kind and no object from a video, the kind and object the brief read from the description (the object only
+  // as the description holds it), and for every job the title for companies; each left out when it does not pass.
+  const sentenceReading = !sources.reading.kind && !sources.reading.object
+    ? sanitizeSentenceReading({ kind: result.kind, object: result.object }, input.sentence) : null;
+  const title = sanitizeJobBriefTitle(result.title);
+  const written: StoredJobBrief = { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows, generatedAtIso: new Date().toISOString(), inputDigest: digest,
+    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}) };
   return await endRun(requestId, claim.token, { brief: written }) ? written : null;
 }
 

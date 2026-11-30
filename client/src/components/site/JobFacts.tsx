@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import {
   CUSTOM_JOB_FACT_ID, JOB_FACT_CHOICES, JOB_FACT_KEYS, JOB_FACT_NUMBERS, JOB_FACTS_HEADING, KG_PER_LB, NOT_SURE_LABEL,
-  DECISION_JOB_FACT_KEYS, isJobFactCode, jobFactKeysFor, jobFactQuestion, jobFactQuestionHint, sanitizeJobFacts, siteAskOrder, typedJobFactNumber, withDecisionJobFactKeys,
+  isJobFactCode, jobFactQuestionHint, sanitizeJobFacts, typedJobFactNumber,
   type JobFactKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
-import type { JobBriefQuestion, SiteJobBrief } from "@/lib/jobBrief";
+import type { SiteJobBrief } from "@/lib/jobBrief";
+import { adaptiveTapSequence, slotAnswersOf, tapQuestionText, type TapQuestion, type TapSlot } from "@/lib/adaptiveTaps";
 
 export const JOB_FACTS_SAVED = "Saved";
 export const JOB_FACTS_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
@@ -23,27 +24,11 @@ export const jobFactsStep = (step: number, total: number) => `${step} of ${total
  * One question on the page, by its slot: a catalog question by its key ("weight"), or one of the job brief's own by its
  * row id ("custom:how_often_moved"). Answers and skips are kept by slot.
  */
-type Slot = JobFactKey | `custom:${string}`;
-type Question = { slot: Slot } & JobBriefQuestion;
+type Slot = TapSlot;
+type Question = TapQuestion;
 type Answers = Partial<Record<Slot, string>>;
-const customSlot = (id: string): Slot => `custom:${id}`;
 const isSlot = (value: unknown): value is Slot => (JOB_FACT_KEYS as readonly unknown[]).includes(value)
   || (typeof value === "string" && value.startsWith("custom:") && CUSTOM_JOB_FACT_ID.test(value.slice(7)));
-
-/** The questions the page walks: the brief's while it asks any, else the catalog's for the job (`jobFactKeysFor`). */
-function questionsFor(taskFamily: string | undefined, reading: JobReading | null | undefined, brief: SiteJobBrief | null | undefined): Question[] {
-  // The kind's heaviest-item question, its rate question and when come first on the site's page (`siteAskOrder`).
-  const keyOf = (question: Question) => question.kind === "catalog" ? question.key : null;
-  // Every job is also asked the three a company's first call asks (`DECISION_JOB_FACT_KEYS`), the brief's too.
-  if (brief?.questions.length) {
-    const asked = brief.questions.map((question): Question => question.kind === "catalog"
-      ? { ...question, slot: question.key } : { ...question, slot: customSlot(question.id) });
-    const decision = DECISION_JOB_FACT_KEYS.filter(key => !asked.some(question => question.slot === key))
-      .map((key): Question => ({ kind: "catalog", key, slot: key }));
-    return siteAskOrder([...asked, ...decision], keyOf);
-  }
-  return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading)).map((key): Question => ({ kind: "catalog", key, slot: key })), keyOf);
-}
 
 /**
  * Skipped questions, for this tab only (sessionStorage): a skip is "not now", so a later visit asks again. The key is a
@@ -64,14 +49,8 @@ function writeSkipped(token: string, skipped: ReadonlySet<Slot>) {
   try { window.sessionStorage.setItem(skippedStorageKey(token), JSON.stringify([...skipped])); } catch { /* asks again after a reload */ }
 }
 
-const answersOf = (facts: unknown): Answers => {
-  const clean = sanitizeJobFacts(facts);
-  const answers: Answers = {};
-  if (clean) for (const key of JOB_FACT_KEYS) if (clean[key]) answers[key] = clean[key];
-  // A brief's question is answered with the index of the choice tapped, or "unsure".
-  for (const [id, answer] of Object.entries(clean?.custom ?? {})) answers[customSlot(id)] = String(answer);
-  return answers;
-};
+// A brief's question is answered with the index of the choice tapped, or "unsure".
+const answersOf = (facts: unknown): Answers => slotAnswersOf(facts) as Answers;
 
 /**
  * The site's quick questions (PACKAGE_E E1; planner, 2026-11-12: one at a time), on its job page. Its heading and ONE
@@ -82,7 +61,9 @@ const answersOf = (facts: unknown): Answers => {
  * (`client/src/lib/jobBrief.ts`), its questions are asked instead, in its order: the catalog questions it reads answers
  * from and its own, each of its own with "Not sure" added. The choices wrap at phone width. Saves through its
  * own route with the site's signed link. Blocks of different kinds sit at least 8 px apart (the job page's phone
- * layout check).
+ * layout check). The order is the focused taps' own (`adaptiveTapSequence`, owner 2026-11-30): with a brief, when the site
+ * wants it, the brief's questions (a follow-up straight after the choice that asks it), then the three decision
+ * questions; each question with one short line saying why companies ask it.
  */
 export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: {
   token: string; facts?: Partial<JobFactsValue> | null; onSaved?: (facts: JobFactsValue) => void; taskFamily?: string;
@@ -100,7 +81,9 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
   const factsKey = JSON.stringify(answersOf(facts));
   useEffect(() => { setAnswers(JSON.parse(factsKey) as Answers); }, [factsKey]);
 
-  const questions = questionsFor(taskFamily, reading, brief);
+  // A job with no video reading names its object as its brief read it from the description.
+  const named = reading ?? brief?.reading ?? null;
+  const questions = adaptiveTapSequence({ taskFamily, reading: named, brief, answers });
   const total = questions.length;
   const currentQuestion: Question | null = changing !== null ? questions[changing] ?? null
     : questions.find(question => !answers[question.slot] && !skipped.has(question.slot)) ?? null;
@@ -176,7 +159,10 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
     void choose(key, code);
   }
 
-  const hint = catalogKey ? jobFactQuestionHint(catalogKey, reading) : null;
+  const hint = catalogKey ? jobFactQuestionHint(catalogKey, named) : null;
+  const why = currentQuestion?.why ?? null;
+  // Read in the order shown: why companies ask it, then the hint on what to answer for.
+  const described = [why ? `${groupId}-why` : null, hint ? `${groupId}-hint` : null].filter(Boolean).join(" ") || undefined;
   // The choices of the question shown: the catalog's own, or the brief's with "Not sure" added.
   const choices: ReadonlyArray<{ code: string; label: string }> = currentQuestion?.kind === "custom"
     ? [...currentQuestion.choices.map((label, index) => ({ code: String(index), label })), { code: "unsure", label: NOT_SURE_LABEL }]
@@ -184,10 +170,11 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
   const restart = () => { setChanging(0); setStatus("idle"); setMoved(count => count + 1); };
   return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts" data-testid="job-facts" style={{ margin: "16px 0 24px" }}>
     <h2 id={`${groupId}-heading`} className="site-job-facts-heading">{JOB_FACTS_HEADING}</h2>
-    {current ? <div role="group" aria-labelledby={`${groupId}-question`} aria-describedby={hint ? `${groupId}-hint` : undefined} key={current}>
+    {current ? <div role="group" aria-labelledby={`${groupId}-question`} aria-describedby={described} key={current}>
       {/* Buttons, not radios: arrow keys never save; Enter or Space on a choice does (review S5). */}
       <p id={`${groupId}-question`} className="site-job-fact-question" ref={node => { stepRef.current = node; }} tabIndex={-1}>
-        {currentQuestion?.kind === "custom" ? currentQuestion.question : jobFactQuestion(catalogKey!, reading)}</p>
+        {currentQuestion ? tapQuestionText(currentQuestion, named) : null}</p>
+      {why && <p id={`${groupId}-why`} className="ms-field-hint site-job-fact-why">{why}</p>}
       {hint && <p id={`${groupId}-hint`} className="ms-field-hint site-job-fact-hint">{hint}</p>}
       {numeric && catalogKey && <form className="ms-form ms-job-number" onSubmit={event => submitNumber(event, catalogKey)}>
         <label>{catalogKey === "maxLoadedWeightKg" ? "Weight" : numeric.unit}

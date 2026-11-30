@@ -8,6 +8,12 @@
  * job's brief (`{ custom, code, version }`) is checked against the brief the site's page shows now: a stale version, a question
  * it does not ask, or a choice it does not offer, is refused. A job whose site withdrew its recording
  * permission is refused and nothing is written.
+ *
+ * `GET /api/job-facts/:token/questions`: the questions the site's page asks now, read quickly (owner, 2026-11-30: the
+ * quick questions adapt to the job from the moment it posts). The job brief's questions while it is current and used
+ * (`siteJobBriefOf`), whether one may still land (`jobBriefPending`: the taps after posting wait a few seconds for it),
+ * and the answers so far. A job with no current brief gets one started, without waiting, as the status read does.
+ * Owner link only; reads nothing else of the job.
  */
 import { Router } from "express";
 import { csrfProtection } from "../middleware/csrf";
@@ -45,6 +51,22 @@ router.post("/:token", csrfProtection, async (req, res) => {
     }
     logger.warn({ error, requestId: payload.requestId }, "Could not save a job fact");
     return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: NOT_SAVED });
+  }
+});
+
+router.get("/:token/questions", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload || payload.scope !== "owner")
+    return res.status(403).json({ ok: false, code: "job_facts_owner_link_required", error: "This link cannot read the job." });
+  try {
+    const { siteQuestionsRead } = await import("../utils/jobBrief");
+    const read = await siteQuestionsRead(payload.requestId);
+    if (!read) return res.status(404).json({ ok: false, code: "job_facts_job_missing" });
+    return res.json({ ok: true, ...read });
+  } catch (error) {
+    logger.warn({ error, requestId: payload.requestId }, "Could not read the job's quick questions");
+    return res.status(503).json({ ok: false, code: "job_facts_unavailable" });
   }
 });
 
