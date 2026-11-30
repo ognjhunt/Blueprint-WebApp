@@ -157,6 +157,50 @@ export async function admitIntakeMessage(input: { requestId: string; recipient: 
   return { send: false, reason, day: decision.day };
 }
 
+/**
+ * Owner decision 7 (2026-11-29), rule 3: an address already proven is not capped. Proven: the job's own poster is
+ * (`posterProven`: its verified account, or its own emailed link opened), the poster signed in with a verified email
+ * (`verifiedAccount`, at intake), or another job records `poster_email_proof` for the same keyed address and still
+ * carries it (`sitePoster.ts`), never an internal test job. Keys are compared here, on the server; none is sent or logged.
+ */
+export async function siteAddressProven(recipient: string,
+  context: { record?: Record<string, any> | null; verifiedAccount?: boolean } = {}): Promise<boolean> {
+  if (context.verifiedAccount === true) return true;
+  const { posterProven } = await import("./describedJob");
+  if (context.record && posterProven(context.record)) return true;
+  const [{ posterEmailKey }, { dbAdmin: db }, { isInternalTestJob }] = await Promise.all([import("./sitePoster"),
+    import("../../client/src/lib/firebaseAdmin"), import("./internalTestJob")]);
+  const key = posterEmailKey(recipient);
+  if (!key || !db) return false;
+  const proofs = await db.collection("inboundRequests").where("poster_email_proof.key", "==", key).limit(10).get();
+  return proofs.docs.some(doc => {
+    const job = doc.data() as Record<string, any>;
+    return !isInternalTestJob(job) && (job.poster_email_key === undefined || job.poster_email_key === key);
+  });
+}
+
+export type SiteLinkEmailAdmission = { send: true } | { send: false; retryAfterSeconds: number };
+
+/**
+ * Owner decision 7, rule 1: while a job's address is unproven, the emails its own link can ask for ("Your jobs", a fresh
+ * link) count against the per-address daily message cap the intake uses for the first job-link email
+ * (`admitIntakeMessage`: the same counter), each email once (`idempotencyKey`, its outbox key). The per-job limits stay
+ * with the caller. Rule 3: an address already proven is exempt (`siteAddressProven`). Fails closed: an email not sent is
+ * cheap, and the page says when to try again.
+ */
+export async function admitSiteLinkEmail(input: { kind: "your_jobs" | "fresh_link"; idempotencyKey: string; recipient: string;
+  record: Record<string, any> | null | undefined }, options: DailyCapOptions = {}): Promise<SiteLinkEmailAdmission> {
+  if (await siteAddressProven(input.recipient, { record: input.record })) return { send: true };
+  const limits = intakeEmailCapLimits(options.env ?? process.env);
+  const decision = await consumeDailyCaps({
+    scope: `intake_message_${input.kind}`,
+    idempotencyKey: input.idempotencyKey,
+    failClosed: true,
+    caps: [{ name: "intake_message_recipient", limit: limits.perRecipient, subject: mailboxSubject(input.recipient) }],
+  }, options);
+  return decision.allowed ? { send: true } : { send: false, retryAfterSeconds: decision.retryAfterSeconds };
+}
+
 /** The typed record kept on the request when an intake message is not sent. */
 export function intakeMessageSuppression(kind: "task_received" | "confirmation" | "filmer_handoff",
   admission: Extract<IntakeMessageAdmission, { send: false }>, now: Date = new Date()) {

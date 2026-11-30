@@ -30,6 +30,14 @@ export const SITE_ALSO_SEEN = "Companies also see your other listed jobs beside 
 export const YOUR_JOBS_LINK = "Your jobs";
 export const YOUR_JOBS_SENT = "We emailed you a link to all your jobs.";
 export const YOUR_JOBS_FAILED = "We could not send that just now. Try again shortly.";
+/**
+ * Owner decision 7 (2026-11-29): a link email refused because the address had all the emails Blueprint sends one address
+ * in a day: said, with when to try again (the daily caps reset at midnight UTC).
+ */
+export function linkEmailTryAgain(retryAfterSeconds: number): string {
+  const hours = Math.ceil(Math.max(1, Number(retryAfterSeconds) || 1) / 3600);
+  return `We have sent this address all the emails we send in a day. Try again in ${hours === 1 ? "an hour" : `${hours} hours`}.`;
+}
 
 /** The "Your jobs" page. */
 export const YOUR_JOBS_TITLE = "Your jobs";

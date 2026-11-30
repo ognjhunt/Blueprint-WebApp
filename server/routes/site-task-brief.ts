@@ -116,7 +116,8 @@ import { CUSTOMER_JOB_EMAIL_IDENTITY } from "../utils/emailLayout";
 import { storedWebsiteScenePreview, websiteScenePreviewViewerUrl } from "../utils/websiteScenePreview";
 import { sceneScreenGateEnded } from "../utils/sceneScreenGate";
 import { taskStatementNeeded } from "../utils/jobSentenceWait";
-import { YOUR_JOBS_SENT } from "../../client/src/lib/siteJobs";
+import { linkEmailTryAgain, YOUR_JOBS_SENT } from "../../client/src/lib/siteJobs";
+import { admitSiteLinkEmail } from "../utils/betaAbuseCaps";
 import { registerSiteTextAlertRoutes } from "./site-text-alerts";
 import { textAlertsEnabled, textAlertsViewOf, TEXT_ALERTS_FIELD } from "../utils/textAlerts";
 
@@ -1120,23 +1121,35 @@ router.post("/:token/fresh-link", async (req: Request, res: Response) => {
   });
   if (!requestId || !db) return reply();
   try {
-    await emailFreshOwnerLink(requestId);
+    // Owner decision 7: a genuine link whose unproven address had today's emails is told when to try again, never that a
+    // link is on its way.
+    const sent = await emailFreshOwnerLink(requestId);
+    if (sent && !sent.sent) return res.status(429).json(linkEmailRefusal(sent.retryAfterSeconds));
   } catch (error) {
     logger.warn({ error, requestId }, "Could not queue a fresh task link");
   }
   return reply();
 });
 
+/** The answer to a link email the per-address daily cap refused (owner decision 7): when to try again, nothing else. */
+const linkEmailRefusal = (retryAfterSeconds: number) => ({ ok: false, code: "link_email_daily_limit", retryAfterSeconds,
+  error: linkEmailTryAgain(retryAfterSeconds) });
+
 /**
  * One fresh owner link to the job's own address, marked as emailed (it proves the poster, `recordPosterEmailProof`), at
  * most one an hour per job. Used by the expired-link page and by the described-job agreement below.
  */
-async function emailFreshOwnerLink(requestId: string): Promise<void> {
+async function emailFreshOwnerLink(requestId: string): Promise<{ sent: true } | { sent: false; retryAfterSeconds: number } | null> {
   const request = await readRequestForStatus(requestId).catch(() => null);
-  if (!request?.contactEmail) return;
+  if (!request?.contactEmail) return null;
   const hour = new Date().toISOString().slice(0, 13);
+  const idempotencyKey = `${requestId}:fresh_link:${hour}`;
+  // Owner decision 7: while the address is unproven, this email counts against its per-address daily cap.
+  const admission = await admitSiteLinkEmail({ kind: "fresh_link", idempotencyKey, recipient: request.contactEmail,
+    record: request.answerSource });
+  if (!admission.send) return { sent: false, retryAfterSeconds: admission.retryAfterSeconds };
   await enqueueOutbox({
-    idempotencyKey: `${requestId}:fresh_link:${hour}`,
+    idempotencyKey,
     requestId,
     kind: "fresh_link",
     to: request.contactEmail,
@@ -1149,7 +1162,10 @@ async function emailFreshOwnerLink(requestId: string): Promise<void> {
     // The same reply address as every other email to a site (hello@), not the operators' inbox.
     replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo,
   });
+  // The job's page stops saying its link was not emailed (`describedJobView`).
+  await db!.collection("inboundRequests").doc(requestId).set({ job_link_emailed_at_iso: new Date().toISOString() }, { merge: true });
   void deliverOutbox({ limit: 5 }).catch(() => undefined);
+  return { sent: true };
 }
 
 /**
@@ -1172,8 +1188,13 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
     const { posterJobsUrlFor } = await import("../utils/posterJobsToken");
     const now = new Date();
     const slot = `${now.toISOString().slice(0, 13)}-${Math.floor(now.getUTCMinutes() / 20)}`;
+    const idempotencyKey = `${payload.requestId}:your_jobs:${slot}`;
+    // Owner decision 7: while the address is unproven, this email counts against its per-address daily cap.
+    const admission = await admitSiteLinkEmail({ kind: "your_jobs", idempotencyKey, recipient: request.contactEmail,
+      record: request.answerSource });
+    if (!admission.send) return res.status(429).json(linkEmailRefusal(admission.retryAfterSeconds));
     await enqueueOutbox({
-      idempotencyKey: `${payload.requestId}:your_jobs:${slot}`,
+      idempotencyKey,
       requestId: payload.requestId,
       kind: "your_jobs",
       to: request.contactEmail,
@@ -1225,7 +1246,9 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
       .catch(() => undefined);
     // Not proven yet, the job now waits on the emailed link and its page says to open it; a job started before
     // 2026-11-29 holds only links that prove nothing (no `via`), so the press emails one that does (lane B, B-01).
+    // A link the per-address daily cap held back is said on the page, with "Email me my link" (owner decision 7).
     if (!proven) await emailFreshOwnerLink(payload.requestId)
+      .then(sent => sent && !sent.sent ? ref.set({ job_link_email_held_at_iso: new Date().toISOString() }, { merge: true }) : undefined)
       .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not email the job's link after the agreement"));
     return res.json({ ok: true });
   } catch (error) {
@@ -1520,7 +1543,14 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
   if (describedJobShares(record)) {
     const listed = access.listed && access.described === true;
     const waiting = access.reason === "poster_not_proven" ? "proof" as const : access.reason === "described_words_held" ? "words" as const : null;
-    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), askers, videoReceived: params.videoReceived };
+    // Owner decision 7: its job link was not emailed (the first email held back by a daily cap, or the agreement's) and none
+    // has been since: the page says so and offers "Email me my link", never "Open the link we emailed you".
+    const heldAt = [record.intake_message_suppression?.recorded_at_iso, record.job_link_email_held_at_iso]
+      .filter((value): value is string => typeof value === "string").sort().pop() ?? "";
+    const sentAt = typeof record.job_link_emailed_at_iso === "string" ? record.job_link_emailed_at_iso : "";
+    const linkEmailHeld = waiting === "proof" && Boolean(heldAt) && !(sentAt && sentAt >= heldAt);
+    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(linkEmailHeld ? { linkEmailHeld: true as const } : {}), askers,
+      videoReceived: params.videoReceived };
   }
   // A job started without a video under an older statement, in the United States: the page offers v7, once.
   if (!postedAsDescribedJob(record) && !params.videoReceived && record.request?.capture_region === "us"
