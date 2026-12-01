@@ -14,6 +14,7 @@
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { applyAndApprove, companyBrowser, companyFor, jobOf, jobRecord, localOnly, openEmailedLink } from "./helpers/journey";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 const PARAGRAPHS = [
   "Pick up each sealed carton from the end of the packing conveyor and stack it on the pallet beside the conveyor, five layers high, with the labels facing out.",
@@ -110,8 +111,7 @@ test("a 3,000-character description posts, is held for a phone number in its las
 
   // Posted with the phone number in its last paragraph: the whole text is sent.
   await box.fill(HELD);
-  await page.locator("#start-location").fill("Austin, TX");
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page, "Austin, TX");
   await page.locator("#start-email").fill(`journey-long-${stamp}@example.invalid`);
   const posted = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/inbound-request");
   const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request");

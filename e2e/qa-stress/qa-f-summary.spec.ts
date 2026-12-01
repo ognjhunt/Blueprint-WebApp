@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import { ORIGIN, applyAndApprove, companyBrowser, companyFor, jobOf, jobRecord, localOnly, outbox } from "../helpers/journey";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 /**
  * Stress test lane F (2026-11-29): the name check and the job's summary line on a described job, in the browser, on the
@@ -33,7 +34,7 @@ test("the name check and the summary line on a described job, both sides, and th
   await page.locator("#start-task").fill(sentence);
   await page.locator("#start-location").fill("Austin");
   await page.locator("#start-email").fill(site.email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const jobUrl = page.url().split("?")[0];

@@ -181,7 +181,7 @@ test("the site's page shows the offers that fit at once after posting, before an
   await expect(section.getByRole("heading", { name: "Deployment offers that fit your job" })).toBeVisible();
   await expect(section.getByRole("heading", { name: alder.name })).toBeVisible();
   await expect(section.getByRole("heading", { name: birch.name })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Request this deployment" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Ask to meet" })).toHaveCount(0);
   await page.screenshot({ path: `${EVIDENCE}/screens/fit-before-proof.png`, fullPage: true });
   const waitingText = await section.innerText();
   await log("site-page", { case: "before proof", requestId: posted.requestId, text: waitingText });
@@ -195,7 +195,7 @@ test("the site's page shows the offers that fit at once after posting, before an
   // Once listed, each card has its button.
   await proveByEmail(request, posted);
   await page.reload();
-  await expect(section.getByRole("button", { name: "Request this deployment" }).first()).toBeVisible({ timeout: 30_000 });
+  await expect(section.getByRole("button", { name: "Ask to meet" }).first()).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: `${EVIDENCE}/screens/fit-after-proof.png`, fullPage: true });
   // The company's page from its name: a `.2` company's header and more, with its terms beside it.
   await birchCard.getByRole("button", { name: birch.name }).click();

@@ -76,7 +76,7 @@ export const SAMPLE_JOB = {
 export const HOW_STEPS = [
   { key: "describe", title: "Describe the job", line: "Your own words, the place and a few taps." },
   { key: "companies", title: "Companies look", line: "Open the link we email you, and approved companies see your job. Any offers that fit show on your page." },
-  { key: "meet", title: "Choose who to meet", line: "Ask for an offer, or wait for responses. We introduce you by email." },
+  { key: "meet", title: "Choose who to meet", line: "Ask for an offer, or wait for responses. When you both agree to meet, we email you each other's details." },
 ] as const;
 /** The small aside under the steps: a video is optional (owner, 2026-11-29). */
 export const HOW_VIDEO_ASIDE = "Add a video any time.";
@@ -95,5 +95,5 @@ export const EXAMPLE_TAG = "Example job";
 export const HOW_SEO_DESCRIPTION = `Describe one job that repeats. We share it with approved deployment companies. You see their responses and choose who to meet. ${FREE_FOR_SITES}`;
 export const QUESTIONS_SEO_DESCRIPTION = "What Blueprint costs a site, what deployment companies see, how they respond, what stays private, and who we are.";
 export const START_SEO_DESCRIPTION = "Describe what repeats in your own words, answer a few taps, and post it. A video is optional. Free for sites.";
-export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: apply to see real jobs that sites want robots to do, described by the site, some with a video. When a site asks to meet, Blueprint introduces you.";
+export const PARTNERS_SEO_DESCRIPTION = "For robot deployment companies: apply to see real jobs that sites want robots to do, described by the site, some with a video. When you and a site agree to meet, we email you each other's contact details.";
 export const ROBOT_TEAM_SEO_DESCRIPTION = "Approved robot deployment companies can see jobs, ask for a video and respond.";

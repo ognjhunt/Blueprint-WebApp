@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The site's press needs the browser that opened the emailed link (owner, 2026-11-30; finding I-2), OFFLINE: the real
- * site routes (the status read, Accept, "Request this deployment", "Accept this offer") and the real company routes (the
+ * site routes (the status read, Accept, "Ask to meet", "Accept this offer") and the real company routes (the
  * answer, the offer, Send my offer), against the fake Firestore; no email is delivered.
  *
  * The case it closes: a stranger posts a job typing a real site's address; the real site opens an emailed link to the job,
@@ -10,7 +10,7 @@
  * - the status read of an owner link minted `via: "email"` sets a cookie for that job and its current contact email
  *   (HttpOnly, SameSite=Lax, Path /api/site-task-brief), and only that read: never a link handed to the browser or a
  *   film link;
- * - Accept, "Request this deployment" and "Accept this offer" refuse a browser without it, with nothing recorded (no
+ * - Accept, "Ask to meet" and "Accept this offer" refuse a browser without it, with nothing recorded (no
  *   introduction, no request, no billable event, no outbox row), in one sentence;
  * - the same press from the browser that holds it works, from the original link;
  * - a cookie for another job, or from before the job's contact email changed, does not hold;
@@ -173,7 +173,7 @@ async function southOffer(send = false) {
   if (send) expect((await call("POST", `/api/site-worlds/jobs/${ID}/pilot-request`,
     { decision: "offer", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(SOUTH))).status).toBe(200);
 }
-/** "Request this deployment" (or "Accept this offer" on a sent offer), as the card sends it, from the browser link. */
+/** "Ask to meet" (or "Accept this offer" on a sent offer), as the card sends it, from the browser link. */
 async function requestOffer(headers: Record<string, string> = {}) {
   const read = await statusRead(browserToken(), headers.cookie);
   const offer = read.body.companyStatus.pilotOffers.offers.find((row: Record<string, any>) => row.company.name === SOUTH.company);
@@ -347,7 +347,7 @@ describe("Accept", () => {
   });
 });
 
-describe("Request this deployment and Accept this offer", () => {
+describe("Ask to meet and Accept this offer", () => {
   it("refuses the request from a browser without the cookie, writing no request and no email; with it, the request is made", async () => {
     await southOffer();
     const proof = await cookieFromEmailedLink();

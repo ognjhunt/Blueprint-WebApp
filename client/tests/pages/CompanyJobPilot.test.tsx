@@ -61,7 +61,7 @@ describe("the site's request on the company's job page", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotRequest: { state: "refused",
       requestedAtIso: "2026-11-27T10:00:00.000Z", terms: TERMS, refusal: "statement_not_current" } }) }) });
     render(<CompanyJob />);
-    expect(await screen.findByText("Your application is saved, but the introduction was not made. The site's details changed after it "
+    expect(await screen.findByText("Your application is saved, but your agreement to meet did not go through. The site's details changed after it "
       + "asked, so it has to accept you again. The site can still accept your application.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
   });
@@ -82,7 +82,7 @@ describe("the site's request on the company's job page", () => {
     expect(within(terms).getByText("Site pays")).toBeVisible();
     expect(within(terms).getByText("Nothing")).toBeVisible();
     expect(screen.getAllByText("6 weeks")).toHaveLength(1);
-    expect(screen.getByText("Introduced Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
+    expect(screen.getByText("Agreed to meet on Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
   });
 
   it("shows no banner when the site has not asked", async () => {
@@ -126,7 +126,7 @@ describe("the company's own offer on a job that fits it (Part 1)", () => {
         terms: TERMS, introducedAtIso: "2026-11-28T10:00:00.000Z" },
       pilotSheet: { sentence: "Stack cartons onto the pallet.", done: null, terms: TERMS, requestedAtIso: "2026-11-28T09:00:00.000Z" } }) }) });
     render(<CompanyJob />);
-    expect(await screen.findByText("Introduced Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
+    expect(await screen.findByText("Agreed to meet on Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
     expect(within(screen.getByRole("group", { name: "Deployment sheet" })).getByText("Deployment sheet", { selector: "summary" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Send my offer|Confirm/ })).toBeNull();
   });
@@ -146,7 +146,7 @@ describe("the company's line for an introduction that was not made", () => {
     const { pilotCompanyRefusedLine } = await import("@/lib/pilotOffers");
     expect(pilotCompanyRefusedLine("company_email_failed")).toMatch(/The site can still accept your application\.$/);
     expect(pilotCompanyRefusedLine("company_not_approved", true)).not.toMatch(/The site can still accept/);
-    expect(pilotCompanyRefusedLine("company_not_approved", true)).toMatch(/^Your application is saved, but the introduction was not made\. .+\.$/);
+    expect(pilotCompanyRefusedLine("company_not_approved", true)).toMatch(/^Your application is saved, but your agreement to meet did not go through\. .+\.$/);
   });
 });
 
@@ -177,7 +177,7 @@ describe("the company's pilot offer form", () => {
   });
 
   // Owner, 2026-11-28 (Part A): one switch, off by default; while on, the company's response line under it, word for word.
-  it("with Introduce me as soon as a site asks not offered: no switch on the form, and no choice sent", async () => {
+  it("with Agree to meet as soon as a site asks not offered: no switch on the form, and no choice sent", async () => {
     setAutoIntroduceOfferedForTests(false);
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) })
@@ -185,7 +185,7 @@ describe("the company's pilot offer form", () => {
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
     fireEvent.click(await screen.findByRole("checkbox", { name: "Palletizing" }));
-    expect(screen.queryByRole("switch", { name: "Introduce me as soon as a site asks" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /as soon as a site asks/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     const body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
@@ -193,13 +193,13 @@ describe("the company's pilot offer form", () => {
     expect(body).not.toHaveProperty("autoIntroduceStatementVersion");
   });
 
-  it("offers Introduce me as soon as a site asks, off by default, and sends the response line's version only while it is on", async () => {
+  it("offers Agree to meet as soon as a site asks, off by default, and sends its version only while it is on, with the response line under it", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) })
       .mockImplementationOnce(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ok: true,
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
-    const toggle = await screen.findByRole("switch", { name: "Introduce me as soon as a site asks" });
+    const toggle = await screen.findByRole("switch", { name: "Agree to meet as soon as a site asks" });
     // Folded with the offer's other optional fields (owner, 2026-11-30; C-11): opened first.
     fireEvent.click(screen.getByText("More about your offer (optional)", { selector: "summary" }));
     expect(toggle).not.toBeChecked();
@@ -212,9 +212,9 @@ describe("the company's pilot offer form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     const body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
-    expect(body).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    expect(body).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: "agree-to-meet-switch-2026-12-01.1" });
     // Read back on, it stays on.
-    expect(screen.getByRole("switch", { name: "Introduce me as soon as a site asks" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Agree to meet as soon as a site asks" })).toBeChecked();
   });
 
   // Owner, 2026-11-28 (Part E): one optional field, checked by the same rule as the route's.
@@ -225,7 +225,7 @@ describe("the company's pilot offer form", () => {
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
     const field = await screen.findByRole("textbox", { name: "Booking link (optional)" });
-    expect(field).toHaveAccessibleDescription("Your calendar page. A site sees it only after an introduction.");
+    expect(field).toHaveAccessibleDescription("Your calendar page. A site sees it only after you both agree to meet.");
     fireEvent.click(screen.getByRole("checkbox", { name: "Palletizing" }));
     fireEvent.change(field, { target: { value: "https://south.example/meet" } });
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));

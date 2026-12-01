@@ -1,4 +1,5 @@
 import { expect, test, chromium, type Page } from "@playwright/test";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 /** The optional sentence: typing it confirms the brief (owner direction 2026-11-11). */
 async function fillJobDescription(page: import("@playwright/test").Page, value: string) {
@@ -14,11 +15,11 @@ const siteCreate = "/api/workspace/capture-start";
 /** A signed-in site account is not asked for an email. */
 async function fillSite(page: Page) {
   await fillJobDescription(page, "Move sealed cartons to the pallet");
-  await page.locator("#start-location").fill("Austin, TX"); await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page, "Austin, TX");
 }
 async function fill(page: Page) {
   await fillJobDescription(page, "Move sealed cartons to the pallet");
-  await page.locator("#start-location").fill("Austin, TX"); await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page, "Austin, TX");
   await page.locator("#start-email").fill("operator@example.test");
 }
 test.beforeEach(async ({ context }) => {

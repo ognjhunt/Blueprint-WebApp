@@ -1,5 +1,6 @@
 import { test, expect, devices } from "@playwright/test";
 import fs from "node:fs/promises";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 for (const device of ["desktop", "mobile"] as const) {
   test.describe(device, () => {
@@ -30,10 +31,10 @@ for (const device of ["desktop", "mobile"] as const) {
 
       await page.goto("/contact/site-operator");
       const save = page.getByRole("button", { name: "Post my job", exact: true });
-      await expect(page.getByText("The job in your own words, the place and your email. No video needed.", { exact: true })).toBeVisible();
+      // No line under the heading (owner, 2026-12-01): the fields say what the form asks.
+      await expect(page.getByText(/No video needed/)).toHaveCount(0);
       await expect(page.locator("#start-footage")).toHaveCount(0);
-      await page.locator("#start-location").fill("Austin");
-      await page.locator("#start-region").selectOption("us");
+      await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
       await save.click();
@@ -61,13 +62,14 @@ for (const device of ["desktop", "mobile"] as const) {
           const request = route.request(), url = new URL(request.url());
           const send = (json: object, status = 200) => route.fulfill({ status, json });
           if (url.hostname === "photon.komoot.io" && url.pathname === "/api/") {
-            return send({ features: source === "photon" ? [{ properties: { name: "Austin", type: "city", state: "Texas",
-              country: "United States", countrycode: "us", postcode: "78701", street: "Main Street", housenumber: "12" } }] : [] });
+            return send({ features: source === "photon" ? [{ properties: { housenumber: "12", street: "Main Street", city: "Austin",
+              type: "house", state: "Texas", country: "United States", countrycode: "us", postcode: "78701" } }] : [] });
           }
           if (url.origin !== new URL(baseURL!).origin) return send({});
           if (url.pathname === "/api/location-autocomplete") {
             return source === "photon" ? send({ code: "not_configured" }, 503)
-              : send({ suggestions: [{ label: "Austin, TX, USA", placeId: "ChIJfixtureAustin", mainText: "Austin", secondaryText: "TX, USA" }] });
+              : send({ suggestions: [{ label: "12 Main St, Austin, TX 78701, USA", placeId: "ChIJfixtureAustin", mainText: "12 Main St",
+                secondaryText: "Austin, TX 78701, USA" }] });
           }
           if (url.pathname === "/api/location-autocomplete/country") return send({ countryCode: "US", city: "Austin", state: "Texas" });
           if (url.pathname === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
@@ -79,10 +81,11 @@ for (const device of ["desktop", "mobile"] as const) {
           if (url.pathname.startsWith("/api/")) return send({});
           return route.continue();
         });
-        const label = source === "photon" ? "Austin, Texas, United States" : "Austin, TX, USA";
+        // A street address (owner, 2026-12-01), shown as the provider labels it.
+        const label = source === "photon" ? "12 Main Street, Austin, Texas, United States" : "12 Main St, Austin, TX 78701, USA";
         const pick = async () => {
-          await page.locator("#start-location").fill("Austi");
-          await page.getByRole("option", { name: new RegExp(`^Austin`) }).first().click();
+          await page.locator("#start-location").fill("12 Mai");
+          await page.getByRole("option", { name: /^12 Main/ }).first().click();
           await expect(page.locator("#start-location")).toHaveValue(label);
           await expect(page.locator("#start-region")).toHaveCount(0);
         };
@@ -92,14 +95,16 @@ for (const device of ["desktop", "mobile"] as const) {
         if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click();
         await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
         await page.locator("#start-email").fill("qa@example.invalid");
-        // Typing over a picked place drops its parts: the country is asked again and nothing structured is sent.
+        // Typing over a picked place drops its country and parts: the press asks for an address from the list, with the
+        // suggestions for the typed text open under the field, and sends nothing (owner, 2026-12-01: no country select).
         await pick();
         await page.locator("#start-location").fill("Acme Foods, 12 Main Street, Austin");
-        await page.locator("#start-region").selectOption("us");
         await save();
-        await expect(page.getByText("Synthetic refusal.", { exact: true })).toBeVisible();
-        expect(bodies[0].siteLocation).toBe("Acme Foods, 12 Main Street, Austin");
-        expect(bodies[0].siteLocationMetadata).toBeUndefined();
+        await expect(page.locator("#start-location-error")).toHaveText("Choose your address from the list.");
+        await expect(page.locator("#start-location")).toBeFocused();
+        await expect(page.getByRole("listbox", { name: "Location suggestions" })).toBeVisible();
+        await expect(page.locator("#start-region")).toHaveCount(0);
+        expect(bodies).toHaveLength(0);
 
         // Picked again, then the page reloads: the saved draft keeps the place and its parts. The draft is saved
         // under a cross-tab lock, after the pick, so the reload waits for the saved copy to hold the pick.
@@ -117,12 +122,15 @@ for (const device of ["desktop", "mobile"] as const) {
         await expect(page.getByText("Synthetic refusal.", { exact: true })).toBeVisible();
         // A retry after a refused send sends the same parts.
         await save();
-        await expect.poll(() => bodies.length).toBe(3);
-        for (const body of bodies.slice(1)) {
+        await expect.poll(() => bodies.length).toBe(2);
+        for (const body of bodies) {
           expect(body).toMatchObject({ siteLocation: label, captureRegion: "us" });
           expect(body.siteLocationMetadata).toEqual({ source, city: "Austin", state: "Texas", country: "US" });
         }
-        expect(JSON.stringify(bodies)).not.toMatch(/78701|ChIJfixtureAustin|"lat"|"lng"|formattedAddress|postalCode/);
+        // The street address is the site's own (siteLocation); its parts never carry the street or postcode, and nothing
+        // sends a place id or coordinates.
+        expect(JSON.stringify(bodies.map(body => body.siteLocationMetadata))).not.toMatch(/78701|Main/);
+        expect(JSON.stringify(bodies)).not.toMatch(/ChIJfixtureAustin|"lat"|"lng"|formattedAddress|postalCode/);
       });
     }
 
@@ -180,17 +188,17 @@ for (const device of ["desktop", "mobile"] as const) {
       await expect(page.locator("#start-footage")).toHaveCount(0);
       await expect(page.getByText("By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved.", { exact: true })).toBeVisible();
       await shot("intake");
-      // Nothing is sent without the country and the email.
+      // Nothing is sent without the description, the place and the email.
       await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
       expect(mutations).toHaveLength(0);
       if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click();
       await page.locator("#start-task").fill("Move sealed cartons from a conveyor onto a pallet.");
       await expect(page.getByRole("checkbox", { name: "This is the job I want deployment companies to look at.", exact: true })).toHaveCount(0);
-      await page.locator("#start-location").fill("Austin, TX");
+      // Typed text is never read for a country (the privacy gate): the address is picked (owner, 2026-12-01).
+      await pickSitePlace(page, "Austin, TX");
       await page.locator("#start-email").fill("qa@example.invalid");
       await expect(page.locator("#start-rights")).toHaveCount(0);
-      // Typed text is never read for a country (the privacy gate): the site chooses it.
-      await page.locator("#start-region").selectOption("us");
+      await expect(page.locator("#start-region")).toHaveCount(0);
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
       // Posted: the job page opens on its quick taps.
       await expect(page).toHaveURL(`/capture-upload/${token}?step=taps`);
@@ -198,8 +206,9 @@ for (const device of ["desktop", "mobile"] as const) {
       expect(mutations[0].body).toMatchObject({ taskStatement: "Move sealed cartons from a conveyor onto a pallet.",
         taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" }, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null, hasExistingFootage: false });
       expect(mutations[0].body.matchFee).toBeUndefined();
-      // A place typed with no suggestion picked sends no structured place: nothing is taken from free text here.
-      expect(mutations[0].body.siteLocationMetadata).toBeUndefined();
+      // The picked place's own parts only (here its country alone): nothing is taken from free text.
+      expect(mutations[0].body.siteLocationMetadata).toEqual({ source: "google_places", country: "US" });
+      expect(mutations[0].body).toMatchObject({ siteLocation: "Austin, TX", captureRegion: "us" });
       await page.getByRole("button", { name: "Skip for now", exact: true }).click();
       await page.getByRole("button", { name: "See my job", exact: true }).click();
       await shot("saved");

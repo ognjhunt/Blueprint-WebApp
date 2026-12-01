@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, LAUNCH_COPY_VERSION, LIBRARY_MODEL_TERMS_VERSION,
-  DESCRIBE_FIRST_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, legalEffectiveAtMs } from "@/lib/legalAcceptance";
+  DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, NO_TESTED_ANSWER_VERSION, legalEffectiveAtMs }
+  from "@/lib/legalAcceptance";
 import { PREVIOUS_PRIVACY_VERSION, PRIVACY_VERSION, PRIVACY_VERSIONS_CURRENT_WITH_TERMS,
   acceptedVersionsAreCurrent, TERMS_VERSION } from "@/lib/legalAcceptance";
 
@@ -30,21 +31,23 @@ const DECIDE = "The Privacy Policy version changed. Decide in EARLIER_PRIVACY_VE
 // longer among what a company receives; owner, 2026-11-25: "approve terms") only narrows: 2026-11-23.2 and every version
 // that counted before it still count, and nobody is asked again. Privacy 2026-11-29.1 (the policy says what is live;
 // owner, 2026-11-29, a draft for the owner) asks nobody again by default: 2026-11-25.2 and every version that counted
-// before it still count. The facts for deciding otherwise are in the 2026-11-29 note in `legalAcceptance.ts`.
+// before it still count. The facts for deciding otherwise are in the 2026-11-29 note in `legalAcceptance.ts`. Privacy
+// 2026-12-01.1 ("meet", never "introduction", and reading the public website of the company a site's work email names;
+// owner, 2026-12-01: "go with recs") asks nobody again: 2026-11-29.1 and every version that counted before it still count.
 describe("Privacy versions that still count beside the current Terms", () => {
-  it("is exactly the current version, 2026-11-25.2, 2026-11-23.2, 2026-11-23.1, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1, 2026-11-13.1 and 2026-11-12.2", () => {
-    expect(PRIVACY_VERSION, DECIDE).toBe(DESCRIBE_FIRST_VERSION);
-    expect(PREVIOUS_PRIVACY_VERSION, DECIDE).toBe(NO_TESTED_ANSWER_VERSION);
+  it("is exactly the current version, 2026-11-29.1, 2026-11-25.2, 2026-11-23.2, 2026-11-23.1, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1, 2026-11-13.1 and 2026-11-12.2", () => {
+    expect(PRIVACY_VERSION, DECIDE).toBe(MEET_WORDS_VERSION);
+    expect(PREVIOUS_PRIVACY_VERSION, DECIDE).toBe(DESCRIBE_FIRST_VERSION);
     expect([...PRIVACY_VERSIONS_CURRENT_WITH_TERMS].sort(), DECIDE)
       .toEqual(["2026-11-12.2", "2026-11-13.1", NO_FACE_BLUR_VERSION, NO_EARLY_TRIAL_VERSION, LAUNCH_COPY_VERSION, CITY_STATE_PRIVACY_VERSION,
-        COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION].sort());
+        COMPANY_APPLICATION_VERSION, NO_TESTED_ANSWER_VERSION, DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION].sort());
   });
 
-  it("counts an acceptance of the current version, 2026-11-25.2, 2026-11-23.2, 2026-11-23.1, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1, 2026-11-13.1 or 2026-11-12.2 beside a Terms version that counts, and no other", () => {
-    const after = legalEffectiveAtMs(DESCRIBE_FIRST_VERSION) + 10 * 3_600_000;
-    for (const terms of [TERMS_VERSION, NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
+  it("counts an acceptance of the current version, 2026-11-29.1, 2026-11-25.2, 2026-11-23.2, 2026-11-23.1, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1, 2026-11-13.1 or 2026-11-12.2 beside a Terms version that counts, and no other", () => {
+    const after = legalEffectiveAtMs(MEET_WORDS_VERSION) + 10 * 3_600_000;
+    for (const terms of [TERMS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
       NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"]) {
-      for (const privacy of [DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION,
+      for (const privacy of [MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION,
         NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"])
         expect(acceptedVersionsAreCurrent(terms, privacy, after), `${terms} ${privacy}`).toBe(true);
       for (const privacy of ["2026-11-12.1", "2026-11-02.1", "2026-11-25.1", "2026-11-15.5", "", null])

@@ -71,7 +71,8 @@ job is still proven on its own, and a page whose first email was held offers no
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It and the job brief
 (below, with the lesson a company's answer on the job teaches the next brief)
-are the only things a described job spends on (owner, 2026-11-30), each under
+are the only things a described job spends on (owner, 2026-11-30), with the
+private reading of its company's website (owner, 2026-12-01, below), each under
 the job's one $40 cap. A job's description may run to 5,000 characters (owner,
 2026-11-30; `JOB_DESCRIPTION_MAX_LENGTH`), and the hold and the name check read
 every character before anyone else does. A pass is still held at the adapters'
@@ -125,9 +126,9 @@ and contact details are never shared without asking the site first. A
 withdrawal removes the job from every company's view at once. A copy a company
 already saved cannot be taken back; the company is asked to delete it.
 
-No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off; a company may choose in Settings only the jobs that fit its published deployment offer on paper (with no published offer it gets every job, and is told why) and one email a day listing the day's new jobs instead of one per job (owner-approved, 2026-11-30; `server/utils/jobDigest.ts`). People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address, or typed the 6-digit code from that email on the job page (single use, at most 24 hours, stored as a keyed hash, five wrong tries per job an hour; owner, 2026-11-30, `server/utils/posterEmailCode.ts`), may press what shares contact details or records a billable event (Accept, Request this deployment, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
-approved companies on its own, the site presses Accept (or "Request this
-deployment", or "Accept this offer"), and the follow-up questions are sent.
+No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off; a company may choose in Settings only the jobs that fit its published deployment offer on paper (with no published offer it gets every job, and is told why) and one email a day listing the day's new jobs instead of one per job (owner-approved, 2026-11-30; `server/utils/jobDigest.ts`). People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address, or typed the 6-digit code from that email on the job page (single use, at most 24 hours, stored as a keyed hash, five wrong tries per job an hour; owner, 2026-11-30, `server/utils/posterEmailCode.ts`), may press what shares contact details or records a billable event (Accept, Ask to meet, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
+approved companies on its own, the site presses Accept (or "Ask to meet", or
+"Accept this offer"), and the follow-up questions are sent.
 
 Owner direction, 2026-11-23: approval in minutes, not days. Blueprint still
 approves a company once, now by a published rule checked automatically
@@ -138,9 +139,32 @@ model's quote on the page and a daily cap). The owner decides, with one press,
 every application the rule does not settle, with the check's reasons in front
 of them. A technology partner is never approved by the rule.
 
+Owner decision, 2026-12-01, private use only: when a listed site job's poster
+has a work email (never a personal or throwaway provider, never an internal
+test job), Blueprint reads that company's public home page once, the same way
+(`server/utils/siteCompanyResearch.ts`, run by the ops monitor's sweep; a
+recent reading of the same domain, within 30 days, is reused). The model sees
+only the page and its host and returns its name, industry, what it makes or
+does, rough size and the places it names, each with a quote; plain code keeps
+a field only when its quote is on the page, and works out two flags:
+`looks_operating` (read on the domain, with a name and what it does) and
+`place_matches` (the job's city or state among the places named). It is
+stored encrypted on the job (`site_company_research`), staff see the flags on
+the admin job page, and they hold nothing. Companies never see any of it, and
+none of it goes to the Pipeline; the name found, when it fits the email's
+domain, is only taken out of what companies read (`knownSiteIdentity`, not the
+task context), so an affected job's words get a new name check. One small
+model call per company, held against the job's one cap and at most 50 a day
+and 2 a day per domain, counted only when the model is next. The switch,
+`SITE_COMPANY_RESEARCH_ENABLED`, is on unless set to 0, false, no or off: the
+owner, 2026-12-01, knowing the Privacy Policy of 2026-11-29.1 does not yet
+list reading a site's company website, said "switch on by default".
+
 Owner direction, 2026-11-28: the goal is more deployments, with fewer steps.
 The pages say "deployment", never "pilot", and "job" stays the main word; the
-code keeps its first names (`pilotOffers`, `PilotOffers`). An approved
+code keeps its first names (`pilotOffers`, `PilotOffers`).
+Pages and emails say "meet" ("Ask to meet", "Agreed to meet"), never "introduction" (owner, 2026-12-01); code names and records keep "introduction" (`client/tests/meetWords.guard.test.ts`).
+An approved
 deployment company publishes up to three standing deployment offers, one per
 kind of job (owner, 2026-11-30), each with the kinds of job it takes, its limits
 and its own terms (`client/src/lib/pilotOffers.ts`, `server/utils/pilotOffers.ts`,
@@ -154,7 +178,7 @@ requested: its card says "Said not a fit", with the company's reason once it is
 cleared for the site, in place of the button, and the server refuses the press;
 a changed answer brings the button back (owner, 2026-11-30). An introduction needs two agreements: the site's press under the
 introduction sentence, and the company's Apply under its response line. The
-site presses "Request this deployment" and the company presses Confirm; or the
+site presses "Ask to meet" ("Request this deployment" until 2026-12-01) and the company presses Confirm; or the
 company presses "Send my offer" on a job that fits and the site presses "Accept
 this offer". Whoever presses second, the introduction is made the way Accept
 makes it, with the same billable event (`requestIntroduction`, nowhere else).
@@ -227,8 +251,10 @@ host or a listed scheduling service, `acceptedBookingUrl`); the site gets it
 only through an introduction, with the company's contact details. Blueprint
 hosts no meeting and holds no calendar. A site that is being introduced to a
 company is not also emailed "a company applied" about it
-(`companyNoticeStillTrue`). A company may switch on "Introduce me as soon as a
-site asks": its Apply given in advance, under its response line and for the
+(`companyNoticeStillTrue`). A company may switch on "Agree to meet as soon as a
+site asks" ("Introduce me as soon as a site asks" until 2026-12-01, kept as the
+record under its own `autoIntroduceStatementVersion`, and still acting): its
+Apply given in advance, under its response line and for the
 offer as it stood, so the site's press is the introduction; a changed offer
 waits for Confirm again (`autoIntroduceAgreement`). The offer statement says
 so, and says a site sees the company's website icon (owner, 2026-11-28). The
@@ -243,7 +269,7 @@ Waits on the other side's press (owner-approved, 2026-11-30). An application
 reminder email to the site, naming how many companies wait, once per job per
 waiting set; none for a job withdrawn, held or an internal test job, or once
 the site acted on the job (`server/utils/siteApplicationReminders.ts`). A
-site's "Request this deployment" that the company has not answered (no Confirm,
+site's "Ask to meet" that the company has not answered (no Confirm,
 question or "not a fit") gets one reminder email to the company 3 days after the
 request, with its one-use sign-in link to the job; still unanswered 14 days
 after the request, the request ends: the site's card says the company did not
@@ -289,7 +315,9 @@ never opens the list, and each "Open" makes a fresh link to that one job.
 
 Company pages (spec 10, 2026-11-28): a deployment company that publishes under
 the second offer statement (`deployment-offer-2026-11-28.2`, approved by the
-owner on 2026-11-29; `.1` stays as it was and lists nobody) is listed for anyone to
+owner on 2026-11-29) or the third (`deployment-offer-2026-12-01.3`, the second in
+"meet" words, which the form records from 2026-12-01, owner) (`.1` stays as
+it was and lists nobody) is listed for anyone to
 see at `/companies` and `/companies/:slug` (an opaque slug, never its id): its
 name, website and icon, the jobs it takes, where it works, the robots it uses
 and its own past work, labelled as its own claim. Its terms stay for a site

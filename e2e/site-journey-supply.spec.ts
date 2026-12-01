@@ -145,7 +145,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(waiting).toBeVisible({ timeout: 30_000 });
   // Not answered yet, so still counted as a job that fits; nothing new, nothing introduced for this company.
   await expect(page.getByRole("link", { name: /^\d+ live jobs? fits? your deployment offer$/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Introduced: / })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Agreed to meet: / })).toHaveCount(0);
   expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-waiting-390");
   await page.getByRole("list", { name: "What waits on you" }).getByRole("link", { name: /^Confirm/ }).click();

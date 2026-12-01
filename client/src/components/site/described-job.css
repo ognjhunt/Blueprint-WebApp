@@ -4,8 +4,6 @@
  * One clear action per screen, tap targets of at least 48 px, icons beside short lines. The site's pages are light only
  * (`.minimal-site` sets `color-scheme: light`); colours come from the bare tokens.
  */
-.dj-start-sub { margin: 4px 0 0; font-size: 16px; color: var(--bare-muted, #5d5f58); }
-
 /* The three-dot progress line */
 .dj-progress { display: flex; gap: 0; list-style: none; margin: 16px 0 4px; padding: 0; max-width: 360px; }
 .dj-progress li { flex: 1 1 0; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
@@ -56,10 +54,15 @@
 .dj-describe-links > details[open] { flex: 1 0 100%; }
 .dj-describe-more-body { margin-top: 0; }
 .dj-describe-more .bare-field { margin-top: 4px; }
-.dj-describe-more > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; list-style: none; cursor: pointer;
-  font-size: 15px; color: var(--bare-ink, #22251e); text-decoration: underline; text-underline-offset: 3px; }
+/* Its line is one unbroken rule from the first letter through the chevron, closed or open (owner, 2026-12-01: a text
+   underline broke under the "p" of "helps" and stopped before the "›", which is its own box). It is drawn under the text's
+   line box across the whole summary, so no descender breaks it and the chevron, pointing right or down, sits on it. The
+   summary is still a 44 px target: 12 px above and below one 20 px line. */
+.dj-describe-more > summary { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; min-height: 44px;
+  padding: 12px 0; line-height: 20px; list-style: none; cursor: pointer; font-size: 15px; color: var(--bare-ink, #22251e);
+  text-decoration: none; background: linear-gradient(currentColor, currentColor) no-repeat 0 calc(100% - 11px) / 100% 1px; }
 .dj-describe-more > summary::-webkit-details-marker { display: none; }
-.dj-describe-more > summary::after { content: "›"; display: inline-block; text-decoration: none; }
+.dj-describe-more > summary::after { content: "›"; display: inline-block; }
 .dj-describe-more[open] > summary::after { transform: rotate(90deg); }
 .dj-describe-more:not([open]) > :not(summary) { display: none; }
 .dj-describe-helps { margin: 6px 0 0; padding-left: 18px; list-style: disc; }

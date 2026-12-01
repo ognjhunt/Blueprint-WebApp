@@ -2,6 +2,7 @@ import { test, expect, chromium, type BrowserContext } from "@playwright/test";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 /** Real application handlers and Firestore/Storage emulators. No providers or mail. */
 // Blueprint filming visits are retired (2026-11-11), so only the phone path remains.
@@ -74,8 +75,8 @@ for (const [index, parameters] of cases.entries()) test(`A-J-${String(index + 1)
     }
     await expect(page.locator("#start-email")).toHaveValue(`reliability-${index + 1}@example.invalid`);
     await expect(page.locator("#start-location")).toHaveValue(parameters.location);
-    // Typed text is never read for a country (the privacy gate): the site chooses it.
-    await page.locator("#start-region").selectOption(parameters.location.startsWith("Austin") ? "us" : "non_us");
+    // Typed text is never read for a country (the privacy gate): the address is picked (owner, 2026-12-01).
+    await pickSitePlace(page, undefined, { country: parameters.location.startsWith("Austin") ? "US" : "CA" });
     if (!parameters.location.startsWith("Austin")) await expect(page.getByText(/For now we list only jobs from sites in the United States\. You can save your job, but deployment companies won't see it\./)).toBeVisible();
     await page.getByRole("button", { name: parameters.location.startsWith("Austin") ? "Post my job" : "Save my job", exact: true }).click();
     if (parameters.boundary === "lost-response") {

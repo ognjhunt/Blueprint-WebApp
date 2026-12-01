@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 
 import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureLiveStatus } from "@/components/site/CaptureLiveStatus";
-import { LocationAutocomplete, type ChosenPlace } from "@/components/site/LocationAutocomplete";
+import { LocationAutocomplete, type ChosenPlace, type LocationFieldHandle, type SettledPlace } from "@/components/site/LocationAutocomplete";
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
@@ -27,7 +27,7 @@ import { StartProgress } from "@/components/site/DescribedJob";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
-import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSelect, BareSubmit, describedBy } from "@/components/bare/BareForm";
+import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import {
@@ -99,12 +99,27 @@ const restoredPlace = (draft: RestorableDraft) =>
   !draft.regionManuallySet && draft.region && draft.regionFromPlace && draft.regionFromPlace === draft.location ? draft.regionFromPlace : null;
 /** That place's structured parts, restored exactly when its label is (`restoredPlace`). */
 const restoredPlaceParts = (draft: RestorableDraft) => (restoredPlace(draft) ? validSiteLocationParts(draft.placeParts) : null);
+/**
+ * A restored country: a place's (`restoredPlace`), or one a person chose by hand in the country select an older form had
+ * (owner, 2026-12-01: the form no longer shows one). Either stands while the address is not edited.
+ */
 const restoredRegion = (draft: RestorableDraft) => (draft.regionManuallySet || restoredPlace(draft) ? draft.region : "");
-const restoredCountryAsked = (draft: { location?: string; regionManuallySet: boolean }) =>
-  Boolean(draft.regionManuallySet) || Boolean(draft.location?.trim());
+/** A picked place's country, as the form sends it: none when the provider gave none. */
+const regionOfPlace = (place: ChosenPlace): CaptureRegion | "" => place.countryCode ? (place.countryCode === "US" ? "us" : "non_us") : "";
 
 /** The draft store's refusal when another tab changed the draft (`freezeSiteCaptureRecovery`): plain, so shown as is. */
 const DRAFT_CHANGED_IN_ANOTHER_TAB = /^This draft was changed in another tab\./;
+/**
+ * Said under the address when the button is pressed with an address typed and not picked (owner, 2026-12-01): the country
+ * comes only from a picked place, never from typed text, so the suggestions for it open under the field.
+ */
+export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list.";
+/**
+ * Typed text that no address provider could find or answer for (owner, 2026-12-01: the start form never asks for a
+ * country, and a job with no country is saved but never listed, so it is not posted half-way): said under the field,
+ * and the draft stays as typed.
+ */
+export const PLACE_NOT_FOUND = "We couldn't find that address. Check it and try again, or choose it from the list.";
 /** Said under the description box when the button is pressed with nothing in it (owner, 2026-11-30: never "one sentence"). */
 const TASK_MISSING = "Say what the robot should do.";
 /**
@@ -112,7 +127,6 @@ const TASK_MISSING = "Say what the robot should do.";
  * details, the better"). Nothing here is required beyond saying what the robot should do.
  */
 export const DESCRIBE_LABEL = "Describe the job";
-export const DESCRIBE_SUB = "The job in your own words, the place and your email. No video needed.";
 export const DESCRIBE_HELPER = "The more you tell companies, the better they can answer.";
 /**
  * What helps and the worked example open in place from one quiet line under the box (owner, 2026-11-30; friction audit
@@ -149,6 +163,17 @@ export function startDescriptionVersion(region: unknown, shortConsent: boolean =
 }
 
 /**
+ * The region whose line the form shows under its button (`consentLine`, `submitLabel`): a site outside the United States
+ * sees its own line under "Save my job"; any other sees the United States' line under "Post my job", a job whose country
+ * no provider could give included (owner, 2026-12-01: typed, with no suggestion to pick; such a job is saved with no
+ * country and never listed, `describedJobShares`). The form records the version of the line it showed:
+ * `startDescriptionVersion(shownLineRegion(region))`.
+ */
+export function shownLineRegion(region: unknown): "us" | "non_us" {
+  return region === "non_us" ? "non_us" : "us";
+}
+
+/**
  * Whether a saved submission carries the statement versions this form sends now, for the kind of job it is. A saved
  * submission sent with a video (before 2026-11-29) still reads by its own versions. `shortConsent` is the switch position.
  */
@@ -158,7 +183,7 @@ export function pendingStatementsCurrent(body: string, shortConsent: boolean = S
       consentAttestation?: { statementVersion?: unknown } | null };
     const withVideo = sent.descriptionOnly === false;
     const description = !shortConsent ? DESCRIPTION_AUTHORITY_VERSION
-      : withVideo ? DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION : startDescriptionVersion(sent.captureRegion, shortConsent);
+      : withVideo ? DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION : startDescriptionVersion(shownLineRegion(sent.captureRegion), shortConsent);
     const recording = withVideo ? (shortConsent ? RECORDING_RIGHTS_STATEMENT_V6_VERSION : RECORDING_RIGHTS_STATEMENT_VERSION) : null;
     return sent.descriptionAuthority?.statementVersion === description && (sent.consentAttestation?.statementVersion ?? null) === recording;
   } catch {
@@ -336,21 +361,18 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // (owner, 2026-11-11), so a draft saved with "visit" reopens as "phone".
   const [method, setMethod] = useState<"upload" | "phone">(initial.draft.method === "upload" ? "upload" : "phone");
   const selfRecording = method === "phone";
-  // A restored draft keeps a country the person chose in the select, or one a place gave while its address is unedited
-  // (`restoredPlace`). Anything else is asked for again: an older draft may hold a guess from typed text.
+  // A restored draft keeps a country one a place gave while its address is unedited (`restoredPlace`), or one an older
+  // form's country select was set to by hand. Anything else comes from the place picked next: an older draft may hold a
+  // guess from typed text. The form shows no country select (owner, 2026-12-01).
   const [region, setRegion] = useState<CaptureRegion | "">(restoredRegion(initial.draft));
   const [regionManuallySet, setRegionManuallySet] = useState(initial.draft.regionManuallySet);
   // The label of the place whose country `region` holds, saved with the draft so a reload can keep it.
   const [regionPlace, setRegionPlace] = useState<string | null>(restoredPlace(initial.draft));
   // That place's structured city, state and country, sent as `siteLocationMetadata`. Typed text never sets it.
   const [placeParts, setPlaceParts] = useState<SiteLocationParts | null>(restoredPlaceParts(initial.draft));
-  // Recording permission needs a country, not a street address. An explicit
-  // country can stand alone; changing the address rechecks that declaration.
-  const [countryMissing, setCountryMissing] = useState(false);
-  // The form asks where the job is and takes the country from the place chosen (owner, 2026-11-11). The country select
-  // is asked for only when it is needed: typed text with no chosen place, or a press of the button with no country.
-  // Once asked it stays, so a person can change it. A recovered draft that chose one shows it.
-  const [countryAsked, setCountryAsked] = useState(restoredCountryAsked(initial.draft));
+  // The address field, asked on the button's press what it holds (`LocationFieldHandle.settle`), and whether it is asking.
+  const locationField = useRef<LocationFieldHandle>(null);
+  const [checkingPlace, setCheckingPlace] = useState(false);
   // Why we cannot send to the typed email, said under the field (checked here first, then by the server).
   const [emailError, setEmailError] = useState<string | null>(null);
   // A description, the place and an email (owner, 2026-11-30; S-7): the place is asked for under its field.
@@ -419,7 +441,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     setMethod(other.draft.method === "upload" ? "upload" : "phone"); setRegion(restoredRegion(other.draft));
     setRegionManuallySet(other.draft.regionManuallySet); setRegionPlace(restoredPlace(other.draft));
     setPlaceParts(restoredPlaceParts(other.draft));
-    setCountryAsked(restoredCountryAsked(other.draft));
     setPending(other.pending);
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
@@ -475,7 +496,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       requestId.current = fresh.requestId; retryToken.current = fresh.retryToken;
       setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null); setTaskError(null); setTaskLength(0); setClaudeConsent(false); setSolAgentsConsent(false);
       setUnsentHere(false);
-      setMethod("phone"); setRegion(""); setRegionManuallySet(false); setRegionPlace(null); setPlaceParts(null); setCountryMissing(false); setCountryAsked(false);
+      setMethod("phone"); setRegion(""); setRegionManuallySet(false); setRegionPlace(null); setPlaceParts(null); setPlaceError(null);
       setFootage(null); setFootageError(null); setCaptureReceived(false);
       setResetVersion(value => value + 1);
     } catch {
@@ -508,32 +529,60 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (operationInFlight.current || state.status === "working" || loading
       || (!retained && claudeAuthoringRequested && !claudeConsent)
       || (!retained && solAgentsRequested && !solAgentsConsent)) return;
-    // Keep the existing capture-region permission without requiring an address
-    // from someone who is supplying their own recording. Never guess a country.
+    // Never guess a country: it comes only from a place the person picked (below).
     // The email is checked here with the server's own rule, so an address we cannot send to never creates a request.
     const typedEmail = !retained && !currentUser ? checkEmail(String(new FormData(formRef.current!).get("startEmail") ?? "")) : null;
     const emailRefusal = typedEmail && !typedEmail.ok ? typedEmail.reason : null;
     if (typedEmail) setEmailHint(typedEmail.ok && typedEmail.hint ? EMAIL_HINT_SENTENCES[typedEmail.hint] : null);
     // The form does every check itself (`noValidate`: no browser bubble), each said under its own field, and focus
-    // goes to the first field to fix, in page order: the sentence, the place, the country, the email.
+    // goes to the first field to fix, in page order: the sentence, the place, the email.
     const videoMissing = false;
     const typedTask = String(new FormData(formRef.current!).get("startTask") ?? "").trim();
     // A sentence with no letter in it ("...!!!???", emoji only) says nothing: asked for like an empty one (A-13).
     const taskMissing = !retained && !jobDescriptionHasWords(typedTask);
     // Over the one limit (`JOB_DESCRIPTION_MAX_LENGTH`): said under the box, never cut off.
     const taskTooLong = !retained && typedTask.length > JOB_DESCRIPTION_MAX_LENGTH;
-    // The place is required (CLAUDE.md: "a sentence, the place and an email"; owner, 2026-11-30, S-7): typed or picked.
-    const placeMissing = !retained && !String(new FormData(formRef.current!).get("startLocation") ?? "").trim();
-    if (!retained && (!region || emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing)) {
-      if (!region) { setCountryMissing(true); setCountryAsked(true); }
+    // The place is required (CLAUDE.md: "a description, the place and an email"; owner, 2026-11-30, S-7).
+    const typedPlace = String(new FormData(formRef.current!).get("startLocation") ?? "").trim();
+    const placeMissing = !retained && !typedPlace;
+    // Its country comes only from a place the person picked, a suggestion or "Use my location" (owner, 2026-12-01; the
+    // privacy gate: typed text is never read for a country, "Perth, WA" is not in the US), or from an older form's country
+    // select while the address is unedited. Typed text not picked is asked about once more: with suggestions for it, the
+    // person chooses one; only when no provider could answer for it is it sent as typed, with no country.
+    const pickedHere = Boolean(regionPlace) && regionPlace!.trim() === typedPlace;
+    const chosenByHand = regionManuallySet && Boolean(region);
+    let settled: SettledPlace | null = null;
+    if (!retained && typedPlace && !pickedHere && !chosenByHand) {
+      operationInFlight.current = true;
+      setCheckingPlace(true);
+      try { settled = await locationField.current?.settle() ?? { kind: "unanswered" }; }
+      catch { settled = { kind: "unanswered" }; }
+      finally { operationInFlight.current = false; if (active.current) setCheckingPlace(false); }
+      if (!active.current) return;
+    }
+    const placeToChoose = settled?.kind === "choose";
+    const placeNotFound = settled?.kind === "unanswered";
+    if (!retained && (emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound)) {
       setEmailError(emailRefusal ? EMAIL_REFUSAL_SENTENCES[emailRefusal] : null);
       setTaskError(taskMissing ? TASK_MISSING : taskTooLong ? jobDescriptionTooLong(typedTask.length) : null);
-      setPlaceError(placeMissing ? SITE_PLACE_REQUIRED : null);
+      setPlaceError(placeMissing ? SITE_PLACE_REQUIRED : placeToChoose ? PLACE_CHOOSE_FROM_LIST : placeNotFound ? PLACE_NOT_FOUND : null);
       if (state.status === "failed") setState({ status: "idle" });
-      window.setTimeout(() => document.querySelector<HTMLElement>(taskMissing || taskTooLong ? "#start-task"
-        : placeMissing ? "#start-location" : !region ? "#start-region" : "#start-email")?.focus(), 0);
+      window.setTimeout(() => {
+        if (taskMissing || taskTooLong) document.querySelector<HTMLElement>("#start-task")?.focus();
+        else if (placeMissing || placeNotFound) document.querySelector<HTMLElement>("#start-location")?.focus();
+        else if (placeToChoose) locationField.current?.showSuggestions();
+        else document.querySelector<HTMLElement>("#start-email")?.focus();
+      }, 0);
       return;
     }
+    // The country and parts this press sends: a place settled just now gives its own; else the form's, whose parts go
+    // only with the place they came from.
+    const pickedNow = settled?.kind === "picked" ? settled.place : null;
+    const sendRegion: CaptureRegion | "" = pickedNow ? regionOfPlace(pickedNow) : settled ? "" : region;
+    const sendParts = pickedNow?.countryCode ? siteLocationParts(pickedNow) : settled ? null : pickedHere ? placeParts : null;
+    // A pick settled only now can change the line under the button (a site outside the United States saves under its own
+    // line): the form shows it, and the person reads it and presses again.
+    if (!retained && (sendRegion === "non_us") !== (region === "non_us")) return;
     setEmailError(null);
     setTaskError(null);
     setPlaceError(null);
@@ -572,10 +621,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           termsVersion: TERMS_VERSION,
           privacyVersion: PRIVACY_VERSION,
           requestedLanes: [],
+          // The place, as before: with no name of the site's own, the server reads a site name equal to its place as no name
+          // (`introductionStatementVersionFor`), so the sentence beside Accept and what a company is given stay as agreed.
+          // Its words are not removed alone from what companies read (`siteIdentity.ts`, owner, 2026-12-01: street address).
           siteName: location,
           siteLocation: location,
           // The picked place's city, state and country from the provider's own parts; never from typed text.
-          ...(placeParts && regionPlace?.trim() === location ? { siteLocationMetadata: placeParts } : {}),
+          ...(sendParts ? { siteLocationMetadata: sendParts } : {}),
           taskStatement: read("startTask"),
           taskDescription: read("startTask"),
           // Typing the task in the site's own words is the brief's confirmation
@@ -589,7 +641,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           siteTaskSpec: {},
           // The site films its own job: the only capture path (owner, 2026-11-11).
           captureMode: "self_capture",
-          captureRegion: region,
+          // "" when no provider could give the country: stored as none (null), and such a job is saved, never listed.
+          captureRegion: sendRegion,
           hasExistingFootage: footageWanted,
           // This flag records that filming permission has not been granted
           // yet. Preparing a capture link does not start an assessment.
@@ -601,7 +654,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // A site in the United States posts under v7; a site outside it saves under v9 (`startDescriptionVersion`).
           descriptionAuthority: {
             granted: true,
-            statementVersion: startDescriptionVersion(region),
+            // The version of the line shown under the button (`shownLineRegion`).
+            statementVersion: startDescriptionVersion(shownLineRegion(sendRegion)),
           },
           consentAttestation: footageWanted ? {
             granted: true,
@@ -915,8 +969,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   // site outside it saves its job, under v9, whose line names its press, "Save my job" (owner, 2026-11-30).
   const consentLine = region === "non_us" ? SITE_START_CONSENT_SAVED_V9 : SITE_START_CONSENT_DESCRIBED_V7;
   const submitLabel = region === "non_us" ? "Save my job" : "Post my job";
-  // The country select shows once asked (above), while the address has given no country or the person chose one.
-  const showCountry = countryAsked && (!region || regionManuallySet);
   const busyLabel = "Posting…";
 
   return (
@@ -924,8 +976,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       <BareScreen>
         <BareBack href="/" />
         <StartProgress step={0} />
+        {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
         <h1>Start a job</h1>
-        <p className="dj-start-sub">{DESCRIBE_SUB}</p>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
@@ -1007,59 +1059,39 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
         <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><MapPin size={20} /></span>
-          <BareField label="Where is the job?" htmlFor="start-location" helper="Companies see the city and state only." error={placeError}>
+          {/* The site's street address (owner, 2026-12-01): it stays with the site; companies see the city and state only. */}
+          <BareField label="Site address" htmlFor="start-location" helper="Companies see the city and state only." error={placeError}>
           <LocationAutocomplete
+            fieldRef={locationField}
             id="start-location"
             name="startLocation"
-            placeholder="City or region"
+            placeholder="Street address"
             defaultValue={recovery.current.draft.location}
             maxLength={300}
             invalid={Boolean(placeError)}
             describedBy={describedBy("start-location", { helper: true, error: placeError })}
             onSelectionChange={(place) => {
               if (place) setPlaceError(null);
-              setCountryMissing(false);
               setRegionManuallySet(false);
-              setRegion(place?.countryCode ? (place.countryCode === "US" ? "us" : "non_us") : "");
+              setRegion(place ? regionOfPlace(place) : "");
               setRegionPlace(place?.countryCode ? place.label : null);
               setPlaceParts(place?.countryCode ? siteLocationParts(place) : null);
               if (place) retainDraft(place);
             }}
             onInputChange={(text) => {
               // Privacy gate: typed text is never read for a country ("Perth, WA" is not in the US). Only a place
-              // chosen from the suggestions, or "Use my location", resolves it; typed text asks for the country.
-              setCountryMissing(false);
+              // chosen from the suggestions, or "Use my location", resolves it; an edit drops any country held before.
               setRegionManuallySet(false);
               setRegion("");
               setRegionPlace(null);
               setPlaceParts(null);
-              if (text.trim()) { setCountryAsked(true); setPlaceError(null); }
+              if (text.trim()) setPlaceError(null);
             }}
           />
           </BareField>
         </div>
 
-        {showCountry && (
-          <div className="dj-field dj-field-plain">
-          <BareField label="Country of the site" htmlFor="start-region" helper="Only needed if your location doesn't show the country."
-            error={countryMissing && !region ? "Choose the country of the site." : null}>
-            <BareSelect id="start-region" name="startRegion" required value={region}
-              aria-describedby={describedBy("start-region", { helper: true, error: countryMissing && !region })}
-              aria-invalid={countryMissing && !region ? true : undefined}
-              onChange={(event) => {
-                setRegion(event.target.value as CaptureRegion | "");
-                setRegionManuallySet(true);
-                setRegionPlace(null);
-                setPlaceParts(null);
-                setCountryMissing(false);
-              }}>
-              <option value="">Choose the site country</option>
-              <option value="us">United States</option>
-              <option value="non_us">Outside the United States</option>
-            </BareSelect>
-          </BareField>
-          </div>
-        )}
+        {/* No country select (owner, 2026-12-01): the country comes only from the address picked. */}
         {region === "non_us" && <div className="bare-group"><BareNotice>{captureRegionNotice}</BareNotice></div>}
 
         {!currentUser && (
@@ -1094,7 +1126,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         </div>}
 
         <div className="bare-group dj-submit">
-          <BareSubmit busy={state.status === "working"} busyLabel={busyLabel}
+          <BareSubmit busy={state.status === "working" || checkingPlace} busyLabel={busyLabel}
             disabled={!interactive || loading}
             helper={START_FORM_SHORT_CONSENT ? <>
               <p data-consent-line><ConsentWithLinks line={consentLine} /></p>

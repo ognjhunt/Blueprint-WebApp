@@ -41,7 +41,7 @@ import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOW
   from "../../client/src/lib/companyResponses";
 import {
   PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
-  pilotOfferStatementLists,
+  PILOT_OFFER_STATEMENT_3_VERSION, autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
   pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
@@ -119,10 +119,11 @@ export const pilotOfferInputSchema = z.object({
     // "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): optional.
     paysOnceAtRate: z.boolean().optional(),
   }).strict(),
-  // The statement the company read under the form: the current one (`.2`, which lists the company publicly), or `.1`
-  // from a form loaded before it, which shows nothing more than `.1` says and carries no robots or past work.
-  statementVersion: z.enum([PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION]),
-  // Spec 10: the robots the company uses and its own past work, only under a statement that lists them (`.2`). Each
+  // The statement the company read under the form: the current one (`.3`, which lists the company publicly, in "meet"
+  // words), `.2` (the same listing) from a form loaded before it, or `.1` from one loaded before that, which shows
+  // nothing more than `.1` says and carries no robots or past work.
+  statementVersion: z.enum([PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION]),
+  // Spec 10: the robots the company uses and its own past work, only under a statement that lists them (`.2`, `.3`). Each
   // word is screened at save (`savePilotOffer`). Absent: left as they were.
   robots: z.object({
     kinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(unique),
@@ -135,11 +136,13 @@ export const pilotOfferInputSchema = z.object({
     line: z.string().trim().min(1).max(PAST_WORK_LINE_MAX_CHARS),
     url: z.string().max(PAST_WORK_URL_MAX_CHARS).nullable().optional(),
   }).strict()).max(PAST_WORK_MAX).optional(),
-  // "Introduce me as soon as a site asks" (owner, 2026-11-28): the company's Apply given in advance, under its response
-  // line, which the form shows while the switch is on; that line's version, which must be the current one. Absent: the
-  // switch is left as it was (a form from before the switch).
+  // "Agree to meet as soon as a site asks" (owner, 2026-11-28; "Introduce me as soon as a site asks" until 2026-12-01):
+  // the company's Apply given in advance, under its response line, which the form shows while the switch is on. The
+  // version names the label it read and that line, which must be the current one (`AUTO_INTRODUCE_STATEMENTS`); a form
+  // loaded before 2026-12-01 sends the first label's. Absent: the switch is left as it was (a form from before the switch).
   autoIntroduce: z.boolean().optional(),
-  autoIntroduceStatementVersion: z.literal(COMPANY_RESPONSE_STATEMENT_VERSION).optional(),
+  autoIntroduceStatementVersion: z.string().refine(version => autoIntroduceResponseVersion(version, COMPANY_RESPONSE_STATEMENT_VERSION) !== null)
+    .optional(),
   // The company's booking link (Part E): checked against its own website when saved (`acceptedBookingUrl`). Null or
   // empty removes it; absent leaves it as it was.
   bookingUrl: z.string().max(2000).nullable().optional(),
@@ -221,10 +224,13 @@ export function autoIntroduceAgreement(stored: Data | undefined, offer: PilotOff
   // Held until the offer statement says it (`autoIntroduceIsOffered`): a choice on record is not acted on.
   if (!autoIntroduceIsOffered()) return null;
   if (!stored || !offer || stored.autoIntroduce !== true || stored.published !== true) return null;
-  if (stored.autoIntroduceStatementVersion !== COMPANY_RESPONSE_STATEMENT_VERSION) return null;
+  // Under either label (`AUTO_INTRODUCE_STATEMENTS`), while the response line it names is the current one; the Apply is
+  // recorded under that line.
+  const responseVersion = autoIntroduceResponseVersion(stored.autoIntroduceStatementVersion, COMPANY_RESPONSE_STATEMENT_VERSION);
+  if (!responseVersion) return null;
   if (typeof stored.autoIntroduceByUid !== "string" || !stored.autoIntroduceByUid.trim()) return null;
   if (stored.autoIntroduceRevision !== pilotOfferRevision(offer)) return null;
-  return { uid: stored.autoIntroduceByUid, statementVersion: stored.autoIntroduceStatementVersion };
+  return { uid: stored.autoIntroduceByUid, statementVersion: responseVersion };
 }
 
 /** Only an approved deployment company under the current Terms has an offer, and never Blueprint's internal test company. */

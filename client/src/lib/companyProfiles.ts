@@ -8,7 +8,7 @@
  * What is shown, and to whom, is fixed by the offer statement the company published under (`pilotOffers.ts`):
  * - under `deployment-offer-2026-11-28.1`: a site whose job fits sees the name, website, icon and terms; nothing more,
  *   and the company is never listed;
- * - under `deployment-offer-2026-11-28.2` (`pilotOfferStatementLists`): also listed for anyone to see (`/companies`), with
+ * - under `deployment-offer-2026-11-28.2` or `deployment-offer-2026-12-01.3` (`pilotOfferStatementLists`): also listed for anyone to see (`/companies`), with
  *   the jobs it takes, where it works, the robots it uses and the past work it enters. Its terms stay for a site whose job
  *   fits: the public page and the list never carry them.
  *
@@ -104,7 +104,7 @@ export function profileTextForNameCheck(text: string, identity: CompanyIdentity)
 export const PROFILE_REFUSALS = ["profile_contact", "profile_name", "past_work_link"] as const;
 export type ProfileRefusal = (typeof PROFILE_REFUSALS)[number];
 export const PROFILE_REFUSAL_SENTENCES: Readonly<Record<ProfileRefusal, string>> = {
-  profile_contact: "Leave out email addresses, phone numbers, links and people's names: a site gets your contact details only through an introduction.",
+  profile_contact: "Leave out email addresses, phone numbers, links and people's names: a site gets your contact details only once you both agree to meet.",
   profile_name: "Leave out the names of customers, people and brands in your past work: say what the job was, not who it was for.",
   past_work_link: "Use an https link on your own website for past work.",
 };
@@ -265,13 +265,13 @@ export const THEIR_WORK_NONE = "No past work added yet.";
 export const PAST_WORK_LINK_LABEL = "On their website";
 export const ON_BLUEPRINT_HEADING = "On Blueprint";
 /** Introductions are read from Blueprint's records; visits and deployments are what sites marked (owner-approved, J-20). */
-export const ON_BLUEPRINT_NOTE = "Introductions from Blueprint's records; site visits and deployments as sites marked them.";
-export const ON_BLUEPRINT_NONE = "No introductions on Blueprint yet.";
-export const introductionsLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} to a site`;
+export const ON_BLUEPRINT_NOTE = "Agreed to meet: from Blueprint's records. Site visits and deployments: as sites marked them.";
+export const ON_BLUEPRINT_NONE = "Not agreed to meet a site on Blueprint yet.";
+export const introductionsLine = (count: number) => count === 1 ? "Agreed to meet a site on 1 job" : `Agreed to meet sites on ${count} jobs`;
 export const visitsLine = (count: number) => `${count} ${count === 1 ? "site visit" : "site visits"}`;
 export const deploymentsLine = (count: number) => `${count} ${count === 1 ? "deployment" : "deployments"} agreed`;
 /** The list card's one short line, only when there is anything to say. */
-export const cardOnBlueprintLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} on Blueprint`;
+export const cardOnBlueprintLine = (count: number) => count === 1 ? "Agreed to meet a site on 1 Blueprint job" : `Agreed to meet sites on ${count} Blueprint jobs`;
 /** The lines of "On Blueprint", each only when its number is at least one; none at all says so. */
 export function onBlueprintLines(counts: OnBlueprintCounts): string[] {
   return [counts.introductions > 0 ? introductionsLine(counts.introductions) : null,

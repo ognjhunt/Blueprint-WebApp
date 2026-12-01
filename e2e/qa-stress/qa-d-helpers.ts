@@ -12,6 +12,7 @@ import path from "node:path";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { ORIGIN, PROJECT, account, csrf, decide, outbox, firestoreDoc, type Company } from "../helpers/journey";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 export const EVIDENCE = process.env.QA_D_EVIDENCE ?? "/home/user/Blueprint-WebApp/qa-2026-11-29/d";
 export const VIDEO = path.resolve("e2e/fixtures/synthetic-transport.mp4");
@@ -97,7 +98,7 @@ export async function postDescribed(page: Page, site: { email: string; place: st
   await page.locator("#start-task").fill(task);
   await page.locator("#start-location").fill(site.place);
   await page.locator("#start-email").fill(site.email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   const answered = page.waitForResponse(response => response.request().method() === "POST"
     && /\/api\/inbound-request$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Post my job", exact: true }).click();

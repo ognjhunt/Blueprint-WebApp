@@ -15,6 +15,12 @@ describe("branded password reset request", () => {
     expect(request).toHaveBeenCalledWith("/api/password-reset", {method:"POST",credentials:"include",headers:{"Content-Type":"application/json","X-CSRF-Token":"test-csrf"},body:JSON.stringify({email:"person@example.com"})});
     expect(screen.getByRole("link", { name: "Return to sign in" })).toHaveAttribute("href", "/sign-in");
   });
+  // Owner, 2026-12-01: no line under the heading that only restates the one field and its button.
+  it("has no line under its heading", () => {
+    render(<ForgotPassword />);
+    expect(screen.getByRole("heading", { level: 1, name: "Reset your password" })).toBeInTheDocument();
+    expect(screen.queryByText("Enter your email to request a reset link.")).toBeNull();
+  });
   it("keeps the same confirmation for unknown accounts or provider failures", async () => {
     request.mockRejectedValueOnce(new Error("provider unavailable"));
     render(<ForgotPassword />); await submit();

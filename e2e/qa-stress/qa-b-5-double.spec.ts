@@ -7,6 +7,7 @@ import { ORIGIN, jobRecord, outbox, outboxTo, expiredOwnerToken } from "../helpe
 import { approvedCompany, describedBody, postDescribed, dumpOutbox, emailedLink, jobsFor, laneIp, note, noteJob, shot, siteBrowser, siteEmail,
   tokenOfUrl, tokenPayload, waitAccess, type LaneCompany } from "./qa-b-helpers";
 import { csrf } from "../helpers/journey";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
 let companies: LaneCompany[] = [];
@@ -21,7 +22,7 @@ async function fill(page: Page, email: string) {
   await page.locator("#start-task").fill(TASK);
   await page.locator("#start-location").fill("Toledo, Ohio");
   await page.locator("#start-email").fill(email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
 }
 const intakePosts = (page: Page, into: string[]) => page.on("request", request => {
   if (request.method() === "POST" && new URL(request.url()).pathname === "/api/inbound-request") into.push(request.postData() ?? "");

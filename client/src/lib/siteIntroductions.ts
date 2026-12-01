@@ -17,7 +17,8 @@ export const INTRODUCE_LABEL = "Accept";
 /**
  * 2026-11-24: the start form asks for no name and only a city or region, and the company receives the site's email and
  * the place it typed (`server/utils/jobIntroductions.ts`, `siteDetailsOf`). The sentence says only that. It is the one a
- * job shows unless its record holds a name the site gave (`introductionStatementVersionFor`).
+ * job shows unless its record holds a name the site gave (`introductionStatementVersionFor`). Since 2026-12-01 the place
+ * the form asks for is the site's street address (owner), still given to a company only through an introduction.
  */
 export const INTRODUCTION_REQUEST_STATEMENT_VERSION = "introduction-request-2026-11-24";
 export const INTRODUCTION_REQUEST_STATEMENT = "We give {alias} your email address and the place you gave us, and give you theirs.";
@@ -68,7 +69,7 @@ export const isIntroductionPath = (value: unknown): value is IntroductionPath =>
 export const introducedOn = (company: string, date: string, path: IntroductionPath = "accepted") =>
   path === "asked" ? `You asked ${company} for their deployment offer, and they confirmed on ${date}.`
   : path === "sent" ? `${company} sent you their deployment offer, and you accepted it on ${date}.`
-  : path === "auto" ? `You asked ${company} for their deployment offer on ${date}, and they had already agreed to be introduced when a site asks.`
+  : path === "auto" ? `You asked ${company} for their deployment offer on ${date}, and they had already agreed to meet when a site asks.`
   : `You accepted ${company} on ${date}.`;
 
 /** The refusal reasons `requestIntroduction` returns (`server/utils/jobIntroductions.ts`), each said in one plain sentence. */

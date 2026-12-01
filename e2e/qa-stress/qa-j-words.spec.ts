@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ORIGIN, PRICE_PATTERN, applyAndApprove, companyBrowser, deliverOutbox, jobOf, jobRecord, localOnly, outbox, outboxTo, stampInLetters,
   type Company, type OutboxRow } from "../helpers/journey";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 const OUT = process.env.QA_J_WORDS_DIR || path.resolve("test-results/qa-j-words");
 const WORDS = path.join(OUT, "words");
@@ -68,8 +69,7 @@ test("public pages, as anyone reads them", async ({ page }) => {
   }
   await step("public-start-non-us", async () => {
     await page.goto("/contact/site-operator");
-    await page.locator("#start-location").fill("Toronto");
-    await page.locator("#start-region").selectOption("non_us");
+    await pickSitePlace(page, "Toronto", { country: "CA" });
     await dump(page, "public-start-non-us", "public");
   });
   await step("public-start-agreeing", async () => {
@@ -95,7 +95,7 @@ test("a described job from post to introduction, both sides' words", async ({ pa
   await page.locator("#start-task").fill("Move each packed carton from the end of the table onto the cart.");
   await page.locator("#start-location").fill("Columbus, Ohio");
   await page.locator("#start-email").fill(site.email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   jobUrl = page.url().split("?")[0];
@@ -167,7 +167,7 @@ test("a described job from post to introduction, both sides' words", async ({ pa
   await step("site-6-offers", async () => { await page.goto(jobUrl); await dump(page, "site-6-job-page-with-offer", "site"); });
   await step("site-mail-3", async () => dumpMail("site-mail-3-after-offer", await outbox(request, requestId), "site"));
   await step("site-7-request", async () => {
-    await page.getByRole("button", { name: "Request this deployment", exact: true }).click();
+    await page.getByRole("button", { name: "Ask to meet", exact: true }).click();
     await expect(page.getByText(/Waiting for the company\.$/)).toBeVisible({ timeout: 15_000 });
     await dump(page, "site-7-requested", "site");
   });
@@ -176,7 +176,7 @@ test("a described job from post to introduction, both sides' words", async ({ pa
     await companyPage.goto(`/jobs/${requestId}`);
     await dump(companyPage, "company-6-job-page-site-asked", "company");
     await companyPage.getByRole("button", { name: "Confirm", exact: true }).click();
-    await expect(companyPage.getByText(/^(Confirmed\.|Introduced )/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(companyPage.getByText(/^(Confirmed\.|Agreed to meet on )/).first()).toBeVisible({ timeout: 20_000 });
     await dump(companyPage, "company-7-confirmed", "company");
   });
   await step("mail-after-intro", async () => {
@@ -215,7 +215,7 @@ test("a second company answers on a fresh job: Need more details, then Apply; th
   await page.locator("#start-task").fill("Stack the boxes from the shelf onto the pallet.");
   await page.locator("#start-location").fill("Dayton, Ohio");
   await page.locator("#start-email").fill(`site-j-2-${stamp}@example.test`);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const jobUrl = page.url().split("?")[0];
@@ -274,7 +274,7 @@ test("a site outside the United States: saved, never listed, and what it is told
   await page.locator("#start-task").fill("Move each tray from the oven rack onto the cooling shelf.");
   await page.locator("#start-location").fill("Toronto");
   await page.locator("#start-email").fill(`site-j-3-${stamp}@example.test`);
-  await page.locator("#start-region").selectOption("non_us");
+  await pickSitePlace(page, undefined, { country: "CA" });
   await dump(page, "site-n-0-form-non-us", "site");
   await page.getByRole("button", { name: "Save my job", exact: true }).click();
   await page.waitForTimeout(3_000);

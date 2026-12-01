@@ -506,7 +506,7 @@ describe("a site that confirms its task when it submits it", () => {
         sourcePageUrl: "https://tryblueprint.io/contact/site-operator", successDefinition: SUCCESS }), siteLocation: "" }) });
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ field: "siteLocation", code: "site_location_required",
-      message: "Say where the job is: a city or region." });
+      message: "Add the site's address." });
     expect(state.docs.has(`inboundRequests/${requestId}`)).toBe(false);
   });
 

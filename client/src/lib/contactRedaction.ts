@@ -24,7 +24,7 @@ export const REMOVED = "[removed]";
 
 /** The site's job page may say this when its sentence held a contact detail (site-side copy). */
 export const CONTACT_DETAILS_REMOVED_LINE =
-  "We remove contact details from what companies see. They get yours only when you ask for an introduction.";
+  "We remove contact details from what companies see. They get yours only when you agree to meet.";
 
 const EMAIL = /[A-Z0-9._%+-]+\s*(?:@|\(at\)|\[at\])\s*[A-Z0-9-]+(?:\s*(?:\.|\(dot\)|\[dot\])\s*[A-Z0-9-]+)*\s*(?:\.|\(dot\)|\[dot\])\s*[A-Z]{2,}\b/gi;
 /** A web link, without the punctuation that ends the sentence around it ("see https://x.example/a, thanks"). */

@@ -1,6 +1,6 @@
 /**
  * Lane E, stress test of 2026-11-29: the two-press introduction on jobs posted with no video, and its billable event.
- * "Request this deployment" then Confirm; "Send my offer" then "Accept this offer"; "Introduce me as soon as a site asks"
+ * "Ask to meet" then Confirm; "Send my offer" then "Accept this offer"; "Agree to meet as soon as a site asks"
  * and an offer changed after it; a decline with a reason; Not a fit after Confirm; concurrent presses; a stale press after
  * the offer changed; a withdrawn job; an unlisted job; the booking link; and the "On Blueprint" counts.
  *
@@ -55,7 +55,7 @@ const companySubjectFor = (label: string) => ["send-accept", "concurrent accepts
   // A site's press on a company that had applied is recorded as Accept records it (E-9, lead's review 2026-11-30).
   : ["asked, applied by form, accepted under Applicants", "re-applied after not a fit", "not a fit, then applied, then asked"].includes(label)
     ? "A site accepted your application"
-  : "You're introduced to a site that asked for your offer";
+  : "You agreed to meet a site that asked for your offer";
 /** What every introduction must hold, once its emails went: one event, one each side, the booking link only to the site. */
 async function introductionHolds(request: APIRequestContext, site: Site, company: QaCompany, label: string, sentNow: SentMail[]) {
   const record = await jobRecord(request, site.requestId);
@@ -110,7 +110,7 @@ test("companies publish their offers", async ({ request }) => {
   void zelkova;
 });
 
-test("Request this deployment, then Confirm: one billable event, one email each side, the booking link only to the site", async ({ browser, request }) => {
+test("Ask to meet, then Confirm: one billable event, one email each side, the booking link only to the site", async ({ browser, request }) => {
   test.setTimeout(300_000);
   const { elm } = companies;
   const site = await job(browser, request, "request-confirm");
@@ -225,7 +225,7 @@ test("Send my offer, the 'a company applied' email goes, then Accept: one 'Meet'
   expect(sentNow.filter(mail => mail.to.includes(site.email.toLowerCase())).length).toBe(1);
 });
 
-test("Introduce me as soon as a site asks: the press is the introduction; a changed offer waits for Confirm", async ({ browser, request }) => {
+test("Agree to meet as soon as a site asks: the press is the introduction; a changed offer waits for Confirm", async ({ browser, request }) => {
   test.setTimeout(300_000);
   const { poplar, quince } = companies;
   const site = await job(browser, request, "auto");
@@ -245,7 +245,7 @@ test("Introduce me as soon as a site asks: the press is the introduction; a chan
   expect(changed.body?.offer?.autoIntroduce).toBe(true);
   const waiting = await job(browser, request, "auto-changed");
   const quinceOffer = await offerFor(waiting, quince);
-  expect(quinceOffer?.introducesAtOnce, "no 'Introduces at once' tag for a changed offer").toBeUndefined();
+  expect(quinceOffer?.introducesAtOnce, "no 'Agrees to meet at once' tag for a changed offer").toBeUndefined();
   const asked = await sitePress(waiting, quinceOffer!.offerRef);
   expect(asked.status).toBe(200);
   expect(asked.body?.introduced).toBeUndefined();
@@ -444,7 +444,7 @@ test("a withdrawn job and an unlisted job cannot ask for an offer or be confirme
   expect(press.status).toBe(409);
   // Said for good, about the job, with its reason (finding E-7, fixed: the job link's guard said "your video" on a job with
   // none, and the card fell back to "Try again shortly").
-  expect(press.body).toMatchObject({ ok: false, reason: "withdrawn", error: "You withdrew this job, so you cannot request a deployment offer." });
+  expect(press.body).toMatchObject({ ok: false, reason: "withdrawn", error: "You withdrew this job, so you cannot ask to meet a company." });
   await log("withdrawn", { case: "site press after withdrawal", body: press.body });
   expect(sentNow.filter(mail => mail.to.includes(yew.email.toLowerCase()) && /^A site asked for your (deployment )?offer\b/.test(mail.subject))).toEqual([]);
 
@@ -496,7 +496,7 @@ test("a company whose approval ends after Confirm, before its email: cancelled, 
     listedBefore: listedBefore.includes(zelkova.name), listedAfter: listedAfter.includes(zelkova.name), page: page.status() });
   expect(record.billable.filter(row => row.companyId === companyIdOf(zelkova.email))).toEqual([expect.objectContaining({ status: "void" })]);
   // No introduction email of any path reaches the company (J-17: its subject says how it was made).
-  expect(sentNow.filter(mail => mail.to.includes(zelkova.email.toLowerCase()) && /^(A site accepted your |You're introduced to a site)/.test(mail.subject))).toEqual([]);
+  expect(sentNow.filter(mail => mail.to.includes(zelkova.email.toLowerCase()) && /^(A site accepted your |You agreed to meet a site)/.test(mail.subject))).toEqual([]);
   expect(sentNow.filter(mail => mail.to.includes(site.email.toLowerCase()) && mail.subject.includes(zelkova.name))).toEqual([]);
   expect(listedBefore).toContain(zelkova.name);
   expect(listedAfter).not.toContain(zelkova.name);
@@ -520,7 +520,7 @@ test("a stale press after the offer changed records the terms the site saw, or i
   await gap("stale-press-records-new-terms", pressed.status === 409 || JSON.stringify(recorded) === JSON.stringify({ kind: "nothing" }),
     { pressed: pressed.status, recorded });
 
-  // With "Introduce me as soon as a site asks": a stale press is an introduction at terms the site never saw.
+  // With "Agree to meet as soon as a site asks": a stale press is an introduction at terms the site never saw.
   expect((await saveOffer(request, tamarack, { kinds: ["pick_and_place"], autoIntroduce: true })).status).toBe(200);
   const auto = await job(browser, request, "stale-terms-auto");
   const autoSeen = (await offerFor(auto, tamarack))!;
@@ -610,12 +610,12 @@ test("Not a fit: the offer cannot be requested, nothing is written, and a change
   expect(await firestoreDoc(request, `inboundRequests/${site.requestId}/pilotRequests/${companyIdOf(magnolia.email)}`)).toBeNull();
   expect((await outbox(request, site.requestId)).filter(row => row.kind === "pilot_requested_company")).toEqual([]);
   expect((await jobRecord(request, site.requestId)).billable).toEqual([]);
-  // The site's page: no "Request this deployment" on that card, "Said not a fit" in its place.
+  // The site's page: no "Ask to meet" on that card, "Said not a fit" in its place.
   await site.page.goto(site.jobUrl);
   const section = site.page.locator("section.site-pilot-offers");
   const shown = section.getByRole("listitem").filter({ has: site.page.getByRole("heading", { name: magnolia.name }) });
   await expect(shown).toContainText("Said not a fit", { timeout: 30_000 });
-  await expect(shown.getByRole("button", { name: "Request this deployment" })).toHaveCount(0);
+  await expect(shown.getByRole("button", { name: "Ask to meet" })).toHaveCount(0);
   await site.page.screenshot({ path: `${EVIDENCE}/screens/not-a-fit-unasked.png`, fullPage: true });
   // The company changes its answer to Apply: the button is back, and the press is the introduction (E-9).
   expect((await companyAnswer(request, magnolia, site.requestId, "interested", "")).status).toBe(200);

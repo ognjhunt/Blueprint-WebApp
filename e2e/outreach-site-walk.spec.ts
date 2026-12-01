@@ -22,6 +22,7 @@ import { crossRuntimeArtifactDigest } from "../server/utils/crossRuntimeCanonica
 import { VIDEO_TOO_LARGE } from "../client/src/lib/captureVideoLimit";
 import { FILMING_NOTICE } from "../client/src/lib/footageNotice";
 import { PROJECT, VIDEO, localOnly, openEmailedLink, publishCompanyClip, startWithVideo, tick } from "./site-answer-journey-helpers";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 const ORIGIN = `http://127.0.0.1:${process.env.ANSWER_JOURNEY_APP_PORT ?? "4183"}`;
 const db = () => getFirestore(getApps()[0] ?? initializeApp({ projectId: PROJECT }));
@@ -112,7 +113,7 @@ test("a job with no video: what the site is asked and told", async ({ page }) =>
   await page.locator("#start-location").fill("Testville, TX");
   const email = `outreach-site-draft-${Date.now()}@example.invalid`;
   await page.locator("#start-email").fill(email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   const button = page.getByRole("button", { name: /^(Post my job|Save my job)$/ });
   await expect(button).toHaveText("Post my job");
   await expect(page.locator("#start-footage")).toHaveCount(0);
@@ -149,7 +150,7 @@ test("a video over the upload limit: what the site reads", async ({ page }) => {
   await page.locator("#start-task").fill("Pick up the sealed carton from the table and place it on the cart.");
   await page.locator("#start-location").fill("Testville, TX");
   await page.locator("#start-email").fill(`outreach-site-big-${Date.now()}@example.invalid`);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/);
   await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });

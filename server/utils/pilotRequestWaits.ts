@@ -1,5 +1,5 @@
 /**
- * The wait on a site's "Request this deployment" (owner-approved 2026-11-30, finding X-5). A request the company has not
+ * The wait on a site's "Ask to meet" ("Request this deployment" until 2026-12-01; owner-approved 2026-11-30, finding X-5). A request the company has not
  * answered (it still reads `requested`: no Confirm, no question, no "not a fit") gets one reminder email to the company
  * `PILOT_REQUEST_REMINDER_AFTER_DAYS` (3) days after it, with the company's one-use sign-in link to the job (`jobEmailUrl`,
  * G-6), naming the job by its one title for companies and the offer the site asked for (C2-8, `companyJobTitle.ts`).
@@ -67,7 +67,7 @@ export function pilotRequestEndedSiteKey(jobId: string, companyId: string, reque
  */
 export function pilotRequestEndedSiteEmail(params: { jobUrl: string }): { subject: string; body: string } {
   return { subject: "A company did not answer your request",
-    body: "The deployment company you asked did not answer your request for its deployment offer. Other deployment offers "
+    body: "The deployment company you asked to meet did not answer. Other deployment offers "
       + `fit your job: open it to ask another company.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${params.jobUrl}` };
 }
 

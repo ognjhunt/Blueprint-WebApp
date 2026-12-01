@@ -429,6 +429,9 @@ export async function runBetaOpsMonitorPass() {
     import("./siteApplicationReminders").then(({ remindWaitingApplications }) => remindWaitingApplications()),
     // 15. a site's deployment request the company has not answered: one reminder to it at 3 days; the request ends at 14.
     import("./pilotRequestWaits").then(({ sweepPilotRequestWaits }) => sweepPilotRequestWaits()),
+    // 16. a listed site job whose poster's email is a work address, its company not yet researched: its company's public
+    // website read once, privately (owner, 2026-12-01; never shown to a company, never holds the job).
+    import("./siteCompanyResearch").then(({ sweepSiteCompanyResearch }) => sweepSiteCompanyResearch()),
   ]);
   for (const [index, result] of results.entries()) {
     if (result.status === "rejected") {
@@ -437,7 +440,7 @@ export async function runBetaOpsMonitorPass() {
           "worker_heartbeat_check", "website_preparation_scan", "outbox_unknown_scan", "access_application_reminder",
           "company_check_sweep", "job_thumbnail_sweep", "company_recheck", "site_reply_reminder",
           "withdrawal_notice_scan", "account_deletion_age_scan", "site_application_reminder",
-          "pilot_request_waits"][index] },
+          "pilot_request_waits", "site_company_research"][index] },
         "Beta ops monitor step failed",
       );
     }

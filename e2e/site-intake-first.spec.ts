@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { pickSitePlace } from "./helpers/sitePlace";
 for (const width of [1440, 390]) {
   test(`saved site job offers optional account setup at ${width}px`, async ({ page, context, baseURL }) => {
     await page.setViewportSize({ width, height: 1000 });
@@ -26,15 +27,15 @@ for (const width of [1440, 390]) {
     });
     await page.goto("/signup/business?buyerType=site_operator");
     await expect(page).toHaveURL(/\/contact\/site-operator$/);
-    // The country is asked for only when needed: pressing the button with no address asks for it.
+    // Pressing the button with no address asks for the address under its field; no country select (owner, 2026-12-01).
     await page.locator("#start-email").fill("qa@example.invalid");
     await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
-    await page.locator("#start-region").selectOption("us");
+    await expect(page.locator("#start-location-error")).toBeVisible();
+    await expect(page.locator("#start-region")).toHaveCount(0);
     await expect(page.locator("#start-location")).not.toHaveAttribute("required", "");
     await expect(page.locator("#start-location")).toHaveValue("");
-    // The place is required (owner, 2026-11-30; S-7): a typed city, its country chosen again after it.
-    await page.locator("#start-location").fill("Austin, TX");
-    await page.locator("#start-region").selectOption("us");
+    // The place is required (owner, 2026-11-30; S-7), and its country comes only from the address picked.
+    await pickSitePlace(page, "Austin, TX");
     await page.locator("#start-email").fill("qa@example.invalid");
     // The optional sentence confirms the brief at submission (owner direction 2026-11-11).
     if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Pack cartons");

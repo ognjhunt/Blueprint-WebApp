@@ -63,6 +63,16 @@ export interface AdminJobEvent {
   atIso: string;
 }
 
+/** The two flags of the private research of the site's company, and one line for staff saying them. */
+export interface AdminJobSiteCompany {
+  /** Its website was read on the email's domain and shows a business name and what it does; null: not read. */
+  looksOperating: boolean | null;
+  /** The job's city or state is among the places the website names. */
+  placeMatches: "yes" | "no" | "unknown";
+  line: string;
+  atIso: string;
+}
+
 export interface AdminJobDetail {
   requestId: string;
   job: {
@@ -72,6 +82,11 @@ export interface AdminJobDetail {
     /** The site's name and place, for the admin only; null for a job with no site (an internal test job). */
     site: { name: string | null; place: string | null } | null;
     internalTest: AdminJobInternalTest | null;
+    /**
+     * The private research of the site's company (owner, 2026-12-01; `server/utils/siteCompanyResearch.ts`), for staff
+     * only: its two flags and one line saying them. Notes, never a stop: they hold nothing. Absent until it has run.
+     */
+    siteCompany?: AdminJobSiteCompany;
   };
   standing: {
     phase: JobPhase | null;

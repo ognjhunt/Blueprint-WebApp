@@ -168,8 +168,11 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
     ? [...currentQuestion.choices.map((label, index) => ({ code: String(index), label })), { code: "unsure", label: NOT_SURE_LABEL }]
     : catalogKey ? JOB_FACT_CHOICES[catalogKey] : [];
   const restart = () => { setChanging(0); setStatus("idle"); setMoved(count => count + 1); };
-  return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts" data-testid="job-facts" style={{ margin: "16px 0 24px" }}>
-    <h2 id={`${groupId}-heading`} className="site-job-facts-heading">{JOB_FACTS_HEADING}</h2>
+  // The heading in the job page's section style, and the question, its answers and the progress in one card, so the
+  // block reads as one unit (owner, 2026-12-01: "Spacing in a few quick questions can be better too").
+  return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid="job-facts">
+    <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{JOB_FACTS_HEADING}</h2>
+    <div className="jp-card jp-facts-card">
     {current ? <div role="group" aria-labelledby={`${groupId}-question`} aria-describedby={described} key={current}>
       {/* Buttons, not radios: arrow keys never save; Enter or Space on a choice does (review S5). */}
       <p id={`${groupId}-question`} className="site-job-fact-question" ref={node => { stepRef.current = node; }} tabIndex={-1}>
@@ -204,15 +207,17 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
         <button type="button" className="ms-inline-link site-job-fact-skip" aria-disabled={status === "saving" || undefined}
           onClick={() => skip(current)}>{JOB_FACTS_SKIP}</button>
       </div>
-    </div> : <p ref={node => { stepRef.current = node; }} tabIndex={-1} style={{ margin: 0 }}>
+    </div> : <p className="jp-facts-done" ref={node => { stepRef.current = node; }} tabIndex={-1}>
       {answeredCount === 0 && skipped.size > 0 ? JOB_FACTS_ALL_SKIPPED : JOB_FACTS_DONE}{" "}
       <button type="button" className="ms-inline-link" onClick={restart}>
         {answeredCount === 0 && skipped.size > 0 ? JOB_FACTS_ANSWER_THEM : JOB_FACTS_CHANGE}</button>
     </p>}
-    <p role="status" aria-live="polite" className="ms-field-hint" style={{ minHeight: "1.4em", margin: "8px 0 0" }}>
+    {/* Takes no room while empty (`job-page.css`), and stays on the page so what it says is read out. */}
+    <p role="status" aria-live="polite" className="ms-field-hint jp-facts-saving">
       {status === "saving" ? "Saving…" : status === "saved" && current ? JOB_FACTS_SAVED : ""}
     </p>
     {status === "error" && <p role="alert">{error}</p>}
+    </div>
   </section>;
 }
 

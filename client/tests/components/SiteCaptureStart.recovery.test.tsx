@@ -1,12 +1,26 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render as renderView, screen, cleanup } from "@testing-library/react";
+import { act, fireEvent, render as renderView, screen, cleanup, waitFor } from "@testing-library/react";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { STATEMENTS_CHANGED, SiteCaptureStart, pendingStatementsCurrent } from "@/components/site/SiteCaptureStart";
 
-/** The country, chosen in its select: typed text is never read for a country (the privacy gate). */
-function chooseCountry(value: "us" | "non_us") {
-  fireEvent.change(document.querySelector("#start-region")!, { target: { value } });
+/**
+ * The place, picked from the suggestions for what the address field holds (owner, 2026-12-01: the country comes only from
+ * a picked place; the form shows no country select). The keyless provider answers here, outside `fetchMock`, with one
+ * suggestion that reads exactly as typed.
+ */
+async function pickPlace(country: "us" | "non_us") {
+  const input = document.querySelector<HTMLInputElement>("#start-location")!;
+  const label = input.value.trim();
+  places.answer = (url) => url.startsWith("/api/location-autocomplete") ? { ok: false, status: 503, json: async () => ({}) }
+    : url.startsWith("https://photon.komoot.io/") ? { ok: true, json: async () => ({ features: [{ properties: { name: label, countrycode: country === "us" ? "US" : "DE" } }] }) } : null;
+  try {
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.change(input, { target: { value: label } });
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+    await waitFor(() => expect(input).toHaveValue(label));
+  } finally { places.answer = null; }
 }
+const places = vi.hoisted(() => ({ answer: null as null | ((url: string) => unknown) }));
 
 const identity = vi.hoisted(() => ({ user: null as any }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: identity.user, loading: false }) }));
@@ -45,10 +59,10 @@ const sent: {url: string; body: Record<string, any>}[] = [];
 function describeTask(task: string) {
   fireEvent.change(document.querySelector("#start-task")!, {target: {value: task}});
 }
-function fill(task = "Move sealed cartons") {
+async function fill(task = "Move sealed cartons") {
   describeTask(task);
   fireEvent.change(document.querySelector("#start-location")!, {target: {value: "Austin, TX"}});
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, {target: {value: "operator@example.test"}});
 }
 function submit() { fireEvent.submit(screen.getByRole("form")); }
@@ -64,17 +78,18 @@ async function renderAsSiteOwner() {
   return view;
 }
 /** A site account is not asked for an email: the account has one. */
-function fillSigned(task = "Move sealed cartons") {
+async function fillSigned(task = "Move sealed cartons") {
   describeTask(task);
   fireEvent.change(document.querySelector("#start-location")!, {target: {value: "Austin, TX"}});
-  chooseCountry("us");
+  await pickPlace("us");
 }
 beforeEach(() => {
   durability.rows.clear();
   vi.stubGlobal("navigator", {userAgent:navigator.userAgent, locks:{request:async (_key:string, action:()=>unknown)=>action()}});
   localStorage.clear(); sessionStorage.clear(); identity.user = null; sent.length = 0;
   vi.stubGlobal("FormData", window.FormData);
-  vi.stubGlobal("fetch", fetchMock);
+  places.answer = null;
+  vi.stubGlobal("fetch", (url: unknown, init?: unknown) => places.answer?.(String(url)) ?? fetchMock(url, init));
   fetchMock.mockReset().mockImplementation(async (url: string, init?: any) => {
     if (init?.method === "POST") { sent.push({url, body: JSON.parse(init.body)}); throw new Error("response lost after acceptance"); }
     return {ok: true, status: 200, json: async () => ({features: [], workspaceType: "site_operator"})};
@@ -82,20 +97,20 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 it("RETURN-001: restores the draft after remount", async () => {
-  const view = await renderReady(<SiteCaptureStart />); fill(); { const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
+  const view = await renderReady(<SiteCaptureStart />); await fill(); { const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
   view.unmount(); await renderReady(<SiteCaptureStart />);
   expect(document.querySelector("#start-task")).toHaveValue("Move sealed cartons");
   expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
   expect(document.querySelector("#start-email")).toHaveValue("operator@example.test");
 });
 it("RETURN-001b: a phone capture restores without any recording checkbox", async () => {
-  const view = await renderReady(<SiteCaptureStart />); fill();
+  const view = await renderReady(<SiteCaptureStart />); await fill();
   view.unmount(); await renderReady(<SiteCaptureStart />);
   expect(document.querySelector("#start-task")).toHaveValue("Move sealed cartons");
   expect(document.querySelector("#start-rights")).toBeNull();
 });
 it("RETURN-002: recovers a lost intake response across remount without another identity", async () => {
-  const view = await renderReady(<SiteCaptureStart />); fill(); submit();
+  const view = await renderReady(<SiteCaptureStart />); await fill(); submit();
   await screen.findByRole("alert"); expect(sent).toHaveLength(1);
   const original = sent[0].body; view.unmount(); await renderReady(<SiteCaptureStart />);
   // The frozen retry is a separate action, so a file input need not survive.
@@ -104,7 +119,7 @@ it("RETURN-002: recovers a lost intake response across remount without another i
   expect(sent[1].body).toEqual(original);
 });
 it("RETURN-002b: a saved submission recorded under other statements is not resent; the form asks for a fresh press", async () => {
-  const view = await renderReady(<SiteCaptureStart />); fill(); submit();
+  const view = await renderReady(<SiteCaptureStart />); await fill(); submit();
   await screen.findByRole("alert"); expect(sent).toHaveLength(1);
   view.unmount();
   // The saved submission was made under the long form (2026-10-06.v1); the form now shows the one-line consent (the
@@ -131,8 +146,13 @@ it("RETURN-002c: knows which statements a saved submission must carry, in both s
   // Switch on: the one-line consent's versions, by whether a video is sent (2026-11-23: v6 with a video; without one,
   // outside the United States, v9 from 2026-11-30, finding A-15). An unsent submission saved under v3 ("By continuing")
   // is pressed again under v9 ("By saving"); a job the server already saved under v3 keeps it.
-  expect(pendingStatementsCurrent(body("2026-11-30.v9", null), true)).toBe(true);
-  expect(pendingStatementsCurrent(body("2026-11-11.v3", null), true)).toBe(false);
+  const outside = (version: string) => JSON.stringify({ ...JSON.parse(body(version, null)), captureRegion: "non_us" });
+  expect(pendingStatementsCurrent(outside("2026-11-30.v9"), true)).toBe(true);
+  expect(pendingStatementsCurrent(outside("2026-11-11.v3"), true)).toBe(false);
+  expect(pendingStatementsCurrent(outside("2026-11-29.v7"), true)).toBe(false);
+  // A job whose country no provider could give (owner, 2026-12-01) is pressed under "Post my job" and its line, v7.
+  expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-11-29.v7", null)), captureRegion: "" }), true)).toBe(true);
+  expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-11-30.v9", null)), captureRegion: "" }), true)).toBe(false);
   expect(pendingStatementsCurrent(JSON.stringify({ ...JSON.parse(body("2026-11-29.v7", null)), captureRegion: "us" }), true)).toBe(true);
   expect(pendingStatementsCurrent(body("2026-11-23.v6", "2026-11-23.v6"), true)).toBe(true);
   // A video sent under v4, saved before v6 named the city and state, must be pressed again under the new wording.
@@ -144,7 +164,7 @@ it("RETURN-002c: knows which statements a saved submission must carry, in both s
   expect(pendingStatementsCurrent("not json", true)).toBe(false);
 });
 it("RETURN-003: account changes discard mounted anonymous fields and retry authority", async () => {
-  const view = await renderReady(<SiteCaptureStart />); fill(); { const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
+  const view = await renderReady(<SiteCaptureStart />); await fill(); { const toUpload = document.querySelector("#start-method-upload"); if (toUpload) fireEvent.click(toUpload); };
   identity.user = {uid: "other-account", email: "other@example.test", getIdToken: async () => "fixture"};
   await act(async () => { view.rerender(<SiteCaptureStart />); });
   expect(document.querySelector("#start-task")).toHaveValue("");
@@ -157,7 +177,7 @@ it("RETURN-004: an acknowledged job recovers by its saved body and uploads nothi
     if (init?.method === "POST") {sent.push({url,body:JSON.parse(init.body)}); return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
     return {ok:true,status:200,json:async()=>({state:"pending",captureReceived:false,features:[],workspaceType:"site_operator"})};
   });
-  const view=await renderAsSiteOwner();fillSigned();
+  const view=await renderAsSiteOwner();await fillSigned();
   submit();
   await screen.findByRole("heading",{name:"Your job is saved."});
   view.unmount();await renderAsSiteOwner();
@@ -171,7 +191,7 @@ it("RETURN-004b: an acknowledged job saved under statements the form no longer s
     if (init?.method === "POST") {sent.push({url,body:JSON.parse(init.body)}); return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
     return {ok:true,status:200,json:async()=>({state:"pending",captureReceived:false,features:[],workspaceType:"site_operator"})};
   });
-  const view = await renderAsSiteOwner(); fillSigned(); submit();
+  const view = await renderAsSiteOwner(); await fillSigned(); submit();
   await screen.findByRole("heading", { name: "Your job is saved." });
   view.unmount();
   // Accepted while the long form was shown (2026-10-06.v1): the server already has this job.
@@ -200,7 +220,7 @@ it("ACCESS-004: late intake acceptance after account switch starts nothing for t
     if(init?.method==="POST") {sent.push({url,body:JSON.parse(init.body)});return new Promise(resolve=>{accept=resolve;});}
     return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
   });
-  const view=await renderAsSiteOwner();fillSigned();
+  const view=await renderAsSiteOwner();await fillSigned();
   submit();
   await vi.waitFor(()=>expect(sent).toHaveLength(1));
   identity.user={uid:"another-owner",email:"another@example.test",getIdToken:async()=>"fixture"}; view.rerender(<SiteCaptureStart />);
@@ -212,7 +232,7 @@ it("INTAKE-REGRESSION-031: malformed failure fields retain a safe actionable err
   fetchMock.mockImplementation(async(url:string,init?:any)=>init?.method==="POST"
     ? {ok:false,status:400,json:async()=>({message:{stack:"private fixture"},error:["invalid shape"]})}
     : {ok:true,status:200,json:async()=>({features:[]})});
-  await renderReady(<SiteCaptureStart />);fill();submit();
+  await renderReady(<SiteCaptureStart />);await fill();submit();
   await expect(screen.findByRole("alert")).resolves.toHaveTextContent("We could not save that. Please try again");
   expect(screen.getByText(/If this keeps happening, email hello@tryblueprint\.io and include this reference: capture-/)).toBeInTheDocument();
   expect(screen.queryByText(/private fixture/)).toBeNull();
@@ -238,7 +258,7 @@ it("CROSS-TAB-012 adopting another tab's freeze sends that tab's submission and 
     if(init?.method==="POST"){sent.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
     return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
   });
-  await renderAsSiteOwner();fillSigned();
+  await renderAsSiteOwner();await fillSigned();
   // A competing tab shares the hydrated identity and freezes through the real helper.
   await act(async () => {});
   const key=helper.siteCaptureDraftKey(SITE_OWNER.uid,"default");
@@ -258,7 +278,7 @@ it("CROSS-TAB-014 a tab that sends another tab's job says that what it typed was
     if(init?.method==="POST"){sent.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
     return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
   });
-  await renderAsSiteOwner();fillSigned("Sort each returned parcel onto the right shelf");
+  await renderAsSiteOwner();await fillSigned("Sort each returned parcel onto the right shelf");
   await act(async () => {});
   const key=helper.siteCaptureDraftKey(SITE_OWNER.uid,"default");
   const winner=helper.readSiteCaptureRecovery(key)!;winner.draft={...winner.draft,method:"phone",task:"Pick up each tray of cups and stack it on the cart",location:"Austin, TX",region:"us"};
@@ -275,7 +295,7 @@ it("CROSS-TAB-015 a tab that typed the same job as the one saved says nothing mo
     if(init?.method==="POST"){sent.push({url,body:JSON.parse(init.body)});return {ok:true,status:200,json:async()=>({captureUrl:"/capture-upload/fixture"})};}
     return {ok:true,status:200,json:async()=>({features:[],workspaceType:"site_operator"})};
   });
-  await renderAsSiteOwner();fillSigned("Move sealed cartons");
+  await renderAsSiteOwner();await fillSigned("Move sealed cartons");
   await act(async () => {});
   const key=helper.siteCaptureDraftKey(SITE_OWNER.uid,"default");
   const winner=helper.readSiteCaptureRecovery(key)!;winner.draft={...winner.draft,method:"phone",task:"Move sealed cartons",location:"Austin, TX",region:"us"};
@@ -289,12 +309,12 @@ it("CROSS-TAB-013 unsupported coordination still shows the form, says so, and bl
   vi.stubGlobal("navigator",{userAgent:"fixture"});await renderReady(<SiteCaptureStart />);
   expect(screen.getByRole("form")).toBeInTheDocument();
   expect(await screen.findByText(/This browser can't save your progress\. Try another browser/)).toBeInTheDocument();
-  fill();submit();
+  await fill();submit();
   await expect(screen.findByRole("alert")).resolves.toHaveTextContent("email hello@tryblueprint.io");
   expect(sent).toHaveLength(0);
 });
 it("RETURN-005: a 409 on 'Recover saved job' opens the saved job with its emailed-link sentence and offers a new job", async () => {
-  const view = await renderReady(<SiteCaptureStart />); fill(); submit();
+  const view = await renderReady(<SiteCaptureStart />); await fill(); submit();
   await screen.findByRole("alert"); expect(sent).toHaveLength(1);
   view.unmount(); await renderReady(<SiteCaptureStart />);
   const conflict = "This job was already started from another page. Open the private link we emailed you to continue.";

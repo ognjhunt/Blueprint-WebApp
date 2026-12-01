@@ -7,7 +7,8 @@
  * Defence in depth (`server/utils/freeTextScreening.ts`): the deterministic pass, the model pass over what it leaves
  * (scripted here: it points at the pieces given, as the model would), and the deterministic pass again. It fails closed:
  * until the model pass has succeeded for the exact text, a company reads none of it. The website job's known identity
- * holds only what the start form asks: the email and the typed city or region (no site or person name).
+ * holds only what the start form asks: the email and the place it gave, its street address since 2026-12-01 (no site or
+ * person name).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";

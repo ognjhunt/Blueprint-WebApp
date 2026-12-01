@@ -64,8 +64,9 @@ router.get("/", async (req, res) => {
   try {
     const result = await placesRequest("places:autocomplete", key,
       "suggestions.placePrediction.placeId,suggestions.placePrediction.text,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.distanceMeters",
-      // Cities and regions only: the start form asks for no street address (owner, 2026-11-20).
-      { input, sessionToken, languageCode: "en", regionCode: "us", includedPrimaryTypes: ["(regions)"],
+      // Street addresses (owner, 2026-12-01: the start form asks for the site's street address): no type restriction,
+      // the US bias kept. The details below still return only the city, state and country.
+      { input, sessionToken, languageCode: "en", regionCode: "us",
         locationBias: origin ? { circle: { center: origin, radius: 50_000 } } : { rectangle: { low: { latitude: 24, longitude: -125 }, high: { latitude: 49, longitude: -66 } } },
         ...(origin ? { origin } : {}),
       });

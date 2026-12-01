@@ -17,6 +17,7 @@ import path from "node:path";
 import { ORIGIN, csrf, firestoreDoc, jobRecord, outbox } from "../helpers/journey";
 import { JOB_DESCRIPTION_MAX_LENGTH as MAX, jobDescriptionTooLong } from "../../client/src/lib/jobDescriptionLimit";
 import { EVIDENCE, accessAfterProof, decryptField, openEmailedLink, postJob, readResults, siteAccount, signIn, type JobCase } from "./qa-a-lib";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 const RUN = "text-edges";
 let n = 200;
@@ -193,7 +194,7 @@ test("posting matrix: the honeypot field saves nothing", async ({ browser, reque
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
   await page.locator("#start-task").fill("Stack each sealed carton from the conveyor onto the pallet");
   await page.locator("#start-location").fill("Austin, TX");
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.locator("#start-email").fill("site-a-240@example.test");
   await page.locator("#start-hp").evaluate((input: HTMLInputElement) => { input.value = "bot"; });
   const posted = page.waitForRequest(req => req.method() === "POST" && new URL(req.url()).pathname === "/api/inbound-request");

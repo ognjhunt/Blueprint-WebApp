@@ -21,7 +21,7 @@ describe("Site-led homepage", () => {
     expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI robot|AI software|how sure|confidence|%/i);
   });
 
-  it("shows three steps from the description through the video to introductions", () => {
+  it("shows three steps from the description to choosing who to meet", () => {
     render(<Home />);
     const steps = within(screen.getByRole("list", { name: "How it works" })).getAllByRole("listitem");
     // How it works is part of the home page: each step shows its title and its line.

@@ -52,9 +52,10 @@ describe("free beta pricing", () => {
   // Terms 2026-11-21.1 (owner approval of 2026-11-21): no person reviews a replacement. A site whose introduced company
   // drops out asks for another introduction itself. Since Terms 2026-11-23.2 (owner, 2026-11-23) it does so by accepting
   // another company that applied or answered Tested it: can do; since Terms 2026-11-25.2 (owner, 2026-11-25) the sentence
-  // says "another company that applied", as no company can give a tested answer now.
+  // says "another company that applied", as no company can give a tested answer now. Since Terms 2026-12-01.1 (owner,
+  // 2026-12-01) it says "a company you agreed to meet", never "introduced", with the same meaning.
   it("lets a site ask for another introduction when a company drops out, with no review and no refund of a fee that does not exist", () => {
-    expect(pilotReplacementPolicy).toBe("If a company you were introduced to drops out, you can accept another company that applied.");
+    expect(pilotReplacementPolicy).toBe("If a company you agreed to meet drops out, you can accept another company that applied.");
     expect(pilotReplacementPolicy).not.toMatch(/review|approval|evidence|refund|fee/i);
     // The Terms write the same sentence out, so their digest covers it.
     expect(REPLACEMENT_SENTENCE).toBe(pilotReplacementPolicy);

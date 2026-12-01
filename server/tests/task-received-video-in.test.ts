@@ -31,8 +31,8 @@ const { deliverOutbox } = await import("../utils/captureOutbox");
 const ASK = "Use the link to add your video or check your upload.";
 const VIDEO_IN = "We have your video. Next, we watch your video. Your job page shows what we find.";
 const PRIVATE_LINK = "This link opens your job without a password, so please don't forward it.";
-const HOW_TO_STOP = "We don't share your name, address or contact details with a deployment company unless you ask for "
-  + "an introduction to it. To stop, open your job page and withdraw your job there. It then leaves every company's view "
+const HOW_TO_STOP = "We share your name, address and contact details only with a deployment company you agree to meet. "
+  + "To stop, open your job page and withdraw your job there. It then leaves every company's view "
   + "at once, and each company it was sent to is asked to delete any copy it saved.";
 // No approved company may see jobs in this store (as in production on 2026-11-27): the email says so (outreach audit D6).
 // It never says "none is approved": a company may be approved and not yet have accepted the Terms.

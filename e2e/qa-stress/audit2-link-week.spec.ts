@@ -475,7 +475,7 @@ test("hand-offs round 2: a busy first week for a site with three jobs and compan
 
   // The site asks elm for its offer; elm never answers.
   let tRequest = 0;
-  await step("site presses Request this deployment (elm) on job 1", async () => {
+  await step("site presses Ask to meet (elm) on job 1", async () => {
     const before = new Set((await outboxAll(request)).map(row => row.id));
     tRequest = Date.now();
     const pressed = await requestOffer(request, s1.emailed!, E.name);

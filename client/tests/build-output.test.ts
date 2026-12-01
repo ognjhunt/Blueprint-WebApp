@@ -269,12 +269,12 @@ describe("build output", () => {
       // A video is optional (owner, 2026-11-29): the packet holds any video the site added.
       expect(text).toContain("The job packet gives the site's description and what counts as done when known. The packet includes any video the site added, without sound, and a simulation when a deployment company asks for one.");
       expect(text).not.toMatch(/required video|films one job/);
-      expect(text).toContain("A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it, and when the company confirms, Blueprint introduces them.");
+      expect(text).toContain("A deployment company can publish a deployment offer: the kinds of job it takes and its own terms. A site whose job fits an offer on paper can ask for it; when the company confirms, they have agreed to meet, and Blueprint emails each side the other's contact details.");
       expect(text).not.toMatch(/pilot offer/i);
       expect(text).not.toMatch(/simulation when it is ready|while the simulation is being built/);
     }
     expect(llmsFull).not.toMatch(/early trial/i);
-    // The answers the company form offers, as the site sees them, and what an introduction gives each side (review, 2026-11-12).
+    // The answers the company form offers, as the site sees them, and what agreeing to meet gives each side (review, 2026-11-12).
     expect(llmsFull).toContain("Blueprint sends each job automatically to the deployment companies it has approved.");
     expect(llmsFull).toContain("A company answers \"Apply\", \"Not a fit\" or \"Need more details\". Blueprint can't promise any will say yes.");
     // No company can give a tested answer (owner, 2026-11-25), and the first look is the site's own: companies are not promised one.
@@ -284,7 +284,7 @@ describe("build output", () => {
       expect(text).toContain("Blueprint shares the description, the answers, the city and state, and any video and simulation with the deployment companies it approves");
     }
     expect(llmsFull).not.toMatch(/so they can test it/);
-    expect(llmsFull).toContain("After an introduction the company gets the site's name, address and contact details, and the site gets the company's name and contact details.");
+    expect(llmsFull).toContain("Once a site and a company agree to meet, the company gets the site's name, address and contact details, and the site gets the company's name and contact details.");
     expect(llmsFull).not.toMatch(/approves by hand\. Each job|Some jobs are held/);
     expect(llmsFull).not.toMatch(/only the summary the site approved|never sees the video/);
     expect(llms).toContain("https://tryblueprint.io/beta");

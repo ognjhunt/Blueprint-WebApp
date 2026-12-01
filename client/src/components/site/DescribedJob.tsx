@@ -15,7 +15,8 @@
  *   (`/api/job-facts`).
  * - `PostedState`: the one clear state at the end of the taps, with a tick.
  * - `DescribedJobStatus`: the status, one chip and one line, with the one press the site may owe (the emailed link, a
- *   reworded sentence, or the v7 agreement for a job started under an older statement).
+ *   reworded sentence, or the v7 agreement for a job started under an older statement). On the job page it sits in the
+ *   job's header card (`JobHeader`), the one place for where the job stands.
  * - `AddVideoCard`: "Add a video", with a camera icon, and how many companies asked to see it.
  *
  * Every word is the site's own page's (`client/src/lib/videoAsk.ts` and below); nothing says a video is required.
@@ -250,21 +251,24 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
     if (!isJobFactCode(key, code)) { setError("Enter a number, or choose Not sure."); return; }
     void choose(code);
   }
+  // The bar, then the count and "Skip for now" on one row (owner, 2026-12-01: even spacing, the progress and Skip aligned).
   const progress = <>
     <div className="dj-taps-bar" role="progressbar" aria-valuemin={1} aria-valuenow={place} aria-label={count}
       {...(settled ? { "aria-valuemax": total } : {})}>
       <span style={{ width: `${Math.round(shownFraction.current * 100)}%` }} />
     </div>
-    <p className="dj-taps-count">{choosing ? "" : count}</p>
+    <div className="jp-taps-row">
+      <p className="dj-taps-count">{choosing ? "" : count}</p>
+      <button type="button" className="dj-skip" onClick={leave}>{TAPS_SKIP}</button>
+    </div>
   </>;
-  if (!current) return <section className="dj-taps" aria-labelledby="dj-taps-question" aria-busy="true">
+  if (!current) return <section className="dj-taps jp-taps" aria-labelledby="dj-taps-question" aria-busy="true">
     <StartProgress step={1} />
     {progress}
     <div className="dj-taps-head" key="choosing">
-      <span className="dj-taps-icon dj-taps-wait" aria-hidden="true"><LoaderCircle size={28} /></span>
+      <span className="dj-taps-icon dj-taps-wait" aria-hidden="true"><LoaderCircle size={26} /></span>
       <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{TAPS_CHOOSING}</h1>
     </div>
-    <button type="button" className="dj-skip" onClick={leave}>{TAPS_SKIP}</button>
   </section>;
   const key = current.kind === "catalog" ? current.key : null;
   const Icon = key ? QUESTION_ICONS[key] : CircleHelp;
@@ -272,11 +276,11 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
   const choices: ReadonlyArray<{ code: string; label: string }> = current.kind === "custom"
     ? [...current.choices.map((label, index) => ({ code: String(index), label })), { code: "unsure", label: NOT_SURE_LABEL }]
     : JOB_FACT_CHOICES[current.key] as ReadonlyArray<{ code: string; label: string }>;
-  return <section className="dj-taps" aria-labelledby="dj-taps-question">
+  return <section className="dj-taps jp-taps" aria-labelledby="dj-taps-question">
     <StartProgress step={1} />
     {progress}
     <div className="dj-taps-head" key={current.slot}>
-      {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={28} /></span>}
+      {Icon && <span className="dj-taps-icon" aria-hidden="true"><Icon size={26} /></span>}
       <h1 id="dj-taps-question" tabIndex={-1} ref={heading}>{tapQuestionText(current, named)}</h1>
       {current.why && <p className="dj-taps-why" id="dj-taps-why">{current.why}</p>}
     </div>
@@ -295,7 +299,6 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
         aria-busy={saving === choice.code || undefined} onClick={() => void choose(choice.code)}>{choice.label}</button>)}
     </div>
     {error && <p className="dj-error" role="alert">{error}</p>}
-    <button type="button" className="dj-skip" onClick={leave}>{TAPS_SKIP}</button>
   </section>;
 }
 
@@ -449,8 +452,10 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
   // The end of the taps replaces the chip the keyboard was on: focus goes to the state's heading.
   const heading = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  return <section className="dj-posted" aria-live="polite">
-    <StartProgress step={posted ? 2 : 1} />
+  // The taps are done here: the line shows the last step, going live, as the one now (owner, 2026-12-01: it read "A few
+  // taps" after the taps).
+  return <section className="dj-posted jp-posted" aria-live="polite">
+    <StartProgress step={2} />
     <span className={`dj-posted-tick${posted ? "" : " dj-posted-tick-wait"}`} aria-hidden="true">
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
@@ -473,11 +478,17 @@ function HeldAt({ parts }: { parts: string[] }) {
   </div>;
 }
 
-/** The status: one chip and one line, and the one press it may owe. */
-export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged, codeEntry = false }: { token: string;
+/**
+ * The status: one chip and one line, and the one press it may owe. On the job page it sits in the job's header card, the
+ * page's one place for where the job stands; there a listed job shows its chip alone (`listedLine={false}`), since the
+ * tracker under Applicants says the rest (owner, 2026-12-01: one clear place for the job's status).
+ */
+export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged, codeEntry = false, listedLine = true }: { token: string;
   view: DescribedView; noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void;
   /** This page can take the 6-digit code from the job's link email (S-2): offered while the job waits for its proof. */
-  codeEntry?: boolean }) {
+  codeEntry?: boolean;
+  /** A listed job's line under its chip ("Approved companies can see your job."). */
+  listedLine?: boolean }) {
   // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
   const reworded = useFocusAfterPress<HTMLDivElement>(view.listed ? "listed" : view.waiting ?? "mail");
   if (view.agreementAvailable) return <DescribedAgreement token={token} onChanged={onChanged} />;
@@ -486,7 +497,7 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
   if (view.listed) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {noCompanyCanSee ? chip("wait", <Clock size={15} aria-hidden="true" />, STATUS_POSTED)
       : chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
-    <p className="dj-status-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : STATUS_LIVE_LINE}</p>
+    {listedLine && <p className="dj-status-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : STATUS_LIVE_LINE}</p>}
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}

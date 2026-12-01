@@ -25,8 +25,9 @@ describe("privacy policy content", () => {
           defaultWindow: "14 days after they are created",
         }),
         // Privacy 2026-11-21.1 (launch copy): Blueprint no longer makes evaluation results; the row names what it keeps.
+        // Since Privacy 2026-12-01.1 it says "agreements to meet" for introductions (owner, 2026-12-01), the same records.
         expect.objectContaining({
-          record: "Simulations, company answers, introductions and reports",
+          record: "Simulations, company answers, agreements to meet and reports",
           defaultWindow: "365 days after the job closes or the contract ends",
         }),
         expect.objectContaining({

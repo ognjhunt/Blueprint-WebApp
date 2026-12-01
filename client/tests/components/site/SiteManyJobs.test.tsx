@@ -150,7 +150,7 @@ describe("Your jobs, for a site without an account", () => {
     expect(screen.getByRole("link", { name: "Post another job" })).toHaveAttribute("href", "/contact/site-operator");
     const list = screen.getByRole("list");
     const statuses = within(list).getAllByRole("listitem").map(entry => entry.querySelector(".your-jobs-status")!.textContent);
-    expect(statuses).toEqual(["Posted", "Not posted yet", "2 responses", "1 introduction"]);
+    expect(statuses).toEqual(["Posted", "Not posted yet", "2 responses", "Agreed to meet 1 company"]);
     expect(within(list).getByText("Job description not given yet")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Open: Load the lathe" }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith("https://tryblueprint.io/capture-upload/owner-j3"));

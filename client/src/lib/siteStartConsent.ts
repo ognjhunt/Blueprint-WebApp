@@ -70,4 +70,4 @@ export const SITE_START_CONSENT_SAVED_V9 =
  * Policy are named, with links, in the consent line right above it, so they are not repeated here.
  */
 export const AGREEING_ALSO_LINE =
-  "We don't share your name, address or contact details unless you ask for an introduction.";
+  "We share your name, address and contact details only with a company you agree to meet.";

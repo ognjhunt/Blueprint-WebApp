@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ORIGIN, localOnly, outbox, outboxTo, jobRecord, csrf, VIDEO } from "../helpers/journey";
 import { qaCompany, approvedCompany, saveOffer, companyAnswer, companyPilotPress, type QaCompany } from "./qa-e-helpers";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 test.describe.configure({ mode: "serial", timeout: 1_800_000 });
 
@@ -152,11 +153,10 @@ async function post(browser: Browser, input: { n: number; task: string; place?: 
     await option.click(); presses++;
     await page.waitForTimeout(500);
   } else {
-    await page.locator("#start-location").fill(input.place ?? "Austin, TX"); fields++;
+    // Typed and then picked from the suggestions: the country comes only from a picked address (owner, 2026-12-01).
+    await pickSitePlace(page, input.place ?? "Austin, TX"); fields++; presses++;
   }
   await page.locator("#start-email").fill(email); fields++;
-  const countryShown = await page.locator("#start-region").count();
-  if (countryShown) { await page.locator("#start-region").selectOption("us"); fields++; }
   const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request");
   const started = Date.now();
   await page.getByRole("button", { name: "Post my job", exact: true }).click(); presses++;
@@ -164,7 +164,7 @@ async function post(browser: Browser, input: { n: number; task: string; place?: 
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const ms = Date.now() - started;
   const token = new URL(page.url()).pathname.split("/").pop()!;
-  note(`POST ${input.label}: status ${response.status()}; fields filled ${fields} (country select shown: ${countryShown > 0}); presses ${presses}; ${ms} ms to the taps`);
+  note(`POST ${input.label}: status ${response.status()}; fields filled ${fields}; presses ${presses}; ${ms} ms to the taps`);
   return { page, context, token, requestId: requestIdOf(token), jobUrl: `${ORIGIN}/capture-upload/${token}`, email, ms };
 }
 
@@ -375,20 +375,20 @@ test("2 main job (brief off): post, taps, posted state, code, offers, request, a
     await job.page.waitForTimeout(2500);
     await words(job.page, "job page live with offers", 6000);
     await shot(job.page, "12-job-live-offers");
-    await fold(job.page, "first Request this deployment", job.page.getByRole("button", { name: "Request this deployment" }));
-    note(`OFFER cards: ${await job.page.getByRole("button", { name: "Request this deployment" }).count()} Request buttons`);
+    await fold(job.page, "first Ask to meet", job.page.getByRole("button", { name: "Ask to meet" }));
+    note(`OFFER cards: ${await job.page.getByRole("button", { name: "Ask to meet" }).count()} Request buttons`);
     await dumpOutbox(request, "main-after-send", job.requestId);
   });
   await safely("offer card reading", async () => {
-    const card = job.page.getByRole("button", { name: "Request this deployment" }).first().locator("xpath=ancestor::*[self::li or self::article][1]");
+    const card = job.page.getByRole("button", { name: "Ask to meet" }).first().locator("xpath=ancestor::*[self::li or self::article][1]");
     note(`OFFER card text: ${flat(await card.innerText().catch(() => ""), 1500)}`);
     await card.screenshot({ path: path.join(EVID, "screens", "12b-offer-card-390.png") }).catch(() => undefined);
   });
-  await safely("Request this deployment, company confirms", async () => {
-    const press = job.page.getByRole("button", { name: "Request this deployment" }).first();
+  await safely("Ask to meet, company confirms", async () => {
+    const press = job.page.getByRole("button", { name: "Ask to meet" }).first();
     await press.click();
     await job.page.waitForTimeout(2000);
-    await words(job.page, "after Request this deployment", 3000);
+    await words(job.page, "after Ask to meet", 3000);
     await shot(job.page, "13-after-request");
     await dumpOutbox(request, "main-after-request", job.requestId);
     let confirmedBy = "";

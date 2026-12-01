@@ -1690,12 +1690,15 @@ describe("the site's answer leads its job page", () => {
   it("says the job is shared, or shared but not visible right now, as the server decided, and offers no button either way", async () => {
     setUserAgent(DESKTOP_UA);
     for (const [sharing, line] of [
-      [{ state: "visible", sharedAtIso: "2026-11-10T09:00:00.000Z" }, "Posted for approved deployment companies"],
+      // A listed job's section opens with the tracker; "Posted for approved deployment companies" went with the counts
+      // (owner, 2026-12-01), so with no response yet it says only "No responses yet."
+      [{ state: "visible", sharedAtIso: "2026-11-10T09:00:00.000Z" }, "No responses yet."],
       [{ state: "not_visible", sharedAtIso: "2026-11-10T09:00:00.000Z" }, "Your job is not visible to companies right now."],
     ] as const) {
       vi.stubGlobal("fetch", answerFetch({ answer: { ...readyAnswer, jobCardListed: true, sharing } }));
       const { unmount } = render(<SelfCaptureUpload />);
       expect(await screen.findByText(line)).toBeVisible();
+      expect(screen.queryByText("Posted for approved deployment companies")).toBeNull();
       expect(screen.queryByRole("button", { name: "Share my job" })).toBeNull();
       unmount();
     }

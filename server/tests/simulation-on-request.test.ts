@@ -117,8 +117,11 @@ beforeAll(async () => {
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
-afterAll(async () => { await new Promise<void>(resolve => server.close(() => resolve())); vi.unstubAllEnvs(); });
+afterAll(async () => { vi.useRealTimers(); await new Promise<void>(resolve => server.close(() => resolve())); vi.unstubAllEnvs(); });
 beforeEach(() => {
+  // The route reads the clock (`Date.now()`); the grants here are dated from NOW. Only Date is faked, so the server and
+  // fetch keep their real timers. Without it the tests aged out on 2026-12-01, when NOW + 6 days left under 3.
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   state.docs.clear();
   vi.unstubAllEnvs();
   // No Pipeline address: the press's own immediate try sends nothing and leaves the push queued.

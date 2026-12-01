@@ -10,6 +10,7 @@ import { expect, type APIRequestContext, type Browser, type BrowserContext, type
 import fs from "node:fs";
 import path from "node:path";
 import { FIRESTORE_EMULATOR, ORIGIN, csrf, jobOf, jobRecord, localOnly, outbox } from "../helpers/journey";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 export const EVID = process.env.QA_AUDIT2_EVIDENCE || "/home/user/Blueprint-WebApp/qa-2026-11-30-audit2/co";
 export const SCREENS = path.join(EVID, "screens");
@@ -124,8 +125,7 @@ export async function postDescribed(browser: Browser, input: { n: number; stamp:
     await page.locator("#start-location").fill(input.photon.city.slice(0, -1));
     await page.getByRole("option", { name: new RegExp(`^${input.photon.city}`) }).first().click();
   } else {
-    await page.locator("#start-location").fill(place);
-    await page.locator("#start-region").selectOption("us");
+    await pickSitePlace(page, place);
   }
   await page.locator("#start-email").fill(email);
   if (input.success) {
@@ -173,7 +173,7 @@ export async function siteStatus(site: Site, token = site.token) {
   return (await response.json().catch(() => ({}))) as Record<string, any>;
 }
 
-/** "Request this deployment" / "Accept this offer", as the site's offer card presses it. */
+/** "Ask to meet" / "Accept this offer", as the site's offer card presses it. */
 export async function sitePress(site: Site, offerRef: string) {
   const shown = (await siteStatus(site)).companyStatus?.pilotOffers;
   const revision = shown?.offers?.find((offer: { offerRef: string }) => offer.offerRef === offerRef)?.revision;
@@ -207,7 +207,6 @@ export async function postAdaptive(browser: Browser, input: { n: number; stamp: 
   await page.getByRole("option").first().waitFor({ timeout: 8_000 });
   await page.getByRole("option").first().click();
   await page.locator("#start-email").fill(email);
-  if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us").catch(() => undefined);
   const answered = page.waitForResponse(response => response.request().method() === "POST"
     && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
