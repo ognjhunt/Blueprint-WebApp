@@ -105,8 +105,16 @@ test("the name check and the summary line on a described job, both sides, and th
   await page.reload();
   await expect(page.getByRole("region", { name: "What companies read" }).getByRole("group", { name: "Blueprint's summary" })).toHaveCount(0);
   const after = await health(page);
+  // Stress test 3 (2026-12-01): one title per job in every email (owner-approved 2026-11-30, companyJobTitle.ts). Every
+  // email of this job to the company, subject and body, holds no name the check took out, and names the job as its page does.
+  const companyMail = (await outbox(request, requestId)).filter(row => row.to === company.email.toLowerCase());
+  const heading = (await companyPage.goto(`/jobs/${requestId}`).then(() => companyPage.locator("h1").first().innerText({ timeout: 30_000 }))).trim();
+  const mailNames = companyMail.filter(row => /Maria/.test(`${row.subject}\n${row.body}`)).map(row => row.kind);
+  const newJobTitle = /^New job on Blueprint: (.+)$/.exec(companyMail.find(row => row.kind === "robot_team_new_task")?.subject ?? "")?.[1] ?? null;
   fs.writeFileSync(`${LANE_EVIDENCE}/browser-run.json`, JSON.stringify({ requestId, before, after,
-    summaryPassesAfterCompanyOpened: after.summaryLine.calls - before.summaryLine.calls, confirmationShown, missing }, null, 2));
+    summaryPassesAfterCompanyOpened: after.summaryLine.calls - before.summaryLine.calls, confirmationShown, missing,
+    companyMail: companyMail.map(row => ({ kind: row.kind, subject: row.subject })), heading, newJobTitle, mailNames }, null, 2));
+  expect.soft(mailNames, "no email to the company names the person the check took out").toEqual([]);
   expect(after.summaryLine.calls - before.summaryLine.calls).toBe(1);
   expect(missing).toEqual([]);
   // F-9 (fixed): the confirmation after the press stayed on screen only until the page refreshed. Asserted last.

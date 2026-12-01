@@ -158,3 +158,41 @@ test("I-signin-box: the sign-in page's one box answers every address the same an
   expect.soft(burst.slice(0, 5)).toEqual([202, 202, 202, 202, 202]);
   expect.soft(burst[5], "the client limit holds").toBe(429);
 });
+
+// X2-2 (owner-approved 2026-11-30): a first email the daily limit held goes once the address is proven on another of its
+// jobs, by link or code, within the limits one address has; each job is still proven on its own. The held job here is a
+// stranger's, typed with the site's address from its own browser (the third post for the address in fifteen minutes, the
+// most one address may have): its held email goes only to the job's own address, and the site's proof proves and lists
+// nothing but the site's own job. (The site's own held job released by its code: the round 2 week spec, job 3.)
+test("I-release: a held first email goes once the address is proven elsewhere, to that address only, proving nothing", async ({ request, playwright }) => {
+  test.setTimeout(240_000);
+  const email = `site-i-45-${stamp}@example.test`;
+  const [u1, u2] = [await postJob(request, { email }), await postJob(request, { email, task: "Pick up each tote from the rack and place it on the shelf." })];
+  const strangerBrowser = await playwright.request.newContext();
+  const stranger = await postJob(strangerBrowser, { email, task: "Pick up each crate from the dock and place it on the pallet." });
+  await strangerBrowser.dispose();
+  expect([u1.status, u2.status, stranger.status]).toEqual([201, 201, 201]);
+  const first = async (id: string) => (await outbox(request, id)).filter(row => row.kind === "task_received");
+  const heldBefore = { stranger: (await first(stranger.requestId)).length,
+    strangerHeld: Boolean((await firestoreDoc(request, `inboundRequests/${stranger.requestId}`))?.intake_message_suppression) };
+  const mail1 = await linkEmail(request, u1.requestId);
+  expect((await request.get(`${ORIGIN}/api/site-task-brief/${mail1.emailed}/status`)).status()).toBe(200);
+  await expect.poll(() => proven(request, u1.requestId), { timeout: 15_000 }).toBe(true);
+  await expect.poll(async () => (await first(stranger.requestId)).length, { timeout: 20_000 }).toBeGreaterThan(0);
+  await new Promise(resolve => setTimeout(resolve, 2_000));
+  const released = await first(stranger.requestId);
+  const strangerDoc = await firestoreDoc(request, `inboundRequests/${stranger.requestId}`);
+  const out = { heldBefore, releasedTo: released.map(row => row.to === email ? "own address" : "other"),
+    releasedWithCode: released.map(row => /^Your code: \d{3} \d{3}\./.test(row.body)), strangerStillHeld: Boolean(strangerDoc?.intake_message_suppression),
+    proven: { u2: await proven(request, u2.requestId), stranger: await proven(request, stranger.requestId) },
+    listed: { u1: (await jobRecord(request, u1.requestId)).access.listed, u2: (await jobRecord(request, u2.requestId)).access.listed,
+      stranger: (await jobRecord(request, stranger.requestId)).access.listed } };
+  record("I-release", out);
+  await dumpOutbox(request, "I-release", [u1.requestId, u2.requestId, stranger.requestId]);
+  expect.soft(heldBefore, "the third first email to one address in a day was held at posting").toEqual({ stranger: 0, strangerHeld: true });
+  expect.soft(out.releasedTo, "the held email goes once, to the job's own address").toEqual(["own address"]);
+  expect.soft(out.releasedWithCode, "it carries its code").toEqual([true]);
+  expect.soft(out.strangerStillHeld, "the released job no longer reads as held").toBe(false);
+  expect.soft(out.proven, "the address's proof proves no other job").toEqual({ u2: false, stranger: false });
+  expect.soft(out.listed, "only the proven job is listed").toEqual({ u1: true, u2: false, stranger: false });
+});
