@@ -14,8 +14,8 @@ import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, PRICE_PATTERN, applyAndApprove, co
   type Company, type SentMail } from "../helpers/journey";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmationStatement";
-import { COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { PILOT_OFFER_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
+import { COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS } from "../../client/src/lib/companyResponses";
+import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
 
 /** Lane G's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
 export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/g";
@@ -64,7 +64,7 @@ export const offerBody = (input: { published?: boolean; autoIntroduce?: boolean 
   kinds: ["pick_and_place"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
   terms: { weeks: 4, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" },
   statementVersion: PILOT_OFFER_CURRENT_STATEMENT_VERSION, robots: { kinds: ["arm"], models: [] },
-  ...(input.autoIntroduce ? { autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) });
+  ...(input.autoIntroduce ? { autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION } : {}) });
 
 export async function publishOffer(request: APIRequestContext, company: Approved, body = offerBody()) {
   const saved = await request.put(`${ORIGIN}/api/site-worlds/pilot-offer`, { headers: { ...await csrf(request),

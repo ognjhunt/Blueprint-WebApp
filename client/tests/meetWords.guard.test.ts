@@ -38,9 +38,10 @@ const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
  * keeps its words until the owner approves a new version (`recordedStatements.guard.test.ts`).
  */
 const RECORDED: ReadonlyArray<{ file: string; name: string }> = [
+  // `.1` and `.2`, records of what was agreed; `.3` says "agree to meet" (owner, 2026-12-01) and is read like any page.
   { file: "client/src/lib/pilotOffers.ts", name: "PILOT_OFFER_STATEMENT" },
   { file: "client/src/lib/pilotOffers.ts", name: "PILOT_OFFER_STATEMENT_2" },
-  // The offer form's switch: agreed under `autoIntroduceStatementVersion`.
+  // The offer form's first switch label, a record under its `autoIntroduceStatementVersion`; `AUTO_MEET_LABEL` replaced it.
   { file: "client/src/lib/pilotOffers.ts", name: "AUTO_INTRODUCE_LABEL" },
   { file: "client/src/lib/companyResponses.ts", name: "COMPANY_RESPONSE_STATEMENT_2026_11_12" },
   // The Terms' replacement sentence, word for word (`REPLACEMENT_SENTENCE`).
@@ -134,6 +135,12 @@ describe("pages and emails say meet, never introduction", () => {
       '"You and the site are being introduced."', '"introductions"', '"Introduced"', '"Introduce me as soon as a site asks"']);
     expect(introductionWords("client/src/lib/pilotOffers.ts", probe.replace("<p>Introduced</p>", "null")).map(line => line.replace(/^[^ ]+ /, "")))
       .toEqual(['"You and the site are being introduced."', '"introductions"']);
+  });
+
+  it("the current offer statement and switch label say meet", async () => {
+    const offers = await import("@/lib/pilotOffers");
+    expect(offers.PILOT_OFFER_CURRENT_STATEMENT).not.toMatch(WORD);
+    expect(offers.AUTO_INTRODUCE_CURRENT_LABEL).not.toMatch(WORD);
   });
 
   it("each recorded statement it leaves out is still where it says", () => {

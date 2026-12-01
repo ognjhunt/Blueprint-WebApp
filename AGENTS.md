@@ -229,8 +229,10 @@ host or a listed scheduling service, `acceptedBookingUrl`); the site gets it
 only through an introduction, with the company's contact details. Blueprint
 hosts no meeting and holds no calendar. A site that is being introduced to a
 company is not also emailed "a company applied" about it
-(`companyNoticeStillTrue`). A company may switch on "Introduce me as soon as a
-site asks": its Apply given in advance, under its response line and for the
+(`companyNoticeStillTrue`). A company may switch on "Agree to meet as soon as a
+site asks" ("Introduce me as soon as a site asks" until 2026-12-01, kept as the
+record under its own `autoIntroduceStatementVersion`, and still acting): its
+Apply given in advance, under its response line and for the
 offer as it stood, so the site's press is the introduction; a changed offer
 waits for Confirm again (`autoIntroduceAgreement`). The offer statement says
 so, and says a site sees the company's website icon (owner, 2026-11-28). The
@@ -291,7 +293,9 @@ never opens the list, and each "Open" makes a fresh link to that one job.
 
 Company pages (spec 10, 2026-11-28): a deployment company that publishes under
 the second offer statement (`deployment-offer-2026-11-28.2`, approved by the
-owner on 2026-11-29; `.1` stays as it was and lists nobody) is listed for anyone to
+owner on 2026-11-29) or the third (`deployment-offer-2026-12-01.3`, the second in
+"meet" words, which the form records from 2026-12-01, owner) (`.1` stays as
+it was and lists nobody) is listed for anyone to
 see at `/companies` and `/companies/:slug` (an opaque slug, never its id): its
 name, website and icon, the jobs it takes, where it works, the robots it uses
 and its own past work, labelled as its own claim. Its terms stay for a site

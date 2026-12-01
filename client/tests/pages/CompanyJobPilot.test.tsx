@@ -177,7 +177,7 @@ describe("the company's pilot offer form", () => {
   });
 
   // Owner, 2026-11-28 (Part A): one switch, off by default; while on, the company's response line under it, word for word.
-  it("with Introduce me as soon as a site asks not offered: no switch on the form, and no choice sent", async () => {
+  it("with Agree to meet as soon as a site asks not offered: no switch on the form, and no choice sent", async () => {
     setAutoIntroduceOfferedForTests(false);
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) })
@@ -185,7 +185,7 @@ describe("the company's pilot offer form", () => {
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
     fireEvent.click(await screen.findByRole("checkbox", { name: "Palletizing" }));
-    expect(screen.queryByRole("switch", { name: "Introduce me as soon as a site asks" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /as soon as a site asks/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     const body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
@@ -193,13 +193,13 @@ describe("the company's pilot offer form", () => {
     expect(body).not.toHaveProperty("autoIntroduceStatementVersion");
   });
 
-  it("offers Introduce me as soon as a site asks, off by default, and sends the response line's version only while it is on", async () => {
+  it("offers Agree to meet as soon as a site asks, off by default, and sends its version only while it is on, with the response line under it", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
       statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) })
       .mockImplementationOnce(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ok: true,
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
-    const toggle = await screen.findByRole("switch", { name: "Introduce me as soon as a site asks" });
+    const toggle = await screen.findByRole("switch", { name: "Agree to meet as soon as a site asks" });
     // Folded with the offer's other optional fields (owner, 2026-11-30; C-11): opened first.
     fireEvent.click(screen.getByText("More about your offer (optional)", { selector: "summary" }));
     expect(toggle).not.toBeChecked();
@@ -212,9 +212,9 @@ describe("the company's pilot offer form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     const body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
-    expect(body).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    expect(body).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: "agree-to-meet-switch-2026-12-01.1" });
     // Read back on, it stays on.
-    expect(screen.getByRole("switch", { name: "Introduce me as soon as a site asks" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Agree to meet as soon as a site asks" })).toBeChecked();
   });
 
   // Owner, 2026-11-28 (Part E): one optional field, checked by the same rule as the route's.

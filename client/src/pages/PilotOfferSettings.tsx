@@ -6,13 +6,13 @@ import { SEO } from "@/components/SEO";
 import { useAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { withCsrfHeader } from "@/lib/csrf";
-import { CHARGE_MODELS, CHARGE_MODEL_LABELS, COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_LABELS,
+import { CHARGE_MODELS, CHARGE_MODEL_LABELS, COMPANY_RESPONSE_STATEMENT, COMPANY_START_LABELS,
   COMPANY_START_WINDOWS, ESTIMATE_LABEL, type ChargeModel, type CompanyStartWindow } from "@/lib/companyResponses";
 import { typedEstimate } from "@/pages/CompanyJob";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { websiteHost } from "@/lib/companyMark";
 import {
-  AUTO_INTRODUCE_LABEL, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
+  AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, autoIntroduceIsOffered, BOOKING_LINK_HINT, BOOKING_LINK_LABEL, BOOKING_LINK_REFUSED, BOOKING_URL_MAX, PILOT_HOURS_LIMITS, PILOT_HOURS_LIMIT_LABELS, PILOT_OFFER_FORM_HEADING, PILOT_OFFER_FORM_LEAD, PILOT_OFFER_JOB_TYPES,
   PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_MARK_LINE, PILOT_OFFER_NONE_YET, PILOT_OFFER_PAUSED, PILOT_OFFER_PUBLISHED, PILOT_SIZE_LIMITS,
   PILOT_RATE_LIMITS, PILOT_RATE_LIMIT_LABELS, PAYS_ONCE_AT_RATE_COMPANY, type PilotRateLimit,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
@@ -101,7 +101,7 @@ const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(en
  * three standing offers, one per kind of job (owner, 2026-11-30), each published, edited or paused on its own (`?offer=2`). Only "Jobs you take" is needed; every other field is folded under "More
  * about your offer (optional)", with its default, and Publish follows the one required field (owner, 2026-11-30; C-10, C-11).
  * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default:
- * "Introduce me as soon as a site asks", with the company's response line under it while it is on, word for word.
+ * "Agree to meet as soon as a site asks", with the company's response line under it while it is on, word for word.
  */
 export const PILOT_OFFER_SEO_TITLE = "Your deployment offer | Blueprint";
 export const PILOT_OFFER_SEO_DESCRIPTION = "Your company's deployment offers, up to three: the kinds of job each takes, where it works and its own terms. A site whose job fits one sees it on its job page.";
@@ -192,7 +192,7 @@ export default function PilotOfferSettings() {
           ...(index === 1 ? { bookingUrl } : { offerIndex: index }),
           // The switch's choice is sent only while the switch is shown (`autoIntroduceIsOffered`).
           ...(autoIntroduceIsOffered() ? { autoIntroduce: draft.autoIntroduce } : {}),
-          ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) }) });
+          ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION } : {}) }) });
       const body = await response.json().catch(() => null);
       // A refusal by the server may name any field, most of them folded: the fold opens with it.
       if (!response.ok || body?.ok !== true) { openMore(); setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
@@ -346,7 +346,7 @@ export default function PilotOfferSettings() {
         {autoIntroduceIsOffered() && <div className="ws-auto-introduce">
           <label className="ws-switch"><input type="checkbox" role="switch" checked={draft.autoIntroduce}
             aria-describedby={draft.autoIntroduce ? "pilot-offer-auto-introduce" : undefined}
-            onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_LABEL}</label>
+            onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_CURRENT_LABEL}</label>
           {draft.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">{COMPANY_RESPONSE_STATEMENT}</p>}
         </div>}
         </div>

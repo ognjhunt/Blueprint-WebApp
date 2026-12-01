@@ -8,7 +8,7 @@
  * What is shown, and to whom, is fixed by the offer statement the company published under (`pilotOffers.ts`):
  * - under `deployment-offer-2026-11-28.1`: a site whose job fits sees the name, website, icon and terms; nothing more,
  *   and the company is never listed;
- * - under `deployment-offer-2026-11-28.2` (`pilotOfferStatementLists`): also listed for anyone to see (`/companies`), with
+ * - under `deployment-offer-2026-11-28.2` or `deployment-offer-2026-12-01.3` (`pilotOfferStatementLists`): also listed for anyone to see (`/companies`), with
  *   the jobs it takes, where it works, the robots it uses and the past work it enters. Its terms stay for a site whose job
  *   fits: the public page and the list never carry them.
  *
