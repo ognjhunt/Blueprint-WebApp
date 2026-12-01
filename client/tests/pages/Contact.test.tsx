@@ -102,7 +102,8 @@ describe("the robot page", () => {
     expect(screen.getByText("Approved deployment companies can see jobs and respond."))
       .toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/choose to share|chooses to share/i);
-    expect(screen.getAllByText(/Nothing is charged today\./)).toHaveLength(1);
+    // Owner, 2026-12-01: "Nothing is charged today" is said where money is the subject (Questions), not on this form.
+    expect(screen.queryByText(/Nothing is charged today\./)).toBeNull();
   });
 
   it("does not ask a company that already applied to apply again", async () => {
@@ -130,7 +131,7 @@ describe("the robot page", () => {
     // "No jobs yet." renders one commit before the page's heading and fine print follow it (see above).
     expect(await screen.findByRole("heading", { level: 1, name: "Find jobs" })).toBeVisible();
     expect(screen.queryByRole("link", { name: "Apply" })).toBeNull();
-    // An approved company is not asked to apply (journey audit, 2026-11-20), and the page says no price once.
+    // An approved company is not asked to apply (journey audit, 2026-11-20), and the page says nothing of money.
     expect(screen.getByRole("heading", { level: 1, name: "Find jobs" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Apply to see jobs" })).toBeNull();
     expect(screen.queryByText(/Nothing is charged today\./)).toBeNull();

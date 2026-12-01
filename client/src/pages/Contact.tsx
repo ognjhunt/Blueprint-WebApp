@@ -40,7 +40,7 @@ export default function Contact() {
             <div className="bare-group ms-beta-access" id="robot-team-access">
               <TaskBrowse onLibrary={setLibrary} />
             </div>
-            {!library && <p className="bare-fine">Nothing is charged today. Have a job to automate? <a href="/contact/site-operator">Start a job</a>.</p>}
+            {!library && <p className="bare-fine">Have a job to automate? <a href="/contact/site-operator">Start a job</a>.</p>}
           </BareScreen>
         </div>
       </>

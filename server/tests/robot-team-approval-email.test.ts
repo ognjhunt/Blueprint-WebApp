@@ -21,7 +21,8 @@ describe("the deployment company approval email", () => {
       + "Set up your account:\nhttps://tryblueprint.io/signup/business?invitation=invitation-fixture\n\n"
       + "The link works only for this email address and expires in 7 days. If it expires, get a new one at https://tryblueprint.io/contact/robot-team.");
     expect(email.body).not.toMatch(/summar|job library|bound to|guarantee|in a minute/i);
-    expect(email.body).toContain("\nNothing is charged today.\n");
+    // Owner, 2026-12-01: no money line in a flow; "Nothing is charged today" stays where money is the subject.
+    expect(email.body).not.toMatch(/charged/i);
     // No "book a call" line (ledger BL22), whatever the environment holds.
     expect(email.body).not.toMatch(/a call would help|book one/i);
     expect(email.body).not.toMatch(/workspace|want to test at|new-job alerts|in Settings|evaluation|\$\s?\d/i);
