@@ -305,6 +305,9 @@ describe("the country comes only from the address picked", () => {
     await waitFor(() => expect(document.activeElement).toBe(location));
     const list = await screen.findByRole("listbox");
     expect(location).toHaveAttribute("aria-expanded", "true");
+    // On a phone, focusing the field scrolls it into view from the button below: that scroll leaves the list open.
+    fireEvent.scroll(window);
+    expect(screen.getByRole("listbox")).toBe(list);
     expect(within(list).getAllByRole("option").map(option => option.textContent)).toEqual(["Testfield Depot, Austin, Texas"]);
     expect(fetchMock.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
     // Picking it clears the ask; the next press posts the place's country and its city, state and country.

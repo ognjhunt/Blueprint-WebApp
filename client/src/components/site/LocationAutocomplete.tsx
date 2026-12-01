@@ -281,6 +281,9 @@ export function LocationAutocomplete(props: {
   // The place the person picked while the field still reads its label, and a Google pick whose parts are still coming.
   const chosen = useRef<ChosenPlace | null>(null);
   const pendingChoice = useRef<Promise<ChosenPlace | null> | null>(null);
+  // Until when a scroll leaves the list open: the scroll that brings the field into view as `showSuggestions` focuses it
+  // (on a phone, from the button below) must not close the list it opens.
+  const keepOpenUntil = useRef(0);
   const browserKey = getGoogleMapsApiKey();
 
   useEffect(() => {
@@ -376,6 +379,7 @@ export function LocationAutocomplete(props: {
   }
 
   function showSuggestions() {
+    keepOpenUntil.current = Date.now() + 800;
     focused.current = true;
     inputRef.current?.focus();
     setOpen(true);
@@ -550,8 +554,9 @@ export function LocationAutocomplete(props: {
   useEffect(() => {
     if (!open) return;
     const close = (event: Event) => {
-      // Scrolling the options must not dismiss them.
+      // Scrolling the options must not dismiss them, nor the scroll that brought the field into view to show them.
       if (event.target instanceof Element && document.getElementById(`${props.id}-options`)?.contains(event.target)) return;
+      if (Date.now() < keepOpenUntil.current) return;
       cancelQuery();
       allowRefresh.current = false;
       setOpen(false);
