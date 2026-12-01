@@ -196,7 +196,8 @@ export async function companyJobTitleToSettle(requestId: string,
     // between the summary line and the category title, except that one settled from a summary line that no longer
     // stands goes (`settledSummaryTitleGone`).
     if (current && stored?.source !== options.replace && picked.source !== "brief"
-      && !settledSummaryTitleGone(loaded.record, current, picked.source === "summary" ? picked.title : null)) return { title: current, entry: null, seen };
+      && !settledSummaryTitleGone(loaded.record, current, picked.source === "summary" ? picked.title : null))
+      return { title: current, entry: null, seen };
     return { title: picked.title, seen, entry: { schemaVersion: 1, ...picked, descriptionKey: jobDescriptionKey(loaded.brief),
       nameCheck: loaded.nameCheck, settledAtIso: new Date().toISOString() } };
   } catch (error) {

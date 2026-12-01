@@ -17,9 +17,11 @@ import type { StructuredTaskDefinition } from "../types";
  * and keeps the chips as they were when its answer cannot be read. So the schema takes what the model returns, loosely:
  * one request, no correction round. The words are a stranger's: the prompt says they are data.
  */
+// Loose on purpose: an answer the schema refuses is no answer at all (no correction round), and plain code keeps a
+// reason to one short line anyway (`summaryReviewVerdictsOf`).
 const verdictSchema = z.object({
   sensible: z.boolean().nullable().optional(),
-  reason: z.string().max(400).nullable().optional(),
+  reason: z.string().max(2000).nullable().optional(),
 }).nullable().optional();
 
 export const jobSummaryReviewOutputSchema = z.object({

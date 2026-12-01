@@ -18,15 +18,17 @@
  * Stored by a digest of the exact text read (`inboundRequests/{job}/jobSummaryLines/{digest}`, Admin SDK only): the
  * phrases (`done`), or that the check or the reviewer refused them (`refused`, `refusedBy`), or that the site removed the
  * summary (`removed_by_site`). Where staff see what went wrong: the plain-code check's dropped places and its refusal
- * (`check`), and the reviewer's verdicts and one-line reasons (`review`). Each of the three is final for that text: no new pass. A changed sentence is a new digest. The
- * site's removal is stored against the digest of its own sentence as well (`summaryLineSiteSentenceKey`, F-6, owner
- * 2026-11-29), so it holds for that sentence however the text a company reads is screened (the name check switched
- * on or off, the site's held identity or the rules changed): no summary is shown for it and no pass reads it.
+ * (`check`), and the reviewer's verdicts and one-line reasons (`review`). Each of the three is final for that text: no
+ * new pass. A changed sentence is a new digest. The site's removal is stored against the digest of its own sentence
+ * as well (`summaryLineSiteSentenceKey`, F-6, owner 2026-11-29), so it holds for that sentence however the text a
+ * company reads is screened (the name check switched on or off, the site's held identity or the rules changed): no
+ * summary is shown for it and no pass reads it.
  *
  * Money (a hard stop). Before each pass, its most possible cost is held against the job's one $40 cap with every ledger
  * of the job counted, in the transaction that claims it (`jobLaneSpend.ts`), and settled at the cost the run reports;
  * a pass the cap leaves no room for does not start. At most one successful pass per exact text, at most
- * `SUMMARY_LINE_ATTEMPTS_PER_TEXT` passes per text, and at most `SUMMARY_LINE_PASSES_PER_JOB` passes per job ever. With
+ * `SUMMARY_LINE_ATTEMPTS_PER_TEXT` passes per text, and at most `SUMMARY_LINE_PASSES_PER_JOB` passes per job ever. A
+ * pass plain code keeps gets one review, held and settled the same way (`jobSummaryReview.ts`), so at most as many. With
  * no provider the policy permits, no pass starts. `BLUEPRINT_JOB_SUMMARY_LINE` set to exactly `off` turns it all off:
  * no pass, nothing shown.
  *

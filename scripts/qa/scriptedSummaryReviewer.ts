@@ -14,7 +14,8 @@
 type Chips = { action: string; item: string; from: string | null; to: string | null };
 type Verdict = { sensible: boolean; reason: string };
 
-const MEASURE_OR_TIME = /\b\d+(?:[.,]\d+)?\s*(?:lbs?|kgs?|g|oz|mm|cm|m|ft|in|am|pm|h|hrs?|hours?|mins?|minutes?|s|secs?|seconds?|x|%)(?![\p{L}])/iu;
+const MEASURE_OR_TIME =
+  /\b\d+(?:[.,]\d+)?\s*(?:lbs?|kgs?|g|oz|mm|cm|m|ft|in|am|pm|h|hrs?|hours?|mins?|minutes?|s|secs?|seconds?|x|%)(?![\p{L}])/iu;
 const TIME_WORDS = new Set(['night', 'nights', 'morning', 'mornings', 'evening', 'afternoon', 'daily', 'nightly', 'weekly', 'hourly',
   'every', 'until', 'after', 'before', 'during', 'noon', 'midnight', 'shift', 'shifts', 'hour', 'hours', 'minute', 'minutes']);
 const JOINING_WORDS = new Set(['they', 'them', 'it', 'itself', 'themselves', 'is', 'are', 'was', 'were', 'be', 'about', 'this', 'there',

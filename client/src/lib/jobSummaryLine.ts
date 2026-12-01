@@ -170,7 +170,7 @@ export function staysInOneSentence(words: readonly string[], text: string): bool
   return continuousRunOf(words, sentenceRuns(text));
 }
 
-/** The small word a phrase starts or ends with (`SUMMARY_LINE_EDGE_WORDS`), or null when it starts and ends with a word that names something. */
+/** The small word a phrase starts or ends with (`SUMMARY_LINE_EDGE_WORDS`), or null: both ends are words that name something. */
 export function edgeSmallWord(words: readonly string[]): string | null {
   if (!words.length) return null;
   const first = words[0], last = words[words.length - 1];
@@ -261,8 +261,10 @@ function phraseFails(slot: keyof JobSummaryFields, phrase: string, text: string,
  * fails leaves no summary.
  */
 export function jobSummaryCheck(raw: unknown, text: string, known: KnownSiteIdentity | null = null): JobSummaryCheck {
-  const refused = (slot: keyof JobSummaryFields | null, rule: SummaryLineRule): JobSummaryCheck => ({ fields: null, dropped: [], refusal: { slot, rule } });
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) || typeof text !== "string" || !text.trim()) return refused(null, "not_a_phrase");
+  const refused = (slot: keyof JobSummaryFields | null, rule: SummaryLineRule): JobSummaryCheck =>
+    ({ fields: null, dropped: [], refusal: { slot, rule } });
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || typeof text !== "string" || !text.trim())
+    return refused(null, "not_a_phrase");
   const source = raw as Record<string, unknown>;
   if (holdsNegation(text)) return refused(null, "negation");
   const runs = wordRuns(text);

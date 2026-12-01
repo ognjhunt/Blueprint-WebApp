@@ -57,7 +57,7 @@ const { default: worldsRouter } = await import("../routes/site-worlds");
 const { buildJobSharedListing } = await import("../utils/jobSharedListing");
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { laneRunMaximumUsd } = await import("../utils/jobLaneSpend");
-const { jobSummaryReviewTask, JOB_SUMMARY_REVIEW_INSTRUCTION } = await import("../agents/tasks/job-summary-review");
+const { jobSummaryReviewTask, jobSummaryReviewOutputSchema, JOB_SUMMARY_REVIEW_INSTRUCTION } = await import("../agents/tasks/job-summary-review");
 const { LANE_DATA_CLASSES, PRIVACY_POLICY_PROVIDER_ROWS, PROVIDER_DESTINATIONS, privacyDecision } = await import("../agents/provider-privacy");
 const { getOpenAiReasoningEffort, getAnthropicEffort, getTaskModelByProvider, getStructuredProviderOrder, describeStructuredAutomationProvider } =
   await import("../agents/provider-config");
@@ -185,6 +185,14 @@ describe("the lane as declared", () => {
     for (const version of [undefined, ...Object.keys(PRIVACY_POLICY_PROVIDER_ROWS)]) for (const provider of Object.keys(PROVIDER_DESTINATIONS))
       expect(privacyDecision(provider, "job_summary_review", version).permitted, `${provider} ${version}`)
         .toBe(privacyDecision(provider, "job_summary_line", version).permitted);
+  });
+
+  it("its schema takes the answer's shape loosely, so a long reason or a missing place does not void the answer", () => {
+    const answer = { action: { sensible: true, reason: "A verb.".repeat(100) }, item: { sensible: false, reason: "A time." }, from: null };
+    expect(jobSummaryReviewOutputSchema.parse(answer)).toEqual(answer);
+    expect(summaryReviewVerdictsOf(jobSummaryReviewOutputSchema.parse(answer), { ...GOOD, from: null, to: null }))
+      .toEqual({ action: { sensible: true, reason: `${"A verb.".repeat(100).slice(0, SUMMARY_REVIEW_REASON_MAX - 1)}…` },
+        item: { sensible: false, reason: "A time." } });
   });
 
   it("its prompt is the instruction and, as data, only the text and the chips", () => {
