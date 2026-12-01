@@ -271,6 +271,22 @@
   font-weight: 600;
 }
 
+/* The job's header (owner, 2026-12-01): its picture, as on its Find jobs card, beside its title and the two lines under it,
+   which start at the title's edge. A phone: the picture across the top, the words under it. */
+.company-job-head { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 16px; }
+.company-job-head .ms-task-thumbnail { min-width: 0; }
+.company-job-head .ms-task-thumbnail img, .company-job-head .ms-task-thumbnail svg { border-radius: 8px; border-color: #dfe3da; background: #edf1e8; }
+.company-job-head .ms-task-thumbnail figcaption { margin-top: 6px; font-size: 11.5px; line-height: 1.35; }
+.company-job-head-text { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.company-job .company-job-head-text > * { margin: 0; }
+.bare-screen.company-job .company-job-head-text > h1 { margin-bottom: 4px; }
+.company-job .company-job-head-text .opportunity-meta { gap: 4px 16px; line-height: 1.45; }
+.company-job ul.job-validated { margin: 0; padding: 0; list-style: none; }
+@media (max-width: 560px) {
+  .company-job-head { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .company-job-head .ms-task-thumbnail img, .company-job-head .ms-task-thumbnail svg { aspect-ratio: 16 / 7; }
+}
+
 .company-job-ready .company-job-actions { gap: 8px; margin: 16px 0 22px; }
 .company-job-ready .company-job-actions a { text-decoration: none; }
 /* The job summary's button looks like the download links beside it. */
@@ -843,4 +859,4 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 /* The dot trails its part, so a part that wraps starts its line, never a dot. */
 .job-validated li:not(:last-child)::after { content: "·"; margin: 0 7px; }
 .job-validated svg { flex: none; color: #1f6b43; }
-.company-job .job-validated { margin: 6px 0 10px; font-size: 14px; }
+.company-job .job-validated { font-size: 14px; }

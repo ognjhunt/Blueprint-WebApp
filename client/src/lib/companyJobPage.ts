@@ -363,7 +363,17 @@ export const SIMULATION_NOT_FINISHED = "The simulation of the site is not finish
 /** Under the simulation's buttons once its download is ready. */
 export const SIMULATION_DOWNLOAD_HINT = "A 3D simulation of the site, to test in your own tools. Open scene.usda first; the README inside explains each file.";
 
-/** The day the job was shared, as the page's title line says it ("Shared November 12, 2026"); "" without a date. */
+/**
+ * The day the job was posted, as the company's job page says it when it has no "Validated" line to say "Posted today"
+ * ("Posted Dec 1, 2026"); null without a date.
+ */
+export function postedOnInWords(iso: string): string | null {
+  const date = new Date(iso);
+  return iso && !Number.isNaN(date.getTime())
+    ? `Posted ${date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })}` : null;
+}
+
+/** The day the job was shared, as the job summary's title line says it ("Shared November 12, 2026"); "" without a date. */
 export function sharedOnInWords(iso: string): string {
   const date = new Date(iso);
   return iso && !Number.isNaN(date.getTime())

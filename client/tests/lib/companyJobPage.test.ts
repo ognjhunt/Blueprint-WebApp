@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VISIT_MUST_CONFIRM, answerSpeedInWords, fitRowMarks, fitRowValue, fitRowsShown, fitSummary, jobHeadline, jobSummaryFileName,
-  publicJobKind, rateInWords, sharedOnInWords, simulationDownloadLabel, summaryLineTitle, visitMustConfirm, type FitSummaryRow } from "@/lib/companyJobPage";
+  postedOnInWords, publicJobKind, rateInWords, sharedOnInWords, simulationDownloadLabel, summaryLineTitle, visitMustConfirm, type FitSummaryRow } from "@/lib/companyJobPage";
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 
 /**
@@ -182,5 +182,14 @@ describe("how quickly the site answers", () => {
     expect(answerSpeedInWords(24)).toBe("Answers questions from companies here, usually within a day.");
     expect(answerSpeedInWords(null)).toBeNull();
     expect(answerSpeedInWords(-1)).toBeNull();
+  });
+});
+
+// Owner, 2026-12-01: the company's job page says one date, one way, when it has no "Validated" line to say "Posted today".
+describe("postedOnInWords", () => {
+  it("says the day a job was posted one way, or nothing without a date", () => {
+    expect(postedOnInWords("2026-12-01T10:00:00.000Z")).toBe("Posted Dec 1, 2026");
+    expect(postedOnInWords("")).toBeNull();
+    expect(postedOnInWords("not a date")).toBeNull();
   });
 });
