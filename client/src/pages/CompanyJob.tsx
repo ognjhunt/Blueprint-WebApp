@@ -384,7 +384,7 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     {/* The job's header, as its Find jobs card (owner, 2026-12-01): the same picture (its video's frame, or the labelled
         drawing of its kind of job when it has no video) beside its title, where it is and what makes it real. */}
     <div className="company-job-head">
-      <TaskThumbnail src={page.thumbnailUrl} title={title} taskFamily={page.taskFamily} source={page.thumbnailSource} />
+      <TaskThumbnail src={page.thumbnailUrl} title={title} taskFamily={page.taskFamily} source={page.thumbnailSource} drawing={page.drawing} />
       <div className="company-job-head-text">
         <h1>{title}</h1>
         {(page.country || page.headlineFacts.length > 0 || postedOn) && <div className="opportunity-meta">
