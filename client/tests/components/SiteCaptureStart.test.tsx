@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Country permission is explicit when no optional address establishes it.
- * An inferred country is not asked twice; no street address is required
- * (Blueprint filming visits are retired, 2026-11-11).
+ * The start form: the job described, the site's street address and an email (owner, 2026-12-01). The country comes only
+ * from the address picked, never from typed text, and no country select is ever shown.
  */
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { act, fireEvent, render as renderView, screen, waitFor, within } from "@testing-library/react";
@@ -554,25 +553,57 @@ describe("the country comes only from the address picked", () => {
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ currentUser: account.user, loading: account.loading }) }));
 
 
-// Owner decision, 2026-11-20: the form asks for the city or region and the country only, never a street address.
-it("asks where the job is as a city or region, not for a street address", async () => {
+// Owner, 2026-12-01 ("region doesn't help here ... we should just be asking specifically for the address"): the form asks
+// for the site's street address; companies still see only the city and state.
+it("asks for the site's street address, and says companies see the city and state only", async () => {
   await renderReady(<SiteCaptureStart />);
   const label = document.querySelector('label[for="start-location"]')!;
-  expect(label).toHaveTextContent(/^Where is the job\?/);
+  expect(label).toHaveTextContent(/^Site address/);
   expect(document.querySelector("#start-location")).not.toBeRequired();
-  // One placeholder and one quiet "Use my location", not three pieces of helper text.
-  expect(document.querySelector("#start-location")).toHaveAttribute("placeholder", "City or region");
-  expect(document.body.textContent).not.toMatch(/street address|No address is needed|Fill your current address/i);
+  // One placeholder, the helper, and one quiet "Use my location" on the label's row.
+  expect(document.querySelector("#start-location")).toHaveAttribute("placeholder", "Street address");
+  expect(document.querySelector("#start-location-help")).toHaveTextContent("Companies see the city and state only.");
+  expect(document.body.textContent).not.toMatch(/City or region|Where is the job\?/);
   expect(screen.getByRole("button", { name: "Use my location" })).toBeInTheDocument();
+  // The field's map-pin icon stays beside it.
+  expect(document.querySelector("#start-location")!.closest(".dj-field")!.querySelector(".dj-field-icon svg")).not.toBeNull();
 });
 
 it("keeps location controls out of the address field's spoken label", async () => {
   await renderReady(<SiteCaptureStart />);
-  const input = screen.getByRole("combobox", { name: "Where is the job?", exact: true });
+  const input = screen.getByRole("combobox", { name: "Site address", exact: true });
   fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
   expect(screen.getByRole("status", { name: "Location preference" })).toHaveTextContent("Couldn’t find your location");
-  expect(input).toHaveAccessibleName("Where is the job?");
+  expect(input).toHaveAccessibleName("Site address");
   expect(input.closest("label")).toBeNull();
+});
+
+// A picked street address is sent as the site gave it; its structured parts are the provider's city, state and country,
+// never its street, house number, postcode, place id or coordinates.
+it.each(["photon", "google_places"] as const)("sends a picked street address with its city, state and country only (%s)", async (source) => {
+  fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
+    if (init?.method === "POST") return { ok: true, status: 201, json: async () => ({ captureUrl: null }) };
+    if (url.startsWith("/api/location-autocomplete/country")) return { ok: true, json: async () => ({ countryCode: "US", city: "Austin", state: "Texas" }) };
+    if (url.startsWith("/api/location-autocomplete")) return source === "google_places"
+      ? { ok: true, json: async () => ({ suggestions: [{ label: "12 Testfield Rd, Austin, TX 78701, USA", placeId: "fixture-testfield",
+        mainText: "12 Testfield Rd", secondaryText: "Austin, TX 78701, USA" }] }) }
+      : { ok: false, status: 503, json: async () => ({ code: "not_configured" }) };
+    return photon([{ housenumber: "12", street: "Testfield Road", city: "Austin", state: "Texas", postcode: "78701", countrycode: "us", type: "house" }]);
+  });
+  await renderReady(<SiteCaptureStart />);
+  describeTask("Move sealed cartons to the dock");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield" } });
+  const label = source === "photon" ? "12 Testfield Road, Austin, Texas" : "12 Testfield Rd, Austin, TX 78701, USA";
+  fireEvent.click(await screen.findByRole("option", { name: source === "photon" ? label : "12 Testfield Rd Austin, TX 78701, USA" }));
+  await waitFor(() => expect(document.querySelector("#start-location")).toHaveValue(label));
+  await waitFor(expectInferredUnitedStates);
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+  const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
+  expect(sent).toMatchObject({ siteLocation: label, siteName: label, captureRegion: "us" });
+  expect(sent.siteLocationMetadata).toEqual({ source, city: "Austin", state: "Texas", country: "US" });
+  expect(JSON.stringify(sent.siteLocationMetadata)).not.toMatch(/Testfield|12|78701|fixture-testfield|lat|lng/);
 });
 
 it("clears an inferred country when the address is edited", async () => {
@@ -939,7 +970,7 @@ it("keeps a description over the limit through a reload, with only the limit's l
   expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).taskStatement).toBe("Move sealed cartons to the dock.");
 });
 
-it("asks no street address, and says it will reply when no job link comes back", async () => {
+it("says it will email the private job link when no job link comes back", async () => {
   fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
     json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
   await renderReady(<SiteCaptureStart />);
@@ -1662,8 +1693,8 @@ describe("with the one-line consent switched off", () => {
  * address was resolved that way and has not been edited since. Typed text still never resolves one.
  */
 describe("the country a place gave is kept", () => {
-  // "Use my location" fills the city it is in, never the street (owner, 2026-11-20).
-  const FILLED = "Austin, Texas, United States";
+  // "Use my location" fills the nearest street address (owner, 2026-12-01).
+  const FILLED = "4201 West Parmer Lane, Austin, Texas, United States";
   function locate(properties: Record<string, unknown> = { housenumber: "4201", street: "West Parmer Lane", city: "Austin", state: "Texas", country: "United States", countrycode: "US" }) {
     vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: (success: PositionCallback) => success({ coords: { latitude: 30.44, longitude: -97.72 } } as GeolocationPosition) } });
     return properties;
@@ -1696,10 +1727,12 @@ describe("the country a place gave is kept", () => {
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
     expect(JSON.parse(postsTo("/api/inbound-request")[1][1].body)).toMatchObject({ siteLocation: FILLED, captureRegion: "us" });
-    // The place's structured parts go with both sends; never the street the reverse lookup also returned.
+    // The place's structured parts go with both sends: its city, state and country, never its street, and never the
+    // position the lookup was made from.
     for (const [, init] of postsTo("/api/inbound-request")) {
       expect(JSON.parse(init.body).siteLocationMetadata).toEqual({ source: "photon", city: "Austin", state: "Texas", country: "US" });
-      expect(init.body).not.toMatch(/Parmer|4201|30\.44|97\.72/);
+      expect(JSON.stringify(JSON.parse(init.body).siteLocationMetadata)).not.toMatch(/Parmer|4201/);
+      expect(init.body).not.toMatch(/30\.44|97\.72/);
     }
   });
 
@@ -1710,6 +1743,9 @@ describe("the country a place gave is kept", () => {
     const key = siteCaptureDraftKey(null, "default");
     await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ location: FILLED, region: "us", regionFromPlace: FILLED,
       placeParts: { source: "photon", city: "Austin", state: "Texas", country: "US" } }));
+    // The position is used for the lookup only: never kept in the draft.
+    expect(localStorage.getItem(key)).not.toMatch(/30\.44|97\.72|"(?:latitude|longitude|lat|lng)"/);
+    expect(JSON.stringify(durability.rows.get(key))).not.toMatch(/30\.44|97\.72|"(?:latitude|longitude|lat|lng)"/);
     first.unmount();
     await renderReady(<SiteCaptureStart />);
     expect(document.querySelector("#start-location")).toHaveValue(FILLED);
@@ -2001,7 +2037,7 @@ describe("the bot trap", () => {
  * lands under the same field.
  */
 describe("the place", () => {
-  const PLACE_REQUIRED = "Say where the job is: a city or region.";
+  const PLACE_REQUIRED = SITE_PLACE_REQUIRED;
   function fillAllButPlace() {
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });

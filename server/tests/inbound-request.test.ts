@@ -1493,7 +1493,7 @@ describe("a site's job with no place", () => {
         body: JSON.stringify(sitePayload(requestId, place)) });
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({ ok: false, field: "siteLocation", code: "site_location_required",
-        message: "Say where the job is: a city or region." });
+        message: "Add the site's address." });
       expect(fs.existsSync(devLogPath) && fs.readFileSync(devLogPath, "utf8").includes(requestId)).toBeFalsy();
     } finally { await stopServer(server); }
   });

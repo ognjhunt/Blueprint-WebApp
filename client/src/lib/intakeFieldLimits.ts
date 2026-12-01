@@ -10,8 +10,9 @@ export const COMPANY_NAME_MAX_LENGTH = 200;
 
 export const SITE_PLACE_TOO_LONG = `Shorten the place to ${SITE_PLACE_MAX_LENGTH} characters or fewer.`;
 /**
- * A site's job is posted with a sentence, the place and an email (CLAUDE.md; owner, 2026-11-29): with no place, the start
- * form says this under the place, and the intake refuses the job with the place field named (owner, 2026-11-30; S-7).
+ * A site's job is posted with a description, the place and an email (CLAUDE.md; owner, 2026-11-29): with no place, the
+ * start form says this under the place, and the intake refuses the job with the place field named (owner, 2026-11-30;
+ * S-7). The place asked for is the site's street address (owner, 2026-12-01).
  */
-export const SITE_PLACE_REQUIRED = "Say where the job is: a city or region.";
+export const SITE_PLACE_REQUIRED = "Add the site's address.";
 export const COMPANY_NAME_TOO_LONG = `Shorten the company name to ${COMPANY_NAME_MAX_LENGTH} characters or fewer.`;

@@ -1,8 +1,9 @@
 /**
  * The city, state and two-letter country of a place the site picked on the start form, read from the location
  * provider's own structured parts (Google's address components, Photon's properties). Never a street, a formatted
- * address, a postal code, a place id or coordinates: the form asks for a city or region, and a company is shown at most
- * the city and state (`companyPlaceOf`). Typed text is never read here.
+ * address, a postal code, a place id or coordinates: the form asks for the site's street address (owner, 2026-12-01),
+ * which stays with the site, and a company is shown at most the city and state (`companyPlaceOf`). Typed text is never
+ * read here.
  */
 
 /** What the start form sends as `siteLocationMetadata`: these four keys and nothing else. */

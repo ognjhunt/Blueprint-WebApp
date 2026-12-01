@@ -1039,12 +1039,13 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
         <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><MapPin size={20} /></span>
-          <BareField label="Where is the job?" htmlFor="start-location" helper="Companies see the city and state only." error={placeError}>
+          {/* The site's street address (owner, 2026-12-01): it stays with the site; companies see the city and state only. */}
+          <BareField label="Site address" htmlFor="start-location" helper="Companies see the city and state only." error={placeError}>
           <LocationAutocomplete
             fieldRef={locationField}
             id="start-location"
             name="startLocation"
-            placeholder="City or region"
+            placeholder="Street address"
             defaultValue={recovery.current.draft.location}
             maxLength={300}
             invalid={Boolean(placeError)}

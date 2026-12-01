@@ -62,13 +62,14 @@ for (const device of ["desktop", "mobile"] as const) {
           const request = route.request(), url = new URL(request.url());
           const send = (json: object, status = 200) => route.fulfill({ status, json });
           if (url.hostname === "photon.komoot.io" && url.pathname === "/api/") {
-            return send({ features: source === "photon" ? [{ properties: { name: "Austin", type: "city", state: "Texas",
-              country: "United States", countrycode: "us", postcode: "78701", street: "Main Street", housenumber: "12" } }] : [] });
+            return send({ features: source === "photon" ? [{ properties: { housenumber: "12", street: "Main Street", city: "Austin",
+              type: "house", state: "Texas", country: "United States", countrycode: "us", postcode: "78701" } }] : [] });
           }
           if (url.origin !== new URL(baseURL!).origin) return send({});
           if (url.pathname === "/api/location-autocomplete") {
             return source === "photon" ? send({ code: "not_configured" }, 503)
-              : send({ suggestions: [{ label: "Austin, TX, USA", placeId: "ChIJfixtureAustin", mainText: "Austin", secondaryText: "TX, USA" }] });
+              : send({ suggestions: [{ label: "12 Main St, Austin, TX 78701, USA", placeId: "ChIJfixtureAustin", mainText: "12 Main St",
+                secondaryText: "Austin, TX 78701, USA" }] });
           }
           if (url.pathname === "/api/location-autocomplete/country") return send({ countryCode: "US", city: "Austin", state: "Texas" });
           if (url.pathname === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
@@ -80,10 +81,11 @@ for (const device of ["desktop", "mobile"] as const) {
           if (url.pathname.startsWith("/api/")) return send({});
           return route.continue();
         });
-        const label = source === "photon" ? "Austin, Texas, United States" : "Austin, TX, USA";
+        // A street address (owner, 2026-12-01), shown as the provider labels it.
+        const label = source === "photon" ? "12 Main Street, Austin, Texas, United States" : "12 Main St, Austin, TX 78701, USA";
         const pick = async () => {
-          await page.locator("#start-location").fill("Austi");
-          await page.getByRole("option", { name: new RegExp(`^Austin`) }).first().click();
+          await page.locator("#start-location").fill("12 Mai");
+          await page.getByRole("option", { name: /^12 Main/ }).first().click();
           await expect(page.locator("#start-location")).toHaveValue(label);
           await expect(page.locator("#start-region")).toHaveCount(0);
         };
@@ -125,7 +127,10 @@ for (const device of ["desktop", "mobile"] as const) {
           expect(body).toMatchObject({ siteLocation: label, captureRegion: "us" });
           expect(body.siteLocationMetadata).toEqual({ source, city: "Austin", state: "Texas", country: "US" });
         }
-        expect(JSON.stringify(bodies)).not.toMatch(/78701|ChIJfixtureAustin|"lat"|"lng"|formattedAddress|postalCode/);
+        // The street address is the site's own (siteLocation); its parts never carry the street or postcode, and nothing
+        // sends a place id or coordinates.
+        expect(JSON.stringify(bodies.map(body => body.siteLocationMetadata))).not.toMatch(/78701|Main/);
+        expect(JSON.stringify(bodies)).not.toMatch(/ChIJfixtureAustin|"lat"|"lng"|formattedAddress|postalCode/);
       });
     }
 

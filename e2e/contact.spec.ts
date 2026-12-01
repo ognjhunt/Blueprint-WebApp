@@ -65,7 +65,9 @@ test("phone: the first screen holds the description box, the place, the email an
   await expect(page.locator("#start-footage")).toHaveCount(0);
   await expect(page.locator('input[type="file"]')).toHaveCount(0);
   await expect(page.getByRole("button", { name: /I have a video|Send video|Next: film the job/ })).toHaveCount(0);
-  await expect(page.getByRole("combobox", { name: "Where is the job?" })).toBeVisible();
+  // The site's street address (owner, 2026-12-01).
+  await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
+  await expect(page.locator("#start-location")).toHaveAttribute("placeholder", "Street address");
   await expect(page.locator("#start-email")).toBeVisible();
   // The job is asked on the screen itself (owner, 2026-11-20); the rest waits in the optional details.
   await expect(page.locator("#start-task")).toBeVisible();
@@ -75,7 +77,7 @@ test("phone: the first screen holds the description box, the place, the email an
   await expect(page.locator("#start-success")).toBeVisible();
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
   await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Where is the job?" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
   await page.getByText("Add details", { exact: true }).click();
   await expect(page.locator("#start-success")).toBeHidden();
   await expect(page.locator("#start-task")).toBeVisible();
@@ -107,7 +109,7 @@ test("capture takes the country only from a picked address, asks to choose a typ
   // The place is required (owner, 2026-11-30; S-7): cleared, it is asked for under its field and nothing is sent.
   await page.locator("#start-location").fill("");
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
-  await expect(page.locator("#start-location-error")).toHaveText("Say where the job is: a city or region.");
+  await expect(page.locator("#start-location-error")).toHaveText("Add the site's address.");
   await expect(page.locator("#start-location")).toBeFocused();
   expect(submissions).toHaveLength(0);
   await pickSitePlace(page, "Berlin", { country: "DE" });

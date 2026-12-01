@@ -17,7 +17,8 @@ export const INTRODUCE_LABEL = "Accept";
 /**
  * 2026-11-24: the start form asks for no name and only a city or region, and the company receives the site's email and
  * the place it typed (`server/utils/jobIntroductions.ts`, `siteDetailsOf`). The sentence says only that. It is the one a
- * job shows unless its record holds a name the site gave (`introductionStatementVersionFor`).
+ * job shows unless its record holds a name the site gave (`introductionStatementVersionFor`). Since 2026-12-01 the place
+ * the form asks for is the site's street address (owner), still given to a company only through an introduction.
  */
 export const INTRODUCTION_REQUEST_STATEMENT_VERSION = "introduction-request-2026-11-24";
 export const INTRODUCTION_REQUEST_STATEMENT = "We give {alias} your email address and the place you gave us, and give you theirs.";

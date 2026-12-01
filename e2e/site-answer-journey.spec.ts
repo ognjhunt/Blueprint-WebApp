@@ -92,7 +92,8 @@ async function csrf(request: APIRequestContext) {
 }
 
 /**
- * The start form (owner, 2026-11-29): the job described (as detailed as the site likes, 2026-11-30), a typed city or region, the country, an email, and "Post
+ * The start form (owner, 2026-11-29): the job described (as detailed as the site likes, 2026-11-30), the site's address picked
+ * from the suggestions (its country comes only from that pick; owner, 2026-12-01), an email, and "Post
  * my job"; the video is added on the job page under its own agreement (`postThenAddVideo`). No share step.
  */
 async function startWithVideo(page: Page, email: string, address: string) {
@@ -181,7 +182,7 @@ test.describe("desktop", () => {
     const missing: string[] = [];
     await localOnly(page.context(), missing);
 
-    // 1. The site starts a job: email, its city or region and video in, the current statements accepted, no share step.
+    // 1. The site starts a job: email, its address and video in, the current statements accepted, no share step.
     const { link, requestId, token } = await startWithVideo(page, site.email, site.address);
     const jobUrl = new URL((await link.getAttribute("href"))!, ORIGIN).href;
     await link.click();
