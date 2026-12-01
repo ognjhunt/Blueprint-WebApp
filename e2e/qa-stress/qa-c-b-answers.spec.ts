@@ -8,7 +8,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { EVIDENCE, SCREENS, companyC, companyCall, dumpOutbox, leaksOf, log, makeCompany, postDescribed, proveByEmail, type SiteJob } from "./qa-c-lib";
-import { ORIGIN, applicants, companyBrowser, deliverOutbox, outbox, respond, signIn } from "../helpers/journey";
+import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, applicants, companyBrowser, deliverOutbox, outbox, respond, signIn } from "../helpers/journey";
 import { COMPANY_WORDS_BEING_PREPARED } from "../../client/src/lib/companiesRead";
 import { SITE_DESCRIPTION_CANT_BE_SHOWN } from "../../client/src/lib/companyJobPage";
 import fs from "node:fs";
@@ -207,15 +207,38 @@ test("changing an answer: the site reads the current one, each new state is emai
   }
   fs.writeFileSync(`${EVIDENCE}/answers-change-trail.json`, JSON.stringify(trail, null, 2));
   const rows = (await outbox(request, job.requestId)).filter(row => row.kind === "company_answered");
-  expect.soft(rows.map(row => row.idempotencyKey.split(":").pop()).sort(), "one email per state given")
+  // One row per state given, each told once (X-2, owner-approved 2026-11-30, `siteAnswerDigest.ts`): the first answer's
+  // email goes on its own; the answers in the 15 minutes after it are written `combined` and join the window's one digest
+  // row, due at the window's end (a company's later answer takes its earlier one's place in it).
+  const keys = rows.map(row => row.idempotencyKey.split(":").pop()!);
+  expect.soft(keys.filter(key => !key.startsWith("digest-")).sort(), "one row per state given")
     .toEqual(["A-declined", "A-interested", "A-needs_something"]);
+  expect.soft(keys.filter(key => key.startsWith("digest-")), "one digest for the answers after the first").toHaveLength(1);
+  for (const later of ["A-declined", "A-needs_something"]) expect.soft(rows.find(row => row.idempotencyKey.endsWith(later))?.status,
+    `${later} joins the digest`).toBe("combined");
   const delivered = await deliverOutbox(request);
   const after = (await outbox(request, job.requestId)).filter(row => row.kind === "company_answered");
   log("answers", { step: "change-delivery", delivered: delivered.filter(mail => mail.to.includes(job.email)), rows: after.map(row => ({ key: row.idempotencyKey, status: row.status })) });
-  // Only the email still true at dispatch goes: the current answer is Apply.
+  // Only the email still true at dispatch goes: the current answer is Apply, told by the first email.
   expect.soft(after.find(row => row.idempotencyKey.endsWith("A-interested"))?.status).toBe("sent");
   for (const stale of ["A-declined", "A-needs_something"]) expect.soft(after.find(row => row.idempotencyKey.endsWith(stale))?.status,
     `${stale} not sent once the answer changed`).not.toBe("sent");
+  // The digest waits for its window's end; brought forward to now (a fixture write on the emulator), it is built again from
+  // the answers still true then: the company's answer is Apply again, already told, so nothing is left and it is not sent.
+  const digest = after.find(row => /:company_answered:digest-\d+$/.test(row.idempotencyKey));
+  expect.soft(digest?.status, "the digest waits for its window's end").toBe("pending");
+  if (digest) {
+    const due = await request.patch(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/captureOutbox/`
+      + `${encodeURIComponent(digest.idempotencyKey)}?updateMask.fieldPaths=nextAttemptAtMs`, { headers: { Authorization: "Bearer owner" },
+      data: { fields: { nextAttemptAtMs: { integerValue: String(Date.now()) } } } });
+    expect(due.ok(), await due.text()).toBe(true);
+    const atWindowEnd = (await deliverOutbox(request)).filter(mail => mail.to.includes(job.email));
+    const ended = (await outbox(request, job.requestId)).filter(row => row.kind === "company_answered");
+    log("answers", { step: "change-digest-at-window-end", delivered: atWindowEnd, rows: ended.map(row => ({ key: row.idempotencyKey, status: row.status })) });
+    expect.soft(ended.find(row => row.idempotencyKey === digest.idempotencyKey)?.status, "a digest of answers no longer true is not sent")
+      .not.toBe("sent");
+    expect.soft(atWindowEnd.filter(mail => /^A deployment company/.test(mail.subject)), "no answer email at the window's end").toEqual([]);
+  }
   await dumpOutbox(request, "answers-change", [job]);
   await context.close();
   await job.context.close();
