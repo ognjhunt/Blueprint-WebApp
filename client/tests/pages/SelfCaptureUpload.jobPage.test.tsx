@@ -1,0 +1,131 @@
+/**
+ * The site's own job page, redesigned (owner, 2026-12-01: "we don't need to tell them everything — seems like some of the
+ * info should be internal only/private"; "Where are visuals??"; "Overall UI of these screens can be improved/standardized").
+ *
+ * - Blueprint's counts never reach the page: how many companies the job was sent to, how many opened it, how many answered,
+ *   and "Posted for approved deployment companies". Every response stays: who will take the job, who will not, and why.
+ * - The job's picture sits in its header card beside "Your job": the same `TaskThumbnail` companies see, which for a job
+ *   with no video or simulation picture is the line drawing of its kind, labelled as an illustration, never a site photo.
+ * - Where the job stands is said in that header card, once; the posting flow's three-step line is not on the job page.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import SelfCaptureUpload from "@/pages/SelfCaptureUpload";
+import { readyAnswer, serverOutlookFor } from "../fixtures/siteAnswer";
+import { projectSimulationProof } from "@/lib/simulationProof";
+
+const TOKEN = "tok-job-page";
+vi.mock("wouter", () => ({ useRoute: () => [true, { token: "tok-job-page" }], useLocation: () => ["/capture-upload/test", vi.fn()] }));
+
+const SHARED = { state: "visible", sharedAtIso: "2026-11-29T10:00:00.000Z" };
+/** Blueprint's own counts, as the server's read may still carry them: none may show. */
+const COUNTED = { sent: { count: 7, firstAtIso: "2026-11-29T10:00:00.000Z" }, views: 5 };
+const declined = { kind: "answered", alias: "O", atIso: "2026-11-29T10:50:00.000Z", state: "declined", reason: "Not in Texas this year.",
+  applicant: { name: "Oak Robotics", website: "https://oak.example" } };
+const applied = { kind: "answered", alias: "F", atIso: "2026-11-29T11:10:00.000Z", state: "interested", canIntroduce: true,
+  applicant: { name: "Fir Robotics", website: "https://fir.example" }, reason: "We move cartons like these at two sites." };
+const handSend = { kind: "sent", alias: "Company C", atIso: "2026-11-29T10:20:00.000Z" };
+const INTERNAL = /Viewed by|\b\d+ responses?\b|Sent to|7 approved|approved compan(y|ies); waiting|Posted for approved deployment companies/;
+
+const DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36";
+beforeEach(() => { Object.defineProperty(window.navigator, "userAgent", { value: DESKTOP_UA, configurable: true }); });
+afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
+
+/** A described job (no video) as its owner link reads it. */
+function describedFetch(companyStatus: Record<string, unknown>) {
+  return vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
+      state: "held", recordingConsentAvailable: true, accepts: ["mov", "mp4"], holdReason: "recording_consent_required",
+      detail: "Confirm recording permission before adding footage.", blockers: [], openQuestions: [] }) });
+    if (url === `/api/site-task-brief/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner",
+      brief: { summary: "Stack sealed cartons onto the pallet", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: "2026-11-29T10:00:00Z" } }) });
+    if (url === `/api/site-task-brief/${TOKEN}/status`) return Promise.resolve({ ok: true, json: async () => ({ ok: true, scope: "owner",
+      captureReceived: false, answer: null, jobFacts: null,
+      status: { decision: "record", headline: "A recording is the next step.", operatorAction: null, missingViews: [], nextUpdateIso: null },
+      companyStatus: { descriptionOnly: true, taskFamily: "Palletizing", sharing: SHARED, described: { posted: true, listed: true, askers: 0 },
+        companiesRead: { sentence: { text: "Stack sealed cartons onto the pallet" } }, ...companyStatus } }) });
+    return Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false }) });
+  });
+}
+
+/** A job with a video and its first look, as its owner link reads it. */
+function answerFetch(companies: unknown) {
+  const answer = { ...readyAnswer, sharing: SHARED, companies };
+  return vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({
+      ok: true, state: "open", accepts: ["mov", "mp4"], captureReceived: true, uploadState: "processing_ready" }) });
+    if (url === `/api/site-task-brief/${TOKEN}/status`) return Promise.resolve({ ok: true, json: async () => ({
+      scope: "owner", captureReceived: true, answer, outlook: serverOutlookFor(answer as never, projectSimulationProof({ evaluation: [], pick: null })),
+      status: { decision: "footage_received", headline: "We have your recording.", operatorAction: null, outcome: null, missingViews: [], nextUpdateIso: null },
+      companyStatus: { sharing: SHARED, descriptionOnly: false, companies } }) });
+    if (url === `/api/site-task-brief/${TOKEN}`) return Promise.resolve({ ok: true, json: async () => ({ ready: true, scope: "owner", brief: {
+      summary: "Move cartons from the end of the conveyor onto the pallet.", captureMode: "self_capture", proposed: [], unresolved: [], confirmedAtIso: null } }) });
+    return Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false }) });
+  });
+}
+
+describe("the site's job page keeps Blueprint's counts to itself (owner, 2026-12-01)", () => {
+  it("a described job with no response yet: the tracker and one short line, no count", async () => {
+    vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [], ...COUNTED } }));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    const applicants = await within(page).findByRole("region", { name: "Applicants" });
+    expect(within(applicants).getByRole("list", { name: "Where your job stands" })).toBeVisible();
+    expect(within(applicants).getByText("No responses yet.")).toBeVisible();
+    expect(page.textContent).not.toMatch(INTERNAL);
+  });
+
+  it("a described job with responses: every response and its reason, and still no count", async () => {
+    vi.stubGlobal("fetch", describedFetch({ companies: { interested: true, entries: [handSend, declined, applied], ...COUNTED } }));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    const applicants = await within(page).findByRole("region", { name: "Applicants" });
+    // Who will take the job, who will not, and why.
+    expect(within(applicants).getByRole("heading", { name: "Fir Robotics" })).toBeVisible();
+    expect(within(applicants).getByRole("heading", { name: "Oak Robotics" })).toBeVisible();
+    expect(within(applicants).getByText("In their words: “Not in Texas this year.”")).toBeVisible();
+    expect(within(applicants).getByText("In their words: “We move cartons like these at two sites.”")).toBeVisible();
+    expect(within(applicants).getByRole("button", { name: "Accept" })).toBeVisible();
+    expect(page.textContent).not.toMatch(INTERNAL);
+    expect(within(applicants).queryByText("No responses yet.")).toBeNull();
+  });
+
+  it("a job with a video: no count either", async () => {
+    vi.stubGlobal("fetch", answerFetch({ interested: true, entries: [handSend, declined], ...COUNTED }));
+    render(<SelfCaptureUpload />);
+    const applicants = await screen.findByRole("region", { name: "Applicants" });
+    expect(within(applicants).getByRole("heading", { name: "Oak Robotics" })).toBeVisible();
+    expect(document.body.textContent).not.toMatch(INTERNAL);
+  });
+});
+
+describe("the site's job page shows the job's picture", () => {
+  it("draws the job's kind beside Your job when there is no video, labelled as an illustration, never a site photo", async () => {
+    vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [] } }));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    const header = await within(page).findByTestId("job-header");
+    expect(within(header).getByRole("heading", { level: 1, name: "Your job" })).toBeVisible();
+    const drawing = within(header).getByRole("img", { name: "Illustration of Palletizing, not a site photo" });
+    expect(drawing.tagName.toLowerCase()).toBe("svg");
+    expect(drawing).toHaveAttribute("data-kind", "palletizing");
+    expect(within(header).getByText("Job illustration · not a site photo")).toBeVisible();
+    // No photo of any kind: nothing is fetched or made up for it.
+    expect(header.querySelector("img")).toBeNull();
+    // It comes before everything else on the page, and the job's status is in the same card.
+    expect(page.firstElementChild).toBe(header);
+    expect(within(header).getByTestId("described-status")).toHaveTextContent("Live");
+  });
+
+  it("drops the posting flow's three steps from the job page, and says Live once", async () => {
+    vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [] } }));
+    render(<SelfCaptureUpload />);
+    const page = await screen.findByTestId("described-job");
+    await within(page).findByTestId("job-header");
+    expect(within(page).queryByRole("list", { name: /^Step \d of 3$/ })).toBeNull();
+    expect(within(page).getAllByText("Live")).toHaveLength(1);
+    expect(within(page).queryByText("Approved companies can see your job.")).toBeNull();
+  });
+});

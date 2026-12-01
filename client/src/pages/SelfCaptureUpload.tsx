@@ -30,7 +30,8 @@ import { anonymizedOpportunityDraft } from "@/types/taskBrowse";
 import { robotCheckOf } from "@/lib/simulationProof";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { AddVideoCard, DescribedJobStatus, PostedState, QuickTaps, REWORD_SAVE_CHANGE, REWORD_SAVED, RewordForm, questionsLeft,
-  sanitizeDescribedView, StartProgress, type DescribedView } from "@/components/site/DescribedJob";
+  sanitizeDescribedView, type DescribedView } from "@/components/site/DescribedJob";
+import { JobHeader, JobLinks, YOUR_JOB_TITLE } from "@/components/site/JobPage";
 /**
  * The page an operator or filmer opens from a private job link.
  *
@@ -1112,15 +1113,18 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
       onContinue={() => leaveDescribedStep(null)} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} />
-    : <div className="dj-page" data-testid="described-job">
-      <StartProgress step={described.listed ? 2 : 1} />
-      <h1 tabIndex={-1}>Your job</h1>
+    : <div className="dj-page jp-page" data-testid="described-job">
+      {/* The job's header card (owner, 2026-12-01): the picture companies see for the job, "Your job" and where it stands,
+          the page's one place for its status (a listed job's chip alone: the tracker under Applicants says the rest). The
+          posting flow's three-step line is not repeated here: the job is past its steps. */}
+      <JobHeader title={brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""}>
+        {/* The sentence once: as companies read it when they can (below), else as the site wrote it, here. */}
+        {!companyStatus?.companiesRead && brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
+        <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
+          sentence={brief?.summary ?? null} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} listedLine={false} />
+      </JobHeader>
       {describedActFirst && (describedRespondFirst ? <>{describedResponses}{describedOffers}</> : <>{describedOffers}{describedResponses}</>)}
-      {/* The sentence once: as companies read it when they can, else as the site wrote it. */}
-      {companyStatus?.companiesRead ? <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />
-        : brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
-      <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
-        sentence={brief?.summary ?? null} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} />
+      {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
       {!describedActFirst && describedOffers}
       {!describedActFirst && describedResponses}
       {/* The brief's questions once it lands (owner, 2026-11-30), here and not as a second interruption of the taps. */}
@@ -1129,8 +1133,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         onSaved={refresh} />}
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
       {textAlerts}
-      {settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}
-      {yourJobs}
+      {(settingsOpen || yourJobs) && <JobLinks>
+        {settingsOpen && <BareLinks links={[{ key: "settings", label: "Job settings", onClick: () => openView("settings") }]} />}
+        {yourJobs}
+      </JobLinks>}
     </div>;
 
   return (
@@ -1155,7 +1161,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
       {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
       <SiteProofCodeContext.Provider value={proofCode}>
-      <BareScreen className={saved && view === "main" ? "site-job-status" : undefined}>
+      <BareScreen className={saved && view === "main" ? "site-job-status"
+        : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
