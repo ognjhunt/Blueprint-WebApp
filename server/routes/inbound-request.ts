@@ -2031,6 +2031,9 @@ export async function submitInboundRequest(req: Request, res: Response) {
       summary: taskStatement,
       captureMode,
       consent: payload.taskConfirmation,
+      // The line the site pressed under, which a confirmation from 2026-12-01 is recorded under.
+      descriptionAuthorityVersion: descriptionAuthority && typeof descriptionAuthority === "object"
+        ? descriptionAuthority.statement_version : null,
       statedAnswers: siteTaskGates,
       successCriteria,
       confirmedBy: ownerBinding.capture_owner_uid,

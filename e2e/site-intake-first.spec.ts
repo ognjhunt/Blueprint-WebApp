@@ -47,7 +47,8 @@ for (const width of [1440, 390]) {
     await expect(page).toHaveURL(/\/capture-upload\/fixture\.capture\?step=taps$/);
     expect(mutations).toEqual(["/api/inbound-request"]);
     expect(intakeBodies).toEqual([expect.objectContaining({ siteName: "Austin, TX", siteLocation: "Austin, TX", captureRegion: "us", accountSignup: false,
-      taskStatement: "Pack cartons", taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" },
+      // Pressing "Post my job" confirms the job, under the line it was pressed under (owner, 2026-12-01).
+      taskStatement: "Pack cartons", taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" },
       descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } })]);
     await page.goto("/claim/fixture.claim");
     await expect(page.getByRole("heading", { name: "Keep track of Synthetic QA site.", exact: true })).toBeVisible();

@@ -22,7 +22,7 @@ import { shownOfferRevision } from "./helpers/pilotPress";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
+import { PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
 import { PROFILE_REFUSAL_SENTENCES, PAST_WORK_NOT_CHECKED, PAST_WORK_TOO_MANY, PAST_WORK_YEAR_REFUSED, ROBOTS_REFUSED } from "../../client/src/lib/companyProfiles";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -242,14 +242,24 @@ describe("a company under the shipped offer statement (.1)", () => {
     expectNoContact(profile.raw, NORTH);
   });
 
-  // `.3` (owner, 2026-12-01) is `.2` in "meet" words and lists the company as `.2` does; `.2` keeps listing the companies
-  // that published under it (below).
-  it("the form shows and records .3 from now on, and a company on .1 moves to .3 when it next saves", async () => {
+  // `.4` (owner, 2026-12-01, "i approve") is the shorter statement and lists the company as `.3` and `.2` do; `.3` and `.2`
+  // keep listing the companies that published under them (below).
+  it("the form shows and records .4 from now on, and a company on .1 moves to .4 when it next saves", async () => {
     await putOffer(NORTH);
     const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
-    expect(read.body.statement).toEqual({ version: PILOT_OFFER_STATEMENT_3_VERSION, text: PILOT_OFFER_STATEMENT_3 });
+    expect(read.body.statement).toEqual({ version: PILOT_OFFER_STATEMENT_4_VERSION, text: PILOT_OFFER_STATEMENT_4 });
+    expect((await putOffer(NORTH, { ...PROFILE_OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION })).status).toBe(200);
+    expect(offerDoc(NORTH)).toMatchObject({ statementVersion: PILOT_OFFER_STATEMENT_4_VERSION, publicSlug: expect.stringMatching(/^c-[a-f0-9]{20}$/) });
+    resetPublicCompaniesCache();
+    expect((await list()).body.companies.map((card: { name: string }) => card.name)).toContain("North Robotics");
+    // It keeps what `.4` names for its page: its robots and past work.
+    expect(offerDoc(NORTH)).toMatchObject({ robots: ROBOTS, pastWork: WORK });
+  });
+
+  it("a company that published under .3 is still listed, as before", async () => {
     expect((await putOffer(NORTH, { ...PROFILE_OFFER, statementVersion: PILOT_OFFER_STATEMENT_3_VERSION })).status).toBe(200);
     expect(offerDoc(NORTH)).toMatchObject({ statementVersion: PILOT_OFFER_STATEMENT_3_VERSION, publicSlug: expect.stringMatching(/^c-[a-f0-9]{20}$/) });
+    resetPublicCompaniesCache();
     expect((await list()).body.companies.map((card: { name: string }) => card.name)).toContain("North Robotics");
   });
 });

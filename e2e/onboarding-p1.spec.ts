@@ -262,7 +262,8 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   expect(mutations.find(mutation => mutation.path === "/api/inbound-request")?.body).toMatchObject({
     taskStatement: "Pick up each packed carton and place it at the end of the table",
     taskDescription: "Pick up each packed carton and place it at the end of the table",
-    taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" }, captureMode: "self_capture", hasExistingFootage: false,
+    // Pressing "Post my job" confirms the job, under the line it was pressed under (owner, 2026-12-01).
+    taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" }, captureMode: "self_capture", hasExistingFootage: false,
     descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
   });
   // The quick taps, left with "Skip for now"; then the job page and its "Add a video" card.

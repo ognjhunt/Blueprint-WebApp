@@ -14,7 +14,7 @@ import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
 import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
-import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
+import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 /** The share box the start form had until 2026-11-12: sharing is now the service, said in the line under the button. */
 const SHARE_LABEL = "Also share an anonymised summary of this job with robot companies Blueprint has approved (optional)";
@@ -208,7 +208,9 @@ it("opens the optional details and the statements in place, on the same screen a
     expect(screen.queryByLabelText(/Where are you in the process/)).toBeNull();
     fireEvent.click(screen.getByText("What you're agreeing to", { selector: "summary" }));
     expect(agreeing).toHaveAttribute("open");
-    expect(within(agreeing).getByText(`“${TASK_CONFIRMATION_STATEMENT}”`)).toBeVisible();
+    // The job's confirmation has no line of its own (owner, 2026-12-01): pressing under the one line confirms it.
+    expect(within(agreeing).queryByText("Your description of the job")).toBeNull();
+    expect(agreeing.textContent).not.toContain(TASK_CONFIRMATION_STATEMENTS["2026-11-21.v2"]);
     expect(within(agreeing).getByText(/We share your name, address and contact details only with a company you agree to meet\./)).toBeVisible();
     // Both stay on the one form: the heading, the fields and the button are all still there, at the same address.
     expect(screen.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
@@ -548,7 +550,8 @@ describe("the country comes only from the address picked", () => {
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
-    expect(sentBody()).toMatchObject({ captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" } });
+    expect(sentBody()).toMatchObject({ captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" },
+      taskConfirmation: { granted: true, statementVersion: "2026-11-30.v9" } });
   });
 });
 
@@ -685,7 +688,8 @@ it("has no video field and no film-it-next path: three fields and one button", a
 });
 
 // Owner direction 2026-11-11: a site sends an email and a video; Blueprint drafts the job
-// description from the video. The sentence is optional; typing one is the confirmation.
+// description from the video. Owner, 2026-12-01: pressing the button under the one line confirms the description, recorded
+// under that line's version (v7 under "Post my job").
 it("asks for the sentence on the first screen, required, and sends it as the confirmation", async () => {
   signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
   await renderReady(<SiteCaptureStart />);
@@ -695,8 +699,9 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   expect(task.closest("details")).toBeNull();
   expect(task).toBeVisible();
   expect(screen.getByLabelText("Describe the job")).toBe(task);
-  // Typing the sentence is the confirmation, so its recorded statement is shown under the field, word for word.
-  expect(document.querySelector("#start-task-help")).toHaveTextContent(`Typing it confirms: “${TASK_CONFIRMATION_STATEMENT}”`);
+  // Pressing "Post my job" under the one line is the confirmation (owner, 2026-12-01): no line of its own under the field.
+  expect(document.querySelector("#start-task-help")).toBeNull();
+  expect(screen.queryByText(/Typing it confirms/)).toBeNull();
   expect(document.querySelector("#start-task-confirmation")).toBeNull();
   openDetails();
   expect(document.querySelector("#start-success")).not.toBeRequired();
@@ -709,7 +714,8 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   const sent = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
   expect(sent).toMatchObject({
     taskStatement: "Pack cartons into the shipping box", taskDescription: "Pack cartons into the shipping box",
-    taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION },
+    taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" },
+    descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" },
     successCriteria: { successDefinition: "Every carton is sealed and upright" },
     captureMode: "self_capture", hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
   });
@@ -720,8 +726,8 @@ it("asks for the sentence on the first screen, required, and sends it as the con
 
 // Owner, 2026-11-30: "we need to stop just asking for 1 sentence - the site should be able to be as descriptive as
 // possible". The field invites detail: its label, a box that grows with the text, one helper line, what helps (never
-// required), a realistic example, a counter only near the limit, and no word anywhere about one sentence. The recorded
-// statement typing confirms stays under it, word for word. Owner, 2026-11-30 (friction audit S2-8): the helper line, what
+// required), a realistic example, a counter only near the limit, and no word anywhere about one sentence. Since
+// 2026-12-01 (owner) no line under it asks to be agreed to. Owner, 2026-11-30 (friction audit S2-8): the helper line, what
 // helps and the example open in place from one quiet line, "What helps ›", and the placeholder is short, so "Post my job"
 // is above the fold on a phone (e2e/site-journey-fold-390.spec.ts).
 // Owner, 2026-12-01: the line under "Start a job" read as internal messaging, and the fields say what the form asks.
@@ -761,11 +767,10 @@ describe("the job's description invites detail", () => {
     expect(example.textContent!.split("\n").length).toBeGreaterThanOrEqual(3);
     expect(example.textContent).toMatch(/^For example:/);
     expect(example.textContent).toMatch(/\b(?:lb|inches)\b/);
-    // The recorded statement typing confirms, word for word, as before, and not folded.
-    const help = document.querySelector("#start-task-help")!;
-    expect(help).toHaveTextContent(`Typing it confirms: “${TASK_CONFIRMATION_STATEMENT}”`);
-    expect(help.closest("details")).toBeNull();
-    expect(task.getAttribute("aria-describedby")!.split(" ")).toContain("start-task-help");
+    // No line under it asks to be agreed to (owner, 2026-12-01): the press under the one line confirms the description.
+    expect(document.querySelector("#start-task-help")).toBeNull();
+    expect(screen.queryByText(/Typing it confirms/)).toBeNull();
+    expect(task).not.toHaveAttribute("aria-describedby");
     // No counter until the text nears the limit.
     expect(document.querySelector("#start-task-count")).toBeNull();
     expect(screen.getByRole("form").textContent).not.toMatch(/sentence|in one line/i);
@@ -830,7 +835,10 @@ it("starts the film-on-a-phone path with only a description, the place, a countr
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
   expect(sent).toMatchObject({ taskStatement: "Move sealed cartons to the dock", captureMode: "self_capture", captureRegion: "us",
     descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
-    acceptedTerms: true, taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION } });
+    acceptedTerms: true, taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } });
+  // The confirmation is recorded under the line the site pressed under, the one shown under the button (owner, 2026-12-01).
+  expect(TASK_CONFIRMATION_VERSION).toBe("2026-11-29.v7");
+  expect(TASK_CONFIRMATION_STATEMENTS[TASK_CONFIRMATION_VERSION]).toBe(SITE_START_CONSENT_DESCRIBED_V7);
   expect(sent).not.toHaveProperty("publicTaskListing");
 });
 
@@ -1530,7 +1538,7 @@ it("submits under v7 in the United States and v9 outside it, with no share box a
   await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(2));
   const saved = JSON.parse(postsTo("/api/inbound-request")[1][1].body);
   expect(saved).toMatchObject({ descriptionOnly: true, captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" },
-    consentAttestation: null });
+    consentAttestation: null, taskConfirmation: { granted: true, statementVersion: "2026-11-30.v9" } });
   expect(saved).not.toHaveProperty("publicTaskListing");
 });
 
@@ -1670,6 +1678,9 @@ describe("with the one-line consent switched off", () => {
       descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
       consentAttestation: withVideo ? { granted: true, statementVersion: "2026-11-02.v2" } : null,
     });
+    // The long statement does not post the description as the job (owner, 2026-12-01): no confirmation is sent, and the
+    // site confirms the brief on its job page.
+    expect(JSON.parse(body)).not.toHaveProperty("taskConfirmation");
     // No request of any kind carries a 2026-11-11 statement version while the switch is off.
     for (const [, init] of fetchMock.mock.calls) expect(String(init?.body ?? "")).not.toContain("2026-11-11");
   });

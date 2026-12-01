@@ -39,7 +39,7 @@ const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
  * owner approves a new version (`recordedStatements.guard.test.ts`).
  */
 const RECORDED: ReadonlyArray<{ file: string; name: string }> = [
-  // `.1` and `.2`, records of what was agreed; `.3` says "agree to meet" (owner, 2026-12-01) and is read like any page.
+  // `.1` and `.2`, records of what was agreed; `.3` and `.4` say "agree to meet" (owner, 2026-12-01) and are read like any page.
   { file: "client/src/lib/pilotOffers.ts", name: "PILOT_OFFER_STATEMENT" },
   { file: "client/src/lib/pilotOffers.ts", name: "PILOT_OFFER_STATEMENT_2" },
   // The offer form's first switch label, a record under its `autoIntroduceStatementVersion`; `AUTO_MEET_LABEL` replaced it.
@@ -136,10 +136,13 @@ describe("pages and emails say meet, never introduction", () => {
       .toEqual(['"You and the site are being introduced."', '"introductions"']);
   });
 
-  it("the current offer statement and switch label say meet", async () => {
+  it("the current offer statement, switch label and answer line say meet", async () => {
     const offers = await import("@/lib/pilotOffers");
     expect(offers.PILOT_OFFER_CURRENT_STATEMENT).not.toMatch(WORD);
     expect(offers.AUTO_INTRODUCE_CURRENT_LABEL).not.toMatch(WORD);
+    // The shorter versions (owner, 2026-12-01): the offer statement `.4` and the answer line 2026-12-01.1.
+    expect(offers.PILOT_OFFER_STATEMENT_4).not.toMatch(WORD);
+    expect((await import("@/lib/companyResponses")).COMPANY_RESPONSE_STATEMENT).not.toMatch(WORD);
   });
 
   it("each recorded statement it leaves out is still where it says", () => {

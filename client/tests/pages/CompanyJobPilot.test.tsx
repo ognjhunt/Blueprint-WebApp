@@ -212,7 +212,9 @@ describe("the company's pilot offer form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     const body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
-    expect(body).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: "agree-to-meet-switch-2026-12-01.1" });
+    // The label over the shorter response line (owner, 2026-12-01), which the form shows under the switch.
+    expect(body).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: "agree-to-meet-switch-2026-12-01.2" });
+    expect(COMPANY_RESPONSE_STATEMENT).toBe("The site sees your name, website and any estimate (an estimate, not a quote). If you apply and the site accepts, you each get the other's contact details.");
     // Read back on, it stays on.
     expect(screen.getByRole("switch", { name: "Agree to meet as soon as a site asks" })).toBeChecked();
   });

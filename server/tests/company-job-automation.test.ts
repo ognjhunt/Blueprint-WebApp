@@ -31,7 +31,7 @@ import { currentTermsAcceptance, passedPrivacyScreen, sharedJobListing, sharedRe
 // The fixture's site holds a name of its own and a person's, so its page shows the sentence of 2026-11-12, true for it
 // (`introductionStatementVersionFor`); a job from the start form shows the current one.
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION as INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
-import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
+import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_2026_11_25_1, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { crossRuntimeArtifactDigest } from "../utils/crossRuntimeCanonical";
 import { JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, SITE_IDENTITY_RULE, VISIT_MUST_CONFIRM } from "../../client/src/lib/companyJobPage";
 import { pdfLinks, pdfPageCount, pdfText } from "./helpers/pdfText";
@@ -1171,6 +1171,20 @@ describe("the company's page for one job (E3)", () => {
       .toBe("company-response-2026-11-23.2");
   });
 
+  // Owner, 2026-12-01 ("i approve": the line, shorter): a form opened before the release shows the 2026-11-25 line, which
+  // shares exactly what the shorter line does; its answer is accepted and recorded under the line the company read, and a
+  // form opened now records the shorter one.
+  it("accepts an answer sent from a form that showed the 2026-11-25 line, and records that line", async () => {
+    expect(COMPANY_RESPONSE_STATEMENT_VERSION).toBe("company-response-2026-12-01.1");
+    const response = await answer(SOUTH, { state: "interested", statementVersion: "company-response-2026-11-25.1" });
+    expect(response.status).toBe(200);
+    expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as Record<string, any>).statementVersion)
+      .toBe("company-response-2026-11-25.1");
+    expect((await answer(NORTH, { state: "interested", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION })).status).toBe(200);
+    expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>).statementVersion)
+      .toBe("company-response-2026-12-01.1");
+  });
+
   it("closes a reply window with no email when the question was answered or changed first", async () => {
     const { remindUnansweredQuestions, SITE_REPLY_WINDOWS } = await import("../utils/siteReplyReminders");
     expect((await answer(NORTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
@@ -2179,7 +2193,10 @@ describe("review findings (must-fix and should-fix)", () => {
   // The line named both answers until 2026-11-25; the form now offers Apply alone (owner: "update the answer line too"),
   // and a tested answer given before is still introduced and still named in the company's own email.
   it("must-fix 5: the consent line names applying, and the company's email states its own stored answer", async () => {
-    expect(COMPANY_RESPONSE_STATEMENT).toBe("The site sees your company's name and website with your answer, and any estimate you "
+    // The shorter line (owner, 2026-12-01) names applying alone too; the 2026-11-25 line stays as its record.
+    expect(COMPANY_RESPONSE_STATEMENT).toBe("The site sees your name, website and any estimate (an estimate, not a quote). If you "
+      + "apply and the site accepts, you each get the other's contact details.");
+    expect(COMPANY_RESPONSE_STATEMENT_2026_11_25_1).toBe("The site sees your company's name and website with your answer, and any estimate you "
       + "give, as an estimate before a site visit, not a quote. If you apply and the site accepts, we give the site your contact "
       + "details, and give you theirs.");
     state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...state.docs.get(`captureUploadSessions/${CAPTURE}`), company_simulation: simulationPackage() });

@@ -443,7 +443,7 @@ describe("a site that confirms its task when it submits it", () => {
   }
 
   it("confirms the brief in the site's own words, at the submission time, by the submitter the route binds", async () => {
-    const { TASK_CONFIRMATION_VERSION } = await import("../../client/src/lib/taskConfirmationStatement");
+    const { TASK_CONFIRMATION_OWN_LINE_VERSION } = await import("../../client/src/lib/taskConfirmationStatement");
     const { SITE_CAPTURE_START_FORM } = await import("./helpers/siteCaptureStartSubmission");
     const { projectWebsiteTaskContext } = await import("../utils/websiteTaskContext");
     const before = new Date().toISOString();
@@ -455,7 +455,7 @@ describe("a site that confirms its task when it submits it", () => {
     // A guest's identity on the job is the owner subject the route binds; never a typed or invented name.
     expect(saved.confirmedBy).toBe(record(jobId).capture_owner_uid);
     expect(saved.confirmedBy).toMatch(/^site-job-[a-f0-9]{40}$/);
-    expect(saved.submissionConsent).toEqual({ statementVersion: TASK_CONFIRMATION_VERSION, recordedAtIso: saved.confirmedAtIso });
+    expect(saved.submissionConsent).toEqual({ statementVersion: TASK_CONFIRMATION_OWN_LINE_VERSION, recordedAtIso: saved.confirmedAtIso });
     expect(saved.successCriteria).toEqual({ successDefinition: SUCCESS, successRate: null, cycleTimeSeconds: null, unknown: false });
     expect(saved.operatorAnswers).toEqual({});
     // Confirmed where the job is read, with no description reading queued to fold into it.
@@ -520,12 +520,29 @@ describe("a site that confirms its task when it submits it", () => {
     expect(saved.submissionConsent).toEqual({ statementVersion: "2026-11-07.v1", recordedAtIso: saved.confirmedAtIso });
   });
 
+  // Owner, 2026-12-01 ("i approve"): the start form shows no confirmation line of its own. Pressing "Post my job" under
+  // the one line posts the description as the job, recorded under that line's version, the post's description authority.
+  it("confirms a job posted under the one line, recorded under that line's version", async () => {
+    const requestId = `site-footage-line-${++sequence}`;
+    await postStart({ ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
+      sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: `${requestId}@example.test`,
+      withoutTaskConfirmation: true }), hasExistingFootage: false, descriptionOnly: true, consentAttestation: null,
+      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" },
+      taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } });
+    const saved = brief(requestId);
+    expect(saved.confirmedAtIso).toBeTruthy();
+    expect(saved.submissionConsent).toEqual({ statementVersion: "2026-11-29.v7", recordedAtIso: saved.confirmedAtIso });
+    expect(record(requestId).request.description_authority).toMatchObject({ statement_version: "2026-11-29.v7" });
+  });
+
   // Chosen behaviour: a submission without the box is accepted and stays unconfirmed. The job keeps
   // going (only privacy, rights and money stop a job), and its brief still needs the site's own click.
   it.each([
     { label: "no box", taskConfirmation: undefined },
     { label: "box not ticked", taskConfirmation: { granted: false, statementVersion: "2026-11-07.v1" } },
     { label: "a statement the site was not shown", taskConfirmation: { granted: true, statementVersion: "2026-01-01.v0" } },
+    // The one line's version beside another line (this body's is v6): not the line the site pressed under.
+    { label: "a line other than the one under the button", taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } },
   ])("stays unconfirmed with $label", async ({ taskConfirmation }) => {
     const requestId = `site-footage-unticked-${++sequence}`;
     await postStart({ ...siteCaptureStartSubmission({ requestId, retryToken: `r${requestId}`.padEnd(64, "x"),
