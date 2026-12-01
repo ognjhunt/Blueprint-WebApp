@@ -18,8 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Server } from "node:http";
 import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
 import { AT, CSRF, company, putCompanies, putDescribedJob, sha, signInWith, startApp, type Seams } from "./helpers/supplyHarness";
-import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { PILOT_OFFER_STATEMENT_2_VERSION, sanitizePilotOfferBody } from "../../client/src/lib/pilotOffers";
+import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, sanitizePilotOfferBody } from "../../client/src/lib/pilotOffers";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -174,7 +173,7 @@ describe("up to three offers, one per kind of job", () => {
 
   it("the site's request records the terms of the offer it saw, refuses another offer's revision, and introduces at once only by that offer's choice", async () => {
     await save(offer(["palletizing"]));
-    await save({ ...offer(["cleaning"], { weeks: 8 }), offerIndex: 2, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    await save({ ...offer(["cleaning"], { weeks: 8 }), offerIndex: 2, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION });
     const [pallet] = await siteOffers("req-pallet");
     const [clean] = await siteOffers("req-clean");
     expect(pallet.introducesAtOnce).toBeUndefined();
