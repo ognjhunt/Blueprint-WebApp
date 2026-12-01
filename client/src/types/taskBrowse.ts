@@ -213,6 +213,15 @@ const opportunityCategories = {
 
 type OpportunityCategory = typeof opportunityCategories[keyof typeof opportunityCategories];
 
+/**
+ * The fixed category a category's title names ("Move materials": "Material handling"), or null for any other words: so a
+ * public live job's row, which carries only that title, gets its picture by the cards' own rule (`jobIllustrationKind`).
+ */
+export function taskFamilyOfCategoryTitle(display: string): string | null {
+  for (const [title, taskFamily] of Object.values(opportunityCategories)) if (taskFamily && jobTitleForDisplay(title) === display) return taskFamily;
+  return null;
+}
+
 function categoryDraft([title, taskFamily, objects]: OpportunityCategory): TaskListingDetails {
   return { title, taskFamily, objects, siteType: "", region: "", cycleTarget: "", pilotTiming: "", pilotBudget: "", pilotPriceStatus: "target_budget", pilotConditions: "", ongoingTarget: "", opportunity: "open" };
 }

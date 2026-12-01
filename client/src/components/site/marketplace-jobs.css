@@ -476,8 +476,15 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 
 /* The Find jobs page's sample job (`SampleJob.tsx`): the live job page's card, full width under the application. */
 .bare-company > .sample-job { grid-column: 1 / -1; width: 100%; max-width: none; margin: 8px 0 0; padding: 0; }
-/* The live jobs anyone may see (`LiveJobs.tsx`): one white row per job, full width above the sample. */
+/* The live jobs anyone may see (`LiveJobs.tsx`): one white row per job, under the intro on a phone, beside it on a wide
+   screen (owner, 2026-12-01: the right half of the page was empty), above the sample. */
 .bare-company > .live-jobs { grid-column: 1 / -1; width: 100%; margin: 8px 0 0; }
+@media (min-width: 900px) {
+  .bare-company > .live-jobs { grid-column: 2; margin: 0; padding-top: 16px; }
+  .bare-company > .live-jobs h2 { margin-top: 0; }
+  /* The application, under the sample: one centred column, as wide as a form reads well. */
+  .bare-company > .bare-company-application { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: 680px; }
+}
 .live-jobs h2 { margin: 6px 0 4px; font-size: clamp(24px, 3.2vw, 32px); font-weight: 650; letter-spacing: -.035em; line-height: 1.15; }
 .live-jobs .live-jobs-lead { margin: 0 0 14px; color: var(--ms-muted); }
 .live-jobs ul { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
@@ -595,8 +602,8 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 14px;
-  padding: 12px 14px;
+  gap: 4px 16px;
+  padding: 12px;
   border: 1px solid #c9cec1;
   border-radius: 12px;
   background: #fff;
@@ -606,7 +613,9 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 }
 .live-jobs a.live-job:hover { border-color: var(--ms-green); box-shadow: 0 1px 2px rgba(34, 37, 30, .06), 0 6px 16px rgba(34, 37, 30, .06); }
 .live-jobs a.live-job:focus-visible { outline: 2px solid var(--ms-green); outline-offset: 2px; }
-.live-job-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #eef1e8; color: var(--ms-green); }
+/* The row's picture (owner, 2026-12-01): the cards' drawing of its kind of job, small (96 by 60), never a site's photo. */
+.live-job-picture { display: block; width: 96px; }
+.live-job-picture svg { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; }
 .live-job-text { display: grid; gap: 2px; min-width: 0; }
 .live-job-text strong { font-size: 16px; font-weight: 650; }
 .live-job-text span { color: var(--ms-muted); font-size: 14px; overflow-wrap: anywhere; }
@@ -614,7 +623,8 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .company-job-gate ul { margin: 6px 0 14px; padding-left: 20px; }
 .company-job-gate li + li { margin-top: 4px; }
 @media (max-width: 520px) {
-  .live-jobs .live-job { grid-template-columns: auto minmax(0, 1fr); }
+  .live-jobs .live-job { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .live-job-picture { width: 80px; grid-row: span 2; }
   .live-job-open { grid-column: 2; }
 }
 .company-job-gate-facts { margin: 0 0 12px; color: var(--ms-muted); font-size: 15px; }
