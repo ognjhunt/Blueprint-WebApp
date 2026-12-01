@@ -43,7 +43,9 @@ test("the company's job page and the offer form have their own title and descrip
   console.log(`offer form: ${JSON.stringify(offer)}`);
   expect(offer.title).toBe("Your deployment offer | Blueprint");
   expect(offer.descriptions.filter(item => item.helmet).map(item => item.content))
-    .toEqual(["Your company's one deployment offer: the kinds of job it takes, where it works and its own terms. A site whose job fits sees it on its job page."]);
+    // Up to three offers since 2026-11-30 (owner; d44579e56 "A deployment company can publish up to three offers"). Until then
+    // the description named "one deployment offer" (stress3 site, 2026-12-01).
+    .toEqual(["Your company's deployment offers, up to three: the kinds of job each takes, where it works and its own terms. A site whose job fits one sees it on its job page."]);
   await signedIn.context.close();
   expect(missing).toEqual([]);
 });

@@ -134,6 +134,9 @@ async function publishOffer(companyPage: Page) {
   const form = companyPage.getByRole("form", { name: "Your deployment offer" });
   await expect(form).toBeVisible({ timeout: 30_000 });
   for (const label of ["Pick and place", "Palletizing", "Machine tending", "Cleaning", "Other hands-on jobs"]) await form.getByLabel(label, { exact: true }).check();
+  // The terms sit under "More about your offer (optional)", folded, since 2026-11-30 (C-11, "The deployment offer is one
+  // press from a company's home"): opened before the amount (stress3 site, 2026-12-01).
+  await form.getByText("More about your offer (optional)", { exact: true }).click();
   await form.getByLabel("A one-time amount").check();
   await form.getByLabel("From, in US dollars").fill("1,200");
   await form.getByLabel("To, in US dollars").fill("2,400");

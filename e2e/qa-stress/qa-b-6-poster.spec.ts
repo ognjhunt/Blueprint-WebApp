@@ -28,8 +28,8 @@ test.beforeAll(async ({ request }) => {
 });
 
 // B-1 (owner-approved, 2026-11-30): the third job's page said "Open the link we emailed you" though no email was sent. It
-// now says the link was not emailed and offers "Email me a new link".
-test("a guest's three jobs: the third gets no first email (daily cap), and its page says so and offers a new link", async ({ browser, request }) => {
+// now says the link was not emailed and offers "Email me a new link"; proving the address on another job sends it (X2-2).
+test("a guest's three jobs: the third gets no first email (daily cap), its page says so, and proving the address sends it", async ({ browser, request }) => {
   const missing: string[] = [];
   for (const [index, task] of TASKS.entries()) {
     const posted = await postDescribed(request, { email: P1, task, ip: laneIp(6, index + 1) }, "6-poster-guest");
@@ -37,11 +37,7 @@ test("a guest's three jobs: the third gets no first email (daily cap), and its p
     ids[`J${index + 1}`] = posted.requestId;
     tokens[`J${index + 1}`] = posted.token!;
   }
-  // The first two are proven by their own emailed links.
-  for (const job of ["J1", "J2"]) {
-    await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, ids[job])));
-    await waitAccess(request, ids[job], { listed: true });
-  }
+  // Before any proof: J3's first email was held by the per-address daily limit, and its page says so.
   const third = await outbox(request, ids.J3);
   const record3 = await firestoreDoc(request, `inboundRequests/${ids.J3}`) as any;
   note("6-poster", `J3 rows: ${JSON.stringify(third.map(row => row.kind))}; suppression: ${JSON.stringify(record3?.intake_message_suppression ?? null)}`);
@@ -57,6 +53,27 @@ test("a guest's three jobs: the third gets no first email (daily cap), and its p
   await expect(page.getByTestId("described-status")).not.toContainText(MAIL_LINE);
   await expect(page.getByTestId("described-status").getByRole("button", { name: FRESH_LINK_BUTTON })).toBeVisible();
   await shot(page, "6-third-job-no-email-says-so");
+
+  // The first two are proven by their own emailed links. Since 2026-11-30 (X2-2, owner-approved; `releaseHeldFirstEmails`)
+  // proving the address releases J3's held first email at once: one, to the address, as J3's first email with its code; J3
+  // itself is still proven on its own, so it stays unlisted. Until then this driver read J3 after the proofs and expected
+  // it still held (stress3 site, 2026-12-01).
+  for (const job of ["J1", "J2"]) {
+    await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, ids[job])));
+    await waitAccess(request, ids[job], { listed: true });
+  }
+  await expect.poll(async () => (await outbox(request, ids.J3)).filter(row => row.kind === "task_received").map(row => row.to),
+    { timeout: 15_000 }).toEqual([P1]);
+  const released = (await outbox(request, ids.J3)).find(row => row.kind === "task_received")!;
+  expect(released.body).toMatch(/code:\s*\d{3} ?\d{3}/);
+  note("6-poster", `J3 after J1 and J2 proven: rows ${JSON.stringify((await outbox(request, ids.J3)).map(row => row.kind))}`);
+  expect(((await firestoreDoc(request, `inboundRequests/${ids.J3}`)) as any)?.intake_message_suppression).toBeUndefined();
+  expect((await jobRecord(request, ids.J3)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+  // Its page no longer says the link was not emailed.
+  await page.goto(`/capture-upload/${tokens.J3}`);
+  await expect(page.getByTestId("described-status")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(EMAIL_HELD_LINE)).toHaveCount(0);
+  await shot(page, "6-third-job-first-email-released");
   // The first two jobs, whose emails went, keep the mail line.
   await page.goto(`/capture-upload/${tokens.J2}`);
   await expect(page.getByTestId("described-status")).toBeVisible({ timeout: 30_000 });

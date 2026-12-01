@@ -14,6 +14,7 @@ import { AUTH_EMULATOR, FIRESTORE_EMULATOR, ORIGIN, PRICE_PATTERN, PROJECT, fire
   signIn } from "../helpers/journey";
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "../../client/src/lib/jobDescriptionLimit";
+import { SITE_PLACE_REQUIRED } from "../../client/src/lib/intakeFieldLimits";
 import { JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, NOT_SURE_LABEL, jobFactKeysFor, siteAskOrder,
   withDecisionJobFactKeys, type JobFactKey } from "../../client/src/lib/jobFacts";
 
@@ -218,10 +219,25 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
   }
   if (job.poster.kind === "guest") await page.locator("#start-email").fill(job.poster.email);
   if (place.kind === "empty") {
-    // No place: the button asks for the country, then it is chosen.
-    await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
-    await expect(page.getByText("Choose the country of the site.", { exact: true })).toBeVisible();
+    // No place. Until 2026-11-30 the press asked for the country and then posted; the place is required since (owner,
+    // 2026-11-30, S-7: "a description, the place and an email"): the press asks for it under its field, focus goes there,
+    // and nothing is sent, the country chosen or not (stress3 site, 2026-12-01).
+    let sent = 0;
+    page.on("request", req => { if (req.method() === "POST" && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(req.url()).pathname)) sent++; });
+    const press = page.getByRole("button", { name: /^(Post my job|Save my job)$/ });
+    await press.click();
+    await expect(page.getByText(SITE_PLACE_REQUIRED, { exact: true })).toBeVisible();
+    await expect(page.locator("#start-location")).toBeFocused();
     await page.locator("#start-region").selectOption(place.country);
+    await press.click();
+    await expect(page.getByText(SITE_PLACE_REQUIRED, { exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(sent).toBe(0);
+    result.refusedOnForm = (await page.locator(".bare-field-error").allInnerTexts().catch(() => [])).join(" | ");
+    await scan("place-asked");
+    await shot("refused");
+    await writeResult(run, result);
+    return { result, context, page };
   }
   result.consentLine = await page.locator("[data-consent-line]").first().innerText().catch(() => "");
   const nonUs = (place.kind === "typed" || place.kind === "empty") ? place.country === "non_us"

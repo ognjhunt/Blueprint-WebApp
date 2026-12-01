@@ -431,6 +431,10 @@ test("company and site: offers, Find jobs, job pages, answers, a video, an intro
     note(`offer settings refused: focus=${await focused(A.page)} status=${await A.page.getByRole("status").allInnerTexts()}`);
     await audit(A.page, "company-offer-settings-refused", 390, { tab: false });
     for (const label of ["Pick and place", "Palletizing", "Machine tending", "Cleaning", "Other hands-on jobs"]) await form.getByLabel(label, { exact: true }).check();
+    // Past work and the robots sit under "More about your offer (optional)", folded, since 2026-11-30 (C-11): opened first
+    // unless a refusal opened it (stress3 site, 2026-12-01).
+    const fold = form.locator("details.ws-offer-more");
+    if (await fold.count() && !(await fold.evaluate(element => (element as HTMLDetailsElement).open))) await fold.locator("summary").click();
     const add = form.getByRole("button", { name: "Add past work" });
     if (await add.count()) {
       await add.click();
@@ -451,6 +455,9 @@ test("company and site: offers, Find jobs, job pages, answers, a video, an intro
     await settle(B.page);
     const form = B.page.getByRole("form", { name: "Your deployment offer" });
     for (const label of ["Pick and place", "Palletizing", "Machine tending", "Cleaning", "Other hands-on jobs"]) await form.getByLabel(label, { exact: true }).check();
+    // The terms sit under "More about your offer (optional)", folded, since 2026-11-30 (C-11, "The deployment offer is one
+    // press from a company's home"): opened before the amount (stress3 site, 2026-12-01).
+    await form.getByText("More about your offer (optional)", { exact: true }).click();
     await form.getByLabel("A one-time amount").check();
     await form.getByLabel("From, in US dollars").fill("1,200");
     await form.getByLabel("To, in US dollars").fill("2,400");

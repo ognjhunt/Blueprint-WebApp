@@ -181,29 +181,32 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   await expect.poll(async () => (await jobRecord(request, victim.requestId)).access.listed, { timeout: 30_000 }).toBe(true);
   const beforeStranger = (await outboxTo(request, victimEmail)).length;
 
-  // The stranger, from another network, types the victim's address.
-  const stranger = await postJob(request, { email: victimEmail, task: "Pick up each crate from the dock and place it on the pallet." });
+  // The stranger, from another network and its own browser, types the victim's address. Stress test 3 (2026-12-01): its
+  // own cookie jar; this driver posted it from the victim's browser, which since the lead's review of B-1 (2026-11-30)
+  // carries the victim's address mark (`siteProof.addressProofHolds`) and so passed the limits kept for one address.
+  const strangerBrowser = await playwright.request.newContext();
+  const stranger = await postJob(strangerBrowser, { email: victimEmail, task: "Pick up each crate from the dock and place it on the pallet." });
   expect(stranger.status).toBe(201);
   const strangerToken = stranger.token!;
   expect(payloadOf(strangerToken).via, "the browser's link is not an emailed one").toBeUndefined();
   // The stranger opens its own job: no proof, never listed, never counted with the victim's.
-  await request.get(`${ORIGIN}/api/site-task-brief/${strangerToken}/status`);
+  await strangerBrowser.get(`${ORIGIN}/api/site-task-brief/${strangerToken}/status`);
   const strangerDoc = await firestoreDoc(request, `inboundRequests/${stranger.requestId}`);
   const strangerAccess = (await jobRecord(request, stranger.requestId)).access;
   // "Your jobs" and "fresh link" pressed again and again from the stranger's job.
   const presses: number[] = [];
-  for (let press = 0; press < 6; press++) presses.push((await request.post(`${ORIGIN}/api/site-task-brief/${strangerToken}/your-jobs`)).status());
-  for (let press = 0; press < 6; press++) presses.push((await request.post(`${ORIGIN}/api/site-task-brief/${strangerToken}/fresh-link`)).status());
+  for (let press = 0; press < 6; press++) presses.push((await strangerBrowser.post(`${ORIGIN}/api/site-task-brief/${strangerToken}/your-jobs`)).status());
+  for (let press = 0; press < 6; press++) presses.push((await strangerBrowser.post(`${ORIGIN}/api/site-task-brief/${strangerToken}/fresh-link`)).status());
   void beforeStranger;
   const fromStranger = (await outbox(request, stranger.requestId)).filter(row => row.to === victimEmail.toLowerCase());
   const yourJobs = fromStranger.filter(row => row.kind === "your_jobs");
 
   // An address with no jobs at all, pressed the same way: does the answer or its timing tell the two apart?
-  const nobody = await postJob(request, { email: `nobody-i-${stamp}@example.test` });
+  const nobody = await postJob(strangerBrowser, { email: `nobody-i-${stamp}@example.test` });
   const samples = { addressWithJobs: [] as number[], addressWithout: [] as number[] };
   const answers = { addressWithJobs: new Set<string>(), addressWithout: new Set<string>() };
   for (let i = 0; i < 12; i++) for (const [label, token] of [["addressWithJobs", strangerToken], ["addressWithout", nobody.token!]] as const) {
-    const t0 = Date.now(); const r = await request.post(`${ORIGIN}/api/site-task-brief/${token}/your-jobs`);
+    const t0 = Date.now(); const r = await strangerBrowser.post(`${ORIGIN}/api/site-task-brief/${token}/your-jobs`);
     samples[label].push(Date.now() - t0); answers[label].add(`${r.status()} ${await r.text()}`);
   }
   const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -229,7 +232,7 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
     await autoSend(request);
     const applied = await applyTo(request, east, stranger.requestId);
     const aliases = ((await firestoreDoc(request, `inboundRequests/${stranger.requestId}`))?.company_aliases ?? {}) as Record<string, string>;
-    const pressed = applied.status === 200 ? await introduce(request, strangerToken, aliases[east.companyId] ?? "A") : null;
+    const pressed = applied.status === 200 ? await introduce(strangerBrowser, strangerToken, aliases[east.companyId] ?? "A") : null;
     afterVictimOpens = { listedNow: (await jobRecord(request, stranger.requestId)).access, applied, strangerPressedAccept: pressed,
       introductions: (await jobRecord(request, stranger.requestId)).introductions.length };
   }
@@ -242,6 +245,7 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
     victimList: list?.jobs?.map((job: { id: string; status: unknown }) => ({ id: job.id, status: job.status })) ?? null, afterVictimOpens,
     victimOwnerPayload: payloadOf(victimOwner) });
   await dumpOutbox(request, "I-stranger", [victim.requestId, stranger.requestId, nobody.requestId]);
+  await strangerBrowser.dispose();
 
   expect.soft(strangerAccess.listed, "the stranger's job is never listed").toBe(false);
   expect.soft(strangerDoc?.poster_email_proof ?? null, "a typed address proves nothing").toBeNull();
@@ -303,17 +307,25 @@ test("I-2: once the real site opens its emailed link, the stranger's own link ca
 // Finding I-5, fixed (owner-approved, 2026-11-30): a stranger who typed a site's address three times locked that site out
 // of posting, and the refusal told a later poster that the address had started jobs. An address proven on another of its
 // jobs now passes the limits kept for one address (B-1), and an unproven address's refusal says what a network's says.
-test("I-lockout: a stranger typing a site's address cannot stop that site posting its own job", async ({ request }) => {
+test("I-lockout: a stranger typing a site's address cannot stop that site posting its own job", async ({ request, playwright }) => {
   test.setTimeout(180_000);
   const email = `site-i-90-${stamp}@example.test`;
   // The site posts once and opens the link emailed to it: its address is proven.
   const site = await postJob(request, { email, task: "Pick up each tote from the rack and place it on the cart." });
   expect(site.status).toBe(201);
   await proveFromEmail(request, site.requestId);
+  // Stress test 3 (2026-12-01): the stranger posts from its own browser. This driver posted it from the site's own cookie
+  // jar, which since the lead's review of B-1 (2026-11-30) carries the site's address mark and passes the limits kept for
+  // one address; a real stranger has no mark, so it meets the 15-minute limit for one address (three posts, the site's
+  // own counted) and the daily limit on first emails to one address (two), and the site, with its mark, still posts.
+  const strangerBrowser = await playwright.request.newContext();
   const stranger: number[] = [], ids: string[] = [site.requestId];
-  for (let i = 0; i < 3; i++) { const posted = await postJob(request, { email }); stranger.push(posted.status); ids.push(posted.requestId); }
+  for (let i = 0; i < 3; i++) { const posted = await postJob(strangerBrowser, { email }); stranger.push(posted.status); ids.push(posted.requestId); }
+  await strangerBrowser.dispose();
   const real = await postJob(request, { email, task: "Pick up each carton from the conveyor and place it on the pallet." });
   ids.push(real.requestId);
+  const firstEmailsFromStranger = (await Promise.all(ids.slice(1, 4).filter(Boolean).map(id => outbox(request, id)))).flat()
+    .filter(row => row.kind === "task_received").length;
   // An address nobody has proven, typed four times in fifteen minutes: refused in the words of a network's limit.
   const unproven = `site-i-91-${stamp}@example.test`;
   const typed: Array<{ status: number; message: string | null; code: string | null }> = [];
@@ -322,9 +334,10 @@ test("I-lockout: a stranger typing a site's address cannot stop that site postin
     typed.push({ status: posted.status, message: posted.body.message ?? null, code: posted.body.code ?? null });
     ids.push(posted.requestId);
   }
-  record("I-lockout", { stranger, real: { status: real.status, code: real.body.code ?? null, message: real.body.message ?? null }, typed });
+  record("I-lockout", { stranger, firstEmailsFromStranger, real: { status: real.status, code: real.body.code ?? null, message: real.body.message ?? null }, typed });
   await dumpOutbox(request, "I-lockout", ids);
-  expect(stranger).toEqual([201, 201, 201]);
+  expect(stranger, "the stranger meets the 15-minute limit for one address (the site's own post counted)").toEqual([201, 201, 429]);
+  expect(firstEmailsFromStranger, "the stranger's posts send the site at most one more first email today (two a day)").toBeLessThanOrEqual(1);
   expect(real.status, "the site with that address can still post").toBe(201);
   expect(typed.map(row => row.status)).toEqual([201, 201, 201, 429]);
   expect(typed[3].message).toBe("Too many tries in a short time. Please wait a few minutes and try again.");

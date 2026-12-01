@@ -2,7 +2,8 @@
  * Lane A, stress test 2026-11-29: the posting matrix, part 3 (the place, the poster, the taps, and what a company reads).
  *
  * - The place: a picked US city (synthetic suggestions), typed text with the country chosen, a picked and a typed non-US
- *   city, "Use my location" in and outside the US (a synthetic reverse lookup), and no place at all.
+ *   city, "Use my location" in and outside the US (a synthetic reverse lookup), and no place at all (asked for on the form
+ *   since 2026-11-30, S-7: nothing is saved).
  * - The poster: a guest; a signed-in account whose email is verified; a signed-in account whose email is not. When each
  *   counts as proven (`posterProven`): at posting, or only after opening the link emailed to it.
  * - The taps: all "Not sure", and a reload half way.
@@ -21,6 +22,7 @@ import { ORIGIN, applyAndApprove, companyBrowser, csrf, type Company } from "../
 import { EVIDENCE, SYNTHETIC_POSITIONS, accessAfterProof, companyRead, openEmailedLink, postJob, readResults, siteAccount, signIn,
   type JobCase } from "./qa-a-lib";
 import { JOB_FACT_SHORT_LABELS, jobFactLabel, type JobFactKey } from "../../client/src/lib/jobFacts";
+import { SITE_PLACE_REQUIRED } from "../../client/src/lib/intakeFieldLimits";
 
 const RUN = "places-posters";
 const PALLET = "Stack each sealed carton from the conveyor onto the pallet";
@@ -127,6 +129,14 @@ test("places: picked, typed, non-US, my location and none; a non-US job is saved
   for (const item of PLACES) {
     const { result, context } = await postJob(browser, request, item, RUN, missing);
     await context.close();
+    if (item.place.kind === "empty") {
+      // The place is required (owner, 2026-11-30, S-7): no place is asked for on the form and nothing is saved. Until
+      // 2026-11-30 the form asked for the country and saved it (stress3 site, 2026-12-01).
+      expect.soft(result.posted, `${item.id}: not saved`).toBe(false);
+      expect.soft(result.refusedOnForm, `${item.id}: the place is asked for`).toBe(SITE_PLACE_REQUIRED);
+      expect.soft(result.copyProblems, `${item.id}: what the site is told`).toEqual([]);
+      continue;
+    }
     const nonUs = (item.place.kind === "typed" || item.place.kind === "empty") ? item.place.country === "non_us"
       : item.place.kind === "picked" ? !item.place.label.endsWith("USA") : item.place.position.countrycode !== "us";
     expect.soft(result.posted, `${item.id}: saved`).toBe(true);

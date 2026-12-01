@@ -271,7 +271,10 @@ export function audit(rows: Row[], context: { siteSecrets: Record<string, string
         for (const secret of secrets) if (secret && words.toLowerCase().includes(secret.toLowerCase()))
           add("site_secret_to_company", `${requestId}: ${secret}`);
     }
-    if (!toCompany && ["site_video_asked", "site_offers_fit", "company_answered", "site_reply_reminder", "task_received"].includes(row.kind)) {
+    // Stress test 3 (2026-12-01): the site emails that came since, which name no company either (AGENTS.md: "naming no
+    // company, as no site email does before an introduction").
+    if (!toCompany && ["site_video_asked", "site_offers_fit", "company_answered", "site_reply_reminder", "task_received",
+      "site_application_reminder", "pilot_request_ended_site", "job_link_reminder", "your_jobs", "fresh_link"].includes(row.kind)) {
       for (const secret of context.companySecrets) if (secret && words.toLowerCase().includes(secret.toLowerCase()))
         add("company_secret_to_site", secret);
     }

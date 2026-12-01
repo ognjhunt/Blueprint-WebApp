@@ -145,6 +145,9 @@ test("a described job from post to introduction, both sides' words", async ({ pa
     await dump(companyPage, "company-4-offer-form-empty", "company");
     const form = companyPage.getByRole("form", { name: "Your deployment offer" });
     for (const kind of ["Pick and place", "Moving things between places"]) await form.getByLabel(kind, { exact: true }).check();
+    // The terms sit under "More about your offer (optional)", folded, since 2026-11-30 (C-11, "The deployment offer is one
+    // press from a company's home"): opened before the amount (stress3 site, 2026-12-01).
+    await form.getByText("More about your offer (optional)", { exact: true }).click();
     await form.getByLabel("A one-time amount").check();
     await form.getByLabel("From, in US dollars").fill("1000");
     await form.getByLabel("To, in US dollars").fill("2000");
