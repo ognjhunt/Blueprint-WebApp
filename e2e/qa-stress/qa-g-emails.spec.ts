@@ -419,9 +419,15 @@ test("G-stale: an email whose reason has gone is not delivered", async ({ reques
     await expect.poll(async () => (row = (await outboxAll(request)).find(item => item.kind === "site_offers_fit" && item.requestId === site.requestId))
       ? "queued" : "not yet", { timeout: 20_000 }).toBe("queued").catch(() => undefined);
     await publishOffer(request, company, offerBody({ published: false }));
+    // Stress test 3 (2026-12-01): the row now waits two minutes before its first try (`SITE_OFFER_NOTICE_HOLD_MS`, X-4,
+    // owner-approved 2026-11-30), so the page a site has open is seen first; its due time is brought to now, as the
+    // hold ending would.
+    const due = row ? await request.patch(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/captureOutbox/${encodeURIComponent(row.id)}?updateMask.fieldPaths=nextAttemptAtMs`,
+      { headers: { Authorization: "Bearer owner" }, data: { fields: { nextAttemptAtMs: { integerValue: String(Date.now() - 1000) } } } }) : null;
     await deliverAll(request, 2);
     const after = row ? await statusOf(row.id) : null;
-    results.offerFitsThenPaused = { otherOffersUnpublished: unpublished, queued: Boolean(row), status: after?.status, lastError: after?.lastError };
+    results.offerFitsThenPaused = { otherOffersUnpublished: unpublished, queued: Boolean(row), holdEnded: due?.status() ?? null,
+      status: after?.status, lastError: after?.lastError };
   }
   // 6. "New job on Blueprint", then the company unsubscribes with the email's own link (open, press Unsubscribe).
   {
