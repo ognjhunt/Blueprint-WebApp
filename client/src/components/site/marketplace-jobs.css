@@ -638,11 +638,13 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .live-job-open { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ms-green); white-space: nowrap; }
 .company-job-gate ul { margin: 6px 0 14px; padding-left: 20px; }
 .company-job-gate li + li { margin-top: 4px; }
-@media (max-width: 520px) {
+/* A phone, and the narrow column beside the intro between 900 and 1100 px: "See job" goes under the words. */
+@media (max-width: 520px), (min-width: 900px) and (max-width: 1099.98px) {
   .live-jobs .live-job { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
-  .live-job-picture { width: 80px; grid-row: span 2; }
+  .live-job-picture { grid-row: span 2; }
   .live-job-open { grid-column: 2; }
 }
+@media (max-width: 520px) { .live-job-picture { width: 80px; } }
 .company-job-gate-facts { margin: 0 0 12px; color: var(--ms-muted); font-size: 15px; }
 .company-job-gate-form { margin: 8px 0 14px; }
 /* The emailed sign-in link first (C-3, 2026-11-30): one field and one button, or one button for a used or expired link. */
