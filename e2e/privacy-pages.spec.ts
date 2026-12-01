@@ -188,7 +188,7 @@ test("the Terms and Privacy Policy say what is live, as the previous versions (2
   await expect(article).toContainText("Effective December 1, 2026");
   await expect(article).toContainText(SHARING);
   await expect(article).toContainText(NO_VIDEO);
-  await expect(article).toContainText("When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means you have agreed to meet.");
+  await expect(article).toContainText("When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means the site and the company have agreed to meet.");
   await expect(article).toContainText("We record each time your company and a site agree to meet as a billable event. Nothing is charged today, and no price has been set.");
   await expect(article).toContainText("Blueprint charges no fee for and takes no percentage of any pilot or deployment.");
   await expect(article).not.toContainText(SHARING_THEN);

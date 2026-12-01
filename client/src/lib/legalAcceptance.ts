@@ -525,7 +525,9 @@
  */
 /*
  * 2026-12-01 (owner, 2026-12-01: "go with recs"). Terms and Privacy Policy 2026-12-01.1 make exactly two kinds of change
- * to 2026-11-29.1 and nothing else. Every clause that allocates risk or rights (warranties, liability, indemnity,
+ * to 2026-11-29.1, and the Terms one more sentence (owner, 2026-12-01, "lets go with your recs": section 1 says a company
+ * may publish up to three standing deployment offers, one for each kind of job, as live since 2026-11-30, and the second
+ * press "means the site and the company have agreed to meet"), and nothing else. Every clause that allocates risk or rights (warranties, liability, indemnity,
  * governing law, termination, ownership, payment, eligibility) stays word for word, and so do `SHARING_SENTENCE`,
  * `COMPANY_USE_SENTENCE`, `WITHDRAWAL_SENTENCE`, `OLDER_JOB_SENTENCE`, `NO_VIDEO_JOB_SENTENCE`, `OTHER_JOBS_SENTENCE`,
  * `LIBRARY_MODEL_SENTENCE` and the money sentence.
@@ -744,7 +746,7 @@ export const EARLIER_TERMS_VERSION = "2026-11-02.1";
  * version and this digest are updated together.
  */
 export const LEGAL_PAGE_DIGESTS = {
-  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "e61c1b7bd238e279d20f1352f2a902e487408a26dd61a13cb0b5caae7608e53a" },
+  "client/src/pages/Terms.tsx": { version: TERMS_VERSION, sha256: "b09454bd4511b9133c590e8b07c2fd4f08da3432ef4966d97124002770a55618" },
   "client/src/pages/Privacy.tsx": { version: PRIVACY_VERSION, sha256: "a890166d8b94739f986e72688db06e5a2f21fa0a00e8d7817f749ac830b6d6e6" },
   "client/src/pages/TermsAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "2a56699800d45d0ce2d63598021799a7abbc3027612b1cdfaaf9c0c98cf2cd97" },
   "client/src/pages/PrivacyAnnounced.tsx": { version: ANNOUNCED_SUPERSEDED_VERSION, sha256: "ae47ecfdb9bbf404ac0d070c02816d2a99f7d4460616e8b06435fbbcb3f115f9" },

@@ -949,7 +949,10 @@ describe("legal pages are pinned to their versions", () => {
       ["If a company you were introduced to drops out, you can accept another company that applied.",
         "If a company you agreed to meet drops out, you can accept another company that applied.", 1],
       ["When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press makes the introduction.",
-        "When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means you have agreed to meet.", 1],
+        "When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means the site and the company have agreed to meet.", 1],
+      // Owner, 2026-12-01 ("lets go with your recs"): up to three offers, one per kind of job, as live since 2026-11-30.
+      ["An approved deployment company can publish one standing deployment offer: the kinds of job it takes, its limits and its own terms. A site whose job fits the offer on paper,",
+        "An approved deployment company can publish up to three standing deployment offers, one for each kind of job it takes: each with the kinds of job, its limits and its own terms. A site whose job fits an offer on paper,", 1],
       ["After an introduction, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.",
         "After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.", 1],
       ["When you accept a company that applied, or an introduction is made through a deployment offer, we give the company your email,",
