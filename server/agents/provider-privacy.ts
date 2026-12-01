@@ -71,6 +71,12 @@ export const LANE_DATA_CLASSES: Record<AgentTaskKind, DataClassRow> = {
     source: "tasks/job-brief-lesson.ts: one deployment company's own words about its answer on a job, after the deterministic pass, with the job's kind and the lessons already kept for that kind" },
   job_summary_line: { classes: ["site_job_text"],
     source: "tasks/job-summary-line.ts: the site's sentence exactly as deployment companies already read it, after the name check" },
+  // Public material, as the company website check: a public home page and its host. The host is the domain of the site's
+  // work email, and the job, the address and the site's own words are never sent. The words of the Privacy Policy's
+  // OpenAI row (2026-11-29.1) name reading a deployment company's website, not a site's company website. The owner,
+  // 2026-12-01, knowing that: "switch on by default" (`SITE_COMPANY_RESEARCH_ENABLED`, `server/utils/siteCompanyResearch.ts`).
+  site_company_research: { classes: ["public_material"],
+    source: "tasks/site-company-research.ts: the public home page of the company a site's work email names, and its host; never the job, the site's email, name, address or anything the site typed" },
 };
 
 /**

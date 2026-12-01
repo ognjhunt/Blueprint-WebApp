@@ -48,7 +48,10 @@ export type AgentTaskKind =
   | "job_brief_lesson"
   /** Picks a job's summary line, four phrases copied from the site's sentence as companies read it
    * (tasks/job-summary-line.ts). */
-  | "job_summary_line";
+  | "job_summary_line"
+  /** Notes what the public home page of the company a site's work email names says about it, for Blueprint's private
+   * use only (tasks/site-company-research.ts, owner 2026-12-01). */
+  | "site_company_research";
 
 export type AgentRunStatus =
   | "queued"
