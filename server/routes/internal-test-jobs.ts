@@ -27,7 +27,7 @@ import { logger } from "../logger";
 import { createPipelineSyncRateLimiter, verifyPipelineSyncRequest } from "../utils/pipelineSyncSecurity";
 import { siteWalkthroughIdentity } from "../utils/siteWalkthrough";
 import { PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
-import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmationStatement";
+import { TASK_CONFIRMATION_OWN_LINE_VERSION } from "../../client/src/lib/taskConfirmationStatement";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { getBrief, isPlaceholderSummary } from "../utils/siteTaskBrief";
 import { INTERNAL_TEST_BASIS, INTERNAL_TEST_INTAKE_LOCAL, INTERNAL_TEST_RECORDING_STATEMENT_VERSION,
@@ -169,7 +169,7 @@ router.post("/test-jobs", rateLimiter, requirePipelineSignature, async (req: Req
         requestedLanes: [],
         taskStatement: input.description,
         taskDescription: input.description,
-        taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION },
+        taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_OWN_LINE_VERSION },
         siteTaskGates: {},
         siteTaskSpec: {},
         captureMode: "self_capture",

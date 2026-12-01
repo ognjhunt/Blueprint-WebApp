@@ -3,7 +3,7 @@ import { seedCookieConsent } from "./helpers/cookie-consent";
 import { mockExternalFonts } from "./helpers/static-assets";
 import { pickSitePlace } from "./helpers/sitePlace";
 
-/** The optional sentence: typing it confirms the brief (owner direction 2026-11-11). */
+/** The job, described: pressing the button under the one line confirms it (owner, 2026-12-01). */
 async function describeTask(page: import("@playwright/test").Page) {
   if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");
 }
@@ -124,7 +124,8 @@ test("capture takes the country only from a picked address, asks to choose a typ
   await page.getByRole("button", { name: "Save my job", exact: true }).click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ buyerType: "site_operator", siteLocation: "Berlin", captureRegion: "non_us", siteTaskGates: {}, consentAttestation: null,
-    taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" } });
+    // "Save my job" under the outside-US line confirms the job, recorded under that line's version (owner, 2026-12-01).
+    taskConfirmation: { granted: true, statementVersion: "2026-11-30.v9" } });
   await expect(page.getByRole("heading", { name: "Your job is saved.", exact: true })).toBeVisible();
   await expect(page.getByText("Deployment companies can't see your job: for now we list only jobs from sites in the United States.", { exact: true })).toBeVisible();
   await expect(page.getByText(/We will reply/)).toHaveCount(0);
@@ -151,6 +152,8 @@ test("posting shows the v7 sharing line, the rest one tap away, no share box, an
   // The rest of what pressing agrees to opens in place under the line (owner, 2026-11-12); the button stays put.
   await page.getByText("What you're agreeing to", { exact: true }).click();
   await expect(page.getByText("We share your name, address and contact details only with a company you agree to meet.", { exact: false })).toBeVisible();
+  // The job's confirmation has no line of its own (owner, 2026-12-01): pressing under the one line confirms it.
+  await expect(page.getByText(/Typing it confirms|Your description of the job|This is the job I want deployment companies to look at/)).toHaveCount(0);
   await expect(page.getByText("Only upload a video you may share.", { exact: false })).toHaveCount(0);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
   await expect(start).toBeVisible();
@@ -160,7 +163,8 @@ test("posting shows the v7 sharing line, the rest one tap away, no share box, an
   await start.click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ captureRegion: "us", hasExistingFootage: false, descriptionOnly: true,
-    descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
+    descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null,
+    taskConfirmation: { granted: true, statementVersion: "2026-11-29.v7" } });
   expect(submissions[0]).not.toHaveProperty("publicTaskListing");
 });
 

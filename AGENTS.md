@@ -127,7 +127,12 @@ description, or recording statement `2026-11-12.v4` or later with a video),
 that Blueprint shares the job with the deployment companies it has approved:
 the site's description and answers, the city and state, any video without its
 sound, the simulation built from it when one is built, and the success rule;
-the first look stays with the site (2026-11-25). Adding a video keeps its own
+the first look stays with the site (2026-11-25). Pressing "Post my job" under
+that line also confirms the description as the job: the start form shows no
+confirmation line of its own (owner, 2026-12-01), and the confirmation is
+recorded under the line's own version and words (task confirmation
+`2026-11-29.v7`, or `2026-11-30.v9` under "Save my job"), only beside that same
+description authority; a job posted before keeps `2026-11-21.v2`. Adding a video keeps its own
 recording agreement at that moment. There is no share button, no
 share setting and no pause. A job under an older statement is not shown to any
 company until its site accepts the current one. A site's name, street address

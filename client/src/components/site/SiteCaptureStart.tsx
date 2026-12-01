@@ -21,7 +21,7 @@ import { PRIVACY_URL, PRIVACY_VERSION, TERMS_URL, TERMS_VERSION } from "@/lib/le
 import { FILMING_NOTICE, FOOTAGE_UPLOAD_NOTICE } from "@/lib/footageNotice";
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED_V9_VERSION, DESCRIPTION_AUTHORITY_STATEMENT, DESCRIPTION_AUTHORITY_VERSION, DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION } from "@/lib/siteSubmissionAuthority";
 import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_VERSION } from "@/lib/recordingRightsStatement";
-import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
+import { taskConfirmationVersionFor } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/DescribedJob";
 import { RobotPreferenceTiles } from "@/components/site/RobotPreferenceTiles";
@@ -435,7 +435,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [claudeConsent, setClaudeConsent] = useState(false);
   const [solAgentsConsent, setSolAgentsConsent] = useState(false);
   // Owner direction 2026-11-29: a sentence, the place and an email post a job; a video is optional and added on the job
-  // page. Typing the sentence is the confirmation.
+  // page. Pressing the button under the one line is the confirmation (owner, 2026-12-01).
   const formRef = useRef<HTMLFormElement>(null);
   function adoptRecovery(other: SiteCaptureRecovery, resetChanged = true) {
     const changed = recovery.current.requestId !== other.requestId
@@ -612,6 +612,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     try {
       const owner = currentUser;
       const headers = await withAppCheckHeader(await withFirebaseAuthHeaders(owner, await withCsrfHeader({ "Content-Type": "application/json" })));
+      // The line under the button, which pressing agrees to, and the job's confirmation it records (both its version).
+      const lineVersion = startDescriptionVersion(shownLineRegion(sendRegion));
+      const confirmedUnder = taskConfirmationVersionFor(lineVersion);
       let body = retained?.body ?? JSON.stringify({
           requestId: operationRecovery.requestId,
           retryToken: operationRecovery.retryToken,
@@ -639,10 +642,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           ...(sendParts ? { siteLocationMetadata: sendParts } : {}),
           taskStatement: read("startTask"),
           taskDescription: read("startTask"),
-          // Typing the task in the site's own words is the brief's confirmation
-          // (what the removed box sent). No sentence, no confirmation: the
-          // brief is drafted from the video and the site confirms it later.
-          ...(read("startTask") ? { taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION } } : {}),
+          // Pressing the button under the one line posts the site's own words as the job, and is the brief's
+          // confirmation (owner, 2026-12-01: the confirmation has no line of its own), recorded under that line's
+          // version, the same as the description authority below (`taskConfirmationVersionFor`). No description, no
+          // confirmation: the brief is drafted and the site confirms it later.
+          ...(read("startTask") && confirmedUnder ? { taskConfirmation: { granted: true, statementVersion: confirmedUnder } } : {}),
           ...(read("startSuccess") ? { successCriteria: { successDefinition: read("startSuccess") } } : {}),
           // The kinds of robot the site wants, when it picked any (owner, 2026-12-01); none is any kind, and nothing is sent.
           ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
@@ -666,7 +670,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           descriptionAuthority: {
             granted: true,
             // The version of the line shown under the button (`shownLineRegion`).
-            statementVersion: startDescriptionVersion(shownLineRegion(sendRegion)),
+            statementVersion: lineVersion,
           },
           consentAttestation: footageWanted ? {
             granted: true,
@@ -1022,13 +1026,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         <div className="dj-card">
         {/* The job, described (owner, 2026-11-20: a job reaches deployment companies only with it; 2026-11-30: "as descriptive
             as possible"). A box that grows with the text, what helps behind one quiet line (never required; S2-8), a counter
-            only near the limit, and the recorded statement that typing it confirms, word for word. */}
+            only near the limit. Nothing under it asks to be agreed to: pressing the button under the one line confirms the
+            description as the job (owner, 2026-12-01). */}
         <div className="dj-field">
           <span className="dj-field-icon" aria-hidden="true"><FileText size={20} /></span>
           <div className="bare-field dj-describe">
             <label className="bare-label" htmlFor="start-task">{DESCRIBE_LABEL}</label>
             <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={DESCRIBE_ROWS} maxRows={18} required
-              aria-describedby={[taskError ? "start-task-error" : taskCount ? "start-task-count" : null, "start-task-help"].filter(Boolean).join(" ")}
+              aria-describedby={taskError ? "start-task-error" : taskCount ? "start-task-count" : undefined}
               aria-invalid={taskError ? true : undefined}
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
@@ -1064,9 +1069,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                 {/* The kind of robot, optional (owner, 2026-12-01): "Any kind of robot" unless the site picks one or more. */}
                 <RobotPreferenceTiles id="start-robots" value={robotKinds} onChange={setRobotKinds} />
               </details>
-            </div>
-            <div className="bare-helper dj-describe-help" id="start-task-help">
-              <p className="dj-describe-confirms">Typing it confirms: “{TASK_CONFIRMATION_STATEMENT}”</p>
             </div>
           </div>
         </div>
@@ -1149,8 +1151,6 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               <details className="bare-disclosure" data-agreeing>
                 <summary style={{ fontSize: 15 }}>What you're agreeing to</summary>
                 <div className="bare-disclosure-body">
-                  <BareLabel>Your description of the job</BareLabel>
-                  <blockquote className="bare-quote">“{TASK_CONFIRMATION_STATEMENT}”</blockquote>
                   <BareLabel>Your details</BareLabel>
                   <p>{AGREEING_ALSO_LINE}</p>
                 </div>

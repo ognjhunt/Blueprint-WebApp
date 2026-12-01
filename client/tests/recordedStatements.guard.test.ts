@@ -20,7 +20,7 @@ import { COMPANY_ESTIMATE_STATEMENT_VERSIONS, COMPANY_NAME_STATEMENT_VERSIONS, C
 import { INTRODUCTION_REQUEST_STATEMENT, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_REQUEST_STATEMENT_2026_11_12,
   INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSIONS, introduceSentence } from "@/lib/siteIntroductions";
 import { DESCRIPTION_AUTHORITY_STATEMENTS, DESCRIPTION_AUTHORITY_VERSIONS } from "@/lib/siteSubmissionAuthority";
-import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSIONS } from "@/lib/taskConfirmationStatement";
+import { TASK_CONFIRMATION_LINE_VERSIONS, TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSIONS } from "@/lib/taskConfirmationStatement";
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
 import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_STATEMENTS, AUTO_INTRODUCE_STATEMENT_VERSIONS, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION,
@@ -41,6 +41,12 @@ const CONSTANT_STATEMENTS = [
   { name: "task confirmation", version: "2026-11-07.v1", actual: TASK_CONFIRMATION_STATEMENTS["2026-11-07.v1"], text: "This is the task I want Blueprint to evaluate." },
   // Launch copy (owner approval in the consent pull request): says job, and what happens to it.
   { name: "task confirmation", version: "2026-11-21.v2", actual: TASK_CONFIRMATION_STATEMENTS["2026-11-21.v2"], text: "This is the job I want deployment companies to look at." },
+  // Owner, 2026-12-01 ("i approve": drop the visible line, and let pressing "Post my job" record the confirmation): no line
+  // of its own. The press under the start form's one line confirms, recorded under that line's own version and words: v7
+  // under "Post my job", v9 under "Save my job" for a site outside the United States. v1 and v2 stay above for the jobs
+  // confirmed under them.
+  { name: "task confirmation", version: "2026-11-29.v7", actual: TASK_CONFIRMATION_STATEMENTS["2026-11-29.v7"], text: "By posting, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site. We share your job, your answers and the city and state it is in with robot deployment companies we've approved." },
+  { name: "task confirmation", version: "2026-11-30.v9", actual: TASK_CONFIRMATION_STATEMENTS["2026-11-30.v9"], text: "By saving, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
   { name: "description authority", version: "2026-10-06.v1", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-10-06.v1"], text: "I am authorized to share this job description with Blueprint on behalf of the site." },
   { name: "description authority", version: "2026-11-11.v2", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-11.v2"], text: "By sending, you agree to our Terms and Privacy Policy and confirm you're allowed to film and share this site." },
   { name: "description authority", version: "2026-11-11.v3", actual: DESCRIPTION_AUTHORITY_STATEMENTS["2026-11-11.v3"], text: "By continuing, you agree to our Terms and Privacy Policy and confirm you're allowed to share this job for the site." },
@@ -93,23 +99,23 @@ const CONSTANT_STATEMENTS = [
   // sentence, "If you choose to agree to meet as soon as a site asks". The form shows and records it from now on; `.2`
   // stays above for the offers published under it.
   { name: "deployment offer, listed, meet words", version: "deployment-offer-2026-12-01.3", actual: PILOT_OFFER_STATEMENT_3_VERSION === "deployment-offer-2026-12-01.3" ? PILOT_OFFER_STATEMENT_3 : "", text: "We list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to agree to meet as soon as a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
+  // Owner, 2026-12-01 ("i approve": the statement, shorter): the owner's words, with what the company page shows named
+  // after its first sentence, as `.3` names it, so it lists the company as `.3` does and says what is public. The form shows
+  // and records it from now on; `.3` stays above for the offers published under it.
+  { name: "deployment offer, listed, shorter", version: "deployment-offer-2026-12-01.4", actual: PILOT_OFFER_STATEMENT_4_VERSION === "deployment-offer-2026-12-01.4" ? PILOT_OFFER_STATEMENT_4 : "", text: "Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; Blueprint does not check them." },
   // The offer form's switch (owner, 2026-11-28), recorded with the company's response line under it: its first label
   // under that line's own version, kept for the companies that switched it on, and the label in "meet" words (owner,
   // 2026-12-01) under its own version from now on.
   { name: "offer switch", version: "company-response-2026-11-25.1", actual: AUTO_INTRODUCE_STATEMENTS["company-response-2026-11-25.1"]?.label ?? "", text: "Introduce me as soon as a site asks" },
   { name: "offer switch, meet words", version: "agree-to-meet-switch-2026-12-01.1", actual: AUTO_INTRODUCE_STATEMENTS["agree-to-meet-switch-2026-12-01.1"]?.label ?? "", text: "Agree to meet as soon as a site asks" },
+  // The same label over the shorter response line (owner, 2026-12-01), which the form shows under the switch from now on.
+  { name: "offer switch, meet words, shorter response line", version: "agree-to-meet-switch-2026-12-01.2", actual: AUTO_INTRODUCE_STATEMENTS["agree-to-meet-switch-2026-12-01.2"]?.label ?? "", text: "Agree to meet as soon as a site asks" },
   // Optional text alerts (owner, 2026-11-28; wording approved by the owner on 2026-11-29; dark until BLUEPRINT_TEXT_ALERTS=on), recorded
-  // Owner, 2026-12-01 ("i approve": the statement, shorter): the owner's words, with what the company page shows named
-  // after its first sentence, as `.3` names it, so it lists the company as `.3` does and says what is public. The form shows
-  // and records it from now on; `.3` stays above for the offers published under it.
-  { name: "deployment offer, listed, shorter", version: "deployment-offer-2026-12-01.4", actual: PILOT_OFFER_STATEMENT_4_VERSION === "deployment-offer-2026-12-01.4" ? PILOT_OFFER_STATEMENT_4 : "", text: "Anyone can see your company page: your name, website and its icon, the jobs you take, where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request is enough. Your terms are your own, not a quote; Blueprint does not check them." },
   // with the verified number beside the phone field on a site's job page and in a company's Settings.
   { name: "site text alerts", version: "site-text-alerts-2026-11-28.1", actual: SITE_TEXT_ALERTS_STATEMENT_VERSION === "site-text-alerts-2026-11-28.1" ? SITE_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number about your job: when a company applies, when an offer fits, and to send your link if you lose it. A few messages a month. Message and data rates may apply. Reply STOP to stop, HELP for help." },
   { name: "company text alerts", version: "company-text-alerts-2026-11-28.1", actual: COMPANY_TEXT_ALERTS_STATEMENT_VERSION === "company-text-alerts-2026-11-28.1" ? COMPANY_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number when a site asks for your deployment offer. Message frequency varies. Message and data rates may apply. Reply STOP to stop, HELP for help." },
   // The site's agreement beside "Introduce us" (planner, 2026-11-12, 18:25Z): the recorded text is the template.
   { name: "introduction request", version: "introduction-request-2026-11-12",
-  // The same label over the shorter response line (owner, 2026-12-01), which the form shows under the switch from now on.
-  { name: "offer switch, meet words, shorter response line", version: "agree-to-meet-switch-2026-12-01.2", actual: AUTO_INTRODUCE_STATEMENTS["agree-to-meet-switch-2026-12-01.2"]?.label ?? "", text: "Agree to meet as soon as a site asks" },
     actual: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION === "introduction-request-2026-11-12" ? INTRODUCTION_REQUEST_STATEMENT_2026_11_12 : "",
     text: "We give {alias} your name, address and contact details, and give you theirs." },
   // 2026-11-24 (truthfulness): the start form asks for no name and only a city or region, so the sentence says what the
@@ -278,18 +284,18 @@ describe("recorded statements keep their exact text under their version", () => 
     expect(AUTO_INTRODUCE_STATEMENTS[AUTO_INTRODUCE_CURRENT_VERSION].responseVersion).toBe(COMPANY_RESPONSE_STATEMENT_VERSION);
     // The old texts stay word for word.
     expect(PILOT_OFFER_STATEMENT_2).toContain("If you choose to be introduced as soon as a site asks, we do that without asking you again.");
+    expect(PILOT_OFFER_STATEMENT_3).toContain("If you choose to agree to meet as soon as a site asks, we do that without asking you again.");
     // The form shows the current label and records its version.
     const form = sourceText("client/src/pages/PilotOfferSettings.tsx");
     expect(form).toMatch(/autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION \}/);
     expect(form).toMatch(/\{AUTO_INTRODUCE_CURRENT_LABEL\}<\/label>/);
+    expect(form).toMatch(/\{draft\.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">\{COMPANY_RESPONSE_STATEMENT\}<\/p>\}/);
   });
 
-    expect(PILOT_OFFER_STATEMENT_3).toContain("If you choose to agree to meet as soon as a site asks, we do that without asking you again.");
   it("shows the introduction statement word for word beside the button, and the button records its version", () => {
     expect(introduceSentence("Company A")).toBe("We give Company A your email address and the place you gave us, and give you theirs.");
     expect(introduceSentence("Company A", "introduction-request-2026-11-12"))
       .toBe("We give Company A your name, address and contact details, and give you theirs.");
-    expect(form).toMatch(/\{draft\.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">\{COMPANY_RESPONSE_STATEMENT\}<\/p>\}/);
     expect([...INTRODUCTION_REQUEST_STATEMENT_VERSIONS]).toEqual(["introduction-request-2026-11-24", "introduction-request-2026-11-12"]);
     // The company's name where its answer shows it, else its alias (owner, 2026-11-23), in the job's own version.
     expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/helper=\{introduceSentence\(shownName\(entry\), statementVersion\)\}/);
@@ -361,7 +367,24 @@ describe("recorded statements keep their exact text under their version", () => 
   it("covers every task confirmation version the intake accepts", () => {
     for (const version of TASK_CONFIRMATION_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.name === "task confirmation" && row.version === version), version).toBe(true);
-    expect([...TASK_CONFIRMATION_VERSIONS]).toEqual(["2026-11-07.v1", "2026-11-21.v2"]);
+    expect([...TASK_CONFIRMATION_VERSIONS]).toEqual(["2026-11-07.v1", "2026-11-21.v2", "2026-11-29.v7", "2026-11-30.v9"]);
+    // From 2026-12-01 (owner): the press under the start form's one line confirms. Each such version is that line's own,
+    // with its own words: what is recorded is the line the site read where it pressed.
+    expect([...TASK_CONFIRMATION_LINE_VERSIONS]).toEqual(["2026-11-29.v7", "2026-11-30.v9"]);
+    for (const version of TASK_CONFIRMATION_LINE_VERSIONS)
+      expect(TASK_CONFIRMATION_STATEMENTS[version], version).toBe(DESCRIPTION_AUTHORITY_STATEMENTS[version]);
+    expect(TASK_CONFIRMATION_STATEMENTS["2026-11-29.v7"]).toBe(SITE_START_CONSENT_DESCRIBED_V7);
+    expect(TASK_CONFIRMATION_STATEMENTS["2026-11-30.v9"]).toBe(SITE_START_CONSENT_SAVED_V9);
+    // The start form shows no confirmation line of its own and sends the version of the line under its button, the same
+    // as its description authority; the intake records a line's version only beside that same line.
+    const start = sourceText("client/src/components/site/SiteCaptureStart.tsx");
+    expect(start).not.toMatch(/Typing it confirms|TASK_CONFIRMATION_STATEMENT/);
+    expect(start).toMatch(/const lineVersion = startDescriptionVersion\(shownLineRegion\(sendRegion\)\);/);
+    expect(start).toMatch(/const confirmedUnder = taskConfirmationVersionFor\(lineVersion\);/);
+    expect(start).toMatch(/taskConfirmation: \{ granted: true, statementVersion: confirmedUnder \}/);
+    expect(start).toMatch(/statementVersion: lineVersion,/);
+    expect(sourceText("server/utils/siteTaskBrief.ts"))
+      .toMatch(/if \(isTaskConfirmationLineVersion\(consent\.statementVersion\) && consent\.statementVersion !== params\.descriptionAuthorityVersion\) return null;/);
   });
 
   it.each(INLINE_STATEMENTS)("$version in $file", ({ file, tag, text }) => {

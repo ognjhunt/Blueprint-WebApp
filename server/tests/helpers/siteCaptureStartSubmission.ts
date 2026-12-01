@@ -10,7 +10,7 @@
  * and the server journey then runs against the new shape. Tests that build
  * records by hand are what hid the request-step blocker (audit P0-5).
  */
-import { TASK_CONFIRMATION_VERSION } from "../../../client/src/lib/taskConfirmationStatement";
+import { TASK_CONFIRMATION_OWN_LINE_VERSION } from "../../../client/src/lib/taskConfirmationStatement";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../../client/src/lib/legalAcceptance";
 
 /**
@@ -67,8 +67,10 @@ export function siteCaptureStartSubmission(params: {
     siteLocation: SITE_CAPTURE_START_FORM.location,
     taskStatement: task,
     taskDescription: task,
+    // The form with a video (before 2026-11-29) showed the confirmation's own line, "Typing it confirms: …", and sent its
+    // version; a form posting under the one line from 2026-12-01 sends that line's version instead.
     ...(params.withoutTaskConfirmation ? {} : {
-      taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION },
+      taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_OWN_LINE_VERSION },
     }),
     ...(params.successDefinition ? { successCriteria: { successDefinition: params.successDefinition } } : {}),
     siteTaskGates: {},

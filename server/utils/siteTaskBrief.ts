@@ -56,7 +56,7 @@ import {
 } from "../../client/src/lib/siteTaskReadiness";
 import type { GateAnswerSources } from "../../client/src/lib/gateProvenance";
 import type { SitePilotIntent } from "../../client/src/data/sitePilotIntent";
-import { isTaskConfirmationVersion } from "../../client/src/lib/taskConfirmationStatement";
+import { isTaskConfirmationLineVersion, isTaskConfirmationVersion } from "../../client/src/lib/taskConfirmationStatement";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { gateAnswersOnFile } from "./gateAnswersOnFile";
 import { screenTaskScope, taskScopeRecord, type SiteTaskScope } from "./siteTaskScope";
@@ -249,6 +249,12 @@ export function draftBrief(params: {
  * not on the current statement), there is no description to consent to, or
  * there is no submitter. That submission keeps the draft-then-confirm flow, so
  * its brief still needs the site's own click.
+ *
+ * From 2026-12-01 the box has no line of its own: the press under the start
+ * form's one line confirms, recorded under that line's version
+ * (`TASK_CONFIRMATION_LINE_VERSIONS`). Such a confirmation is recorded only
+ * when the same post records that line as its description authority, so the
+ * words recorded are the line the site pressed under.
  */
 export function briefConfirmedAtSubmission(params: {
   requestId: string;
@@ -257,6 +263,8 @@ export function briefConfirmedAtSubmission(params: {
   captureMode?: string | null;
   /** The box, exactly as the client reported it. */
   consent: unknown;
+  /** The description authority version the same post records: the line under the start form's button. */
+  descriptionAuthorityVersion?: unknown;
   /** Gate answers the site stated on the form. */
   statedAnswers: Record<string, string>;
   successCriteria: SiteTaskSuccessCriteria | null;
@@ -267,7 +275,8 @@ export function briefConfirmedAtSubmission(params: {
   const consent = params.consent as { granted?: unknown; statementVersion?: unknown } | null | undefined;
   if (!consent || typeof consent !== "object" || consent.granted !== true
     || !isTaskConfirmationVersion(consent.statementVersion)) return null;
-  // Recorded under the version the site saw, never a newer one it did not.
+  // Recorded under the version the site saw, never a newer one it did not: a line's version only beside that same line.
+  if (isTaskConfirmationLineVersion(consent.statementVersion) && consent.statementVersion !== params.descriptionAuthorityVersion) return null;
   const statementVersion = consent.statementVersion;
   const summary = params.summary.trim();
   if (isPlaceholderSummary(summary) || !params.confirmedBy.trim()

@@ -468,6 +468,23 @@ describe("a brief confirmed at submission", () => {
     expect(briefConfirmedAtSubmission({ ...base, ...change } as typeof base)).toBeNull();
   });
 
+  // Owner, 2026-12-01 ("i approve"): the start form shows no confirmation line of its own; the press under its one line
+  // confirms, recorded under that line's version, and only beside that same line as the post's description authority.
+  it("confirms under the start form's line only beside that same line, and still under an older form's own line", async () => {
+    const { briefConfirmedAtSubmission } = await import("../utils/siteTaskBrief");
+    for (const line of ["2026-11-29.v7", "2026-11-30.v9"])
+      expect(briefConfirmedAtSubmission({ ...base, consent: { granted: true, statementVersion: line }, descriptionAuthorityVersion: line })
+        ?.submissionConsent).toEqual({ statementVersion: line, recordedAtIso: SUBMITTED });
+    for (const shown of ["2026-11-30.v9", "2026-11-23.v6", null, undefined])
+      expect(briefConfirmedAtSubmission({ ...base, consent: { granted: true, statementVersion: "2026-11-29.v7" },
+        descriptionAuthorityVersion: shown }), String(shown)).toBeNull();
+    // A form loaded before 2026-12-01 sends the line it showed under the box, whatever its description authority.
+    expect(briefConfirmedAtSubmission({ ...base, consent: { granted: true, statementVersion: "2026-11-21.v2" },
+      descriptionAuthorityVersion: "2026-11-29.v7" })?.submissionConsent).toEqual({ statementVersion: "2026-11-21.v2", recordedAtIso: SUBMITTED });
+    expect(briefConfirmedAtSubmission({ ...base, consent: { granted: true, statementVersion: "2026-11-21.v2" } })?.submissionConsent)
+      .toEqual({ statementVersion: "2026-11-21.v2", recordedAtIso: SUBMITTED });
+  });
+
   it("clears the confirmation when the task changes, keeps it when nothing changed, and never confirms", async () => {
     const { briefConfirmedAtSubmission, reviseBriefTask, getBrief } = await import("../utils/siteTaskBrief");
     const brief = briefConfirmedAtSubmission(base)!;
