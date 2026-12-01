@@ -535,9 +535,6 @@ export const PILOT_OFFER_PAUSED = "Your deployment offer is paused. No site sees
 export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";
 /** Under the form's header, while Blueprint holds a copy of the company's website icon and its offer is published. */
 export const PILOT_OFFER_MARK_LINE = "Sites see this icon from your website beside your offer.";
-/** The one sentence on the Find jobs page (owner, 2026-11-28). */
-export const PILOT_OFFER_FIND_JOBS_LINE = "Once approved, you can also publish a deployment offer. Sites whose jobs fit it on "
-  + "paper see it and can ask for it.";
 export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
 /**
  * The company's booking link (owner, 2026-11-28): its own calendar page, one button for the site once introduced. A

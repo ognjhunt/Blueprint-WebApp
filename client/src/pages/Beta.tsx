@@ -40,7 +40,8 @@ export default function Beta() {
           <BareRows title="Your job and video" rows={[
             { key: "video", label: "Video", value: "Optional. Add one any time from your job page. A company can ask you for one." },
             { key: "private", label: "Who sees it", value: "We share your job, your answers and its city and state, and any video without its sound, with the deployment companies we approve. Your name, address and contact details go to a company only if you accept it." },
-            { key: "sharing", label: "Sharing", value: "Posting a job means we share it. You agree to that once, when you post. If your job page asks you to agree, we share the job only after you do." },
+            // The older-statement case is said on the job page that asks, not here (owner, 2026-12-01: no "super depth").
+            { key: "sharing", label: "Sharing", value: "Posting a job means we share it. You agree to that once, when you post." },
             { key: "stop", label: "Stopping", value: "You can withdraw your job, or stop us using your video, at any time from your job page. Your job then leaves every company's view at once. We ask any company that saved a copy to delete it, but we cannot take that copy back." },
           ]} />
           <BareRows id="who-we-are" title="Who we are" rows={[

@@ -6,7 +6,6 @@ import { SEO } from "@/components/SEO";
 import { PartnerApplication } from "@/components/site/PartnerApplication";
 import { SampleJob } from "@/components/site/SampleJob";
 import { LiveJobs } from "@/components/site/LiveJobs";
-import { PILOT_OFFER_FIND_JOBS_LINE } from "@/lib/pilotOffers";
 import { FIND_JOBS_PATH, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_TITLE, VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 
 /**
@@ -26,7 +25,9 @@ export default function Partners() {
     <div className="bare-page bare-forms">
       <div className="bare-company">
         <BareScreen className="bare-company-intro">
-          <BareBig as="h1" sub={`Review real jobs, each with the site's description and answers, and a video where it added one. ${VISIT_WORTH_IT_LINE} Apply to the ones you can do; when a site accepts you, we email you both each other's contact details.`}>{PARTNERS_TITLE}</BareBig>
+          {/* What a company does here, and what the packet is for; how a meeting is made is said once, by the sample job
+              (owner, 2026-12-01: "find other places like this where we go in super depth on how something works"). */}
+          <BareBig as="h1" sub={`Review real jobs and apply to the ones you can do. ${VISIT_WORTH_IT_LINE}`}>{PARTNERS_TITLE}</BareBig>
           <div className="bare-company-next">
             <BareButton href="#partner-application">Apply to see jobs</BareButton>
             {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
@@ -34,7 +35,6 @@ export default function Partners() {
               ? <a href={BROWSE_JOBS_PATH}>See jobs</a> : <a href={jobLibrarySignInHref()}>Sign in</a>}</p>
           </div>
           <p className="bare-company-access"><a href="#sample-job">See a sample job</a></p>
-          <p className="bare-company-access">{PILOT_OFFER_FIND_JOBS_LINE}</p>
         </BareScreen>
         <LiveJobs />
         <SampleJob />

@@ -5,7 +5,7 @@ import { JobDrawing, jobIllustrationKind, type JobIllustrationKind } from "./Tas
 import { READER_JOB_KINDS } from "@/lib/jobFacts";
 
 export const LIVE_JOBS_HEADING = "Live jobs";
-export const LIVE_JOBS_LEAD = "Jobs sites have posted. Open one to apply; approved deployment companies see its video and description, and its simulation when one has been built.";
+export const LIVE_JOBS_LEAD = "Jobs sites have posted. Open one to apply.";
 export const LIVE_JOB_OPEN = "See job";
 /** Said when the list was read and holds no live job (outreach playbook fix 12, 2026-11-27). */
 export const LIVE_JOBS_EMPTY = "No live jobs right now. New jobs appear here when a site posts one.";

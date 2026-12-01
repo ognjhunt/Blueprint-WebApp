@@ -91,7 +91,7 @@ test("the public pages show how sites post video and companies review jobs", asy
   await expect(page).toHaveURL(/\/#how-it-works$/);
 
   await page.goto("/partners");
-  await expect(page.locator("main")).toContainText("Review real jobs, each with the site's description and answers, and a video where it added one.");
+  await expect(page.locator("main")).toContainText("Review real jobs and apply to the ones you can do.");
   await expect(page.locator("main")).not.toContainText("You answer in a minute.");
 });
 
