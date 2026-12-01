@@ -13,7 +13,8 @@
 import { test, expect, type APIRequestContext, type Browser } from "@playwright/test";
 import { ORIGIN, companyIdOf, csrf, deliverOutbox, firestoreDoc, jobRecord, outbox, PRICE_PATTERN, type SentMail } from "../helpers/journey";
 import { approvedCompany, gap, gapHolds, gaps, companyAnswer, companyJob, companyPilotPress, dumpOutbox, EVIDENCE, log, offerFor, postDescribed, proveByEmail,
-  qaCompany, readOffer, saveOffer, siteOffers, sitePress, siteStatus, until, type QaCompany, type Site } from "./qa-e-helpers";
+  offerBody, qaCompany, readOffer, saveOffer, siteOffers, sitePress, siteStatus, until, type QaCompany, type Site } from "./qa-e-helpers";
+import { PILOT_REQUEST_REFUSAL_SENTENCES } from "../../client/src/lib/pilotOffers";
 
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -52,7 +53,8 @@ const aliasOf = async (request: APIRequestContext, site: Site, company: QaCompan
  */
 const companySubjectFor = (label: string) => ["send-accept", "concurrent accepts"].includes(label) ? "A site accepted your deployment offer"
   // A site's press on a company that had applied is recorded as Accept records it (E-9, lead's review 2026-11-30).
-  : ["asked, applied by form, accepted under Applicants", "re-applied after not a fit"].includes(label) ? "A site accepted your application"
+  : ["asked, applied by form, accepted under Applicants", "re-applied after not a fit", "not a fit, then applied, then asked"].includes(label)
+    ? "A site accepted your application"
   : "You're introduced to a site that asked for your offer";
 /** What every introduction must hold, once its emails went: one event, one each side, the booking link only to the site. */
 async function introductionHolds(request: APIRequestContext, site: Site, company: QaCompany, label: string, sentNow: SentMail[]) {
@@ -579,6 +581,89 @@ test("'On Blueprint' counts read from billable events: numbers only", async ({ b
   await log("on-blueprint", { card });
   expect(card?.introductions).toBe(1);
   void browser;
+});
+
+/*
+ * Stress test of 2026-12-01 (today's company side): an offer whose company said Not a fit cannot be requested, and a changed
+ * answer brings the button back (S2-5, owner 2026-11-30); a company's up to three offers, one card per job, the one that
+ * fits; the request email names the job and the offer, never the place (C2-8).
+ */
+test("Not a fit: the offer cannot be requested, nothing is written, and a changed answer brings it back", async ({ browser, request }) => {
+  test.setTimeout(300_000);
+  const magnolia = companies.magnolia = qaCompany("magnolia", stamp);
+  await approvedCompany(request, magnolia);
+  expect((await saveOffer(request, magnolia, { kinds: ["pick_and_place"] })).status).toBe(200);
+  const site = await job(browser, request, "not-a-fit-unasked");
+  const offer = (await offerFor(site, magnolia))!;
+  expect(offer, "magnolia's offer fits").toBeTruthy();
+  expect((offer as Record<string, unknown>).notAFit).toBeUndefined();
+  expect((await companyAnswer(request, magnolia, site.requestId, "declined", "Our arms cannot reach the cart.")).status).toBe(200);
+  const card = await offerFor(site, magnolia) as (Record<string, any> | undefined);
+  await log("not-a-fit", { case: "card after Not a fit", card: { notAFit: card?.notAFit, request: card?.request, introducesAtOnce: card?.introducesAtOnce } });
+  expect(card?.notAFit, "the card says the company said not a fit").toBeTruthy();
+  expect(card?.request).toBeUndefined();
+  // A press from a page read before the answer: refused, with nothing recorded and no email to the company.
+  const pressed = await sitePress(site, offer.offerRef, undefined, offer.revision);
+  await log("not-a-fit", { case: "press on a Not a fit offer", pressed });
+  expect(pressed.status).toBe(409);
+  expect(pressed.body).toMatchObject({ ok: false, reason: "not_a_fit", error: PILOT_REQUEST_REFUSAL_SENTENCES.not_a_fit });
+  expect(await firestoreDoc(request, `inboundRequests/${site.requestId}/pilotRequests/${companyIdOf(magnolia.email)}`)).toBeNull();
+  expect((await outbox(request, site.requestId)).filter(row => row.kind === "pilot_requested_company")).toEqual([]);
+  expect((await jobRecord(request, site.requestId)).billable).toEqual([]);
+  // The site's page: no "Request this deployment" on that card, "Said not a fit" in its place.
+  await site.page.goto(site.jobUrl);
+  const section = site.page.locator("section.site-pilot-offers");
+  const shown = section.getByRole("listitem").filter({ has: site.page.getByRole("heading", { name: magnolia.name }) });
+  await expect(shown).toContainText("Said not a fit", { timeout: 30_000 });
+  await expect(shown.getByRole("button", { name: "Request this deployment" })).toHaveCount(0);
+  await site.page.screenshot({ path: `${EVIDENCE}/screens/not-a-fit-unasked.png`, fullPage: true });
+  // The company changes its answer to Apply: the button is back, and the press is the introduction (E-9).
+  expect((await companyAnswer(request, magnolia, site.requestId, "interested", "")).status).toBe(200);
+  const back = await offerFor(site, magnolia) as (Record<string, any> | undefined);
+  expect(back?.notAFit).toBeUndefined();
+  const again = await sitePress(site, back!.offerRef);
+  await log("not-a-fit", { case: "press after the answer changed", again });
+  expect(again.body).toMatchObject({ ok: true, introduced: true });
+  await introductionHolds(request, site, magnolia, "not a fit, then applied, then asked", await deliver(request));
+});
+
+test("up to three offers: one card per job, the offer that fits; the request email names the job and that offer", async ({ browser, request }) => {
+  test.setTimeout(300_000);
+  const larkspur = companies.larkspur = qaCompany("larkspur", stamp);
+  await approvedCompany(request, larkspur);
+  for (const [index, kinds, weeks] of [[1, ["palletizing"], 3], [2, ["pick_and_place"], 5], [3, ["cleaning"], 7]] as const) {
+    const saved = await saveOffer(request, larkspur, { ...offerBody({ kinds: [...kinds], weeks }), offerIndex: index }, true);
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body?.offer?.offerIndex).toBe(index);
+  }
+  const own = await readOffer(request, larkspur);
+  await log("three-offers", { offers: own.body?.offers });
+  const cases = [["three-offers-pick", PICK, 5, "Pick and place"], ["three-offers-mop", "Mop the floor of the warehouse aisles each night.", 7, "Cleaning"],
+    ["three-offers-stack", "Stack cartons onto pallets at the end of the packing line.", 3, "Palletizing"]] as const;
+  const posted: Record<string, Site> = {};
+  for (const [name, task, weeks] of cases) {
+    const site = posted[name] = await job(browser, request, name, { task });
+    const cards = ((await siteOffers(site))?.offers ?? []).filter(item => item.company.name === larkspur.name);
+    await log("three-offers", { job: name, cards: cards.map(item => ({ kinds: item.offer.kinds, weeks: item.offer.terms?.weeks })) });
+    expect(cards, `${name}: one card for the company`).toHaveLength(1);
+    expect(cards[0].offer.terms.weeks, `${name}: the offer that fits`).toBe(weeks);
+  }
+  // The request names the job by its one title and the offer the site asked for; never the city or the state.
+  const site = posted["three-offers-pick"];
+  const offer = (await offerFor(site, larkspur))!;
+  expect((await sitePress(site, offer.offerRef)).status).toBe(200);
+  const headline = (await companyJob(request, larkspur, site.requestId)).body?.headline as string;
+  const [row] = (await outbox(request, site.requestId)).filter(item => item.kind === "pilot_requested_company");
+  await log("three-offers", { case: "request email", headline, subject: row?.subject, firstLine: row?.body.split("\n")[0] });
+  expect(row.subject).toBe(`A site asked for your offer: ${headline}`);
+  expect(row.body.split("\n")[0]).toBe(`Job: ${headline.replace(/[.!?]+$/, "")}. Your offer: Pick and place.`);
+  for (const secret of ["Austin", "TX", "Texas", site.email]) expect(`${row.subject}\n${row.body}`, secret).not.toContain(secret);
+  // Confirm: the introduction records the terms of that offer, the one the site asked for.
+  expect((await companyPilotPress(request, larkspur, site.requestId, "confirm")).body?.introduced).toBe(true);
+  await introductionHolds(request, site, larkspur, "three offers, request then confirm", await deliver(request));
+  const sheet = (await offerFor(site, larkspur))?.request?.sheet;
+  await log("three-offers", { case: "sheet", sheet });
+  expect(sheet?.terms?.weeks).toBe(5);
 });
 
 /* The findings this driver records (findings.json, lane E), each asserting the right behaviour: marked to fail until fixed. */
