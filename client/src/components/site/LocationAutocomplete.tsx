@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { getGoogleMapsApiKey } from "@/lib/client-env";
+import { schedulePostLoadIdleTask } from "@/lib/idleTask";
 import { NEARBY_RADIUS_METERS, US_LOCATION_BIAS, rankLocations, type LocationOrigin } from "@/lib/location-preferences";
 import { googlePlaceParts, photonPlaceParts, type PlaceParts, type SiteLocationParts } from "@/lib/placeParts";
 
@@ -286,8 +287,13 @@ export function LocationAutocomplete(props: {
   const keepOpenUntil = useRef(0);
   const browserKey = getGoogleMapsApiKey();
 
+  // Google's script (about 330 KB) is warmed once the page has loaded and the
+  // browser is idle, or as soon as the field is focused, rather than racing
+  // the form itself for the network on a phone. A lookup still waits for it
+  // briefly (`lookUp`).
   useEffect(() => {
-    if (browserKey) void loadGoogleMaps(browserKey);
+    if (!browserKey) return;
+    return schedulePostLoadIdleTask(() => void loadGoogleMaps(browserKey));
   }, [browserKey]);
 
   function cancelQuery() {
@@ -618,6 +624,7 @@ export function LocationAutocomplete(props: {
           setOpen(false);
         }}
         onFocus={() => {
+          if (browserKey) void loadGoogleMaps(browserKey);
           focused.current = true;
           allowRefresh.current = true;
           if (suggestions.length > 0) setOpen(true);

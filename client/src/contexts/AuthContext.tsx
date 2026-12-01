@@ -8,6 +8,7 @@ import { onFirebaseClientLoaded } from "@/lib/firebaseLoadSignal";
 import { clearSiteCaptureRecoveryForAccount } from "@/lib/siteCaptureDraft";
 import { BROWSE_JOBS_PATH, isApprovedDeploymentCompany } from "@/lib/robotTeamAccess";
 import { MIN_PASSWORD_LENGTH } from "@/lib/passwordPolicy";
+import { schedulePostLoadIdleTask } from "@/lib/idleTask";
 
 interface AuthContextType {
   currentUser: FirebaseUser | null;
@@ -158,41 +159,6 @@ function whenFirebaseMayBeNeeded(task: () => void): () => void {
     settled = true;
     stopWatching();
     cancelIdle();
-  };
-}
-
-function scheduleIdleTask(task: () => void) {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-
-  if ("requestIdleCallback" in window) {
-    const idleId = window.requestIdleCallback(task, { timeout: 2_500 });
-    return () => window.cancelIdleCallback(idleId);
-  }
-
-  const timeoutId = globalThis.setTimeout(task, 1_500);
-  return () => globalThis.clearTimeout(timeoutId);
-}
-
-function schedulePostLoadIdleTask(task: () => void) {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-
-  if (document.readyState === "complete") {
-    return scheduleIdleTask(task);
-  }
-
-  let cancelIdleTask = () => {};
-  const runTask = () => {
-    cancelIdleTask = scheduleIdleTask(task);
-  };
-  window.addEventListener("load", runTask, { once: true });
-
-  return () => {
-    window.removeEventListener("load", runTask);
-    cancelIdleTask();
   };
 }
 

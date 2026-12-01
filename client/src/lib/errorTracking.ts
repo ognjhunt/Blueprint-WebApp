@@ -39,7 +39,8 @@ class ErrorTrackingService {
    * Initialize the error tracking service
    */
   init(options?: { environment?: string }) {
-    if (this.isInitialized) return;
+    // Under Node (the prerender step renders the app) there is no window and no Vite env.
+    if (this.isInitialized || typeof window === "undefined") return;
 
     this.environment = options?.environment || import.meta.env.MODE || "development";
 
@@ -266,6 +267,7 @@ declare global {
 }
 
 const isSmokeTestEnabled =
+  typeof window !== "undefined" &&
   (import.meta.env.VITE_ENABLE_ERROR_TRACKING_SMOKE_TEST as string | undefined) === "true";
 
 if (isSmokeTestEnabled) {

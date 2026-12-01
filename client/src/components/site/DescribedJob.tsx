@@ -23,7 +23,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  BadgeCheck, Box, Calendar, Camera, Check, CircleCheck, CircleHelp, Clock, DoorOpen, Gauge, Layers, LoaderCircle, Mail, MapPin, Move, PenLine,
+  BadgeCheck, Box, Calendar, Camera, CircleCheck, CircleHelp, Clock, DoorOpen, Gauge, Layers, LoaderCircle, Mail, MapPin, Move, PenLine,
   Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -43,10 +43,12 @@ import { ProofCodeForm } from "@/components/site/ProofCode";
 import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_BUTTON,
   SEND_AGAIN_FAILED, changedTo, mailSentTo, sendAgainAsked } from "@/lib/jobLinkEmail";
 import { BareGrowingTextarea } from "@/components/bare/BareForm";
+import { StartProgress } from "@/components/site/StartProgress";
 
 /* ------------------------------------------------------------------------------------------------ the words */
 
-export const START_STEPS = ["Describe", "A few taps", "Live"] as const;
+export { START_STEPS, StartProgress } from "@/components/site/StartProgress";
+
 export const TAPS_SKIP = "Skip for now";
 export const TAPS_SAVE_FAILED = "That answer could not be saved. Try again.";
 export const tapsStep = (step: number, total: number) => `${step} of ${total}`;
@@ -96,17 +98,6 @@ const QUESTION_ICONS: Partial<Record<JobFactKey, LucideIcon>> = {
 };
 
 /* ------------------------------------------------------------------------------------------------ progress */
-
-/** The slim three-dot line: done steps ticked, the current one filled. */
-export function StartProgress({ step }: { step: 0 | 1 | 2 }) {
-  return <ol className="dj-progress" aria-label={`Step ${step + 1} of ${START_STEPS.length}`}>
-    {START_STEPS.map((label, index) => <li key={label} className={index < step ? "dj-progress-done" : index === step ? "dj-progress-now" : ""}
-      aria-current={index === step ? "step" : undefined}>
-      <span className="dj-progress-dot" aria-hidden="true">{index < step ? <Check size={12} strokeWidth={3} /> : null}</span>
-      <span className="dj-progress-label">{label}</span>
-    </li>)}
-  </ol>;
-}
 
 /* ------------------------------------------------------------------------------------------------ the taps */
 

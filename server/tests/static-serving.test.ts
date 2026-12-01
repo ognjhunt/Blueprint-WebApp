@@ -16,7 +16,12 @@ async function createStaticServer(routePatterns?: string[] | null) {
   tmpRoots.push(root);
 
   await fs.mkdir(path.join(root, "pricing"), { recursive: true });
+  await fs.mkdir(path.join(root, "assets"), { recursive: true });
+  await fs.mkdir(path.join(root, "brand"), { recursive: true });
   await fs.writeFile(path.join(root, "index.html"), "home shell", "utf8");
+  await fs.writeFile(path.join(root, "assets", "index-abc123.js"), "export {};", "utf8");
+  await fs.writeFile(path.join(root, "brand", "mark.svg"), "<svg/>", "utf8");
+  await fs.writeFile(path.join(root, "version.json"), '{"git_sha":"x"}', "utf8");
   await fs.writeFile(
     path.join(root, "pricing", "index.html"),
     "pricing shell",
@@ -99,5 +104,21 @@ describe("serveStatic", () => {
     const baseUrl = await createStaticServer(null);
 
     expect((await fetch(`${baseUrl}/no-such-page`)).status).toBe(200);
+  });
+
+  it("keeps hashed build files for a year and revalidates every page and version.json", async () => {
+    const baseUrl = await createStaticServer(["/", "/pricing", "/sites/:slug"]);
+
+    const asset = await fetch(`${baseUrl}/assets/index-abc123.js`);
+    expect(asset.status).toBe(200);
+    expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+
+    for (const page of ["/", "/pricing", "/sites/any-site", "/no-such-page"]) {
+      expect((await fetch(`${baseUrl}${page}`)).headers.get("cache-control"), page).toBe("no-cache");
+    }
+    expect((await fetch(`${baseUrl}/version.json`)).headers.get("cache-control")).toBe("no-cache");
+    expect((await fetch(`${baseUrl}/brand/mark.svg`)).headers.get("cache-control")).toBe("public, max-age=3600");
+    // A chunk this instance lacks may exist on the next one mid-deploy.
+    expect((await fetch(`${baseUrl}/assets/gone-abc123.js`)).headers.get("cache-control")).toBe("no-store");
   });
 });

@@ -73,6 +73,34 @@ function loadRoutePatterns(distPath: string): string[] | null {
   return null;
 }
 
+/**
+ * How long a browser (and Render's edge) may keep each built file.
+ *
+ * - `/assets/*` is named by its content hash, so a changed file gets a new
+ *   name: it is kept for a year and never revalidated. Before this every
+ *   repeat visit asked again for each script and stylesheet (19 requests on
+ *   the home page) just to hear "not modified".
+ * - Images, icons and media in `public` keep their names across deploys, so
+ *   they are kept for an hour only.
+ * - Everything else (HTML, version.json, robots.txt, llms.txt) is always
+ *   revalidated: `no-cache` still lets the browser keep it and get a cheap
+ *   304. HTML names the hashed files, and the deploy workflow polls
+ *   version.json until the new commit is live.
+ */
+export const IMMUTABLE_ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";
+export const REVALIDATE_CACHE_CONTROL = "no-cache";
+export const PUBLIC_MEDIA_CACHE_CONTROL = "public, max-age=3600";
+
+const PUBLIC_MEDIA_EXTENSIONS = new Set([
+  ".avif", ".gif", ".ico", ".jpeg", ".jpg", ".mp4", ".png", ".svg", ".webm", ".webp", ".woff2",
+]);
+
+export function cacheControlForStaticPath(urlPath: string): string {
+  if (urlPath.startsWith("/assets/")) return IMMUTABLE_ASSET_CACHE_CONTROL;
+  if (PUBLIC_MEDIA_EXTENSIONS.has(path.extname(urlPath).toLowerCase())) return PUBLIC_MEDIA_CACHE_CONTROL;
+  return REVALIDATE_CACHE_CONTROL;
+}
+
 export function serveStatic(
   app: Express,
   distPathOverride?: string,
@@ -114,7 +142,15 @@ export function serveStatic(
   // prerendered document, so they parse a ~3KB shell instead of the ~39KB homepage.
   const shellHtml = readCachedHtml(path.resolve(distPath, "app-shell.html")) ?? indexHtml;
 
-  app.use(express.static(distPath, { redirect: false }));
+  app.use(
+    express.static(distPath, {
+      redirect: false,
+      setHeaders: (res, filePath) => {
+        const urlPath = `/${path.relative(distPath, filePath).split(path.sep).join("/")}`;
+        res.setHeader("Cache-Control", cacheControlForStaticPath(urlPath));
+      },
+    }),
+  );
 
   const routePatterns = options.routePatterns !== undefined ? options.routePatterns : loadRoutePatterns(distPath);
   // Case-insensitive so a path the router might still render is never
@@ -146,15 +182,16 @@ export function serveStatic(
       const candidateHtml =
         isWithinDist ? readCachedHtml(candidateHtmlPath) : null;
       if (candidateHtml) {
-        res.status(200).type("html").send(candidateHtml);
+        res.status(200).type("html").set("Cache-Control", REVALIDATE_CACHE_CONTROL).send(candidateHtml);
         return;
       }
     }
 
     const known = knownRoute(req.path);
     if (hasExtension && !known) {
-      // A missing file (an old chunk, a mistyped icon) is not a page.
-      res.sendStatus(404);
+      // A missing file (an old chunk, a mistyped icon) is not a page. Never
+      // kept: mid-deploy, a chunk this instance lacks is on the next one.
+      res.set("Cache-Control", "no-store").sendStatus(404);
       return;
     }
 
@@ -163,6 +200,7 @@ export function serveStatic(
     res
       .status(known ? 200 : 404)
       .type("html")
+      .set("Cache-Control", REVALIDATE_CACHE_CONTROL)
       .send(stampCanvasSurface(shellHtml, req.path));
   });
 }
