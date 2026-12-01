@@ -161,7 +161,8 @@ test("the site's applicants: the reply names the company, the comparison leaves 
   const compare = page.getByRole("table", { name: "Compare applicants" });
 
   await page.goto(jobUrl);
-  await expect(applicants(page)).toContainText("4 responses", { timeout: 30_000 });
+  // Every response, by its company (the count of responses went out of the site's view: owner, 2026-12-01).
+  await expect(applicants(page).getByRole("heading", { level: 3 })).toHaveCount(4, { timeout: 30_000 });
   await expect(compare.getByRole("row")).toHaveCount(4);
   // The reply box names the company as the site reads it, never an alias it does not see.
   await entry(c.name).getByText("Reply", { exact: true }).click();
@@ -219,7 +220,7 @@ test("at 375 px the comparison is cards with no sideways scroll, and a failing s
     await context.close();
   }
   await page.goto(jobUrl);
-  await expect(applicants(page)).toContainText("2 responses", { timeout: 30_000 });
+  await expect(applicants(page).getByRole("heading", { level: 3 })).toHaveCount(2, { timeout: 30_000 });
   const table = page.getByRole("table", { name: "Compare applicants" });
   await expect(table).toBeVisible();
   const fit = await table.evaluate((node: HTMLElement) => ({ width: node.scrollWidth, box: node.parentElement!.clientWidth,
@@ -235,7 +236,7 @@ test("at 375 px the comparison is cards with no sideways scroll, and a failing s
   await expect(page.getByRole("alert").filter({ hasText: "We could not check where your job stands just now." })).toBeVisible({ timeout: 30_000 });
   await page.unroute(/\/api\/site-task-brief\/[^/]+\/status$/);
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(applicants(page)).toContainText("2 responses", { timeout: 30_000 });
+  await expect(applicants(page).getByRole("heading", { level: 3 })).toHaveCount(2, { timeout: 30_000 });
   await expect(page.getByText("We could not check where your job stands just now.")).toHaveCount(0);
   expect(missing).toEqual([]);
 });
