@@ -104,8 +104,10 @@ async function startWithVideo(page: Page, email: string, address: string) {
   const { link, body, jobUrl } = await postThenAddVideo(page, { email, address, video: VIDEO,
     task: "Pick up the sealed carton from the end of the conveyor and place it on the cart." });
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
-  // A typed place with no suggestion picked sends no structured place.
-  expect(body.siteLocationMetadata).toBeUndefined();
+  // The address is picked (owner, 2026-12-01: the country comes only from a pick): its own structured parts only, here its
+  // country alone (`pickSitePlace`), never anything read from the typed text.
+  expect(body.siteLocationMetadata).toEqual({ source: "google_places", country: "US" });
+  expect(body).toMatchObject({ siteLocation: address, captureRegion: "us" });
   return { link, ...jobOf(jobUrl) };
 }
 
