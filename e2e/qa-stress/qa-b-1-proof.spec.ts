@@ -128,6 +128,10 @@ test("a proof for another address does not count: a changed contact email after 
     await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, job.requestId)));
     await waitAccess(request, job.requestId, { listed: true });
   }
+  // The send settles the job's one title first (the name check and the summary line, each waited for a few seconds:
+  // `companyJobTitle.ts`, owner-approved 2026-11-30), so it lands a moment after the job is listed. Until then this driver
+  // read the count as soon as the job was listed (stress3 site, 2026-12-01).
+  await expect.poll(async () => (await jobRecord(request, jobA.requestId)).sends.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(companies.length);
   const sendsA = (await jobRecord(request, jobA.requestId)).sends.length;
 
   // 1. A's contact email changes after the proof (seeded: no route changes it, so the stored key is set to a new address's
