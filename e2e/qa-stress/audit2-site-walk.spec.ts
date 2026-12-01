@@ -164,7 +164,7 @@ async function post(browser: Browser, input: { n: number; task: string; place?: 
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const ms = Date.now() - started;
   const token = new URL(page.url()).pathname.split("/").pop()!;
-  note(`POST ${input.label}: status ${response.status()}; fields filled ${fields} (country select shown: ${countryShown > 0}); presses ${presses}; ${ms} ms to the taps`);
+  note(`POST ${input.label}: status ${response.status()}; fields filled ${fields}; presses ${presses}; ${ms} ms to the taps`);
   return { page, context, token, requestId: requestIdOf(token), jobUrl: `${ORIGIN}/capture-upload/${token}`, email, ms };
 }
 
