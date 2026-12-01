@@ -112,7 +112,6 @@ const TASK_MISSING = "Say what the robot should do.";
  * details, the better"). Nothing here is required beyond saying what the robot should do.
  */
 export const DESCRIBE_LABEL = "Describe the job";
-export const DESCRIBE_SUB = "The job in your own words, the place and your email. No video needed.";
 export const DESCRIBE_HELPER = "The more you tell companies, the better they can answer.";
 /**
  * What helps and the worked example open in place from one quiet line under the box (owner, 2026-11-30; friction audit
@@ -924,8 +923,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       <BareScreen>
         <BareBack href="/" />
         <StartProgress step={0} />
+        {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
         <h1>Start a job</h1>
-        <p className="dj-start-sub">{DESCRIBE_SUB}</p>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}

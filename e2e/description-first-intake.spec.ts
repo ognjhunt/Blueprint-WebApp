@@ -30,7 +30,8 @@ for (const device of ["desktop", "mobile"] as const) {
 
       await page.goto("/contact/site-operator");
       const save = page.getByRole("button", { name: "Post my job", exact: true });
-      await expect(page.getByText("The job in your own words, the place and your email. No video needed.", { exact: true })).toBeVisible();
+      // No line under the heading (owner, 2026-12-01): the fields say what the form asks.
+      await expect(page.getByText(/No video needed/)).toHaveCount(0);
       await expect(page.locator("#start-footage")).toHaveCount(0);
       await page.locator("#start-location").fill("Austin");
       await page.locator("#start-region").selectOption("us");

@@ -573,6 +573,16 @@ it("asks for the sentence on the first screen, required, and sends it as the con
 // statement typing confirms stays under it, word for word. Owner, 2026-11-30 (friction audit S2-8): the helper line, what
 // helps and the example open in place from one quiet line, "What helps ›", and the placeholder is short, so "Post my job"
 // is above the fold on a phone (e2e/site-journey-fold-390.spec.ts).
+// Owner, 2026-12-01: the line under "Start a job" read as internal messaging, and the fields say what the form asks.
+it("has no line under its heading", async () => {
+  await renderReady(<SiteCaptureStart />);
+  const heading = screen.getByRole("heading", { level: 1, name: "Start a job" });
+  expect(screen.queryByText(/No video needed/)).toBeNull();
+  expect(screen.queryByText(/in your own words, the place and your email/)).toBeNull();
+  expect(document.querySelector(".dj-start-sub")).toBeNull();
+  expect(heading.nextElementSibling?.tagName).not.toBe("P");
+});
+
 describe("the job's description invites detail", () => {
   it("asks to describe the job in a box that grows, says what helps one line away, and never asks for one sentence", async () => {
     await renderReady(<SiteCaptureStart />);
@@ -583,7 +593,6 @@ describe("the job's description invites detail", () => {
     expect(task).not.toHaveAttribute("maxlength");
     // A short placeholder; the realistic example is under "What helps ›".
     expect(task.placeholder).toBe("What should the robot do?");
-    expect(screen.getByText("The job in your own words, the place and your email. No video needed.")).toBeVisible();
     const more = screen.getByText("What helps", { selector: "summary span" }).closest("details")!;
     expect(more).not.toHaveAttribute("open");
     const helps = within(more).getByRole("list", { name: "What helps" });

@@ -4,8 +4,6 @@
  * One clear action per screen, tap targets of at least 48 px, icons beside short lines. The site's pages are light only
  * (`.minimal-site` sets `color-scheme: light`); colours come from the bare tokens.
  */
-.dj-start-sub { margin: 4px 0 0; font-size: 16px; color: var(--bare-muted, #5d5f58); }
-
 /* The three-dot progress line */
 .dj-progress { display: flex; gap: 0; list-style: none; margin: 16px 0 4px; padding: 0; max-width: 360px; }
 .dj-progress li { flex: 1 1 0; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
