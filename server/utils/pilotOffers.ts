@@ -1293,8 +1293,8 @@ export async function companyListOffers(companyId: string): Promise<PilotOfferBo
  * passed), `introduced` for the "Introduced" tag. Nothing of the site.
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly PilotOfferBody[]):
-  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; standing?: CompanyJobStanding;
-    noSiteAnswer?: true }> {
+  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; tagAtIso?: string;
+    standing?: CompanyJobStanding; noSiteAnswer?: true }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1330,6 +1330,9 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     : tagged?.tag === "fits" ? "new" : null;
   // An application the site has not decided on for fourteen days, and no introduction under way (C2-10).
   const noSiteAnswer = outcome.kind !== "stands" && noSiteAnswerYet(tagged);
+  // When the tag's own step happened, from the company's own records (owner, 2026-12-01: its home's timeline): its answer,
+  // its "Ask for a video", its sent offer, the site's request it waits on (its job page says the day), the introduction.
+  const tagAtIso = tagged?.tag === "introduced" ? made ?? undefined : tagged?.atIso ?? undefined;
   return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
-    ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}) };
+    ...(tagAtIso ? { tagAtIso } : {}), ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}) };
 }
