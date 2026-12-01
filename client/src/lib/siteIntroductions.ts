@@ -68,7 +68,7 @@ export const isIntroductionPath = (value: unknown): value is IntroductionPath =>
 export const introducedOn = (company: string, date: string, path: IntroductionPath = "accepted") =>
   path === "asked" ? `You asked ${company} for their deployment offer, and they confirmed on ${date}.`
   : path === "sent" ? `${company} sent you their deployment offer, and you accepted it on ${date}.`
-  : path === "auto" ? `You asked ${company} for their deployment offer on ${date}, and they had already agreed to be introduced when a site asks.`
+  : path === "auto" ? `You asked ${company} for their deployment offer on ${date}, and they had already agreed to meet when a site asks.`
   : `You accepted ${company} on ${date}.`;
 
 /** The refusal reasons `requestIntroduction` returns (`server/utils/jobIntroductions.ts`), each said in one plain sentence. */

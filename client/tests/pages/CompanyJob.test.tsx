@@ -753,7 +753,7 @@ describe("a job the company was introduced on", () => {
       introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: "2026-11-30T15:01:00.000Z", path: "accepted" } }) }) });
     render(<CompanyJob />);
     const respond = await screen.findByRole("region", { name: "Your response" });
-    expect(await responseLine()).toHaveTextContent(/^Introduced on November 30, 2026\. We emailed you the site's contact details\.$/);
+    expect(await responseLine()).toHaveTextContent(/^Agreed to meet on November 30, 2026\. We emailed you the site's contact details\.$/);
     expect(within(respond).getByText("Look for the email “A site accepted your application”.")).toBeInTheDocument();
     // The line comes first in the response.
     expect(respond.querySelector("h2")!.nextElementSibling).toBe(await responseLine());
@@ -782,12 +782,12 @@ describe("a job the company was introduced on", () => {
       introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: null, path: "asked" } }) }) });
     render(<CompanyJob />);
     const respond = await screen.findByRole("region", { name: "Your response" });
-    expect(within(respond).getByText("You and the site are being introduced. We are emailing you the site's contact details."))
+    expect(within(respond).getByText("You and the site agreed to meet. We are emailing you the site's contact details."))
       .toHaveAttribute("role", "status");
     // Its own latest action stands until then, as on its card.
     expect(await responseLine()).toHaveTextContent(/^Applied on November 29, 2026\.$/);
-    expect(within(respond).queryByText(/Introduced on/)).toBeNull();
-    expect(within(respond).getByText("Look for the email “You're introduced to a site that asked for your offer”.")).toBeInTheDocument();
+    expect(within(respond).queryByText(/Agreed to meet on/)).toBeNull();
+    expect(within(respond).getByText("Look for the email “You agreed to meet a site that asked for your offer”.")).toBeInTheDocument();
     expect(within(respond).getByRole("form", { name: "Your response" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apply or respond" })).toBeInTheDocument();
   });

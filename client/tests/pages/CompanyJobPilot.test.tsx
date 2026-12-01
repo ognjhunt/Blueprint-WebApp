@@ -61,7 +61,7 @@ describe("the site's request on the company's job page", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotRequest: { state: "refused",
       requestedAtIso: "2026-11-27T10:00:00.000Z", terms: TERMS, refusal: "statement_not_current" } }) }) });
     render(<CompanyJob />);
-    expect(await screen.findByText("Your application is saved, but the introduction was not made. The site's details changed after it "
+    expect(await screen.findByText("Your application is saved, but your agreement to meet did not go through. The site's details changed after it "
       + "asked, so it has to accept you again. The site can still accept your application.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
   });
@@ -82,7 +82,7 @@ describe("the site's request on the company's job page", () => {
     expect(within(terms).getByText("Site pays")).toBeVisible();
     expect(within(terms).getByText("Nothing")).toBeVisible();
     expect(screen.getAllByText("6 weeks")).toHaveLength(1);
-    expect(screen.getByText("Introduced Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
+    expect(screen.getByText("Agreed to meet on Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
   });
 
   it("shows no banner when the site has not asked", async () => {
@@ -126,7 +126,7 @@ describe("the company's own offer on a job that fits it (Part 1)", () => {
         terms: TERMS, introducedAtIso: "2026-11-28T10:00:00.000Z" },
       pilotSheet: { sentence: "Stack cartons onto the pallet.", done: null, terms: TERMS, requestedAtIso: "2026-11-28T09:00:00.000Z" } }) }) });
     render(<CompanyJob />);
-    expect(await screen.findByText("Introduced Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
+    expect(await screen.findByText("Agreed to meet on Nov 28, 2026. We emailed you and the site each other's contact details.")).toBeVisible();
     expect(within(screen.getByRole("group", { name: "Deployment sheet" })).getByText("Deployment sheet", { selector: "summary" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Send my offer|Confirm/ })).toBeNull();
   });

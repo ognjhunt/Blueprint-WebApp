@@ -395,7 +395,7 @@ export function introductionMadeSiteCopy(company: { name: string; contactName?: 
   const lines = [
     // What happened, once: the site asked first, the company sent first, or the site accepted an application.
     path === "asked" ? `You asked ${name} for their deployment offer, and they confirmed.`
-      : path === "auto" ? `You asked ${name} for their deployment offer, and they had already agreed to be introduced when a site asks.`
+      : path === "auto" ? `You asked ${name} for their deployment offer, and they had already agreed to meet when a site asks.`
       : path === "sent" ? `${name} sent you their deployment offer, and you accepted it.`
       : label === SITE_RESPONSE_LABELS.interested ? `${name} applied to your job, and you accepted them.`
       : label ? `${name} answered "${label}" about your job, and you accepted them.` : `You accepted ${name}.`,

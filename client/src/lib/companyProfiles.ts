@@ -265,13 +265,13 @@ export const THEIR_WORK_NONE = "No past work added yet.";
 export const PAST_WORK_LINK_LABEL = "On their website";
 export const ON_BLUEPRINT_HEADING = "On Blueprint";
 /** Introductions are read from Blueprint's records; visits and deployments are what sites marked (owner-approved, J-20). */
-export const ON_BLUEPRINT_NOTE = "Introductions from Blueprint's records; site visits and deployments as sites marked them.";
-export const ON_BLUEPRINT_NONE = "No introductions on Blueprint yet.";
-export const introductionsLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} to a site`;
+export const ON_BLUEPRINT_NOTE = "Agreed to meet: from Blueprint's records. Site visits and deployments: as sites marked them.";
+export const ON_BLUEPRINT_NONE = "Not agreed to meet a site on Blueprint yet.";
+export const introductionsLine = (count: number) => count === 1 ? "Agreed to meet a site on 1 job" : `Agreed to meet sites on ${count} jobs`;
 export const visitsLine = (count: number) => `${count} ${count === 1 ? "site visit" : "site visits"}`;
 export const deploymentsLine = (count: number) => `${count} ${count === 1 ? "deployment" : "deployments"} agreed`;
 /** The list card's one short line, only when there is anything to say. */
-export const cardOnBlueprintLine = (count: number) => `${count} ${count === 1 ? "introduction" : "introductions"} on Blueprint`;
+export const cardOnBlueprintLine = (count: number) => count === 1 ? "Agreed to meet a site on 1 Blueprint job" : `Agreed to meet sites on ${count} Blueprint jobs`;
 /** The lines of "On Blueprint", each only when its number is at least one; none at all says so. */
 export function onBlueprintLines(counts: OnBlueprintCounts): string[] {
   return [counts.introductions > 0 ? introductionsLine(counts.introductions) : null,

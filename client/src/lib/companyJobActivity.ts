@@ -15,7 +15,7 @@ export type JobActivityTag = (typeof JOB_ACTIVITY_TAGS)[number];
 export type JobCardTag = JobActivityTag | OfferTag;
 export const JOB_CARD_TAG_LABELS: Readonly<Record<JobCardTag, string>> = {
   ...OFFER_TAG_LABELS,
-  applied: "Applied", not_a_fit: "Not a fit", asked_question: "Asked a question", asked_video: "Asked for a video", introduced: "Introduced",
+  applied: "Applied", not_a_fit: "Not a fit", asked_question: "Asked a question", asked_video: "Asked for a video", introduced: "Agreed to meet",
 };
 
 /**
@@ -83,7 +83,7 @@ export function offerActivityOf(request: CompanyPilotRequest | null | undefined)
  */
 export const INTRODUCTION_COMPANY_SUBJECTS: Readonly<Record<IntroductionPath, string>> = {
   accepted: "A site accepted your application", sent: "A site accepted your deployment offer",
-  asked: "You're introduced to a site that asked for your offer", auto: "You're introduced to a site that asked for your offer",
+  asked: "You agreed to meet a site that asked for your offer", auto: "You agreed to meet a site that asked for your offer",
 };
 /** The job page once the company is introduced (C-2): "Introduced on <date>." and then, in the introduction email's words: */
 export const INTRODUCED_EMAILED_LINE = "We emailed you the site's contact details.";
@@ -91,7 +91,7 @@ export const INTRODUCED_EMAILED_LINE = "We emailed you the site's contact detail
  * After the site's press and before the company's introduction email has gone (it goes first, then the site's): the
  * introduction is made once it has (`jobIntroductionGate.ts`), and until then the company may still change its answer.
  */
-export const INTRODUCTION_PENDING_LINE = "You and the site are being introduced.";
+export const INTRODUCTION_PENDING_LINE = "You and the site agreed to meet.";
 export const INTRODUCED_EMAILING_LINE = "We are emailing you the site's contact details.";
 export const introductionSubjectLine = (path: IntroductionPath) => `Look for the email “${INTRODUCTION_COMPANY_SUBJECTS[path]}”.`;
 /** Where the Apply form was, once introduced: what the company sent, read-only. */

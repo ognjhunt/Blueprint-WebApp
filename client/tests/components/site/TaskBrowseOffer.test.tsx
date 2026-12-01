@@ -31,8 +31,8 @@ describe("the job list and the company's offer", () => {
     expect(within(await row("Job A")).getByText("Fits your offer")).toBeVisible();
     expect(within(await row("Job B")).getByText("Asked for your offer")).toBeVisible();
     expect(within(await row("Job C")).getByText("You sent your offer")).toBeVisible();
-    expect(within(await row("Job D")).getByText("Introduced")).toBeVisible();
-    expect(within(await row("Job E")).queryByText(/offer|Introduced/)).toBeNull();
+    expect(within(await row("Job D")).getByText("Agreed to meet")).toBeVisible();
+    expect(within(await row("Job E")).queryByText(/offer|Agreed to meet/)).toBeNull();
     for (const name of ["Job A", "Job B", "Job C", "Job D"]) {
       const icons = (await row(name)).querySelectorAll(".opportunity-label-offer svg");
       expect(icons).toHaveLength(1);
@@ -61,7 +61,7 @@ describe("the job list and the company's offer", () => {
     expect(await tags("Job B")).toEqual(["Not a fit"]);
     expect(await tags("Job C")).toEqual(["Asked a question"]);
     expect(await tags("Job D")).toEqual(["Asked for a video"]);
-    expect(await tags("Job E")).toEqual(["Introduced"]);
+    expect(await tags("Job E")).toEqual(["Agreed to meet"]);
     expect(await tags("Job F")).toEqual(["Fits your offer"]);
     for (const name of ["Job A", "Job B", "Job C", "Job D", "Job E"]) {
       const icons = (await row(name)).querySelectorAll(".opportunity-label-offer svg");

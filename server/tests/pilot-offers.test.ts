@@ -818,7 +818,7 @@ describe("an offer from a company that said Not a fit (S2-5)", () => {
     expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toHaveLength(1);
   });
 
-  it("drops the Introduces at once tag of a company that said Not a fit", async () => {
+  it("drops the Agrees to meet at once tag of a company that said Not a fit", async () => {
     await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
     expect((await sitePilot())!.offers[0].introducesAtOnce).toBe(true);
     expect((await answers("declined")).status).toBe(200);
@@ -1366,7 +1366,7 @@ describe("a site's request that lands while the company sends its offer (fault A
     // The company's Apply is on record when the press lands, so the press is the introduction (finding E-9); the Send
     // then finds it made, and says so.
     expect(press!.body, press!.raw).toEqual({ ok: true, requestedAtIso: expect.any(String), introduced: true, introducedAtIso: expect.any(String) });
-    expect(sent.body, sent.raw).toEqual({ reason: "already_introduced", error: "You and the site are already introduced." });
+    expect(sent.body, sent.raw).toEqual({ reason: "already_introduced", error: "You and the site already agreed to meet." });
     expect(introductionDocs()).toHaveLength(1);
     expect(introductionDocs()[0]).toMatchObject({ key: `inboundRequests/${ID}/introductions/${sha(NORTH.email)}`, by: "site",
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
@@ -1858,7 +1858,7 @@ describe("the introduction's words, by how it was made", () => {
     await requestPilot((await sitePilot())!.offers[0].offerRef);
     expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
     const { company, site } = rows();
-    expect(company.subject).toBe("You're introduced to a site that asked for your offer");
+    expect(company.subject).toBe("You agreed to meet a site that asked for your offer");
     expect(company.body).toContain("A site asked for your deployment offer on Blueprint, and you confirmed. Here are its details:");
     expect(company.body).not.toMatch(/accepted your application/);
     expect(site.body.split("\n")[0]).toBe("You asked North Robotics for their deployment offer, and they confirmed.");
@@ -1884,9 +1884,9 @@ describe("the introduction's words, by how it was made", () => {
     await putOffer(NORTH, AUTO_OFFER);
     expect((await requestPilot((await sitePilot())!.offers[0].offerRef)).body).toMatchObject({ ok: true, introduced: true });
     const { company, site } = rows();
-    expect(company.subject).toBe("You're introduced to a site that asked for your offer");
-    expect(company.body).toContain("A site asked for your deployment offer on Blueprint, and you had chosen to be introduced as soon as a site asks. Here are its details:");
-    expect(site.body.split("\n")[0]).toBe("You asked North Robotics for their deployment offer, and they had already agreed to be introduced when a site asks.");
+    expect(company.subject).toBe("You agreed to meet a site that asked for your offer");
+    expect(company.body).toContain("A site asked for your deployment offer on Blueprint, and you had already agreed to meet when a site asks. Here are its details:");
+    expect(site.body.split("\n")[0]).toBe("You asked North Robotics for their deployment offer, and they had already agreed to meet when a site asks.");
     expect(site.body).not.toMatch(/applied to your job|you accepted/);
     await expectOneIntroduction();
     expect((await introducedEntry()).introductionPath).toBe("auto");

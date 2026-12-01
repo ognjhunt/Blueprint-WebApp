@@ -206,7 +206,8 @@ export function outboxSendIdentity(entry: { kind: string; replyTo?: string | nul
 export function outboxFooterNote(entry: { kind: string; replyTo?: string | null }): string | undefined {
   const { replyTo } = outboxSendIdentity(entry);
   return replyTo === CUSTOMER_JOB_EMAIL_IDENTITY.replyTo ? undefined
-    : `A reply to this email goes to the other side of this introduction, not to Blueprint. Questions for Blueprint: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
+    : `A reply to this email goes to the ${entry.kind === "introduction_made_site" ? "company" : "site"} you agreed to meet, not to Blueprint. `
+      + `Questions for Blueprint: write to ${CUSTOMER_JOB_EMAIL_IDENTITY.replyTo}.`;
 }
 
 /**

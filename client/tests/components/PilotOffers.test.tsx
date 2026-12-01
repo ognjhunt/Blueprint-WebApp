@@ -36,20 +36,20 @@ describe("the site's pilot offers", () => {
 
   // Owner, 2026-11-28 (Part A): a company that introduces as soon as a site asks carries a small tag; the button and its
   // sentence are unchanged, and the press reads as the introduction at once.
-  it("tags an offer whose company introduces at once, and reads Introduced at once after the press", async () => {
+  it("tags an offer whose company agrees to meet at once, and reads Agreed to meet at once after the press", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, requestedAtIso: "2026-11-28T10:00:00.000Z",
       introduced: true, introducedAtIso: "2026-11-28T10:00:01.000Z" }), { status: 200 })));
     const onChanged = vi.fn();
     render(<PilotOffers token="tok" pilot={pilot([offer({ introducesAtOnce: true }), offer({ offerRef: `p-${"c".repeat(32)}`,
       company: { name: "South Robotics", website: null } })])} onChanged={onChanged} />);
     const [north, south] = screen.getAllByRole("listitem").filter(item => item.classList.contains("pilot-offer"));
-    expect(within(north).getByText("Introduces at once")).toBeVisible();
-    expect(within(north).getByText("Introduces at once").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(within(south).queryByText("Introduces at once")).toBeNull();
+    expect(within(north).getByText("Agrees to meet at once")).toBeVisible();
+    expect(within(north).getByText("Agrees to meet at once").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(within(south).queryByText("Agrees to meet at once")).toBeNull();
     const button = within(north).getByRole("button", { name: "Request this deployment" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     fireEvent.click(button);
-    expect(await within(north).findByRole("status")).toHaveTextContent("Introduced Nov 28, 2026. Contact details are under Applicants.");
+    expect(await within(north).findByRole("status")).toHaveTextContent("Agreed to meet on Nov 28, 2026. Contact details are under Applicants.");
     // Spec 10: the company's name opens its page; the card has no press button left.
     expect(within(north).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
     expect(onChanged).toHaveBeenCalled();
@@ -185,7 +185,7 @@ describe("the site's pilot offers", () => {
     [{ state: "declined" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", reason: "We do not lift over 20 kg." },
       "The company said not a fit: We do not lift over 20 kg."],
     [{ state: "confirmed" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed. We are emailing you both each other's contact details."],
-    [{ state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed, but the introduction could not be made. See Applicants."],
+    [{ state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Confirmed, but this could not go ahead. See Applicants."],
     // X-5 (owner-approved 2026-11-30): unanswered 14 days on, the request ended; the site asks another company.
     [{ state: "ended" as const, requestedAtIso: "2026-11-13T10:00:00.000Z" }, "North Robotics did not answer. You can ask another company."],
   ])("says where a request stands, with no button: %o", (request, line) => {
@@ -202,7 +202,7 @@ describe("the site's pilot offers", () => {
     const card = screen.getAllByRole("listitem").find(item => item.classList.contains("pilot-offer"))!;
     expect(within(card).getByRole("status")).toHaveTextContent("Said not a fit: “We do not work in Texas this year.”");
     expect(within(card).getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
-    expect(within(card).queryByText("Introduces at once")).toBeNull();
+    expect(within(card).queryByText("Agrees to meet at once")).toBeNull();
     expect(card.textContent).not.toMatch(/We give North Robotics/);
     unmount();
     render(<PilotOffers token="tok" pilot={pilot([offer({ notAFit: {} })])} />);
@@ -240,7 +240,7 @@ describe("the site's pilot offers", () => {
     vi.stubGlobal("fetch", fetchMock);
     const asked = { state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", refusal: "company_email_failed" };
     const { unmount } = render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, retry: true } })])} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but the introduction could not be made. See Applicants.");
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but this could not go ahead. See Applicants.");
     const button = screen.getByRole("button", { name: "Request this deployment" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     fireEvent.click(button);
@@ -250,12 +250,12 @@ describe("the site's pilot offers", () => {
     // A sent offer: Accept this offer again.
     const view = render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, origin: "company",
       offeredAtIso: "2026-11-26T10:00:00.000Z", retry: true } })])} />);
-    expect(screen.getByRole("status")).toHaveTextContent("The introduction could not be made. See Applicants.");
+    expect(screen.getByRole("status")).toHaveTextContent("This could not go ahead. See Applicants.");
     expect(screen.getByRole("button", { name: "Accept this offer" })).toBeVisible();
     view.unmount();
     // Not made again: the line, and no button.
     render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, refusal: "company_not_approved" } })])} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but the introduction could not be made. See Applicants.");
+    expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but this could not go ahead. See Applicants.");
     // Spec 10: only the company's name, which opens its page.
     expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["North Robotics"]);
   });
@@ -290,6 +290,6 @@ describe("the site's pilot offers", () => {
     expect(screen.getAllByText("6 weeks")).toHaveLength(1);
     expect(screen.queryByText("Cost to you")).toBeNull();
     expect(within(sheet).getByText(PILOT_SHEET_FOOTER)).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("Introduced Nov 28, 2026. Contact details are under Applicants.");
+    expect(screen.getByRole("status")).toHaveTextContent("Agreed to meet on Nov 28, 2026. Contact details are under Applicants.");
   });
 });

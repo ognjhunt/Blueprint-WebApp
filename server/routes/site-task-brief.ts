@@ -475,7 +475,7 @@ router.post("/:token/introductions/progress", csrfProtection, async (req, res) =
     const result = await markIntroductionProgress({ requestId: verified.requestId, ...body.data, alias: body.data.alias.replace(/^Company /, "") });
     if (result.ok) return res.json({ ok: true, progress: result.progress });
     return res.status(409).json({ ok: false, code: "introduction_progress_refused", reason: result.reason,
-      error: result.reason === "withdrawn" ? "This job was withdrawn." : "You can mark this once you've been introduced to this company." });
+      error: result.reason === "withdrawn" ? "This job was withdrawn." : "You can mark this once you and this company have agreed to meet." });
   } catch (error) {
     logger.error({ error, requestId: verified.requestId }, "Could not record how an introduction went");
     return res.status(503).json({ ok: false, code: "introduction_progress_unavailable", error: "That could not be saved. Please try again." });

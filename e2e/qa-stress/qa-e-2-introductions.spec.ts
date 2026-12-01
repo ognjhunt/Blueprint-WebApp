@@ -55,7 +55,7 @@ const companySubjectFor = (label: string) => ["send-accept", "concurrent accepts
   // A site's press on a company that had applied is recorded as Accept records it (E-9, lead's review 2026-11-30).
   : ["asked, applied by form, accepted under Applicants", "re-applied after not a fit", "not a fit, then applied, then asked"].includes(label)
     ? "A site accepted your application"
-  : "You're introduced to a site that asked for your offer";
+  : "You agreed to meet a site that asked for your offer";
 /** What every introduction must hold, once its emails went: one event, one each side, the booking link only to the site. */
 async function introductionHolds(request: APIRequestContext, site: Site, company: QaCompany, label: string, sentNow: SentMail[]) {
   const record = await jobRecord(request, site.requestId);
@@ -245,7 +245,7 @@ test("Introduce me as soon as a site asks: the press is the introduction; a chan
   expect(changed.body?.offer?.autoIntroduce).toBe(true);
   const waiting = await job(browser, request, "auto-changed");
   const quinceOffer = await offerFor(waiting, quince);
-  expect(quinceOffer?.introducesAtOnce, "no 'Introduces at once' tag for a changed offer").toBeUndefined();
+  expect(quinceOffer?.introducesAtOnce, "no 'Agrees to meet at once' tag for a changed offer").toBeUndefined();
   const asked = await sitePress(waiting, quinceOffer!.offerRef);
   expect(asked.status).toBe(200);
   expect(asked.body?.introduced).toBeUndefined();
@@ -496,7 +496,7 @@ test("a company whose approval ends after Confirm, before its email: cancelled, 
     listedBefore: listedBefore.includes(zelkova.name), listedAfter: listedAfter.includes(zelkova.name), page: page.status() });
   expect(record.billable.filter(row => row.companyId === companyIdOf(zelkova.email))).toEqual([expect.objectContaining({ status: "void" })]);
   // No introduction email of any path reaches the company (J-17: its subject says how it was made).
-  expect(sentNow.filter(mail => mail.to.includes(zelkova.email.toLowerCase()) && /^(A site accepted your |You're introduced to a site)/.test(mail.subject))).toEqual([]);
+  expect(sentNow.filter(mail => mail.to.includes(zelkova.email.toLowerCase()) && /^(A site accepted your |You agreed to meet a site)/.test(mail.subject))).toEqual([]);
   expect(sentNow.filter(mail => mail.to.includes(site.email.toLowerCase()) && mail.subject.includes(zelkova.name))).toEqual([]);
   expect(listedBefore).toContain(zelkova.name);
   expect(listedAfter).not.toContain(zelkova.name);

@@ -724,7 +724,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   font-weight: 500; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
 .pilot-offer-website:hover { text-decoration: underline; }
 .pilot-offer-website svg { flex: none; }
-/* "Introduces at once" (owner, 2026-11-28): the company's switch, as a small tag beside its name. Held off today. */
+/* "Agrees to meet at once" (owner, 2026-11-28; "Introduces at once" until 2026-12-01): the company's switch, as a small tag beside its name. Held off today. */
 .pilot-offer-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: #eaf1e6;
   color: #2f6b47; font-size: 12px; font-weight: 600; line-height: 1.45; }
 .pilot-offer-tag svg { flex: none; }

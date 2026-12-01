@@ -61,7 +61,7 @@ describe("an approved company's home", () => {
     const rows = await screen.findByRole("list", { name: "What waits on you" });
     const items = within(rows).getAllByRole("listitem");
     expect(items.map(item => item.textContent)).toEqual(["Waiting for you: 2 sites asked for your offerConfirm",
-      "New jobs that fit, not answered: 3", "Introduced: 1"]);
+      "New jobs that fit, not answered: 3", "Agreed to meet: 1"]);
     expect(within(items[0]).getByRole("link", { name: "Waiting for you: 2 sites asked for your offer" }))
       .toHaveAttribute("href", "/contact/robot-team?standing=waiting");
     expect(within(items[0]).getByRole("link", { name: /^Confirm/ })).toHaveAttribute("href", "/jobs/job-9#your-response");
@@ -88,7 +88,7 @@ describe("an approved company's home", () => {
     render(<Overview />);
     expect(await screen.findByText("No new job fits your deployment offer.")).toBeVisible();
     expect(screen.queryByText("No live job fits your deployment offer yet.")).toBeNull();
-    expect(screen.getByRole("link", { name: "Introduced: 2" })).toHaveAttribute("href", "/contact/robot-team?standing=introduced");
+    expect(screen.getByRole("link", { name: "Agreed to meet: 2" })).toHaveAttribute("href", "/contact/robot-team?standing=introduced");
   });
 
   it("with no published offer, makes a short Publish your offer the one primary action, its reason under it, and offers it once", async () => {
@@ -110,7 +110,7 @@ describe("an approved company's home", () => {
   it("still says what waits on a company whose offer is not published", async () => {
     serve({ items: [], access: APPROVED, home: { ...ZERO, introduced: 1 } }, null);
     render(<Overview />);
-    expect(await screen.findByRole("link", { name: "Introduced: 1" })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Agreed to meet: 1" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Publish your offer" })).toBeVisible();
   });
 
