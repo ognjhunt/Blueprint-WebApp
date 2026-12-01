@@ -26,7 +26,9 @@ describe("SuccessThresholds", () => {
     expect(screen.getByText(/a circle 30 cm across/)).toBeTruthy();
     expect(screen.getByText(/Nothing was measured at your site/)).toBeTruthy();
     // The goals are the success rule companies get with the simulation; Blueprint tests no robot against them.
-    expect(screen.getByText(/These goals are your job's success rule: what counts as done in the simulation of your site\./)).toBeTruthy();
+    // Owner, 2026-12-01: what the rule is and who gets it, not how Blueprint set it.
+    expect(screen.getByText(/^What counts as done in the simulation of your site\. Deployment companies get it with the simulation\./)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/standard settings/);
     expect(document.body.textContent).not.toMatch(/robot it tests|scores robot/i);
     expect(screen.getByText("You can confirm these goals, or tell us what is wrong.")).toBeTruthy();
     // Nothing to edit: no number inputs, and the technical values stay folded.

@@ -67,6 +67,7 @@ export const PAGE_HEADING = "Your company page";
 export const PAGE_WHAT_ANYONE_SEES = "Anyone can see it. Your terms are shown only to sites whose job fits.";
 export const PAGE_NOT_LISTED = "Not listed yet. Publish an offer and anyone can see your company page.";
 export const NOT_APPROVED_HEADING = "Not approved yet";
+/** Where to look (the page's own Find jobs press), not how approval works (owner, 2026-12-01). */
 export const NOT_APPROVED_LINE = "Find jobs says where your company stands.";
 
 /* ------------------------------------------------------------------ paths */

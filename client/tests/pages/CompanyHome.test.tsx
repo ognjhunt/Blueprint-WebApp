@@ -248,7 +248,8 @@ describe("your company page", () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
     render(<Overview />);
     const page = await section("Your company page");
-    expect(page).toHaveTextContent("Anyone can see it: your name, your website and its icon, the jobs you take");
+    // Owner, 2026-12-01: who sees it, not a list of what the checklist below already names.
+    expect(page).toHaveTextContent("Anyone can see it. Your terms are shown only to sites whose job fits.");
     expect(within(page).getByRole("link", { name: /^See it/ })).toHaveAttribute("href", `/companies/${SLUG}`);
     expect(within(page).getByRole("link", { name: "Add robots" })).toHaveAttribute("href", "/settings/deployment-offer#offer-robots");
     expect(within(page).getByRole("link", { name: "Add past work" })).toHaveAttribute("href", "/settings/deployment-offer#past-work");
@@ -297,6 +298,10 @@ describe("who sees it", () => {
     serve({ items: [], access: { ...APPROVED, status: "applied", allowed: false } }, null);
     render(<Overview />);
     expect(await screen.findByRole("heading", { name: "Not approved yet" })).toBeVisible();
+    // Owner, 2026-12-01: where to look, and nothing of how approval works.
+    const callout = screen.getByRole("heading", { name: "Not approved yet" }).parentElement!;
+    expect(callout).toHaveTextContent("Find jobs says where your company stands.");
+    expect(callout).not.toHaveTextContent(/Once Blueprint approves/);
     expect(screen.queryByRole("list", { name: "Your jobs at a glance" })).toBeNull();
     expect(screen.queryByText(/fits? your deployment offer|Publish your offer|Waiting on you/)).toBeNull();
   });
