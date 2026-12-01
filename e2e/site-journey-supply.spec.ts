@@ -72,7 +72,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const emails = page.locator("form").filter({ has: page.getByRole("heading", { name: "Emails" }) });
   await expect(emails).toBeVisible({ timeout: 30_000 });
   await emails.getByRole("radio", { name: "Only jobs that fit my deployment offer" }).check();
-  await expect(emails.getByRole("note")).toContainText("You have no published deployment offer, so we email you about every new job");
+  await expect(emails.getByRole("note")).toContainText("With no published offer, you get every new job.");
   await emails.getByRole("checkbox", { name: "Daily digest instead of one email per job" }).check();
   const saved = page.waitForResponse(response => response.url().endsWith("/api/workspace/update-preferences"));
   await emails.getByRole("button", { name: "Save email choices" }).click();
