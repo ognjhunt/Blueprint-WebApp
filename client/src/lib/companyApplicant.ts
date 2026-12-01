@@ -98,7 +98,7 @@ export function applicantNameHoldsContactDetails(name: string, website?: string 
 
 /** Said when an application's company name holds a contact detail. */
 export const APPLICATION_NAME_HOLDS_CONTACT = "Give your company's name without a phone number, email or web address. "
-  + "Sites get your contact details only when they ask to be introduced, and your website goes in its own field.";
+  + "A site gets your contact details only once you both agree to meet, and your website goes in its own field.";
 /** Said when an application's website is not one a site may read as the company's own. */
 export const APPLICATION_WEBSITE_NOT_OWN = "Give your company's own website, starting with https:// or http://. A messaging, "
   + "calling or booking link, a link shortener and an address with a phone number in it are not accepted.";

@@ -88,7 +88,9 @@ describe("the sharing promises, in the Terms and the Privacy Policy, word for wo
 describe("name, address and contacts", () => {
   it("go to a company only through an introduction the site asked for, on every page that says what is shared", () => {
     expect(annexRow("Deployment companies")).toContain(PROMISES.contacts);
-    expect(AGREEING_ALSO_LINE).toBe("We don't share your name, address or contact details unless you ask for an introduction.");
+    // The start form's line in the pages' "meet" words (owner, 2026-12-01), with the same promise: shared only with a
+    // company the site itself agrees to meet. The Terms and the Privacy Policy keep their own words above.
+    expect(AGREEING_ALSO_LINE).toBe("We share your name, address and contact details only with a company you agree to meet.");
     expect(annexRow("Location")).toMatch(/sees the city, state and country of the job, not the address you typed/);
   });
 });

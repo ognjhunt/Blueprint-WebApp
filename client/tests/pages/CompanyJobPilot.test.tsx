@@ -225,7 +225,7 @@ describe("the company's pilot offer form", () => {
         offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
     render(<PilotOfferSettings />);
     const field = await screen.findByRole("textbox", { name: "Booking link (optional)" });
-    expect(field).toHaveAccessibleDescription("Your calendar page. A site sees it only after an introduction.");
+    expect(field).toHaveAccessibleDescription("Your calendar page. A site sees it only after you both agree to meet.");
     fireEvent.click(screen.getByRole("checkbox", { name: "Palletizing" }));
     fireEvent.change(field, { target: { value: "https://south.example/meet" } });
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));

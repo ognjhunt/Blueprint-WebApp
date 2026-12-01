@@ -512,7 +512,7 @@ export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
  * on the company's own website host (`www.` ignored) or a known scheduling service (or its subdomain).
  */
 export const BOOKING_LINK_LABEL = "Booking link (optional)";
-export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after an introduction.";
+export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after you both agree to meet.";
 export const BOOKING_LINK_REFUSED = "Use an https link on your website or a calendar service.";
 export const BOOK_A_TIME_LABEL = "Book a time";
 /** The line before the link in the site's introduction email. */

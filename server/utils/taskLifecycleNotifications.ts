@@ -47,8 +47,8 @@ export type TaskLifecycleMilestone = Extract<OutboxKind, "task_received" | "comp
  * how to stop. The way to stop is on the job page, whichever name it has there ("Stop using my video" or "Withdraw my
  * job", `jobOutlook.ts`); every company the job was sent to then gets the deletion notice (`withdrawalCompanyNotice.ts`).
  */
-const NEVER_SHARED_AND_HOW_TO_STOP = "We don't share "
-  + "your name, address or contact details with a deployment company unless you ask for an introduction to it. To stop, "
+const NEVER_SHARED_AND_HOW_TO_STOP = "We share your "
+  + "name, address and contact details only with a deployment company you agree to meet. To stop, "
   + "open your job page and withdraw your job there. It then leaves every company's view at once, and each company it "
   + "was sent to is asked to delete any copy it saved.";
 /**

@@ -104,7 +104,7 @@ export function profileTextForNameCheck(text: string, identity: CompanyIdentity)
 export const PROFILE_REFUSALS = ["profile_contact", "profile_name", "past_work_link"] as const;
 export type ProfileRefusal = (typeof PROFILE_REFUSALS)[number];
 export const PROFILE_REFUSAL_SENTENCES: Readonly<Record<ProfileRefusal, string>> = {
-  profile_contact: "Leave out email addresses, phone numbers, links and people's names: a site gets your contact details only through an introduction.",
+  profile_contact: "Leave out email addresses, phone numbers, links and people's names: a site gets your contact details only once you both agree to meet.",
   profile_name: "Leave out the names of customers, people and brands in your past work: say what the job was, not who it was for.",
   past_work_link: "Use an https link on your own website for past work.",
 };

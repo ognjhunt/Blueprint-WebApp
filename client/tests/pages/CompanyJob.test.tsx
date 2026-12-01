@@ -35,7 +35,7 @@ const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
     { key: "timing", label: "When", value: null, state: "unsure" }],
   simulationStatus: null,
   visitMustConfirm: ["How pallets arrive, where they are staged and how full ones leave."],
-  aboutSite: ["The site's name, street address and contact details come only with an introduction the site asks for."],
+  aboutSite: ["The site's name, street address and contact details come only when you and the site agree to meet."],
   publishedAtIso: "2026-11-12T10:00:00.000Z", sentence: "Stack 12 kg cartons onto the pallet. Call [removed]",
   jobFacts: ["Weight: 5 to 15 kg (11 to 33 lb)"], country: "United States",
   video: { state: "ready", url: "/api/company-media/jobs/job-1/video.mp4?x=1", width: 1280, height: 720, durationSeconds: 4 },
@@ -96,7 +96,7 @@ describe("the company's page for one job", () => {
     // What a first visit must still confirm for this kind of job, and the site's identity rule.
     expect(within(screen.getByRole("list", { name: "What a visit must confirm" }))
       .getByText("How pallets arrive, where they are staged and how full ones leave.")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "About the site" })).getByText(/come only with an introduction/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "About the site" })).getByText(/come only when you and the site agree to meet/)).toBeInTheDocument();
     expect(screen.queryByText(/does not show/)).toBeNull();
     // The page ends with the form: nothing of the job sits after it (owner, 2026-11-25: what sat below it was missed).
     const respond = screen.getByRole("region", { name: "Your response" });
