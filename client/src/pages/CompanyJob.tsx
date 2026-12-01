@@ -497,7 +497,7 @@ function MoreFromThisSite({ more }: { more: MoreFromSite }) {
       const title = job.headline || jobTitleForDisplay(job.taskFamily);
       return <li key={job.id}>
         <a href={`/jobs/${encodeURIComponent(job.id)}`} className="company-site-job">
-          <TaskThumbnail src={job.thumbnailUrl} title={title} taskFamily={job.taskFamily} source={job.thumbnailSource} />
+          <TaskThumbnail src={job.thumbnailUrl} title={title} taskFamily={job.taskFamily} source={job.thumbnailSource} drawing={job.drawing} />
           <span className="company-site-job-words">
             <strong>{title}</strong>
             <span className="company-site-job-meta">

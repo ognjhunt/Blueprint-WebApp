@@ -200,7 +200,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         const meta = item.keyFacts?.length ? [] : item.headlineFacts ?? [];
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
           {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
-          <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
+          <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource}
+            drawing={item.drawing} />
           <div className="opportunity-content">
             <div className="opportunity-head">
               <h2 id={`job-title-${item.id}`}>{title}</h2>

@@ -21,9 +21,14 @@ describe("the job's thumbnail", () => {
 
   it("labels a drawing as an illustration, never a photo", () => {
     const { container } = render(<TaskThumbnail title="Unload the trailer" taskFamily="Unloading" src={null} />);
-    expect(screen.getByRole("img", { name: "Illustration of Unloading, not a site photo" })).toHaveAttribute("data-kind", "unloading");
+    expect(screen.getByRole("img", { name: "Job illustration: unloading" })).toHaveAttribute("data-kind", "unloading");
     expect(screen.getByText("Job illustration · not a site photo")).toBeVisible();
     expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("draws the kind the job's brief chose when it kept one, over today's rules (`client/src/lib/jobDrawings.ts`)", () => {
+    render(<TaskThumbnail title="Unload the trailer" taskFamily="Unloading" src={null} drawing="depalletizing" />);
+    expect(screen.getByRole("img", { name: "Job illustration: depalletizing" })).toHaveAttribute("data-kind", "depalletizing");
   });
 
   it("shows the job's own frame when it has one", () => {

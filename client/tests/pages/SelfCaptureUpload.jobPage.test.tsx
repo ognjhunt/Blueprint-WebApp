@@ -32,7 +32,7 @@ beforeEach(() => { Object.defineProperty(window.navigator, "userAgent", { value:
 afterEach(() => { vi.unstubAllGlobals(); window.history.replaceState(null, "", "/"); });
 
 /** A described job (no video) as its owner link reads it. */
-function describedFetch(companyStatus: Record<string, unknown>) {
+function describedFetch(companyStatus: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   return vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith(`/api/self-capture/uploads/${TOKEN}/status`)) return Promise.resolve({ ok: true, json: async () => ({ ok: true,
@@ -44,7 +44,7 @@ function describedFetch(companyStatus: Record<string, unknown>) {
       captureReceived: false, answer: null, jobFacts: null,
       status: { decision: "record", headline: "A recording is the next step.", operatorAction: null, missingViews: [], nextUpdateIso: null },
       companyStatus: { descriptionOnly: true, taskFamily: "Palletizing", sharing: SHARED, described: { posted: true, listed: true, askers: 0 },
-        companiesRead: { sentence: { text: "Stack sealed cartons onto the pallet" } }, ...companyStatus } }) });
+        companiesRead: { sentence: { text: "Stack sealed cartons onto the pallet" } }, ...companyStatus }, ...extra }) });
     return Promise.resolve({ ok: true, json: async () => ({ ok: true, ready: false }) });
   });
 }
@@ -108,7 +108,7 @@ describe("the site's job page shows the job's picture", () => {
     const page = await screen.findByTestId("described-job");
     const header = await within(page).findByTestId("job-header");
     expect(within(header).getByRole("heading", { level: 1, name: "Your job" })).toBeVisible();
-    const drawing = within(header).getByRole("img", { name: "Illustration of Palletizing, not a site photo" });
+    const drawing = within(header).getByRole("img", { name: "Job illustration: palletizing" });
     expect(drawing.tagName.toLowerCase()).toBe("svg");
     expect(drawing).toHaveAttribute("data-kind", "palletizing");
     expect(within(header).getByText("Job illustration · not a site photo")).toBeVisible();
@@ -117,6 +117,18 @@ describe("the site's job page shows the job's picture", () => {
     // It comes before everything else on the page, and the job's status is in the same card.
     expect(page.firstElementChild).toBe(header);
     expect(within(header).getByTestId("described-status")).toHaveTextContent("Live");
+  });
+
+  it("draws the kind the job's brief chose, the one companies' cards show, and today's rule for anything not in the list", async () => {
+    vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [] } }, { jobDrawing: "depalletizing" }));
+    const { unmount } = render(<SelfCaptureUpload />);
+    let header = await within(await screen.findByTestId("described-job")).findByTestId("job-header");
+    expect(within(header).getByRole("img", { name: "Job illustration: depalletizing" })).toHaveAttribute("data-kind", "depalletizing");
+    unmount();
+    vi.stubGlobal("fetch", describedFetch({ companies: { interested: false, entries: [] } }, { jobDrawing: "a photo of the site" }));
+    render(<SelfCaptureUpload />);
+    header = await within(await screen.findByTestId("described-job")).findByTestId("job-header");
+    expect(within(header).getByRole("img", { name: "Job illustration: palletizing" })).toHaveAttribute("data-kind", "palletizing");
   });
 
   it("drops the posting flow's three steps from the job page, and says Live once", async () => {

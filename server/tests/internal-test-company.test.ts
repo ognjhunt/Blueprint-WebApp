@@ -622,7 +622,7 @@ describe("the test company's page, read through the signed route (POST /api/inte
       expect(asked).toHaveLength(1);
       expect(first.body.job_brief).toEqual({ requested: true, run_ended_in_wait: true, current: true,
         run: { status: "done", attempts: 1, total: 1, reason: null, limit: null, claimed_at_iso: expect.any(String),
-          ended_at_iso: expect.any(String) } });
+          ended_at_iso: expect.any(String), drawing_disagreement: null } });
       expect(first.body.page.fit_summary_from).toBe("catalog");
       // The run's claim and its hold stay on the record, never in the answer.
       expect(doc(`inboundRequests/${jobId}`).job_brief_run).toMatchObject({ claimToken: expect.any(String), reservationId: expect.any(String) });

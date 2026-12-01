@@ -1,6 +1,7 @@
 import type { ListingTargeting } from "./updatePreferences";
 import type { AnswerBasis, AnswerConfidenceLevel, AnswerEvidence } from "../lib/siteAnswer";
 import { SIMULATION_ON_REQUEST_STAGE_LABEL } from "../lib/simulationRequest";
+import type { JobDrawingKind } from "../lib/jobDrawings";
 /** Public fields approved by the site owner, never copied from private intake. */
 export interface TaskListingDetails {
   targeting?: ListingTargeting;
@@ -37,6 +38,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
   thumbnailUrl: string | null;
   /** What the thumbnail is, when there is one: a render of the job's simulation, or a frame of its video. */
   thumbnailSource?: "simulation_render" | "company_clip_frame";
+  /**
+   * The line drawing the job's brief chose for its picture while it has no thumbnail (`client/src/lib/jobDrawings.ts`):
+   * one kind from a closed list. Absent when the brief kept none; the card then draws it by today's rules.
+   */
+  drawing?: JobDrawingKind;
   /** The company's page for this job (`/jobs/:jobId`). */
   jobUrl?: string;
   /**
@@ -96,6 +102,8 @@ export interface SiteJobCard {
   place: string | null;
   thumbnailUrl: string | null;
   thumbnailSource?: "simulation_render" | "company_clip_frame";
+  /** The line drawing the job's brief chose for its picture (as on its own card), when it kept one. */
+  drawing?: JobDrawingKind;
 }
 /**
  * The site's other listed jobs, on a company's job page (owner, 2026-11-28): counts and cards only, never the site's name
@@ -445,6 +453,8 @@ export interface CompanyJobPage {
   thumbnailUrl?: string | null;
   /** What the thumbnail is: a render of the job's simulation, or a frame of its video. */
   thumbnailSource?: "simulation_render" | "company_clip_frame" | null;
+  /** The line drawing the job's brief chose for its picture (as on its card), when it kept one. */
+  drawing?: JobDrawingKind;
   /**
    * "Download the simulation" (E9): the job's simulation package behind a short ticket, or "not finished yet".
    * `sizeBytes` is the stored package's size, said on the button in whole megabytes; `fileName` the name it is saved

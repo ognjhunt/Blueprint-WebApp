@@ -31,6 +31,11 @@
  * policy permits configured, or `BLUEPRINT_JOB_BRIEF_AT_POSTING` set to exactly "off" for a job with no reading, no run
  * starts and nothing is held or counted.
  *
+ * The brief also names the line drawing for the job's picture, in the same call (owner, 2026-12-01). Plain code keeps it
+ * only from the closed list, and not when it clearly disagrees with the job's own words and its kind
+ * (`checkJobDrawing` in `client/src/lib/jobDrawings.ts`): then the pages draw the job by today's rules, and the run
+ * records the disagreement for staff (`drawingDisagreement` on `job_brief_run`). It never holds anything up.
+ *
  * Privacy (a hard stop): nothing is written for a job whose site withdrew its permission, and the site's words go to the
  * model only after the deterministic pass took out what the website knows of its identity. What a company reads of the
  * brief, its title included, is screened again on its page (`server/utils/companyJobPage.ts`).
@@ -45,6 +50,8 @@ import {
 // brief never reads them, and no brief's digest moves for them.
 import { KIND_JOB_FACT_KEYS as JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, jobFactLabel, type JobReading } from "../../client/src/lib/jobFacts";
 import type { JobBriefInput } from "../agents/tasks/job-brief";
+import { checkJobDrawing, type JobDrawingDisagreement, type JobDrawingKind } from "../../client/src/lib/jobDrawings";
+import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { logger } from "../logger";
 import { jobCityState, siteSentenceSource, siteSuccessRuleSource } from "./companyJobPage";
 import { posterProven } from "./describedJob";
@@ -210,6 +217,16 @@ export function jobBriefOfRecord(record: Record<string, any> | null | undefined,
 }
 
 /**
+ * The drawing the job's current brief chose and kept for its picture (`StoredJobBrief.drawing`), or null: the pages then
+ * draw the job by today's rules (`jobDrawingFor`). One kind from a closed list, so it says nothing a company does not
+ * already read on the job; never read from a brief written from other words than the job holds now.
+ */
+export function jobDrawingOfRecord(record: Record<string, any> | null | undefined,
+  brief: { summary?: unknown; successCriteria?: any } | null | undefined): JobDrawingKind | null {
+  try { return jobBriefOfRecord(record, brief).current?.drawing ?? null; } catch { return null; }
+}
+
+/**
  * Whether the job's brief may still land for the site's page to wait for (the quick taps after posting wait a few
  * seconds for it, `QuickTaps`): no current brief, a model it may be written by, and a run under way or one that may start
  * now. False when none can come now (no description, switched off, a limit, a failed run waiting its retry): the page
@@ -302,7 +319,7 @@ function taskInputOf(record: Record<string, any>, sources: JobBriefSources, know
  * also say what it cost (`costUsd`); otherwise it costs nothing.
  */
 export type JobBriefWriter = (input: JobBriefInput, requestId: string) =>
-  Promise<unknown[] | { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; costUsd?: number } | null>;
+  Promise<unknown[] | { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown; costUsd?: number } | null>;
 
 let writerOverride: JobBriefWriter | null = null;
 /** Unit tests and the local journey harness only: a scripted writer in place of the model. Null puts the model back. */
@@ -316,24 +333,25 @@ async function writerAvailable(): Promise<boolean> {
   return getStructuredProviderOrder("job_brief").length > 0;
 }
 
-type RunResult = { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; costUsd: number | null;
+type RunResult = { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown; costUsd: number | null;
   basis: "reported_usage" | "no_provider_request" | "scripted" };
 
 async function runWriter(input: JobBriefInput, requestId: string): Promise<RunResult> {
   if (writerOverride) {
     const answer = await writerOverride(input, requestId);
     if (Array.isArray(answer) || !answer || typeof answer !== "object") return { rows: Array.isArray(answer) ? answer : null, costUsd: 0, basis: "scripted" };
-    return { rows: answer.rows, kind: answer.kind, object: answer.object, title: answer.title,
+    return { rows: answer.rows, kind: answer.kind, object: answer.object, title: answer.title, drawing: answer.drawing,
       costUsd: typeof answer.costUsd === "number" ? answer.costUsd : 0, basis: "scripted" };
   }
   const [{ runAgentTask }, { runCostUsd }] = await Promise.all([import("../agents/runtime"), import("./jobLaneSpend")]);
-  const result = await runAgentTask<JobBriefInput, { job_brief?: unknown; job_kind?: unknown; job_object?: unknown; job_title?: unknown }>({
+  const result = await runAgentTask<JobBriefInput, { job_brief?: unknown; job_kind?: unknown; job_object?: unknown; job_title?: unknown;
+    job_drawing?: unknown }>({
     kind: "job_brief", input, metadata: { request_id: requestId },
   }, { dispatchQueuedOnFinish: false, privacyRequestBinding: { request_id: requestId } });
   const costUsd = runCostUsd(result as { artifacts?: Record<string, unknown> });
   const output = result.status === "completed" ? result.output : null;
-  return { rows: output?.job_brief ?? null, kind: output?.job_kind, object: output?.job_object, title: output?.job_title, costUsd,
-    basis: costUsd === 0 ? "no_provider_request" : "reported_usage" };
+  return { rows: output?.job_brief ?? null, kind: output?.job_kind, object: output?.job_object, title: output?.job_title,
+    drawing: output?.job_drawing, costUsd, basis: costUsd === 0 ? "no_provider_request" : "reported_usage" };
 }
 
 /**
@@ -420,10 +438,12 @@ function sameQuestion(before: AskedQuestion | undefined, after: AskedQuestion | 
 
 /**
  * The run's end, written only while the claim is still this run's. A brief with enough rows is stored whole, with its
- * digest; the site's answers to questions the new brief no longer asks in the same words are taken off `job_facts`
- * (an answer is a choice's index, so it would otherwise read as another choice).
+ * digest, and the run records any drawing the code's check did not keep (`drawingDisagreement`); the site's answers to
+ * questions the new brief no longer asks in the same words are taken off `job_facts` (an answer is a choice's index, so
+ * it would otherwise read as another choice).
  */
-async function endRun(requestId: string, token: string, end: { brief: StoredJobBrief } | { failed: string }): Promise<boolean> {
+async function endRun(requestId: string, token: string,
+  end: { brief: StoredJobBrief; drawingDisagreement?: JobDrawingDisagreement | null } | { failed: string }): Promise<boolean> {
   const store = db!;
   const ref = store.collection("inboundRequests").doc(requestId);
   return store.runTransaction(async tx => {
@@ -444,7 +464,9 @@ async function endRun(requestId: string, token: string, end: { brief: StoredJobB
     const pruned = custom && kept && Object.keys(kept).length !== Object.keys(custom).length;
     tx.set(ref, {
       [JOB_BRIEF_FIELD]: end.brief,
-      [JOB_BRIEF_RUN_FIELD]: { ...run, status: "done", reason: null, endedAtMs, endedAtIso },
+      // A drawing the code's check did not keep is recorded for staff; a run that kept one clears an earlier record.
+      [JOB_BRIEF_RUN_FIELD]: { ...run, status: "done", reason: null, endedAtMs, endedAtIso,
+        drawingDisagreement: end.drawingDisagreement ?? null },
       ...(pruned ? { [JOB_FACTS_FIELD]: { ...facts, custom: kept } } : {}),
     }, { mergeFields: [JOB_BRIEF_FIELD, JOB_BRIEF_RUN_FIELD, ...(pruned ? [JOB_FACTS_FIELD] : [])] });
     return true;
@@ -523,9 +545,13 @@ async function writeOnce(requestId: string): Promise<StoredJobBrief | null> {
   const sentenceReading = !sources.reading.kind && !sources.reading.object
     ? sanitizeSentenceReading({ kind: result.kind, object: result.object }, input.sentence) : null;
   const title = sanitizeJobBriefTitle(result.title);
+  // The drawing for the job's picture: kept only from the closed list, and only when it does not clearly disagree with
+  // the job's own words, its category and its video reading's kind (plain code; the brief's own reading is the same call).
+  const { drawing, disagreement } = checkJobDrawing(result.drawing, { sentence: input.sentence,
+    taskFamily: anonymizedOpportunityDraft(sources.sentence).taskFamily, readerKind: sources.reading.kind });
   const written: StoredJobBrief = { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows, generatedAtIso: new Date().toISOString(), inputDigest: digest,
-    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}) };
-  return await endRun(requestId, claim.token, { brief: written }) ? written : null;
+    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}), ...(drawing ? { drawing } : {}) };
+  return await endRun(requestId, claim.token, { brief: written, drawingDisagreement: disagreement }) ? written : null;
 }
 
 export function resetJobBriefForTests() {
