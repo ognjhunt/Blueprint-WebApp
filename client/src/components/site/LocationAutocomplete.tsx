@@ -7,7 +7,7 @@
  * permission needs. A picked place also reports its city and state from the provider's own structured parts
  * (`placeParts.ts`), never a street, postal code, place id or coordinates.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { getGoogleMapsApiKey } from "@/lib/client-env";
 import { NEARBY_RADIUS_METERS, US_LOCATION_BIAS, rankLocations, type LocationOrigin } from "@/lib/location-preferences";
 import { googlePlaceParts, photonPlaceParts, type PlaceParts, type SiteLocationParts } from "@/lib/placeParts";
@@ -35,6 +35,24 @@ export interface ChosenPlace {
   state?: string | null;
   source?: SiteLocationParts["source"] | null;
 }
+
+/**
+ * What the field holds when the form is sent (`settle`): nothing; a place the person picked (a suggestion or "Use my
+ * location"); typed text with suggestions to choose from, now open; or typed text no provider could answer for (Google
+ * and Photon both failed or found nothing), the one case the form sends typed text with no country.
+ */
+export type SettledPlace = { kind: "empty" } | { kind: "picked"; place: ChosenPlace } | { kind: "choose" } | { kind: "unanswered" };
+
+/** What the form may ask of the field (`fieldRef`). */
+export interface LocationFieldHandle {
+  /** Waits for a pick still being resolved, else looks the typed text up once more, and says what the field holds. */
+  settle(): Promise<SettledPlace>;
+  /** Focuses the field with the suggestions `settle` found open under it. */
+  showSuggestions(): void;
+}
+
+/** How long a lookup waits for the keyless provider before it counts as not answering. */
+const PHOTON_WAIT_MS = 4000;
 
 /** Build one readable line from a Photon feature's address parts. */
 function photonLabel(props: Record<string, unknown>): string {
@@ -217,6 +235,8 @@ async function googleDetailsParts(placeId: string, sessionToken: string): Promis
 
 export function LocationAutocomplete(props: {
   id: string;
+  /** The form's handle on the field (`LocationFieldHandle`). */
+  fieldRef?: Ref<LocationFieldHandle>;
   name: string;
   placeholder?: string;
   required?: boolean;
@@ -253,6 +273,9 @@ export function LocationAutocomplete(props: {
   const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "resolving" | "nearby" | "denied" | "unavailable">("idle");
   const [locationFeedback, setLocationFeedback] = useState<"nearby" | "filled" | "not-found">("nearby");
   const [addressSource, setAddressSource] = useState<SiteLocationParts["source"] | null>(null);
+  // The place the person picked while the field still reads its label, and a Google pick whose parts are still coming.
+  const chosen = useRef<ChosenPlace | null>(null);
+  const pendingChoice = useRef<Promise<ChosenPlace | null> | null>(null);
   const browserKey = getGoogleMapsApiKey();
 
   useEffect(() => {
@@ -265,30 +288,45 @@ export function LocationAutocomplete(props: {
     abort.current?.abort();
   }
 
+  /**
+   * The providers' suggestions for the text: Google's, else (Google denied or unavailable) Photon's. `photonWhenEmpty`
+   * also asks Photon when Google found nothing (`settle`: no provider could answer only when neither did). Null when no
+   * provider answered, or the lookup was cancelled.
+   */
+  const lookUp = useCallback(
+    async (text: string, controller: AbortController, photonWhenEmpty = false): Promise<Suggestion[] | null> => {
+      let results: Suggestion[] | null = null;
+      if (browserKey) {
+        if (!googlePlaces()?.AutocompleteSuggestion) await within(loadGoogleMaps(browserKey), 800, false);
+        if (controller.signal.aborted) return null;
+        const places = googlePlaces();
+        if (places?.AutocompleteSuggestion) {
+          browserSessionToken.current ??= new places.AutocompleteSessionToken();
+          results = await browserSuggestions(text, browserSessionToken.current, nearbyOrigin.current);
+        }
+      } else {
+        sessionToken.current ??= crypto.randomUUID();
+        results = await googleSuggestions(text, sessionToken.current, controller.signal, nearbyOrigin.current);
+      }
+      if (controller.signal.aborted) return null;
+      // A denied or unavailable Google lookup must leave suggestions usable.
+      if (results === null || (photonWhenEmpty && results.length === 0)) {
+        results = await within(photonSuggestions(text, controller.signal, nearbyOrigin.current), PHOTON_WAIT_MS, null);
+      }
+      return controller.signal.aborted ? null : results;
+    },
+    [browserKey],
+  );
+
   const query = useCallback(
     async (text: string) => {
       abort.current?.abort();
       const controller = new AbortController();
       abort.current = controller;
       try {
-        let results: Suggestion[] | null = null;
-        if (browserKey) {
-          if (!googlePlaces()?.AutocompleteSuggestion) await within(loadGoogleMaps(browserKey), 800, false);
-          if (controller.signal.aborted) return;
-          const places = googlePlaces();
-          if (places?.AutocompleteSuggestion) {
-            browserSessionToken.current ??= new places.AutocompleteSessionToken();
-            results = await browserSuggestions(text, browserSessionToken.current, nearbyOrigin.current);
-          }
-        } else {
-          sessionToken.current ??= crypto.randomUUID();
-          results = await googleSuggestions(text, sessionToken.current, controller.signal, nearbyOrigin.current);
-        }
+        const results = await lookUp(text, controller);
         if (controller.signal.aborted) return;
-        // A denied or unavailable Google lookup must leave suggestions usable.
-        if (results === null) {
-          results = await photonSuggestions(text, controller.signal, nearbyOrigin.current);
-        }
+        if (results === null) throw new Error("no provider answered");
         if (!controller.signal.aborted) {
           setSuggestions(rankLocations(text, results, Boolean(nearbyOrigin.current)));
           setOpen(focused.current && results.length > 0);
@@ -302,8 +340,43 @@ export function LocationAutocomplete(props: {
         }
       }
     },
-    [browserKey],
+    [lookUp],
   );
+
+  async function settle(): Promise<SettledPlace> {
+    const read = () => (inputRef.current?.value ?? value).trim();
+    const text = read();
+    if (!text) return { kind: "empty" };
+    const pending = pendingChoice.current;
+    if (pending) {
+      const place = await pending;
+      if (place && place.label.trim() === read()) return { kind: "picked", place };
+    }
+    if (chosen.current && chosen.current.label.trim() === read()) return { kind: "picked", place: chosen.current };
+    // Typed and not picked: looked up once more, whatever the list showed, so a restored draft's text is checked too.
+    cancelQuery();
+    const controller = new AbortController();
+    const results = await lookUp(text, controller, true).catch(() => null);
+    // Typed on while it looked: what the field holds is not settled, so nothing is sent; the list follows the new text.
+    if (read() !== text) return { kind: "choose" };
+    if (results?.length) {
+      allowRefresh.current = false;
+      setSuggestions(rankLocations(text, results, Boolean(nearbyOrigin.current)));
+      setActive(-1);
+      return { kind: "choose" };
+    }
+    setSuggestions([]);
+    setOpen(false);
+    return { kind: "unanswered" };
+  }
+
+  function showSuggestions() {
+    focused.current = true;
+    inputRef.current?.focus();
+    setOpen(true);
+  }
+
+  useImperativeHandle(props.fieldRef, () => ({ settle, showSuggestions }));
 
   function refreshSuggestions() {
     cancelQuery();
@@ -361,9 +434,11 @@ export function LocationAutocomplete(props: {
             setLocationFeedback("filled");
             setAddressSource(place.source);
             setLocationStatus("nearby");
-            const chosen: ChosenPlace = { label: place.label, countryCode: place.countryCode, city: place.city, state: place.state, source: place.source };
-            props.onSelect?.(chosen);
-            props.onSelectionChange?.(chosen);
+            const filled: ChosenPlace = { label: place.label, countryCode: place.countryCode, city: place.city, state: place.state, source: place.source };
+            chosen.current = filled;
+            pendingChoice.current = null;
+            props.onSelect?.(filled);
+            props.onSelectionChange?.(filled);
             return;
           }
           setLocationFeedback(fillGeneration === locationFillGeneration.current ? "not-found" : "nearby");
@@ -390,6 +465,8 @@ export function LocationAutocomplete(props: {
   }
 
   function onChange(text: string) {
+    chosen.current = null;
+    pendingChoice.current = null;
     locationFillGeneration.current += 1;
     setAddressSource(null);
     setLocationFeedback("nearby");
@@ -428,16 +505,26 @@ export function LocationAutocomplete(props: {
     let place: ChosenPlace = { label: suggestion.label, countryCode: suggestion.countryCode,
       city: suggestion.city ?? null, state: suggestion.state ?? null,
       source: suggestion.placeId || suggestion.googlePrediction ? "google_places" : "photon" };
+    chosen.current = null;
+    pendingChoice.current = null;
     if (suggestion.googlePrediction || (suggestion.placeId && pickedSession)) {
       // The visible location has already changed. Clear the prior inferred
       // country and parts while structured details are pending, including on failure.
       props.onSelectionChange?.({ label: suggestion.label, countryCode: null });
-      const parts = suggestion.googlePrediction
-        ? await browserPlaceParts(suggestion.googlePrediction)
-        : await googleDetailsParts(suggestion.placeId!, pickedSession!);
-      if (selectionGeneration.current !== generation) return;
-      place = { label: suggestion.label, countryCode: parts.country, city: parts.city, state: parts.state, source: "google_places" };
+      const details = (async (): Promise<ChosenPlace | null> => {
+        const parts = suggestion.googlePrediction
+          ? await browserPlaceParts(suggestion.googlePrediction)
+          : await googleDetailsParts(suggestion.placeId!, pickedSession!);
+        return selectionGeneration.current === generation
+          ? { label: suggestion.label, countryCode: parts.country, city: parts.city, state: parts.state, source: "google_places" } : null;
+      })();
+      pendingChoice.current = details;
+      const resolved = await details;
+      if (pendingChoice.current === details) pendingChoice.current = null;
+      if (!resolved) return;
+      place = resolved;
     }
+    chosen.current = place;
     props.onSelect?.(place);
     props.onSelectionChange?.(place);
   }

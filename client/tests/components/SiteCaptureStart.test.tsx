@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { PLACE_CHOOSE_FROM_LIST, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
 import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
@@ -21,9 +22,32 @@ const SHARE_LABEL = "Also share an anonymised summary of this job with robot com
 import { renderToString } from "react-dom/server";
 import { SITE_CAPTURE_START_FORM, siteCaptureStartSubmission } from "../../../server/tests/helpers/siteCaptureStartSubmission";
 
-/** The country, chosen in its select: typed text is never read for a country (the privacy gate). */
-function chooseCountry(value: "us" | "non_us") {
-  fireEvent.change(document.querySelector("#start-region")!, { target: { value } });
+/**
+ * The location providers' answers, when a test sets them (`answerPlaces`, `pickPlace`): Google's server proxy and Photon
+ * answer here, outside `fetchMock`, so what a test counts of the form's own requests is unchanged.
+ */
+const places = vi.hoisted(() => ({ answer: null as null | ((url: string) => unknown) }));
+/** Suggestions from the keyless provider for any text (Google's proxy unavailable); none answers when given null. */
+function answerPlaces(features: Record<string, unknown>[] | null) {
+  places.answer = (url) => url.startsWith("/api/location-autocomplete") ? { ok: false, status: 503, json: async () => ({}) }
+    : url.startsWith("https://photon.komoot.io/") ? (features ? photon(features) : { ok: false, status: 503, json: async () => ({}) }) : null;
+}
+/**
+ * The place, picked from the suggestions for what the address field holds (owner, 2026-12-01: the country comes only from
+ * a picked place; the form shows no country select). The suggestion reads exactly as typed, so a test's address is the one
+ * sent; it reports its country alone (the provider's city and state are tested where they matter).
+ */
+async function pickPlace(country: "us" | "non_us", root: ParentNode = document) {
+  const input = root.querySelector<HTMLInputElement>("#start-location")!;
+  const label = input.value.trim() || "12 Testfield Road, Austin, TX";
+  answerPlaces([{ name: label, countrycode: country === "us" ? "US" : "DE", type: "house" }]);
+  try {
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.change(input, { target: { value: label } });
+    const list = await waitFor(() => { const found = root.querySelector<HTMLElement>('[role="listbox"]'); if (!found) throw new Error("no suggestions"); return found; });
+    fireEvent.click(within(list).getAllByRole("option")[0]);
+    await waitFor(() => expect(input).toHaveValue(label));
+  } finally { places.answer = null; }
 }
 
 
@@ -100,7 +124,8 @@ beforeEach(() => {
   created.create.mockReset().mockResolvedValue({ uid: "new-site", email: "owner@example.com", getIdToken: async () => "new-site-token" });
   created.verify.mockReset().mockResolvedValue(undefined);
   created.current.mockReset().mockResolvedValue(null);
-  vi.stubGlobal("fetch", fetchMock);
+  places.answer = null;
+  vi.stubGlobal("fetch", (url: unknown, init?: unknown) => places.answer?.(String(url)) ?? fetchMock(url, init));
   vi.stubGlobal("FormData", window.FormData);
 });
 
@@ -119,16 +144,9 @@ function openDetails() {
   if (!summary.closest("details")!.open) fireEvent.click(summary);
 }
 
+/** The country select the form had until 2026-12-01 (`#start-region`): never shown now. */
 function region() {
   return document.querySelector("#start-region") as HTMLSelectElement | null;
-}
-/**
- * The country select is asked for only when needed (owner, 2026-11-11): pressing the button with no country asks
- * for it. Used where a test chooses a country with no address.
- */
-function askCountry() {
-  if (!region()) fireEvent.submit(screen.getByRole("form"));
-  return region()!;
 }
 
 // The country is not printed any more. A US location shows neither the country select nor the
@@ -210,86 +228,209 @@ it("has no statements disclosure while the one-line consent is off: they are quo
   expect(document.querySelector("[data-consent-statements]")).toBeInTheDocument();
 });
 
-describe("SiteCaptureStart and the country", () => {
-  it("retains the filled city across reload even when the prior place had the same country, and never fills the street", async () => {
-    fetchMock.mockResolvedValue(photon([{ housenumber: "200", street: "East Main Street", city: "Durham", state: "NC", country: "United States", countrycode: "US" }]));
-    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: (success: PositionCallback) => success({ coords: { latitude: 35.9940321, longitude: -78.8986192 } } as GeolocationPosition) } });
-    const view = await renderReady(<SiteCaptureStart />);
-    const input = document.querySelector("#start-location")!;
-    fireEvent.change(input, { target: { value: "Austin, TX" } });
-    // Typed text is never read for a country: it is asked for.
-    expect(region()).toHaveValue("");
-    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
-    // The city it is in, never the street (owner, 2026-11-20).
-    const address = "Durham, NC, United States";
-    await waitFor(() => expect(input).toHaveValue(address));
-    const key = siteCaptureDraftKey(null, "default");
-    await waitFor(() => expect(durability.rows.get(key)?.value.draft).toMatchObject({ location: address, region: "us" }));
-    expect(JSON.stringify(durability.rows.get(key))).not.toMatch(/"(?:latitude|longitude|lat|lng)"/);
-    view.unmount();
-    await renderReady(<SiteCaptureStart />);
-    expect(document.querySelector("#start-location")).toHaveValue(address);
-    expect(screen.getByRole("button", { name: "Use my location" })).toBeInTheDocument();
-    // The address came from "Use my location" and is unedited, so the restored draft keeps its country (owner,
-    // 2026-11-11): the country select does not appear.
-    expectInferredUnitedStates();
-  });
-
-  // Privacy gate (review, 2026-11-11): "Perth, WA", "Vancouver, WA" and "Washington" read as US from the text alone.
-  // Typed text is never read for a country; it always asks, and nothing is sent until a country is chosen.
-  it.each(["Perth, WA", "Vancouver, WA", "Washington", "Austin, TX", "austin tx", "Austin, Texas, United States"])("never reads a country from typed text (%s)", async (location) => {
-    await renderReady(<SiteCaptureStart />);
+/**
+ * Owner, 2026-12-01: the form never shows a country select. The country (what a job's listing and a video need) comes
+ * only from the address picked, a suggestion or "Use my location"; typed text is never read for one (the privacy gate,
+ * review 2026-11-11: "Perth, WA", "Vancouver, WA" and "Washington" read as US from the text alone). An address typed and
+ * not picked is to be chosen from the list; only when no provider can answer for it is it sent as typed, with no country.
+ */
+describe("the country comes only from the address picked", () => {
+  function noCountrySelect() {
+    expect(region()).toBeNull();
+    expect(document.querySelector("select")).toBeNull();
+    expect(screen.queryByText(/Country of the site|Choose the site country|Only needed if your location|Choose the country of the site/)).toBeNull();
+  }
+  function readyToPost() {
+    describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: location } });
-    expect(region()).toHaveValue("");
-    expect(screen.queryByText(nonUsNotice)).toBeNull();
-    fireEvent.submit(screen.getByRole("form"));
-    expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
-    expect(postsTo("/api/inbound-request")).toHaveLength(0);
-    expect(upload.send).not.toHaveBeenCalled();
-  });
+  }
+  function answerPosts() {
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/fixture.synthetic" }) } : photon([]));
+  }
+  const sentBody = () => JSON.parse(postsTo("/api/inbound-request")[0][1].body);
 
-  it("asks again when a chosen place's address is edited by hand", async () => {
-    fetchMock.mockResolvedValue(photon([{ name: "Austin", state: "Texas", country: "United States", countrycode: "US" }]));
+  it("never shows a country select: on load, typed and not picked, picked in the US, picked outside it", async () => {
+    answerPosts();
     await renderReady(<SiteCaptureStart />);
+    noCountrySelect();
+    readyToPost();
     const location = document.querySelector("#start-location")!;
-    fireEvent.change(location, { target: { value: "austin" } });
-    fireEvent.click(await screen.findByText("Austin, Texas, United States"));
-    await waitFor(expectInferredUnitedStates);
     fireEvent.change(location, { target: { value: "Perth, WA" } });
-    expect(region()).toHaveValue("");
-  });
-
-  it.each(["Paris", "Georgia", "Vancouver, CA", "Austin, TX, Germany", "123 Main St", "123 Main St.", "10 High ST", "Warehouse near us"])("asks for country permission without requiring a fuller address (%s)", async (location) => {
-    await renderReady(<SiteCaptureStart />);
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: location } });
-    expect(region()).toBeInTheDocument();
-    expect(screen.queryByText(nonUsNotice)).toBeNull();
+    noCountrySelect();
+    answerPlaces([{ name: "Perth", type: "city", state: "Western Australia", countrycode: "AU" }]);
     fireEvent.submit(screen.getByRole("form"));
-    expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
+    await screen.findByText(PLACE_CHOOSE_FROM_LIST);
+    noCountrySelect();
+    fireEvent.change(location, { target: { value: "Testfield Depot, Austin, TX" } });
+    await pickPlace("us");
+    noCountrySelect();
+    expect(screen.queryByText(nonUsNotice)).toBeNull();
+    expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
+    fireEvent.change(location, { target: { value: "Testweg Depot, Munich" } });
+    await pickPlace("non_us");
+    noCountrySelect();
+    expectInferredOutsideUnitedStates();
+    expect(screen.getByRole("button", { name: "Save my job" })).toBeInTheDocument();
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
-    expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
   });
 
-  it.each(["Berlin, Germany", "London UK", "Toronto, Canada"])("keeps the upload hold once a site outside the US is chosen (%s)", async (location) => {
+  it.each(["Perth, WA", "Vancouver, WA", "Washington", "Austin, TX", "austin tx", "Austin, Texas, United States"])(
+    "never reads a country from typed text (%s): with suggestions for it, nothing is sent until one is chosen", async (typed) => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: typed } });
+      expect(screen.queryByText(nonUsNotice)).toBeNull();
+      answerPlaces([{ name: "Austin", type: "city", state: "Texas", countrycode: "US" }]);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_CHOOSE_FROM_LIST)).toHaveAttribute("id", "start-location-error");
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+      expect(upload.send).not.toHaveBeenCalled();
+      noCountrySelect();
+    });
+
+  it("asks to choose a typed address from the list: said under the field, which takes focus with its suggestions open", async () => {
+    answerPosts();
+    await renderReady(<SiteCaptureStart />);
+    readyToPost();
+    const location = document.querySelector<HTMLInputElement>("#start-location")!;
+    fireEvent.change(location, { target: { value: "Testfield Depot" } });
+    answerPlaces([{ name: "Testfield Depot", type: "house", city: "Austin", state: "Texas", countrycode: "US" }]);
+    fireEvent.submit(screen.getByRole("form"));
+    const error = await screen.findByText(PLACE_CHOOSE_FROM_LIST);
+    expect(error).toHaveAttribute("id", "start-location-error");
+    expect(error.closest(".bare-field")).toBe(location.closest(".bare-field"));
+    expect(location).toHaveAttribute("aria-invalid", "true");
+    expect(location.getAttribute("aria-describedby")).toContain("start-location-error");
+    await waitFor(() => expect(document.activeElement).toBe(location));
+    const list = await screen.findByRole("listbox");
+    expect(location).toHaveAttribute("aria-expanded", "true");
+    expect(within(list).getAllByRole("option").map(option => option.textContent)).toEqual(["Testfield Depot, Austin, Texas"]);
+    expect(fetchMock.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
+    // Picking it clears the ask; the next press posts the place's country and its city, state and country.
+    fireEvent.click(within(list).getByRole("option"));
+    await waitFor(() => expect(document.querySelector("#start-location-error")).toBeNull());
+    expect(location).not.toHaveAttribute("aria-invalid");
+    places.answer = null;
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(sentBody()).toMatchObject({ siteLocation: "Testfield Depot, Austin, Texas", captureRegion: "us",
+      siteLocationMetadata: { source: "photon", city: "Austin", state: "Texas", country: "US" },
+      descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
+  });
+
+  it("asks again once a picked address is edited by hand", async () => {
+    answerPosts();
+    await renderReady(<SiteCaptureStart />);
+    readyToPost();
+    const location = document.querySelector("#start-location")!;
+    fireEvent.change(location, { target: { value: "Testfield Depot, Austin, TX" } });
+    await pickPlace("us");
+    fireEvent.change(location, { target: { value: "Perth, WA" } });
+    expect(screen.queryByText(nonUsNotice)).toBeNull();
+    answerPlaces([{ name: "Perth", type: "city", state: "Western Australia", countrycode: "AU" }]);
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByText(PLACE_CHOOSE_FROM_LIST);
+    expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  });
+
+  it.each([["fail", null], ["find nothing", []]] as const)(
+    "posts a typed address with no country only when Google and Photon both %s for it", async (_how, features) => {
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX" } });
+      answerPlaces(features === null ? null : [...features]);
+      fireEvent.submit(screen.getByRole("form"));
+      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+      // No country (stored as none) under the line the form showed, "Post my job" and v7: such a job is saved, never listed.
+      expect(sentBody()).toMatchObject({ siteLocation: "12 Testfield Road, Austin, TX", captureRegion: "",
+        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
+      expect(sentBody()).not.toHaveProperty("siteLocationMetadata");
+      expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
+      await screen.findByRole("heading", { name: "Your job is saved." });
+      noCountrySelect();
+    });
+
+  it("asks Photon when Google finds nothing for the typed address, and offers what it finds", async () => {
+    answerPosts();
+    await renderReady(<SiteCaptureStart />);
+    readyToPost();
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Testfield Depot" } });
+    places.answer = (url) => url.startsWith("/api/location-autocomplete") ? { ok: true, json: async () => ({ suggestions: [] }) }
+      : url.startsWith("https://photon.komoot.io/") ? photon([{ name: "Testfield Depot", type: "house", city: "Austin", state: "Texas", countrycode: "US" }]) : null;
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByText(PLACE_CHOOSE_FROM_LIST);
+    expect(await screen.findByRole("option", { name: "Testfield Depot, Austin, Texas" })).toBeInTheDocument();
+    expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  });
+
+  it.each(["us", "non_us"] as const)("keeps an older draft's hand-chosen country (%s) without a select, until the address is edited", async (chosen) => {
+    const key = siteCaptureDraftKey(null, "default");
+    const first = await renderReady(<SiteCaptureStart />);
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
+    await waitFor(() => expect(durability.rows.get(key)?.value.draft).toMatchObject({ location: "Austin TX" }));
+    first.unmount();
+    // A draft the form saved before 2026-12-01, whose country select the person set by hand.
+    const stored = durability.rows.get(key)!.value;
+    const draft = { ...stored.draft, region: chosen, regionManuallySet: true };
+    durability.rows.set(key, { retired: false, value: { ...stored, draft } });
+    localStorage.setItem(key, JSON.stringify({ ...stored, draft }));
+    answerPosts();
+    await renderReady(<SiteCaptureStart />);
+    noCountrySelect();
+    if (chosen === "non_us") expectInferredOutsideUnitedStates(); else expect(screen.queryByText(nonUsNotice)).toBeNull();
+    readyToPost();
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(sentBody()).toMatchObject({ siteLocation: "Austin TX", captureRegion: chosen });
+    expect(sentBody()).not.toHaveProperty("siteLocationMetadata");
+    noCountrySelect();
+  });
+
+  it("drops an older draft's hand-chosen country once its address is edited", async () => {
+    const key = siteCaptureDraftKey(null, "default");
+    const first = await renderReady(<SiteCaptureStart />);
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
+    await waitFor(() => expect(durability.rows.get(key)?.value.draft).toMatchObject({ location: "Austin TX" }));
+    first.unmount();
+    const stored = durability.rows.get(key)!.value;
+    const draft = { ...stored.draft, region: "non_us", regionManuallySet: true };
+    durability.rows.set(key, { retired: false, value: { ...stored, draft } });
+    localStorage.setItem(key, JSON.stringify({ ...stored, draft }));
+    answerPosts();
+    await renderReady(<SiteCaptureStart />);
+    expectInferredOutsideUnitedStates();
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
+    expect(screen.queryByText(nonUsNotice)).toBeNull();
+    noCountrySelect();
+    readyToPost();
+    answerPlaces([{ name: "Austin", type: "city", state: "Texas", countrycode: "US" }]);
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByText(PLACE_CHOOSE_FROM_LIST);
+    expect(postsTo("/api/inbound-request")).toHaveLength(0);
+  });
+
+  it.each(["Berlin, Germany", "London UK", "Toronto, Canada"])("keeps the upload hold once a place outside the US is picked (%s)", async (typed) => {
     await renderReady(<SiteCaptureStart />);
     chooseUploadNow();
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: location } });
-    expect(region()).toHaveValue("");
-    chooseCountry("non_us");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: typed } });
+    noCountrySelect();
+    await pickPlace("non_us");
     expectInferredOutsideUnitedStates();
     expect(screen.getAllByText(nonUsNotice)).toHaveLength(1);
     expect(document.querySelector("#start-footage")).toBeNull();
     expect(upload.send).not.toHaveBeenCalled();
   });
 
-  it("posts a typed Austin TX description on the first Start with the existing country contract", async () => {
+  it("posts a picked Austin TX description on the first press with the place's country", async () => {
     signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: null } }]);
     await renderReady(<SiteCaptureStart />);
     await screen.findByText(/This job will be saved to your account\./);
     describeTask("Slide the dishwasher racks");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("link", { name: "Saved to your account" });
     const calls = postsTo("/api/workspace/capture-start");
@@ -298,24 +439,7 @@ describe("SiteCaptureStart and the country", () => {
     expect(upload.send).not.toHaveBeenCalled();
   });
 
-  it("asks again for the country after every address edit, and keeps asking once asked", async () => {
-    await renderReady(<SiteCaptureStart />);
-    const location = document.querySelector("#start-location")!;
-    fireEvent.change(location, { target: { value: "Austin TX" } });
-    chooseCountry("us");
-    expect(region()).toHaveValue("us");
-    fireEvent.change(location, { target: { value: "Paris" } });
-    expect(region()).toHaveValue("");
-    expect(screen.queryByText(nonUsNotice)).toBeNull();
-    fireEvent.change(location, { target: { value: "Paris, France" } });
-    chooseCountry("non_us");
-    expectInferredOutsideUnitedStates();
-    fireEvent.change(location, { target: { value: "" } });
-    expect(region()).toBeInTheDocument();
-    expect(screen.queryByText(nonUsNotice)).toBeNull();
-  });
-
-  it("clears the prior inferred country while a new Google pick awaits details and ignores details after another edit", async () => {
+  it("clears the prior country while a new Google pick awaits details and ignores details after another edit", async () => {
     let resolveDetails: ((place: unknown) => void) | undefined;
     try {
       signedIn({ workspaceType: "site_operator" }, []);
@@ -330,22 +454,24 @@ describe("SiteCaptureStart and the country", () => {
       describeTask("Slide the racks");
       const location = document.querySelector("#start-location")!;
       fireEvent.change(location, { target: { value: "Austin TX" } });
-      expect(region()).toHaveValue("");
       fireEvent.click(await screen.findByText("Berlin, Germany"));
       expect((location as HTMLInputElement).value).toBe("Berlin, Germany");
       expect(screen.queryByText(nonUsNotice)).toBeNull();
+      // Pressed while the pick's details are still coming: nothing is sent before they come.
       fireEvent.submit(screen.getByRole("form"));
       expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
       await waitFor(() => expect(resolveDetails).toBeTypeOf("function"));
       fireEvent.change(location, { target: { value: "Austin TX" } });
       await act(async () => { resolveDetails?.({ countryCode: "DE" }); });
-      // The late details are ignored after the edit, and the typed text resolves nothing: the country is asked for.
-      await waitFor(() => expect(region()).toHaveValue(""));
+      // The late details are ignored after the edit, and the typed text resolves nothing: no country, nothing sent.
+      await waitFor(() => expect(screen.getByText(PLACE_CHOOSE_FROM_LIST)).toBeInTheDocument());
       expect(screen.queryByText(nonUsNotice)).toBeNull();
+      expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
+      noCountrySelect();
     } finally { vi.unstubAllEnvs(); }
   });
 
-  it("recovers a denied Google country lookup by correcting the address", async () => {
+  it("posts a pick whose country the provider could not give with no country, never a guessed one", async () => {
     let resolveDetails: ((place: unknown) => void) | undefined;
     fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
       if (url.startsWith("/api/location-autocomplete/country")) return { ok: true, json: () => new Promise((resolve) => { resolveDetails = resolve; }) };
@@ -355,36 +481,27 @@ describe("SiteCaptureStart and the country", () => {
     });
     try {
       await renderReady(<SiteCaptureStart />);
-      describeTask("Pack cartons");
-      fireEvent.change(document.querySelector("#start-email")!, { target: { value: "fixture@example.invalid" } });
+      readyToPost();
       const location = document.querySelector("#start-location")!;
       fireEvent.change(location, { target: { value: "Warehouse" } });
       fireEvent.click(await screen.findByText("Warehouse"));
       await waitFor(() => expect(resolveDetails).toBeTypeOf("function"));
       await act(async () => { resolveDetails!({ countryCode: null }); });
       fireEvent.submit(screen.getByRole("form"));
-      expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
-      expect(postsTo("/api/inbound-request")).toHaveLength(0);
-      expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
-      fireEvent.change(location, { target: { value: "Austin, TX" } });
-      chooseCountry("us");
-      fireEvent.submit(screen.getByRole("form"));
       await screen.findByText("Your job is saved.", { selector: "h1" });
       expect(postsTo("/api/inbound-request")).toHaveLength(1);
-      expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).toMatchObject({
-        siteLocation: "Austin, TX", captureRegion: "us", descriptionOnly: true, consentAttestation: null,
-      });
+      expect(sentBody()).toMatchObject({ siteLocation: "Warehouse", captureRegion: "", descriptionOnly: true, consentAttestation: null });
+      expect(sentBody()).not.toHaveProperty("siteLocationMetadata");
     } finally { vi.unstubAllEnvs(); }
   });
 
-  it("offers country permission without requiring an address or guessing a country, only once it is needed", async () => {
+  it("asks for the place, never a country, when nothing is given", async () => {
     await renderReady(<SiteCaptureStart />);
-    // First load: three things to fill (the video or film-now, where the job is, the email), no country select.
-    expect(region()).toBeNull();
+    noCountrySelect();
     expect(document.querySelector("#start-location")).not.toBeRequired();
     fireEvent.submit(screen.getByRole("form"));
-    expect(region()).toHaveValue("");
-    expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
+    expect(document.querySelector("#start-location-error")).toHaveTextContent(SITE_PLACE_REQUIRED);
+    noCountrySelect();
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
   });
 
@@ -408,28 +525,29 @@ describe("SiteCaptureStart and the country", () => {
     expect(await screen.findByText(nonUsNotice)).toBeInTheDocument();
   });
 
-  it("focuses country permission if no country was supplied", async () => {
+  it("shows the outside-US line under the button when a pick settled on the press turns out to be outside the US", async () => {
+    let resolveDetails: ((place: unknown) => void) | undefined;
+    fetchMock.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (url.startsWith("/api/location-autocomplete/country")) return { ok: true, json: () => new Promise((resolve) => { resolveDetails = resolve; }) };
+      if (url.startsWith("/api/location-autocomplete")) return { ok: true, json: async () => ({ suggestions: [{ label: "Testweg 4, Munich, Germany", placeId: "fixture-munich" }] }) };
+      return init?.method === "POST" ? { ok: true, status: 200, json: async () => ({ captureUrl: null }) } : photon([]);
+    });
     await renderReady(<SiteCaptureStart />);
-    describeTask("Pack cartons");
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin" } });
-
+    readyToPost();
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Testweg 4" } });
+    fireEvent.click(await screen.findByText("Testweg 4, Munich, Germany"));
+    expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
+    // Pressed under "Post my job" while the pick's details are still coming; they say Germany.
     fireEvent.submit(screen.getByRole("form"));
-
-    expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
-    await waitFor(() => expect(document.activeElement).toBe(region()));
-    expect(fetchMock.mock.calls.filter((call) => call[1]?.method === "POST")).toHaveLength(0);
-  });
-
-  // Stress test, 2026-11-29: the sentence and email fields are marked invalid with their error; the country was not.
-  it("marks the country invalid while its error shows, and clears the mark once one is chosen", async () => {
-    await renderReady(<SiteCaptureStart />);
-    describeTask("Pack cartons");
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin" } });
+    await waitFor(() => expect(resolveDetails).toBeTypeOf("function"));
+    await act(async () => { resolveDetails!({ countryCode: "DE", city: "Munich", state: "Bavaria" }); });
+    // Nothing is sent under a line the person did not read: the form now shows the outside-US line and "Save my job".
+    await screen.findByRole("button", { name: "Save my job" });
+    expectInferredOutsideUnitedStates();
+    expect(postsTo("/api/inbound-request")).toHaveLength(0);
     fireEvent.submit(screen.getByRole("form"));
-    expect(screen.getByText("Choose the country of the site.")).toBeInTheDocument();
-    expect(region()).toHaveAttribute("aria-invalid", "true");
-    chooseCountry("non_us");
-    expect(region()).not.toHaveAttribute("aria-invalid");
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(sentBody()).toMatchObject({ captureRegion: "non_us", descriptionAuthority: { granted: true, statementVersion: "2026-11-30.v9" } });
   });
 });
 
@@ -467,8 +585,8 @@ it("clears an inferred country when the address is edited", async () => {
   fireEvent.change(location, { target: { value: "Berlin" } });
   expect(screen.queryByText(nonUsNotice)).toBeNull();
   fireEvent.change(location, { target: { value: "Berlin, Germany" } });
-  // Typed text resolves nothing: the chosen place's country is gone and the country is asked for.
-  expect(region()).toHaveValue("");
+  // Typed text resolves nothing: the chosen place's country is gone, and no country select is shown.
+  expect(region()).toBeNull();
   expect(screen.queryByText(nonUsNotice)).toBeNull();
 });
 
@@ -483,10 +601,10 @@ function signedIn(setup: { ok?: boolean; workspaceType?: string | null; siteSetu
   });
 }
 
-function fillAndSubmit() {
+async function fillAndSubmit() {
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.submit(screen.getByRole("form"));
 }
 
@@ -508,7 +626,7 @@ it("prepares the phone capture with explicit description authority and no record
   await screen.findByText(/This job will be saved to your account\./);
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   expect(document.querySelector("#start-description-authority")).toBeNull();
   // The line under the button is the one the site agrees to; the full statement is one tap away.
   // A job posted by describing it (owner, 2026-11-29): the line under the button is the described-job statement v7.
@@ -550,7 +668,7 @@ it("asks for the sentence on the first screen, required, and sends it as the con
   openDetails();
   expect(document.querySelector("#start-success")).not.toBeRequired();
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.change(task, { target: { value: "Pack cartons into the shipping box" } });
   fireEvent.change(document.querySelector("#start-success")!, { target: { value: "Every carton is sealed and upright" } });
   fireEvent.submit(screen.getByRole("form"));
@@ -672,7 +790,7 @@ it("starts the film-on-a-phone path with only a description, the place, a countr
   describeTask("Move sealed cartons to the dock");
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  fireEvent.change(askCountry(), { target: { value: "us" } });
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
@@ -689,7 +807,7 @@ it("asks for the sentence under its field and sends nothing until it is given", 
   await renderReady(<SiteCaptureStart />);
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  fireEvent.change(askCountry(), { target: { value: "us" } });
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
@@ -713,7 +831,7 @@ it("asks for the sentence when it has no letter in it, and sends nothing until i
   await renderReady(<SiteCaptureStart />);
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  fireEvent.change(askCountry(), { target: { value: "us" } });
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   const task = document.querySelector<HTMLTextAreaElement>("#start-task")!;
   for (const words of ["...!!!???", "🧹🧽✨", "  12 / 34  "]) {
@@ -743,7 +861,7 @@ it("says a description over 5,000 characters is too long, keeps it whole and sen
   expect(task.value).toHaveLength(5001);
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  fireEvent.change(askCountry(), { target: { value: "us" } });
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(document.activeElement).toBe(task));
@@ -768,7 +886,7 @@ it("posts a 5,000-character description typed with spaces and a line break aroun
   expect(screen.queryByText(/^Your description is/)).toBeNull();
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  fireEvent.change(askCountry(), { target: { value: "us" } });
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
@@ -810,7 +928,7 @@ it("keeps a description over the limit through a reload, with only the limit's l
   expect(screen.queryByText(/This browser can't save your progress/)).toBeNull();
   // The place is required (owner, 2026-11-30; S-7): typed, as a site types it.
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  fireEvent.change(askCountry(), { target: { value: "us" } });
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
@@ -829,7 +947,7 @@ it("asks no street address, and says it will reply when no job link comes back",
   expect(document.querySelector("#start-location")).not.toBeRequired();
   describeTask("Move sealed cartons to the dock");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "100 Congress Ave, Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
@@ -872,7 +990,7 @@ it("asks for the job, the place and the email, and sets the consent in one line 
   expect(document.querySelector("#start-password")).toBeNull();
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "fixture@example.invalid" } });
   expect(fetchMock.mock.calls.filter(call => call[1]?.method === "POST")).toHaveLength(0);
   expect(upload.send).not.toHaveBeenCalled();
@@ -893,7 +1011,7 @@ it("offers no Blueprint filming visit and sends self-capture (visits retired 202
   { const toMethod = document.querySelector(`#start-method-${method}`); if (toMethod) fireEvent.click(toMethod); }
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("link", { name: "Saved to your account" });
   const payload = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
@@ -906,7 +1024,7 @@ it("saves signed-in captures to the authenticated workspace and reuses the reque
   signedIn({ workspaceType: "site_operator" }, [{ ok: false, body: { message: "Try again" } }, { ok: true, body: { captureUrl: null } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
-  fillAndSubmit();
+  await fillAndSubmit();
   await screen.findByRole("alert");
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("link", { name: "Saved to your account" });
@@ -925,7 +1043,7 @@ it("tells a robot-team account up front that the site goes to the emailed link, 
   signedIn({ workspaceType: "robot_team" }, [{ ok: true, body: { captureUrl: "https://example.test/capture" } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText("This account isn't set up for sites. We'll email you a private link to your job instead.");
-  fillAndSubmit();
+  await fillAndSubmit();
   await screen.findByText(/we saved this job to the private link we emailed to owner@example\.com\. You can save it to a site account from that link\./);
   expect(screen.queryByRole("link", { name: "Saved to your account" })).toBeNull();
   expect(postsTo("/api/workspace/capture-start")).toHaveLength(0);
@@ -939,7 +1057,7 @@ it("lets a signed-in account with no workspace type yet post the job with the fo
   await screen.findByText(/This job will be saved to your account\./);
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByText("Your job is saved.", { selector: "h1" });
   expect(postsTo("/api/workspace/capture-start")).toHaveLength(1);
@@ -960,7 +1078,7 @@ it("lets a legacy-role account post through its private job link, with no upload
 it("falls back to the emailed link with the same answers when the workspace refuses the account", async () => {
   signedIn({ workspaceType: "site_operator" }, [{ ok: false, status: 403, body: { error: "This action requires a site account." } }, { ok: true, body: { captureUrl: null } }]);
   await renderReady(<SiteCaptureStart />);
-  fillAndSubmit();
+  await fillAndSubmit();
   await screen.findByText(/we saved this job to the private link we emailed to owner@example\.com\. You can save it to a site account from that link\./);
   expect(screen.queryByRole("alert")).toBeNull();
   const refused = postsTo("/api/workspace/capture-start"), fallback = postsTo("/api/inbound-request");
@@ -977,7 +1095,7 @@ it("opens the job page after posting, with no filming handoff on the form", asyn
   await renderReady(<SiteCaptureStart />);
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.com" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByText("Your job is saved.", { selector: "h1" });
@@ -1005,7 +1123,7 @@ describe("SiteCaptureStart and a video that already exists", () => {
     expect(document.querySelector("#start-footage")).toBeNull();
     describeTask("Pack cartons");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("heading", { name: "Your job is saved." });
     const sent = JSON.parse(postsTo("/api/workspace/capture-start")[0][1].body);
@@ -1019,7 +1137,7 @@ describe("SiteCaptureStart and a video that already exists", () => {
   it("saves a site outside the US under v9, with the hold notice and no video field", async () => {
     await renderReady(<SiteCaptureStart />);
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "London" } });
-    chooseCountry("non_us");
+    await pickPlace("non_us");
     expectInferredOutsideUnitedStates();
     expect(document.querySelector("#start-footage")).toBeNull();
     expect(screen.getByRole("button", { name: "Save my job" })).toBeVisible();
@@ -1052,7 +1170,7 @@ it("recovers the same intake identity and draft after a lost response and reload
   signedIn({ workspaceType: "site_operator" }, [{ ok: false, body: { message: "Connection lost after save" } }, { ok: true, body: { captureUrl: "/capture-upload/tok.signed" } }]);
   const first = await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
-  fillAndSubmit();
+  await fillAndSubmit();
   await screen.findByRole("alert");
   const original = postsTo("/api/workspace/capture-start")[0][1].body;
   // A delayed autocomplete read can finish between the two submissions.
@@ -1081,7 +1199,7 @@ it.each(intakeCases)("$caseId $method intake $location $outcome", async ({ metho
   describeTask("Move sealed cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: location } });
   // Typed text is never read for a country: the site chooses it.
-  chooseCountry(location.startsWith("Austin") ? "us" : "non_us");
+  await pickPlace(location.startsWith("Austin") ? "us" : "non_us");
   const file = document.querySelector("#start-footage");
   if (file) fireEvent.change(file, { target: { files: [new File(["synthetic"], "original.mp4", { type: "video/mp4" })] } });
   fireEvent.submit(screen.getByRole("form"));
@@ -1097,7 +1215,7 @@ it("allows corrected fields after a proven validation rejection", async () => {
   signedIn({ workspaceType: "site_operator" }, [{ ok: false, status: 422, body: { message: "Correct task" } }, { ok: true, body: { captureUrl: null } }]);
   await renderReady(<SiteCaptureStart />);
   await screen.findByText(/This job will be saved to your account\./);
-  fillAndSubmit();
+  await fillAndSubmit();
   await screen.findByText("Correct task");
   describeTask("Corrected task");
   fireEvent.submit(screen.getByRole("form"));
@@ -1118,7 +1236,7 @@ it("replays uncertain original answers, ignoring later edits", async () => {
   await renderReady(<SiteCaptureStart />);
   describeTask("Original task");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "original@example.invalid" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByText("Uncertain save");
@@ -1148,7 +1266,7 @@ for (const code of ["intake_email_daily_limit", "intake_ip_daily_limit", "intake
     await renderReady(<SiteCaptureStart />);
     describeTask("Original task");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "first@example.invalid" } });
     fireEvent.submit(screen.getByRole("form"));
     // Finding B-09 (owner, 2026-11-29): it says the job was not saved, and keeps what the site typed.
@@ -1193,17 +1311,33 @@ it("waits for auth resolution before reading a private anonymous draft", async (
 });
 
 
-it("keeps a chosen country across reload, and asks for it again once the address is edited", async () => {
+it("keeps a picked place's country across reload, and drops it once the address is edited", async () => {
   const first = await renderReady(<SiteCaptureStart />);
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   first.unmount();
+  fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+    ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
+  const second = await renderReady(<SiteCaptureStart />);
+  expect(region()).toBeNull();
+  describeTask("Pack cartons");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  // Restored unedited, the place keeps its country: the press sends it without asking anything.
+  fireEvent.submit(screen.getByRole("form"));
+  await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+  expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).toMatchObject({ siteLocation: "Austin TX", captureRegion: "us",
+    siteLocationMetadata: { source: "photon", country: "US" } });
+  second.unmount();
+  localStorage.clear(); durability.rows.clear();
   await renderReady(<SiteCaptureStart />);
-  expect(region()).toHaveValue("us");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin TX" } });
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
-  // Editing the address re-asks: nothing is read from the typed text, so the country is empty and nothing is held.
-  expect(region()).toHaveValue("");
+  // Editing the address drops it: nothing is read from the typed text, and nothing is held.
+  expect(region()).toBeNull();
   expect(screen.queryByText(nonUsNotice)).toBeNull();
+  const key = siteCaptureDraftKey(null, "default");
+  await waitFor(() => expect(durability.rows.get(key)?.value.draft).toMatchObject({ location: "Berlin, Germany", region: "" }));
 });
 
 it("never keeps a country a restored draft did not choose in the select (an older draft may hold a guess)", async () => {
@@ -1217,8 +1351,13 @@ it("never keeps a country a restored draft did not choose in the select (an olde
   durability.rows.set(key, { ...durability.rows.get(key)!, value: { ...stored, draft: { ...stored.draft, region: "us", regionManuallySet: false } } });
   localStorage.setItem(key, JSON.stringify({ ...stored, draft: { ...stored.draft, region: "us", regionManuallySet: false } }));
   await renderReady(<SiteCaptureStart />);
-  expect(region()).toHaveValue("");
+  expect(region()).toBeNull();
+  // The guess is not used: the restored text is looked up again on the press, and chosen from the list.
+  describeTask("Pack cartons");
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+  answerPlaces([{ name: "Perth", type: "city", state: "Western Australia", countrycode: "AU" }]);
   fireEvent.submit(screen.getByRole("form"));
+  await screen.findByText(PLACE_CHOOSE_FROM_LIST);
   expect(postsTo("/api/inbound-request")).toHaveLength(0);
 });
 
@@ -1243,7 +1382,7 @@ it("asks no frequency or buying-stage question and submits without either", asyn
     ["start-email", "qa@example.invalid"]]) {
     fireEvent.change(document.querySelector(`#${id}`)!, { target: { value } });
   }
-  chooseCountry("us");
+  await pickPlace("us");
   expect(document.querySelector("#start-frequency")).toBeNull();
   expect(document.querySelector("#start-readiness")).toBeNull();
   expect(document.querySelector('[name*="Budget"]')).toBeNull();
@@ -1267,7 +1406,7 @@ it("A-R-033 v2 a pre-mounted tab replays the same uncertain request despite edit
   for (const [id, value] of [["start-task", "Original task"], ["start-location", "Austin TX"], ["start-email", "qa@example.invalid"]]) {
     fireEvent.change(first.container.querySelector(`#${id}`)!, { target: { value } });
   }
-  fireEvent.change(first.container.querySelector("#start-region")!, { target: { value: "us" } });
+  await pickPlace("us", first.container);
   const second = await renderReady(<SiteCaptureStart />);
   fireEvent.change(second.container.querySelector("#start-task")!, { target: { value: "Other task in stale tab" } });
   fireEvent.submit(first.container.querySelector("form")!);
@@ -1287,7 +1426,7 @@ it("RETURN-PERSISTED-RELOAD-001 keeps restored fields in both stores before subm
     ["start-email", "fixture@example.invalid"]]) {
     fireEvent.change(document.querySelector(`#${id}`)!, {target: {value}});
   }
-  chooseCountry("us");
+  await pickPlace("us");
   await act(async () => {});
   const key = "bp-site-capture:v1:anonymous:default";
   const previous = JSON.parse(localStorage.getItem(key)!);
@@ -1314,7 +1453,7 @@ it("tells a site outside the US once that companies can't see its saved job, and
   await renderReady(<SiteCaptureStart />);
   describeTask("Move totes from the shelf to the packing table");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
-  chooseCountry("non_us");
+  await pickPlace("non_us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   fireEvent.submit(screen.getByRole("form"));
   await screen.findByRole("heading", { name: "Your job is saved." });
@@ -1332,7 +1471,7 @@ it("submits under v7 in the United States and v9 outside it, with no share box a
   const task = "Acme at 123 High Street slides dishwasher racks";
   describeTask(task);
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-  chooseCountry("us");
+  await pickPlace("us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   openDetails();
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
@@ -1349,7 +1488,7 @@ it("submits under v7 in the United States and v9 outside it, with no share box a
   await renderReady(<SiteCaptureStart />);
   describeTask(task);
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
-  chooseCountry("non_us");
+  await pickPlace("non_us");
   fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
   expect(document.querySelector("[data-consent-line]")!.textContent).toBe(SITE_START_CONSENT_SAVED_V9);
   fireEvent.submit(screen.getByRole("form"));
@@ -1364,7 +1503,7 @@ it("offers account setup only after the site and job have been saved", async () 
   fetchMock.mockResolvedValue({ ok: true, json: async () => ({ captureUrl: "/capture-upload/job.saved", claimUrl: "/claim/job.signed" }) });
   await renderReady(<SiteCaptureStart />);
   expect(screen.queryByRole("link", { name: "Save to my account ›" })).not.toBeInTheDocument();
-  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.com" } }); fillAndSubmit();
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.com" } }); await fillAndSubmit();
   // The private link already supports this job; an account stays one optional, quiet link.
   const optional = await screen.findByRole("link", { name: "Save to my account ›" });
   expect(optional).toHaveAttribute("href", "/claim/job.signed");
@@ -1382,51 +1521,40 @@ describe("guest intake without account ceremony", () => {
     return photon([]);
   }); }
   // Owner, 2026-11-29: a guest posts with a description, the place and an email; a video is added on the job page.
-  function fillGuest() {
+  async function fillGuest() {
     void video;
     fireEvent.change(document.querySelector("#start-location")!,{target:{value:"Austin, TX"}});
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!,{target:{value:"Owner@Example.com"}});
     describeTask("Pack cartons");
   }
-  // The place is required (owner, 2026-11-30; S-7): a city typed, no street address and no structured place made up.
-  it("posts with email, a typed city and country permission while leaving the street address unknown, and sends no video", async () => {
+  // The place is required (owner, 2026-11-30; S-7), picked from the suggestions (owner, 2026-12-01).
+  it("posts with email and a picked place, sending its city, state and country and no video", async () => {
     answer(); upload.send.mockResolvedValue({ status: "done" });
     await renderReady(<SiteCaptureStart />);
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-    fireEvent.change(askCountry(), { target: { value: "us" } });
+    await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.com" } });
     describeTask("Pack cartons");
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("heading", { name: "Your job is saved." });
     const [[, request]] = postsTo("/api/inbound-request");
-    expect(JSON.parse(request.body)).not.toHaveProperty("siteLocationMetadata");
+    expect(JSON.parse(request.body).siteLocationMetadata).toEqual({ source: "photon", country: "US" });
     expect(JSON.parse(request.body)).toMatchObject({ siteName: "Austin, TX", siteLocation: "Austin, TX", captureRegion: "us",
       email: "owner@example.com", taskStatement: "Pack cartons", accountSignup: false, descriptionOnly: true, hasExistingFootage: false });
     expect(created.create).not.toHaveBeenCalled();
     expect(upload.send).not.toHaveBeenCalled();
   });
-  it("retains country permission across reload without manufacturing an address", async () => {
-    answer();
-    const view = await renderReady(<SiteCaptureStart />);
-    fireEvent.change(askCountry(), { target: { value: "us" } });
-    const key = siteCaptureDraftKey(null, "default");
-    await waitFor(() => expect(durability.rows.get(key)?.value.draft).toMatchObject({ location: "", region: "us", regionManuallySet: true }));
-    view.unmount();
-    await renderReady(<SiteCaptureStart />);
-    expect(region()).toHaveValue("us");
-    expect(document.querySelector("#start-location")).toHaveValue("");
-  });
-  it("keeps the outside-US recording hold without requiring a city or address", async () => {
+  it("keeps the outside-US recording hold once a place outside the US is picked", async () => {
     await renderReady(<SiteCaptureStart />);
     chooseUploadNow();
-    fireEvent.change(askCountry(), { target: { value: "non_us" } });
+    await pickPlace("non_us");
     expectInferredOutsideUnitedStates();
     expect(document.querySelector("#start-footage")).toBeNull();
     expect(upload.send).not.toHaveBeenCalled();
   });
   it("posts under the signed private job link without company or password",async()=>{
-    answer(); upload.send.mockResolvedValue({status:"done"}); await renderReady(<SiteCaptureStart/>);fillGuest();
+    answer(); upload.send.mockResolvedValue({status:"done"}); await renderReady(<SiteCaptureStart/>);await fillGuest();
     expect(document.querySelector("#start-password")).toBeNull();
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("heading",{name:"Your job is saved."});
@@ -1439,14 +1567,14 @@ describe("guest intake without account ceremony", () => {
   });
   it("does not require an existing email account holder to leave intake to sign in",async()=>{
     answer();created.create.mockRejectedValue({code:"auth/email-already-in-use"});upload.send.mockResolvedValue({status:"done"});
-    await renderReady(<SiteCaptureStart/>);fillGuest();fireEvent.submit(screen.getByRole("form"));
+    await renderReady(<SiteCaptureStart/>);await fillGuest();fireEvent.submit(screen.getByRole("form"));
     await screen.findByRole("heading",{name:"Your job is saved."});
     expect(created.create).not.toHaveBeenCalled();expect(upload.send).not.toHaveBeenCalled();
   });
   it("recovers an uncertain guest save with the same private retry authority",async()=>{
     let saves=0;fetchMock.mockImplementation(async (_url:string,init?:{method?:string})=>init?.method==="POST"
       ?{ok:++saves>1,status:saves>1?201:503,json:async()=>saves>1?{captureUrl}:{message:"Uncertain save"}}:photon([]));
-    await renderReady(<SiteCaptureStart/>);fillGuest();fireEvent.submit(screen.getByRole("form"));
+    await renderReady(<SiteCaptureStart/>);await fillGuest();fireEvent.submit(screen.getByRole("form"));
     await screen.findByText("Uncertain save");fireEvent.click(screen.getByRole("button",{name:"Recover saved job"}));
     // A recovered save opens the job page as it is (no taps step: the job was posted before).
     expect(await screen.findByRole("link",{name:"Open my job"})).toHaveAttribute("href", `${captureUrl}?step=taps`);
@@ -1498,7 +1626,7 @@ describe("with the one-line consent switched off", () => {
     expect(document.querySelector("details[data-agreeing]")).toBeNull();
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
@@ -1517,7 +1645,7 @@ describe("with the one-line consent switched off", () => {
     await renderReady(<SiteCaptureStart />);
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Berlin, Germany" } });
-    chooseCountry("non_us");
+    await pickPlace("non_us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     expect(document.querySelector("[data-consent-statements]")).toHaveTextContent("By pressing Save my job, you agree to our Terms and Privacy Policy and confirm:");
     fireEvent.submit(screen.getByRole("form"));
@@ -1607,7 +1735,7 @@ describe("the country a place gave is kept", () => {
     expectInferredOutsideUnitedStates();
     expect(region()).toBeNull();
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Munich, Germany, Bavaria" } });
-    expect(region()).toHaveValue("");
+    expect(region()).toBeNull();
     expect(screen.queryByText(nonUsNotice)).toBeNull();
   });
 
@@ -1621,17 +1749,19 @@ describe("the country a place gave is kept", () => {
     expect(JSON.parse(localStorage.getItem(key)!).draft.placeParts).toBeUndefined();
     first.unmount();
     await renderReady(<SiteCaptureStart />);
-    expect(region()).toHaveValue("");
+    expect(region()).toBeNull();
     fireEvent.submit(screen.getByRole("form"));
+    await screen.findByText("Say what the robot should do.");
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
-    // Typed over, the picked place's parts are gone: the typed text is sent alone.
+    // Typed over, the picked place's country and parts are gone. No provider answers for the typed text here, so it is
+    // sent alone, with no country.
     describeTask("Move sealed cartons to the dock");
-    fireEvent.change(region()!, { target: { value: "non_us" } });
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
     const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
     expect(sent.siteLocation).toBe("Perth, WA");
+    expect(sent.captureRegion).toBe("");
     expect(sent.siteLocationMetadata).toBeUndefined();
   });
 
@@ -1646,7 +1776,13 @@ describe("the country a place gave is kept", () => {
     localStorage.setItem(key, JSON.stringify({ ...stored, draft }));
     durability.rows.set(key, { retired: false, value: { ...stored, draft } });
     await renderReady(<SiteCaptureStart />);
-    expect(region()).toHaveValue("");
+    expect(region()).toBeNull();
+    describeTask("Move sealed cartons to the dock");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    answerPlaces([{ name: "Perth", type: "city", state: "Western Australia", countrycode: "AU" }]);
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByText(PLACE_CHOOSE_FROM_LIST);
+    expect(postsTo("/api/inbound-request")).toHaveLength(0);
   });
 
   it("keeps it when the location preference is cleared after the address was filled", async () => {
@@ -1658,13 +1794,18 @@ describe("the country a place gave is kept", () => {
     expectInferredUnitedStates();
   });
 
-  it("asks for it when \"Use my location\" finds an address with no country", async () => {
+  it("sends no country when \"Use my location\" finds an address the provider gives no country for", async () => {
     serve(locate({ housenumber: "4201", street: "West Parmer Lane", city: "Austin", state: "Texas", country: "United States" }), []);
     await renderReady(<SiteCaptureStart />);
     await useMyLocation();
+    describeTask("Move sealed cartons to the dock");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.submit(screen.getByRole("form"));
-    expect(region()).toHaveValue("");
-    expect(postsTo("/api/inbound-request")).toHaveLength(0);
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
+    expect(sent).toMatchObject({ siteLocation: FILLED, captureRegion: "" });
+    expect(sent.siteLocationMetadata).toBeUndefined();
+    expect(region()).toBeNull();
   });
 });
 
@@ -1673,10 +1814,10 @@ describe("the country a place gave is kept", () => {
  * 2026-11-11: "Invalid email format" above the button, then a job reference).
  */
 describe("an email we cannot send to", () => {
-  function fillWith(email: string) {
+  async function fillWith(email: string) {
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: email } });
   }
   function expectUnderEmail(sentence: string) {
@@ -1696,7 +1837,7 @@ describe("an email we cannot send to", () => {
   ])("checks %s in the browser before anything is sent", async (email, sentence) => {
     fetchMock.mockResolvedValue(photon([]));
     await renderReady(<SiteCaptureStart />);
-    fillWith(email);
+    await fillWith(email);
     fireEvent.submit(screen.getByRole("form"));
     expectUnderEmail(sentence);
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-email")));
@@ -1718,7 +1859,7 @@ describe("an email we cannot send to", () => {
     fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
       ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
     await renderReady(<SiteCaptureStart />);
-    fillWith("yeet@gmail.com");
+    await fillWith("yeet@gmail.com");
     fireEvent.blur(document.querySelector("#start-email")!);
     const help = document.querySelector("#start-email-help")!;
     expect(help).toHaveTextContent(HINT);
@@ -1734,7 +1875,7 @@ describe("an email we cannot send to", () => {
 
   it("gives no hint for a.b.c.d.e.f@gmail.com: eleven characters, counted as Google counts them", async () => {
     await renderReady(<SiteCaptureStart />);
-    fillWith("a.b.c.d.e.f@gmail.com");
+    await fillWith("a.b.c.d.e.f@gmail.com");
     fireEvent.blur(document.querySelector("#start-email")!);
     expect(document.querySelector("#start-email-help")).toHaveTextContent("We send your private job link here.");
   });
@@ -1743,13 +1884,16 @@ describe("an email we cannot send to", () => {
     fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
       ? { ok: false, status: 400, json: async () => ({ ok: false, field: "email", code: "temporary_address", message: "Something else" }) } : photon([]));
     await renderReady(<SiteCaptureStart />);
-    fillWith("owner@example.test");
+    await fillWith("owner@example.test");
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(document.querySelector("#start-email-error")).not.toBeNull());
     expectUnderEmail("We can't send to a temporary email address. Use one you check.");
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-email")));
     expect(screen.queryByRole("button", { name: /Recover saved job/ })).toBeNull();
-    expect(region()).toHaveValue("us");
+    // The picked place stays picked: no select, nothing to choose again.
+    expect(region()).toBeNull();
+    expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
+    expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
   });
 
   it("does every check itself: no browser bubble, a missing sentence said under its field", async () => {
@@ -1759,7 +1903,7 @@ describe("an email we cannot send to", () => {
     expect(document.querySelector("#start-email")).toHaveAttribute("type", "email");
     expect(document.querySelector("#start-email")).toHaveAttribute("autocomplete", "email");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-    fireEvent.change(askCountry(), { target: { value: "us" } });
+    await pickPlace("us");
     fireEvent.submit(screen.getByRole("form"));
     expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do.");
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-task")));
@@ -1770,7 +1914,7 @@ describe("an email we cannot send to", () => {
     fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
       ? { ok: false, status: 400, json: async () => ({ ok: false, message: "Recording permission was not confirmed, so the request cannot be accepted" }) } : photon([]));
     await renderReady(<SiteCaptureStart />);
-    fillWith("owner@example.test");
+    await fillWith("owner@example.test");
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByText(/Recording permission was not confirmed/);
     expect(screen.getByText(/If this keeps happening, email hello@tryblueprint\.io and include this reference: capture-/)).toBeInTheDocument();
@@ -1813,7 +1957,7 @@ describe("the bot trap", () => {
     await renderReady(<SiteCaptureStart />);
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.change(trap(), { target: { value: "https://spam.example" } });
     fireEvent.submit(screen.getByRole("form"));
@@ -1828,7 +1972,7 @@ describe("the bot trap", () => {
     const post = async (trapValue: string) => {
       describeTask("Move sealed cartons to the dock");
       fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-      chooseCountry("us");
+      await pickPlace("us");
       fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
       if (trapValue) fireEvent.change(trap(), { target: { value: trapValue } });
       fireEvent.submit(screen.getByRole("form"));
@@ -1861,7 +2005,6 @@ describe("the place", () => {
   function fillAllButPlace() {
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-    fireEvent.change(askCountry(), { target: { value: "us" } });
   }
   function expectUnderPlace() {
     const input = document.querySelector("#start-location")!;
@@ -1883,7 +2026,7 @@ describe("the place", () => {
     // Typing a place clears the sentence, and the job is sent with it.
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
     expect(document.querySelector("#start-location-error")).toBeNull();
-    chooseCountry("us");
+    await pickPlace("us");
     fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
       ? { ok: true, status: 201, json: async () => ({ captureUrl: null }) } : photon([]));
     fireEvent.submit(screen.getByRole("form"));
@@ -1894,7 +2037,6 @@ describe("the place", () => {
   it("with no description either, focuses the description first and says both", async () => {
     await renderReady(<SiteCaptureStart />);
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
-    fireEvent.change(askCountry(), { target: { value: "us" } });
     fireEvent.submit(screen.getByRole("form"));
     expect(document.querySelector("#start-task-error")).toHaveTextContent("Say what the robot should do.");
     expectUnderPlace();
@@ -1908,7 +2050,7 @@ describe("the place", () => {
     await renderReady(<SiteCaptureStart />);
     fillAllButPlace();
     fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });
-    chooseCountry("us");
+    await pickPlace("us");
     fireEvent.submit(screen.getByRole("form"));
     await waitFor(() => expect(document.querySelector("#start-location-error")).not.toBeNull());
     expectUnderPlace();

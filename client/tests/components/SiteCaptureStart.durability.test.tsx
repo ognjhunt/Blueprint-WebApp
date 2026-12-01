@@ -5,11 +5,25 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SiteCaptureStart } from '@/components/site/SiteCaptureStart';
 import { newSiteCaptureRecovery, siteCaptureDraftKey, SITE_CAPTURE_DRAFT_TTL_MS } from '@/lib/siteCaptureDraft';
 
-/** The country, chosen in its select: typed text is never read for a country (the privacy gate). */
-function chooseCountry(value: "us" | "non_us") {
-  fireEvent.change(document.querySelector("#start-region")!, { target: { value } });
+/**
+ * The place, picked from the suggestions for what the address field holds (owner, 2026-12-01: the country comes only from
+ * a picked place; the form shows no country select). The keyless provider answers here, outside `fetchMock`, with one
+ * suggestion that reads exactly as typed.
+ */
+async function pickPlace(country: "us" | "non_us") {
+  const input = document.querySelector<HTMLInputElement>("#start-location")!;
+  const label = input.value.trim();
+  places.answer = (url) => url.startsWith("/api/location-autocomplete") ? { ok: false, status: 503, json: async () => ({}) }
+    : url.startsWith("https://photon.komoot.io/") ? { ok: true, json: async () => ({ features: [{ properties: { name: label, countrycode: country === "us" ? "US" : "DE" } }] }) } : null;
+  try {
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.change(input, { target: { value: label } });
+    fireEvent.click(await screen.findByRole("option", { name: label }));
+    await vi.waitFor(() => expect(input).toHaveValue(label));
+  } finally { places.answer = null; }
 }
 
+const places = vi.hoisted(() => ({ answer: null as null | ((url: string) => unknown) }));
 const state = vi.hoisted(() => ({ user: null as any, rows: new Map<string, any>(), writes: vi.fn(), retireFailure: false, failWritesExcept: null as string | null }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ currentUser: state.user, loading: false }) }));
 vi.mock('@/lib/csrf', () => ({ withCsrfHeader: async (h: any) => h }));
@@ -25,7 +39,7 @@ const fetchMock = vi.fn();
 let hold = false;
 let release: undefined | (() => Promise<void>);
 let queued = 0;
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.rows.clear(); state.retireFailure = false; state.failWritesExcept = null; state.writes.mockClear(); state.user = { uid: 'old-owned-fixture', email: 'owned@example.invalid', getIdToken: async () => 'owned-fixture-token' }; hold = false; release = undefined; queued = 0; vi.stubGlobal('FormData', window.FormData); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ workspaceType: 'site_operator', features: [] }) }); vi.stubGlobal('navigator', { userAgent: 'fixture', locks: { request: async (key: string, action: () => unknown) => { if (hold && key === siteCaptureDraftKey('old-owned-fixture', 'default')) {
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.rows.clear(); state.retireFailure = false; state.failWritesExcept = null; state.writes.mockClear(); state.user = { uid: 'old-owned-fixture', email: 'owned@example.invalid', getIdToken: async () => 'owned-fixture-token' }; hold = false; release = undefined; queued = 0; vi.stubGlobal('FormData', window.FormData); places.answer = null; vi.stubGlobal('fetch', (url: unknown, init?: unknown) => places.answer?.(String(url)) ?? fetchMock(url, init)); fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ workspaceType: 'site_operator', features: [] }) }); vi.stubGlobal('navigator', { userAgent: 'fixture', locks: { request: async (key: string, action: () => unknown) => { if (hold && key === siteCaptureDraftKey('old-owned-fixture', 'default')) {
             hold = false;
             queued++;
             return new Promise((resolve, reject) => { release = async () => { try {
@@ -59,7 +73,7 @@ it('queued freeze checks mounted account inside the lock before dispatch', async
     await ready();
     fireEvent.change(document.querySelector('#start-task')!, { target: { value: 'Owned original task' } });
     fireEvent.change(document.querySelector('#start-location')!, { target: { value: 'Austin TX' } });
-    chooseCountry("us");
+    await pickPlace("us");
     await act(async () => { });
     const key = siteCaptureDraftKey('old-owned-fixture', 'default');
     const before = localStorage.getItem(key);
@@ -81,7 +95,7 @@ async function saveJob() {
     fetchMock.mockImplementation(async (_url,init)=>({ok:true,status:200,json:async()=>init?.method==='POST'?{captureUrl:'/capture-upload/owned-new-job-fixture'}:{workspaceType:'site_operator',features:[]}}));
     const first=render(<SiteCaptureStart />);await ready();
     for(const [id,value] of [['start-task','A saved description'],['start-location','Austin, TX']])fireEvent.change(document.querySelector('#'+id)!,{target:{value}});
-    chooseCountry('us');
+    await pickPlace('us');
     fireEvent.submit(screen.getByRole('form'));await screen.findByRole('heading',{name:'Your job is saved.'});
     first.unmount();
     const view=render(<SiteCaptureStart />);await ready();
