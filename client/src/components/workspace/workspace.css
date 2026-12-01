@@ -10,7 +10,11 @@
   --bp-paper-50: #f0f1e9;
   color: var(--ws-ink);
   background: var(--ws-paper);
-  font-family: "DM Sans", sans-serif;
+  /* The public pages' and Find jobs' typeface, with their fallback (owner, 2026-12-01: one typeface across the product;
+     `minimal-site.css`). Without "Helvetica Neue" the account pages fell back to a different face whenever DM Sans had
+     not loaded. */
+  font-family: "DM Sans", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
   display: flex;
   font-size: 15px;
@@ -996,7 +1000,7 @@
   border: 1px solid #b7bead;
   padding: 32px;
   margin: auto;
-  font-family: "DM Sans", sans-serif;
+  font-family: "DM Sans", "Helvetica Neue", sans-serif;
 }
 .ws-native-dialog::backdrop {
   background: #22251e66;
