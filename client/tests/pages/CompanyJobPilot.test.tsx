@@ -146,7 +146,7 @@ describe("the company's line for an introduction that was not made", () => {
     const { pilotCompanyRefusedLine } = await import("@/lib/pilotOffers");
     expect(pilotCompanyRefusedLine("company_email_failed")).toMatch(/The site can still accept your application\.$/);
     expect(pilotCompanyRefusedLine("company_not_approved", true)).not.toMatch(/The site can still accept/);
-    expect(pilotCompanyRefusedLine("company_not_approved", true)).toMatch(/^Your application is saved, but the introduction was not made\. .+\.$/);
+    expect(pilotCompanyRefusedLine("company_not_approved", true)).toMatch(/^Your application is saved, but your agreement to meet did not go through\. .+\.$/);
   });
 });
 
