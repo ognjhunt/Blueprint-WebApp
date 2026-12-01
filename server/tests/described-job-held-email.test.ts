@@ -105,7 +105,8 @@ describe("the job link email of a described job whose sentence is held", () => {
     const post = await start();
     expect((await post(described("clean-guest", "clean-guest@site.test", CLEAN))).status).toBe(201);
     expect((await post(described("clean-verified", "clean-verified@site.test", CLEAN), true)).status).toBe(201);
-    expect(firstEmail("clean-guest")?.body).toContain("Open your job from this link to put it in front of approved deployment companies.");
+    expect(firstEmail("clean-guest")?.body).toContain("Your job is not in front of deployment companies until you open the link");
+    expect(firstEmail("clean-guest")?.body).not.toContain("Open your job from this link to put it in front");
     expect(firstEmail("clean-verified")?.body).toContain("Your job is posted.");
     for (const id of ["clean-guest", "clean-verified"]) expect(firstEmail(id)?.body).not.toContain(REWORD_LINE);
   });

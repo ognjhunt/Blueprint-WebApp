@@ -757,7 +757,9 @@ describe("the job link email of a described job", () => {
     // The one step left is in its subject and its first line (stress test X-1, owner-approved 2026-11-30).
     expect(waiting.subject).toBe("One step left: put your job in front of companies");
     expect(waiting.body.split("\n")[0]).toBe("Your job is not in front of deployment companies until you open the link below.");
-    expect(waiting.body).toContain("Open your job from this link to put it in front of approved deployment companies.");
+    // Said once, by the first line (owner, 2026-12-01): no second sentence saying the same.
+    expect(waiting.body).not.toContain("Open your job from this link to put it in front of approved deployment companies.");
+    expect(waiting.body.split("\n")[2]).toMatch(/^You can add a video any time\./);
     expect(posted.subject).toBe("Your Blueprint job link");
     for (const message of [posted, waiting]) {
       expect(message.body).not.toMatch(/video is required|required/i);
