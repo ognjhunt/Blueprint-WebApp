@@ -33,6 +33,10 @@ const ROUTES: Record<string, Route> = {
   "POST follow-up": { method: "POST", path: t => `/api/site-task-brief/${t}/follow-up`, data: { questionId: "success_target", answer: "Every carton on the cart." }, owner: true },
   "POST film-link/send": { method: "POST", path: t => `/api/site-task-brief/${t}/film-link/send`, data: { channel: "email", to: `filmer-i-${stamp}@example.test` }, owner: true },
   "POST your-jobs": { method: "POST", path: t => `/api/site-task-brief/${t}/your-jobs`, owner: true },
+  // Added 2026-12-01 (stress test 3): the routes that came with the 6-digit code and "Send it again" / "Wrong address?".
+  "POST link-email": { method: "POST", path: t => `/api/site-task-brief/${t}/link-email`, data: {}, owner: true },
+  "POST email-code": { method: "POST", path: t => `/api/site-task-brief/${t}/email-code`, data: { code: "000000" }, owner: true },
+  "POST contact-email": { method: "POST", path: t => `/api/site-task-brief/${t}/contact-email`, data: { email: `attacker-i-${stamp}@example.test` }, owner: true },
   "POST description-consent": { method: "POST", path: t => `/api/site-task-brief/${t}/description-consent`, data: { statementVersion: "2026-11-29.v7" }, owner: true },
   "POST summary-line/remove": { method: "POST", path: t => `/api/site-task-brief/${t}/summary-line/remove`, data: { key: HEX64 }, owner: true },
   "POST task-statement": { method: "POST", path: t => `/api/site-task-brief/${t}/task-statement`, data: { summary: "Hijacked: move everything to the street." }, owner: true },

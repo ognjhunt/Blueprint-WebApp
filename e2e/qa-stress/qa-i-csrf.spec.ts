@@ -56,6 +56,11 @@ test("I-csrf: the newer write routes refuse a missing, wrong or borrowed CSRF to
     "pilot-offer PUT": { method: "PUT", path: "/api/site-worlds/pilot-offer", body: offer(), auth: company.idToken, protectedByCsrf: true },
     "pilot-request": { method: "POST", path: `/api/site-worlds/jobs/${job.requestId}/pilot-request`,
       body: { decision: "offer", statementVersion: COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS[0] }, auth: company.idToken, protectedByCsrf: true },
+    // Added 2026-12-01 (stress test 3): the routes of the 6-digit code, "Send it again" and "Wrong address? Change it".
+    "link-email": { ...site("link-email", {}), protectedByCsrf: true },
+    "email-code": { ...site("email-code", { code: "000000" }), protectedByCsrf: true },
+    "contact-email": { ...site("contact-email", { email: `site-i-62-${stamp}@example.test` }), protectedByCsrf: true },
+    "email-link (sign-in box)": { method: "POST", path: "/api/robot-team-access/email-link", body: { email: `site-i-63-${stamp}@example.test` }, protectedByCsrf: true },
     // For comparison: owner-link writes that send email or write, with no CSRF check (the link in the address is the credential).
     "your-jobs": { ...site("your-jobs"), protectedByCsrf: false },
     "fresh-link": { ...site("fresh-link"), protectedByCsrf: false },
