@@ -442,4 +442,12 @@ describe("staff see the two flags", () => {
         line: "Its company was not looked up: the site's email is at a personal email provider." });
     expect(await research.siteCompanyResearchForStaff(listedJob("job-none"))).toBeNull();
   });
+
+  it("on the admin job page's detail, which only the admin-only route serves", async () => {
+    plant("job-console");
+    await research.researchSiteCompany("job-console", deps());
+    const { getJobConsoleDetail } = await import("../utils/jobConsoleData");
+    const detail = await getJobConsoleDetail("job-console");
+    expect(detail?.job.siteCompany).toMatchObject({ looksOperating: true, placeMatches: "yes" });
+  });
 });

@@ -463,13 +463,16 @@ export async function getJobConsoleDetail(requestId: string): Promise<AdminJobDe
   } : undefined;
 
   const videoAtIso = videoReceivedAtIso(session);
-  const [outlook, site, companies, money, cost] = await Promise.all([
+  const [outlook, site, companies, money, cost, siteCompany] = await Promise.all([
     readOutlook(requestId, known),
     internalTest ? Promise.resolve(null) : siteOf(record),
     internalTest ? Promise.resolve(null)
       : optional(() => import("./jobCompanies").then(({ loadAdminJobCompanies }) => loadAdminJobCompanies(requestId))),
     optional(() => moneyStops(requestId)),
     optional(() => costOf(requestId, record)),
+    // The private research of the site's company: its flags for staff, never a stop (owner, 2026-12-01).
+    internalTest ? Promise.resolve(null)
+      : optional(() => import("./siteCompanyResearch").then(({ siteCompanyResearchForStaff }) => siteCompanyResearchForStaff(record))),
   ]);
 
   const stored = storedCompanySimulation(session ?? undefined, captureId);
@@ -497,7 +500,7 @@ export async function getJobConsoleDetail(requestId: string): Promise<AdminJobDe
     waitsOnBlueprint: blueprintWaits(stops) });
   return {
     requestId,
-    job: { sentence, drafted, site: internalTest ? null : site, internalTest },
+    job: { sentence, drafted, site: internalTest ? null : site, internalTest, ...(siteCompany ? { siteCompany } : {}) },
     standing: { phase, phrase, siteSees,
       companies: companies && !revoked ? companies.sharing.words : null, pipeline: pipelineWords(preparation, scene) },
     simulationPackageUrl: packageReady ? `/api/admin/jobs/${encodeURIComponent(requestId)}/simulation.zip` : null,
