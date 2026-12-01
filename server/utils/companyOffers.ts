@@ -15,6 +15,7 @@
  */
 import { pilotJobTypeOf, pilotOfferFit, type PilotFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { sanitizePilotOfferBody, type PilotOfferBody } from "../../client/src/lib/pilotOffers";
+import { offerRobotKinds, robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
 
 type Data = Record<string, any>;
 /** The most offers a company publishes. */
@@ -74,4 +75,15 @@ export function publishedReach(stored: Data | undefined): { kinds: PilotOfferBod
   const states = offers.some(offer => offer.body.limits.states === "all_us") ? "all_us"
     : [...new Set(offers.flatMap(offer => offer.body.limits.states as string[]))].sort();
   return { kinds, states };
+}
+
+/**
+ * The robots a company's page shows (owner, 2026-12-01): the robots of each published offer together (`offerRobotKinds`:
+ * its own, or for an offer saved before offers had their own, the company's robots as saved), in the form's order. With no
+ * published offer (never listed), the company's robots as saved.
+ */
+export function publishedRobotKinds(stored: Data | undefined): RobotKind[] {
+  const offers = publishedOffersOf(stored);
+  if (!offers.length) return robotKindsOf(stored?.robots?.kinds);
+  return robotKindsOf(offers.flatMap(offer => offerRobotKinds(offer.data, stored?.robots)));
 }

@@ -20,16 +20,24 @@
 export const COMPANY_JOB_STANDINGS = ["waiting", "new", "introduced"] as const;
 export type CompanyJobStanding = (typeof COMPANY_JOB_STANDINGS)[number];
 
-/** Find jobs' filter by standing (`?standing=`); `unanswered` is `new` and `waiting` together. */
+/**
+ * Find jobs' filter by standing (`?standing=`); `unanswered` is `new` and `waiting` together; `responded` is the jobs whose
+ * card's tag is the company's own response still standing (owner, 2026-12-01: its home's "Responses you sent"): it
+ * applied, sent its offer or asked the site a question (`RESPONDED_TAGS`).
+ */
 export const STANDING_FILTER_PARAM = "standing";
-export const STANDING_FILTERS = ["waiting", "new", "introduced", "unanswered"] as const;
+export const STANDING_FILTERS = ["waiting", "new", "introduced", "unanswered", "responded"] as const;
 export type StandingFilter = (typeof STANDING_FILTERS)[number];
 export const isStandingFilter = (value: unknown): value is StandingFilter =>
   typeof value === "string" && (STANDING_FILTERS as readonly string[]).includes(value);
 export const STANDING_FILTER_LABELS: Readonly<Record<StandingFilter, string>> = {
   waiting: "Waiting for you", new: "New, not answered", introduced: "Agreed to meet", unanswered: "Not answered yet",
+  responded: "Applied or asked",
 };
-export function standingMatches(card: { standing?: CompanyJobStanding }, filter: StandingFilter): boolean {
+/** The card tags that are the company's response, still standing (`companyJobActivity.ts`'s tag names). */
+export const RESPONDED_TAGS = ["applied", "sent", "asked_question"] as const;
+export function standingMatches(card: { standing?: CompanyJobStanding; tag?: string }, filter: StandingFilter): boolean {
+  if (filter === "responded") return (RESPONDED_TAGS as readonly string[]).includes(String(card.tag ?? ""));
   return filter === "unanswered" ? card.standing === "new" || card.standing === "waiting" : card.standing === filter;
 }
 
@@ -63,8 +71,3 @@ export function companyHomeCounts(cards: readonly CountedCard[]): CompanyHomeCou
     fits: cards.filter(card => card.offerFit === "fits").length,
   };
 }
-
-/** The home's rows (C2-5), each shown only above zero. */
-export const waitingForYouLine = (count: number) => `Waiting for you: ${count} ${count === 1 ? "site" : "sites"} asked for your offer`;
-export const newFitsLine = (count: number) => `New jobs that fit, not answered: ${count}`;
-export const introducedLine = (count: number) => `Agreed to meet: ${count}`;

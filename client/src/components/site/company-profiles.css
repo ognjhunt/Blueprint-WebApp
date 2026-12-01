@@ -184,11 +184,6 @@
 
 /* ------------------------------------------------------------------ the offer form's two blocks (spec 10) */
 .ws-pilot-offer fieldset.ws-offer-robots, .ws-pilot-offer fieldset.ws-past-work { display: grid; gap: 12px; max-width: 760px; }
-.ws-robot-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
-.ws-pilot-offer .ws-robot-choices > label.ws-robot-choice { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 12px;
-  border: 1px solid #cfd3c6; border-radius: 10px; background: #fafbf5; font-weight: 500; cursor: pointer; }
-.ws-pilot-offer .ws-robot-choices > label.ws-robot-choice:has(input:checked) { border-color: #2f6b47; background: #eef4eb; }
-.ws-robot-choice input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #2f6b47; }
 .ws-models { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ws-model { display: inline-flex; align-items: center; gap: 4px; }
 .ws-pilot-offer .ws-model input:not([type="checkbox"]) { width: 190px; min-height: 44px; padding: 8px 10px; }
@@ -212,6 +207,5 @@
 @media (max-width: 640px) {
   .ws-past-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .ws-past-row > .ws-past-year { grid-column: 1 / -1; max-width: 120px; }
-  .ws-robot-choices { grid-template-columns: minmax(0, 1fr); }
   .ws-pilot-offer .ws-model input:not([type="checkbox"]) { width: calc(100vw - 120px); max-width: 260px; }
 }

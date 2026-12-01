@@ -75,6 +75,8 @@ export interface TaskBrowseCard extends TaskListingDetails {
    * latest (`jobCardTagOf`): Applied, Not a fit, Asked a question, Asked for a video or Introduced; else its offer's state.
    */
   tag?: import("../lib/companyJobActivity").JobCardTag;
+  /** When the tag's step happened, from the company's own records (owner, 2026-12-01: its home's timeline); absent when unknown. */
+  tagAtIso?: string;
   /** With the tag "Applied": the site has not decided on it fourteen days after it (C2-10; `noSiteAnswerYet`). */
   noSiteAnswer?: true;
   /**

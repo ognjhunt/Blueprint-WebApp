@@ -1,0 +1,125 @@
+/* The deployment offer form (`PilotOfferSettings.tsx`; owner, 2026-12-01: "icons/visuals where possible when choosing"):
+   two numbered steps chosen by picture (the kinds of job, the robots), the rest folded and grouped, the public pages'
+   typeface and one spacing scale (4, 8, 12, 16, 24, 32). */
+.of-page {
+  --of-card: #fdfdf8;
+  --of-line: #dde1d6;
+  --of-green: #203d2e;
+  --of-green-mid: #2f6b47;
+  --of-muted: #62675d;
+  --of-tint: #edf1e8;
+  max-width: 960px;
+}
+.of-page p { margin: 0; }
+.of-back { margin-bottom: 16px; font-size: 14px; }
+.of-back .ws-link { font-size: 14px; }
+.workspace-shell .of-page h1 {
+  margin: 0 0 8px;
+  font-size: 34px !important;
+  font-weight: 650 !important;
+  line-height: 1.12 !important;
+  letter-spacing: -.03em !important;
+}
+.of-lead { max-width: 68ch; margin-bottom: 24px !important; color: #4c5446; font-size: 15.5px; line-height: 1.55; }
+
+/* The company as a site sees it, where the offer stands and its public page. */
+.of-company { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 16px; padding: 16px;
+  border: 1px solid var(--of-line); border-radius: 14px; background: var(--of-card); }
+.of-company .company-mark { border-radius: 12px; box-shadow: 0 0 0 1px rgba(34, 37, 30, .08); }
+.of-company-text { display: grid; flex: 1 1 200px; gap: 2px; min-width: 0; }
+.of-company-text strong { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.of-company-text span { color: var(--of-muted); font-size: 13.5px; overflow-wrap: anywhere; }
+.of-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: #eceee8; color: #4f554a;
+  font-size: 13px; font-weight: 600; line-height: 1.4; }
+.of-status::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .7; }
+.of-status-on { background: #e0ede2; color: #235c3b; }
+.of-page-link { display: inline-flex; align-items: center; gap: 4px; color: var(--of-green); font-size: 14px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 4px; }
+.of-note { max-width: 68ch; margin-bottom: 12px !important; }
+
+/* The company's offers, one tab each, with the drawing of its first kind of job. */
+.of-offers ul { gap: 8px; margin: 0 0 16px; }
+.of-offers a { display: flex; align-items: center; gap: 12px; min-width: 180px; padding: 8px 12px 8px 8px; border-radius: 12px; background: var(--of-card); }
+.of-offers a:hover { border-color: #a0b3a3; }
+.of-offer-picture { display: block; flex: none; width: 56px; overflow: hidden; border-radius: 6px; }
+.of-offer-picture .job-drawing { display: block; width: 100%; height: auto; border-radius: 0; }
+.of-offer-words { display: grid; gap: 2px; min-width: 0; }
+.of-offers .ws-offer-add { min-height: 54px; padding: 8px 16px; background: transparent; }
+
+/* The form: two numbered steps, the fold, then the buttons and the statement; as wide as the company's card above it. */
+.ws-pilot-offer.of-form { gap: 24px; max-width: none; margin-top: 8px; }
+.of-step { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 16px; padding: 24px; border: 1px solid var(--of-line);
+  border-radius: 16px; background: var(--of-card); }
+.of-step-number { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--of-green); color: #f6f5ef;
+  font-size: 14px; font-weight: 650; }
+.ws-pilot-offer fieldset.of-tiles { display: block; }
+.ws-pilot-offer .of-tiles > legend { float: left; width: 100%; margin: 4px 0 4px; padding: 0; font-size: 18px; font-weight: 650; line-height: 1.3;
+  letter-spacing: -.01em; }
+.of-tiles > legend + * { clear: both; }
+.of-hint { margin-bottom: 16px !important; color: var(--of-muted); font-size: 14px; line-height: 1.45; }
+.of-tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.of-tile { position: relative; display: grid; align-content: start; gap: 8px; padding: 8px 8px 12px; border: 1.5px solid #dfe3d8;
+  border-radius: 12px; background: #fff; cursor: pointer; transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease; }
+.of-tile:hover { border-color: #a0b3a3; }
+/* The tile's own checkbox is its tick, top right, drawn round and filled once ticked; a press anywhere on the tile (its
+   label) ticks it, and keyboards and screen readers meet a plain checkbox named by the tile's words. */
+.of-tile input { position: absolute; top: 12px; right: 12px; z-index: 1; width: 22px; height: 22px; margin: 0; -webkit-appearance: none;
+  appearance: none; border: 1.5px solid #aeb6a6; border-radius: 50%; background: #fff; cursor: pointer; }
+.of-tile input:checked { border-color: var(--of-green-mid); background: var(--of-green-mid) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.workspace-shell .of-tile input:focus-visible { outline: none; }
+.of-tile-picture { display: block; overflow: hidden; border-radius: 8px; background: var(--of-tint); }
+.of-tile-picture .job-drawing { display: block; width: 100%; height: auto; border-radius: 0; }
+.of-tile-label { padding: 0 4px; font-size: 14px; font-weight: 600; line-height: 1.3; }
+.of-tile:has(input:checked) { border-color: var(--of-green-mid); background: #f3f8f1; box-shadow: 0 0 0 1px var(--of-green-mid); }
+.of-tile:has(input:focus-visible) { outline: 2px solid var(--of-green); outline-offset: 2px; }
+/* A robot: its drawing beside its name. */
+.of-robot-tiles .of-tile-grid { grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+.of-robot-tile { grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 40px 8px 8px; }
+.of-robot-tile .of-tile-picture svg { display: block; width: 56px; height: 42px; }
+.of-robot-tile .of-tile-label { padding: 0; }
+.of-robot-tile input { top: 50%; margin-top: -11px; }
+
+/* "More about your offer (optional)": one card, its fields in three groups. */
+.ws-offer-more.of-more { border: 1px solid var(--of-line); border-radius: 16px; background: var(--of-card); }
+.ws-offer-more.of-more > summary { display: grid; gap: 2px; padding: 16px 24px 16px 52px; position: relative; list-style: none; }
+.of-more > summary::-webkit-details-marker { display: none; }
+.of-more > summary::before { content: ""; position: absolute; left: 24px; top: 22px; width: 8px; height: 8px; border-right: 2px solid var(--of-green);
+  border-bottom: 2px solid var(--of-green); transform: rotate(-45deg); transition: transform 140ms ease; }
+.of-more[open] > summary::before { transform: rotate(45deg); top: 20px; }
+.of-more-title { font-size: 16px; font-weight: 650; }
+.of-more-hint { color: var(--of-muted); font-size: 13.5px; font-weight: 400; }
+.of-more .ws-offer-more-fields { gap: 0; padding: 0 24px 8px; }
+.ws-pilot-offer .of-group { display: grid; gap: 16px; padding: 24px 0; border-top: 1px solid #e7eae2; }
+.ws-pilot-offer .of-group > label { display: grid; gap: 6px; font-weight: 600; }
+.workspace-shell .of-group-title { margin: 0; color: var(--of-muted); font-size: 12.5px !important; font-weight: 650 !important; line-height: 1.4 !important;
+  letter-spacing: .06em !important; text-transform: uppercase !important; }
+.of-group-hint { margin-top: -8px !important; }
+.of-check-block { display: grid; gap: 6px; }
+.of-check-block > label { display: grid; gap: 6px; font-weight: 600; }
+.of-check-block > .ws-check-row { display: flex; }
+.of-check-block .ws-note { margin: 0; }
+
+.of-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.of-statement { max-width: 72ch; font-size: 12.5px !important; line-height: 1.55; }
+.of-message { font-weight: 600; }
+
+@media (max-width: 760px) {
+  .workspace-shell .of-page h1 { font-size: 28px !important; }
+  .of-step { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .of-step-number { position: absolute; top: 16px; left: 16px; width: 26px; height: 26px; font-size: 13px; }
+  .ws-pilot-offer .of-tiles > legend { padding-left: 36px; min-height: 26px; font-size: 17px; }
+  .of-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .of-robot-tiles .of-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .of-robot-tile { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 6px; padding: 8px 8px 10px; }
+  .of-robot-tile input { top: 10px; margin-top: 0; right: 10px; }
+  .of-robot-tile .of-tile-picture { justify-self: start; }
+  .of-tile input { top: 10px; right: 10px; }
+  /* A shorter drawing on a phone, so the kinds of job take less of the screen. */
+  .of-job-tiles .of-tile-picture { display: flex; justify-content: center; height: 72px; }
+  .of-job-tiles .of-tile-picture .job-drawing { width: auto; height: 100%; }
+  .of-tile-label { font-size: 13.5px; }
+  .ws-offer-more.of-more > summary { padding: 16px 16px 16px 44px; }
+  .of-more > summary::before { left: 18px; }
+  .of-more .ws-offer-more-fields { padding: 0 16px 8px; }
+  .of-offers a { min-width: 0; }
+}

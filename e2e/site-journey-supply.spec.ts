@@ -7,9 +7,9 @@
  * - Settings' new-job email choice: "Only jobs that fit my deployment offer" says, with no published offer, that every job
  *   still comes; "Daily digest instead of one email per job"; both kept after a reload.
  * - The company's home before and after its offer: "Publish your offer" with its reason under it (C2-4: it ran 450 px wide
- *   on a 390 px phone), then "1 live job fits your deployment offer", which opens Find jobs filtered to it; once the site
- *   asks for the offer, "Waiting for you: 1 site asked for your offer" with Confirm, which opens the job at its response
- *   (C2-5), and the row itself opens Find jobs filtered to it.
+ *   on a 390 px phone), then the count of new jobs that fit, which opens Find jobs filtered to them; once the site asks for
+ *   the offer, "Waiting on you" counts it and lists it with Confirm, which opens the job at its response (C2-5), and the
+ *   count itself opens Find jobs filtered to it (the home as a deployment team's home, owner 2026-12-01).
  * - The offer form's two optional fields (the smallest job, "The site pays only once it runs at the agreed rate"), and the
  *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
  *
@@ -89,7 +89,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(publish).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Once it is published, you see the jobs that fit it.")).toBeVisible();
   await expect(page.locator("a.ws-primary")).toHaveCount(1);
-  await expect(page.getByRole("heading", { name: "Your deployment offer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your offers" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Publish one/ })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Jobs from sites" })).toHaveCount(0);
   const publishBox = await publish.boundingBox();
@@ -116,16 +116,17 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   expect((await published).status()).toBe(200);
   await expect(form.getByRole("status").last()).toHaveText("Saved.");
 
-  // 5. Home with the offer: the count, linking to Find jobs filtered to it.
+  // 5. Home with the offer: the count of new jobs that fit, linking to Find jobs filtered to them, and the job's card.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/app");
-  const fits = page.getByRole("link", { name: /^\d+ live jobs? fits? your deployment offer$/ });
+  const fits = page.getByRole("link", { name: /^New jobs that fit your offers: [1-9]\d*$/ });
   await expect(fits).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("region", { name: "New jobs that fit" }).locator(".ch-job")).not.toHaveCount(0);
+  expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-fits-390");
   await fits.click();
-  await expect(page).toHaveURL(/\/contact\/robot-team\?fits=1&standing=unanswered/);
-  await expect(page.getByRole("checkbox", { name: "Fits your offer" })).toBeChecked({ timeout: 30_000 });
-  await expect(page.getByRole("button", { name: /^Not answered yet/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/\/contact\/robot-team\?standing=new/);
+  await expect(page.getByRole("button", { name: /^New, not answered/ })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   await expect(page.locator(`#job-${site.requestId}`)).toBeVisible();
 
   // 6. The site reads the term on its offer card, in its own words.
@@ -141,14 +142,15 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const asked = await sitePress(site, (await offerFor(site, company))!.offerRef);
   expect(asked.status, JSON.stringify(asked.body)).toBe(200);
   await page.goto("/app");
-  const waiting = page.getByRole("link", { name: "Waiting for you: 1 site asked for your offer" });
+  const waiting = page.getByRole("link", { name: "Waiting on you: 1" });
   await expect(waiting).toBeVisible({ timeout: 30_000 });
-  // Not answered yet, so still counted as a job that fits; nothing new, nothing introduced for this company.
-  await expect(page.getByRole("link", { name: /^\d+ live jobs? fits? your deployment offer$/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Agreed to meet: / })).toHaveCount(0);
+  // Waiting on the company now, so no longer new; nothing agreed for this company.
+  await expect(page.getByRole("link", { name: "Agreed to meet: 0" })).toBeVisible();
+  const waitsList = page.getByRole("region", { name: "Waiting on you" });
+  await expect(waitsList.getByText("A site asked for your offer", { exact: false })).toBeVisible();
   expect(await noSidewaysScroll(page)).toBe(true);
   await shot(page, "supply-home-waiting-390");
-  await page.getByRole("list", { name: "What waits on you" }).getByRole("link", { name: /^Confirm/ }).click();
+  await waitsList.getByRole("link", { name: /^Confirm/ }).click();
   await expect(page).toHaveURL(new RegExp(`/jobs/${site.requestId}#your-response$`), { timeout: 30_000 });
   // `#your-response` lands on the press the site waits on (`useLandOnSection`): the offer's Confirm.
   const confirmPress = page.locator(".company-pilot-request[data-awaits-confirm]").getByRole("button", { name: "Confirm" });
@@ -156,7 +158,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(confirmPress).toBeInViewport();
   await shot(page, "supply-confirm-from-home-390");
   await page.goto("/app");
-  await page.getByRole("link", { name: "Waiting for you: 1 site asked for your offer" }).click();
+  await page.getByRole("link", { name: "Waiting on you: 1" }).click();
   await expect(page).toHaveURL(/\/contact\/robot-team\?standing=waiting/);
   await expect(page.getByRole("button", { name: /^Waiting for you/ })).toHaveAttribute("aria-pressed", "true", { timeout: 30_000 });
   await expect(page.locator(".opportunity-card")).toHaveCount(1);

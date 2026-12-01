@@ -37,7 +37,7 @@ import { cachedPublicCompanies, companyIdentityOf } from "./companyProfileCache"
 import { emailDomain, sameOrganization, websiteHost } from "./companyCheck";
 import { introductionAttemptOf } from "./jobIntroductionGate";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
-import { anyOfferPublished, publishedOfferRecords, publishedReach } from "./companyOffers";
+import { anyOfferPublished, publishedOfferRecords, publishedReach, publishedRobotKinds } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { companyProfileLineKey } from "./freeTextScreening";
 
@@ -84,12 +84,13 @@ function pastWorkCheckedOf(offer: Data | undefined): ReadonlySet<string> {
 
 /**
  * The robots and past work as shown: each model and line that still passes the screening, and nothing else; a past-work
- * line only once the model name check cleared it for the company's name as its record holds it now.
+ * line only once the model name check cleared it for the company's name as its record holds it now. The kinds of robot
+ * are those of its published offers together (owner, 2026-12-01; `publishedRobotKinds`).
  */
 export function shownProfileFields(offer: Data | undefined, company: Data | undefined) {
   const robots = sanitizeOfferRobots(offer?.robots);
   const checked = pastWorkCheckedOf(offer), identity = companyIdentityOf(company);
-  return { robots: { kinds: robots.kinds, models: robots.models.filter(model => shownProfileText(model, company, false)) },
+  return { robots: { kinds: publishedRobotKinds(offer), models: robots.models.filter(model => shownProfileText(model, company, false)) },
     pastWork: sanitizePastWork(offer?.pastWork).filter(entry => shownProfileText(entry.line, company, true)
       && checked.has(companyProfileLineKey(profileTextForNameCheck(entry.line, identity))))
       // A link still on the company's own website as its record holds it now (`acceptedOwnSiteUrl`); else no link.
