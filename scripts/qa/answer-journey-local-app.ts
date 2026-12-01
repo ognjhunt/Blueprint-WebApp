@@ -433,6 +433,20 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const { sweepOutcomeQuestions } = await import('../../server/utils/jobOutcomes');
     res.json(await sweepOutcomeQuestions({ now: new Date(atMs) }));
   });
+  // AUDIT ONLY (friction audit round 2, hand-offs, 2026-11-30; not in any default path): one pass of a timer the
+  // production schedulers run, at a given time: `link-reminders` (worker, `sweepJobLinkReminders`), `job-digests` (worker,
+  // `sweepJobDigests`), `reply-reminders`, `application-reminders` and `pilot-waits` (beta ops monitor, steps 11, 14, 15).
+  app.post('/api/reliability/audit-sweep', loopbackOnly, async (req, res) => {
+    const atMs = Number(req.query.atMs);
+    const name = String(req.query.name || '');
+    if (!Number.isFinite(atMs)) return res.status(400).json({ error: 'atMs required' });
+    if (name === 'link-reminders') return res.json(await (await import('../../server/utils/jobLinkReminder')).sweepJobLinkReminders(atMs));
+    if (name === 'job-digests') return res.json(await (await import('../../server/utils/jobDigest')).sweepJobDigests(() => new Date(atMs)));
+    if (name === 'reply-reminders') return res.json({ queued: await (await import('../../server/utils/siteReplyReminders')).remindUnansweredQuestions(atMs) });
+    if (name === 'application-reminders') return res.json({ queued: await (await import('../../server/utils/siteApplicationReminders')).remindWaitingApplications(atMs) });
+    if (name === 'pilot-waits') return res.json(await (await import('../../server/utils/pilotRequestWaits')).sweepPilotRequestWaits(atMs));
+    return res.status(400).json({ error: 'unknown sweep' });
+  });
   // One real outbox delivery pass. The transport is configured only for this pass and the provider host is answered
   // by the harness (installEdgeFakes): the response lists what would have been handed to the provider.
   app.post('/api/reliability/deliver-outbox', loopbackOnly, async (_req, res) => {
