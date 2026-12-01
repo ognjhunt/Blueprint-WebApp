@@ -1,6 +1,7 @@
 /**
  * The kind of robot a site wants (owner, 2026-12-01, "lets go with your recs"; `client/src/lib/robotPreference.ts`):
- * picture tiles in the offer form's tile style (`offer-form.css`, the robots by picture), "Any kind of robot" chosen until
+ * picture tiles in the offer form's tile style (the robots by picture; `robot-preference.css`, loaded with the site's styles
+ * from `main.tsx`, since the start form is prerendered), "Any kind of robot" chosen until
  * the site picks one or more kinds. Picking a kind clears "Any"; clearing the last kind, or pressing "Any", goes back to
  * any kind. Each tile is a plain checkbox named by its words, so keyboards and screen readers meet a list of checkboxes.
  *
@@ -13,8 +14,6 @@ import { ROBOT_PREFERENCE_ANY, ROBOT_PREFERENCE_HINT, ROBOT_PREFERENCE_LEGEND, R
   ROBOT_PREFERENCE_SAVED, parseRobotPreference } from "@/lib/robotPreference";
 import { withCsrfHeader } from "@/lib/csrf";
 import { AnyRobotIcon, RobotIcon } from "@/components/site/RobotDrawing";
-import "@/components/workspace/offer-form.css";
-import "./robot-preference.css";
 
 /** The next choice after a press: "Any" clears every kind; a kind is added or taken off, in the form's order. */
 export function nextRobotPreference(current: readonly RobotKind[], pressed: RobotKind | "any"): RobotKind[] {
@@ -33,17 +32,17 @@ export function RobotPreferenceTiles({ id, value, onChange, name }: { id: string
   return <fieldset className="rp-tiles" id={id} aria-describedby={`${id}-hint`}>
     <legend className="rp-legend">{ROBOT_PREFERENCE_LEGEND}</legend>
     <p className="rp-hint" id={`${id}-hint`}>{ROBOT_PREFERENCE_HINT}</p>
-    <div className="of-tile-grid rp-grid">
-      <label className="of-tile of-robot-tile rp-tile rp-tile-any">
+    <div className="rp-grid">
+      <label className="rp-tile rp-tile-any">
         <input type="checkbox" checked={any} onChange={() => onChange([])} data-kind="any" />
-        <span className="of-tile-picture" aria-hidden="true"><AnyRobotIcon /></span>
-        <span className="of-tile-label">{ROBOT_PREFERENCE_ANY}</span>
+        <span className="rp-tile-picture" aria-hidden="true"><AnyRobotIcon /></span>
+        <span className="rp-tile-label">{ROBOT_PREFERENCE_ANY}</span>
       </label>
-      {ROBOT_KINDS.map(kind => <label key={kind} className="of-tile of-robot-tile rp-tile">
+      {ROBOT_KINDS.map(kind => <label key={kind} className="rp-tile">
         <input type="checkbox" name={name} value={kind} checked={value.includes(kind)}
           onChange={() => onChange(nextRobotPreference(value, kind))} />
-        <span className="of-tile-picture" aria-hidden="true"><RobotIcon kind={kind} /></span>
-        <span className="of-tile-label">{ROBOT_KIND_LABELS[kind]}</span>
+        <span className="rp-tile-picture" aria-hidden="true"><RobotIcon kind={kind} /></span>
+        <span className="rp-tile-label">{ROBOT_KIND_LABELS[kind]}</span>
       </label>)}
     </div>
   </fieldset>;
