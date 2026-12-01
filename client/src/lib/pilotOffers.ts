@@ -259,7 +259,7 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
 /* ------------------------------------------------------------------ the site's page */
 
 export const PILOT_OFFERS_HEADING = "Deployment offers that fit your job";
-export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us. A company confirms after you ask.";
+export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us.";
 export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.";
 /** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
@@ -527,17 +527,16 @@ export function sanitizePilotSheet(value: unknown): PilotSheet | null {
 /* ------------------------------------------------------------------ the company's side */
 
 export const PILOT_OFFER_FORM_HEADING = "Your deployment offer";
-export const PILOT_OFFER_FORM_LEAD = "Publish up to three deployment offers, one per kind of job. When a site's job fits one on "
-  + "paper, the site sees your company's name, your website and that offer's terms, and can ask for it. You can also send it "
-  + "from a job's page.";
+/**
+ * Under the form's heading and in Settings: what to do and who sees it, in one line each (owner, 2026-12-01: no "super depth
+ * on how something works"). What a site sees of an offer is said in full by the statement under the form's buttons.
+ */
+export const PILOT_OFFER_FORM_LEAD = "Publish up to three offers, one per kind of job. Sites whose job fits one can ask for it.";
 export const PILOT_OFFER_PUBLISHED = "Your deployment offer is published.";
 export const PILOT_OFFER_PAUSED = "Your deployment offer is paused. No site sees it.";
 export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";
 /** Under the form's header, while Blueprint holds a copy of the company's website icon and its offer is published. */
 export const PILOT_OFFER_MARK_LINE = "Sites see this icon from your website beside your offer.";
-/** The one sentence on the Find jobs page (owner, 2026-11-28). */
-export const PILOT_OFFER_FIND_JOBS_LINE = "Once approved, you can also publish a deployment offer. Sites whose jobs fit it on "
-  + "paper see it and can ask for it.";
 export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
 /**
  * The company's booking link (owner, 2026-11-28): its own calendar page, one button for the site once introduced. A

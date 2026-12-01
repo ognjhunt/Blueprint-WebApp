@@ -354,11 +354,7 @@ the branch). A contact recorded without it is flagged there, not refused.
 >
 > You can see a sample job, made from stock footage, and apply at
 > https://tryblueprint.io/jobs. The form asks for your name, work email,
-> company and website. [RULE LINE. If gate check S4 passed: "We approve a
-> company at once when its work email is at its website's domain and the
-> website shows it deploys robots. Otherwise we look ourselves." If not: "We
-> check each application against a published rule and email our answer within
-> three working days."]
+> company and website.
 >
 > If you would rather not hear from us again, reply and say so, and I will
 > not write again.

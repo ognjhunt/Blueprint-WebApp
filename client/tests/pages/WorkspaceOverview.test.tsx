@@ -94,7 +94,8 @@ describe("what the account page says when there is no job to list", () => {
     // Stress test 2026-11-29 (C-9): it said "Send us a video of the job you want a robot to do." A job is posted from its
     // description (owner, 2026-11-29; as detailed as the site likes, 2026-11-30): a description, the place and an email; a
     // video is optional.
-    expect(screen.getByText("A job starts with a description, the place and your email. Jobs saved to your account open from here.")).toBeInTheDocument();
+    // Owner, 2026-12-01: the start form's own fields are not restated here.
+    expect(screen.getByText("Jobs saved to your account open from here.")).toBeInTheDocument();
     expect(screen.queryByText(/video/i)).toBeNull();
   });
 

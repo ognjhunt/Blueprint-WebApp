@@ -1,6 +1,6 @@
 /**
- * The application receipt says the answer comes within three working days (owner, 2026-11-23). When an application
- * has waited that long without a decision, the owner gets one reminder through the existing ops alert route
+ * An application should have its answer within three working days (owner, 2026-11-23; the receipt no longer names a
+ * time since 2026-12-01: "basically internal/TMI"). When an application has waited that long without a decision, the owner gets one reminder through the existing ops alert route
  * (`sendRateLimitedOpsAlert`, the ops Slack) and, as a second channel, one email to the ops address through the outbox
  * (`ownerApplicationNotice.ts`; outreach gap 1, 2026-11-27: with no Slack webhook the reminder reached nobody). Once per
  * application: the marker is a create-only doc in its own collection, as `alertOutboxRowsOnce` does it, and the email's
@@ -94,11 +94,11 @@ export async function remindWaitingAccessApplications(options: {
   const lines = fresh.slice(0, 10).map((id) => `- ${appBaseUrl()}/admin/robot-team-access?application=${id}`);
   const more = fresh.length > 10 ? [`- …and ${fresh.length - 10} more`] : [];
   const text = [`:hourglass: Blueprint: ${fresh.length} deployment company application(s) waited ${ACCESS_ANSWER_WORKING_DAYS} working days `
-    + "without an answer. The applicant was told to expect one by now. Approve or not yet:", ...lines, ...more].join("\n");
+    + "without an answer. Approve or not yet:", ...lines, ...more].join("\n");
   const email = options.email || ((recordId: string) => queueOwnerApplicationEmail({ recordId, notice: "waiting_reminder",
     subject: `Blueprint: a deployment company application waited ${ACCESS_ANSWER_WORKING_DAYS} working days`,
-    lines: [`A deployment company application waited ${ACCESS_ANSWER_WORKING_DAYS} working days without an answer. `
-      + "The applicant was told to expect one by now.", "", "Approve or not yet:"] }));
+    lines: [`A deployment company application waited ${ACCESS_ANSWER_WORKING_DAYS} working days without an answer.`, "",
+      "Approve or not yet:"] }));
   const [result, emails] = await Promise.all([
     Promise.resolve((options.alert || sendRateLimitedOpsAlert)(`robot_team_access_waiting:${fresh[0]}`, text)).catch(() => ({ sent: false })),
     Promise.all(fresh.map((id) => Promise.resolve(email(id)).catch(() => "not_queued" as const))),

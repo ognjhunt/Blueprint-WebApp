@@ -429,8 +429,8 @@ export function TaskBriefReview(props: {
       </h2>
       <p className="ms-field-hint" style={{ marginBottom: "20px" }}>
         {drafted
-          ? "We used what you sent to prefill this summary. Correct anything we got wrong, then confirm it. We keep preparing your job while you check it."
-          : "Answer what you know and correct anything we misunderstood. Unknowns can stay open. We keep preparing your job while you check it."}
+          ? "We used what you sent to prefill this summary. Correct anything we got wrong, then confirm it."
+          : "Answer what you know and correct anything we misunderstood. Unknowns can stay open."}
       </p>
 
       <label htmlFor="brief-summary">

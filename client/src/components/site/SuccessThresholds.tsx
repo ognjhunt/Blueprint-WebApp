@@ -67,9 +67,8 @@ export function SuccessThresholds({ token, view, onDecided }: {
   }
   return <section aria-label="How success is judged" style={{ marginBottom: "24px" }}>
     <h2>How success is judged</h2>
-    <p className="ms-field-hint">These goals are your job's success rule: what counts as done in the simulation of your site.
-      Deployment companies get it with the simulation. Blueprint set them from its standard settings for this kind of job and the simulation it built from your video.
-      Nothing was measured at your site.</p>
+    <p className="ms-field-hint">What counts as done in the simulation of your site. Deployment companies get it with the
+      simulation. Blueprint set these goals. Nothing was measured at your site.</p>
     {list(view.rows)}
     {view.otherValues.length > 0 && <details>
       <summary>All values Blueprint checks</summary>
@@ -80,7 +79,7 @@ export function SuccessThresholds({ token, view, onDecided }: {
       : <>
         {decision?.kind === "held" && decision.reason && <p role="status">
           You said these goals are wrong: {REASONS[decision.reason].toLowerCase()}. We've noted your reason. The numbers
-          stay as they are; if new goals are proposed, they appear here for you to confirm.</p>}
+          stay as they are.</p>}
         <p className="ms-field-hint" style={{ marginTop: "12px" }}>{decision?.kind === "held"
           ? "If you change your mind, you can still use these goals."
           : "You can confirm these goals, or tell us what is wrong."}</p>

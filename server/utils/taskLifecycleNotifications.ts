@@ -91,7 +91,6 @@ const videoAskedBefore = (companiesCanSee: CompaniesCanSee) => `A video is requi
  * else the one step left, which is opening this very link. A video is optional and said as such.
  */
 const DESCRIBED_POSTED = "Your job is posted.";
-const DESCRIBED_OPEN_TO_POST = "Open your job from this link to put it in front of approved deployment companies.";
 /**
  * A guest's described job waits for its poster to open this link (stress test X-1, owner-approved 2026-11-30): the subject
  * says what the email is for, and its first line that the job is not in front of companies until the link is opened.
@@ -115,9 +114,14 @@ const DESCRIBED_HELD = (proven: boolean) => `Your job is saved, not posted yet. 
 export type DescribedEmailState = { proven: boolean; held?: boolean };
 /** A described job's line while no approved company can see jobs, read again when the email goes (`jobLinkBodyNow`). */
 const DESCRIBED_NONE_YET = "No approved company can see your job yet; your job page shows when one can. ";
-const describedMiddle = ({ proven, held }: DescribedEmailState, companiesCanSee: CompaniesCanSee) =>
-  `${held ? DESCRIBED_HELD(proven) : proven ? DESCRIBED_POSTED : DESCRIBED_OPEN_TO_POST} `
-  + `You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false ? DESCRIBED_NONE_YET : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
+/**
+ * A waiting job's middle has no lead of its own: its first line already says the job is not in front of companies until
+ * the link is opened, so "Open your job from this link to put it in front of approved deployment companies." said it
+ * twice (owner, 2026-12-01: no "super depth on how something works").
+ */
+const describedLead = ({ proven, held }: DescribedEmailState) => held ? `${DESCRIBED_HELD(proven)} ` : proven ? `${DESCRIBED_POSTED} ` : "";
+const describedMiddle = (state: DescribedEmailState, companiesCanSee: CompaniesCanSee) =>
+  `${describedLead(state)}You can add a video any time. ${PRIVATE_LINK}\n\n${companiesCanSee === false ? DESCRIBED_NONE_YET : ""}${NEVER_SHARED_AND_HOW_TO_STOP}`;
 const videoIn = (companiesCanSee: CompaniesCanSee) => `We have your video. Next, we watch your video. Your job page shows what we find. ${PRIVATE_LINK}\n\n`
   + `${capitalised(goesTo(companiesCanSee))} ${NEVER_SHARED_AND_HOW_TO_STOP}`;
 // A fixed answer label in plain text is quoted: "Tested it: can do" has a colon of its own.

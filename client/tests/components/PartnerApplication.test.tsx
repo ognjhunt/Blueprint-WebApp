@@ -39,23 +39,17 @@ describe("the one company application", () => {
       partnerRole: "deployment", name: "Alex Example", email: "alex@example.com", company: "Example Robotics", website: "https://example.com",
     }));
     expect(screen.getByRole("heading", { name: "Your application is saved." })).toBeInTheDocument();
-    // Owner direction 2026-11-23: the published rule approves at once when it settles it; otherwise three working days.
-    expect(screen.getByRole("status")).toHaveTextContent("We're checking your company against that rule now.");
-    expect(screen.getByRole("status")).toHaveTextContent("Otherwise we'll email you our answer within three working days.");
-    expect(screen.getByRole("status").textContent).not.toMatch(/contact you when|when a job and what you do fit/i);
+    // Owner, 2026-12-01: the receipt says what to watch for, nothing of how approval works or when.
+    expect(screen.getByRole("status")).toHaveTextContent("We'll email you if your company is approved.");
+    expect(screen.getByRole("status").textContent).not.toMatch(/rule|working days|minutes|each new job|charged/i);
   });
 
-  // Owner, 2026-11-30 (friction audit C-6): before Apply the form says how approval works, as the automatic check does it
-  // (`server/utils/companyCheck.ts`): at once for a work email at the website's domain and a website that shows the
-  // company deploys robots; otherwise Blueprint looks and answers within three working days.
-  it("says how approval works before Apply, as the automatic check does it", () => {
+  // Owner, 2026-12-01 ("i feel like this is basically internal/TMI"): the form no longer says how approval works, how long
+  // it takes, what follows it or that nothing is charged. The rule itself stays in `server/utils/companyCheck.ts`.
+  it("says nothing of how approval works before Apply", () => {
     render(<PartnerApplication />);
     const form = screen.getByRole("form", { name: "Deployment company application" });
-    const rule = screen.getByText(/^How approval works:/);
-    expect(rule).toHaveTextContent("How approval works: with a work email at your website's domain, and a website that shows you deploy "
-      + "robots, you're usually approved within minutes. Otherwise we look ourselves and email you our answer within three working days.");
-    expect(form).toContainElement(rule);
-    expect(rule.compareDocumentPosition(screen.getByRole("button", { name: "Apply" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(form.textContent).not.toMatch(/How approval works|approved within|we look ourselves|working days|each new job|Nothing is charged/i);
   });
 
   // C-6: a website typed without https:// was refused by the browser ("Please enter a URL."), though the server reads it.

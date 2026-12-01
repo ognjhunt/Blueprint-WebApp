@@ -55,7 +55,9 @@ describe("the questions page", () => {
     const video = screen.getByRole("region", { name: "Your job and video" });
     expect(video).toHaveTextContent(/Video\s*Optional\. Add one any time from your job page\. A company can ask you for one\./);
     expect(video).toHaveTextContent(/Who sees it\s*We share your job, your answers and its city and state, and any video without its sound, with the deployment companies we approve\. Your name, address and contact details go to a company only if you accept it\./);
-    expect(video).toHaveTextContent("Posting a job means we share it. You agree to that once, when you post. If your job page asks you to agree, we share the job only after you do.");
+    expect(video).toHaveTextContent("Posting a job means we share it. You agree to that once, when you post.");
+    // Owner, 2026-12-01: an older job's case is said on its own job page, which asks, not on Questions.
+    expect(video).not.toHaveTextContent(/asks you to agree/);
     expect(video).not.toHaveTextContent(/12 November 2026/);
     expect(video).toHaveTextContent(/withdraw your job, or stop us using your video, at any time from your job page\. Your job then leaves every company's view at once\./);
     expect(video).toHaveTextContent("We ask any company that saved a copy to delete it, but we cannot take that copy back.");

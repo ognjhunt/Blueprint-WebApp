@@ -1,7 +1,8 @@
 /**
  * The automatic check on a new deployment company application (owner direction 2026-11-23: approval in minutes, not
- * days). The published rule, stated on the application form (`COMPANY_CHECK_RULE_SENTENCE`): a company is approved at
- * once when its work email is at its website's domain and that website shows it deploys robots. Everything the rule
+ * days). The published rule: a company is approved at once when its work email is at its website's domain and that
+ * website shows it deploys robots. The application form no longer prints it (owner, 2026-12-01: "basically
+ * internal/TMI"); the form says only that the company is emailed if it is approved. Everything the rule
  * does not settle goes to the owner, with the reasons, and is decided there with one press as before.
  *
  * Plain code decides: the email's domain against the website's host (a personal email provider never matches), the

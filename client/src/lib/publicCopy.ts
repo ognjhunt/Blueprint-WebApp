@@ -62,9 +62,9 @@ export const SAMPLE_JOB = {
   credit: "Video: Mixkit, free license. Sound removed, as on every job's video.",
   liveAlso: [
     "The site's answers to a few questions about the job, such as the heaviest item and the peak rate.",
-    // "where it can be built" (round 2, 2026-11-24): the Pipeline ships the site's room without the object when the
-    // object cannot be built, and says so on the company's page. Built when a company asks (owner, 2026-11-28).
-    "A simulation of the site, built when a company asks for one on a job with a video, with the job's object in it where it can be built, to download and open in your own tools.",
+    // Built when a company asks (owner, 2026-11-28), on a job with a video. Whether the job's object is in it is said on
+    // the job's own page, where it applies (owner, 2026-12-01: no "super depth on how something works").
+    "A simulation of the site, when you ask for one on a job with a video, to open in your own tools.",
   ],
   introduction: "The site sees your company's name and website when you answer. You see no site name, address or contact details until the site accepts you. Then we email you both each other's details.",
   cta: "Apply to see jobs",

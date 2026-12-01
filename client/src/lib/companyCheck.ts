@@ -21,16 +21,6 @@ export const COMPANY_CHECK_OWNER_LINE = "The published rule approves a deploymen
 /** What an approved deployment company sees (AGENTS.md: a ready job is shown to every approved deployment company). */
 export const APPROVED_COMPANIES_SEE = "Approved deployment companies see every listed site job once signed in with a verified email and the current Terms accepted.";
 
-/**
- * The rule as the application form states it, before Apply (owner, 2026-11-30; friction audit C-6): how approval works,
- * as `server/utils/companyCheck.ts` does it. The check runs as soon as the application is saved (its model has 45
- * seconds) and approves at once when both conditions hold; a daily cap, a website it cannot read or an unclear page
- * sends the application to the owner instead, hence "usually". The owner answers within three working days, as the
- * saved application's receipt says (`APPLICATION_SAVED_LINES`).
- */
-export const COMPANY_CHECK_RULE_SENTENCE = "How approval works: with a work email at your website's domain, and a website that shows you "
-  + "deploy robots, you're usually approved within minutes. Otherwise we look ourselves and email you our answer within three working days.";
-
 export const COMPANY_CHECK_REASONS = {
   webmail: "The email is at a personal email provider.",
   domain_mismatch: "The email is not at the website's domain.",

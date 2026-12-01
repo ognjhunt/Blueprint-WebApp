@@ -38,7 +38,7 @@ describe("the kinds of job and the robots, as tiles", () => {
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
     const kinds = within(form).getByRole("group", { name: "Jobs you take" });
-    expect(kinds).toHaveAccessibleDescription("Choose at least one. Each offer is matched to jobs on its own.");
+    expect(kinds).toHaveAccessibleDescription("Choose at least one.");
     const palletizing = within(kinds).getByRole("checkbox", { name: "Palletizing" });
     expect(palletizing.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "palletizing");
     expect(palletizing.closest("label")!.querySelector("svg")).toHaveAttribute("aria-hidden", "true");

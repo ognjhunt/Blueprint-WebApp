@@ -79,7 +79,7 @@ export default function RobotTeamSignUpFlow() {
     <AuthLayout>
       <h1>{checking ? "Checking your invitation" : invitation ? "Create your account" : "Access by invitation"}</h1>
       {!invitation ? <>
-        {!checking && <p className="auth-description">Deployment companies apply first. Once we approve your company, we email you a link to create your account.</p>}
+        {!checking && <p className="auth-description">Deployment companies apply first.</p>}
         {!checking && <div className="auth-form">
           <a className="auth-primary" href="/jobs#partner-application">Apply to see jobs <ArrowRight size={18} aria-hidden="true" /></a>
           <a className="auth-google" href="/contact/site-operator">Start a job</a>
@@ -92,7 +92,6 @@ export default function RobotTeamSignUpFlow() {
           {/* The name and company come from the application; asked only when the invitation lacks them. */}
           {!invitation.name && <div><label htmlFor="contactName">Your name</label><input id="contactName" value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={160} disabled={busy} /></div>}
           {!invitation.organization && <div><label htmlFor="organizationName">Company</label><input id="organizationName" value={organization} onChange={e => setOrganization(e.target.value)} autoComplete="organization" maxLength={160} disabled={busy} /></div>}
-          <p className="auth-signup-note">You get an email for each new job. You can turn these off in Settings.</p>
           <label className="auth-signup-consent"><input type="checkbox" checked={terms} onChange={e => setTerms(e.target.checked)} disabled={busy} /><span>I agree to the <a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a> and <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a> and am authorized to create this company’s account.</span></label>
           <button className="auth-primary" type="submit" disabled={busy}>{busy ? "Saving…" : account.current ? "Finish setup" : "Create account"}<ArrowRight size={18} aria-hidden="true" /></button>
         </form>

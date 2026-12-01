@@ -13,8 +13,11 @@
 export const mailSentTo = (email: string) => `The link goes to ${email}.`;
 /** A quiet link under the code field (owner, 2026-11-30; friction audit S2-1): the code is the one solid press there. */
 export const SEND_AGAIN_BUTTON = "Didn't get it? Send it again";
-/** After "Send it again": true whether or not an email went this time (the route answers the same either way). */
-export const sendAgainAsked = (email: string) => `We send the link only to ${email}, a few times an hour at most. Check your spam folder too.`;
+/**
+ * After "Send it again": true whether or not an email went this time (the route answers the same either way). The limits
+ * one address has stay unsaid (owner, 2026-12-01: no "super depth on how something works").
+ */
+export const sendAgainAsked = (email: string) => `We send the link only to ${email}. Check your spam folder too.`;
 export const SEND_AGAIN_FAILED = "We could not send that just now. Try again shortly.";
 export const CHANGE_EMAIL_BUTTON = "Wrong address? Change it";
 export const CHANGE_EMAIL_LABEL = "Your email";

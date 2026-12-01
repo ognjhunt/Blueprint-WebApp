@@ -127,7 +127,8 @@ router.post("/apply", applyLimiter, async (req: Request, res: Response) => {
     const { record, created, unchanged, notification } = await recordAccessApplication(application);
     // A decided record is left as it is, and the answer is the same as for a new application (G1).
     if (unchanged) return res.status(202).json({ status: "applied", notificationStatus: "not_requested" });
-    // No receipt by email: the page says the application was received and when the answer comes (owner, 2026-11-23).
+    // No receipt by email: the page says the application was saved and that the company is emailed if approved
+    // (owner, 2026-11-23; no timing since 2026-12-01).
     // A new deployment company is checked against the published rule once, after this answer (owner direction
     // 2026-11-23: approval in minutes, not days); the check rings Slack with what it found. A technology partner is
     // never approved by the rule and gets the plain bell.

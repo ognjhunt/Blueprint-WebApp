@@ -7,8 +7,9 @@ describe("the page for deployment companies", () => {
   it("explains the offer and gives new and approved companies their own next step", () => {
     render(<Partners />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Find jobs for the robots you deploy.");
-    expect(screen.getByText(/Apply to the ones you can do; when a site accepts you, we email you both each other's contact details\./)).toBeVisible();
-    expect(screen.getByText(/Review real jobs, each with the site's description and answers, and a video where it added one\./)).toBeVisible();
+    // Owner, 2026-12-01: what to do, and what the packet is for; how a meeting is made is said once, by the sample job.
+    expect(screen.getByText(/^Review real jobs and apply to the ones you can do\. Know from the job packet whether a site visit is worth it; the visit confirms\.$/)).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/Once approved, you can also publish/);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in?next=%2Fcontact%2Frobot-team");
     expect(screen.getByRole("form", { name: "Deployment company application" })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/\btest (?:it|on|in)\b|to test\b|can test\b/i);
