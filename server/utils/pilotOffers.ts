@@ -49,8 +49,9 @@ import {
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
-import { anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, publishedOfferRecords, publishedOffersOf, storedOffersOf,
-  type OfferIndex } from "./companyOffers";
+import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
+  publishedOffersForFit, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
+import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { jobCardTagOf, noSiteAnswerYet, type JobCardTag } from "../../client/src/lib/companyJobActivity";
 import type { CompanyJobStanding } from "../../client/src/lib/companyHome";
 import { applicantNameHoldsContactDetails, applicantWebsiteOrigin } from "../../client/src/lib/companyApplicant";
@@ -219,10 +220,6 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
     ...(offerListsRobots(stored, own) ? { robotKinds: offerRobotKinds(own, stored.robots) } : {}) };
 }
 
-/** Whether an offer's robots are said under a statement that lists them: the record's (offer 1's) or the offer's own. */
-const offerListsRobots = (record: Data, own: Data) =>
-  pilotOfferStatementLists(record.statementVersion) || pilotOfferStatementLists(own.statementVersion);
-
 const AUTO_INTRODUCE_FIELDS = ["autoIntroduceStatementVersion", "autoIntroduceAtIso", "autoIntroduceByUid", "autoIntroduceRevision"] as const;
 
 /**
@@ -251,12 +248,13 @@ export function companyMayOffer(companyId: string, company: Data | undefined): b
 }
 
 /**
- * A company's published offers, from its stored offer record: none unless it may offer (`companyMayOffer`). Read where a
- * job is matched to the company's own offers (its new-job emails, `jobAutoSend.ts`).
+ * A company's published offers, from its stored offer record, each with the robots it is matched on (`offerRobotsForFit`):
+ * none unless it may offer (`companyMayOffer`). Read where a job is matched to the company's own offers (its new-job
+ * emails, `jobAutoSend.ts`; its Find jobs marks and home, `companyListMarks`).
  */
-export function companyPublishedOffers(stored: Data | undefined, companyId: string, company: Data | undefined): PilotOfferBody[] {
+export function companyPublishedOffers(stored: Data | undefined, companyId: string, company: Data | undefined): OfferForFit[] {
   if (!companyMayOffer(companyId, company)) return [];
-  return publishedOffersOf(stored).map(offer => offer.body);
+  return publishedOffersForFit(stored);
 }
 
 export async function readPilotOffer(companyId: string, index: OfferIndex = 1): Promise<PilotOfferView | null> {
@@ -467,11 +465,15 @@ export function offerCompanyShownToSite(company: Data | undefined): { name: stri
   return { name, website: applicantWebsiteOrigin(stated) };
 }
 
-/** The job's facts the fit reads: the site's answers, the reading's kind, the keyword type and the state on record. */
+/**
+ * The job's facts the fit reads: the site's answers, the reading's kind, the keyword type, the state on record and the
+ * kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), none for any kind.
+ */
 export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<PilotFitJob> {
   const { companyStateOf } = await import("./companyJobPage");
+  const robotKinds = robotPreferenceOf(record);
   return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, facts: readJobFacts(record),
-    usState: await companyStateOf(record).catch(() => null) };
+    usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}) };
 }
 
 const instant = (value: unknown): string | null =>
@@ -633,7 +635,8 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
       const sheet = introducedAtIso ? pilotSheetOf(request, words) : null;
       shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
-        unknown: pilotOfferFit(offer, fitJob).unknown, ...await markOf(companyId, company),
+        // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
+        unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
           ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) } });
@@ -1275,8 +1278,11 @@ export async function companyOfferFitFor(jobId: string, companyId: string, recor
   return chosen ? { terms: chosen.offer.body.terms } : null;
 }
 
-/** A company's own published offers, read once for its job list: none unless it may offer (owner, 2026-11-30: up to three). */
-export async function companyListOffers(companyId: string): Promise<PilotOfferBody[]> {
+/**
+ * A company's own published offers, read once for its job list, each with the robots it is matched on: none unless it may
+ * offer (owner, 2026-11-30: up to three).
+ */
+export async function companyListOffers(companyId: string): Promise<OfferForFit[]> {
   const store = requireDb();
   const [offerStored, company] = await Promise.all([store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get().then(snap => snap.data()),
     store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get().then(snap => snap.data())]);
@@ -1292,7 +1298,7 @@ export async function companyListOffers(companyId: string): Promise<PilotOfferBo
  * Confirm (as the request's own email reads it, `pilotRequestStateOf`), `new` for the "Fits your offer" tag (nothing
  * passed), `introduced` for the "Introduced" tag. Nothing of the site.
  */
-export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly PilotOfferBody[]):
+export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly OfferForFit[]):
   Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; tagAtIso?: string;
     standing?: CompanyJobStanding; noSiteAnswer?: true }> {
   const store = requireDb();
@@ -1310,9 +1316,10 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     : request?.origin === "company" && request.state === "offered" ? "sent" as const
     : request && request.origin !== "company" && request.state !== "refused" && request.state !== "ended" && !cancelledConfirmed
       ? "asked" as const : undefined;
-  // Fits when any of the company's published offers fits on paper (owner, 2026-11-30: each offer matched on its own).
+  // Fits when any of the company's published offers fits on paper (owner, 2026-11-30: each offer matched on its own), the
+  // site's robot preference included (owner, 2026-12-01).
   const fitJob = offers.length ? await pilotFitJobOf(record, taskFamily) : null;
-  const fits = fitJob !== null && offers.some(offer => pilotOfferFit(offer, fitJob).fits);
+  const fits = fitJob !== null && anyOfferFits(offers, fitJob);
   // Introduced once the company's introduction email has gone (`introductionMadeAtIso`), as its job page and the site's
   // page count it; before that its own latest action stands.
   const made = outcome.kind === "stands" ? await introductionMadeAtIso(jobId, companyId) : null;

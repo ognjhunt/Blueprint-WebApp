@@ -24,6 +24,8 @@ import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECO
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
 import { StartProgress } from "@/components/site/DescribedJob";
+import { RobotPreferenceTiles } from "@/components/site/RobotPreferenceTiles";
+import { robotKindsOf, type RobotKind } from "@/lib/robotKinds";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { FileText, Mail, MapPin } from "lucide-react";
 import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, BareScreen, BareTicks } from "@/components/bare/Bare";
@@ -370,6 +372,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [regionPlace, setRegionPlace] = useState<string | null>(restoredPlace(initial.draft));
   // That place's structured city, state and country, sent as `siteLocationMetadata`. Typed text never sets it.
   const [placeParts, setPlaceParts] = useState<SiteLocationParts | null>(restoredPlaceParts(initial.draft));
+  // The kinds of robot the site wants, under "Add details" (owner, 2026-12-01; `robotPreference.ts`): none is "Any kind of
+  // robot". The ref holds the choice as pressed, so the form's own change handler saves it with the draft in that press.
+  const [robotKinds, setRobotKindsShown] = useState<RobotKind[]>(() => robotKindsOf(initial.draft.robotKinds));
+  const robotKindsNow = useRef<RobotKind[]>(robotKinds);
+  const setRobotKinds = (kinds: RobotKind[]) => { robotKindsNow.current = kinds; setRobotKindsShown(kinds); };
   // The address field, asked on the button's press what it holds (`LocationFieldHandle.settle`), and whether it is asking.
   const locationField = useRef<LocationFieldHandle>(null);
   const [checkingPlace, setCheckingPlace] = useState(false);
@@ -440,7 +447,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     requestId.current = other.requestId; retryToken.current = other.retryToken;
     setMethod(other.draft.method === "upload" ? "upload" : "phone"); setRegion(restoredRegion(other.draft));
     setRegionManuallySet(other.draft.regionManuallySet); setRegionPlace(restoredPlace(other.draft));
-    setPlaceParts(restoredPlaceParts(other.draft));
+    setPlaceParts(restoredPlaceParts(other.draft)); setRobotKinds(robotKindsOf(other.draft.robotKinds));
     setPending(other.pending);
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
@@ -455,6 +462,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
       ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
+      ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
       ...(recovery.current.draft.company !== undefined ? { company: recovery.current.draft.company } : {}),
       method, region: place ? (place.countryCode ? (place.countryCode === "US" ? "us" : "non_us") : "") : region,
       regionManuallySet: place ? false : regionManuallySet,
@@ -468,7 +476,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!siteCaptureRecoveryFits(next)) return;
     void retain(next);
   }
-  useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts]);
+  useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts, robotKinds]);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== storageKey || operationInFlight.current) return;
@@ -497,6 +505,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null); setTaskError(null); setTaskLength(0); setClaudeConsent(false); setSolAgentsConsent(false);
       setUnsentHere(false);
       setMethod("phone"); setRegion(""); setRegionManuallySet(false); setRegionPlace(null); setPlaceParts(null); setPlaceError(null);
+      setRobotKinds([]);
       setFootage(null); setFootageError(null); setCaptureReceived(false);
       setResetVersion(value => value + 1);
     } catch {
@@ -635,6 +644,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // brief is drafted from the video and the site confirms it later.
           ...(read("startTask") ? { taskConfirmation: { granted: true, statementVersion: TASK_CONFIRMATION_VERSION } } : {}),
           ...(read("startSuccess") ? { successCriteria: { successDefinition: read("startSuccess") } } : {}),
+          // The kinds of robot the site wants, when it picked any (owner, 2026-12-01); none is any kind, and nothing is sent.
+          ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
           // Sharing is the service (2026-11-12): no share box. The job is shared with approved deployment companies
           // because description authority v7, the line under the button, says so; the server writes the listing record.
           siteTaskGates: {},
@@ -1030,7 +1041,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
             {/* One quiet line under the box (owner, 2026-11-30; S2-8): "What helps ›" opens the helper line, the four helps
                 and the worked example in place, never required; beside it "Add details ›", the optional success rule, which
-                adds to this description. A closed disclosure still sends its field, so a restored answer is never lost. */}
+                adds to this description, and the kind of robot (owner, 2026-12-01). A closed disclosure still sends its fields,
+                so a restored answer is never lost. */}
             <div className="dj-describe-links">
               <details className="dj-describe-more dj-describe-helps-more">
                 <summary><span id="start-task-helps-title">{DESCRIBE_HELPS_TITLE}</span></summary>
@@ -1049,6 +1061,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                     defaultValue={recovery.current.draft.successDefinition ?? ""}
                     placeholder="For example, the carton reaches the end of the table upright" />
                 </BareField>
+                {/* The kind of robot, optional (owner, 2026-12-01): "Any kind of robot" unless the site picks one or more. */}
+                <RobotPreferenceTiles id="start-robots" value={robotKinds} onChange={setRobotKinds} />
               </details>
             </div>
             <div className="bare-helper dj-describe-help" id="start-task-help">

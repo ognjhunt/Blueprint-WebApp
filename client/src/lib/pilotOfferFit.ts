@@ -9,6 +9,8 @@
 import { KINDS_OF_JOB_TYPE, WEIGHT_RANGE_KG, isJobFactCode, jobFactNumber, weightLowerBoundKg, type JobFacts,
   type ReaderJobKind } from "./jobFacts";
 import { HOURS_ORDER, RATE_ORDER, SIZE_ORDER, type OfferJobType, type PilotFitFact, type PilotOfferBody } from "./pilotOffers";
+import type { RobotKind } from "./robotKinds";
+import { offerMeetsRobotPreference } from "./robotPreference";
 
 /** The job's facts the rule reads, built on the server from the job's record. */
 export interface PilotFitJob {
@@ -20,9 +22,15 @@ export interface PilotFitJob {
   facts: Partial<JobFacts> | null;
   /** The job's US state code, from the place the site gave under the statement that shares it; null when not on record. */
   usState: string | null;
+  /**
+   * The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), from the job's record; empty or absent:
+   * any kind, and the offer's robots are not read.
+   */
+  robotKinds?: readonly RobotKind[];
 }
 
-export type PilotNoFitReason = PilotFitFact;
+/** A stated fact that cannot fit, or `robot`: the offer uses none of the kinds of robot the site wants. */
+export type PilotNoFitReason = PilotFitFact | "robot";
 export interface PilotFit {
   fits: boolean;
   /** Facts the rule could not check: shown with the offer, never a reason to leave it out. */
@@ -62,7 +70,11 @@ function rateBandOf(facts: Partial<JobFacts> | null): number | null {
   return perHour < 60 ? 0 : perHour <= 300 ? 1 : 2;
 }
 
-export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob): PilotFit {
+/**
+ * `offerRobots`: the robots this one offer uses (`offerRobotKinds`: its own, else its company's as saved), as the server
+ * reads them for matching (`offerRobotsForFit` in `server/utils/companyOffers.ts`). Read only when the site wants a kind.
+ */
+export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob, offerRobots: readonly RobotKind[]): PilotFit {
   const unknown: PilotFitFact[] = [];
   let why: PilotNoFitReason | null = null;
   let weightPartly = false;
@@ -112,6 +124,12 @@ export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob): PilotFit
   // Place: the job's US state against where the company works. No state on record: shown, flagged.
   if (job.usState === null) unknown.push("region");
   else if (offer.limits.states !== "all_us" && !offer.limits.states.includes(job.usState)) rule("region");
+
+  // The kind of robot (owner, 2026-12-01: "lets go with your recs"): a job whose site picked one or more kinds fits only an
+  // offer that uses one of them. An older offer that names no robot, at the offer or at its company, does not fit such a
+  // job: it said nothing, so nothing shows it uses a kind the site asked for (a choice recorded here, per the owner's brief
+  // of 2026-12-01); it still fits every job whose site wants any kind. Never `unknown`: the site said what it wants.
+  if (!offerMeetsRobotPreference(offerRobots, job.robotKinds)) rule("robot");
 
   return { fits: why === null, unknown, why, ...(weightPartly ? { weightPartly: true as const } : {}) };
 }

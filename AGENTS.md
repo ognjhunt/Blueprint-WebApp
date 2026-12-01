@@ -182,7 +182,13 @@ site sees the one offer of a company that fits (if two fit, the one whose kinds
 match the job's kind, else the first). A site's job page shows the offers that fit its
 job on paper (`client/src/lib/pilotOfferFit.ts`: only what the site said and
 what the company says it takes; an answer the site has not given never rules an
-offer out). An offer whose company's answer on the job is "Not a fit" cannot be
+offer out). A site may say which kinds of robot it wants (owner, 2026-12-01:
+optional, picture tiles under "Add details" and in Job settings, "Any kind of
+robot" by default; stored as `robot_kinds_wanted`): then an offer fits only if
+the robots it lists (`offerRobotKinds`, per offer, else the company's) include
+one of them, and an offer that lists no robots does not fit such a job.
+Companies read the preference as "Robot wanted: …" with the site's other
+answers, only when the site chose one. An offer whose company's answer on the job is "Not a fit" cannot be
 requested: its card says "Said not a fit", with the company's reason once it is
 cleared for the site, in place of the button, and the server refuses the press;
 a changed answer brings the button back (owner, 2026-11-30). An introduction needs two agreements: the site's press under the

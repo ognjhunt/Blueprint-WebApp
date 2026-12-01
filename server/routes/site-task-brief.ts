@@ -2,6 +2,7 @@ import { destinationPictureUrl } from "../utils/websiteDestinationPicture";
 import { appOrigin } from "../utils/appOrigin";
 import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
+import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
@@ -1719,7 +1720,11 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
       .catch(() => companies) : companies;
     const described = await describedJobView(params, access);
-    return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(companiesRead ? { companiesRead } : {}),
+    // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
+    // words under "What companies read", only while companies can see the job, as they read it on its page.
+    const robotsWanted = access.listed ? robotPreferenceOf(params.request as Record<string, any>) : [];
+    const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
+    return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");
@@ -2067,6 +2072,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         ? { ...companyStatus, described: { ...companyStatus.described, sentTo: request.contactEmail } } : companyStatus,
       // The site's tap answers to the few quick questions (PACKAGE_E E1), for the owner only.
       jobFacts: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? readJobFacts(request.answerSource) : null,
+      // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for its Job settings; none is any kind.
+      robotKinds: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? robotPreferenceOf(request.answerSource) : null,
       // What the video reading says the job is and handles: the quick questions choose themselves by its kind and name
       // its object ("How heavy is the cake batter?").
       jobReading: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobReadingOf(request.answerSource) : null,

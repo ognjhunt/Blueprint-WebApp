@@ -9,6 +9,7 @@
  * passes through the site's known identity and the model pass first (`server/utils/companyJobPage.ts`).
  */
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
+import { robotsWantedFact } from "./robotPreference";
 import type { JobSummaryFields } from "./jobSummaryLine";
 import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, withDecisionJobFactKeys, type JobFactKey, type JobReading,
   type ReaderJobKind } from "./jobFacts";
@@ -108,8 +109,11 @@ export function publicJobKind(input: { taskFamily: string; categoryTitle: string
 
 /** One line of the fit summary: the site's own answer, "Not sure", or "Not stated". */
 export interface FitSummaryRow {
-  /** The catalog question, the object, or a row of the job's brief by its id (`brief:<id>`, `client/src/lib/jobBrief.ts`). */
-  key: JobFactKey | "object" | `brief:${string}`;
+  /**
+   * The catalog question, the object, a row of the job's brief by its id (`brief:<id>`, `client/src/lib/jobBrief.ts`), or
+   * the kinds of robot the site wants (`robots`, `robotsWantedRow`).
+   */
+  key: JobFactKey | "object" | "robots" | `brief:${string}`;
   label: string;
   /** The site's answer in words; for the object row, the video reading's name. Null when not stated. */
   value: string | null;
@@ -144,8 +148,20 @@ export function fitRowsHoldSiteAnswers(rows: readonly FitSummaryRow[]): boolean 
   return rows.some(row => (row.state === "stated" || row.state === "unsure") && row.source !== "site_sentence");
 }
 
-/** One of a job's key facts on its Find jobs card: a short label above its value, as its page's At a glance row says them. */
-export interface CardKeyFact { label: string; value: string }
+/**
+ * The kinds of robot the site wants, as an At a glance row (owner, 2026-12-01; `robotPreference.ts`): "Robot wanted:
+ * Humanoid on wheels", the site's own answer like the rows above it. Null when the site wants any kind: no row.
+ */
+export function robotsWantedRow(kinds: unknown): FitSummaryRow | null {
+  const fact = robotsWantedFact(kinds);
+  return fact ? { key: "robots", label: fact.label, value: fact.value, state: "stated" } : null;
+}
+
+/**
+ * One of a job's key facts on its Find jobs card: a short label above its value, as its page's At a glance row says them.
+ * `robots`: the kinds of robot the site wants, said on the card whenever the site chose (owner, 2026-12-01).
+ */
+export interface CardKeyFact { label: string; value: string; kind?: "robots" }
 export const CARD_KEY_FACTS_MAX = 3;
 /** A value longer than this does not fit a card's fact; the job's page shows it. */
 export const CARD_KEY_FACT_VALUE_MAX = 48;
@@ -155,15 +171,19 @@ const CARD_FACT_SLOTS: ReadonlyArray<{ keys: readonly JobFactKey[]; label: RegEx
   { keys: ["perHour", "peakPerMinute", "machineCycleSeconds"], label: /\b(rate|per (hour|minute)|an hour|a minute|cycle|throughput|how often)\b/i },
   { keys: ["hours"], label: /\b(shifts?|hours)\b/i },
 ];
-/** Not on a card: the object (the title names it), and what the "Validated" line already says (approval, who decides, when). */
-const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", "timing", "funding", "deciderRole", "peopleOnJob"]);
+/**
+ * Not among a card's three: the object (the title names it), what the "Validated" line already says (approval, who decides,
+ * when), and the robots wanted, which a card says after them whenever the site chose (`cardKeyFacts`).
+ */
+const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", "timing", "funding", "deciderRole", "peopleOnJob", "robots"]);
 
 /**
  * At most three of a job's facts for its Find jobs card (owner, 2026-12-01: "make the card do the work with key facts beside
  * the picture (heaviest item, rate, shifts)"), picked from exactly the At a glance rows its page shows a company
  * (`companyFitSummary`), so a card never says more than the page: only a row the site answered (its quick answer, its
  * choice, or its own words quoted, in quotation marks), never "Not sure", "Not stated" or Blueprint's estimate. The heaviest
- * item, the rate and the hours first, then the page's other answers in its order. None when the site answered none.
+ * item, the rate and the hours first, then the page's other answers in its order; then, when the site chose, the kinds of
+ * robot it wants (its page's `robots` row). None when the site answered none.
  */
 export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
   const answered = rows.filter(row => row.state === "stated" && row.value && row.source !== "video_estimate" && !NOT_CARD_FACTS.has(row.key)
@@ -175,8 +195,13 @@ export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
     if (row) picked.push(row);
   }
   for (const row of answered) if (picked.length < CARD_KEY_FACTS_MAX && !picked.includes(row)) picked.push(row);
-  return picked.slice(0, CARD_KEY_FACTS_MAX).map(row => ({ label: row.label,
+  const facts: CardKeyFact[] = picked.slice(0, CARD_KEY_FACTS_MAX).map(row => ({ label: row.label,
     value: row.source === "site_sentence" ? `“${row.value}”` : row.value! }));
+  // The kinds of robot the site wants (owner, 2026-12-01: "Robot wanted: Humanoid on wheels"), after the three, whenever the
+  // site chose: an offer fits the job only with one of them, so the card always says it. Its page's own row, never longer.
+  const robots = rows.find(row => row.key === "robots" && row.state === "stated" && row.value);
+  if (robots) facts.push({ label: robots.label, value: robots.value!, kind: "robots" });
+  return facts;
 }
 
 /** The marks after a row's value, each with its own leading space or dot: where it came from, and an estimate below. */

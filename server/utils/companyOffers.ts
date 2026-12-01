@@ -14,7 +14,7 @@
  * offer, "introduce at once", revisions and billable events then work for that offer exactly as for a single offer.
  */
 import { pilotJobTypeOf, pilotOfferFit, type PilotFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
-import { sanitizePilotOfferBody, type PilotOfferBody } from "../../client/src/lib/pilotOffers";
+import { pilotOfferStatementLists, sanitizePilotOfferBody, type PilotOfferBody } from "../../client/src/lib/pilotOffers";
 import { offerRobotKinds, robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
 
 type Data = Record<string, any>;
@@ -42,12 +42,36 @@ export const publishedOffersOf = (stored: Data | undefined): StoredOffer[] =>
   storedOffersOf(stored).filter(offer => offer.data.published === true);
 export const anyOfferPublished = (stored: Data | undefined): boolean => publishedOffersOf(stored).length > 0;
 
+/** Whether an offer's robots are said under a statement that lists them: the record's (offer 1's) or the offer's own. */
+export const offerListsRobots = (record: Data, own: Data) =>
+  pilotOfferStatementLists(record.statementVersion) || pilotOfferStatementLists(own.statementVersion);
+
+/**
+ * The robots one offer is matched on against a site's robot preference (owner, 2026-12-01; `robotPreference.ts`): the
+ * robots it uses (`offerRobotKinds`: its own, else its company's as saved), under a statement that lists them, exactly the
+ * robots its company's form and public page show. None otherwise: an offer that says no robot fits only a job whose site
+ * wants any kind (`pilotOfferFit`).
+ */
+export function offerRobotsForFit(stored: Data | undefined, offer: StoredOffer): RobotKind[] {
+  return stored && offerListsRobots(stored, offer.data) ? offerRobotKinds(offer.data, stored.robots) : [];
+}
+
+/** One published offer as the fit reads it: its body and the robots it is matched on. */
+export interface OfferForFit { body: PilotOfferBody; robotKinds: RobotKind[] }
+/** Every published offer of a record as the fit reads it (`offerRobotsForFit`), offer 1 first. */
+export const publishedOffersForFit = (stored: Data | undefined): OfferForFit[] =>
+  publishedOffersOf(stored).map(offer => ({ body: offer.body, robotKinds: offerRobotsForFit(stored, offer) }));
+/** Whether a job fits any of these offers on paper, each matched on its own. */
+export const anyOfferFits = (offers: readonly OfferForFit[], job: PilotFitJob): boolean =>
+  offers.some(offer => pilotOfferFit(offer.body, job, offer.robotKinds).fits);
+
 /**
  * The one offer of a company a site sees for its job: of its published offers that fit on paper, the one whose kinds
  * include the job's kind, else the first. Null when none fits.
  */
 export function offerChosenForJob(stored: Data | undefined, job: PilotFitJob): { offer: StoredOffer; fit: PilotFit } | null {
-  const fitting = publishedOffersOf(stored).map(offer => ({ offer, fit: pilotOfferFit(offer.body, job) })).filter(entry => entry.fit.fits);
+  const fitting = publishedOffersOf(stored).map(offer => ({ offer, fit: pilotOfferFit(offer.body, job, offerRobotsForFit(stored, offer)) }))
+    .filter(entry => entry.fit.fits);
   const type = pilotJobTypeOf(job.kind, job.taskFamily);
   return (type ? fitting.find(entry => entry.offer.body.kinds.includes(type)) : undefined) ?? fitting[0] ?? null;
 }

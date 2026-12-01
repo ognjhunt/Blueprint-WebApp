@@ -196,8 +196,9 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         // The job's facts beside its picture (owner, 2026-12-01): up to three of its page's At a glance answers, then the
         // listing's own facts; none, and no row, when there are none.
         const facts = [...(item.keyFacts ?? []).map(fact => [fact.label, fact.value] as const), ...taskFactEntries(item, true)];
-        // How often and how long, in the line under the title, only where the facts do not say it already.
-        const meta = item.keyFacts?.length ? [] : item.headlineFacts ?? [];
+        // How often and how long, in the line under the title, only where the facts do not say it already (the robots the
+        // site wants say neither).
+        const meta = item.keyFacts?.some(fact => fact.kind !== "robots") ? [] : item.headlineFacts ?? [];
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
           {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
           <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource}

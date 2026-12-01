@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ROBOT_KIND_LABELS, type RobotKind } from "@/lib/companyProfiles";
+import { ROBOT_KIND_LABELS, type RobotKind } from "@/lib/robotKinds";
 
 /* The job illustrations' greens (`TaskThumbnail`): a pale ground, a dark green line, two light fills. */
 const GROUND = "#edf1e8";
@@ -127,6 +127,22 @@ export function RobotIcon({ kind, className }: { kind: RobotKind; className?: st
   return <svg viewBox="0 0 64 48" aria-hidden="true" focusable="false" className={className} data-kind={kind}>
     <rect width="64" height="48" rx="6" fill={GROUND} />
     <g fill="none" stroke={LINE} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{DRAWINGS[kind]}</g>
+  </svg>;
+}
+
+/**
+ * "Any kind of robot" (owner, 2026-12-01: the site's robot preference, `RobotPreferenceTiles`): four small tiles, every kind
+ * at once, in the same greens. Decoration only; its words say it.
+ */
+export function AnyRobotIcon({ className }: { className?: string }) {
+  return <svg viewBox="0 0 64 48" aria-hidden="true" focusable="false" className={className} data-kind="any">
+    <rect width="64" height="48" rx="6" fill={GROUND} />
+    <g fill="none" stroke={LINE} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="15" y="8" width="15" height="13" rx="3" fill={FILL} />
+      <rect x="34" y="8" width="15" height="13" rx="3" fill={FILL_DARK} />
+      <rect x="15" y="27" width="15" height="13" rx="3" fill={FILL_DARK} />
+      <rect x="34" y="27" width="15" height="13" rx="3" fill={FILL} />
+    </g>
   </svg>;
 }
 

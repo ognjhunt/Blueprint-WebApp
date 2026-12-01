@@ -257,6 +257,7 @@ import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequ
 import { withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
+import { ROBOT_PREFERENCE_FIELD, parseRobotPreference } from "../../client/src/lib/robotPreference";
 
 const router = Router();
 
@@ -1352,6 +1353,17 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
+    // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), checked as an offer's robot kinds are at
+    // save: a closed list, each kind once. Anything else is refused, the field named, before anything is recorded. None
+    // (absent, null or an empty list) is any kind. Only a site's job keeps it.
+    const robotKindsWanted = payload.robotKinds === undefined || payload.robotKinds === null ? [] : parseRobotPreference(payload.robotKinds);
+    if (robotKindsWanted === null) {
+      return res.status(400).json({ ok: false, requestId: payload.requestId, status: "submitted", code: "robot_kinds_invalid",
+        field: "robotKinds", message: "Some details could not be read. Check the form and try again." } satisfies SubmitInboundRequestResponse);
+    }
+    const robotPreferenceFields = buyerType === "site_operator" && robotKindsWanted.length
+      ? { [ROBOT_PREFERENCE_FIELD]: robotKindsWanted } : {};
+
     if (payload.proofPathPreference && !proofPathPreference) {
       return res.status(400).json({
         ok: false,
@@ -1638,6 +1650,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
       writeDevInboundRequest({
         requestId: payload.requestId,
         createdAt: new Date().toISOString(),
+        ...robotPreferenceFields,
         queue_key: routing.queueKey,
         growth_wedge: routing.growthWedge,
         queue_tags: queueTags,
@@ -1830,6 +1843,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
         sceneScreenGateEndedMarker(payload.requestId, submittedAtIso, "job_created") } : {}),
       intake_retry_token_hash: intakeRetryTokenHash(payload.retryToken),
       site_submission_id: payload.requestId,
+      ...robotPreferenceFields,
       queue_key: routing.queueKey,
       growth_wedge: routing.growthWedge,
       queue_tags: queueTags,
