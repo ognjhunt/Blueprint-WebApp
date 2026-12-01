@@ -2,7 +2,9 @@
  * What the job record holds that names or reaches the site, decrypted (the site's name, its organisation, the contact
  * and submitter names, the typed address and its parts, email and phone). Read only to REMOVE it from the site's own
  * words before they leave the website: from the sentence a deployment company reads (`companyJobPage.ts`) and from the
- * task context the Pipeline reads (`websiteTaskContext.ts`). Never logged, never returned to anyone.
+ * task context the Pipeline reads (`websiteTaskContext.ts`). For what companies read now, also the business name the
+ * private research of the site's company found (`researchedBusinessName`); never for the task context. Never logged,
+ * never returned to anyone.
  */
 import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { decryptFieldValue } from "./field-encryption";
@@ -15,6 +17,9 @@ import { decryptFieldValue } from "./field-encryption";
  */
 const NAME_PLACEHOLDERS = new Set(["there", "—"]);
 
+/** The job record's one field for the private research of the site's company (`siteCompanyResearch.ts`). */
+export const SITE_COMPANY_RESEARCH_FIELD = "site_company_research";
+
 export async function knownSiteIdentity(record: Record<string, any>,
   options: { placeholderNames?: "keep" } = {}): Promise<KnownSiteIdentity> {
   const read = async (value: unknown): Promise<string | null> => {
@@ -26,9 +31,10 @@ export async function knownSiteIdentity(record: Record<string, any>,
   };
   const contact = record.contact ?? {}, request = record.request ?? {}, place = request.siteLocationMetadata ?? {};
   // In parallel: each field may be one key-service call, and some callers read this inside a transaction.
-  const [first, last, company, email, phone, siteName, siteLocation, formatted, city, postal] = await Promise.all([
+  const [first, last, company, email, phone, siteName, siteLocation, formatted, city, postal, researched] = await Promise.all([
     read(contact.firstName), read(contact.lastName), read(contact.company), read(contact.email), read(contact.phone),
-    read(request.siteName), read(request.siteLocation), read(place.formattedAddress), read(place.city), read(place.postalCode)]);
+    read(request.siteName), read(request.siteLocation), read(place.formattedAddress), read(place.city), read(place.postalCode),
+    options.placeholderNames === "keep" ? null : researchedBusinessName(record, read)]);
   const plain = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
   const placeholder = (value: string | null) => value === "Untitled site" || value === "Location pending" ? null : value;
   const named = (value: string | null) => options.placeholderNames === "keep" || !value || !NAME_PLACEHOLDERS.has(value.toLowerCase())
@@ -36,10 +42,29 @@ export async function knownSiteIdentity(record: Record<string, any>,
   const [given, family] = [named(first), named(last)];
   return {
     names: [placeholder(siteName), company, given && family ? `${given} ${family}` : null, given, family,
-      plain(record.siteName), named(plain(record.submitterName)), named(plain(record.contactFirstName)), named(plain(record.contactName))],
+      plain(record.siteName), named(plain(record.submitterName)), named(plain(record.contactFirstName)), named(plain(record.contactName)),
+      researched],
     // The site's and the organisation's own names: their distinctive words are removed alone too, when capitalised.
-    organisations: [placeholder(siteName), company, plain(record.siteName)],
+    organisations: [placeholder(siteName), company, plain(record.siteName), researched],
     addresses: [placeholder(siteLocation), formatted, city, postal, plain(record.site_address)],
     contacts: [email, phone, plain(record.contactEmail), plain(record.contactPhone)],
   };
+}
+
+/**
+ * The business name the private research of the site's company found on its website (owner, 2026-12-01), when it fits
+ * the email's domain (`identity_name`): taken out of what companies read like the organisation's own name, so "At Acme
+ * Foods we…" loses the name when the email is @acmefoods.com. Left out of the Pipeline's task context
+ * (`placeholderNames: "keep"`, `taskContextSiteIdentity`), whose digests are bound to its text byte for byte. A profile
+ * that cannot be read fails closed, as every other field here (`site_identity_unreadable`).
+ */
+async function researchedBusinessName(record: Record<string, any>, read: (value: unknown) => Promise<string | null>):
+  Promise<string | null> {
+  const research = record[SITE_COMPANY_RESEARCH_FIELD];
+  if (!research || research.identity_name !== true || !research.profile) return null;
+  const json = await read(research.profile);
+  let name: unknown;
+  try { name = json ? (JSON.parse(json) as { business_name?: { value?: unknown } | null })?.business_name?.value : null; }
+  catch { throw new Error("site_identity_unreadable"); }
+  return typeof name === "string" && name.trim() ? name.trim() : null;
 }
