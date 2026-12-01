@@ -130,7 +130,7 @@ describe("a described job's header on the company's page", () => {
     await screen.findByTestId("no-video-yet");
     const head = container.querySelector(".company-job-head")!;
     expect(within(head as HTMLElement).getByRole("heading", { level: 1, name: "Stack cartons on pallets" })).toBeVisible();
-    const drawing = within(head as HTMLElement).getByRole("img", { name: "Illustration of Pallet handling, not a site photo" });
+    const drawing = within(head as HTMLElement).getByRole("img", { name: "Job illustration: palletizing" });
     // The card's own rule picks it (`jobIllustrationKind`): a pallet job's drawing, never a photo.
     expect(drawing).toHaveAttribute("data-kind", "palletizing");
     expect(head).toHaveTextContent("Job illustration · not a site photo");

@@ -147,7 +147,7 @@ describe("new jobs that fit", () => {
     expect(cards.map(item => within(item).getByRole("heading", { level: 3 }).textContent)).toEqual(["New job 1", "New job 3", "New job 2"]);
     expect(within(cards[0]).getByRole("link", { name: "New job 1" })).toHaveAttribute("href", "/jobs/n1");
     // Every card has a picture: here the labelled drawing of its kind of job, never a photo.
-    expect(within(cards[0]).getByRole("img", { name: /^Illustration of Palletizing/ })).toBeInTheDocument();
+    expect(within(cards[0]).getByRole("img", { name: "Job illustration: palletizing" })).toBeInTheDocument();
     expect(cards[0]).toHaveTextContent("Job illustration · not a site photo");
     expect(cards[0]).toHaveTextContent("Columbus, OH");
     expect(cards[0]).toHaveTextContent(/Posted (Nov 28|\d+ days ago|yesterday|today)/);
