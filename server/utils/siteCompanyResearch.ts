@@ -67,7 +67,11 @@ export const SITE_COMPANY_RESEARCH_MAX_ATTEMPTS = 3;
 const MODEL_DEADLINE_MS = 45_000;
 const MIN_PAGE_TEXT = 40;
 const SWEEP_PER_PASS = 5;
-const SWEEP_CANDIDATES_PER_PASS = 25;
+/**
+ * At most this many jobs looked at a pass. Unlisted jobs (unproven, withdrawn) are passed over without counting against
+ * the five researched, so old abandoned posts cannot keep later listed jobs waiting (review of PR 1493).
+ */
+const SWEEP_EXAMINED_PER_PASS = 500;
 const MAX_PLACES = 10;
 
 export type SiteCompanyResearchOutcome =
@@ -336,8 +340,9 @@ async function readHomePage(domain: string, deps: SiteCompanyResearchDeps):
 
 /** A copy of a recent research of the same domain from another job, or null. */
 async function recentResearchOfDomain(domainKey: string, jobId: string, nowMs: number): Promise<StoredSiteCompanyResearch | null> {
-  const { docs } = await db!.collection("inboundRequests").where(`${SITE_COMPANY_RESEARCH_FIELD}.domain_key`, "==", domainKey)
-    .limit(20).get();
+  // Every job of the domain, not the first few: a recent reading may sit behind older failed ones (review of PR 1493). One
+  // domain's jobs are few; the read is of the domain key only.
+  const { docs } = await db!.collection("inboundRequests").where(`${SITE_COMPANY_RESEARCH_FIELD}.domain_key`, "==", domainKey).get();
   const found = docs.filter(doc => doc.id !== jobId).map(doc => doc.data()?.[SITE_COMPANY_RESEARCH_FIELD] as StoredSiteCompanyResearch)
     .filter(prior => prior?.schema_version === SITE_COMPANY_RESEARCH_SCHEMA && (prior.outcome === "researched" || prior.outcome === "reused")
       && prior.profile && nowMs - Date.parse(String(prior.fetched_at_iso ?? "")) < SITE_COMPANY_RESEARCH_REUSE_MS)
@@ -455,12 +460,15 @@ export async function sweepSiteCompanyResearch(deps: SiteCompanyResearchDeps = d
   const nowMs = deps.now().getTime();
   const due = docs.filter(doc => researchableJob(doc.data()) && siteCompanyResearchDue(doc.data()?.[SITE_COMPANY_RESEARCH_FIELD], nowMs))
     .sort((a, b) => Number(Boolean(a.data()?.[SITE_COMPANY_RESEARCH_FIELD])) - Number(Boolean(b.data()?.[SITE_COMPANY_RESEARCH_FIELD]))
-      || String(a.data()?.public_task_listing?.wentLiveIso ?? "").localeCompare(String(b.data()?.public_task_listing?.wentLiveIso ?? "")))
-    .slice(0, SWEEP_CANDIDATES_PER_PASS);
-  let stored = 0;
+      || String(a.data()?.public_task_listing?.wentLiveIso ?? "").localeCompare(String(b.data()?.public_task_listing?.wentLiveIso ?? "")));
+  const { loadCompanyJobAccess } = await import("./teamJobAccess");
+  let stored = 0, examined = 0;
   for (const doc of due) {
-    if (stored >= SWEEP_PER_PASS) break;
+    if (stored >= SWEEP_PER_PASS || examined >= SWEEP_EXAMINED_PER_PASS) break;
+    examined += 1;
     try {
+      // An unlisted job is passed over here and looked at again next pass; it never takes a listed job's place.
+      if (!(await loadCompanyJobAccess(doc.id, doc.data())).access.listed) continue;
       if (await researchSiteCompany(doc.id, deps)) stored += 1;
     } catch (error) {
       logger.warn({ error, jobId: doc.id }, "Could not research the site's company");

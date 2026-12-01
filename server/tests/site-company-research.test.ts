@@ -382,6 +382,30 @@ describe("the ops monitor's sweep", () => {
     expect(stored("job-done")).toMatchObject({ outcome: "not_a_work_email" });
     expect(stored("job-unlisted")).toBeUndefined();
   });
+
+  it("passes over unlisted jobs, however many and however old, so a later listed job is researched (review of PR 1493)", async () => {
+    for (let i = 0; i < 30; i += 1) plant(`job-old-${i}`, { poster_email_proof: null }, `ops@old${i}.example.test`);
+    plant("job-listed", { public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet",
+      atIso: "2026-12-01T00:00:00.000Z", descriptionStatementVersion: V7 }) }, "ops@listed.example.test");
+    const run = deps();
+    expect(await research.sweepSiteCompanyResearch(run)).toBe(1);
+    expect(stored("job-listed")).toMatchObject({ outcome: "researched" });
+    expect(stored("job-old-0")).toBeUndefined();
+  });
+
+  it("reuses a recent reading of the domain however many older records of it come first (review of PR 1493)", async () => {
+    // 25 earlier jobs of the same domain whose reading failed, planted before the one good reading.
+    for (let i = 0; i < 25; i += 1) plant(`job-failed-${i}`, { [research.SITE_COMPANY_RESEARCH_FIELD]: {
+      schema_version: research.SITE_COMPANY_RESEARCH_SCHEMA, outcome: "website_unreadable", checked_at_iso: AT, attempts: 3,
+      domain_key: research.siteCompanyDomainKey(DOMAIN) } });
+    plant("job-first");
+    const run = deps();
+    await research.researchSiteCompany("job-first", run);
+    expect(run.askModel).toHaveBeenCalledTimes(1);
+    plant("job-second", {}, `receiving@${DOMAIN}`);
+    expect(await research.researchSiteCompany("job-second", run)).toMatchObject({ outcome: "reused" });
+    expect(run.askModel).toHaveBeenCalledTimes(1);
+  });
 });
 
 /* ------------------------------------------------------------------------------------------- identity */
