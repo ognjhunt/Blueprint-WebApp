@@ -39,6 +39,7 @@ import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, 
 import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
+import { robotsWantedFact } from "@/lib/robotPreference";
 import { JobSection } from "@/components/site/JobPage";
 
 /**
@@ -55,7 +56,9 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
   const [removedFor, setRemovedFor] = useState<string | null>(null);
   const sectionId = useId();
   const sentenceText = view.sentence && "text" in view.sentence ? view.sentence.text : null;
-  if (!rows.length) return null;
+  // The kinds of robot the site wants (owner, 2026-12-01), with its words, as companies read it on the job's page.
+  const robots = robotsWantedFact(view.robotsWanted);
+  if (!rows.length && !robots) return null;
   // The job's summary line, as companies see it beside these words (owner, 2026-11-29), only beside words they read.
   const summary = view.sentence && "text" in view.sentence && isCompaniesReadSummary(view.summary) ? view.summary : null;
   const removedNote = !summary && sentenceText !== null && removedFor === sentenceText;
@@ -68,6 +71,7 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
           <dd>{"text" in item ? label === COMPANIES_READ_SENTENCE_LABEL ? <FoldedDescription as="p" text={`“${item.text}”`} /> : `“${item.text}”`
             : "limit" in item ? COMPANIES_READ_LIMIT
             : item.checkFailed ? COMPANIES_READ_NOT_CHECKED : COMPANIES_READ_PENDING}</dd></div>)}
+        {robots && <div key="robots"><dt>{robots.label}</dt><dd>{robots.value}</dd></div>}
       </dl>
       {summary && <SiteSummaryLine summary={summary} token={token} onChanged={onChanged}
         onRemoved={() => setRemovedFor(sentenceText)} />}

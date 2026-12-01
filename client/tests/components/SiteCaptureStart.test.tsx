@@ -1006,7 +1006,9 @@ it("asks for the job, the place and the email, and sets the consent in one line 
   expect(document.querySelector("#start-rights")).toBeNull();
   // Nothing about filming is agreed here: adding a video keeps its own agreement on the job page.
   expect(screen.queryByText(`“${RECORDING_RIGHTS_STATEMENT}”`)).toBeNull();
-  expect(Array.from(document.querySelectorAll("input[type=checkbox]")).map(box => box.id)).toEqual([]);
+  // No box to tick: the only checkboxes are the optional kind of robot's tiles, inside "Add details" (owner, 2026-12-01).
+  expect(Array.from(document.querySelectorAll("input[type=checkbox]")).filter(box => !box.closest("#start-robots")).map(box => box.id)).toEqual([]);
+  expect(document.querySelector("#start-robots")!.closest("details.dj-more")).not.toBeNull();
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
   const start = screen.getByRole("button", { name: "Post my job" });
   const line = document.querySelector("[data-consent-line]")!;
@@ -2091,5 +2093,83 @@ describe("the place", () => {
     expectUnderPlace();
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector("#start-location")));
     expect(screen.queryByText(/include this reference/)).toBeNull();
+  });
+});
+
+// The kind of robot a site wants (owner, 2026-12-01, "lets go with your recs"): under "Add details", below "What counts as
+// success?", picture tiles with "Any kind of robot" chosen; the first screen and its one button are unchanged.
+describe("the kind of robot, under Add details", () => {
+  const robots = () => screen.getByRole("group", { name: "Kind of robot (optional)" });
+
+  it("sits closed under Add details, below the success rule, with Any kind of robot chosen", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const details = screen.getByText("Add details", { selector: "summary" }).closest("details")!;
+    expect(details.open).toBe(false);
+    const field = document.querySelector("#start-robots")!;
+    expect(details.contains(field)).toBe(true);
+    expect(document.querySelector("#start-success")!.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /Post my job|Save my job|Send video/ }).map(button => button.textContent)).toEqual(["Post my job"]);
+    openDetails();
+    expect(within(robots()).getByRole("checkbox", { name: "Any kind of robot" })).toBeChecked();
+    expect(within(robots()).getAllByRole("checkbox")).toHaveLength(12);
+  });
+
+  it("keeps the kinds picked in the draft and sends them with the job; Any sends nothing", async () => {
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+      json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
+    await renderReady(<SiteCaptureStart />);
+    openDetails();
+    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Humanoid on wheels" }));
+    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Collaborative arm (cobot)" }));
+    expect(within(robots()).getByRole("checkbox", { name: "Any kind of robot" })).not.toBeChecked();
+    const key = siteCaptureDraftKey(null, "default");
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft.robotKinds).toEqual(["cobot", "humanoid_wheeled"]));
+    describeTask("Move sealed cartons to the dock");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "100 Congress Ave, Austin, TX" } });
+    await pickPlace("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    // Still in the draft after the other fields' changes.
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ robotKinds: ["cobot", "humanoid_wheeled"],
+      email: "owner@example.test" }));
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByRole("heading", { name: "Your job is saved." });
+    expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body).robotKinds).toEqual(["cobot", "humanoid_wheeled"]);
+  });
+
+  it("back to Any: the draft and the job carry no kind", async () => {
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => ({ ok: true, status: 201,
+      json: async () => init?.method === "POST" ? { captureUrl: null } : { features: [] } }));
+    await renderReady(<SiteCaptureStart />);
+    openDetails();
+    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Fixed robot arm" }));
+    const key = siteCaptureDraftKey(null, "default");
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft.robotKinds).toEqual(["arm"]));
+    fireEvent.click(within(robots()).getByRole("checkbox", { name: "Any kind of robot" }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).not.toHaveProperty("robotKinds"));
+    describeTask("Move sealed cartons to the dock");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "100 Congress Ave, Austin, TX" } });
+    await pickPlace("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    fireEvent.submit(screen.getByRole("form"));
+    await screen.findByRole("heading", { name: "Your job is saved." });
+    expect(JSON.parse(postsTo("/api/inbound-request")[0][1].body)).not.toHaveProperty("robotKinds");
+  });
+
+  it("restores the kinds a saved draft holds", async () => {
+    const key = siteCaptureDraftKey(null, "default");
+    const first = await renderReady(<SiteCaptureStart />);
+    describeTask("Stack cartons");
+    await waitFor(() => expect(durability.rows.get(key)?.value.draft).toMatchObject({ task: "Stack cartons" }));
+    first.unmount();
+    // The draft as the form saves it, with two kinds picked.
+    const stored = JSON.parse(localStorage.getItem(key)!);
+    const draft = { ...stored.draft, robotKinds: ["mobile", "quadruped"] };
+    localStorage.setItem(key, JSON.stringify({ ...stored, draft }));
+    durability.rows.set(key, { retired: false, value: { ...stored, draft } });
+    await renderReady(<SiteCaptureStart />);
+    openDetails();
+    const picked = within(robots()).getAllByRole("checkbox").filter(item => (item as HTMLInputElement).checked)
+      .map(item => item.closest("label")!.textContent);
+    expect(picked).toEqual(["Mobile robot (AMR)", "Four-legged robot"]);
   });
 });

@@ -19,7 +19,8 @@ import { Router } from "express";
 import { csrfProtection } from "../middleware/csrf";
 import { logger } from "../logger";
 import { verifyCaptureUploadToken } from "../utils/captureUploadToken";
-import { JobFactsRefused, parseCustomJobFactTap, parseJobFactTap, saveCustomJobFactTap, saveJobFactTap } from "../utils/jobFacts";
+import { JobFactsRefused, parseCustomJobFactTap, parseJobFactTap, saveCustomJobFactTap, saveJobFactTap, saveRobotPreference } from "../utils/jobFacts";
+import { ROBOT_PREFERENCE_NOT_SAVED, parseRobotPreference } from "../../client/src/lib/robotPreference";
 
 const router = Router();
 
@@ -51,6 +52,32 @@ router.post("/:token", csrfProtection, async (req, res) => {
     }
     logger.warn({ error, requestId: payload.requestId }, "Could not save a job fact");
     return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: NOT_SAVED });
+  }
+});
+
+/**
+ * `POST /api/job-facts/:token/robot-kinds`: the kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`),
+ * from Job settings. Exactly `{ robotKinds }`, a closed list of robot kinds, each once (an empty list is any kind), checked
+ * as an offer's robot kinds are at save; anything else is refused and nothing is written. The owner link only.
+ */
+router.post("/:token/robot-kinds", csrfProtection, async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const payload = verifyCaptureUploadToken(String(req.params.token || ""));
+  if (!payload || payload.scope !== "owner")
+    return res.status(403).json({ ok: false, code: "job_facts_owner_link_required", error: "This link cannot change the job." });
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body as Record<string, unknown> : null;
+  const kinds = body && Object.keys(body).every(field => field === "robotKinds") ? parseRobotPreference(body.robotKinds) : null;
+  if (!kinds) return res.status(400).json({ ok: false, code: "robot_kinds_invalid", error: ROBOT_PREFERENCE_NOT_SAVED });
+  try {
+    return res.json({ ok: true, robotKinds: await saveRobotPreference(payload.requestId, kinds) });
+  } catch (error) {
+    if (error instanceof JobFactsRefused) {
+      if (error.code === "consent_withdrawn") return res.status(409).json({ ok: false, code: "capture_processing_not_authorized",
+        error: "Recording consent was withdrawn. Your job can no longer be changed." });
+      if (error.code === "job_missing") return res.status(404).json({ ok: false, code: "job_facts_job_missing", error: ROBOT_PREFERENCE_NOT_SAVED });
+    }
+    logger.warn({ error, requestId: payload.requestId }, "Could not save the site's robot preference");
+    return res.status(503).json({ ok: false, code: "job_facts_unavailable", error: ROBOT_PREFERENCE_NOT_SAVED });
   }
 });
 

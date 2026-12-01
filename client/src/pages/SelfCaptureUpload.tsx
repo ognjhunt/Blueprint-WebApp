@@ -11,6 +11,9 @@ import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
 import { sanitizeSitePilotOffers, type SitePilotOffers } from "@/lib/pilotOffers";
 import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
+import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
+import type { RobotKind } from "@/lib/robotKinds";
+import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
@@ -85,6 +88,8 @@ type TaskStatus = {
   sceneViewUrl?: string | null;
   /** The site's tap answers to the few quick questions (PACKAGE_E E1), for the owner only. */
   jobFacts?: unknown;
+  /** The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for the owner only; empty is any kind. */
+  robotKinds?: RobotKind[] | null;
   /** What the video reading says the job is and what it handles: the quick questions choose and word themselves by it. */
   jobReading?: JobReading | null;
   /** The job brief's questions, asked in place of the catalog's while the brief is used (`client/src/lib/jobBrief.ts`). */
@@ -677,6 +682,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             // An outlook that missed the server's deadline is not a new phase: the last good one stays, within the hold.
             outlook: keptOutlook ? currentStatus.current?.outlook ?? null : outlookLate ? null : data.outlook ?? null,
             jobFacts: data.scope === "owner" ? data.jobFacts ?? null : null,
+            robotKinds: data.scope === "owner" ? parseRobotPreference(data.robotKinds) : null,
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
             jobBrief: data.scope === "owner" ? sanitizeSiteJobBrief(data.jobBrief) : null,
             jobBriefPending: data.scope === "owner" && data.jobBriefPending === true,
@@ -1052,6 +1058,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       <TaskBriefReview key={token} token={token} brief={brief} account={siteAccount} optionalAccount onConfirmed={onBriefConfirmed} />
     </>}
   </details> : null;
+  // The kind of robot the site wants (owner, 2026-12-01; `robotPreference.ts`): its own row in Job settings, as the start
+  // form's "Add details" asked it, changed with one Save; the offers that fit the job follow it on the next read.
+  const robotsSetting = scope === "owner" && !withdrawn && token && status?.robotKinds ? <details id="job-robot-preference">
+    <summary>{ROBOT_PREFERENCE_SETTINGS_LABEL}</summary>
+    <RobotPreferenceEditor token={token} initial={status.robotKinds} onSaved={() => setStatusRefresh(value => value + 1)} />
+  </details> : null;
   // Job settings: every optional control, one per row. "Stop using my video" is among them until there is an answer;
   // under an answer it sits on the job page itself, two taps from stopping (ledger AL43).
   const settingsScreen = <>
@@ -1061,6 +1073,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       ...(scope === "owner" && link.status === "valid" && !withdrawn && saved ? [{ key: "video", label: startingVideoUpdate ? "Opening…" : NEW_VIDEO_LABEL,
         onClick: () => void updateVideo() }] : []),
       ...(editJob ? [{ key: "job", label: EDIT_JOB_LABEL, body: editJob }] : []),
+      ...(robotsSetting ? [{ key: "robots", label: ROBOT_PREFERENCE_SETTINGS_LABEL, body: robotsSetting }] : []),
       ...(status?.claimUrl && !accountHold && !withdrawn ? [{ key: "account", label: "Save to my account", href: status.claimUrl }] : []),
       ...(sceneViewUrl ? [{ key: "scene", label: VIEW_SIMULATION_LABEL, href: sceneViewUrl }] : []),
       ...(processingSection ? [{ key: "processing", label: "Processing status", body: processingSection }] : []),

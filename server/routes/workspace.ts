@@ -39,6 +39,7 @@ import { accountHasAdmission } from "../utils/accountInvitations";
 import { resolveAccessContext } from "../utils/access-control";
 import { projectWebsiteCaptureWithdrawal, recordWebsiteCaptureWithdrawal } from "../utils/websiteCaptureWithdrawal";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
+import { ROBOT_KINDS } from "../../client/src/lib/companyProfiles";
 
 const router = Router();
 const id = z
@@ -617,6 +618,9 @@ router.post(
       // The start form's one box (2026-11-07); the intake records it as the brief's confirmation.
       taskConfirmation: z.object({ granted: z.literal(true), statementVersion: z.enum(TASK_CONFIRMATION_VERSIONS) }).optional(),
       successCriteria: z.object({ successDefinition: z.string().trim().max(1000) }).strict().optional(),
+      // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), checked as an offer's robot kinds are:
+      // a closed list, each kind once; anything else is refused. The intake below checks it again and stores it.
+      robotKinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(kinds => new Set(kinds).size === kinds.length).optional(),
       claudeAuthoringConsent: z.object({ granted: z.literal(true),
         statementVersion: z.literal("2026-09-24.v1") }).optional(),
       solAgentsApiConsent: z.object({ granted: z.literal(true),

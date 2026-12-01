@@ -35,7 +35,7 @@ import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS,
   suppressedForJobAlerts } from "./newJobAlerts";
 import { companyPublishedOffers, PILOT_OFFERS_COLLECTION, pilotFitJobOf } from "./pilotOffers";
-import { pilotOfferFit } from "../../client/src/lib/pilotOfferFit";
+import { anyOfferFits } from "./companyOffers";
 import { holdForDigest, readDigestHold, type DigestHold } from "./jobDigest";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { createAccountSignInToken, JOB_EMAIL_SIGN_IN_TTL_SECONDS } from "./request-review-auth";
@@ -122,7 +122,7 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       if (choice.jobs === "fits_offer") {
         const offers = companyPublishedOffers((await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(company.id))).data(),
           company.id, company.data as unknown as Record<string, any>);
-        if (offers.length && !offers.some(offer => pilotOfferFit(offer, fitJob).fits)) continue;
+        if (offers.length && !anyOfferFits(offers, fitJob)) continue;
         scope = offers.length ? "fits" : "fits_no_offer";
       }
       const digest = choice.digest ? await readDigestHold(tx, company.id, sentAtIso) : null;

@@ -257,3 +257,47 @@ describe("GET /api/job-facts/:token/questions", () => {
     resetJobBriefForTests();
   });
 });
+
+// The kinds of robot the site wants, from Job settings (owner, 2026-12-01; `client/src/lib/robotPreference.ts`).
+describe("POST /api/job-facts/:token/robot-kinds", () => {
+  async function save(body: unknown, token = owner(), csrf = true) {
+    const response = await fetch(`${baseUrl}/api/job-facts/${token}/robot-kinds`, { method: "POST", body: JSON.stringify(body),
+      headers: { "content-type": "application/json", ...(csrf ? { cookie: "csrf_token=jf", "x-csrf-token": "jf" } : {}) } });
+    return { status: response.status, body: await response.json() };
+  }
+
+  it("stores the kinds in the form's order, each once, and an empty list goes back to any kind; nothing else changes", async () => {
+    const saved = await save({ robotKinds: ["humanoid", "arm"] });
+    expect(saved).toEqual({ status: 200, body: { ok: true, robotKinds: ["arm", "humanoid"] } });
+    expect(job().robot_kinds_wanted).toEqual(["arm", "humanoid"]);
+    expect(job().site).toEqual({ name: "Keep Me Site" });
+    expect(await save({ robotKinds: [] })).toEqual({ status: 200, body: { ok: true, robotKinds: [] } });
+    expect("robot_kinds_wanted" in job()).toBe(false);
+  });
+
+  it.each([
+    ["a kind not in the list", { robotKinds: ["bipedal"] }],
+    ["a kind twice", { robotKinds: ["arm", "arm"] }],
+    ["a word, not a list", { robotKinds: "arm" }],
+    ["no list", {}],
+    ["an extra field", { robotKinds: ["arm"], note: "a wheeled one" }],
+    ["an array body", [["arm"]]],
+  ])("refuses %s and writes nothing", async (_case, body) => {
+    await save({ robotKinds: ["cobot"] });
+    const refused = await save(body);
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ ok: false, code: "robot_kinds_invalid" });
+    expect(job().robot_kinds_wanted).toEqual(["cobot"]);
+  });
+
+  it("takes only the owner link and a CSRF token, and refuses a withdrawn job", async () => {
+    expect((await save({ robotKinds: ["arm"] }, film())).status).toBe(403);
+    expect((await save({ robotKinds: ["arm"] }, owner(), false)).status).toBe(403);
+    expect((await save({ robotKinds: ["arm"] }, owner("req-missing"))).status).toBe(404);
+    expect(job().robot_kinds_wanted).toBeUndefined();
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...job(),
+      request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: "2026-11-12T09:00:00.000Z" } } });
+    expect((await save({ robotKinds: ["arm"] })).status).toBe(409);
+    expect(job().robot_kinds_wanted).toBeUndefined();
+  });
+});

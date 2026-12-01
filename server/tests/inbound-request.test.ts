@@ -1694,3 +1694,53 @@ describe("a request id that is not one plain segment", () => {
       } finally { await stopServer(server); }
     });
 });
+
+// The kind of robot a site wants (owner, 2026-12-01; `client/src/lib/robotPreference.ts`): stored on the job as a closed
+// list of robot kinds, each once, in the form's order; absent or empty is any kind; anything else refused, nothing stored.
+describe("the kinds of robot a site wants", () => {
+  const sitePayload = (requestId: string, robotKinds?: unknown) => ({ ...buildPayload(requestId, `${requestId}@example.com`),
+    accountSignup: false, descriptionOnly: true, descriptionAuthority: { granted: true, statementVersion: "2026-10-06.v1" },
+    consentAttestation: null, captureRegion: "us", captureMode: "self_capture", ...(robotKinds !== undefined ? { robotKinds } : {}) });
+  const logged = (requestId: string) => fs.existsSync(devLogPath) ? fs.readFileSync(devLogPath, "utf8").trim().split("\n")
+    .map(line => JSON.parse(line)).find(row => row.requestId === requestId) : undefined;
+
+  it.each([
+    [["humanoid_wheeled"], ["humanoid_wheeled"]],
+    [["cobot", "arm"], ["arm", "cobot"]],
+    [[], undefined],
+    [null, undefined],
+    [undefined, undefined],
+  ])("stores %j as %j", async (sent, stored) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `robots-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, sent)) });
+      expect(response.status).toBe(201);
+      expect(logged(requestId)?.robot_kinds_wanted).toEqual(stored);
+    } finally { await stopServer(server); }
+  });
+
+  it.each([
+    ["a kind not in the list", ["bipedal_robot"]],
+    ["a kind twice", ["arm", "arm"]],
+    ["a word, not a list", "humanoid"],
+    ["a label, not a key", ["Humanoid on wheels"]],
+    ["a number", [1]],
+    ["an object", { kinds: ["arm"] }],
+  ])("refuses %s, naming the field, and records nothing", async (_case, sent) => {
+    process.env.NODE_ENV = "development";
+    vi.resetModules();
+    const { server, baseUrl } = await startRouterServer();
+    try {
+      const requestId = `robots-refused-${crypto.randomUUID()}`;
+      const response = await fetch(`${baseUrl}/`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sitePayload(requestId, sent)) });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ ok: false, code: "robot_kinds_invalid", field: "robotKinds" });
+      expect(logged(requestId)).toBeUndefined();
+    } finally { await stopServer(server); }
+  });
+});

@@ -1003,6 +1003,8 @@ export interface SiteVideoEvidenceSummary {
 
 export interface InboundRequest {
   requestId: string;
+  /** The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), each once; absent: any kind. */
+  robot_kinds_wanted?: string[];
   /**
    * The site account that owns the job, once saved to one: the claim route, or
    * a job started from a signed-in site workspace. This controls account
@@ -1305,6 +1307,11 @@ export interface InboundRequestPayload {
   taskConfirmation?: ConsentAttestationInput | null;
   /** Optional success criteria the site typed with its task. */
   successCriteria?: { successDefinition?: string | null; successRate?: number | null; cycleTimeSeconds?: number | null } | null;
+  /**
+   * The kinds of robot the site wants (owner, 2026-12-01; `client/src/lib/robotPreference.ts`): a closed list of robot
+   * kinds, each once; absent or empty is any kind. Anything else is refused.
+   */
+  robotKinds?: unknown;
   publicTaskListing?: { consent: boolean; statementVersion: string; details: import("../../client/src/types/taskBrowse").TaskListingDetails } | null;
   /** Only sent by the scoped Claude development-test website form. */
   claudeAuthoringConsent?: ConsentAttestationInput | null;
@@ -1388,7 +1395,7 @@ export interface SubmitInboundRequestResponse {
   code?: string;
   /** The form field a refusal is about, when the site can fix it there (`email`, or a text field sent as anything but text,
    * `field_invalid`); `code` then names the reason. */
-  field?: "email" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
+  field?: "email" | "robotKinds" | (typeof import("../routes/inbound-request").INTAKE_TEXT_FIELDS)[number];
   /**
    * The site's own link to this submission, issued whatever the screen said.
    *
