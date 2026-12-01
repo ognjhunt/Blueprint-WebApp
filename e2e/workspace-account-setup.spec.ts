@@ -224,7 +224,9 @@ for (const role of ["site_operator", "robot_team"] as const) {
     // A site's overview is its one jobs list (2026-11-12).
     await nav.getByRole("link", { name: role === "site_operator" ? "Your jobs" : "Overview", exact: true }).click();
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByRole("heading", { name: role === "site_operator" ? "Your jobs" : "Overview", exact: true })).toBeVisible();
+    // A company's home is headed by its own name under "Your deployment team's home" (owner, 2026-12-01).
+    if (role === "site_operator") await expect(page.getByRole("heading", { name: "Your jobs", exact: true })).toBeVisible();
+    else await expect(page.getByText("Your deployment team's home", { exact: true })).toBeVisible();
     await page.goto("/settings");
     if (role === "robot_team") {
       await nav.getByRole("link", { name: "Find jobs", exact: true }).click();
