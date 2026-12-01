@@ -97,7 +97,16 @@ picked, not written: the `job_summary_line` lane reads only the sentence
 exactly as companies already read it (after the name check), and plain code
 keeps the four phrases only when every word is a word of that text
 (`checkJobSummaryFields` in `client/src/lib/jobSummaryLine.ts`); anything else
-and there is simply no summary. The site sees it under "What companies read"
+and there is simply no summary. Each phrase must also read as a short label
+(one sentence, no small word at either end, a few words, a place that is not a
+weight or a time): a place that fails is dropped, an action or item that fails
+leaves no summary (`jobSummaryCheck`). A second small-model pass,
+`job_summary_review`, reads the same text and those phrases, and plain code
+drops each one it rejects (owner, 2026-12-01: "AI/agents ... for checking as
+well as doing work"; `server/utils/jobSummaryReview.ts`), held against the
+job's one cap once per pick; when it is off (`BLUEPRINT_JOB_SUMMARY_REVIEW` set
+to exactly `off`), unavailable, over the cap, failing or late, the plain-code
+result stands. The site sees it under "What companies read"
 and "Wrong? Remove it" removes it for that sentence for every company at once;
 a changed sentence gets a new one. The lane is the small tier at low effort
 with an 800-token output ceiling; every pass is held against the job's one cap,
