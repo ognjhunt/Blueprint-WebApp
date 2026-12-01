@@ -912,7 +912,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   ) : answer ? (
     <details aria-label="Your job description" style={{ margin: "16px 0" }}>
       <summary>Did we read the job wrong?</summary>
-      <p className="ms-field-hint">Your first look doesn't wait on this. Correct the job here and confirm it; we use your correction from then on.</p>
+      <p className="ms-field-hint">Correct the job here and confirm it.</p>
       <TaskBriefReview key={token} token={token} brief={brief} account={siteAccount} optionalAccount onConfirmed={onBriefConfirmed} />
     </details>
   ) : (
