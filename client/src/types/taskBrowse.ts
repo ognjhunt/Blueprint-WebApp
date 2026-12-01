@@ -55,6 +55,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
   headline?: string;
   /** How often and how long, when the site said ("60 to 300 times an hour", "Two shifts"). */
   headlineFacts?: string[];
+  /**
+   * Up to three of the job's facts beside its picture (owner, 2026-12-01), picked from exactly the At a glance rows its
+   * page shows a company (`cardKeyFacts`); absent when the site answered none.
+   */
+  keyFacts?: import("../lib/companyJobPage").CardKeyFact[];
   /** For a signed-in company with a published offer: the offer fits this job on paper. */
   offerFit?: "fits";
   /** What has passed between this company and the job's site on its offer: the site asked, it sent it, or they were introduced. */
@@ -207,6 +212,15 @@ const opportunityCategories = {
 } as const;
 
 type OpportunityCategory = typeof opportunityCategories[keyof typeof opportunityCategories];
+
+/**
+ * The fixed category a category's title names ("Move materials": "Material handling"), or null for any other words: so a
+ * public live job's row, which carries only that title, gets its picture by the cards' own rule (`jobIllustrationKind`).
+ */
+export function taskFamilyOfCategoryTitle(display: string): string | null {
+  for (const [title, taskFamily] of Object.values(opportunityCategories)) if (taskFamily && jobTitleForDisplay(title) === display) return taskFamily;
+  return null;
+}
 
 function categoryDraft([title, taskFamily, objects]: OpportunityCategory): TaskListingDetails {
   return { title, taskFamily, objects, siteType: "", region: "", cycleTarget: "", pilotTiming: "", pilotBudget: "", pilotPriceStatus: "target_budget", pilotConditions: "", ongoingTarget: "", opportunity: "open" };

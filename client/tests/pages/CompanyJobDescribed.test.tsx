@@ -120,3 +120,38 @@ describe("a long description on the company's page", () => {
     expect(within(theJob).queryByRole("button", { name: /Show the whole description|Show less/ })).toBeNull();
   });
 });
+
+// Owner, 2026-12-01: "a job without a video shows no picture" — the company's page shows the card's drawing, and the lines
+// under its title say one date, one way, from the title's own edge.
+describe("a described job's header on the company's page", () => {
+  it("shows the same drawing as its Find jobs card, labelled as one, beside its title", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    const { container } = render(<CompanyJob />);
+    await screen.findByTestId("no-video-yet");
+    const head = container.querySelector(".company-job-head")!;
+    expect(within(head as HTMLElement).getByRole("heading", { level: 1, name: "Stack cartons on pallets" })).toBeVisible();
+    const drawing = within(head as HTMLElement).getByRole("img", { name: "Illustration of Pallet handling, not a site photo" });
+    // The card's own rule picks it (`jobIllustrationKind`): a pallet job's drawing, never a photo.
+    expect(drawing).toHaveAttribute("data-kind", "palletizing");
+    expect(head).toHaveTextContent("Job illustration · not a site photo");
+    expect(head.querySelector("img")).toBeNull();
+  });
+
+  it("says the day once: \"Posted …\" in the Validated line, never \"Shared …\" beside it, and the date alone without that line", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({
+      validated: { emailVerified: true, answered: 0, video: false } }) }) });
+    const { container, unmount } = render(<CompanyJob />);
+    await screen.findByTestId("no-video-yet");
+    const head = container.querySelector(".company-job-head") as HTMLElement;
+    expect(head).not.toHaveTextContent(/Shared /);
+    expect(within(head).getByRole("list", { name: "Validated" })).toHaveTextContent(/Posted (today|yesterday|\d+ (days|months) ago)/);
+    expect(head.textContent!.match(/Posted/g)).toHaveLength(1);
+    unmount();
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item() }) });
+    const second = render(<CompanyJob />);
+    await screen.findByTestId("no-video-yet");
+    const meta = second.container.querySelector(".company-job-head .opportunity-meta") as HTMLElement;
+    expect(meta).toHaveTextContent("Posted Nov 29, 2026");
+    expect(meta).not.toHaveTextContent(/Shared /);
+  });
+});

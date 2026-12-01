@@ -650,7 +650,8 @@ export type OfferTag = (typeof OFFER_TAGS)[number];
 export const OFFER_TAG_LABELS: Readonly<Record<OfferTag, string>> = {
   fits: "Fits your offer", asked: "Asked for your offer", sent: "You sent your offer", introduced: "Agreed to meet",
 };
-export const OFFER_FIT_FILTER_LABEL = "Fits my offer";
+/** The Find jobs filter says what the card's tag says (owner, 2026-12-01). */
+export const OFFER_FIT_FILTER_LABEL = OFFER_TAG_LABELS.fits;
 
 /** The company's job page: the site's request, as the company reads it. Nothing of the site. */
 export interface CompanyPilotRequest {

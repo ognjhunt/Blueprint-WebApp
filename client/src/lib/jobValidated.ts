@@ -58,6 +58,8 @@ export function sanitizeValidatedFacts(value: unknown): ValidatedFacts | null {
 
 export const VALIDATED_LABEL = "Validated";
 export const EMAIL_VERIFIED_WORDS = "Poster's email verified";
+/** The line's word for a job with a video; a Find jobs card says it once, as its "Video" label, and leaves it out here. */
+export const VALIDATED_VIDEO_WORDS = "Video";
 const DECIDER_WORDS = { decide: "Poster decides", recommend: "Poster recommends" } as const;
 const WANTED_WORDS = { asap: "Wanted as soon as possible", "3_months": "Wanted within three months", this_year: "Wanted this year" } as const;
 
@@ -81,7 +83,7 @@ export function validatedLineParts(validated: ValidatedFacts, publishedAtIso: st
     ...(validated.approved ? ["Approved to go ahead"] : []),
     ...(validated.decider ? [DECIDER_WORDS[validated.decider]] : []),
     ...(validated.wanted ? [WANTED_WORDS[validated.wanted]] : []),
-    ...(validated.video ? ["Video"] : []),
+    ...(validated.video ? [VALIDATED_VIDEO_WORDS] : []),
     ...(validated.answered > 0 ? [`${validated.answered} ${validated.answered === 1 ? "question" : "questions"} answered`] : []),
     ...(posted ? [posted] : []),
   ];
