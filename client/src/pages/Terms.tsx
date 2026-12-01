@@ -7,7 +7,7 @@ type Section = { title: string; paragraphs?: readonly string[]; items?: readonly
 
 /** Sharing is the service (owner, 2026-11-12): the sentences every page and email say the same way. */
 export const SHARING_SENTENCE = "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.";
-export const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you ask for an introduction to it.";
+export const CONTACT_DETAILS_SENTENCE = "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.";
 export const COMPANY_USE_SENTENCE = "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.";
 export const WITHDRAWAL_SENTENCE = "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.";
 export const OLDER_JOB_SENTENCE = "A job started before November 12, 2026 is shared with companies only after you agree to share it on the job's page.";
@@ -23,18 +23,20 @@ export const NO_VIDEO_JOB_SENTENCE = "We share a job with no video only for a si
  */
 export const OTHER_JOBS_SENTENCE = "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.";
 /**
- * What a site can do when a company it was introduced to drops out (owner, 2026-11-21). Written out here, not imported,
- * so this page's digest covers it; `pilotReplacementPolicy` in `client/src/lib/evaluationPricing.ts` says the same.
+ * What a site can do when a company it agreed to meet drops out (owner, 2026-11-21; "agreed to meet" since 2026-12-01.1).
+ * Written out here, not imported, so this page's digest covers it; `pilotReplacementPolicy` in
+ * `client/src/lib/evaluationPricing.ts` says the same.
  */
-export const REPLACEMENT_SENTENCE = "If a company you were introduced to drops out, you can accept another company that applied.";
+export const REPLACEMENT_SENTENCE = "If a company you agreed to meet drops out, you can accept another company that applied.";
 /**
  * What a company's answer shows a site, and when its contact details go. Since 2026-11-25.2 (owner, 2026-11-25) a company
  * answers Apply, Not a fit or Need more details; a "Tested it: can do" stored before still reads and can be accepted
  * (`INTRODUCIBLE_RESPONSE_STATES`, `client/src/lib/companyResponses.ts`), so this sentence keeps it in a short clause.
  * Since 2026-11-29.1 it also names the introduction a deployment offer makes (owner, 2026-11-28: the site asks and the
- * company confirms, or the company chose to be introduced as soon as a site asks; `autoIntroduceAgreement`).
+ * company confirms, or the company chose to be introduced as soon as a site asks; `autoIntroduceAgreement`). Since
+ * 2026-12-01.1 it says "agree to meet" for an introduction, with the same meaning (owner, 2026-12-01).
  */
-export const COMPANY_APPLICATION_SENTENCE = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only through an introduction: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to be introduced as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.";
+export const COMPANY_APPLICATION_SENTENCE = "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only once you both agree to meet: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to agree to meet as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.";
 /**
  * The Pipeline is starting to put models from public libraries (Google Scanned Objects, NVIDIA SimReady) into the
  * simulation a deployment company downloads. They are under CC BY 4.0, which forbids adding terms that restrict a
@@ -49,9 +51,9 @@ export const termsSections: readonly Section[] = [
     paragraphs: [
       "Blueprint helps a site find a deployment company for one of its recurring jobs. A site posts a job by describing it: a sentence about the job, the place, an email and answers to a few questions. A video is optional: the site can add one at any time, and can change its description. From what the site gives us we make a job packet: the site's description of the job and its answers, its video without its sound if it adds one, our first look at which kinds of robot most likely fit, a simulation of the site with the job's object in it when one is built, and what counts as the job done if the site tells us. A deployment company can ask for a simulation on a job that has a video. Blueprint does not test any robot in the simulation. Once the simulation can be downloaded, a deployment company may test its own robot in it, using its own tools.",
       `${SHARING_SENTENCE} An approved deployment company can answer Apply, Not a fit or Need more details. The site sees each answer. On a job with no video, a company can ask for one: the first time a company asks, we email the site once, without naming the company.`,
-      "An approved deployment company can publish one standing deployment offer: the kinds of job it takes, its limits and its own terms. A site whose job fits the offer on paper, from what the site told us and what the company says it takes, sees it on its job's page and can ask for it. A company can also send its offer to a job that fits. When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press makes the introduction.",
+      "An approved deployment company can publish one standing deployment offer: the kinds of job it takes, its limits and its own terms. A site whose job fits the offer on paper, from what the site told us and what the company says it takes, sees it on its job's page and can ask for it. A company can also send its offer to a job that fits. When the site asks and the company confirms, or the company sends its offer and the site accepts it, the second press means you have agreed to meet.",
       "The Service is in beta. Features may change, be limited, or be withdrawn, and we may pause or stop work on a job, for example to protect a site's privacy or the integrity of a result.",
-      "A simulation is a bounded estimate. It is not a physical test, a safety assessment, or a guarantee of how a robot will perform at a real site, and it does not certify physical performance or safety. Any physical pilot is agreed directly between the site and the deployment company. The deployment company is responsible for installation and operation, and the site and the others responsible for the work approve the safety plan. After an introduction, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.",
+      "A simulation is a bounded estimate. It is not a physical test, a safety assessment, or a guarantee of how a robot will perform at a real site, and it does not certify physical performance or safety. Any physical pilot is agreed directly between the site and the deployment company. The deployment company is responsible for installation and operation, and the site and the others responsible for the work approve the safety plan. After a site and a company agree to meet, we ask both sides what happened, up to three times (14, 45 and 90 days later), and record their answers on the job.",
       "Other providers help us run the Service; our Privacy Policy lists them. Their own terms apply to the services they provide.",
     ],
   },
@@ -73,8 +75,8 @@ export const termsSections: readonly Section[] = [
       "You grant Blueprint a non-exclusive license to use your footage, photos and job details to provide the Service for your job: to make the job packet and the simulation, show you companies' responses, and share your job with the deployment companies we approve as this section describes. We do not license your recording to anyone for training without your written agreement.",
       SHARING_SENTENCE,
       NO_VIDEO_JOB_SENTENCE,
-      `${CONTACT_DETAILS_SENTENCE} A deployment company's answer reaches you with its name and website, with its contact details taken out. An answer given before November 23, 2026 reaches you under an alias. An estimate a deployment company gives with its answer is its own, given before a site visit. It is not a quote, and Blueprint does not check or guarantee it. When you accept a company that applied, or an introduction is made through a deployment offer, we give the company your email, the place you gave us and any name you gave us for the site or for yourself, and give you its name and contact details, and its booking link if it gave one. We send both by email.`,
-      "A deployment offer you see is the company's own, given before a site visit. Its terms are not a quote, and Blueprint does not check or guarantee them. A company may choose to be introduced as soon as a site asks for its offer: then your request makes the introduction.",
+      `${CONTACT_DETAILS_SENTENCE} A deployment company's answer reaches you with its name and website, with its contact details taken out. An answer given before November 23, 2026 reaches you under an alias. An estimate a deployment company gives with its answer is its own, given before a site visit. It is not a quote, and Blueprint does not check or guarantee it. When you accept a company that applied, or you and a company agree to meet through a deployment offer, we give the company your email, the place you gave us and any name you gave us for the site or for yourself, and give you its name and contact details, and its booking link if it gave one. We send both by email.`,
+      "A deployment offer you see is the company's own, given before a site visit. Its terms are not a quote, and Blueprint does not check or guarantee them. A company may choose to agree to meet as soon as a site asks for its offer: then your request is all it takes to meet.",
       "Beside your description, companies may see a short summary of your job that an automated step picks from the words of your description after that check. You see it on your job's page and can remove it there.",
       OTHER_JOBS_SENTENCE,
       COMPANY_USE_SENTENCE,
@@ -90,9 +92,9 @@ export const termsSections: readonly Section[] = [
     items: [
       "A deployment company applies for an account, and Blueprint approves each company. An approved company signs in, sees the jobs sites have shared, and can answer each one: Apply, Not a fit or Need more details.",
       `${COMPANY_APPLICATION_SENTENCE} If you give an estimate with your answer, the site sees it as an estimate before a site visit, not a quote.`,
-      "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with the number of introductions you have had on Blueprint and of those that sites marked as a site visit or a deployment agreed. Your terms are shown only to a site whose job fits your offer. We fetch the icon from your website and keep a copy. A booking link you give with your offer reaches a site only through an introduction.",
+      "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed. Your terms are shown only to a site whose job fits your offer. We fetch the icon from your website and keep a copy. A booking link you give with your offer reaches a site only once you both agree to meet.",
       "You may use a job only to decide whether you can do it. You may not pass it on, use it to train software, or keep it after we ask you to delete it.",
-      "We record each introduction made for your company as a billable event. Nothing is charged today, and no price has been set.",
+      "We record each time your company and a site agree to meet as a billable event. Nothing is charged today, and no price has been set.",
     ],
   },
   {

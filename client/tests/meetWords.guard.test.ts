@@ -7,7 +7,8 @@
  * template text and JSX text, read with the TypeScript parser), and fails on a sentence with "introduc" in it, or a word
  * on its own such as "Introduced". A lower-case word on its own ("introduction") is a key, a kind or a path and is not
  * read. Left out on purpose, each for its own reason:
- * - the Terms, the Privacy Policy and every earlier version (another session owns them);
+ * - every earlier version of the Terms and the Privacy Policy, kept word for word as people agreed to it (the current
+ *   Terms and Privacy Policy say "meet" since 2026-12-01.1 and are read like any other page);
  * - recorded statements, whose words a site or a company agreed to under a version: a new version is the owner's call;
  * - the owner's own pages and Blueprint's internal alerts, which read the records by their names;
  * - lines written to the log, and the instructions given to a model.
@@ -22,7 +23,7 @@ const WORD = /introduc/i;
 
 /** Files no site or company reads, or whose words belong to someone else. */
 const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
-  { file: /^client\/src\/pages\/(Terms|Privacy)[A-Za-z]*\.tsx$/, why: "the Terms and Privacy Policy, every version" },
+  { file: /^client\/src\/pages\/(Terms|Privacy)[A-Za-z]+\.tsx$/, why: "every earlier version of the Terms and Privacy Policy" },
   { file: /^client\/src\/components\/site\/LegalVersionNotes\.tsx$/, why: "the legal pages' version notes" },
   { file: /^client\/src\/lib\/legalAcceptance\.ts$/, why: "the legal versions" },
   { file: /^client\/src\/components\/admin\//, why: "the owner's pages" },
@@ -34,8 +35,8 @@ const LEFT_OUT_FILES: ReadonlyArray<{ file: RegExp; why: string }> = [
 ];
 
 /**
- * Recorded statements (and the Terms' own sentence) that still say "introduc", by the name they are declared under. Each
- * keeps its words until the owner approves a new version (`recordedStatements.guard.test.ts`).
+ * Recorded statements that still say "introduc", by the name they are declared under. Each keeps its words until the
+ * owner approves a new version (`recordedStatements.guard.test.ts`).
  */
 const RECORDED: ReadonlyArray<{ file: string; name: string }> = [
   { file: "client/src/lib/pilotOffers.ts", name: "PILOT_OFFER_STATEMENT" },
@@ -43,8 +44,6 @@ const RECORDED: ReadonlyArray<{ file: string; name: string }> = [
   // The offer form's switch: agreed under `autoIntroduceStatementVersion`.
   { file: "client/src/lib/pilotOffers.ts", name: "AUTO_INTRODUCE_LABEL" },
   { file: "client/src/lib/companyResponses.ts", name: "COMPANY_RESPONSE_STATEMENT_2026_11_12" },
-  // The Terms' replacement sentence, word for word (`REPLACEMENT_SENTENCE`).
-  { file: "client/src/lib/evaluationPricing.ts", name: "pilotReplacementPolicy" },
 ];
 
 function sourceFiles(dir: string): string[] {

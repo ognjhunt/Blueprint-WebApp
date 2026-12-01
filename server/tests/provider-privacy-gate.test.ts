@@ -6,7 +6,7 @@
  */
 import fs from "node:fs";
 import { CITY_STATE_PRIVACY_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION,
-  DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION } from "../../client/src/lib/legalAcceptance";
+  DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION, NO_TESTED_ANSWER_VERSION } from "../../client/src/lib/legalAcceptance";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -84,6 +84,7 @@ describe("the gate's tables", () => {
     expect(resolvePrivacyVersion(COMPANY_APPLICATION_VERSION)).toBe(COMPANY_APPLICATION_VERSION);
     expect(resolvePrivacyVersion(NO_TESTED_ANSWER_VERSION)).toBe(NO_TESTED_ANSWER_VERSION);
     expect(resolvePrivacyVersion(DESCRIBE_FIRST_VERSION)).toBe(DESCRIBE_FIRST_VERSION);
+    expect(resolvePrivacyVersion(MEET_WORDS_VERSION)).toBe(MEET_WORDS_VERSION);
     expect(resolvePrivacyVersion("not-a-version")).toBe(STRICTEST_PRIVACY_TABLE);
     expect(resolvePrivacyVersion(undefined)).toBe(STRICTEST_PRIVACY_TABLE);
     // The strictest table permits nothing that any known version refuses.
@@ -112,9 +113,9 @@ describe("the gate's decisions under every version", () => {
     for (const version of [...versions, STRICTEST_PRIVACY_TABLE]) {
       for (const kind of ALL_KINDS) {
         const sendsRestricted = LANE_DATA_CLASSES[kind].classes.some((dataClass) => (restricted as readonly string[]).includes(dataClass));
-        // 2026-11-13.1, 2026-11-17.1, 2026-11-19.1, 2026-11-21.1, 2026-11-23.1, 2026-11-23.2, 2026-11-25.2 and 2026-11-29.1
-        // (none changes what a provider row permits) let Anthropic receive what OpenAI may.
-        const providers = [PRIVACY_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1"].includes(version) ? ["acp_harness", "openclaw", "codex_local"] as const
+        // 2026-11-13.1, 2026-11-17.1, 2026-11-19.1, 2026-11-21.1, 2026-11-23.1, 2026-11-23.2, 2026-11-25.2, 2026-11-29.1 and
+        // 2026-12-01.1 (none changes what a provider row permits) let Anthropic receive what OpenAI may.
+        const providers = [PRIVACY_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-13.1"].includes(version) ? ["acp_harness", "openclaw", "codex_local"] as const
           : ["anthropic_agent_sdk", "acp_harness", "openclaw", "codex_local"] as const;
         for (const provider of providers) {
           if (sendsRestricted) expect(privacyDecision(provider, kind, version).permitted, `${version} ${kind} ${provider}`).toBe(false);
@@ -131,19 +132,35 @@ describe("the gate's decisions under every version", () => {
     // so do 2026-11-23.2 (a company applies; a site sees its name and website) and 2026-11-25.2 (our first look stays with
     // the site; a company answers Apply, Not a fit or Need more details). 2026-11-29.1 (the policy says what is live)
     // rewords OpenAI's row only, to name the steps that already run on OpenAI's API; every row names the same kinds of data.
-    expect(PRIVACY_VERSION).toBe(DESCRIBE_FIRST_VERSION);
+    // 2026-12-01.1 (owner, 2026-12-01: "go with recs") rewords OpenAI's and Anthropic's rows only, to name reading the
+    // public website of the company a site's work email names (`public_material`, which both rows name under every
+    // version); every row names the same kinds of data, so it permits exactly what 2026-11-29.1 does.
+    expect(PRIVACY_VERSION).toBe(MEET_WORDS_VERSION);
+    const meet = PRIVACY_POLICY_PROVIDER_ROWS[MEET_WORDS_VERSION].rows, described = PRIVACY_POLICY_PROVIDER_ROWS[DESCRIBE_FIRST_VERSION].rows;
+    expect(Object.keys(meet)).toEqual(Object.keys(described));
+    for (const row of Object.keys(described)) expect(meet[row].classes, row).toEqual(described[row].classes);
+    expect(Object.keys(meet).filter(row => meet[row].words !== described[row].words)).toEqual(["OpenAI", "Anthropic"]);
+    const SITE_WEBSITE = "reading the public website of the company a site's work email names";
+    expect(meet.OpenAI.words).toBe(described.OpenAI.words.replace("when it applies, drafting replies", `when it applies, ${SITE_WEBSITE}, drafting replies`));
+    expect(meet.Anthropic.words).toBe(described.Anthropic.words.replace("Also drafting and sorting internal work",
+      `Also ${SITE_WEBSITE}, and drafting and sorting internal work`));
+    for (const row of ["OpenAI", "Anthropic"]) expect(meet[row].classes, row).toContain("public_material");
+    for (const kind of ALL_KINDS) for (const provider of Object.keys(PROVIDER_DESTINATIONS))
+      expect(privacyDecision(provider, kind, MEET_WORDS_VERSION).permitted, `${kind} ${provider}`)
+        .toBe(privacyDecision(provider, kind, DESCRIBE_FIRST_VERSION).permitted);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_TESTED_ANSWER_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[LAUNCH_COPY_VERSION].rows);
-    const live = PRIVACY_POLICY_PROVIDER_ROWS[PRIVACY_VERSION].rows, last = PRIVACY_POLICY_PROVIDER_ROWS[NO_TESTED_ANSWER_VERSION].rows;
+    const live = PRIVACY_POLICY_PROVIDER_ROWS[DESCRIBE_FIRST_VERSION].rows, last = PRIVACY_POLICY_PROVIDER_ROWS[NO_TESTED_ANSWER_VERSION].rows;
     expect(Object.keys(live)).toEqual(Object.keys(last));
     for (const row of Object.keys(last)) expect(live[row].classes, row).toEqual(last[row].classes);
     expect(Object.keys(live).filter(row => live[row].words !== last[row].words)).toEqual(["OpenAI"]);
     // The name check and the summary line run for a job under 2026-11-29.1 exactly as under 2026-11-25.2, and no
     // provider is permitted anything under 2026-11-29.1 that it was not under 2026-11-25.2.
     for (const kind of ALL_KINDS) for (const provider of Object.keys(PROVIDER_DESTINATIONS))
-      expect(privacyDecision(provider, kind, PRIVACY_VERSION).permitted, `${kind} ${provider}`)
+      expect(privacyDecision(provider, kind, DESCRIBE_FIRST_VERSION).permitted, `${kind} ${provider}`)
         .toBe(privacyDecision(provider, kind, NO_TESTED_ANSWER_VERSION).permitted);
     for (const kind of ["free_text_redaction", "job_summary_line"] as const)
-      expect(privacyDecision("openai_responses", kind, PRIVACY_VERSION).permitted, kind).toBe(true);
+      for (const version of [DESCRIBE_FIRST_VERSION, MEET_WORDS_VERSION])
+        expect(privacyDecision("openai_responses", kind, version).permitted, `${kind} ${version}`).toBe(true);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[COMPANY_APPLICATION_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[LAUNCH_COPY_VERSION].rows);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[CITY_STATE_PRIVACY_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[LAUNCH_COPY_VERSION].rows);
     expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_EARLY_TRIAL_VERSION].rows).toEqual(PRIVACY_POLICY_PROVIDER_ROWS[NO_FACE_BLUR_VERSION].rows);
@@ -160,15 +177,17 @@ describe("the gate's decisions under every version", () => {
       expect(current[row].words, row).toBe(row === "Anthropic" ? earlier[row].words.replace("under this version of the policy or a later one",
         "under the version of this policy effective November 13, 2026, or a later one") : earlier[row].words);
     }
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[DESCRIBE_FIRST_VERSION].page).toBe("client/src/pages/Privacy.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_TESTED_ANSWER_VERSION].page).toBe("client/src/pages/PrivacyPrevious.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[COMPANY_APPLICATION_VERSION].page).toBe("client/src/pages/PrivacyOlder.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[CITY_STATE_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyFormer.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[LAUNCH_COPY_VERSION].page).toBe("client/src/pages/PrivacyPrior.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_EARLY_TRIAL_VERSION].page).toBe("client/src/pages/PrivacyPast.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_FACE_BLUR_VERSION].page).toBe("client/src/pages/PrivacyBygone.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS["2026-11-13.1"].page).toBe("client/src/pages/PrivacyLapsed.tsx");
-    expect(PRIVACY_POLICY_PROVIDER_ROWS["2026-11-12.2"].page).toBe("client/src/pages/PrivacyExpired.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[MEET_WORDS_VERSION].page).toBe("client/src/pages/Privacy.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[DESCRIBE_FIRST_VERSION].page).toBe("client/src/pages/PrivacyPrevious.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_TESTED_ANSWER_VERSION].page).toBe("client/src/pages/PrivacyOlder.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[COMPANY_APPLICATION_VERSION].page).toBe("client/src/pages/PrivacyFormer.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[CITY_STATE_PRIVACY_VERSION].page).toBe("client/src/pages/PrivacyPrior.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[LAUNCH_COPY_VERSION].page).toBe("client/src/pages/PrivacyPast.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_EARLY_TRIAL_VERSION].page).toBe("client/src/pages/PrivacyBygone.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS[NO_FACE_BLUR_VERSION].page).toBe("client/src/pages/PrivacyLapsed.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS["2026-11-13.1"].page).toBe("client/src/pages/PrivacyExpired.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS["2026-11-12.2"].page).toBe("client/src/pages/PrivacyRetired.tsx");
+    expect(PRIVACY_POLICY_PROVIDER_ROWS["2026-11-12.1"].page).toBe("client/src/pages/PrivacyRetired.tsx");
     for (const kind of ALL_KINDS) {
       const openAi = privacyDecision("openai_responses", kind, PRIVACY_VERSION).permitted;
       expect(privacyDecision("anthropic_agent_sdk", kind, PRIVACY_VERSION).permitted, kind).toBe(openAi);
