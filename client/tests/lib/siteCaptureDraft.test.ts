@@ -141,3 +141,20 @@ it("keeps a submission of a 5,000-character description in paragraphs, with quot
     localStorage.setItem(key, JSON.stringify({ ...waiting, pending: { ...waiting.pending, body: padded } }));
     expect(readSiteCaptureRecovery(key)).toBeNull();
 });
+
+// The kind of robot a site wants (owner, 2026-12-01): the draft keeps the kinds picked, in the form's order, and a copy
+// holding anything else is not read back.
+it("keeps the kinds of robot picked under Add details, and reads no copy holding anything else", () => {
+    const key = siteCaptureDraftKey(null, "none");
+    const row = make();
+    row.draft.robotKinds = ["humanoid_wheeled", "arm"];
+    expect(writeSiteCaptureRecovery(key, row)).toBe(true);
+    expect(readSiteCaptureRecovery(key)!.draft.robotKinds).toEqual(["arm", "humanoid_wheeled"]);
+    // Any kind (none picked) writes nothing for it.
+    expect(writeSiteCaptureRecovery(key, { ...row, savedAt: now + 1, draft: { ...row.draft, robotKinds: [] } })).toBe(true);
+    expect(readSiteCaptureRecovery(key)!.draft).not.toHaveProperty("robotKinds");
+    for (const bad of [["bipedal"], ["arm", "arm"], "arm"]) {
+        localStorage.setItem(key, JSON.stringify({ ...row, draft: { ...row.draft, robotKinds: bad } }));
+        expect(readSiteCaptureRecovery(key)).toBeNull();
+    }
+});
