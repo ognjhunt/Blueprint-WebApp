@@ -12,6 +12,7 @@ import "./components/site/marketplace-jobs.css";
 import "./components/site/company-profiles.css";
 import "./components/site/text-alerts.css";
 import "./components/site/described-job.css";
+import "./components/site/job-page.css";
 import "./components/site/summary-line.css";
 import "./components/auth/auth.css";
 import { QueryClientProvider } from "@tanstack/react-query";

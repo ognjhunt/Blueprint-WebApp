@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, CircleHelp, CircleX, Clock, ExternalLink, MessageCircle, Send, Zap, type LucideIcon } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { BareButton } from "@/components/bare/Bare";
 import { INTRODUCTION_REQUEST_STATEMENT_VERSION, SITE_PROOF_REQUIRED, SITE_PROOF_REQUIRED_CODE, introduceSentence,
@@ -48,10 +48,11 @@ function requestLine(offer: SitePilotOffer): string | null {
 
 /**
  * "Deployment offers that fit your job" (owner, 2026-11-28), above Applicants on the site's job page, once the job is listed
- * for companies. Each offer is a row to compare at a glance (owner, 2026-11-28: "each one should have at least a
- * thumbnail"): the company's mark (its own website icon when Blueprint serves one, else its initials, `CompanyMark`), name and website, the offer's four terms as stats
- * (`PilotTerms`), what the site provides and the facts the match could not check in small print, and one button. On a
- * phone the row is a tight card. The sentence under the button is the
+ * for companies. Each offer is one card in the job page's card style (owner, 2026-11-28: "each one should have at least a
+ * thumbnail"; 2026-12-01: tidier spacing, no stray lines): a header row with the company's mark (its own website icon when
+ * Blueprint serves one, else its initials, `CompanyMark`), name and website; the offer's four terms as a facts grid, labels
+ * above values (`PilotTerms`, `layout="grid"`); what the site provides and the facts the match could not check in small
+ * print; and a footer with one button and its sentence beside it. The sentence beside the button is the
  * introduction sentence true for this job, word for word (`introduceSentence`): if the company confirms, that is what is
  * given. The press records its version. An offer the company sent first reads "Offered to you" with "Accept this offer":
  * the same press, under the same sentence, and the introduction is made at once.
@@ -217,42 +218,50 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
   // "Approved companies can still see your job" is not true of a draft: with nothing that fits, the section is not shown.
   if (waiting && pilot.offers.length === 0) return null;
   // `offers`: the stable id an email about an offer links to (owner, 2026-11-30; X-8).
-  return <section id={SITE_OFFERS_SECTION} className="site-answer-section site-pilot-offers" aria-labelledby="site-job-pilot-offers">
-    <h2 id="site-job-pilot-offers" tabIndex={-1}>{PILOT_OFFERS_HEADING}</h2>
-    {pilot.offers.length === 0 ? <p className="bare-helper">{noCompanyCanSee ? PILOT_OFFERS_NONE_NO_COMPANY : PILOT_OFFERS_NONE}</p> : <>
-      <p className="bare-helper">{PILOT_OFFERS_LEAD}</p>
-      <ul className="site-job-company-entries" aria-label="Deployment offers">
+  return <section id={SITE_OFFERS_SECTION} className="site-answer-section site-pilot-offers jp-section" aria-labelledby="site-job-pilot-offers">
+    <h2 id="site-job-pilot-offers" className="jp-section-title" tabIndex={-1}>{PILOT_OFFERS_HEADING}</h2>
+    {pilot.offers.length === 0 ? <p className="bare-helper jp-section-lead">{noCompanyCanSee ? PILOT_OFFERS_NONE_NO_COMPANY : PILOT_OFFERS_NONE}</p> : <>
+      <p className="bare-helper jp-section-lead">{PILOT_OFFERS_LEAD}</p>
+      <ul className="site-job-company-entries jp-offers" aria-label="Deployment offers">
         {pilot.offers.map(offer => {
           const { pressed, line, unknown, sheet, state, StateIcon, button, accepts } = cardOf(offer);
           void pressed; void accepts;
-          return <li key={offer.offerRef} className={`pilot-offer${sheet ? " pilot-offer-introduced" : ""}${button ? " pilot-offer-has-action" : ""}`}>
-            <CompanyMark name={offer.company.name} src={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null} />
-            <div className="pilot-offer-id">
-              <div className="pilot-offer-name">
-                {/* Spec 10: the company's name opens its page; the card is otherwise as it was. */}
-                <h3><button type="button" className="pilot-offer-profile-link" onClick={() => openRef.current(offer.offerRef)}
-                  aria-haspopup="dialog">{offer.company.name}<ChevronRight size={15} aria-hidden="true" /></button></h3>
-                {offer.introducesAtOnce && !offer.request && !offer.notAFit && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
+          // One card (owner, 2026-12-01): a header row (the company's mark, name and website), the facts grid with labels
+          // above values, what the site provides, and a footer with where the request stands or the button and the
+          // sentence that says what pressing it shares, side by side on a wide screen.
+          const foot = Boolean(line && StateIcon) || button || Boolean(errors[offer.offerRef]);
+          return <li key={offer.offerRef} className={`pilot-offer jp-offer${sheet ? " pilot-offer-introduced" : ""}${button ? " pilot-offer-has-action" : ""}`}>
+            <div className="jp-offer-head">
+              <CompanyMark name={offer.company.name} size={40} src={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null} />
+              <div className="pilot-offer-id">
+                <div className="pilot-offer-name">
+                  {/* Spec 10: the company's name opens its page. */}
+                  <h3><button type="button" className="pilot-offer-profile-link jp-offer-name" onClick={() => openRef.current(offer.offerRef)}
+                    aria-haspopup="dialog">{offer.company.name}</button></h3>
+                  {offer.introducesAtOnce && !offer.request && !offer.notAFit && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
+                </div>
+                {offer.company.website && <a className="pilot-offer-website" href={offer.company.website} target="_blank"
+                  rel="noreferrer noopener">{websiteHost(offer.company.website)}<ExternalLink size={12} aria-hidden="true" /></a>}
               </div>
-              {offer.company.website && <a className="pilot-offer-website" href={offer.company.website} target="_blank"
-                rel="noreferrer noopener">{websiteHost(offer.company.website)}<ExternalLink size={12} aria-hidden="true" /></a>}
             </div>
             {/* After the introduction the sheet below holds the terms as of the request: they are not shown twice. */}
-            {!sheet && <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} layout="row" />}
+            {!sheet && <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} layout="grid" />}
             {!sheet && unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
               {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
             </ul>}
-            {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
-              <StateIcon size={15} aria-hidden="true" />{line}</p>}
-            {button && actionOf(offer)}
+            {foot && <div className="jp-offer-foot">
+              {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
+                <StateIcon size={15} aria-hidden="true" />{line}</p>}
+              {button && actionOf(offer)}
+              {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+              {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+                : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
+            </div>}
             {sheet && <PilotSheet sheet={sheet} />}
-            {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
-            {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
-              : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
           </li>;
         })}
       </ul>
-      <p className="bare-helper">{PILOT_OFFERS_NOT_CHECKED}</p>
+      <p className="bare-helper jp-section-note">{PILOT_OFFERS_NOT_CHECKED}</p>
     </>}
     {open && profilePanel(open)}
   </section>;

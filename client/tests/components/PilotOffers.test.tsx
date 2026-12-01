@@ -88,6 +88,37 @@ describe("the site's pilot offers", () => {
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
   });
 
+  // Owner, 2026-12-01: the card "just doesn't look like good UI / not super professional with spacing and lines". One card:
+  // a header row (mark, name, website), a facts grid with each label above its value and "Free" in the same type as the
+  // other values, then a footer where the button's sentence, word for word, stays right beside the button.
+  it("keeps the sentence that says what pressing shares next to its button, in the card's footer", () => {
+    const free = offer({ offer: { ...offer().offer, terms: { ...offer().offer.terms, sitePays: { kind: "nothing" } } } });
+    render(<PilotOffers token="tok" pilot={pilot([free])} />);
+    const card = document.querySelector<HTMLElement>("li.pilot-offer")!;
+    const head = card.querySelector<HTMLElement>(".jp-offer-head")!;
+    expect(head.querySelector(".company-mark")).not.toBeNull();
+    expect(within(head).getByRole("heading", { name: "North Robotics" })).toBeVisible();
+    expect(within(head).getByRole("link", { name: "north.example" })).toBeVisible();
+    // Labels above values: each term's label comes first, and "Free" is plain text like the others, never a tag.
+    const terms = within(card).getByRole("group", { name: "North Robotics's terms" });
+    expect(terms).toHaveClass("pilot-terms-grid");
+    for (const tile of terms.querySelectorAll("dl > div")) {
+      const [label, value] = [tile.querySelector("dt")!, tile.querySelector("dd")!];
+      expect(Boolean(label.compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    }
+    const cost = [...terms.querySelectorAll("dl > div")].find(tile => tile.querySelector("dt")!.textContent === "Cost to you")!;
+    expect(cost.querySelector("dd")!.textContent).toBe("Free");
+    expect(cost.querySelector(".pilot-free-tag")).toBeNull();
+    // The button and its sentence: siblings in the footer, the sentence straight after the button and describing it.
+    const button = within(card).getByRole("button", { name: "Request this deployment" });
+    const sentence = within(card).getByText("We give North Robotics your email address and the place you gave us, and give you theirs.");
+    expect(button.closest(".jp-offer-foot")).not.toBeNull();
+    expect(button.nextElementSibling).toBe(sentence);
+    expect(button).toHaveAccessibleDescription(sentence.textContent!);
+    // No chevron and no other icon beside the company's name.
+    expect(within(head).getByRole("button", { name: "North Robotics" }).querySelector("svg")).toBeNull();
+  });
+
   // Owner, 2026-11-28: "each one should have at least a thumbnail". The mark is the initials of the name beside it.
   it("gives each offer its company's mark, hidden from screen readers, with no image and no request", () => {
     const fetchMock = vi.fn();

@@ -23,14 +23,17 @@ function Figure({ value }: { value: string }) {
  * company's dollar figure is the boldest text, with "Company's figure, not a quote" under it wherever a site reads it.
  *
  * One component for the site's offer card, the company's request banner and the deployment sheet, so the three always
- * read alike; `reader` words it for who reads it. `layout="row"` is the site's card: on a wide screen the card's own
- * grid places the stats beside the company's name and the provided items under it (`marketplace-jobs.css`); on a phone
- * it is the same as the default. The icons are decoration only: every fact is also in text.
+ * read alike; `reader` words it for who reads it. `layout="grid"` is the site's card (owner, 2026-12-01: the card "just
+ * doesn't look like good UI / not super professional with spacing and lines"): a facts grid with a small label above each
+ * value, two across on a phone and four on a wide screen, and "Free" in the same type as the other values (`job-page.css`).
+ * The icons are decoration only: every fact is also in text.
  */
 export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: { terms: PilotOfferTerms; reader?: PilotTermsReader;
-  label: string; layout?: "stack" | "row" }) {
+  label: string; layout?: "stack" | "grid" }) {
   const provides = pilotProvidesLabel(reader);
   const free = terms.sitePays.kind === "nothing";
+  // The grid sets every value alike, "Free" included; elsewhere "Free" is still its small green tag.
+  const freeTag = layout !== "grid";
   return <div className={`pilot-terms pilot-terms-${layout}`} role="group" aria-label={label}>
     <dl className="pilot-term-tiles">
       {pilotTermFacts(terms, reader).map(fact => {
@@ -38,7 +41,7 @@ export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: 
         const kind = fact.key !== "pays" ? "" : free ? " pilot-term-free" : " pilot-term-figure";
         return <div key={fact.key} className={`pilot-term pilot-term-${fact.key}${kind}`}>
           <dt><Icon size={13} aria-hidden="true" />{fact.label}</dt>
-          <dd>{fact.key === "pays" && free ? <span className="pilot-free-tag">{fact.value}</span>
+          <dd>{fact.key === "pays" && free ? freeTag ? <span className="pilot-free-tag">{fact.value}</span> : fact.value
             : fact.key === "pays" ? <Figure value={fact.value} /> : fact.value}
             {fact.note && <small>{fact.note}</small>}</dd>
         </div>;
