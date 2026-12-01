@@ -94,7 +94,7 @@ export const termsSections: readonly Section[] = [
       `${COMPANY_APPLICATION_SENTENCE} If you give an estimate with your answer, the site sees it as an estimate before a site visit, not a quote.`,
       "If you publish a deployment offer, a site whose job fits it on paper sees your company's name, your website and its icon, and your terms. If you publish it under the current offer statement, we also list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter, shown as your own claim, with the number of jobs on which you agreed to meet a site on Blueprint, and of those that sites marked as a site visit or a deployment agreed. Your terms are shown only to a site whose job fits your offer. We fetch the icon from your website and keep a copy. A booking link you give with your offer reaches a site only once you both agree to meet.",
       "You may use a job only to decide whether you can do it. You may not pass it on, use it to train software, or keep it after we ask you to delete it.",
-      "We record each time your company and a site agree to meet as a billable event. Nothing is charged today, and no price has been set.",
+      "Blueprint does not charge companies today, and no price has been set.",
     ],
   },
   {

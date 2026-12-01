@@ -26,8 +26,8 @@ import { siteCookies } from "./helpers/siteProof";
 import { shownOfferRevision } from "./helpers/pilotPress";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
-import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_LABEL_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
+import { COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION, COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
+import { AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_LABEL_VERSION, AUTO_MEET_LABEL_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -213,9 +213,9 @@ describe("a company's pilot offer", () => {
     expect(JSON.stringify(stored)).not.toMatch(/North Robotics|https:\/\/north\.example/);
     const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
     expect(read.body.offer).toMatchObject({ published: true, terms: OFFER.terms, limits: OFFER.limits });
-    // The form shows and records the third version from now on (owner, 2026-12-01: `.2` in "meet" words); an offer saved
-    // under `.1` keeps its own.
-    expect(read.body.statement.version).toBe("deployment-offer-2026-12-01.3");
+    // The form shows and records the fourth version from now on (owner, 2026-12-01, "i approve": the shorter one); an
+    // offer saved under `.1` keeps its own.
+    expect(read.body.statement.version).toBe("deployment-offer-2026-12-01.4");
     // The form's header: the company's own name and website as a site sees them, for its mark (owner, 2026-11-28).
     expect(read.body.company).toEqual({ name: NORTH.company, website: NORTH.website });
   });
@@ -664,20 +664,32 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
   });
 
   // The first label, "Introduce me as soon as a site asks", was recorded under the response line's own version (owner,
-  // 2026-12-01: a record, kept): a company that switched it on before still introduces at once, and a form loaded before
-  // the new label may still save it. The Apply goes under the response line either way.
-  it("acts on a switch recorded under the first label's version, as under the current one", async () => {
-    expect(AUTO_INTRODUCE_LABEL_VERSION).toBe(COMPANY_RESPONSE_STATEMENT_VERSION);
-    expect(AUTO_INTRODUCE_CURRENT_VERSION).not.toBe(AUTO_INTRODUCE_LABEL_VERSION);
-    const saved = await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_LABEL_VERSION });
+  // 2026-12-01: a record, kept), and the "meet" label over that same 2026-11-25 line under its own: a company that switched
+  // either on before still meets at once, and a form loaded before may still save it. The Apply goes under the line the
+  // company read under the switch, the 2026-11-25 line, which the shorter line of 2026-12-01 did not replace for it
+  // (owner, 2026-12-01: nobody is asked to agree again).
+  it.each([
+    { label: "the first label's version", version: AUTO_INTRODUCE_LABEL_VERSION },
+    { label: "the meet label's first version", version: AUTO_MEET_LABEL_VERSION },
+  ])("acts on a switch recorded under $label, with its Apply under the 2026-11-25 line", async ({ version }) => {
+    expect(AUTO_INTRODUCE_LABEL_VERSION).toBe(COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION);
+    expect(AUTO_INTRODUCE_CURRENT_VERSION).not.toBe(version);
+    expect(COMPANY_RESPONSE_STATEMENT_VERSION).not.toBe(COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION);
+    const saved = await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: version });
     expect(saved.status, saved.raw).toBe(200);
-    expect(state.docs.get(offerKey(NORTH))).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_LABEL_VERSION });
+    expect(state.docs.get(offerKey(NORTH))).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: version });
     const [offer] = (await sitePilot())!.offers;
     expect(offer.introducesAtOnce).toBe(true);
     expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
     expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
-      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, submittedBy: `uid-${NORTH.email}` });
+      statementVersion: COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION, submittedBy: `uid-${NORTH.email}` });
     expect(docsUnder("billableEvents/")).toHaveLength(1);
+  });
+
+  it("refuses a switch version it does not know", async () => {
+    const refused = await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: "agree-to-meet-switch-2026-12-01.9" });
+    expect(refused.status).toBe(400);
+    expect(state.docs.get(offerKey(NORTH))).toBeUndefined();
   });
 
   it("with the switch off, is exactly today's request: it waits for the company, which is emailed once", async () => {

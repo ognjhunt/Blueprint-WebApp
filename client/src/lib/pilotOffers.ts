@@ -54,31 +54,52 @@ export const PILOT_OFFER_STATEMENT_3 = "We list your company on Blueprint for an
   + "site accepts, we give the site your contact details, and give you theirs. If you choose to agree to meet as soon as "
   + "a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. "
   + "They are not a quote, and Blueprint does not check or guarantee them.";
+/**
+ * The fourth version (owner, 2026-12-01, "i approve": the statement, shorter). The owner's words, with what the company
+ * page shows named after its first sentence, as `.3` names it (the name, the website and its icon, the jobs, the places,
+ * the robots and the past work), so it lists the company as `.3` does and says what is public. `.3` stays as the record
+ * of what the companies that published under it agreed to, and keeps listing them.
+ */
+export const PILOT_OFFER_STATEMENT_4_VERSION = "deployment-offer-2026-12-01.4";
+export const PILOT_OFFER_STATEMENT_4 = "Anyone can see your company page: your name, website and its icon, the jobs you take, "
+  + "where you work, your robots and past work. Sites whose job fits see this offer's terms. When you and a site both agree "
+  + "to meet, you each get the other's contact details; with 'Agree to meet as soon as a site asks' on, the site's request "
+  + "is enough. Your terms are your own, not a quote; Blueprint does not check them.";
 /** The version the offer form shows and records now. */
-export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_3_VERSION;
-export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_3;
+export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_4_VERSION;
+export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_4;
 /** Every version an offer may be published under. */
 export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
-  PILOT_OFFER_STATEMENT_3_VERSION];
+  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION];
 /** The words of each version in `PILOT_OFFER_STATEMENT_VERSIONS`, as recorded. */
 export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT,
-  [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2, [PILOT_OFFER_STATEMENT_3_VERSION]: PILOT_OFFER_STATEMENT_3 };
+  [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2, [PILOT_OFFER_STATEMENT_3_VERSION]: PILOT_OFFER_STATEMENT_3,
+  [PILOT_OFFER_STATEMENT_4_VERSION]: PILOT_OFFER_STATEMENT_4 };
+/**
+ * The words by which a version tells the company it is listed for anyone to see (`opens`, its first words) with its robots
+ * and past work (`names`): `.2` and `.3` in theirs, `.4` in its own.
+ */
+const LISTING_WORDS: ReadonlyArray<{ opens: string; names: string }> = [
+  { opens: "We list your company on Blueprint for anyone to see", names: "the robots you use and the past work you enter" },
+  { opens: "Anyone can see your company page:", names: "your robots and past work" },
+];
 /**
  * Whether an offer published under this version told the company it is listed for anyone to see, with its robots and
  * past work: only then are they stored, shown or listed. Read from the version's own words, not its name.
  */
 export function pilotOfferStatementLists(version: unknown): boolean {
-  return typeof version === "string" && PILOT_OFFER_STATEMENT_VERSIONS.includes(version)
-    && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").startsWith("We list your company on Blueprint for anyone to see")
-    && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").includes("the robots you use and the past work you enter");
+  if (typeof version !== "string" || !PILOT_OFFER_STATEMENT_VERSIONS.includes(version)) return false;
+  const text = PILOT_OFFER_STATEMENT_TEXTS[version] ?? "";
+  return LISTING_WORDS.some(words => text.startsWith(words.opens) && text.includes(words.names));
 }
 /**
  * Whether an offer published under this version told the company that a site sees its website's icon: only then is the
- * icon fetched, stored or shown (`server/utils/companyMark.ts`). Read from the version's own words, not its name.
+ * icon fetched, stored or shown (`server/utils/companyMark.ts`). Read from the version's own words, not its name: "your
+ * website and its icon" (`.1` to `.3`), "website and its icon" (`.4`).
  */
 export function pilotOfferStatementNamesIcon(version: unknown): boolean {
   return typeof version === "string" && PILOT_OFFER_STATEMENT_VERSIONS.includes(version)
-    && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").includes("your website and its icon");
+    && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").includes("website and its icon");
 }
 
 /** The kinds of job an offer takes: the video reading's kinds, with unloading and cleaning named on their own. */
@@ -588,26 +609,36 @@ export const AUTO_INTRODUCE_LABEL_VERSION = "company-response-2026-11-25.1";
 /** The label in the pages' "meet" words (owner, 2026-12-01), shown and recorded from now on. */
 export const AUTO_MEET_LABEL = "Agree to meet as soon as a site asks";
 export const AUTO_MEET_LABEL_VERSION = "agree-to-meet-switch-2026-12-01.1";
+/**
+ * The same label over the shorter response line (owner, 2026-12-01, "i approve"; `company-response-2026-12-01.1`), which
+ * the form shows under the switch from now on. A switch saved under `AUTO_MEET_LABEL_VERSION` read the 2026-11-25 line,
+ * and its Apply stays recorded under that line.
+ */
+export const AUTO_MEET_LABEL_2_VERSION = "agree-to-meet-switch-2026-12-01.2";
 /** Each version the switch may be recorded under: the label the company read, and the response line of its Apply. */
 export const AUTO_INTRODUCE_STATEMENTS: Readonly<Record<string, { label: string; responseVersion: string }>> = {
   [AUTO_INTRODUCE_LABEL_VERSION]: { label: AUTO_INTRODUCE_LABEL, responseVersion: "company-response-2026-11-25.1" },
   [AUTO_MEET_LABEL_VERSION]: { label: AUTO_MEET_LABEL, responseVersion: "company-response-2026-11-25.1" },
+  [AUTO_MEET_LABEL_2_VERSION]: { label: AUTO_MEET_LABEL, responseVersion: "company-response-2026-12-01.1" },
 };
 export const AUTO_INTRODUCE_STATEMENT_VERSIONS: readonly string[] = Object.keys(AUTO_INTRODUCE_STATEMENTS);
 /** The version the form shows and records now. */
-export const AUTO_INTRODUCE_CURRENT_VERSION = AUTO_MEET_LABEL_VERSION;
+export const AUTO_INTRODUCE_CURRENT_VERSION = AUTO_MEET_LABEL_2_VERSION;
 export const AUTO_INTRODUCE_CURRENT_LABEL = AUTO_MEET_LABEL;
 /**
- * The response line a switch recorded under `version` gives its Apply under, while that line is still the current one
- * (`currentResponseVersion`); else null, and the switch does not act.
+ * The response line a switch recorded under `version` gives its Apply under, while an Apply may still be recorded under
+ * that line (`acceptedResponseVersions`, the lines the answer form may send: `COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS`);
+ * else null, and the switch does not act. A newer line that shares the same leaves an earlier switch acting under the
+ * line it read (owner, 2026-12-01: nobody is asked to agree again).
  */
-export function autoIntroduceResponseVersion(version: unknown, currentResponseVersion: string): string | null {
+export function autoIntroduceResponseVersion(version: unknown, acceptedResponseVersions: readonly string[]): string | null {
   const entry = typeof version === "string" ? AUTO_INTRODUCE_STATEMENTS[version] : undefined;
-  return entry && entry.responseVersion === currentResponseVersion ? entry.responseVersion : null;
+  return entry && acceptedResponseVersions.includes(entry.responseVersion) ? entry.responseVersion : null;
 }
 /**
  * Offered (owner, 2026-11-28: "yes" to the offer statement's sentence for it, "If you choose to be introduced as soon as
- * a site asks, we do that without asking you again."; in `.3`, "to agree to meet"). The form, the save and
+ * a site asks, we do that without asking you again."; in `.3`, "to agree to meet"; in `.4`, "with 'Agree to meet as
+ * soon as a site asks' on, the site's request is enough"). The form, the save and
  * `autoIntroduceAgreement` read this one value; the tests pin the behaviour with it on and with it off.
  */
 let autoIntroduceOffered = true;

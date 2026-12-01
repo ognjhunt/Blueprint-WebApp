@@ -38,11 +38,11 @@ import { z } from "zod";
 
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
-import { CHARGE_MODELS, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
+import { CHARGE_MODELS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
   from "../../client/src/lib/companyResponses";
 import {
   PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
-  PILOT_OFFER_STATEMENT_3_VERSION, autoIntroduceResponseVersion, pilotOfferStatementLists,
+  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION, autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
   pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
@@ -121,11 +121,12 @@ export const pilotOfferInputSchema = z.object({
     // "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): optional.
     paysOnceAtRate: z.boolean().optional(),
   }).strict(),
-  // The statement the company read under the form: the current one (`.3`, which lists the company publicly, in "meet"
-  // words), `.2` (the same listing) from a form loaded before it, or `.1` from one loaded before that, which shows
-  // nothing more than `.1` says and carries no robots or past work.
-  statementVersion: z.enum([PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION]),
-  // Spec 10: the robots the company uses and its own past work, only under a statement that lists them (`.2`, `.3`). Each
+  // The statement the company read under the form: the current one (`.4`, the shorter one, which lists the company
+  // publicly as `.3` does), `.3` (the same listing, in "meet" words) or `.2` (the same listing) from a form loaded before
+  // it, or `.1` from one loaded before that, which shows nothing more than `.1` says and carries no robots or past work.
+  statementVersion: z.enum([PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION,
+    PILOT_OFFER_STATEMENT_4_VERSION]),
+  // Spec 10: the robots the company uses and its own past work, only under a statement that lists them (`.2` to `.4`). Each
   // word is screened at save (`savePilotOffer`). Absent: left as they were.
   robots: z.object({
     kinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(unique),
@@ -143,10 +144,12 @@ export const pilotOfferInputSchema = z.object({
   }).strict()).max(PAST_WORK_MAX).optional(),
   // "Agree to meet as soon as a site asks" (owner, 2026-11-28; "Introduce me as soon as a site asks" until 2026-12-01):
   // the company's Apply given in advance, under its response line, which the form shows while the switch is on. The
-  // version names the label it read and that line, which must be the current one (`AUTO_INTRODUCE_STATEMENTS`); a form
-  // loaded before 2026-12-01 sends the first label's. Absent: the switch is left as it was (a form from before the switch).
+  // version names the label it read and that line, which must be one an answer may still be given under
+  // (`AUTO_INTRODUCE_STATEMENTS`, `COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS`); a form loaded before 2026-12-01 sends the
+  // first label's, or the "meet" label's over the 2026-11-25 line. Absent: the switch is left as it was (a form from
+  // before the switch).
   autoIntroduce: z.boolean().optional(),
-  autoIntroduceStatementVersion: z.string().refine(version => autoIntroduceResponseVersion(version, COMPANY_RESPONSE_STATEMENT_VERSION) !== null)
+  autoIntroduceStatementVersion: z.string().refine(version => autoIntroduceResponseVersion(version, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS) !== null)
     .optional(),
   // The company's booking link (Part E): checked against its own website when saved (`acceptedBookingUrl`). Null or
   // empty removes it; absent leaves it as it was.
@@ -224,17 +227,18 @@ const AUTO_INTRODUCE_FIELDS = ["autoIntroduceStatementVersion", "autoIntroduceAt
 
 /**
  * The company's agreement, given in advance on its offer, to be introduced as soon as a site asks: who pressed and under
- * which response line, or null. Only while the switch is on, under the current response line, for the offer as it was
- * when the switch was saved (`autoIntroduceRevision`): an offer changed since waits for the company's Confirm.
+ * which response line, or null. Only while the switch is on, under a response line an answer may still be given under,
+ * for the offer as it was when the switch was saved (`autoIntroduceRevision`): an offer changed since waits for the
+ * company's Confirm.
  */
 export function autoIntroduceAgreement(stored: Data | undefined, offer: PilotOfferBody | null):
   { uid: string; statementVersion: string } | null {
   // Held until the offer statement says it (`autoIntroduceIsOffered`): a choice on record is not acted on.
   if (!autoIntroduceIsOffered()) return null;
   if (!stored || !offer || stored.autoIntroduce !== true || stored.published !== true) return null;
-  // Under either label (`AUTO_INTRODUCE_STATEMENTS`), while the response line it names is the current one; the Apply is
-  // recorded under that line.
-  const responseVersion = autoIntroduceResponseVersion(stored.autoIntroduceStatementVersion, COMPANY_RESPONSE_STATEMENT_VERSION);
+  // Under any version of the switch (`AUTO_INTRODUCE_STATEMENTS`), while an answer may still be given under the response
+  // line it names; the Apply is recorded under that line, the one the company read under the switch.
+  const responseVersion = autoIntroduceResponseVersion(stored.autoIntroduceStatementVersion, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS);
   if (!responseVersion) return null;
   if (typeof stored.autoIntroduceByUid !== "string" || !stored.autoIntroduceByUid.trim()) return null;
   if (stored.autoIntroduceRevision !== pilotOfferRevision(offer)) return null;

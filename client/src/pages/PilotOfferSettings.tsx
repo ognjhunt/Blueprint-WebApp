@@ -51,7 +51,6 @@ export const REMOVE_LABEL = "Remove";
 export const PAST_WORK_LINE_LABEL = "What you did, in one line";
 export const PAST_WORK_LINK_FIELD = "Link on your website (optional)";
 export const YOUR_PAGE_LINK = "See your company page";
-export const FORM_LISTED_LINE = "Anyone can see your company page. Your terms are shown only to sites whose job fits.";
 /** The fold over every field but the one required (owner, 2026-11-30; friction audit C-11). */
 export const MORE_ABOUT_OFFER = "More about your offer (optional)";
 /** Up to three offers, one per kind of job (owner, 2026-11-30): the list over the form, and its one line for offers 2 and 3. */
@@ -277,7 +276,6 @@ export default function PilotOfferSettings() {
           <a className="ws-offer-add" href={offerPath(offers.length + 1)}><Plus size={14} aria-hidden="true" />{ADD_ANOTHER_OFFER}</a></li>}
       </ul></nav>}
       {index > 1 && <p className="ws-note of-note">{OFFER_COMPANY_FIELDS_LINE}</p>}
-      {lists && <p className="ws-note of-note">{FORM_LISTED_LINE}</p>}
       {/* The one required field first, then the robots, then Publish; the rest folded, each with its default (owner,
           2026-11-30; C-11; robots by picture, owner 2026-12-01). A field the browser itself refuses (the weeks) opens the
           fold, so its message is never hidden. */}

@@ -127,7 +127,12 @@ description, or recording statement `2026-11-12.v4` or later with a video),
 that Blueprint shares the job with the deployment companies it has approved:
 the site's description and answers, the city and state, any video without its
 sound, the simulation built from it when one is built, and the success rule;
-the first look stays with the site (2026-11-25). Adding a video keeps its own
+the first look stays with the site (2026-11-25). Pressing "Post my job" under
+that line also confirms the description as the job: the start form shows no
+confirmation line of its own (owner, 2026-12-01), and the confirmation is
+recorded under the line's own version and words (task confirmation
+`2026-11-29.v7`, or `2026-11-30.v9` under "Save my job"), only beside that same
+description authority; a job posted before keeps `2026-11-21.v2`. Adding a video keeps its own
 recording agreement at that moment. There is no share button, no
 share setting and no pause. A job under an older statement is not shown to any
 company until its site accepts the current one. A site's name, street address
@@ -192,7 +197,9 @@ answers, only when the site chose one. An offer whose company's answer on the jo
 requested: its card says "Said not a fit", with the company's reason once it is
 cleared for the site, in place of the button, and the server refuses the press;
 a changed answer brings the button back (owner, 2026-11-30). An introduction needs two agreements: the site's press under the
-introduction sentence, and the company's Apply under its response line. The
+introduction sentence, and the company's Apply under its response line
+(`company-response-2026-12-01.1`, the shorter line, from 2026-12-01, owner;
+an answer under an earlier line keeps it, and a form opened before may still send it). The
 site presses "Ask to meet" ("Request this deployment" until 2026-12-01) and the company presses Confirm; or the
 company presses "Send my offer" on a job that fits and the site presses "Accept
 this offer". Whoever presses second, the introduction is made the way Accept
@@ -277,7 +284,9 @@ site asks" ("Introduce me as soon as a site asks" until 2026-12-01, kept as the
 record under its own `autoIntroduceStatementVersion`, and still acting): its
 Apply given in advance, under its response line and for the
 offer as it stood, so the site's press is the introduction; a changed offer
-waits for Confirm again (`autoIntroduceAgreement`). The offer statement says
+waits for Confirm again (`autoIntroduceAgreement`). A switch saved over the
+2026-11-25 response line keeps acting under that line; from 2026-12-01 it is
+saved over the shorter one (`agree-to-meet-switch-2026-12-01.2`). The offer statement says
 so, and says a site sees the company's website icon (owner, 2026-11-28). The
 icon is fetched by Blueprint's server from the company's own website through
 the SSRF guard, cleaned to a 96 by 96 PNG, stored (`companyMarks/{companyId}`)
@@ -336,9 +345,10 @@ never opens the list, and each "Open" makes a fresh link to that one job.
 
 Company pages (spec 10, 2026-11-28): a deployment company that publishes under
 the second offer statement (`deployment-offer-2026-11-28.2`, approved by the
-owner on 2026-11-29) or the third (`deployment-offer-2026-12-01.3`, the second in
-"meet" words, which the form records from 2026-12-01, owner) (`.1` stays as
-it was and lists nobody) is listed for anyone to
+owner on 2026-11-29), the third (`deployment-offer-2026-12-01.3`, the second in
+"meet" words) or the fourth (`deployment-offer-2026-12-01.4`, the shorter one,
+"Anyone can see your company page: …", which the form records from 2026-12-01,
+owner) (`.1` stays as it was and lists nobody) is listed for anyone to
 see at `/companies` and `/companies/:slug` (an opaque slug, never its id): its
 name, website and icon, the jobs it takes, where it works, the robots it uses
 and its own past work, labelled as its own claim. Its terms stay for a site

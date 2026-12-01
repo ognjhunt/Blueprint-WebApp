@@ -124,7 +124,10 @@ it("RETURN-002b: a saved submission recorded under other statements is not resen
   view.unmount();
   // The saved submission was made under the long form (2026-10-06.v1); the form now shows the one-line consent (the
   // shipped default since 2026-11-11), so that body is not what the person would agree to now.
-  const swap = (body: string) => body.replace('"2026-11-29.v7"', '"2026-10-06.v1"');
+  // The confirmation is recorded under the line's own version too since 2026-12-01; the long form sent its own line's (v2).
+  const swap = (body: string) => body
+    .replace('"taskConfirmation":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"taskConfirmation":{"granted":true,"statementVersion":"2026-11-21.v2"}')
+    .replace('"descriptionAuthority":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"descriptionAuthority":{"granted":true,"statementVersion":"2026-10-06.v1"}');
   for (const [key, row] of durability.rows) if (row.value?.pending) durability.rows.set(key, { ...row, value: { ...row.value,
     pending: { ...row.value.pending, body: swap(row.value.pending.body) } } });
   for (const key of Object.keys(localStorage)) {
@@ -195,7 +198,10 @@ it("RETURN-004b: an acknowledged job saved under statements the form no longer s
   await screen.findByRole("heading", { name: "Your job is saved." });
   view.unmount();
   // Accepted while the long form was shown (2026-10-06.v1): the server already has this job.
-  const swap = (body: string) => body.replace('"2026-11-29.v7"', '"2026-10-06.v1"');
+  // The confirmation is recorded under the line's own version too since 2026-12-01; the long form sent its own line's (v2).
+  const swap = (body: string) => body
+    .replace('"taskConfirmation":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"taskConfirmation":{"granted":true,"statementVersion":"2026-11-21.v2"}')
+    .replace('"descriptionAuthority":{"granted":true,"statementVersion":"2026-11-29.v7"}', '"descriptionAuthority":{"granted":true,"statementVersion":"2026-10-06.v1"}');
   let swapped = 0;
   for (const [key, row] of durability.rows) if (row.value?.pending?.acknowledged) { swapped++; durability.rows.set(key, { ...row, value: { ...row.value,
     pending: { ...row.value.pending, body: swap(row.value.pending.body) } } }); }
