@@ -49,6 +49,9 @@ export type AgentTaskKind =
   /** Picks a job's summary line, four phrases copied from the site's sentence as companies read it
    * (tasks/job-summary-line.ts). */
   | "job_summary_line"
+  /** Checks the summary line's chips plain code kept, one verdict and a one-line reason each, before companies read them
+   * (tasks/job-summary-review.ts, owner 2026-12-01). */
+  | "job_summary_review"
   /** Notes what the public home page of the company a site's work email names says about it, for Blueprint's private
    * use only (tasks/site-company-research.ts, owner 2026-12-01). */
   | "site_company_research";

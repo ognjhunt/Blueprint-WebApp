@@ -34,6 +34,10 @@
  *  - THE SUMMARY LINE'S PASS (`server/utils/jobSummaryLine.ts`). A SCRIPTED, SYNTHETIC picker
  *    (`scriptedSummaryPicker` below) copies phrases out of the sentence by position; no model reads it. The
  *    claim, the per-job cap, the code check and the stored result around it are real.
+ *  - THE SUMMARY LINE'S CHECK (`server/utils/jobSummaryReview.ts`, owner 2026-12-01). A SCRIPTED, SYNTHETIC reviewer
+ *    (`scriptedSummaryReview`, `scriptedSummaryReviewer.ts`) says by rule whether each chip the code check kept reads as
+ *    a label (a weight, a time, a pronoun or a run into the next sentence does not); no model reads it. The hold against
+ *    the job's cap, the deadline, the reading of its answer and the chips it drops are real.
  *  - THE JOB BRIEF'S PASS (`server/utils/jobBrief.ts`), OFF BY DEFAULT: with it off no brief is written (no model is
  *    configured), so every spec keeps today's quick questions. `POST /api/reliability/job-brief?on=1` turns on a
  *    SCRIPTED, SYNTHETIC pass (`scriptedJobBrief` below) that reads the description's words by rule: a kind and an
@@ -46,6 +50,7 @@ import https from 'node:https';
 import dnsPromises from 'node:dns/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import type { Express, Request, Response, NextFunction } from 'express';
+import { scriptedSummaryReview } from './scriptedSummaryReviewer';
 
 const MODEL_HOST = 'generativelanguage.googleapis.com';
 const MAIL_PROVIDER_HOST = 'api.resend.com';
@@ -159,6 +164,8 @@ const harness = {
   redactor: { calls: 0, refuseNext: 0, refused: 0 },
   /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
   summaryLine: { calls: 0 },
+  /** The scripted summary-line check: reviews run, and chips it said were no label (`scriptedSummaryReview`). */
+  summaryReview: { calls: 0, rejected: 0 },
   /** The scripted job brief pass, off unless a run turns it on (`/api/reliability/job-brief`): passes run, and its delay. */
   jobBrief: { on: false, calls: 0, delayMs: 0 },
   /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
@@ -307,6 +314,14 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   // The summary line's pass, scripted (see `scriptedSummaryPicker`).
   const { useSummaryLinePicker } = await import('../../server/utils/jobSummaryLine');
   useSummaryLinePicker(scriptedSummaryPicker);
+  // The summary line's check, scripted (see `scriptedSummaryReview`): the same module instance the pass imports.
+  const { useSummaryLineReviewer } = await import('../../server/utils/jobSummaryReview');
+  useSummaryLineReviewer(async ({ chips }) => {
+    harness.summaryReview.calls++;
+    const answer = scriptedSummaryReview(chips);
+    harness.summaryReview.rejected += Object.values(answer.verdicts).filter(verdict => verdict?.sensible === false).length;
+    return answer;
+  });
 
   // The job brief's pass: off by default, so every spec keeps today's questions (see `scriptedJobBrief`).
   const { useJobBriefWriter } = await import('../../server/utils/jobBrief');
