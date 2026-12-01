@@ -597,6 +597,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     // The ticketed address this company's browser can load as the video's poster (`jobThumbnailViewUrl`).
     thumbnailUrl: taskThumbnailUrl(requestId, record) ? jobThumbnailViewUrl(requestId, viewer.companyId) : null,
     thumbnailSource: taskThumbnailUrl(requestId, record) ? thumbnailSourceOf(record) : null,
+    // The drawing the job's current brief chose for its picture, when it kept one (`jobDrawings.ts`).
+    ...(jobBrief.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),
     // Whether the package holds the job's object: the Pipeline's `object_included`, else its files (`simulationContentsOf`;
     // 5 of the 7 room packages built before 2026-11-27 carry no flag); said only when it does not. The
     // button says the stored size, and the file is saved under the package's version (owner, 2026-11-25).
@@ -739,6 +741,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     ...(videoSaved ? {} : { videoAsk: { askedAtIso } }),
     thumbnailUrl: null,
     thumbnailSource: null,
+    ...(jobBrief.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),
     simulationDownload: { state: "not_finished" },
     simulation: { state: "not_finished" },
     simulationStatus: null,

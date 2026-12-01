@@ -14,21 +14,24 @@ export const YOUR_JOB_TITLE = "Your job";
 /**
  * The job's header card: its picture beside (on a phone, above) "Your job" and where the job stands. The picture is the
  * one companies see for the job (`TaskThumbnail`, as on the company's job cards): a frame of the job's video or its
- * simulation when Blueprint serves one to this page (`thumbnailUrl`), else the line drawing of its kind of job, labelled as
- * an illustration, never a site photo. Nothing is made up for it: no stock photo and no generated picture.
+ * simulation when Blueprint serves one to this page (`thumbnailUrl`), else the line drawing of its kind of job (the one
+ * its brief chose, `drawing`, else today's rules), labelled as an illustration, never a site photo. Nothing is made up
+ * for it: no stock photo and no generated picture.
  */
-export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSource = null, children }: {
+export function JobHeader({ title, taskFamily, thumbnailUrl = null, thumbnailSource = null, drawing = null, children }: {
   /** The job in the site's own words: what the drawing's kind and the picture's description are read from. */
   title: string;
   taskFamily: string;
   thumbnailUrl?: string | null;
   thumbnailSource?: "simulation_render" | "company_clip_frame" | null;
+  /** The drawing the job's brief chose (`client/src/lib/jobDrawings.ts`), as companies' cards show it; else today's rules. */
+  drawing?: string | null;
   /** Where the job stands (its chip, and any press it owes), and the site's sentence when no section shows it. */
   children?: ReactNode;
 }) {
   return <div className="jp-card jp-hero" data-testid="job-header">
     <div className="jp-hero-picture">
-      <TaskThumbnail src={thumbnailUrl} title={title} taskFamily={taskFamily} source={thumbnailSource} />
+      <TaskThumbnail src={thumbnailUrl} title={title} taskFamily={taskFamily} source={thumbnailSource} drawing={drawing} />
     </div>
     <div className="jp-hero-text">
       <h1 tabIndex={-1}>{YOUR_JOB_TITLE}</h1>

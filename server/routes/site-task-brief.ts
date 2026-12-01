@@ -5,7 +5,7 @@ import { readJobFacts } from "../utils/jobFacts";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
-import { jobBriefOfRecord, jobBriefPending, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
+import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
 import { siteJobBriefPayload } from "../../client/src/lib/jobBrief";
 import { loadFirstLookWords } from "../utils/firstLookTable";
 import { INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, INTRODUCTION_STATEMENT_CHANGED, isIntroductionStatementVersion,
@@ -2017,6 +2017,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const siteBrief = ownerRecord ? siteJobBriefOf(ownerRecord, brief) : null;
     // Whether the brief may still land: the quick taps after posting wait a few seconds for it (owner, 2026-11-30).
     const siteBriefPending = ownerRecord && !siteBrief ? await jobBriefPending(ownerRecord, brief).catch(() => false) : false;
+    // The drawing the brief chose for the job's picture, as companies' cards show it (`jobDrawings.ts`), for the owner only.
+    const jobDrawing = ownerRecord ? jobDrawingOfRecord(ownerRecord, brief) : null;
     return res.status(200).json({
       ok: true,
       scope: payload.scope,
@@ -2071,6 +2073,7 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       // The job brief's questions, for the owner only, in place of the catalog's while the brief is used.
       jobBrief: siteBrief ? siteJobBriefPayload(siteBrief) : null,
       jobBriefPending: siteBriefPending,
+      ...(jobDrawing ? { jobDrawing } : {}),
       // The first look as the Pipeline's published table words it (conditional rows said plainly), for the owner only.
       firstLookTable,
       // The job's outlook (`jobOutlook`): the one decision the page shows its screen from, for the owner only.

@@ -3,6 +3,7 @@
  * beside one of them, as counts and cards, never its name or address (`server/utils/sitePoster.ts`); a site without an
  * account reaches one list of all its jobs through a link we email to its own address (`server/utils/posterJobsList.ts`).
  */
+import type { JobDrawingKind } from "./jobDrawings";
 
 /** "This site has 9 other jobs": the count line of "More from this site" on a company's job page. */
 export function siteOtherJobsLine(others: number, capped = false): string {
@@ -64,5 +65,7 @@ export interface PosterJobRow {
   place: string | null;
   thumbnailUrl: string | null;
   thumbnailSource?: "simulation_render" | "company_clip_frame";
+  /** The line drawing the job's brief chose for its picture (`client/src/lib/jobDrawings.ts`), when it kept one. */
+  drawing?: JobDrawingKind;
   status: PosterJobStatus;
 }

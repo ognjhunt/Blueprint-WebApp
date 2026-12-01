@@ -12,6 +12,7 @@ import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
 import { sanitizeSitePilotOffers, type SitePilotOffers } from "@/lib/pilotOffers";
 import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
+import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
 import { TaskTargetChoice, type TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
 import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, type TaskDestinationChoiceView } from "@/components/site/TaskDestinationChoice";
@@ -90,6 +91,8 @@ type TaskStatus = {
   jobBrief?: SiteJobBrief | null;
   /** Whether the brief may still land: the quick taps after posting wait a few seconds for it (owner, 2026-11-30). */
   jobBriefPending?: boolean;
+  /** The line drawing the brief chose for the job's picture, as companies' cards show it (`jobDrawings.ts`); null for none. */
+  jobDrawing?: JobDrawingKind | null;
   /** The first look as the Pipeline's published table words it, for the owner only. */
   firstLookTable?: FirstLookWords | null;
   /** What the delivered simulation holds (`simulationContentsOf`), for the owner only; null before one is delivered. */
@@ -677,6 +680,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
             jobBrief: data.scope === "owner" ? sanitizeSiteJobBrief(data.jobBrief) : null,
             jobBriefPending: data.scope === "owner" && data.jobBriefPending === true,
+            jobDrawing: data.scope === "owner" ? sanitizeJobDrawingKind(data.jobDrawing) : null,
             firstLookTable: data.scope === "owner" && data.firstLookTable && Array.isArray(data.firstLookTable.rows) ? data.firstLookTable : null,
             simulationContents: data.scope === "owner" ? readSimulationContents(data.simulationContents) : null,
             captureReceived: data.captureReceived === true,
@@ -1117,7 +1121,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* The job's header card (owner, 2026-12-01): the picture companies see for the job, "Your job" and where it stands,
           the page's one place for its status (a listed job's chip alone: the tracker under Applicants says the rest). The
           posting flow's three-step line is not repeated here: the job is past its steps. */}
-      <JobHeader title={brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""}>
+      <JobHeader title={brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""} drawing={status?.jobDrawing ?? null}>
         {/* The sentence once: as companies read it when they can (below), else as the site wrote it, here. */}
         {!companyStatus?.companiesRead && brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
         <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
