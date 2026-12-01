@@ -3,12 +3,13 @@ import { ArrowRight } from "lucide-react";
 import { PRIVACY_URL } from "@/lib/legalAcceptance";
 import { applyForEarlyAccess, EarlyAccessApplicationError } from "@/lib/robotTeamAccess";
 import { companyJobReturnPath } from "@/lib/authReturnPath";
-import { COMPANY_CHECK_RULE_SENTENCE } from "@/lib/companyCheck";
 import { applicantWebsiteWithScheme } from "@/lib/companyApplicant";
 
-/** The saved application, while the automatic check runs (owner direction 2026-11-23). */
-export const APPLICATION_SAVED_LINES = "We're checking your company against that rule now. If it meets the rule, you'll get your approval email shortly. "
-  + "Otherwise we'll email you our answer within three working days. Once approved, you get an email for each new job.";
+/**
+ * The saved application: what to watch for, nothing of how approval works (owner, 2026-12-01: "basically internal/TMI").
+ * The same words as Find jobs says while the application waits (`RobotTeamEarlyAccess`).
+ */
+export const APPLICATION_SAVED_LINES = "We'll email you if your company is approved.";
 
 /**
  * The one application a deployment company sends to see jobs (on `/partners`; `/contact/robot-team` points here). Four
@@ -64,7 +65,6 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
   return (
     <form className="ms-form ms-partner-form" onSubmit={submit} method="post" aria-label="Deployment company application">
       <h2>{heading}</h2>
-      <p>{COMPANY_CHECK_RULE_SENTENCE} Once approved, you get an email for each new job. Nothing is charged today.</p>
       <fieldset disabled={!interactive || state === "sending"}>
         <legend className="sr-only">Your company</legend>
         <div className="ms-form-row">
