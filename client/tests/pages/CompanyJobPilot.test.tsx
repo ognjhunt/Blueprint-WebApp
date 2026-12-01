@@ -201,7 +201,7 @@ describe("the company's pilot offer form", () => {
     render(<PilotOfferSettings />);
     const toggle = await screen.findByRole("switch", { name: "Agree to meet as soon as a site asks" });
     // Folded with the offer's other optional fields (owner, 2026-11-30; C-11): opened first.
-    fireEvent.click(screen.getByText("More about your offer (optional)", { selector: "summary" }));
+    fireEvent.click(screen.getByText("More about your offer (optional)", { selector: "summary > span" }));
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText(COMPANY_RESPONSE_STATEMENT)).toBeNull();
     fireEvent.click(toggle);
@@ -264,7 +264,7 @@ describe("the company's pilot offer form", () => {
     const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(url).toBe(`/api/site-worlds/pilot-offer/mark?v=${digest}`);
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
-    expect(document.querySelector(".ws-pilot-offer-company .company-mark img")).toHaveAttribute("src", "blob:own-mark");
+    expect(document.querySelector(".of-company .company-mark img")).toHaveAttribute("src", "blob:own-mark");
     unmount();
     expect(revoked).toHaveBeenCalledWith("blob:own-mark");
 
@@ -273,8 +273,8 @@ describe("the company's pilot offer form", () => {
     render(<PilotOfferSettings />);
     expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
     expect(screen.queryByText("Sites see this icon from your website beside your offer.")).toBeNull();
-    expect(document.querySelector(".ws-pilot-offer-company .company-mark img")).toBeNull();
-    expect(document.querySelector(".ws-pilot-offer-company .company-mark")).toHaveAttribute("data-initials", "NR");
+    expect(document.querySelector(".of-company .company-mark img")).toBeNull();
+    expect(document.querySelector(".of-company .company-mark")).toHaveAttribute("data-initials", "NR");
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
