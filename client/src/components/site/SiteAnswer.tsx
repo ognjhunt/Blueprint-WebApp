@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
@@ -39,6 +39,7 @@ import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, 
 import { SUMMARY_LINE_REMOVE, SUMMARY_LINE_REMOVED, SUMMARY_LINE_REMOVE_FAILED, SUMMARY_LINE_SITE_LABEL } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
+import { JobSection } from "@/components/site/JobPage";
 
 /**
  * Exactly what deployment companies read of the site's own sentence and success rule (2026-11-24), on the site's own
@@ -52,14 +53,14 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
   // The sentence whose summary the site removed here: the confirmation stays once the refreshed view holds no summary
   // (stress test lane F, 2026-11-29: it went with the chips, so the press seemed to do nothing), until the sentence changes.
   const [removedFor, setRemovedFor] = useState<string | null>(null);
+  const sectionId = useId();
   const sentenceText = view.sentence && "text" in view.sentence ? view.sentence.text : null;
   if (!rows.length) return null;
   // The job's summary line, as companies see it beside these words (owner, 2026-11-29), only beside words they read.
   const summary = view.sentence && "text" in view.sentence && isCompaniesReadSummary(view.summary) ? view.summary : null;
   const removedNote = !summary && sentenceText !== null && removedFor === sentenceText;
   // The section's title in the job page's one heading style, and the words in its one card (owner, 2026-12-01).
-  return <section className="site-companies-read jp-section" aria-label={COMPANIES_READ_TITLE}>
-    <h2 className="jp-section-title">{COMPANIES_READ_TITLE}</h2>
+  return <JobSection id={sectionId} title={COMPANIES_READ_TITLE} className="site-companies-read">
     <div className="jp-card">
       <dl className="company-response-facts">
         {/* The description, folded after about six lines as the company's page folds it (owner, 2026-11-30). */}
@@ -73,7 +74,7 @@ export function CompaniesReadYourWords({ view, token, onChanged }: { view: Compa
       {removedNote && <p className="summary-line-note" role="status">{SUMMARY_LINE_REMOVED}</p>}
       <p className="bare-helper">{COMPANIES_READ_LINE}</p>
     </div>
-  </section>;
+  </JobSection>;
 }
 
 /**

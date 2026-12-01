@@ -9,7 +9,7 @@
  *   .jp-card ............ the one card: white, a 1 px edge, 12 px corners, 20 px in (16 px on a phone)
  *   .jp-section ......... a section 32 px below the last, its title (.jp-section-title) in one style, an optional lead
  *                         line (.jp-section-lead) 4 px under it, its cards 12 px under that, 12 px apart
- *   .jp-facts ........... a facts grid: a small label above each value
+ *   .pilot-terms-grid ... a facts grid: a small label above each value (an offer's terms)
  *   .jp-hero ............ the job's header card: its picture, "Your job" and where it stands
  *   .jp-links ........... the page's quiet links as rows of one card
  *
@@ -35,21 +35,10 @@
 .bare-screen .jp-section > .jp-section-title + *, .bare-screen .jp-section > .jp-section-lead + * { margin-top: var(--jp-3); }
 .bare-screen .jp-section-note { margin-top: var(--jp-3); max-width: 70ch; color: var(--bare-muted); font-size: 13px; line-height: 1.45; }
 /* A list of cards, 12 px apart. */
-.bare-screen ul.jp-list, .bare-screen ul.site-job-company-entries { display: grid; gap: var(--jp-3); margin: 0; padding: 0; list-style: none; }
+.bare-screen ul.site-job-company-entries { display: grid; gap: var(--jp-3); margin: 0; padding: 0; list-style: none; }
 .bare-screen .site-job-company-entries > li { margin: 0; padding: 20px; border: 1px solid var(--jp-edge); border-radius: var(--jp-radius);
   background: #fff; }
 .bare-screen .site-job-company-entries > li + li { margin-top: 0; }
-
-/* A facts grid: small label above its value, two across on a phone, four on a wide screen. */
-.jp-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--jp-4) var(--jp-4); margin: 0; }
-.jp-facts > div { display: grid; gap: var(--jp-1); min-width: 0; align-content: start; }
-.jp-facts dt { margin: 0; color: var(--jp-label); font-size: 12.5px; font-weight: 500; line-height: 1.3; }
-.jp-facts dd { margin: 0; color: var(--bare-ink); font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: break-word; }
-@media (min-width: 640px) { .jp-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-
-/* A status chip: one word for where a thing stands. */
-.jp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 650;
-  line-height: 1.4; white-space: nowrap; }
 
 /* A button and the line that says what pressing it does, side by side where there is room (the line stays next to it). */
 .bare-screen .jp-action-row .bare-action, .bare-screen .jp-offer-foot .bare-action,
