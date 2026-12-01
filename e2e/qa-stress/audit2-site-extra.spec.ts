@@ -23,6 +23,8 @@ let ipCounter = 100;
 const nextIp = () => `10.21.${stampByte}.${ipCounter++}`;
 const missing: string[] = [];
 const LOG = path.join(EVID, "logs", "extra.log");
+// Its own evidence folders, so it runs alone as well as beside the site walk (a review of PR #1492).
+for (const folder of ["logs", "screens"]) fs.mkdirSync(path.join(EVID, folder), { recursive: true });
 function note(line: string) { fs.appendFileSync(LOG, `${new Date().toISOString()} ${line}\n`); }
 const flat = (text: string, max = 1500) => text.replace(/\s+/g, " ").trim().slice(0, max);
 const masked = (value: string) => value.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/g, address => `*@${address.split("@")[1]}`);
