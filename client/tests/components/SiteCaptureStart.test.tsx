@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { PLACE_CHOOSE_FROM_LIST, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
@@ -338,20 +338,19 @@ describe("the country comes only from the address picked", () => {
   });
 
   it.each([["fail", null], ["find nothing", []]] as const)(
-    "posts a typed address with no country only when Google and Photon both %s for it", async (_how, features) => {
+    "does not post a typed address when Google and Photon both %s for it, and says so under the field", async (_how, features) => {
+      // Owner, 2026-12-01: the form never asks for a country, and a job with no country is saved but never listed, so a
+      // typed address no provider can find is not posted half-way: said under the field, the draft kept as typed.
       answerPosts();
       await renderReady(<SiteCaptureStart />);
       readyToPost();
       fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX" } });
       answerPlaces(features === null ? null : [...features]);
       fireEvent.submit(screen.getByRole("form"));
-      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
-      // No country (stored as none) under the line the form showed, "Post my job" and v7: such a job is saved, never listed.
-      expect(sentBody()).toMatchObject({ siteLocation: "12 Testfield Road, Austin, TX", captureRegion: "",
-        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" }, consentAttestation: null });
-      expect(sentBody()).not.toHaveProperty("siteLocationMetadata");
-      expect(screen.queryByText(PLACE_CHOOSE_FROM_LIST)).toBeNull();
-      await screen.findByRole("heading", { name: "Your job is saved." });
+      await screen.findByText(PLACE_NOT_FOUND);
+      expect(postsTo("/api/inbound-request")).toHaveLength(0);
+      expect(document.activeElement?.id).toBe("start-location");
+      expect((document.querySelector("#start-location") as HTMLInputElement).value).toBe("12 Testfield Road, Austin, TX");
       noCountrySelect();
     });
 
@@ -604,7 +603,7 @@ it.each(["photon", "google_places"] as const)("sends a picked street address wit
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
-  expect(sent).toMatchObject({ siteLocation: label, siteName: label, captureRegion: "us" });
+  expect(sent).toMatchObject({ siteLocation: label, siteName: "", captureRegion: "us" });
   expect(sent.siteLocationMetadata).toEqual({ source, city: "Austin", state: "Texas", country: "US" });
   expect(JSON.stringify(sent.siteLocationMetadata)).not.toMatch(/Testfield|12|78701|fixture-testfield|lat|lng/);
 });
@@ -1574,7 +1573,7 @@ describe("guest intake without account ceremony", () => {
     await screen.findByRole("heading", { name: "Your job is saved." });
     const [[, request]] = postsTo("/api/inbound-request");
     expect(JSON.parse(request.body).siteLocationMetadata).toEqual({ source: "photon", country: "US" });
-    expect(JSON.parse(request.body)).toMatchObject({ siteName: "Austin, TX", siteLocation: "Austin, TX", captureRegion: "us",
+    expect(JSON.parse(request.body)).toMatchObject({ siteName: "", siteLocation: "Austin, TX", captureRegion: "us",
       email: "owner@example.com", taskStatement: "Pack cartons", accountSignup: false, descriptionOnly: true, hasExistingFootage: false });
     expect(created.create).not.toHaveBeenCalled();
     expect(upload.send).not.toHaveBeenCalled();
@@ -1793,15 +1792,12 @@ describe("the country a place gave is kept", () => {
     await screen.findByText("Say what the robot should do.");
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
     // Typed over, the picked place's country and parts are gone. No provider answers for the typed text here, so it is
-    // sent alone, with no country.
+    // not posted with the old place's country: the form says it could not find the address (owner, 2026-12-01).
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.submit(screen.getByRole("form"));
-    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
-    const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
-    expect(sent.siteLocation).toBe("Perth, WA");
-    expect(sent.captureRegion).toBe("");
-    expect(sent.siteLocationMetadata).toBeUndefined();
+    await screen.findByText(PLACE_NOT_FOUND);
+    expect(postsTo("/api/inbound-request")).toHaveLength(0);
   });
 
   it("does not keep a stored country whose place label no longer matches the address (a stale write)", async () => {

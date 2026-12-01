@@ -114,6 +114,12 @@ const DRAFT_CHANGED_IN_ANOTHER_TAB = /^This draft was changed in another tab\./;
  * comes only from a picked place, never from typed text, so the suggestions for it open under the field.
  */
 export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list.";
+/**
+ * Typed text that no address provider could find or answer for (owner, 2026-12-01: the start form never asks for a
+ * country, and a job with no country is saved but never listed, so it is not posted half-way): said under the field,
+ * and the draft stays as typed.
+ */
+export const PLACE_NOT_FOUND = "We couldn't find that address. Check it and try again, or choose it from the list.";
 /** Said under the description box when the button is pressed with nothing in it (owner, 2026-11-30: never "one sentence"). */
 const TASK_MISSING = "Say what the robot should do.";
 /**
@@ -555,14 +561,15 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       if (!active.current) return;
     }
     const placeToChoose = settled?.kind === "choose";
-    if (!retained && (emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing || placeToChoose)) {
+    const placeNotFound = settled?.kind === "unanswered";
+    if (!retained && (emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound)) {
       setEmailError(emailRefusal ? EMAIL_REFUSAL_SENTENCES[emailRefusal] : null);
       setTaskError(taskMissing ? TASK_MISSING : taskTooLong ? jobDescriptionTooLong(typedTask.length) : null);
-      setPlaceError(placeMissing ? SITE_PLACE_REQUIRED : placeToChoose ? PLACE_CHOOSE_FROM_LIST : null);
+      setPlaceError(placeMissing ? SITE_PLACE_REQUIRED : placeToChoose ? PLACE_CHOOSE_FROM_LIST : placeNotFound ? PLACE_NOT_FOUND : null);
       if (state.status === "failed") setState({ status: "idle" });
       window.setTimeout(() => {
         if (taskMissing || taskTooLong) document.querySelector<HTMLElement>("#start-task")?.focus();
-        else if (placeMissing) document.querySelector<HTMLElement>("#start-location")?.focus();
+        else if (placeMissing || placeNotFound) document.querySelector<HTMLElement>("#start-location")?.focus();
         else if (placeToChoose) locationField.current?.showSuggestions();
         else document.querySelector<HTMLElement>("#start-email")?.focus();
       }, 0);
@@ -614,7 +621,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           termsVersion: TERMS_VERSION,
           privacyVersion: PRIVACY_VERSION,
           requestedLanes: [],
-          siteName: location,
+          // No site name: the place is not one (owner, 2026-12-01, the street address). As a name its capitalised words
+          // were taken out of what companies read ("Park the cart" for a site on Park Ave), and the email named the site by it.
+          siteName: "",
           siteLocation: location,
           // The picked place's city, state and country from the provider's own parts; never from typed text.
           ...(sendParts ? { siteLocationMetadata: sendParts } : {}),
