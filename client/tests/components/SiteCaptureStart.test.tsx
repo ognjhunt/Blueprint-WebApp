@@ -603,7 +603,7 @@ it.each(["photon", "google_places"] as const)("sends a picked street address wit
   fireEvent.submit(screen.getByRole("form"));
   await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
   const sent = JSON.parse(postsTo("/api/inbound-request")[0][1].body);
-  expect(sent).toMatchObject({ siteLocation: label, siteName: "", captureRegion: "us" });
+  expect(sent).toMatchObject({ siteLocation: label, siteName: label, captureRegion: "us" });
   expect(sent.siteLocationMetadata).toEqual({ source, city: "Austin", state: "Texas", country: "US" });
   expect(JSON.stringify(sent.siteLocationMetadata)).not.toMatch(/Testfield|12|78701|fixture-testfield|lat|lng/);
 });
@@ -1573,7 +1573,7 @@ describe("guest intake without account ceremony", () => {
     await screen.findByRole("heading", { name: "Your job is saved." });
     const [[, request]] = postsTo("/api/inbound-request");
     expect(JSON.parse(request.body).siteLocationMetadata).toEqual({ source: "photon", country: "US" });
-    expect(JSON.parse(request.body)).toMatchObject({ siteName: "", siteLocation: "Austin, TX", captureRegion: "us",
+    expect(JSON.parse(request.body)).toMatchObject({ siteName: "Austin, TX", siteLocation: "Austin, TX", captureRegion: "us",
       email: "owner@example.com", taskStatement: "Pack cartons", accountSignup: false, descriptionOnly: true, hasExistingFootage: false });
     expect(created.create).not.toHaveBeenCalled();
     expect(upload.send).not.toHaveBeenCalled();

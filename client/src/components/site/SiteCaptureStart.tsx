@@ -621,9 +621,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           termsVersion: TERMS_VERSION,
           privacyVersion: PRIVACY_VERSION,
           requestedLanes: [],
-          // No site name: the place is not one (owner, 2026-12-01, the street address). As a name its capitalised words
-          // were taken out of what companies read ("Park the cart" for a site on Park Ave), and the email named the site by it.
-          siteName: "",
+          // The place, as before: with no name of the site's own, the server reads a site name equal to its place as no name
+          // (`introductionStatementVersionFor`), so the sentence beside Accept and what a company is given stay as agreed.
+          // Its words are not removed alone from what companies read (`siteIdentity.ts`, owner, 2026-12-01: street address).
+          siteName: location,
           siteLocation: location,
           // The picked place's city, state and country from the provider's own parts; never from typed text.
           ...(sendParts ? { siteLocationMetadata: sendParts } : {}),

@@ -44,8 +44,13 @@ export async function knownSiteIdentity(record: Record<string, any>,
     names: [placeholder(siteName), company, given && family ? `${given} ${family}` : null, given, family,
       plain(record.siteName), named(plain(record.submitterName)), named(plain(record.contactFirstName)), named(plain(record.contactName)),
       researched],
-    // The site's and the organisation's own names: their distinctive words are removed alone too, when capitalised.
-    organisations: [placeholder(siteName), company, plain(record.siteName), researched],
+    // The site's and the organisation's own names: their distinctive words are removed alone too, when capitalised. A site
+    // name that is only the place the start form sent (it sends the place as the name) names no organisation: its words are
+    // a street's and a city's, and taken alone they took "Park" out of "Park the cart" for a site on Park Ave (owner,
+    // 2026-12-01: the form asks for the street address). The whole place is still removed, as an address. The Pipeline's
+    // task context, whose digests are bound to its text, reads it as before (`placeholderNames: "keep"`).
+    organisations: [options.placeholderNames !== "keep" && siteName && siteLocation && siteName === siteLocation ? null : placeholder(siteName),
+      company, plain(record.siteName), researched],
     addresses: [placeholder(siteLocation), formatted, city, postal, plain(record.site_address)],
     contacts: [email, phone, plain(record.contactEmail), plain(record.contactPhone)],
   };
