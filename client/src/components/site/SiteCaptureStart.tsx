@@ -149,13 +149,22 @@ export const STATEMENTS_CHANGED = "The wording on this form has changed since yo
  * The description authority this form records for a site's region (owner, 2026-11-29): a site in the United States posts
  * its job by describing it, under v7 (`SITE_START_CONSENT_DESCRIBED_V7`); a site outside it saves its job under v9
  * (`SITE_START_CONSENT_SAVED_V9`, owner 2026-11-30: "By saving" under "Save my job"; v3 before, which keeps its jobs).
- * Always the line the form shows under its button: a job whose country no provider could give (owner, 2026-12-01: typed,
- * with no suggestion to pick) is posted under "Post my job" and v7, and is saved, never listed, with no country
- * (`describedJobShares` lists only a job in the United States). `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
+ * `shortConsent` is the switch position (`START_FORM_SHORT_CONSENT`).
  */
 export function startDescriptionVersion(region: unknown, shortConsent: boolean = START_FORM_SHORT_CONSENT): string {
-  return !shortConsent ? DESCRIPTION_AUTHORITY_VERSION : region === "non_us" ? DESCRIPTION_AUTHORITY_SAVED_V9_VERSION
-    : DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION;
+  return !shortConsent ? DESCRIPTION_AUTHORITY_VERSION : region === "us" ? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION
+    : DESCRIPTION_AUTHORITY_SAVED_V9_VERSION;
+}
+
+/**
+ * The region whose line the form shows under its button (`consentLine`, `submitLabel`): a site outside the United States
+ * sees its own line under "Save my job"; any other sees the United States' line under "Post my job", a job whose country
+ * no provider could give included (owner, 2026-12-01: typed, with no suggestion to pick; such a job is saved with no
+ * country and never listed, `describedJobShares`). The form records the version of the line it showed:
+ * `startDescriptionVersion(shownLineRegion(region))`.
+ */
+export function shownLineRegion(region: unknown): "us" | "non_us" {
+  return region === "non_us" ? "non_us" : "us";
 }
 
 /**
@@ -168,7 +177,7 @@ export function pendingStatementsCurrent(body: string, shortConsent: boolean = S
       consentAttestation?: { statementVersion?: unknown } | null };
     const withVideo = sent.descriptionOnly === false;
     const description = !shortConsent ? DESCRIPTION_AUTHORITY_VERSION
-      : withVideo ? DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION : startDescriptionVersion(sent.captureRegion, shortConsent);
+      : withVideo ? DESCRIPTION_AUTHORITY_WITH_VIDEO_V6_VERSION : startDescriptionVersion(shownLineRegion(sent.captureRegion), shortConsent);
     const recording = withVideo ? (shortConsent ? RECORDING_RIGHTS_STATEMENT_V6_VERSION : RECORDING_RIGHTS_STATEMENT_VERSION) : null;
     return sent.descriptionAuthority?.statementVersion === description && (sent.consentAttestation?.statementVersion ?? null) === recording;
   } catch {
@@ -635,7 +644,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // A site in the United States posts under v7; a site outside it saves under v9 (`startDescriptionVersion`).
           descriptionAuthority: {
             granted: true,
-            statementVersion: startDescriptionVersion(sendRegion),
+            // The version of the line shown under the button (`shownLineRegion`).
+            statementVersion: startDescriptionVersion(shownLineRegion(sendRegion)),
           },
           consentAttestation: footageWanted ? {
             granted: true,
