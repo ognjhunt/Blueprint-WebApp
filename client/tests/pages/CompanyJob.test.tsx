@@ -461,7 +461,8 @@ describe("the company's page for one job", () => {
       "Its answers about weight, size, rate and hours", "A simulation of the site to open in your own tools, when one has been built"]);
     // The first look is the site's own (owner, 2026-11-25): the gate promises none.
     expect(screen.getByRole("main")).not.toHaveTextContent(/first look/i);
-    expect(main.getByText(/brings you back to this job/)).toBeInTheDocument();
+    // Owner, 2026-12-01: no line on how the approval email brings the company back; the form still carries this job.
+    expect(screen.getByRole("main")).not.toHaveTextContent(/brings you back to this job|The site shared this job/);
     expect(main.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", signInHref);
     expect(within(screen.getByRole("navigation", { name: "Account" })).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", signInHref);
     expect(fetchMock).not.toHaveBeenCalled();

@@ -527,9 +527,11 @@ export function sanitizePilotSheet(value: unknown): PilotSheet | null {
 /* ------------------------------------------------------------------ the company's side */
 
 export const PILOT_OFFER_FORM_HEADING = "Your deployment offer";
-export const PILOT_OFFER_FORM_LEAD = "Publish up to three deployment offers, one per kind of job. When a site's job fits one on "
-  + "paper, the site sees your company's name, your website and that offer's terms, and can ask for it. You can also send it "
-  + "from a job's page.";
+/**
+ * Under the form's heading and in Settings: what to do and who sees it, in one line each (owner, 2026-12-01: no "super depth
+ * on how something works"). What a site sees of an offer is said in full by the statement under the form's buttons.
+ */
+export const PILOT_OFFER_FORM_LEAD = "Publish up to three offers, one per kind of job. Sites whose job fits one can ask for it.";
 export const PILOT_OFFER_PUBLISHED = "Your deployment offer is published.";
 export const PILOT_OFFER_PAUSED = "Your deployment offer is paused. No site sees it.";
 export const PILOT_OFFER_NONE_YET = "You have no deployment offer yet.";

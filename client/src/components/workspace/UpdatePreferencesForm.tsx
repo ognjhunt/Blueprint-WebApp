@@ -7,7 +7,7 @@ export const JOB_EMAIL_EVERY = 'Every new job';
 export const JOB_EMAIL_FITS = 'Only jobs that fit my deployment offer';
 export const JOB_EMAIL_DIGEST = 'Daily digest instead of one email per job';
 /** Said while the company has no published offer: it gets every new job, and why. */
-export const JOB_EMAIL_NO_OFFER = 'You have no published deployment offer, so we email you about every new job until you publish one.';
+export const JOB_EMAIL_NO_OFFER = 'With no published offer, you get every new job.';
 export const PUBLISH_OFFER_LINK = 'Publish your deployment offer';
 
 /**

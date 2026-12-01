@@ -131,8 +131,9 @@ describe("waiting on you", () => {
   it("says what shows there when nothing waits", async () => {
     serve({ items: [], access: APPROVED, offerPublished: true, home: ZERO }, company());
     render(<Overview />);
-    expect(await section("Waiting on you")).toHaveTextContent(
-      "Nothing waits on you. When a site asks for one of your offers, it shows here with Confirm.");
+    // Owner, 2026-12-01: the empty state says where things stand, not how they get there.
+    expect(await section("Waiting on you")).toHaveTextContent("Nothing waits on you.");
+    expect(await section("Waiting on you")).not.toHaveTextContent(/shows here/);
   });
 });
 
@@ -224,8 +225,8 @@ describe("recent activity", () => {
   it("says what will show there before anything has happened", async () => {
     serve({ items: [], access: APPROVED, home: ZERO }, { offer: null, offers: [] });
     render(<Overview />);
-    expect(await section("Recent activity")).toHaveTextContent(
-      "Nothing yet. Your answers on jobs, the sites you agree to meet and changes to your offers show here.");
+    expect(await section("Recent activity")).toHaveTextContent("Nothing yet.");
+    expect(await section("Recent activity")).not.toHaveTextContent(/show here/);
   });
 
   it("reads a paused offer and one saved but never published in plain words, and says when", () => {

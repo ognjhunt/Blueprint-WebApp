@@ -30,7 +30,7 @@ describe("which new jobs a company is emailed about", () => {
       jobEmails offerPublished={false} />);
     expect(screen.getByRole("radio", { name: "Only jobs that fit my deployment offer" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Daily digest instead of one email per job" })).toBeChecked();
-    expect(screen.getByRole("note")).toHaveTextContent("You have no published deployment offer, so we email you about every new job until you publish one.");
+    expect(screen.getByRole("note")).toHaveTextContent("With no published offer, you get every new job.");
     expect(screen.getByRole("link", { name: "Publish your deployment offer" })).toHaveAttribute("href", "/settings/deployment-offer");
   });
 

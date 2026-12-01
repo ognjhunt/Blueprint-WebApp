@@ -53,7 +53,7 @@ const STAT_ICONS: Readonly<Record<StatKey, LucideIcon>> = { new: Sparkles, waiti
 const STAT_FILTERS: Readonly<Record<StatKey, StandingFilter>> = { new: "new", waiting: "waiting", responded: "responded", introduced: "introduced" };
 
 export const WAITING_HEADING = "Waiting on you";
-export const WAITING_EMPTY = "Nothing waits on you. When a site asks for one of your offers, it shows here with Confirm.";
+export const WAITING_EMPTY = "Nothing waits on you.";
 export const SITE_ASKED_LINE = "A site asked for your offer";
 export const NEW_JOBS_HEADING = "New jobs that fit";
 export const NEW_JOBS_NO_OFFER = "Publish an offer and the jobs that fit it show here.";
@@ -62,14 +62,12 @@ export const OFFERS_HEADING = "Your offers";
 export const ADD_ANOTHER_OFFER = "Add another offer";
 export const NO_ROBOTS_SAID = "No robots said yet";
 export const ACTIVITY_HEADING = "Recent activity";
-export const ACTIVITY_EMPTY = "Nothing yet. Your answers on jobs, the sites you agree to meet and changes to your offers show here.";
+export const ACTIVITY_EMPTY = "Nothing yet.";
 export const PAGE_HEADING = "Your company page";
-export const PAGE_WHAT_ANYONE_SEES = "Anyone can see it: your name, your website and its icon, the jobs you take, where you work, "
-  + "your robots and your past work. Your terms are shown only to sites whose job fits.";
+export const PAGE_WHAT_ANYONE_SEES = "Anyone can see it. Your terms are shown only to sites whose job fits.";
 export const PAGE_NOT_LISTED = "Not listed yet. Publish an offer and anyone can see your company page.";
 export const NOT_APPROVED_HEADING = "Not approved yet";
-export const NOT_APPROVED_LINE = "Once Blueprint approves your company and you accept the current Terms, the jobs that fit your "
-  + "offers and what waits on you show here. Find jobs says where your company stands.";
+export const NOT_APPROVED_LINE = "Find jobs says where your company stands.";
 
 /* ------------------------------------------------------------------ paths */
 
@@ -390,7 +388,7 @@ export function companyPageChecklist(offers: Extract<CompanyOffersState, { state
   const pastWork = offer?.pastWork?.length ?? 0;
   return [
     { key: "icon", done: offers.hasMark, title: "Website icon",
-      line: offers.hasMark ? "Shown beside your name." : "Not found yet. Sites see your initials until we have an icon from your website." },
+      line: offers.hasMark ? "Shown beside your name." : "Not found yet. Sites see your initials." },
     { key: "robots", done: robots.length > 0, title: "Robots",
       line: robots.length ? robots.map(kind => ROBOT_KIND_LABELS[kind]).join(", ") : "Say which robots each offer uses.",
       ...(robots.length ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#offer-robots`, press: "Add robots" }) },

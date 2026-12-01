@@ -66,7 +66,7 @@ const COMPANY_SECTIONS = [COMPANY_RESPONSE_SECTION] as const;
 export const GATE_SIGN_IN_LINE = "Approved deployment company? We email you a sign-in link to this job. No password needed.";
 export const GATE_PASSWORD_LINE = "Have a password?";
 export const GATE_APPLY_HEADING = "New deployment company? Apply to see jobs";
-export const GATE_WHAT_YOU_SEE = "The site shared this job with the robot deployment companies Blueprint approves. Approved companies see:";
+export const GATE_WHAT_YOU_SEE = "Approved companies see:";
 export const GATE_UNLOCKS = [
   // A video is optional (owner, 2026-11-29): a job posted from its description has none until its site adds one.
   "The site's description of the job, and its video without sound when it has one",
@@ -82,7 +82,6 @@ export const LOAD_FAILED_HEADING = "This job could not be loaded";
 /** The page's own tab title and description (owner-approved, stress test J-23): never the home page's, written for sites. */
 export const COMPANY_JOB_SEO_TITLE = "Job | Blueprint";
 export const COMPANY_JOB_SEO_DESCRIPTION = "One job a site posted on Blueprint. Approved deployment companies see the site's description and answers, and can apply.";
-export const GATE_RETURN = "Apply below. Once you're approved, the link we email you brings you back to this job.";
 /** A declined company opening a job: why it cannot see it, and where to write (stress test, 2026-11-24). */
 export const DECLINED_COMPANY_LINE = "Only approved deployment companies can see jobs, and we cannot offer your company access yet. "
   + "We will email you if that changes, and you can reach us at";
@@ -349,7 +348,6 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
       <h2 id="company-job-gate-apply">{GATE_APPLY_HEADING}</h2>
       <p>{GATE_WHAT_YOU_SEE}</p>
       <ul aria-label="What an approved company sees">{GATE_UNLOCKS.map(line => <li key={line}>{line}</li>)}</ul>
-      <p className="ms-field-hint">{GATE_RETURN}</p>
       <div className="company-job-gate-form"><PartnerApplication returnToJob={`/jobs/${jobId}`} heading="Your company" /></div>
     </section></div>;
   if (state === "missing" && access && (access.status === "applied" || (access.status === "approved" && !access.emailVerified)))
@@ -955,7 +953,7 @@ function CompanyAnswerForm({ jobId, user, page }: { jobId: string; user: User; p
       <p className="ms-field-hint" id="company-answer-words-hint">{WORDS_REACH_SITE}</p>
       {answer && INTRODUCIBLE_RESPONSE_STATES.includes(answer) && <fieldset className="company-application" aria-describedby="company-application-hint">
         <legend>Your application at a glance</legend>
-        <p className="ms-field-hint" id="company-application-hint">The site compares these side by side. Every field is optional.</p>
+        <p className="ms-field-hint" id="company-application-hint">Every field is optional.</p>
         {(fromOffer("chargeModel") || fromOffer("startWindow")) && <p className="ms-field-hint" id="company-from-offer-hint">{FROM_YOUR_OFFER}</p>}
         <label>How you charge<select value={details.chargeModel ?? ""} {...fromOfferProps("chargeModel")}
           onChange={event => setDetails({ ...details, chargeModel: (event.target.value || undefined) as ChargeModel | undefined })}>

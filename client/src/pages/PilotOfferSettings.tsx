@@ -38,9 +38,9 @@ export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every U
 /** Spec 10: the two blocks under the offer's own fields, and the company's own page. */
 /** The robots each offer uses, chosen by picture (owner, 2026-12-01). */
 export const OFFER_ROBOTS_LEGEND = "Which robots do this job?";
-export const OFFER_ROBOTS_HINT = "Optional. Choose every kind of robot this offer uses. Anyone can see them on your company page.";
+export const OFFER_ROBOTS_HINT = "Optional. Anyone can see them on your company page.";
 export const JOB_KINDS_LEGEND = "Jobs you take";
-export const JOB_KINDS_HINT = "Choose at least one. Each offer is matched to jobs on its own.";
+export const JOB_KINDS_HINT = "Choose at least one.";
 export const ROBOT_MODELS_LEGEND = "Robot models (optional)";
 export const ROBOT_MODELS_HINT = `Up to ${ROBOT_MODELS_MAX} model names, such as UR10e. Shown with all your offers.`;
 export const ADD_MODEL_LABEL = "Add a model";
@@ -51,7 +51,7 @@ export const REMOVE_LABEL = "Remove";
 export const PAST_WORK_LINE_LABEL = "What you did, in one line";
 export const PAST_WORK_LINK_FIELD = "Link on your website (optional)";
 export const YOUR_PAGE_LINK = "See your company page";
-export const FORM_LISTED_LINE = "Anyone can see your company page: the jobs you take, where you work, your robots and your past work. Your terms are shown only to sites whose job fits.";
+export const FORM_LISTED_LINE = "Anyone can see your company page. Your terms are shown only to sites whose job fits.";
 /** The fold over every field but the one required (owner, 2026-11-30; friction audit C-11). */
 export const MORE_ABOUT_OFFER = "More about your offer (optional)";
 /** Up to three offers, one per kind of job (owner, 2026-11-30): the list over the form, and its one line for offers 2 and 3. */
@@ -77,7 +77,7 @@ const offerPath = (index: number) => index === 1 ? "/settings/deployment-offer" 
 /** The smallest job an offer takes, and its own payment term (owner-approved, 2026-11-30). */
 export const SMALLEST_JOB_LEGEND = "Smallest job you take";
 export const SMALLEST_JOB_RATE_LABEL = "How often the job is done";
-export const SMALLEST_JOB_HINT = "A job below this does not fit your offer. A job that has not said still fits.";
+export const SMALLEST_JOB_HINT = "A job below this does not fit your offer.";
 export const PAYS_ONCE_AT_RATE_HINT = "A site whose job fits reads: You pay only once it runs at the agreed rate.";
 
 type PastWorkDraft = { kind: OfferJobType; robot: RobotKind; year: string; line: string; url: string };
