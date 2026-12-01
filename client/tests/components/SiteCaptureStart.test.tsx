@@ -1006,7 +1006,9 @@ it("asks for the job, the place and the email, and sets the consent in one line 
   expect(document.querySelector("#start-rights")).toBeNull();
   // Nothing about filming is agreed here: adding a video keeps its own agreement on the job page.
   expect(screen.queryByText(`“${RECORDING_RIGHTS_STATEMENT}”`)).toBeNull();
-  expect(Array.from(document.querySelectorAll("input[type=checkbox]")).map(box => box.id)).toEqual([]);
+  // No box to tick: the only checkboxes are the optional kind of robot's tiles, inside "Add details" (owner, 2026-12-01).
+  expect(Array.from(document.querySelectorAll("input[type=checkbox]")).filter(box => !box.closest("#start-robots")).map(box => box.id)).toEqual([]);
+  expect(document.querySelector("#start-robots")!.closest("details.dj-more")).not.toBeNull();
   expect(screen.queryByRole("checkbox", { name: SHARE_LABEL })).toBeNull();
   const start = screen.getByRole("button", { name: "Post my job" });
   const line = document.querySelector("[data-consent-line]")!;

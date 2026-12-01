@@ -1,0 +1,30 @@
+/* The kind of robot a site wants (owner, 2026-12-01; `RobotPreferenceTiles.tsx`): the offer form's robot tiles
+   (`offer-form.css`, `.of-tile`, `.of-robot-tile`) in the site's pages, with the offer form's colours, a legend in the
+   start form's label style and one quiet line under it. */
+.rp-tiles {
+  --of-green: var(--bare-green, #203d2e);
+  --of-green-mid: #2f6b47;
+  --of-tint: #edf1e8;
+  --of-muted: var(--bare-muted, #5d5f58);
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+.rp-legend { margin: 0 0 4px; padding: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--bare-ink, #22251e); }
+.rp-hint { margin: 0 0 12px !important; color: var(--of-muted); font-size: 14px; line-height: 1.45; }
+.rp-tiles .rp-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 8px; }
+.rp-tiles .of-tile-label { font-size: 14px; color: var(--bare-ink, #22251e); }
+/* The tile's outline is the keyboard's place (`.of-tile:has(input:focus-visible)`), so the round tick draws no second ring. */
+.rp-tiles .of-tile input:focus-visible { outline: none; }
+
+/* Job settings: the tiles, then Save and what it says. */
+.rp-editor { display: grid; gap: 12px; }
+.rp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.rp-editor .rp-save { width: auto; min-width: 120px; }
+.rp-note { margin: 0; font-size: 14px; color: var(--bare-ink, #22251e); }
+.rp-error { color: #8a2b1f; }
+
+@media (max-width: 760px) {
+  .rp-tiles .rp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
