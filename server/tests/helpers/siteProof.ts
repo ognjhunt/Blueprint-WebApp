@@ -1,6 +1,6 @@
 /**
  * The cookie a site's browser holds once it opened a link we emailed for its job (owner, 2026-11-30; finding I-2;
- * `server/utils/siteProof.ts`). Accept, "Request this deployment" and "Accept this offer" need it for a job whose poster is
+ * `server/utils/siteProof.ts`). Accept, "Ask to meet" and "Accept this offer" need it for a job whose poster is
  * proven by its emailed link alone (or not proven at all), so a test that presses as the real site sends it, built with the
  * server's own helpers for the job's contact email. The route tests take it from a real status read's Set-Cookie instead
  * (`site-proof.test.ts`).

@@ -62,13 +62,13 @@ describe("the company's page for a site whose job fits", () => {
     expect(dialog).not.toHaveTextContent("Counted by Blueprint from what sites marked.");
     expect(dialog.textContent).not.toMatch(/pilot|verified|certified/i);
     for (const icon of dialog.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
-    const press = within(dialog).getByRole("button", { name: "Request this deployment" });
+    const press = within(dialog).getByRole("button", { name: "Ask to meet" });
     expect(press).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     fireEvent.click(press);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/site-task-brief/tok/pilot-requests", expect.objectContaining({ method: "POST" })));
     expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({ offerRef: REF,
       statementVersion: "introduction-request-2026-11-24" });
-    expect(await within(dialog).findByRole("status")).toHaveTextContent("Requested Nov 28, 2026. Waiting for the company.");
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("Asked to meet on Nov 28, 2026. Waiting for the company.");
     // One press back to the job.
     fireEvent.click(within(dialog).getByRole("button", { name: "Back to your job" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -85,7 +85,7 @@ describe("the company's page for a site whose job fits", () => {
     expect(dialog).not.toHaveTextContent("Work email");
     expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toBeVisible();
     for (const heading of ["What they do", "Their own work", "On Blueprint"]) expect(within(dialog).queryByRole("heading", { name: heading })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Request this deployment" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Ask to meet" })).toBeVisible();
   });
 
   // Stress test 2026-11-29, lane E: the page covers the section's own line, so a company's figure read there must say

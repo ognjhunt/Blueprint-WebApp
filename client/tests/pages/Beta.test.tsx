@@ -45,7 +45,7 @@ describe("the questions page", () => {
   it("says how a site meets a company through its deployment offer", () => {
     render(<Beta />);
     expect(screen.getByRole("region", { name: "Deployment companies" })).toHaveTextContent(
-      /Offers\s*A company's offer that fits your job shows on your job page\. Press Request this deployment, or Accept this offer if the company sent it\./);
+      /Offers\s*A company's offer that fits your job shows on your job page\. Press Ask to meet, or Accept this offer if the company sent it\./);
     expect(screen.getByRole("region", { name: "Deployment companies" })).not.toHaveTextContent(/pilot/i);
   });
 

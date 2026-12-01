@@ -173,7 +173,7 @@ export async function siteStatus(site: Site, token = site.token) {
   return (await response.json().catch(() => ({}))) as Record<string, any>;
 }
 
-/** "Request this deployment" / "Accept this offer", as the site's offer card presses it. */
+/** "Ask to meet" / "Accept this offer", as the site's offer card presses it. */
 export async function sitePress(site: Site, offerRef: string) {
   const shown = (await siteStatus(site)).companyStatus?.pilotOffers;
   const revision = shown?.offers?.find((offer: { offerRef: string }) => offer.offerRef === offerRef)?.revision;

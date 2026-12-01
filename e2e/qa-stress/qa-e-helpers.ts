@@ -15,7 +15,7 @@ import path from "node:path";
 import { ORIGIN, account, csrf, decide, jobOf, jobRecord, localOnly, outbox, signIn, type JobRecord, type OutboxRow } from "../helpers/journey";
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { PILOT_OFFER_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
+import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
 import { pickSitePlace } from "../helpers/sitePlace";
 
 /** Lane E's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
@@ -68,7 +68,7 @@ export function offerBody(input: OfferInput) {
       earliestStart: input.earliestStart ?? "within_month", afterPilot: input.afterPilot ?? "undecided" },
     statementVersion,
     ...(input.autoIntroduce !== undefined ? { autoIntroduce: input.autoIntroduce,
-      ...(input.autoIntroduce ? { autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION } : {}) } : {}),
+      ...(input.autoIntroduce ? { autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION } : {}) } : {}),
     ...(input.bookingUrl !== undefined ? { bookingUrl: input.bookingUrl } : {}),
     ...(input.robots ? { robots: input.robots } : {}), ...(input.pastWork ? { pastWork: input.pastWork } : {}) };
 }
@@ -193,7 +193,7 @@ export async function offerFor(site: Site, company: QaCompany): Promise<SiteOffe
 }
 
 /**
- * "Request this deployment" / "Accept this offer", as the card presses it: with the sentence's version and the revision of
+ * "Ask to meet" / "Accept this offer", as the card presses it: with the sentence's version and the revision of
  * the offer's terms the page shows (finding E-6). Without `revision`, the page as it reads now; a stale page passes the
  * revision it read.
  */

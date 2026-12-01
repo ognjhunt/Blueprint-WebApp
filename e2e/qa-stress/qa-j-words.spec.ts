@@ -167,7 +167,7 @@ test("a described job from post to introduction, both sides' words", async ({ pa
   await step("site-6-offers", async () => { await page.goto(jobUrl); await dump(page, "site-6-job-page-with-offer", "site"); });
   await step("site-mail-3", async () => dumpMail("site-mail-3-after-offer", await outbox(request, requestId), "site"));
   await step("site-7-request", async () => {
-    await page.getByRole("button", { name: "Request this deployment", exact: true }).click();
+    await page.getByRole("button", { name: "Ask to meet", exact: true }).click();
     await expect(page.getByText(/Waiting for the company\.$/)).toBeVisible({ timeout: 15_000 });
     await dump(page, "site-7-requested", "site");
   });

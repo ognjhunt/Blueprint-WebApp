@@ -41,14 +41,28 @@ export const PILOT_OFFER_STATEMENT_2 = "We list your company on Blueprint for an
   + "site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as "
   + "a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. "
   + "They are not a quote, and Blueprint does not check or guarantee them.";
+/**
+ * The third version (owner, 2026-12-01: pages say "meet", never "introduction"): `.2` word for word but for its
+ * switch sentence, "If you choose to agree to meet as soon as a site asks", which promises what `.2`'s "to be introduced"
+ * promised. It lists the company as `.2` does. `.2` stays as the record of what the companies that published under it
+ * agreed to, and keeps listing them.
+ */
+export const PILOT_OFFER_STATEMENT_3_VERSION = "deployment-offer-2026-12-01.3";
+export const PILOT_OFFER_STATEMENT_3 = "We list your company on Blueprint for anyone to see: your name, your website and its "
+  + "icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to "
+  + "a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the "
+  + "site accepts, we give the site your contact details, and give you theirs. If you choose to agree to meet as soon as "
+  + "a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. "
+  + "They are not a quote, and Blueprint does not check or guarantee them.";
 /** The version the offer form shows and records now. */
-export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_2_VERSION;
-export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_2;
+export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_3_VERSION;
+export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_3;
 /** Every version an offer may be published under. */
-export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION];
+export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
+  PILOT_OFFER_STATEMENT_3_VERSION];
 /** The words of each version in `PILOT_OFFER_STATEMENT_VERSIONS`, as recorded. */
 export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT,
-  [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2 };
+  [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2, [PILOT_OFFER_STATEMENT_3_VERSION]: PILOT_OFFER_STATEMENT_3 };
 /**
  * Whether an offer published under this version told the company it is listed for anyone to see, with its robots and
  * past work: only then are they stored, shown or listed. Read from the version's own words, not its name.
@@ -231,7 +245,8 @@ export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet
 /** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
 export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
-export const REQUEST_PILOT_LABEL = "Request this deployment";
+/** The site's press on an offer that fits (owner, 2026-12-01: "Request this deployment" until then). */
+export const REQUEST_PILOT_LABEL = "Ask to meet";
 /** Under a company's own dollar figure, wherever a site reads one. */
 export const COMPANY_OWN_FIGURE = "Company's figure, not a quote";
 
@@ -374,7 +389,7 @@ export interface SitePilotOffer {
   introducesAtOnce?: true;
   /**
    * The company's answer on this job now is Not a fit (owner, 2026-11-30; friction audit S2-5), on an offer the site has
-   * not asked for: no "Request this deployment", one line in its place (`pilotSaidNotAFitLine`). `reason`: the company's
+   * not asked for: no "Ask to meet", one line in its place (`pilotSaidNotAFitLine`). `reason`: the company's
    * words as the site reads them under Applicants, only once cleared for the site.
    */
   notAFit?: { reason?: string };
@@ -407,7 +422,7 @@ const pilotDate = (value: string) => {
   return Number.isNaN(date.getTime()) ? value
     : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 };
-export const pilotRequestedLine = (atIso: string) => `Requested ${pilotDate(atIso)}. Waiting for the company.`;
+export const pilotRequestedLine = (atIso: string) => `Asked to meet on ${pilotDate(atIso)}. Waiting for the company.`;
 /** A request the company did not answer in time (`ended`): no button on this card, the site asks another company. */
 export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() || "The company"} did not answer. You can ask another company.`;
 /** An offer the company sent to the site's job. */
@@ -429,15 +444,15 @@ export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavail
   "statement_not_current", "offer_changed", "not_a_fit"] as const;
 export type PilotRequestRefusal = (typeof PILOT_REQUEST_REFUSALS)[number];
 export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusal, string>> = {
-  not_listed: "Your job is not in front of deployment companies right now, so you cannot request a deployment offer.",
-  withdrawn: "You withdrew this job, so you cannot request a deployment offer.",
+  not_listed: "Your job is not in front of deployment companies right now, so you cannot ask to meet a company.",
+  withdrawn: "You withdrew this job, so you cannot ask to meet a company.",
   offer_unavailable: "This deployment offer is not open to your job any more. Reload the page to see the offers that fit.",
   already_introduced: "You have already accepted this company.",
-  statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Request this deployment again.",
+  statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Ask to meet again.",
   /** The company changed its offer after the page was read (owner, 2026-11-30; finding E-6): nothing was recorded. */
   offer_changed: "This offer changed. Reload the page to see its terms.",
   /** The company's answer on the job is Not a fit (S2-5): nothing was recorded and the company was not emailed. */
-  not_a_fit: "This company said your job is not a fit, so you cannot request its deployment offer.",
+  not_a_fit: "This company said your job is not a fit, so you cannot ask to meet it.",
 };
 export const PILOT_REQUEST_FAILED = "We could not send your request just now. Try again shortly.";
 export const isPilotRequestRefusal = (value: unknown): value is PilotRequestRefusal => isOneOf(PILOT_REQUEST_REFUSALS, value);
@@ -541,12 +556,41 @@ export function acceptedBookingUrl(value: unknown, website: unknown): string | n
   return known || (own !== null && host === own) ? url.href : null;
 }
 
-/** The offer form's switch (owner, 2026-11-28): the company's Apply given in advance, under its response line. */
+/**
+ * The offer form's switch (owner, 2026-11-28): the company's Apply given in advance, under its response line, which the
+ * form shows under the switch while it is on. Pressing it records `autoIntroduceStatementVersion`, which names the label
+ * the company read and the response line its Apply is recorded under (`AUTO_INTRODUCE_STATEMENTS`). Changing a word of a
+ * label means a new version.
+ *
+ * The first label (2026-11-28) was recorded under the response line's own version: it stays as the record for the
+ * companies that switched it on, and their choice keeps acting.
+ */
 export const AUTO_INTRODUCE_LABEL = "Introduce me as soon as a site asks";
+export const AUTO_INTRODUCE_LABEL_VERSION = "company-response-2026-11-25.1";
+/** The label in the pages' "meet" words (owner, 2026-12-01), shown and recorded from now on. */
+export const AUTO_MEET_LABEL = "Agree to meet as soon as a site asks";
+export const AUTO_MEET_LABEL_VERSION = "agree-to-meet-switch-2026-12-01.1";
+/** Each version the switch may be recorded under: the label the company read, and the response line of its Apply. */
+export const AUTO_INTRODUCE_STATEMENTS: Readonly<Record<string, { label: string; responseVersion: string }>> = {
+  [AUTO_INTRODUCE_LABEL_VERSION]: { label: AUTO_INTRODUCE_LABEL, responseVersion: "company-response-2026-11-25.1" },
+  [AUTO_MEET_LABEL_VERSION]: { label: AUTO_MEET_LABEL, responseVersion: "company-response-2026-11-25.1" },
+};
+export const AUTO_INTRODUCE_STATEMENT_VERSIONS: readonly string[] = Object.keys(AUTO_INTRODUCE_STATEMENTS);
+/** The version the form shows and records now. */
+export const AUTO_INTRODUCE_CURRENT_VERSION = AUTO_MEET_LABEL_VERSION;
+export const AUTO_INTRODUCE_CURRENT_LABEL = AUTO_MEET_LABEL;
+/**
+ * The response line a switch recorded under `version` gives its Apply under, while that line is still the current one
+ * (`currentResponseVersion`); else null, and the switch does not act.
+ */
+export function autoIntroduceResponseVersion(version: unknown, currentResponseVersion: string): string | null {
+  const entry = typeof version === "string" ? AUTO_INTRODUCE_STATEMENTS[version] : undefined;
+  return entry && entry.responseVersion === currentResponseVersion ? entry.responseVersion : null;
+}
 /**
  * Offered (owner, 2026-11-28: "yes" to the offer statement's sentence for it, "If you choose to be introduced as soon as
- * a site asks, we do that without asking you again."). The form, the save and `autoIntroduceAgreement` read this one
- * value; the tests pin the behaviour with it on and with it off.
+ * a site asks, we do that without asking you again."; in `.3`, "to agree to meet"). The form, the save and
+ * `autoIntroduceAgreement` read this one value; the tests pin the behaviour with it on and with it off.
  */
 let autoIntroduceOffered = true;
 export const autoIntroduceIsOffered = (): boolean => autoIntroduceOffered;

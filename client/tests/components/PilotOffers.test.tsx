@@ -46,7 +46,7 @@ describe("the site's pilot offers", () => {
     expect(within(north).getByText("Agrees to meet at once")).toBeVisible();
     expect(within(north).getByText("Agrees to meet at once").querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(within(south).queryByText("Agrees to meet at once")).toBeNull();
-    const button = within(north).getByRole("button", { name: "Request this deployment" });
+    const button = within(north).getByRole("button", { name: "Ask to meet" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     fireEvent.click(button);
     expect(await within(north).findByRole("status")).toHaveTextContent("Agreed to meet on Nov 28, 2026. Contact details are under Applicants.");
@@ -64,7 +64,7 @@ describe("the site's pilot offers", () => {
     expect(within(region).getByRole("heading", { name: "North Robotics" })).toBeVisible();
     // An unknown kind of job is said, and never rules the offer out.
     expect(within(region).getByText("Kind of job not read yet. Takes palletizing.")).toBeVisible();
-    expect(within(region).getByRole("button", { name: "Request this deployment" })).toBeVisible();
+    expect(within(region).getByRole("button", { name: "Ask to meet" })).toBeVisible();
     expect(region).not.toHaveTextContent(/video/i);
     for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
   });
@@ -84,7 +84,7 @@ describe("the site's pilot offers", () => {
     // Every icon is decoration: the facts are in the text.
     for (const icon of region.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     expect(within(within(region).getByRole("list", { name: "Not checked yet" })).getByText("Weight not given. Takes up to 25 kg.")).toBeVisible();
-    const button = within(region).getByRole("button", { name: "Request this deployment" });
+    const button = within(region).getByRole("button", { name: "Ask to meet" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
   });
 
@@ -149,10 +149,10 @@ describe("the site's pilot offers", () => {
     vi.stubGlobal("fetch", fetchMock);
     const onChanged = vi.fn();
     render(<PilotOffers token="tok/1" pilot={pilot([offer()], "introduction-request-2026-11-12")} onChanged={onChanged} />);
-    expect(screen.getByRole("button", { name: "Request this deployment" }))
+    expect(screen.getByRole("button", { name: "Ask to meet" }))
       .toHaveAccessibleDescription("We give North Robotics your name, address and contact details, and give you theirs.");
-    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
-    expect(await screen.findByText("Requested Nov 28, 2026. Waiting for the company.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Ask to meet" }));
+    expect(await screen.findByText("Asked to meet on Nov 28, 2026. Waiting for the company.")).toBeVisible();
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/site-task-brief/tok%2F1/pilot-requests");
     expect(JSON.parse(String(init.body))).toEqual({ offerRef: REF, statementVersion: "introduction-request-2026-11-12" });
@@ -160,10 +160,10 @@ describe("the site's pilot offers", () => {
   });
 
   // Owner, 2026-11-30 (finding I-2): a browser that never opened a link we emailed for the job is refused before anything
-  // is recorded, for "Request this deployment" and "Accept this offer" alike. The card says so under its button, keeps
+  // is recorded, for "Ask to meet" and "Accept this offer" alike. The card says so under its button, keeps
   // the button, marks nothing as requested and does not read the job again.
   it.each([
-    [undefined, "Request this deployment"],
+    [undefined, "Ask to meet"],
     [{ state: "offered" as const, offeredAtIso: "2026-11-28T09:00:00.000Z", origin: "company" as const }, "Accept this offer"],
   ])("says to open the emailed link when the browser has not opened it: %o", async (request, label) => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false, code: "site_proof_required",
@@ -179,7 +179,7 @@ describe("the site's pilot offers", () => {
     expect(SITE_PROOF_REQUIRED).toBe("Open the link we emailed to you to meet this company.");
     expect(within(cards[0]).getByRole("button", { name: label })).toBeEnabled();
     expect(within(cards[1]).queryByRole("alert")).toBeNull();
-    expect(screen.queryByText(/^Requested /)).toBeNull();
+    expect(screen.queryByText(/^Asked to meet on /)).toBeNull();
     expect(onChanged).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -192,7 +192,7 @@ describe("the site's pilot offers", () => {
     vi.stubGlobal("fetch", fetchMock);
     const onChanged = vi.fn();
     render(<PilotOffers token="tok" pilot={pilot([offer({ revision: "e".repeat(64) })])} onChanged={onChanged} />);
-    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask to meet" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("This offer changed. Reload the page to see its terms.");
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toEqual({ offerRef: REF, statementVersion: "introduction-request-2026-11-24", offerRevision: "e".repeat(64) });
@@ -204,14 +204,14 @@ describe("the site's pilot offers", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: false, reason: "statement_not_current",
       statementVersion: "introduction-request-2026-11-12" }), { status: 409 })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
-    fireEvent.click(screen.getByRole("button", { name: "Request this deployment" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask to meet" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The wording on this page has changed.");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Request this deployment" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ask to meet" }))
       .toHaveAccessibleDescription("We give North Robotics your name, address and contact details, and give you theirs."));
   });
 
   it.each([
-    [{ state: "requested" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Requested Nov 27, 2026. Waiting for the company."],
+    [{ state: "requested" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "Asked to meet on Nov 27, 2026. Waiting for the company."],
     [{ state: "question" as const, requestedAtIso: "2026-11-27T10:00:00.000Z" }, "The company asked a question. Reply under Applicants."],
     [{ state: "declined" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", reason: "We do not lift over 20 kg." },
       "The company said not a fit: We do not lift over 20 kg."],
@@ -222,12 +222,12 @@ describe("the site's pilot offers", () => {
   ])("says where a request stands, with no button: %o", (request, line) => {
     render(<PilotOffers token="tok" pilot={pilot([offer({ request })])} />);
     expect(screen.getByRole("status")).toHaveTextContent(line);
-    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
   });
 
   // Owner, 2026-11-30 (friction audit S2-5): a company whose answer on the job is Not a fit keeps its card, with one line in
   // place of the button, and its reason only when the server cleared one; nothing on the card can be pressed but its name.
-  it("says Said not a fit, with the company's cleared reason, in place of Request this deployment", () => {
+  it("says Said not a fit, with the company's cleared reason, in place of Ask to meet", () => {
     const { unmount } = render(<PilotOffers token="tok" pilot={pilot([offer({ introducesAtOnce: true,
       notAFit: { reason: "We do not work in Texas this year." } })])} />);
     const card = screen.getAllByRole("listitem").find(item => item.classList.contains("pilot-offer"))!;
@@ -238,7 +238,7 @@ describe("the site's pilot offers", () => {
     unmount();
     render(<PilotOffers token="tok" pilot={pilot([offer({ notAFit: {} })])} />);
     expect(screen.getByRole("status")).toHaveTextContent(/^Said not a fit\.$/);
-    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
   });
 
   it("keeps Accept this offer on an offer the company sent", () => {
@@ -255,7 +255,7 @@ describe("the site's pilot offers", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Offered to you Nov 28, 2026.");
     const button = screen.getByRole("button", { name: "Accept this offer" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
-    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
     for (const icon of document.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(button);
     expect(await screen.findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
@@ -272,11 +272,11 @@ describe("the site's pilot offers", () => {
     const asked = { state: "refused" as const, requestedAtIso: "2026-11-27T10:00:00.000Z", refusal: "company_email_failed" };
     const { unmount } = render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, retry: true } })])} />);
     expect(screen.getByRole("status")).toHaveTextContent("Confirmed, but this could not go ahead. See Applicants.");
-    const button = screen.getByRole("button", { name: "Request this deployment" });
+    const button = screen.getByRole("button", { name: "Ask to meet" });
     expect(button).toHaveAccessibleDescription("We give North Robotics your email address and the place you gave us, and give you theirs.");
     fireEvent.click(button);
     expect(await screen.findByText("Accepted. We are emailing you both each other's contact details.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Request this deployment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask to meet" })).toBeNull();
     unmount();
     // A sent offer: Accept this offer again.
     const view = render(<PilotOffers token="tok" pilot={pilot([offer({ request: { ...asked, origin: "company",

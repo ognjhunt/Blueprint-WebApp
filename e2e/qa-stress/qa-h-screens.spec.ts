@@ -492,7 +492,7 @@ test("company and site: offers, Find jobs, job pages, answers, a video, an intro
     await audit(sitePage, "site-offer-profile-dialog", 1280, { tab: false });
     await sitePage.keyboard.press("Escape");
     note(`profile dialog closed: focus=${await focused(sitePage)}`);
-    await sitePage.getByRole("button", { name: "Request this deployment" }).first().click();
+    await sitePage.getByRole("button", { name: "Ask to meet" }).first().click();
     await sitePage.waitForTimeout(1200);
     note(`requested: focus=${await focused(sitePage)} ${(await text(sitePage)).slice(0, 1200)}`);
     await sweep(sitePage, `site-job-offer-requested-${jobA.kind}`);

@@ -22,7 +22,8 @@ import { DESCRIPTION_AUTHORITY_STATEMENTS, DESCRIPTION_AUTHORITY_VERSIONS } from
 import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSIONS } from "@/lib/taskConfirmationStatement";
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
 import { JOB_CARD_ANSWER_STATEMENTS, JOB_CARD_ANSWER_STATEMENT_VERSIONS } from "@/lib/jobCardAnswerConsent";
-import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
+import { AUTO_INTRODUCE_CURRENT_LABEL, AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_STATEMENTS, AUTO_INTRODUCE_STATEMENT_VERSIONS, PILOT_OFFER_CURRENT_STATEMENT, PILOT_OFFER_CURRENT_STATEMENT_VERSION,
+  PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_2, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_VERSIONS } from "@/lib/pilotOffers";
 import { COMPANY_TEXT_ALERTS_STATEMENT, COMPANY_TEXT_ALERTS_STATEMENT_VERSION, SITE_TEXT_ALERTS_STATEMENT, SITE_TEXT_ALERTS_STATEMENT_VERSION } from "@/lib/textAlerts";
 import { SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_NO_VIDEO, SITE_START_CONSENT_NO_VIDEO_V5, SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO, SITE_START_CONSENT_WITH_VIDEO_V4, SITE_START_CONSENT_WITH_VIDEO_V6 } from "@/lib/siteStartConsent";
 
@@ -83,6 +84,15 @@ const CONSTANT_STATEMENTS = [
   // Spec 10 (2026-11-28; approved by the owner on 2026-11-29): the second offer statement, which lists the
   // company for anyone to see with its robots and past work; its terms stay for a site whose job fits. `.1` stays above.
   { name: "deployment offer, listed", version: "deployment-offer-2026-11-28.2", actual: PILOT_OFFER_STATEMENT_2_VERSION === "deployment-offer-2026-11-28.2" ? PILOT_OFFER_STATEMENT_2 : "", text: "We list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to be introduced as soon as a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
+  // Owner, 2026-12-01 ("go with recs": pages say "meet", never "introduction"): `.2` word for word but for its switch
+  // sentence, "If you choose to agree to meet as soon as a site asks". The form shows and records it from now on; `.2`
+  // stays above for the offers published under it.
+  { name: "deployment offer, listed, meet words", version: "deployment-offer-2026-12-01.3", actual: PILOT_OFFER_STATEMENT_3_VERSION === "deployment-offer-2026-12-01.3" ? PILOT_OFFER_STATEMENT_3 : "", text: "We list your company on Blueprint for anyone to see: your name, your website and its icon, the jobs you take, where you work, the robots you use and the past work you enter. Your terms are shown only to a site whose job fits this offer on paper. If the site asks for this offer and you confirm, or you send it and the site accepts, we give the site your contact details, and give you theirs. If you choose to agree to meet as soon as a site asks, we do that without asking you again. Your terms and past work are your own, given before a site visit. They are not a quote, and Blueprint does not check or guarantee them." },
+  // The offer form's switch (owner, 2026-11-28), recorded with the company's response line under it: its first label
+  // under that line's own version, kept for the companies that switched it on, and the label in "meet" words (owner,
+  // 2026-12-01) under its own version from now on.
+  { name: "offer switch", version: "company-response-2026-11-25.1", actual: AUTO_INTRODUCE_STATEMENTS["company-response-2026-11-25.1"]?.label ?? "", text: "Introduce me as soon as a site asks" },
+  { name: "offer switch, meet words", version: "agree-to-meet-switch-2026-12-01.1", actual: AUTO_INTRODUCE_STATEMENTS["agree-to-meet-switch-2026-12-01.1"]?.label ?? "", text: "Agree to meet as soon as a site asks" },
   // Optional text alerts (owner, 2026-11-28; wording approved by the owner on 2026-11-29; dark until BLUEPRINT_TEXT_ALERTS=on), recorded
   // with the verified number beside the phone field on a site's job page and in a company's Settings.
   { name: "site text alerts", version: "site-text-alerts-2026-11-28.1", actual: SITE_TEXT_ALERTS_STATEMENT_VERSION === "site-text-alerts-2026-11-28.1" ? SITE_TEXT_ALERTS_STATEMENT : "", text: "Blueprint will text this number about your job: when a company applies, when an offer fits, and to send your link if you lose it. A few messages a month. Message and data rates may apply. Reply STOP to stop, HELP for help." },
@@ -231,7 +241,20 @@ describe("recorded statements keep their exact text under their version", () => 
     expect([...DESCRIPTION_AUTHORITY_VERSIONS]).toEqual(["2026-10-06.v1", "2026-11-11.v2", "2026-11-11.v3", "2026-11-12.v4", "2026-11-12.v5", "2026-11-23.v6", "2026-11-29.v7", "2026-11-30.v9"]);
     for (const version of PILOT_OFFER_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version), version).toBe(true);
-    expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2"]);
+    expect([...PILOT_OFFER_STATEMENT_VERSIONS]).toEqual(["deployment-offer-2026-11-28.1", "deployment-offer-2026-11-28.2", "deployment-offer-2026-12-01.3"]);
+    expect({ version: PILOT_OFFER_CURRENT_STATEMENT_VERSION, text: PILOT_OFFER_CURRENT_STATEMENT }).toEqual({ version: "deployment-offer-2026-12-01.3", text: PILOT_OFFER_STATEMENT_3 });
+    // The switch: each version names its label and the response line its Apply is recorded under, that line unchanged.
+    for (const version of AUTO_INTRODUCE_STATEMENT_VERSIONS)
+      expect(CONSTANT_STATEMENTS.some(row => row.version === version && row.text === AUTO_INTRODUCE_STATEMENTS[version].label), version).toBe(true);
+    expect([...AUTO_INTRODUCE_STATEMENT_VERSIONS]).toEqual(["company-response-2026-11-25.1", "agree-to-meet-switch-2026-12-01.1"]);
+    expect(Object.values(AUTO_INTRODUCE_STATEMENTS).map(entry => entry.responseVersion)).toEqual(["company-response-2026-11-25.1", "company-response-2026-11-25.1"]);
+    expect({ version: AUTO_INTRODUCE_CURRENT_VERSION, label: AUTO_INTRODUCE_CURRENT_LABEL }).toEqual({ version: "agree-to-meet-switch-2026-12-01.1", label: "Agree to meet as soon as a site asks" });
+    // The old texts stay word for word.
+    expect(PILOT_OFFER_STATEMENT_2).toContain("If you choose to be introduced as soon as a site asks, we do that without asking you again.");
+    // The form shows the current label and records its version.
+    const form = sourceText("client/src/pages/PilotOfferSettings.tsx");
+    expect(form).toMatch(/autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION \}/);
+    expect(form).toMatch(/\{AUTO_INTRODUCE_CURRENT_LABEL\}<\/label>/);
   });
 
   it("shows the introduction statement word for word beside the button, and the button records its version", () => {

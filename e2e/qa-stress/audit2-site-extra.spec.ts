@@ -5,7 +5,7 @@
  * - A site that lost its link types its email in the sign-in page's one box ("Your email", "Email me a link"; the
  *   lost-link box at the bottom is gone since 2026-11-30): what it reads, and what is queued to its address.
  * - A company sends its offer ("Send my offer"): what the site's page shows for it (card and Applicants), and the press.
- * - A second browser holding only the posting link presses "Request this deployment": the refusal and the code beside it.
+ * - A second browser holding only the posting link presses "Ask to meet": the refusal and the code beside it.
  * - A company that said "Not a fit" while its offer still fits on paper.
  */
 import { test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
@@ -155,14 +155,14 @@ test("extra: sign-in first box, offers sent, a press from a browser without proo
     await shot(j.page, "51-offer-sent-and-not-a-fit");
     const acceptOffer = j.page.getByRole("button", { name: "Accept this offer" });
     const accept = j.page.getByRole("button", { name: "Accept", exact: true });
-    const requestPress = j.page.getByRole("button", { name: "Request this deployment" });
-    note(`PRESSES: Accept this offer ${await acceptOffer.count()}, Accept ${await accept.count()}, Request this deployment ${await requestPress.count()}`);
+    const requestPress = j.page.getByRole("button", { name: "Ask to meet" });
+    note(`PRESSES: Accept this offer ${await acceptOffer.count()}, Accept ${await accept.count()}, Ask to meet ${await requestPress.count()}`);
     await fold(j.page, "Accept this offer", acceptOffer);
     // The company that said Not a fit: is its offer still offered, and what does a press on it do?
-    const cedarCard = j.page.locator("li, article").filter({ hasText: companies[1].name }).filter({ has: j.page.getByRole("button", { name: "Request this deployment" }) }).first();
+    const cedarCard = j.page.locator("li, article").filter({ hasText: companies[1].name }).filter({ has: j.page.getByRole("button", { name: "Ask to meet" }) }).first();
     note(`NOT A FIT card still requestable: ${await cedarCard.count()}`);
     if (await cedarCard.count()) {
-      await cedarCard.getByRole("button", { name: "Request this deployment" }).click();
+      await cedarCard.getByRole("button", { name: "Ask to meet" }).click();
       await j.page.waitForTimeout(2000);
       note(`NOT A FIT card after the press: ${flat(await cedarCard.innerText().catch(() => "(card gone)"), 600)}`);
       const rows = await outbox(request, j.requestId);
@@ -177,8 +177,8 @@ test("extra: sign-in first box, offers sent, a press from a browser without proo
     const page = await context.newPage();
     await page.goto(j.postingUrl, { waitUntil: "networkidle" });
     await page.waitForTimeout(2000);
-    note(`OTHER BROWSER code field before any press: ${await page.getByLabel(/6-digit code/).count()}; Request buttons ${await page.getByRole("button", { name: "Request this deployment" }).count()}; Accept this offer ${await page.getByRole("button", { name: "Accept this offer" }).count()}`);
-    const press = page.getByRole("button", { name: "Request this deployment" }).last();
+    note(`OTHER BROWSER code field before any press: ${await page.getByLabel(/6-digit code/).count()}; Request buttons ${await page.getByRole("button", { name: "Ask to meet" }).count()}; Accept this offer ${await page.getByRole("button", { name: "Accept this offer" }).count()}`);
+    const press = page.getByRole("button", { name: "Ask to meet" }).last();
     if (await press.count()) {
       await press.click();
       await page.waitForTimeout(1500);

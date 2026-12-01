@@ -141,7 +141,7 @@ export async function emailedOwnerLink(request: APIRequestContext, requestId: st
 /**
  * The site opens the owner link we emailed for its job, in its own browser (owner, 2026-11-30; finding I-2): the job page
  * the link opens reads the job's status, and that read marks this browser as the one that holds the job's address
- * (an HttpOnly cookie, `server/utils/siteProof.ts`). Only a browser so marked may press Accept, "Request this deployment"
+ * (an HttpOnly cookie, `server/utils/siteProof.ts`). Only a browser so marked may press Accept, "Ask to meet"
  * or "Accept this offer" on a job not proven by a signed-in account; the first open also proves the job's poster
  * (`poster_email_proof`). Call it where a site presses, not where a job is posted: some drivers test an unproven poster
  * on purpose. Returns the emailed token.

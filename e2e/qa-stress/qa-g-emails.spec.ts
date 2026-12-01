@@ -133,7 +133,7 @@ test("G-journey: every email of one described job, both sides: true, once, a wor
     await sitePage.waitForTimeout(1_500);
     const text = await bodyText(sitePage);
     links[`${row.kind}:${row.id.split(":").pop()}`] = { link: shortPath(url), landed: shortPath(sitePage.url()),
-      saw: { applicants: /Applicants/.test(text), requestThisDeployment: text.includes("Request this deployment"),
+      saw: { applicants: /Applicants/.test(text), requestThisDeployment: text.includes("Ask to meet"),
         agreeAndContinue: text.includes("Agree and continue"), addVideoCard: await sitePage.getByTestId("add-video-card").count() > 0,
         question: text.includes("How heavy is the heaviest carton") }, firstWords: text.slice(0, 160) };
     await sitePage.screenshot({ path: `${EVIDENCE}/screens/link-${row.kind}-site.png`, fullPage: true });

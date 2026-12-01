@@ -27,7 +27,7 @@ import { shownOfferRevision } from "./helpers/pilotPress";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
+import { AUTO_INTRODUCE_CURRENT_VERSION, AUTO_INTRODUCE_LABEL_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -213,8 +213,9 @@ describe("a company's pilot offer", () => {
     expect(JSON.stringify(stored)).not.toMatch(/North Robotics|https:\/\/north\.example/);
     const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
     expect(read.body.offer).toMatchObject({ published: true, terms: OFFER.terms, limits: OFFER.limits });
-    // Spec 10: the form shows and records the second version from now on; an offer saved under `.1` keeps its own.
-    expect(read.body.statement.version).toBe("deployment-offer-2026-11-28.2");
+    // The form shows and records the third version from now on (owner, 2026-12-01: `.2` in "meet" words); an offer saved
+    // under `.1` keeps its own.
+    expect(read.body.statement.version).toBe("deployment-offer-2026-12-01.3");
     // The form's header: the company's own name and website as a site sees them, for its mark (owner, 2026-11-28).
     expect(read.body.company).toEqual({ name: NORTH.company, website: NORTH.website });
   });
@@ -385,7 +386,7 @@ describe("the site's request", () => {
     const pressed = await requestPilot(offer.offerRef);
     expect(pressed.status, pressed.raw).toBe(409);
     expect(pressed.body).toMatchObject({ ok: false, code: "pilot_request_refused", reason: "withdrawn",
-      error: "You withdrew this job, so you cannot request a deployment offer." });
+      error: "You withdrew this job, so you cannot ask to meet a company." });
     const accepted = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: "A",
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, await siteBrowser());
     expect(accepted.status, accepted.raw).toBe(409);
@@ -489,7 +490,7 @@ describe("a request the company does not answer (X-5)", () => {
     // It names no company, as no site email does before an introduction; the job page shows which.
     expect(row).toMatchObject({ to: SITE.email, subject: "A company did not answer your request", status: "pending" });
     expect(row.body).not.toContain("North Robotics");
-    expect(row.body.startsWith("The deployment company you asked did not answer your request for its deployment offer. Other deployment offers fit your job: "
+    expect(row.body.startsWith("The deployment company you asked to meet did not answer. Other deployment offers fit your job: "
       + "open it to ask another company.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n")).toBe(true);
     // Its owner link, as the site's other emails carry it, to the offers that fit (`#offers`).
     const link = /Open your job:\n(\S+)$/.exec(row.body)?.[1] ?? "";
@@ -575,8 +576,8 @@ describe("a request the company does not answer (X-5)", () => {
 
 // Owner, 2026-11-28 (Part A): a company that published an offer may give its agreement once, in advance, for every
 // site that asks for it. The site's one press is then the introduction.
-describe("Introduce me as soon as a site asks", () => {
-  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site asks\" until 2026-12-01)", () => {
+  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
   const offerKey = (record: { email: string }) => `pilotOffers/${sha(record.email)}`;
   const requestKey = (record: { email: string }) => `inboundRequests/${ID}/pilotRequests/${sha(record.email)}`;
   const requestEmails = () => docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company");
@@ -611,7 +612,7 @@ describe("Introduce me as soon as a site asks", () => {
     const saved = await putOffer(NORTH, AUTO);
     expect(saved.status, saved.raw).toBe(200);
     const on = state.docs.get(offerKey(NORTH)) as Record<string, any>;
-    expect(on).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION,
+    expect(on).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION,
       autoIntroduceByUid: `uid-${NORTH.email}`, autoIntroduceRevision: on.revision });
     expect(Date.parse(on.autoIntroduceAtIso)).not.toBeNaN();
     expect((await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH))).body.offer.autoIntroduce).toBe(true);
@@ -660,6 +661,23 @@ describe("Introduce me as soon as a site asks", () => {
     expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true });
     expect(docsUnder("billableEvents/")).toHaveLength(1);
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toHaveLength(1);
+  });
+
+  // The first label, "Introduce me as soon as a site asks", was recorded under the response line's own version (owner,
+  // 2026-12-01: a record, kept): a company that switched it on before still introduces at once, and a form loaded before
+  // the new label may still save it. The Apply goes under the response line either way.
+  it("acts on a switch recorded under the first label's version, as under the current one", async () => {
+    expect(AUTO_INTRODUCE_LABEL_VERSION).toBe(COMPANY_RESPONSE_STATEMENT_VERSION);
+    expect(AUTO_INTRODUCE_CURRENT_VERSION).not.toBe(AUTO_INTRODUCE_LABEL_VERSION);
+    const saved = await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_LABEL_VERSION });
+    expect(saved.status, saved.raw).toBe(200);
+    expect(state.docs.get(offerKey(NORTH))).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_LABEL_VERSION });
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.introducesAtOnce).toBe(true);
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    expect(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`)).toMatchObject({ state: "interested",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, submittedBy: `uid-${NORTH.email}` });
+    expect(docsUnder("billableEvents/")).toHaveLength(1);
   });
 
   it("with the switch off, is exactly today's request: it waits for the company, which is emailed once", async () => {
@@ -720,9 +738,9 @@ describe("Introduce me as soon as a site asks", () => {
 
 // Owner, 2026-11-28 (Part E): the company's own booking link, a contact detail, given to the site only by an introduction.
 // Owner, 2026-11-30 (finding E-9): "whoever presses second, the introduction is made". A company that already applied
-// (an introducible answer under its response line) has given its agreement; the site's "Request this deployment" is then
+// (an introducible answer under its response line) has given its agreement; the site's "Ask to meet" is then
 // the introduction, made by requestIntroduction exactly as Accept makes it, recorded as asked.
-describe("Request this deployment on a company that already applied", () => {
+describe("Ask to meet on a company that already applied", () => {
   const applies = (state: string) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state, inputs: "We do this every day.",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
 
@@ -770,7 +788,7 @@ describe("Request this deployment on a company that already applied", () => {
 });
 
 // Owner, 2026-11-30 (friction audit S2-5): a company whose answer on the job is Not a fit keeps its card among the offers
-// that fit, but the card has no "Request this deployment": it says "Said not a fit", with the company's reason only once
+// that fit, but the card has no "Ask to meet": it says "Said not a fit", with the company's reason only once
 // the site may read it, and the server refuses a press from a page read before, emailing no one. A changed answer brings
 // the button back; Accept this offer on an offer the company sent is unchanged (pinned in "the site's Accept on a sent
 // offer").
@@ -819,7 +837,7 @@ describe("an offer from a company that said Not a fit (S2-5)", () => {
   });
 
   it("drops the Agrees to meet at once tag of a company that said Not a fit", async () => {
-    await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION });
     expect((await sitePilot())!.offers[0].introducesAtOnce).toBe(true);
     expect((await answers("declined")).status).toBe(200);
     const [offer] = (await sitePilot())!.offers;
@@ -836,7 +854,7 @@ describe("an offer from a company that said Not a fit (S2-5)", () => {
 // nothing, and the card reloads the job; the press from the page as it is now goes ahead as before.
 describe("a press from a page read before the company changed its offer", () => {
   const CHANGED = { ...OFFER, terms: { ...OFFER.terms, sitePays: { kind: "monthly", low: 4000, high: 6000 } } };
-  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
   const changedRefusal = { ok: false, code: "pilot_request_refused", reason: "offer_changed",
     error: "This offer changed. Reload the page to see its terms." };
   const pressWith = (offerRef: string, revision: string | undefined) => call("POST", `/api/site-task-brief/${token()}/pilot-requests`,
@@ -862,7 +880,7 @@ describe("a press from a page read before the company changed its offer", () => 
     expect((await sitePilot())!.offers[0].revision).toBe(offer.revision);
   });
 
-  it("refuses Request this deployment at the old revision, writing nothing; at the page's new revision it is made", async () => {
+  it("refuses Ask to meet at the old revision, writing nothing; at the page's new revision it is made", async () => {
     await putOffer(NORTH);
     const [seen] = (await sitePilot())!.offers;
     await putOffer(NORTH, CHANGED);
@@ -1465,7 +1483,7 @@ describe("a request recorded before the emailed-link rule", () => {
 // terms the site pressed beside, as its request holds them, and never an earlier application's estimate; one made from an
 // application (Apply, then Accept) keeps the estimate the site read beside Accept. The billable event has no figure.
 describe("what an introduction made from an offer records (owner decision 5, 2026-11-29)", () => {
-  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const AUTO = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
   const ESTIMATE = { chargeModel: "subscription", estimate: { lowUsd: 4000, highUsd: 6000 } };
   const apply = (record: { email: string }) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION, details: ESTIMATE }, signIn(record));
@@ -1613,7 +1631,7 @@ describe("a confirmed request whose introduction was cancelled (fault B)", () =>
   });
 
   it("made at once by the company's switch follows the same rule", async () => {
-    await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
+    await putOffer(NORTH, { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION });
     const [offer] = (await sitePilot())!.offers;
     expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
     await companyEmailFailed(NORTH);
@@ -1821,7 +1839,7 @@ describe("the site's one email when a deployment offer fits its job", () => {
  * and the one billable event are as before.
  */
 describe("the introduction's words, by how it was made", () => {
-  const AUTO_OFFER = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: COMPANY_RESPONSE_STATEMENT_VERSION };
+  const AUTO_OFFER = { ...OFFER, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
   const rows = () => ({ company: docsUnder("captureOutbox/").find(row => row.kind === "introduction_made_company")!,
     site: docsUnder("captureOutbox/").find(row => row.kind === "introduction_made_site")! });
   async function introducedEntry() {

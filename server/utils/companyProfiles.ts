@@ -4,7 +4,7 @@
  *
  * Who is shown, and what:
  * - Listed (`/companies`, `/companies/:slug`, `isListable`): a company whose offer is published under the statement that
- *   lists it (`deployment-offer-2026-11-28.2`, `pilotOfferStatementLists`), that may offer now (`companyMayOffer`:
+ *   lists it (`.2` or `.3`, `pilotOfferStatementLists`), that may offer now (`companyMayOffer`:
  *   approved, a deployment company, the current Terms, never Blueprint's internal test company), with a name a site may
  *   read (`offerCompanyShownToSite`). Its name, website, icon, the jobs it takes, where it works, its robots, its own
  *   past work and what sites marked on Blueprint. Never its terms, never a contact detail, never its id.
