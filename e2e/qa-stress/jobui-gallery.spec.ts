@@ -152,7 +152,7 @@ test("the site's screens after posting, every one", async ({ browser, request })
   expect(pressed.status, JSON.stringify(pressed.body)).toBe(200);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForTimeout(2000);
-  await shot(page, "15-site-asked", "The site pressed Request this deployment: waiting for the company to confirm.");
+  await shot(page, "15-site-asked", "The site pressed Ask to meet: waiting for the company to confirm.");
   const confirmed = await companyPilotPress(request, elm, requestId, "confirm");
   expect(confirmed.body?.introduced, JSON.stringify(confirmed.body)).toBe(true);
   await page.reload({ waitUntil: "networkidle" });

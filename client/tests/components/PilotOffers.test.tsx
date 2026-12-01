@@ -110,7 +110,7 @@ describe("the site's pilot offers", () => {
     expect(cost.querySelector("dd")!.textContent).toBe("Free");
     expect(cost.querySelector(".pilot-free-tag")).toBeNull();
     // The button and its sentence: siblings in the footer, the sentence straight after the button and describing it.
-    const button = within(card).getByRole("button", { name: "Request this deployment" });
+    const button = within(card).getByRole("button", { name: "Ask to meet" });
     const sentence = within(card).getByText("We give North Robotics your email address and the place you gave us, and give you theirs.");
     expect(button.closest(".jp-offer-foot")).not.toBeNull();
     expect(button.nextElementSibling).toBe(sentence);
