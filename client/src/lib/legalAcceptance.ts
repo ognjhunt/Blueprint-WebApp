@@ -504,7 +504,7 @@
  *     asks: the offer statement it agrees to when it publishes (`deployment-offer-2026-11-28.1`, which names the icon and
  *     the automatic introduction but no listing; `deployment-offer-2026-11-28.2`, which also names the listing, robots and
  *     past work). A company under `.1` is not listed;
- *   - its Confirm on a site's request: its response line (`company-response-2026-11-25.1`), as for any Apply;
+ *   - its Confirm on a site's request: its response line (`company-response-2026-11-25.1`; `company-response-2026-12-01.1` from 2026-12-01), as for any Apply;
  *   - the counts shown on its public page ("On Blueprint": introductions, site visits, deployments agreed): none. Neither
  *     offer statement names them;
  *   - each introduction recorded (as a billable event in the code; the page says only that it is recorded): none. No
