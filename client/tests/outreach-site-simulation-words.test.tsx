@@ -6,6 +6,7 @@
  * Tests named "GAP:" use `it.fails`: they state what the page should do and pass only while the page does not do it.
  * When the page is fixed they turn red; then change `it.fails` to `it` and keep them.
  */
+import { NO_RESPONSES_YET } from "@/lib/companyResponses";
 import { cleanup, render, screen } from "@testing-library/react";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -112,7 +113,9 @@ describe("step 6: the Applicants section's first line, by the server's sharing s
     return document.querySelector(".site-company-panel")?.textContent ?? "";
   }
   it.each([
-    ["listed, a company may see it", VISIBLE, SHARED_LINE],
+    // "Posted for approved deployment companies" went with the counts (owner, 2026-12-01): a listed job's section opens
+    // with the tracker, and with no response yet says only that.
+    ["listed, a company may see it", VISIBLE, NO_RESPONSES_YET],
     ["listed, no company approved", { ...VISIBLE, noCompanyCanSee: true }, NO_COMPANY_CAN_SEE_LINE],
     ["preparing, video in", { state: "preparing" as const, sharedAtIso: null, videoReceived: true }, "Video received. We're preparing your job for posting."],
     ["preparing, no video", { state: "preparing" as const, sharedAtIso: null, videoReceived: false }, "Not posted yet."],
@@ -121,7 +124,9 @@ describe("step 6: the Applicants section's first line, by the server's sharing s
     ["older statement", { state: "not_shared" as const, sharedAtIso: null, olderStatement: true }, OLDER_JOB_LINES],
     ["never shared", { state: "not_shared" as const, sharedAtIso: null }, NOT_SHARED_YET],
   ])("%s", (_name, sharing, line) => {
-    expect(lead(sharing as never)).toContain(line);
+    const text = lead(sharing as never);
+    expect(text).toContain(line);
+    expect(text).not.toContain(SHARED_LINE);
   });
   // Stress test 2026-11-29 (J-10): a job outside the United States is saved and never listed; no video posts it.
   it("outside the United States, says companies can't see the job and why, never to send a video", () => {

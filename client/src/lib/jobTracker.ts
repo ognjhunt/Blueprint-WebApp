@@ -38,7 +38,6 @@ export function jobTrackerSteps(sharing: JobSharing, activity: SiteCompanyActivi
   const piloted = introduced.filter(entry => entry.progress?.pilotAtIso);
   const views = activity?.views ?? 0;
   const posted = sharing.state === "visible";
-  const sentCount = activity?.sent?.count ?? 0;
 
   // The step is "Applications" (owner, 2026-11-23): only an answer the site can accept is one. A "Not a fit" or a
   // question back is a response the section below lists, never an application (stress test, 2026-11-27: one "Not a
@@ -56,9 +55,8 @@ export function jobTrackerSteps(sharing: JobSharing, activity: SiteCompanyActivi
   const next: Record<TrackerStepKey, string> = {
     posted: "Getting your job ready to post",
     // No approved company may see jobs yet: said as the section's first line says it, not "waiting" (outreach audit D5).
-    looking: posted && sharing.noCompanyCanSee ? NO_APPROVED_COMPANY_YET
-      : sentCount ? `Sent to ${plural(sentCount, "approved company", "approved companies")}; waiting for one to open it`
-      : "Waiting for companies to open it",
+    // How many companies the job was sent to is not said: the owner moved that count out of the site's view (2026-12-01).
+    looking: posted && sharing.noCompanyCanSee ? NO_APPROVED_COMPANY_YET : "Waiting for companies to open it",
     responses: "Waiting for a company to apply",
     introduced: toAccept.length ? "Press Accept below to meet a company" : "Waiting for a company to apply",
     visit: "Mark it below when a company visits",

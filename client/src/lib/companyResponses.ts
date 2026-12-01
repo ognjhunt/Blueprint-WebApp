@@ -344,6 +344,12 @@ export function elapsedSince(start: string | null | undefined, end: string | nul
 
 /** The site's sentences. */
 export const sentToCompany = (alias: string, date: string) => `Sent to ${alias} on ${date}.`;
+/**
+ * Under the tracker on the site's job page while no company has answered: one short calm line, the same sentence as the
+ * home page's example job (`PilotPreview`). It replaced the counts of sends, views and responses, which the owner moved
+ * out of the site's view on 2026-12-01.
+ */
+export const NO_RESPONSES_YET = "No responses yet.";
 export const companyAnswered = (alias: string, date: string, state: CompanyResponseState) =>
   `${alias} answered on ${date}: ${SITE_RESPONSE_LABELS[state]}.`;
 /** Under an answer: the company's words, as the server gives them (its identity already taken out). */

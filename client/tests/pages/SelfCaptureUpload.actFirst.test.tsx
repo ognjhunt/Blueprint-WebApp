@@ -140,7 +140,8 @@ describe("inside Applicants, what waits on the site comes first", () => {
 
 describe("a described job's page puts what waits on the site first", () => {
   it("leads with Applicants when an application or a question waits, then the offers, then the status", async () => {
-    vi.stubGlobal("fetch", describedFetch({ companies: activity([applicant(), asking()]), pilotOffers: offers(offer("North Robotics", "a")) }));
+    vi.stubGlobal("fetch", describedFetch({ companies: activity([applicant(), asking()]), pilotOffers: offers(offer("North Robotics", "a")),
+      companiesRead: { sentence: { text: "Stack cartons onto the pallet" } } }));
     render(<SelfCaptureUpload />);
     const page = await screen.findByTestId("described-job");
     const responses = await within(page).findByRole("region", { name: "Applicants" });
@@ -149,17 +150,23 @@ describe("a described job's page puts what waits on the site first", () => {
     expect(pilot).toHaveAttribute("id", "offers");
     expect(before(within(page).getByRole("heading", { level: 1, name: "Your job" }), responses)).toBe(true);
     expect(before(responses, pilot)).toBe(true);
-    expect(before(pilot, within(page).getByTestId("described-status"))).toBe(true);
+    // Where the job stands is in the job's header card, its one place, above all of it (owner, 2026-12-01).
+    const header = within(page).getByTestId("job-header");
+    expect(header).toContainElement(within(page).getByTestId("described-status"));
+    expect(before(header, responses)).toBe(true);
     expect(before(responses, within(page).getByText("“Stack cartons onto the pallet”"))).toBe(true);
+    expect(before(pilot, within(page).getByText("“Stack cartons onto the pallet”"))).toBe(true);
     expect(within(responses).getByRole("button", { name: "Accept" })).toBeVisible();
   });
 
   it("leads with the offers when only they wait", async () => {
-    vi.stubGlobal("fetch", describedFetch({ companies: activity([]), pilotOffers: offers(offer("North Robotics", "a")) }));
+    vi.stubGlobal("fetch", describedFetch({ companies: activity([]), pilotOffers: offers(offer("North Robotics", "a")),
+      companiesRead: { sentence: { text: "Stack cartons onto the pallet" } } }));
     render(<SelfCaptureUpload />);
     const page = await screen.findByTestId("described-job");
     const pilot = await within(page).findByRole("region", { name: "Deployment offers that fit your job" });
-    expect(before(pilot, within(page).getByTestId("described-status"))).toBe(true);
+    expect(before(within(page).getByTestId("job-header"), pilot)).toBe(true);
+    expect(before(pilot, within(page).getByRole("region", { name: "What companies read" }))).toBe(true);
     expect(before(pilot, within(page).getByRole("region", { name: "Applicants" }))).toBe(true);
   });
 

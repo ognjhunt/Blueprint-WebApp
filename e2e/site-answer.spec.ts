@@ -174,11 +174,16 @@ test("an older job agrees to v8 once, under the sentence itself, and is then sha
   await expect(page.getByText(V8, { exact: true })).toBeVisible();
   await expect(button).toHaveAttribute("aria-describedby", await page.getByText(V8, { exact: true }).getAttribute("id") ?? "");
   await button.dblclick();
-  await expect(page.getByText(SHARED, { exact: true })).toBeVisible();
+  // Shared: Applicants opens with the tracker. "Posted for approved deployment companies" went with Blueprint's counts
+  // (owner, 2026-12-01).
+  const tracker = page.getByRole("region", { name: "Applicants" }).getByRole("list", { name: "Where your job stands" });
+  await expect(tracker).toBeVisible();
+  await expect(page.getByText(SHARED, { exact: true })).toHaveCount(0);
   await expect(button).toHaveCount(0);
   expect(consents).toEqual([{ csrf: "fixture", body: { granted: true, statementVersion: "2026-11-30.v8" } }]);
   await page.reload();
-  await expect(page.getByText(SHARED, { exact: true })).toBeVisible();
+  await expect(tracker).toBeVisible();
+  await expect(page.getByText(SHARED, { exact: true })).toHaveCount(0);
   await expect(button).toHaveCount(0);
   expect(consents).toHaveLength(1);
   expect(unexpected).toEqual([]);
@@ -203,9 +208,9 @@ test("the applicants section says the send line, each answer by alias, and offer
     ] } });
   await page.goto(`/capture-upload/${token}?video=existing`);
   const companies = page.getByRole("region", { name: "Applicants" });
-  await expect(companies.getByText(SHARED, { exact: true })).toBeVisible();
-  await expect(companies.getByText("Viewed by 3 companies", { exact: true })).toBeVisible();
-  await expect(companies.getByText("2 responses", { exact: true })).toBeVisible();
+  // Blueprint's counts stay Blueprint's (owner, 2026-12-01): no "Posted for…", no views, responses or sends counted.
+  await expect(companies.getByText(SHARED, { exact: true })).toHaveCount(0);
+  await expect(companies.getByText(/Viewed by|\d+ responses?$|Sent to \d/)).toHaveCount(0);
   const companyB = companies.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Company B", exact: true }) });
   await expect(companyB.getByText("Need more details", { exact: true })).toBeVisible();
   await expect(companyB.getByText("November 12, 2026", { exact: true })).toBeVisible();

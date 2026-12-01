@@ -166,8 +166,11 @@ async function expectFirstLook(page: Page) {
   await firstLook.getByText("Why", { exact: true }).first().click();
   await expect(source).toBeVisible();
   await expect(firstLook).toContainText(/How sure are we\?/);
-  // Posted only once an approved company may see jobs (L1-N1); an earlier test in this run may have approved one.
-  await expect(companies(page)).toContainText(/Posted for approved deployment companies|no approved company can see it yet/);
+  // Posted only once an approved company may see jobs (L1-N1); an earlier test in this run may have approved one. A posted
+  // job's section opens with the tracker: "Posted for approved deployment companies" went with Blueprint's counts (owner,
+  // 2026-12-01).
+  await expect(companies(page).getByRole("list", { name: "Where your job stands" })).toBeVisible();
+  await expect(companies(page)).not.toContainText("Posted for approved deployment companies");
   await expect(answer(page)).not.toContainText(/answered on|\bAccept\b|early trial|Simulation test/i);
   await expect(page.getByRole("button", { name: /share my job/i })).toHaveCount(0);
 }
@@ -207,8 +210,9 @@ test.describe("desktop", () => {
     // No company has applied yet in this run, so the job is not called posted (L1-N1).
     await expect(companies(page)).toContainText("Your job is ready for deployment companies, but no approved company can see it yet.");
     expect((await jobRecord(request, requestId)).access).toMatchObject({ listed: true });
-    await expect(companies(page)).toContainText("Viewed by 0 companies");
-    await expect(companies(page)).toContainText("0 responses");
+    // No counts of views or responses (owner, 2026-12-01): one short line while nobody has answered.
+    await expect(companies(page)).toContainText("No responses yet.");
+    await expect(companies(page)).not.toContainText(/Viewed by|0 responses/);
     const facts = page.getByRole("region", { name: "A few quick questions help companies answer" });
     await expect(facts.getByText("Where does the robot pick up the load?")).toBeVisible();
     await facts.getByRole("button", { name: "Moving conveyor" }).click();
@@ -345,9 +349,8 @@ test.describe("desktop", () => {
     // and nothing is introduced yet.
     await page.reload();
     const entries = companies(page);
-    await expect(entries).toContainText("Posted for approved deployment companies", { timeout: 30_000 });
-    await expect(entries).toContainText("Viewed by 1 company", { timeout: 30_000 });
-    await expect(entries).toContainText("1 response");
+    await expect(entries.getByRole("heading", { name: company.name, exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(entries).not.toContainText(/Posted for approved deployment companies|Viewed by|\d+ responses?\b/);
     const companyReply = entries.getByRole("listitem").filter({ has: page.getByRole("heading", { name: company.name, exact: true }) });
     await expect(companyReply.getByRole("link", { name: "https://quillfeather.example" })).toBeVisible();
     await expect(companyReply.getByText("Applied", { exact: true })).toBeVisible();

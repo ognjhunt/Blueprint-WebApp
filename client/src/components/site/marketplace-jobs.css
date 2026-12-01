@@ -380,14 +380,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 }
 
 .site-job-company-entries .bare-action .bare-helper { margin-top: 6px; max-width: 58ch; }
-.site-job-status .site-job-facts {
-  padding: clamp(16px, 3vw, 22px);
-  border: 1px solid #c9cec1;
-  border-left: 4px solid var(--ms-green);
-  border-radius: 12px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(34, 37, 30, .05), 0 6px 18px rgba(34, 37, 30, .04);
-}
+/* The quick questions sit in the job page's one card (`job-page.css`). */
 /* The heading is the frame, the question is the thing to read: small and green over large and dark. */
 .site-job-facts .site-job-facts-heading { margin: 0 0 10px; color: var(--ms-green); font-size: 14px; font-weight: 650; letter-spacing: 0; }
 .site-job-facts .site-job-fact-question { margin: 0 0 12px; color: var(--ms-ink); font-size: 19px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; }
@@ -606,9 +599,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 
 /* Pilot offers (owner, 2026-11-28): an offer's terms as tiles to take in at a glance (`PilotTerms`), on the site's card,
    the company's request banner and the pilot sheet. Fewer words, more to see. */
-.bare-screen .site-pilot-offers > h2 { margin: 0; font-size: 21px; font-weight: 670; letter-spacing: -.025em; line-height: 1.2; }
-.bare-screen .site-pilot-offers > h2 + .bare-helper { margin: 6px 0 12px; max-width: 64ch; }
-.bare-screen .site-pilot-offers > ul + .bare-helper { margin-top: 10px; }
+/* Its heading, lead and small print: the job page's section style (`job-page.css`). */
 /* The offer card, the stats and the small print: see "The offers at a glance" at the end of this file. */
 .pilot-status, .bare-screen .pilot-status { display: flex; align-items: flex-start; gap: 7px; margin: 12px 0 0; color: #3c4437; font-size: 14px;
   font-weight: 550; line-height: 1.35; }
@@ -709,61 +700,15 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-unknown li { display: flex; align-items: flex-start; gap: 6px; color: #6b5a22; font-size: 12.5px; line-height: 1.4; }
 .pilot-unknown li svg { flex: none; margin-top: 2px; }
 
-/* The card. Phone first: the mark and the name on one line, the stats two by two, the tags, a full-width button. */
-.bare-screen ul.site-job-company-entries > li.pilot-offer { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center;
-  column-gap: 12px; padding: 14px; }
-.pilot-offer > * { grid-column: 1 / -1; min-width: 0; }
-.pilot-offer > .company-mark { grid-column: 1; }
-.pilot-offer > .pilot-offer-id { grid-column: 2; }
-.pilot-offer-id { display: grid; gap: 1px; }
-.pilot-offer-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-.pilot-offer-name h3, .bare-screen .pilot-offer-name h3 { margin: 0; color: #20241d; font-size: 16px; font-weight: 680; letter-spacing: -.01em;
-  line-height: 1.25; }
-/* At least 24 px tall: a target a finger can hit (WCAG 2.5.8; it was 18 px, beside the company's name button). */
-.pilot-offer-website { display: inline-flex; align-items: center; gap: 4px; justify-self: start; min-height: 24px; color: #46705a; font-size: 13px;
-  font-weight: 500; line-height: 1.35; text-decoration: none; overflow-wrap: anywhere; }
-.pilot-offer-website:hover { text-decoration: underline; }
-.pilot-offer-website svg { flex: none; }
-/* "Introduces at once" (owner, 2026-11-28): the company's switch, as a small tag beside its name. Held off today. */
-.pilot-offer-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; background: #eaf1e6;
-  color: #2f6b47; font-size: 12px; font-weight: 600; line-height: 1.45; }
-.pilot-offer-tag svg { flex: none; }
-.pilot-offer > .pilot-terms-row { margin-top: 12px; }
-.pilot-offer > .pilot-unknown { margin-top: 10px; }
-.pilot-offer > .pilot-status, .bare-screen .pilot-offer > .pilot-status { margin-top: 12px; }
-.pilot-offer > .pilot-offer-action { margin-top: 14px; }
-.pilot-offer > .pilot-offer-error { margin-top: 10px; font-size: 14px; }
-.pilot-offer > .pilot-sheet { margin-top: 12px; }
+/* The site's offer card itself (one card, a header row, a facts grid, a footer): `job-page.css`. */
 .bare-screen .pilot-offer-action .bare-action { margin: 0; }
-.bare-screen .site-job-company-entries .pilot-offer-action .bare-action .bare-button { width: 100%; min-height: 44px; border-radius: 8px;
-  padding-inline: 14px; font-size: 14px; font-weight: 650; }
-.bare-screen .pilot-offer-action .bare-action > .bare-helper { margin-top: 6px; max-width: none; font-size: 12.5px; line-height: 1.4; }
 @media (max-width: 719.98px) {
-  .pilot-terms .pilot-term-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
-  .pilot-terms .pilot-term { padding: 9px 0; }
-  .pilot-terms .pilot-term:nth-child(n + 3) { border-top: 1px solid #e7eae2; }
-  .pilot-terms .pilot-term:nth-child(-n + 2) { padding-top: 0; }
-  .pilot-terms .pilot-term:nth-child(n + 3) { padding-bottom: 0; }
+  .pilot-terms:not(.pilot-terms-grid) .pilot-term-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+  .pilot-terms:not(.pilot-terms-grid) .pilot-term { padding: 9px 0; }
+  .pilot-terms:not(.pilot-terms-grid) .pilot-term:nth-child(n + 3) { border-top: 1px solid #e7eae2; }
+  .pilot-terms:not(.pilot-terms-grid) .pilot-term:nth-child(-n + 2) { padding-top: 0; }
+  .pilot-terms:not(.pilot-terms-grid) .pilot-term:nth-child(n + 3) { padding-bottom: 0; }
   .pilot-sheet-words { grid-template-columns: minmax(0, 1fr); }
-}
-/* A wide screen. The page is 680 px wide, too narrow for the name, four stats and the button on one line, so the row
-   is in three bands on one grid: the mark and the name; the four stats under the name, each with room for its value;
-   the small print on the left and the button with its sentence at the right end. */
-@media (min-width: 720px) {
-  .bare-screen ul.site-job-company-entries > li.pilot-offer { grid-template-columns: 44px minmax(0, 1fr) 212px;
-    align-items: start; column-gap: 14px; padding: 16px 18px 18px; }
-  .pilot-offer > .company-mark { grid-row: 1; }
-  .pilot-offer > .pilot-offer-id { grid-row: 1; grid-column: 2 / -1; align-self: center; }
-  .pilot-offer > .pilot-terms-row { display: contents; }
-  .pilot-terms-row > .pilot-term-tiles { grid-column: 2 / -1; grid-row: 2; display: grid; margin-top: 14px;
-    grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; }
-  .pilot-terms-row > .pilot-terms-extra { grid-column: 2; grid-row: 3; margin-top: 16px; }
-  .pilot-offer > .pilot-unknown { grid-column: 2; grid-row: 4; }
-  .pilot-offer > .pilot-status { grid-column: 2; grid-row: 5; }
-  .pilot-offer:not(.pilot-offer-has-action) > .pilot-status { grid-column: 2 / -1; }
-  .pilot-offer > .pilot-offer-action { grid-column: 3; grid-row: 3 / span 4; margin-top: 16px; }
-  .pilot-offer > .pilot-sheet, .pilot-offer > .pilot-offer-error { grid-column: 2 / -1; }
-  .pilot-offer-introduced > .pilot-status { grid-row: 2; }
 }
 /* The company's banner and the deployment sheet keep the stats on one line where there is room. */
 .company-pilot-request .pilot-terms, .pilot-sheet .pilot-terms { gap: 12px; }
