@@ -248,6 +248,29 @@ describe("one title for a job, wherever a company reads it (C2-2, X2-6)", () => 
     expect(after).toEqual({ card: after.page, page: after.page, pdf: after.page });
   });
 
+  // Owner, 2026-12-01 (chips such as "warehouse floors every night after the" on the cards): a summary stored before the
+  // stricter check, whose item is no label, is gone at once on every read, and the title settled from it goes with it.
+  it("a title settled from a stored summary the stricter check no longer keeps goes with it, in every reader", async () => {
+    writer.on = false;
+    await sendJobToApprovedCompanies(ID);
+    expect(jobDoc().company_job_title).toMatchObject({ source: "summary", title: SUMMARY_TITLE });
+    // As stored before 2026-12-01: an item ending in a small word, and the title settled from it.
+    state.docs.set(`inboundRequests/${ID}/jobSummaryLines/${summaryLineKey(SCREENED)}`, { status: "done",
+      fields: { action: "Stack", item: "sealed cartons from", from: null, to: null } });
+    patchJob({ company_job_title: { ...jobDoc().company_job_title, title: "Stack sealed cartons from" } });
+    const after = await titlesRead();
+    expect(after.page).not.toBe("Stack sealed cartons from");
+    expect(after).toEqual({ card: after.page, page: after.page, pdf: after.page });
+    const { companyJobTitleFor } = await import("../utils/companyJobTitle");
+    expect(await companyJobTitleFor(ID)).toBe(after.page);
+    expect((await page()).summaryLine).toBeUndefined();
+    // A summary that still stands keeps the title settled from it.
+    state.docs.set(`inboundRequests/${ID}/jobSummaryLines/${summaryLineKey(SCREENED)}`, { status: "done", fields: SUMMARY });
+    patchJob({ company_job_title: { ...jobDoc().company_job_title, title: SUMMARY_TITLE } });
+    expect(await titlesRead()).toEqual({ card: SUMMARY_TITLE, page: SUMMARY_TITLE, pdf: SUMMARY_TITLE });
+    expect(await companyJobTitleFor(ID)).toBe(SUMMARY_TITLE);
+  });
+
   it("the company's introduction email names the job by the same title (C-17)", async () => {
     await ensureJobBrief(ID);
     await sendJobToApprovedCompanies(ID);

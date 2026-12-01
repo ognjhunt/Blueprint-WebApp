@@ -10,6 +10,7 @@ import { freeTextRedactionTask } from "./free-text-redaction";
 import { jobBriefTask } from "./job-brief";
 import { jobBriefLessonTask } from "./job-brief-lesson";
 import { jobSummaryLineTask } from "./job-summary-line";
+import { jobSummaryReviewTask } from "./job-summary-review";
 import { siteCompanyResearchTask } from "./site-company-research";
 
 export const taskDefinitions = {
@@ -24,6 +25,7 @@ export const taskDefinitions = {
   job_brief: jobBriefTask,
   job_brief_lesson: jobBriefLessonTask,
   job_summary_line: jobSummaryLineTask,
+  job_summary_review: jobSummaryReviewTask,
   site_company_research: siteCompanyResearchTask,
 } satisfies Record<AgentTaskKind, StructuredTaskDefinition<any, any>>;
 

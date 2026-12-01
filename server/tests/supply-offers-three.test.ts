@@ -112,7 +112,9 @@ describe("up to three offers, one per kind of job", () => {
   it("an offer saved before is offer 1; a second and a third are saved beside it, and no fourth", async () => {
     expect((await save(offer(["palletizing"]))).status).toBe(200);
     const first = { ...stored() };
-    expect((await read()).offers).toEqual([{ index: 1, published: true, kinds: ["palletizing"] }]);
+    // Each offer in one line (its robots and when it was saved ride along for the company's home: owner, 2026-12-01).
+    const lines = async () => ((await read()).offers as Array<Record<string, unknown>>).map(({ index, published, kinds }) => ({ index, published, kinds }));
+    expect(await lines()).toEqual([{ index: 1, published: true, kinds: ["palletizing"] }]);
     // Offer 3 before offer 2 is refused, nothing written.
     expect((await save({ ...offer(["cleaning"]), offerIndex: 3 })).status).toBe(400);
     const second = await save({ ...offer(["cleaning"], { weeks: 8 }), offerIndex: 2 });
@@ -122,7 +124,7 @@ describe("up to three offers, one per kind of job", () => {
     expect((await save({ ...offer(["other"]), offerIndex: 4 })).status).toBe(400);
     // Offer 1 is exactly as it was.
     for (const field of ["kinds", "limits", "terms", "revision", "published", "publishedAtIso"]) expect(stored()[field]).toEqual(first[field]);
-    expect((await read()).offers).toEqual([{ index: 1, published: true, kinds: ["palletizing"] },
+    expect(await lines()).toEqual([{ index: 1, published: true, kinds: ["palletizing"] },
       { index: 2, published: true, kinds: ["cleaning"] }, { index: 3, published: true, kinds: ["transport"] }]);
     expect((await read(2)).offer).toMatchObject({ offerIndex: 2, kinds: ["cleaning"], terms: { weeks: 8 } });
     // Saving offer 1 again keeps the others.

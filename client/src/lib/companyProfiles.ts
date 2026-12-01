@@ -21,15 +21,24 @@
  */
 import { containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld } from "./contactRedaction";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
+import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
 
 /* ------------------------------------------------------------------ what a company adds */
 
-export const ROBOT_KINDS = ["arm", "mobile", "mobile_arm", "humanoid", "cleaning", "other"] as const;
-export type RobotKind = (typeof ROBOT_KINDS)[number];
-export const ROBOT_KIND_LABELS: Readonly<Record<RobotKind, string>> = {
-  arm: "Robot arm", mobile: "Mobile robot", mobile_arm: "Arm on a mobile base", humanoid: "Humanoid", cleaning: "Cleaning robot",
-  other: "Other",
-};
+// The kinds of robot (owner, 2026-12-01), in their own small module so the start form's robot preference reads them without
+// this file's screening (`robotKinds.ts`); every name is still exported from here.
+export { ROBOT_KINDS, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, type RobotKind } from "./robotKinds";
+/**
+ * The robots one deployment offer uses (owner, 2026-12-01): each offer says its own (`robotKinds` on the offer's own
+ * fields: offer 1's at the record's top level, offers 2 and 3 in `moreOffers`). An offer saved before offers had their own
+ * reads the company's robots as they were saved for all its offers (`robots.kinds`), so no saved robot is lost. Kept in
+ * one place: a site's robot preference is matched against it (owner, 2026-12-01; `offerRobotsForFit`, `pilotOfferFit`).
+ */
+export function offerRobotKinds(offer: { robotKinds?: unknown } | null | undefined, companyRobots?: unknown): RobotKind[] {
+  if (offer && Array.isArray(offer.robotKinds)) return robotKindsOf(offer.robotKinds);
+  const company = companyRobots && typeof companyRobots === "object" ? (companyRobots as { kinds?: unknown }).kinds : undefined;
+  return robotKindsOf(company);
+}
 export const ROBOT_MODELS_MAX = 5;
 export const ROBOT_MODEL_MAX_CHARS = 40;
 export const PAST_WORK_MAX = 6;
@@ -125,10 +134,9 @@ const cleanLine = (value: unknown, max: number) => typeof value === "string" ? v
 /** Only well-formed robots; anything else is empty. */
 export function sanitizeOfferRobots(value: unknown): OfferRobots {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  const kinds = Array.isArray(raw.kinds) ? [...new Set(raw.kinds.filter((kind): kind is RobotKind => isOneOf(ROBOT_KINDS, kind)))] : [];
   const models = Array.isArray(raw.models) ? [...new Set(raw.models.map(model => cleanLine(model, ROBOT_MODEL_MAX_CHARS)).filter(Boolean))]
     .slice(0, ROBOT_MODELS_MAX) : [];
-  return { kinds: ROBOT_KINDS.filter(kind => kinds.includes(kind)), models };
+  return { kinds: robotKindsOf(raw.kinds), models };
 }
 
 /** Only well-formed past jobs, at most six; anything else is left out. */

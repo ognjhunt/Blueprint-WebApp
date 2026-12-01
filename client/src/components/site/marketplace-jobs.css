@@ -119,12 +119,20 @@
 .opportunities-result-line button, .opportunities-empty button { min-height: 44px; }
 .opportunities-list { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; }
 
+/*
+ * A Find jobs card (owner, 2026-12-01: "why is the bottom spacing/sizing off? its not best practices here"; "make the card
+ * do the work with key facts beside the picture"). After the job boards: the picture at the left, large enough to read
+ * (224 px, 16:10); beside it the title, where and what kind, the "Validated" line, the job's key facts as small labels
+ * above values, the site's words, the summary line and one row of labels; "View job" at the right. One spacing scale
+ * (`job-page.css`: 4, 8, 12, 16, 24): 4 between the lines under the title, 12 between blocks, 20 in from the edge on
+ * every side (16 on a phone). Every label is one line, one height, one padding, its icon beside its word.
+ */
 .opportunity-card {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 16px;
+  grid-template-columns: 224px minmax(0, 1fr) auto;
+  gap: 24px;
   align-items: start;
-  padding: clamp(14px, 2.5vw, 20px);
+  padding: 20px;
   background: #fdfdf8;
   border: 1px solid #d7dbd2;
   border-radius: 12px;
@@ -135,13 +143,17 @@
 .opportunity-card:focus-within,
 .opportunity-card:target { border-color: #a0b3a3; }
 
-/* Every card's picture (owner, 2026-11-28): the job's thumbnail or its labelled drawing, about 120 by 75, at the left. */
-.opportunity-card .ms-task-thumbnail { width: 120px; }
+/* Every card's picture (owner, 2026-11-28): the job's thumbnail or its labelled drawing, 224 by 140, at the left. */
+.opportunity-card .ms-task-thumbnail { width: 100%; min-width: 0; }
 .opportunity-card .ms-task-thumbnail img,
-.opportunity-card .ms-task-thumbnail svg { border-radius: 8px; border-color: #dfe3da; }
-.opportunity-card .ms-task-thumbnail figcaption { margin-top: 4px; font-size: 10.5px; line-height: 1.3; }
+.opportunity-card .ms-task-thumbnail svg { aspect-ratio: 16 / 10; border-radius: 8px; border-color: #dfe3da; background: #edf1e8; }
+.opportunity-card .ms-task-thumbnail figcaption { margin-top: 6px; font-size: 11.5px; line-height: 1.35; }
 
-.opportunity-content { min-width: 0; }
+/* The words beside the picture: blocks 12 px apart, nothing else adding space between them. */
+.opportunity-content { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.opportunities .opportunity-card .opportunity-content > * { margin: 0; }
+.opportunity-head { display: grid; gap: 4px; min-width: 0; }
+.opportunities .opportunity-card .opportunity-head > * { margin: 0; }
 /* A long sentence is clamped to four lines on its card; the job page shows it whole (finding H-10, owner 2026-11-29). */
 .opportunity-sentence {
   overflow-wrap: anywhere;
@@ -150,8 +162,9 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.opportunity-card .opportunity-sentence { font-size: 15.5px; line-height: 1.5; }
 .opportunity-content h2 {
-  margin: 0 0 5px;
+  margin: 0;
   font-size: clamp(18px, 2.5vw, 22px);
   font-weight: 670;
   letter-spacing: -.025em;
@@ -168,9 +181,39 @@
 
 .opportunity-meta span { display: inline-flex; align-items: center; gap: 5px; }
 .opportunity-meta svg { flex: none; }
-.opportunity-labels:not(:empty) { margin-top: 9px; gap: 6px; }
+.opportunity-card .opportunity-meta { gap: 4px 16px; line-height: 1.4; }
+.opportunity-card .job-validated { font-size: 13px; }
 
-.opportunity-labels span,
+/* The job's key facts (owner, 2026-12-01): a small label above each value, on one pale band, as the offer's terms are. */
+.opportunity-facts { display: flex; flex-wrap: wrap; gap: 12px 32px; padding: 12px 16px; border-radius: 10px; background: #f1f4ed; }
+.opportunity-facts > div { display: grid; gap: 4px; align-content: start; min-width: 0; max-width: 100%; }
+.opportunity-facts dt { color: #646a5f; font-size: 12.5px; font-weight: 500; line-height: 1.3; }
+.opportunity-facts dd { margin: 0; color: var(--ms-ink); font-size: 15px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+
+/* The labels: one row, 8 px apart; each one line, 28 px high, its icon beside its word. */
+.opportunity-labels { align-items: center; gap: 8px; }
+.opportunity-labels > span, .opportunity-labels > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  color: #4e594e;
+  background: #eceee7;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+.opportunity-labels > span svg, .opportunity-labels > button svg { display: block; flex: none; }
+.opportunity-labels > .dj-video-tag { color: #203d2e; background: #e3ede0; }
+.opportunity-labels > .dj-video-tag-none { color: #4f524a; background: #ecede6; }
+
 .site-company-response-title span {
   display: inline-block;
   padding: 3px 9px;
@@ -185,15 +228,6 @@
 .opportunity-labels .opportunity-label-ready,
 .site-company-response-title .opportunity-label-ready { color: #1f4d36; background: #e4f1e4; }
 
-.opportunity-card .ms-task-facts {
-  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  gap: 6px 14px;
-  margin: 12px 0 0;
-  font-size: 14px;
-}
-
-.opportunity-card .ms-task-facts:empty { display: none; }
-.opportunity-card .ms-task-facts dd { margin-top: 0; }
 .bare-screen .opportunity-first-look { margin-top: 8px; font-size: 14px; color: var(--ms-muted); }
 
 .opportunity-open,
@@ -235,6 +269,22 @@
   color: var(--ms-green);
   font-size: 14px;
   font-weight: 600;
+}
+
+/* The job's header (owner, 2026-12-01): its picture, as on its Find jobs card, beside its title and the two lines under it,
+   which start at the title's edge. A phone: the picture across the top, the words under it. */
+.company-job-head { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: center; margin-top: 16px; }
+.company-job-head .ms-task-thumbnail { min-width: 0; }
+.company-job-head .ms-task-thumbnail img, .company-job-head .ms-task-thumbnail svg { border-radius: 8px; border-color: #dfe3da; background: #edf1e8; }
+.company-job-head .ms-task-thumbnail figcaption { margin-top: 6px; font-size: 11.5px; line-height: 1.35; }
+.company-job-head-text { display: grid; gap: 4px; justify-items: start; min-width: 0; }
+.company-job .company-job-head-text > * { margin: 0; }
+.bare-screen.company-job .company-job-head-text > h1 { margin-bottom: 4px; }
+.company-job .company-job-head-text .opportunity-meta { gap: 4px 16px; line-height: 1.45; }
+.company-job ul.job-validated { margin: 0; padding: 0; list-style: none; }
+@media (max-width: 560px) {
+  .company-job-head { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .company-job-head .ms-task-thumbnail img, .company-job-head .ms-task-thumbnail svg { aspect-ratio: 16 / 7; }
 }
 
 .company-job-ready .company-job-actions { gap: 8px; margin: 16px 0 22px; }
@@ -423,17 +473,16 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   .company-job-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* A phone: the picture full width above the title, at the same ratio; between a phone and a wide screen, the button goes
-   under the words. */
-@media (max-width: 720px) {
-  .opportunity-card { grid-template-columns: auto minmax(0, 1fr); }
+/* Between a phone and a wide screen: a smaller picture, and the button under the words. A phone: the picture full width
+   above the title, at the same ratio, 16 px in from the edge. */
+@media (max-width: 900px) {
+  .opportunity-card { grid-template-columns: 176px minmax(0, 1fr); gap: 16px 20px; }
   .opportunity-open { grid-column: 2; justify-self: start; }
 }
 @media (max-width: 560px) {
-  .opportunity-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .opportunity-card .ms-task-thumbnail { width: 100%; }
-  .opportunity-card .ms-task-thumbnail figcaption { font-size: 11px; }
+  .opportunity-card { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px; }
   .opportunity-open { grid-column: 1; }
+  .opportunity-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 }
 
 @media (max-width: 460px) {
@@ -443,8 +492,15 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 
 /* The Find jobs page's sample job (`SampleJob.tsx`): the live job page's card, full width under the application. */
 .bare-company > .sample-job { grid-column: 1 / -1; width: 100%; max-width: none; margin: 8px 0 0; padding: 0; }
-/* The live jobs anyone may see (`LiveJobs.tsx`): one white row per job, full width above the sample. */
+/* The live jobs anyone may see (`LiveJobs.tsx`): one white row per job, under the intro on a phone, beside it on a wide
+   screen (owner, 2026-12-01: the right half of the page was empty), above the sample. */
 .bare-company > .live-jobs { grid-column: 1 / -1; width: 100%; margin: 8px 0 0; }
+@media (min-width: 900px) {
+  .bare-company > .live-jobs { grid-column: 2; margin: 0; padding-top: 16px; }
+  .bare-company > .live-jobs h2 { margin-top: 0; }
+  /* The application, under the sample: one centred column, as wide as a form reads well. */
+  .bare-company > .bare-company-application { grid-column: 1 / -1; justify-self: center; width: 100%; max-width: 680px; }
+}
 .live-jobs h2 { margin: 6px 0 4px; font-size: clamp(24px, 3.2vw, 32px); font-weight: 650; letter-spacing: -.035em; line-height: 1.15; }
 .live-jobs .live-jobs-lead { margin: 0 0 14px; color: var(--ms-muted); }
 .live-jobs ul { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
@@ -562,8 +618,8 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 14px;
-  padding: 12px 14px;
+  gap: 4px 16px;
+  padding: 12px;
   border: 1px solid #c9cec1;
   border-radius: 12px;
   background: #fff;
@@ -573,17 +629,22 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 }
 .live-jobs a.live-job:hover { border-color: var(--ms-green); box-shadow: 0 1px 2px rgba(34, 37, 30, .06), 0 6px 16px rgba(34, 37, 30, .06); }
 .live-jobs a.live-job:focus-visible { outline: 2px solid var(--ms-green); outline-offset: 2px; }
-.live-job-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; background: #eef1e8; color: var(--ms-green); }
+/* The row's picture (owner, 2026-12-01): the cards' drawing of its kind of job, small (96 by 60), never a site's photo. */
+.live-job-picture { display: block; width: 96px; }
+.live-job-picture svg { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: 8px; }
 .live-job-text { display: grid; gap: 2px; min-width: 0; }
 .live-job-text strong { font-size: 16px; font-weight: 650; }
 .live-job-text span { color: var(--ms-muted); font-size: 14px; overflow-wrap: anywhere; }
 .live-job-open { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ms-green); white-space: nowrap; }
 .company-job-gate ul { margin: 6px 0 14px; padding-left: 20px; }
 .company-job-gate li + li { margin-top: 4px; }
-@media (max-width: 520px) {
-  .live-jobs .live-job { grid-template-columns: auto minmax(0, 1fr); }
+/* A phone, and the narrow column beside the intro between 900 and 1100 px: "See job" goes under the words. */
+@media (max-width: 520px), (min-width: 900px) and (max-width: 1099.98px) {
+  .live-jobs .live-job { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+  .live-job-picture { grid-row: span 2; }
   .live-job-open { grid-column: 2; }
 }
+@media (max-width: 520px) { .live-job-picture { width: 80px; } }
 .company-job-gate-facts { margin: 0 0 12px; color: var(--ms-muted); font-size: 15px; }
 .company-job-gate-form { margin: 8px 0 14px; }
 /* The emailed sign-in link first (C-3, 2026-11-30): one field and one button, or one button for a used or expired link. */
@@ -608,7 +669,7 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-status-declined svg, .pilot-status-refused svg { color: #8a4b2b; }
 .pilot-status-offered svg { color: #2f5f7a; }
 /* The company's offer on a job card (owner, 2026-11-28): a small tag with an icon. */
-.opportunity-labels .opportunity-label-offer { display: inline-flex; align-items: center; gap: 5px; color: #24485c; background: #e3edf2; }
+.opportunity-labels .opportunity-label-offer { color: #24485c; background: #e3edf2; }
 .opportunity-labels .opportunity-label-offer-introduced { color: #1f4d36; background: #e4f1e4; }
 .opportunity-label-offer svg { flex: none; }
 /* What the company did on the job (C-13, 2026-11-30): its own answer reads quieter than an introduction. */
@@ -741,9 +802,8 @@ a.company-site-jobs-all:hover { text-decoration: underline; }
 @media (max-width: 560px) { .bare-screen ul.company-site-jobs-list, .company-site-jobs-list { grid-template-columns: minmax(0, 1fr); } }
 
 /* Find jobs: the chip that shows a site's other jobs, and the filter it sets. */
-.opportunity-labels .opportunity-label-site { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 0; border-radius: 6px;
-  color: #4a3f22; background: #f1ecdd; font: inherit; font-size: 12px; font-weight: 650; line-height: 1.5; }
-.opportunity-labels button.opportunity-label-site { min-height: 24px; cursor: pointer; }
+.opportunity-labels > .opportunity-label-site { color: #4a3f22; background: #f1ecdd; }
+.opportunity-labels > button.opportunity-label-site { cursor: pointer; }
 .opportunity-labels button.opportunity-label-site:hover { background: #e8e0c8; text-decoration: underline; }
 .opportunity-label-site svg { flex: none; }
 .opportunities-filters button.opportunities-site-filter { color: var(--ms-green); background: #eef4eb; border-color: #9fb7a6; font: inherit;
@@ -801,4 +861,4 @@ button.your-jobs-open:disabled { cursor: progress; opacity: .7; }
 /* The dot trails its part, so a part that wraps starts its line, never a dot. */
 .job-validated li:not(:last-child)::after { content: "·"; margin: 0 7px; }
 .job-validated svg { flex: none; color: #1f6b43; }
-.company-job .job-validated { margin: 6px 0 10px; font-size: 14px; }
+.company-job .job-validated { font-size: 14px; }

@@ -26,11 +26,13 @@
  * `client/src/lib/adaptiveTaps.ts`). So the code also keeps, each checked here: at most five rows that ask the site; a
  * short line under each of its own questions saying why companies ask it (`why`); at most two follow-ups in all, each on
  * one of its own questions and asked only once the site taps one of the choices it names (`follow_up`); for a job with
- * no video reading, the kind of job and its main object read from the description (`sentenceReading`); and a concise
- * title for companies (`title`, owner 2026-11-30), screened like the brief's other words before a company reads it.
+ * no video reading, the kind of job and its main object read from the description (`sentenceReading`); a concise
+ * title for companies (`title`, owner 2026-11-30), screened like the brief's other words before a company reads it; and
+ * the line drawing for the job's picture, from a closed list (`drawing`, owner 2026-12-01; `jobDrawings.ts`).
  */
 import { z } from "zod";
 import type { FitSummaryRow } from "./companyJobPage";
+import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
 import {
   CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, READER_JOB_KINDS,
   isJobFactKey, jobFactLabel, sanitizeJobFacts, type JobFactKey, type JobFacts, type ReaderJobKind,
@@ -98,6 +100,11 @@ export interface StoredJobBrief {
   sentenceReading?: JobBriefSentenceReading;
   /** A concise title for companies (`sanitizeJobBriefTitle`); absent when none was kept. */
   title?: string;
+  /**
+   * The line drawing for the job's picture, chosen by the brief from the closed list and kept by the code's check
+   * (`checkJobDrawing` in `jobDrawings.ts`); absent when none was kept, and the pages draw the job by today's rules.
+   */
+  drawing?: JobDrawingKind;
 }
 
 /* ---------------------------------------------------------------------------------------------- words it may not use */
@@ -323,8 +330,9 @@ export function sanitizeStoredJobBrief(value: unknown): StoredJobBrief | null {
   // The object was checked against the description it was read from when it was written; here its shape again.
   const sentenceReading = stored ? sanitizeSentenceReading(stored, typeof stored.object === "string" ? stored.object : "") : null;
   const title = sanitizeJobBriefTitle(raw.title);
+  const drawing = sanitizeJobDrawingKind(raw.drawing);
   return { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows: sanitizeJobBriefRows(raw.rows), generatedAtIso, inputDigest: raw.inputDigest,
-    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}) };
+    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}), ...(drawing ? { drawing } : {}) };
 }
 
 /* ------------------------------------------------------------------------------------------- values, written by code */

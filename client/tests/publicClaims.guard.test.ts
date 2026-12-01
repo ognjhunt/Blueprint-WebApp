@@ -142,6 +142,8 @@ const FRAME_FILES = [
   "client/src/lib/companyProfiles.ts",
   "client/src/components/site/CompanyProfile.tsx",
   "client/src/components/site/RobotDrawing.tsx",
+  // The job drawings' names, read as each drawing's alt text (owner, 2026-12-01: more drawings for common kinds).
+  "client/src/lib/jobDrawings.ts",
   "client/src/pages/Companies.tsx",
   "client/src/pages/CompanyPublicPage.tsx",
   "server/utils/companyProfiles.ts",

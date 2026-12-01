@@ -2,10 +2,11 @@ import { destinationPictureUrl } from "../utils/websiteDestinationPicture";
 import { appOrigin } from "../utils/appOrigin";
 import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
+import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
-import { jobBriefOfRecord, jobBriefPending, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
+import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
 import { siteJobBriefPayload } from "../../client/src/lib/jobBrief";
 import { loadFirstLookWords } from "../utils/firstLookTable";
 import { INTRODUCTION_FAILED, INTRODUCTION_REFUSAL_SENTENCES, INTRODUCTION_STATEMENT_CHANGED, isIntroductionStatementVersion,
@@ -1719,7 +1720,11 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
       .catch(() => companies) : companies;
     const described = await describedJobView(params, access);
-    return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(companiesRead ? { companiesRead } : {}),
+    // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
+    // words under "What companies read", only while companies can see the job, as they read it on its page.
+    const robotsWanted = access.listed ? robotPreferenceOf(params.request as Record<string, any>) : [];
+    const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
+    return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");
@@ -2017,6 +2022,8 @@ router.get("/:token/status", async (req: Request, res: Response) => {
     const siteBrief = ownerRecord ? siteJobBriefOf(ownerRecord, brief) : null;
     // Whether the brief may still land: the quick taps after posting wait a few seconds for it (owner, 2026-11-30).
     const siteBriefPending = ownerRecord && !siteBrief ? await jobBriefPending(ownerRecord, brief).catch(() => false) : false;
+    // The drawing the brief chose for the job's picture, as companies' cards show it (`jobDrawings.ts`), for the owner only.
+    const jobDrawing = ownerRecord ? jobDrawingOfRecord(ownerRecord, brief) : null;
     return res.status(200).json({
       ok: true,
       scope: payload.scope,
@@ -2065,12 +2072,15 @@ router.get("/:token/status", async (req: Request, res: Response) => {
         ? { ...companyStatus, described: { ...companyStatus.described, sentTo: request.contactEmail } } : companyStatus,
       // The site's tap answers to the few quick questions (PACKAGE_E E1), for the owner only.
       jobFacts: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? readJobFacts(request.answerSource) : null,
+      // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for its Job settings; none is any kind.
+      robotKinds: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? robotPreferenceOf(request.answerSource) : null,
       // What the video reading says the job is and handles: the quick questions choose themselves by its kind and name
       // its object ("How heavy is the cake batter?").
       jobReading: payload.scope === "owner" && request && !request.captureRights.consent_revoked ? jobReadingOf(request.answerSource) : null,
       // The job brief's questions, for the owner only, in place of the catalog's while the brief is used.
       jobBrief: siteBrief ? siteJobBriefPayload(siteBrief) : null,
       jobBriefPending: siteBriefPending,
+      ...(jobDrawing ? { jobDrawing } : {}),
       // The first look as the Pipeline's published table words it (conditional rows said plainly), for the owner only.
       firstLookTable,
       // The job's outlook (`jobOutlook`): the one decision the page shows its screen from, for the owner only.

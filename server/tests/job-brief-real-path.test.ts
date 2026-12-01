@@ -86,6 +86,18 @@ describe("the job brief through the runtime", () => {
     expect(lanes()[0].settlement.actual_cost_usd).toBeLessThanOrEqual(lanes()[0].admission.maximum_cost_usd);
   });
 
+  it("names the drawing for the job's picture in that same one request, and stores it only from the closed list", async () => {
+    created.mockResolvedValue(answer(JSON.stringify({ ...ROWS, job_drawing: "pick_and_place" })));
+    const { ensureJobBrief } = await import("../utils/jobBrief");
+    const written = await ensureJobBrief(ID);
+    expect(created).toHaveBeenCalledTimes(1);
+    // The prompt asks for it, with the closed list.
+    expect(JSON.stringify(created.mock.calls[0][0])).toContain("job_drawing");
+    expect(written).toMatchObject({ drawing: "pick_and_place" });
+    expect(state.docs.get(`inboundRequests/${ID}`)).toMatchObject({ job_brief: { drawing: "pick_and_place" },
+      job_brief_run: { status: "done", drawingDisagreement: null } });
+  });
+
   it("makes one request for an answer that is not JSON, stores nothing and tries again only after its wait", async () => {
     created.mockResolvedValue(answer("The lamp is light."));
     const { ensureJobBrief } = await import("../utils/jobBrief");

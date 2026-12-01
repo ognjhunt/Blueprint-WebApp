@@ -6,7 +6,9 @@
  * and read the stored value back for a payload. Free text is never accepted: an answer to a question of the job's
  * brief (`client/src/lib/jobBrief.ts`) is the index of the choice tapped, under `custom`.
  */
-import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
+import { ROBOT_PREFERENCE_FIELD } from "../../client/src/lib/robotPreference";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import {
   CUSTOM_JOB_FACT_ID, JOB_FACT_KEYS, isCustomJobFactAnswer, isJobFactCode, isJobFactKey, sanitizeJobFacts, type CustomJobFactAnswer,
@@ -86,6 +88,27 @@ export async function saveJobFactTap(requestId: string, tap: JobFactTap, now = n
     // `update` with the whole map replaces the field's value, so nothing but known codes remains under it;
     // every other field on the job is untouched.
     tx.update(ref, { [JOB_FACTS_FIELD]: stored });
+    return stored;
+  });
+}
+
+/**
+ * Write the kinds of robot the site wants (owner, 2026-12-01; `client/src/lib/robotPreference.ts`), already checked as a
+ * closed list, each kind once, in one transaction that re-reads the job: a job whose site withdrew is refused and nothing
+ * is written. An empty list is any kind: the field is removed, so the job reads as one whose site never chose. Every other
+ * field on the job is untouched. Returns the kinds stored.
+ */
+export async function saveRobotPreference(requestId: string, kinds: readonly RobotKind[]): Promise<RobotKind[]> {
+  if (!db) throw new JobFactsRefused("store_unavailable");
+  const store = db;
+  const ref = store.collection("inboundRequests").doc(requestId);
+  const stored = robotKindsOf(kinds);
+  return store.runTransaction(async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists) throw new JobFactsRefused("job_missing");
+    const record = (snapshot.data() ?? {}) as Record<string, unknown>;
+    if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
+    tx.update(ref, { [ROBOT_PREFERENCE_FIELD]: stored.length ? stored : admin.firestore.FieldValue.delete() });
     return stored;
   });
 }

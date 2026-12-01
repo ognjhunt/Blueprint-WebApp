@@ -22,9 +22,11 @@ import {
 import {
   PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_MIN, PAST_WORK_YEAR_REFUSED, PROFILE_REFUSAL_SENTENCES,
   ROBOT_KINDS, ROBOT_KIND_LABELS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, acceptedOwnSiteUrl, companyPagePath, pastWorkYearOk,
-  type RobotKind,
+  offerRobotKinds, robotKindsOf, type RobotKind,
 } from "@/lib/companyProfiles";
-import { RobotDrawing } from "@/components/site/RobotDrawing";
+import { RobotIcon } from "@/components/site/RobotDrawing";
+import { JobDrawing } from "@/components/site/TaskThumbnail";
+import "@/components/workspace/offer-form.css";
 
 /** The form's own words. */
 export const PILOT_FORM_SAVED = "Saved.";
@@ -34,8 +36,13 @@ export const PILOT_FORM_PAYS_INVALID = "Enter what the site pays in US dollars, 
 export const PILOT_FORM_KINDS_REQUIRED = "Choose at least one kind of job you take.";
 export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every US state.";
 /** Spec 10: the two blocks under the offer's own fields, and the company's own page. */
-export const ROBOTS_LEGEND = "Robots you use (optional)";
-export const ROBOT_MODELS_HINT = `Up to ${ROBOT_MODELS_MAX} model names, such as UR10e.`;
+/** The robots each offer uses, chosen by picture (owner, 2026-12-01). */
+export const OFFER_ROBOTS_LEGEND = "Which robots do this job?";
+export const OFFER_ROBOTS_HINT = "Optional. Choose every kind of robot this offer uses. Anyone can see them on your company page.";
+export const JOB_KINDS_LEGEND = "Jobs you take";
+export const JOB_KINDS_HINT = "Choose at least one. Each offer is matched to jobs on its own.";
+export const ROBOT_MODELS_LEGEND = "Robot models (optional)";
+export const ROBOT_MODELS_HINT = `Up to ${ROBOT_MODELS_MAX} model names, such as UR10e. Shown with all your offers.`;
 export const ADD_MODEL_LABEL = "Add a model";
 export const PAST_WORK_LEGEND = "Past work (optional)";
 export const PAST_WORK_HINT = "Jobs you have done, on Blueprint or on your own. Say what the job was, not who it was for. Sites see it as your own claim.";
@@ -50,7 +57,14 @@ export const MORE_ABOUT_OFFER = "More about your offer (optional)";
 /** Up to three offers, one per kind of job (owner, 2026-11-30): the list over the form, and its one line for offers 2 and 3. */
 export const OFFERS_NAV_LABEL = "Your deployment offers";
 export const ADD_ANOTHER_OFFER = "Add another offer";
-export const OFFER_COMPANY_FIELDS_LINE = "Your booking link, robots and past work are on offer 1, and go with each of your offers.";
+export const OFFER_COMPANY_FIELDS_LINE = "Your booking link, robot models and past work are on offer 1, and go with each of your offers.";
+/** The fold's groups (owner, 2026-12-01: "tidied"). */
+export const MORE_GROUP_LIMITS = "What this offer takes";
+export const MORE_GROUP_TERMS = "Your terms";
+export const MORE_GROUP_COMPANY = "About your company";
+export const MORE_GROUP_COMPANY_HINT = "Said once, here on offer 1, and shown with each of your offers.";
+/** The parts of the fold a link from the company's home can open (`CompanyHome`'s checklist). */
+const FOLDED_TARGETS = ["more", "booking-link", "robot-models", "past-work"];
 const MAX_OFFERS = 3;
 type OfferLine = { index: number; published: boolean; kinds: OfferJobType[] };
 /** The offer the address names (`?offer=2` or `3`), else offer 1. */
@@ -73,11 +87,11 @@ type Draft = {
   paysOnceAtRate: boolean;
   allStates: boolean; states: string[]; weeks: string; pays: "nothing" | "once" | "monthly"; low: string; high: string;
   siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
-  bookingUrl: string; robotKinds: RobotKind[]; models: string[]; pastWork: PastWorkDraft[];
+  bookingUrl: string; offerRobots: RobotKind[]; companyRobots: RobotKind[]; models: string[]; pastWork: PastWorkDraft[];
 };
 const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false, allStates: true, states: [], weeks: "4", pays: "nothing",
   low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
-  robotKinds: [], models: [], pastWork: [] };
+  offerRobots: [], companyRobots: [], models: [], pastWork: [] };
 function draftOf(offer: PilotOfferView | null): Draft {
   if (!offer) return EMPTY;
   const pays = offer.terms.sitePays;
@@ -88,7 +102,10 @@ function draftOf(offer: PilotOfferView | null): Draft {
     low: pays.kind === "nothing" ? "" : String(pays.low), high: pays.kind === "nothing" ? "" : String(pays.high),
     siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart, afterPilot: offer.terms.afterPilot,
     autoIntroduce: offer.autoIntroduce === true, bookingUrl: offer.bookingUrl ?? "",
-    robotKinds: offer.robots?.kinds ?? [], models: offer.robots?.models ?? [],
+    // The robots this offer uses (owner, 2026-12-01), and the company's own robots as saved before offers had their own,
+    // sent back unchanged with offer 1 so an offer that has not said its own still reads them (`offerRobotKinds`).
+    offerRobots: offerRobotKinds({ robotKinds: offer.robotKinds }, offer.robots), companyRobots: robotKindsOf(offer.robots?.kinds),
+    models: offer.robots?.models ?? [],
     pastWork: (offer.pastWork ?? []).map(entry => ({ kind: entry.kind, robot: entry.robot, year: String(entry.year), line: entry.line,
       url: entry.url ?? "" })) };
 }
@@ -154,6 +171,15 @@ export default function PilotOfferSettings() {
     return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [currentUser?.uid]);
 
+  // A link from the company's home to one part of the form (`CompanyHome`'s checklist): the fold opens when the part is in it.
+  useEffect(() => {
+    if (state !== "ready" || typeof window === "undefined") return;
+    const target = window.location.hash.slice(1);
+    if (!target) return;
+    if (FOLDED_TARGETS.includes(target)) openMore();
+    document.getElementById(target)?.scrollIntoView?.({ block: "start" });
+  }, [state]);
+
   async function save(published: boolean) {
     if (!currentUser || !statement || saving) return;
     if (!draft.kinds.length) { setMessage(PILOT_FORM_KINDS_REQUIRED); return; }
@@ -185,7 +211,9 @@ export default function PilotOfferSettings() {
           terms: { weeks: Number(draft.weeks), sitePays, siteProvides: draft.siteProvides, earliestStart: draft.earliestStart,
             afterPilot: draft.afterPilot, ...(draft.paysOnceAtRate ? { paysOnceAtRate: true } : {}) },
           statementVersion: statement.version,
-          ...(lists ? { robots: { kinds: draft.robotKinds, models: [...new Set(models)] },
+          // Each offer's own robots, under a statement that lists them (owner, 2026-12-01).
+          ...(pilotOfferStatementLists(statement.version) ? { robotKinds: robotKindsOf(draft.offerRobots) } : {}),
+          ...(lists ? { robots: { kinds: draft.companyRobots, models: [...new Set(models)] },
             pastWork: pastWork.map(entry => ({ kind: entry.kind, robot: entry.robot, year: Number(entry.year), line: entry.line.trim(),
               url: entry.url.trim() || null })) } : {}),
           // On, the switch is the company's Apply given in advance under its response line, shown under it: its version.
@@ -210,47 +238,82 @@ export default function PilotOfferSettings() {
   const lists = statement ? pilotOfferStatementLists(statement.version) && index === 1 : false;
   const thisYear = new Date().getFullYear();
 
+  const statusWords = !offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED;
+  const listsRobots = statement ? pilotOfferStatementLists(statement.version) : false;
+
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
     {/* The page's own tab title and description (owner-approved, stress test J-23): never the home page's. */}
     <SEO title={PILOT_OFFER_SEO_TITLE} description={PILOT_OFFER_SEO_DESCRIPTION} />
+    <div className="of-page">
+    <p className="of-back"><Link className="ws-link" href="/settings">← Settings</Link></p>
     <h1>{PILOT_OFFER_FORM_HEADING}</h1>
-    <p className="ws-note"><Link className="ws-link" href="/settings">← Settings</Link></p>
     {state === "loading" && <p role="status">Loading…</p>}
     {state === "error" && <p role="alert">{PILOT_FORM_LOAD_FAILED}</p>}
     {state === "refused" && <p role="alert">{refusal}</p>}
     {state === "ready" && <>
-      {company && <div className="ws-pilot-offer-company">
-        <CompanyMark name={company.name} src={markSrc} />
-        <div><strong>{company.name}</strong>{company.website && <span>{websiteHost(company.website)}</span>}</div>
-      </div>}
-      {company && markSrc && offer?.published && <p className="ws-note">{PILOT_OFFER_MARK_LINE}</p>}
-      {offer?.published && offer.publicSlug && pilotOfferStatementLists(offer.statementVersion) && <p className="ws-note">
-        <a className="ws-link" href={companyPagePath(offer.publicSlug)} target="_blank" rel="noreferrer">{YOUR_PAGE_LINK}
-          <ExternalLink size={13} aria-hidden="true" /></a></p>}
-      <p>{PILOT_OFFER_FORM_LEAD}</p>
+      <p className="of-lead">{PILOT_OFFER_FORM_LEAD}</p>
+      {/* The company as a site sees it beside its offer: its mark, name and website, where the offer stands, its page. */}
+      <div className="of-company">
+        {company && <CompanyMark name={company.name} src={markSrc} size={48} />}
+        <div className="of-company-text">
+          {company && <strong>{company.name}</strong>}
+          {company?.website && <span>{websiteHost(company.website)}</span>}
+        </div>
+        <p role="status" className={`of-status${offer?.published ? " of-status-on" : ""}`}>{statusWords}</p>
+        {offer?.published && offer.publicSlug && pilotOfferStatementLists(offer.statementVersion) && <a className="of-page-link"
+          href={companyPagePath(offer.publicSlug)} target="_blank" rel="noreferrer">{YOUR_PAGE_LINK}
+          <ExternalLink size={13} aria-hidden="true" /></a>}
+      </div>
+      {company && markSrc && offer?.published && <p className="ws-note of-note">{PILOT_OFFER_MARK_LINE}</p>}
       {/* Each of the company's offers in one line, this one marked, and the way to another while it has fewer than three. */}
-      {(offers.length > 0 || index > 1) && <nav className="ws-offer-list" aria-label={OFFERS_NAV_LABEL}><ul>
+      {(offers.length > 0 || index > 1) && <nav className="ws-offer-list of-offers" aria-label={OFFERS_NAV_LABEL}><ul>
         {offers.map(line => <li key={line.index}><a href={offerPath(line.index)} aria-current={line.index === index ? "page" : undefined}>
-          <strong>Offer {line.index}</strong>
-          <span>{line.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind]).join(", ")}{line.published ? "" : " · Paused"}</span></a></li>)}
-        {!offers.some(line => line.index === index) && <li><a href={offerPath(index)} aria-current="page"><strong>Offer {index}</strong>
-          <span>New</span></a></li>}
+          <span className="of-offer-picture" aria-hidden="true"><JobDrawing kind={line.kinds[0] ?? "other"} /></span>
+          <span className="of-offer-words"><strong>Offer {line.index}</strong>
+          <span>{line.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind]).join(", ")}{line.published ? "" : " · Paused"}</span></span></a></li>)}
+        {!offers.some(line => line.index === index) && <li><a href={offerPath(index)} aria-current="page">
+          <span className="of-offer-words"><strong>Offer {index}</strong><span>New</span></span></a></li>}
         {offers.length < MAX_OFFERS && offers.some(line => line.index === index) && offers.length >= 1 && <li>
           <a className="ws-offer-add" href={offerPath(offers.length + 1)}><Plus size={14} aria-hidden="true" />{ADD_ANOTHER_OFFER}</a></li>}
       </ul></nav>}
-      {index > 1 && <p className="ws-note">{OFFER_COMPANY_FIELDS_LINE}</p>}
-      {lists && <p className="ws-note">{FORM_LISTED_LINE}</p>}
-      <p role="status">{!offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED}</p>
-      {/* The one required field first, then Publish; the rest folded, each with its default (owner, 2026-11-30; C-11). A field
-          the browser itself refuses (the weeks) opens the fold, so its message is never hidden. */}
-      <form className="ws-form ws-section ws-pilot-offer" onSubmit={submit} onInvalidCapture={openMore} aria-label={PILOT_OFFER_FORM_HEADING}>
-        <fieldset className="ws-option-columns"><legend>Jobs you take</legend>
-          {PILOT_OFFER_JOB_TYPES.map(kind => <label key={kind}><input type="checkbox" checked={draft.kinds.includes(kind)}
-            onChange={() => set({ kinds: toggled(draft.kinds, kind) })} /> {PILOT_OFFER_JOB_TYPE_LABELS[kind]}</label>)}
-        </fieldset>
-        <details className="ws-offer-more" ref={more}>
-        <summary>{MORE_ABOUT_OFFER}</summary>
+      {index > 1 && <p className="ws-note of-note">{OFFER_COMPANY_FIELDS_LINE}</p>}
+      {lists && <p className="ws-note of-note">{FORM_LISTED_LINE}</p>}
+      {/* The one required field first, then the robots, then Publish; the rest folded, each with its default (owner,
+          2026-11-30; C-11; robots by picture, owner 2026-12-01). A field the browser itself refuses (the weeks) opens the
+          fold, so its message is never hidden. */}
+      <form className="ws-form ws-section ws-pilot-offer of-form" onSubmit={submit} onInvalidCapture={openMore} aria-label={PILOT_OFFER_FORM_HEADING}>
+        <div className="of-step">
+          <span className="of-step-number" aria-hidden="true">1</span>
+          <fieldset className="of-tiles of-job-tiles" aria-describedby="offer-kinds-hint"><legend>{JOB_KINDS_LEGEND}</legend>
+            <p className="of-hint" id="offer-kinds-hint">{JOB_KINDS_HINT}</p>
+            <div className="of-tile-grid">
+              {PILOT_OFFER_JOB_TYPES.map(kind => <label key={kind} className="of-tile">
+                <input type="checkbox" checked={draft.kinds.includes(kind)} onChange={() => set({ kinds: toggled(draft.kinds, kind) })} />
+                <span className="of-tile-picture" aria-hidden="true"><JobDrawing kind={kind} /></span>
+                <span className="of-tile-label">{PILOT_OFFER_JOB_TYPE_LABELS[kind]}</span>
+              </label>)}
+            </div>
+          </fieldset>
+        </div>
+        {listsRobots && <div className="of-step">
+          <span className="of-step-number" aria-hidden="true">2</span>
+          <fieldset className="of-tiles of-robot-tiles" id="offer-robots" aria-describedby="offer-robots-hint"><legend>{OFFER_ROBOTS_LEGEND}</legend>
+            <p className="of-hint" id="offer-robots-hint">{OFFER_ROBOTS_HINT}</p>
+            <div className="of-tile-grid">
+              {ROBOT_KINDS.map(kind => <label key={kind} className="of-tile of-robot-tile">
+                <input type="checkbox" checked={draft.offerRobots.includes(kind)} onChange={() => set({ offerRobots: toggled(draft.offerRobots, kind) })} />
+                <span className="of-tile-picture" aria-hidden="true"><RobotIcon kind={kind} /></span>
+                <span className="of-tile-label">{ROBOT_KIND_LABELS[kind]}</span>
+              </label>)}
+            </div>
+          </fieldset>
+        </div>}
+        <details className="ws-offer-more of-more" id="more" ref={more}>
+        <summary><span className="of-more-title">{MORE_ABOUT_OFFER}</span>
+          <span className="of-more-hint">Limits, where you work, your terms{index === 1 ? ", booking link and past work" : ""}</span></summary>
         <div className="ws-offer-more-fields">
+        <div className="of-group">
+        <h2 className="of-group-title">{MORE_GROUP_LIMITS}</h2>
         <label>Heaviest item you handle, in kg (leave empty for no limit)
           <input inputMode="decimal" value={draft.maxKg} onChange={event => set({ maxKg: event.target.value })} /></label>
         <label>Largest item you handle<select value={draft.maxSide} onChange={event => set({ maxSide: event.target.value as PilotSizeLimit | "" })}>
@@ -275,6 +338,9 @@ export default function PilotOfferSettings() {
             <input type="checkbox" checked={draft.states.includes(code)} onChange={() => set({ states: toggled(draft.states, code) })} /> {US_STATE_NAMES[code]}
           </label>)}</div>}
         </fieldset>
+        </div>
+        <div className="of-group">
+        <h2 className="of-group-title">{MORE_GROUP_TERMS}</h2>
         <label>First stage, in weeks<input type="number" min={PILOT_WEEKS_MIN} max={PILOT_WEEKS_MAX} step={1} required value={draft.weeks}
           onChange={event => set({ weeks: event.target.value })} /></label>
         <fieldset><legend>What the site pays for the first stage</legend>
@@ -297,17 +363,28 @@ export default function PilotOfferSettings() {
           {CHARGE_MODELS.map(model => <option key={model} value={model}>{CHARGE_MODEL_LABELS[model]}</option>)}
         </select></label>
         {/* The company's own term (owner-approved, 2026-11-30); a site whose job fits reads it in its own words. */}
+        <div className="of-check-block">
         <label className="ws-check-row"><input type="checkbox" checked={draft.paysOnceAtRate} aria-describedby="pilot-offer-rate-hint"
           onChange={() => set({ paysOnceAtRate: !draft.paysOnceAtRate })} /> {PAYS_ONCE_AT_RATE_COMPANY}</label>
         <p className="ws-note" id="pilot-offer-rate-hint">{PAYS_ONCE_AT_RATE_HINT}</p>
-        {index === 1 && <><label>{BOOKING_LINK_LABEL}
+        </div>
+        {autoIntroduceIsOffered() && <div className="ws-auto-introduce">
+          <label className="ws-switch"><input type="checkbox" role="switch" checked={draft.autoIntroduce}
+            aria-describedby={draft.autoIntroduce ? "pilot-offer-auto-introduce" : undefined}
+            onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_CURRENT_LABEL}</label>
+          {draft.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">{COMPANY_RESPONSE_STATEMENT}</p>}
+        </div>}
+        </div>
+        {index === 1 && <div className="of-group">
+        <h2 className="of-group-title">{MORE_GROUP_COMPANY}</h2>
+        <p className="ws-note of-group-hint">{MORE_GROUP_COMPANY_HINT}</p>
+        <div className="of-check-block" id="booking-link">
+        <label>{BOOKING_LINK_LABEL}
           <input type="url" inputMode="url" maxLength={BOOKING_URL_MAX} value={draft.bookingUrl} aria-describedby="pilot-offer-booking-hint"
             placeholder="https://" onChange={event => set({ bookingUrl: event.target.value })} /></label>
-        <p className="ws-note" id="pilot-offer-booking-hint">{BOOKING_LINK_HINT}</p></>}
-        {lists && <fieldset className="ws-offer-robots"><legend>{ROBOTS_LEGEND}</legend>
-          <div className="ws-robot-choices">{ROBOT_KINDS.map(kind => <label key={kind} className="ws-robot-choice">
-            <input type="checkbox" checked={draft.robotKinds.includes(kind)} onChange={() => set({ robotKinds: toggled(draft.robotKinds, kind) })} />
-            <RobotDrawing kind={kind} /></label>)}</div>
+        <p className="ws-note" id="pilot-offer-booking-hint">{BOOKING_LINK_HINT}</p>
+        </div>
+        {lists && <fieldset className="ws-offer-robots" id="robot-models"><legend>{ROBOT_MODELS_LEGEND}</legend>
           <div className="ws-models">
             {draft.models.map((model, index) => <div key={index} className="ws-model">
               <input aria-label={`Model ${index + 1}`} maxLength={ROBOT_MODEL_MAX_CHARS} value={model}
@@ -320,7 +397,7 @@ export default function PilotOfferSettings() {
             <p className="ws-note">{ROBOT_MODELS_HINT}</p>
           </div>
         </fieldset>}
-        {lists && <fieldset className="ws-past-work"><legend>{PAST_WORK_LEGEND}</legend>
+        {lists && <fieldset className="ws-past-work" id="past-work"><legend>{PAST_WORK_LEGEND}</legend>
           <p className="ws-note">{PAST_WORK_HINT}</p>
           {draft.pastWork.map((entry, index) => <fieldset key={index} className="ws-past-entry">
             <legend>{`Past work ${index + 1}`}</legend>
@@ -343,22 +420,18 @@ export default function PilotOfferSettings() {
           {draft.pastWork.length < PAST_WORK_MAX && <button type="button" className="ws-add"
             onClick={() => set({ pastWork: [...draft.pastWork, newPastWork(draft.kinds)] })}><Plus size={15} aria-hidden="true" />{ADD_PAST_WORK_LABEL}</button>}
         </fieldset>}
-        {autoIntroduceIsOffered() && <div className="ws-auto-introduce">
-          <label className="ws-switch"><input type="checkbox" role="switch" checked={draft.autoIntroduce}
-            aria-describedby={draft.autoIntroduce ? "pilot-offer-auto-introduce" : undefined}
-            onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_CURRENT_LABEL}</label>
-          {draft.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">{COMPANY_RESPONSE_STATEMENT}</p>}
         </div>}
         </div>
         </details>
-        <div className="ws-form-actions">
+        <div className="ws-form-actions of-actions">
           <button className="ws-primary" disabled={saving} aria-describedby="pilot-offer-statement">
             {saving ? "Saving…" : offer?.published ? "Save changes" : "Publish"}</button>
           {offer?.published && <button type="button" className="ws-link" disabled={saving} onClick={() => void save(false)}>Pause the offer</button>}
         </div>
-        {statement && <p className="ws-note" id="pilot-offer-statement">{statement.text}</p>}
-        {message && <p role="status">{message}</p>}
+        {statement && <p className="ws-note of-statement" id="pilot-offer-statement">{statement.text}</p>}
+        {message && <p role="status" className="of-message">{message}</p>}
       </form>
     </>}
+    </div>
   </AppShell>;
 }

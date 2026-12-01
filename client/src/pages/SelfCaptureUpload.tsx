@@ -11,7 +11,11 @@ import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
 import { sanitizeSitePilotOffers, type SitePilotOffers } from "@/lib/pilotOffers";
 import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
+import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
+import type { RobotKind } from "@/lib/robotKinds";
+import { RobotPreferenceEditor } from "@/components/site/RobotPreferenceTiles";
 import { sanitizeSiteJobBrief, type SiteJobBrief } from "@/lib/jobBrief";
+import { sanitizeJobDrawingKind, type JobDrawingKind } from "@/lib/jobDrawings";
 import type { FirstLookWords } from "@/lib/firstLookWords";
 import { TaskTargetChoice, type TaskTargetChoiceView } from "@/components/site/TaskTargetChoice";
 import { TaskDestinationAnswered, TaskDestinationChoice, isDestinationChoice, type TaskDestinationChoiceView } from "@/components/site/TaskDestinationChoice";
@@ -84,12 +88,16 @@ type TaskStatus = {
   sceneViewUrl?: string | null;
   /** The site's tap answers to the few quick questions (PACKAGE_E E1), for the owner only. */
   jobFacts?: unknown;
+  /** The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), for the owner only; empty is any kind. */
+  robotKinds?: RobotKind[] | null;
   /** What the video reading says the job is and what it handles: the quick questions choose and word themselves by it. */
   jobReading?: JobReading | null;
   /** The job brief's questions, asked in place of the catalog's while the brief is used (`client/src/lib/jobBrief.ts`). */
   jobBrief?: SiteJobBrief | null;
   /** Whether the brief may still land: the quick taps after posting wait a few seconds for it (owner, 2026-11-30). */
   jobBriefPending?: boolean;
+  /** The line drawing the brief chose for the job's picture, as companies' cards show it (`jobDrawings.ts`); null for none. */
+  jobDrawing?: JobDrawingKind | null;
   /** The first look as the Pipeline's published table words it, for the owner only. */
   firstLookTable?: FirstLookWords | null;
   /** What the delivered simulation holds (`simulationContentsOf`), for the owner only; null before one is delivered. */
@@ -674,9 +682,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             // An outlook that missed the server's deadline is not a new phase: the last good one stays, within the hold.
             outlook: keptOutlook ? currentStatus.current?.outlook ?? null : outlookLate ? null : data.outlook ?? null,
             jobFacts: data.scope === "owner" ? data.jobFacts ?? null : null,
+            robotKinds: data.scope === "owner" ? parseRobotPreference(data.robotKinds) : null,
             jobReading: data.scope === "owner" ? sanitizeJobReading(data.jobReading) : null,
             jobBrief: data.scope === "owner" ? sanitizeSiteJobBrief(data.jobBrief) : null,
             jobBriefPending: data.scope === "owner" && data.jobBriefPending === true,
+            jobDrawing: data.scope === "owner" ? sanitizeJobDrawingKind(data.jobDrawing) : null,
             firstLookTable: data.scope === "owner" && data.firstLookTable && Array.isArray(data.firstLookTable.rows) ? data.firstLookTable : null,
             simulationContents: data.scope === "owner" ? readSimulationContents(data.simulationContents) : null,
             captureReceived: data.captureReceived === true,
@@ -1048,6 +1058,12 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       <TaskBriefReview key={token} token={token} brief={brief} account={siteAccount} optionalAccount onConfirmed={onBriefConfirmed} />
     </>}
   </details> : null;
+  // The kind of robot the site wants (owner, 2026-12-01; `robotPreference.ts`): its own row in Job settings, as the start
+  // form's "Add details" asked it, changed with one Save; the offers that fit the job follow it on the next read.
+  const robotsSetting = scope === "owner" && !withdrawn && token && status?.robotKinds ? <details id="job-robot-preference">
+    <summary>{ROBOT_PREFERENCE_SETTINGS_LABEL}</summary>
+    <RobotPreferenceEditor token={token} initial={status.robotKinds} onSaved={() => setStatusRefresh(value => value + 1)} />
+  </details> : null;
   // Job settings: every optional control, one per row. "Stop using my video" is among them until there is an answer;
   // under an answer it sits on the job page itself, two taps from stopping (ledger AL43).
   const settingsScreen = <>
@@ -1057,6 +1073,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       ...(scope === "owner" && link.status === "valid" && !withdrawn && saved ? [{ key: "video", label: startingVideoUpdate ? "Opening…" : NEW_VIDEO_LABEL,
         onClick: () => void updateVideo() }] : []),
       ...(editJob ? [{ key: "job", label: EDIT_JOB_LABEL, body: editJob }] : []),
+      ...(robotsSetting ? [{ key: "robots", label: ROBOT_PREFERENCE_SETTINGS_LABEL, body: robotsSetting }] : []),
       ...(status?.claimUrl && !accountHold && !withdrawn ? [{ key: "account", label: "Save to my account", href: status.claimUrl }] : []),
       ...(sceneViewUrl ? [{ key: "scene", label: VIEW_SIMULATION_LABEL, href: sceneViewUrl }] : []),
       ...(processingSection ? [{ key: "processing", label: "Processing status", body: processingSection }] : []),
@@ -1117,7 +1134,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* The job's header card (owner, 2026-12-01): the picture companies see for the job, "Your job" and where it stands,
           the page's one place for its status (a listed job's chip alone: the tracker under Applicants says the rest). The
           posting flow's three-step line is not repeated here: the job is past its steps. */}
-      <JobHeader title={brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""}>
+      <JobHeader title={brief?.summary?.trim() || YOUR_JOB_TITLE} taskFamily={taskFamily ?? ""} drawing={status?.jobDrawing ?? null}>
         {/* The sentence once: as companies read it when they can (below), else as the site wrote it, here. */}
         {!companyStatus?.companiesRead && brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
         <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}

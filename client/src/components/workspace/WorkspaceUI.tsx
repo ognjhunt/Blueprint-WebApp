@@ -17,6 +17,7 @@ export function Frame({
   action,
   back,
   contentClassName,
+  heading,
 }: {
   query: WorkspaceQuery;
   active: AppView;
@@ -25,6 +26,8 @@ export function Frame({
   action?: ReactNode;
   back?: { href: string; label: string };
   contentClassName?: string;
+  /** The page's own header in place of the title row, once the account has loaded (a company's home). */
+  heading?: ReactNode;
 }) {
   return (
     <AppShell
@@ -47,7 +50,7 @@ export function Frame({
               ← {back.label}
             </Link>
           )}
-          <header className="ws-heading">
+          {heading && !query.isLoading && !query.error ? heading : <header className="ws-heading">
             <div>
               {!back && (
                 <p>{query.data?.profile.organization || "Your account"}</p>
@@ -55,7 +58,7 @@ export function Frame({
               <h1>{title}</h1>
             </div>
             {!query.isLoading && !query.error && action}
-          </header>
+          </header>}
           {query.isLoading ? (
             <p className="ws-loading" role="status">
               Loading…

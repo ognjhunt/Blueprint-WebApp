@@ -34,6 +34,10 @@
  *  - THE SUMMARY LINE'S PASS (`server/utils/jobSummaryLine.ts`). A SCRIPTED, SYNTHETIC picker
  *    (`scriptedSummaryPicker` below) copies phrases out of the sentence by position; no model reads it. The
  *    claim, the per-job cap, the code check and the stored result around it are real.
+ *  - THE SUMMARY LINE'S CHECK (`server/utils/jobSummaryReview.ts`, owner 2026-12-01). A SCRIPTED, SYNTHETIC reviewer
+ *    (`scriptedSummaryReview`, `scriptedSummaryReviewer.ts`) says by rule whether each chip the code check kept reads as
+ *    a label (a weight, a time, a pronoun or a run into the next sentence does not); no model reads it. The hold against
+ *    the job's cap, the deadline, the reading of its answer and the chips it drops are real.
  *  - THE JOB BRIEF'S PASS (`server/utils/jobBrief.ts`), OFF BY DEFAULT: with it off no brief is written (no model is
  *    configured), so every spec keeps today's quick questions. `POST /api/reliability/job-brief?on=1` turns on a
  *    SCRIPTED, SYNTHETIC pass (`scriptedJobBrief` below) that reads the description's words by rule: a kind and an
@@ -46,6 +50,7 @@ import https from 'node:https';
 import dnsPromises from 'node:dns/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import type { Express, Request, Response, NextFunction } from 'express';
+import { scriptedSummaryReview } from './scriptedSummaryReviewer';
 
 const MODEL_HOST = 'generativelanguage.googleapis.com';
 const MAIL_PROVIDER_HOST = 'api.resend.com';
@@ -114,9 +119,50 @@ async function scriptedSummaryPicker(input: { text: string }) {
  * SYNTHETIC. The job brief's pass (`server/utils/jobBrief.ts`), scripted and deterministic: the kind from the description's
  * words ("pallet" palletizing, "wipe", "clean" or "mop" other, "carry" or "deliver" transport, "machine" machine tending,
  * else pick and place), the object as the first word after the first that is not an article, one catalog question for
- * the kind, one question of its own naming the object with a follow-up on its first choice, the hours a day, and a title
- * of the description's own first words (up to a place or a time). Nothing here watches a video or reads a model.
+ * the kind, one question of its own naming the object with a follow-up on its first choice, the hours a day, a title
+ * of the description's own first words (up to a place or a time), and the drawing for the job's picture from the first
+ * sentence's words (`scriptedDrawing`). Nothing here watches a video or reads a model.
  */
+/**
+ * SYNTHETIC. The brief's drawing for the job's picture (`client/src/lib/jobDrawings.ts`), by plain keywords on the
+ * description's first sentence (its leading verb first, then the first match below), so runs show varied drawings;
+ * "other" when none matches. The app's own check (`checkJobDrawing`) still decides what is kept.
+ */
+const SCRIPTED_DRAWINGS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b(?:off|from|out of) (?:\w+ ){0,3}pallets?\b|\bde-?palleti[sz]|\bunstack/, 'depalletizing'],
+  [/\bpallet|\bstack/, 'palletizing'],
+  [/\bunload|\btrailer|\btruck/, 'unloading'],
+  [/\bcnc\b|\bmachin|\blathe|\bpress\b/, 'machine_tending'],
+  [/\bweld|\bsolder/, 'welding'],
+  [/\bpaint|\bspray|\bcoat/, 'painting'],
+  [/\bsand(?:s|ing)?\b|\bpolish|\bgrind|\bdeburr/, 'finishing'],
+  [/\bassembl|\bscrew|\bfasten|\bbolt/, 'assembly'],
+  [/\bsort|\binduct/, 'sorting'],
+  [/\blabel/, 'labeling'],
+  [/\bharvest|\bgreenhouse|\bcrops?\b|\bstrawberr/, 'harvesting'],
+  [/\bfold|\btowel|\blaundr|\blinen/, 'laundry_folding'],
+  [/\bdish|\bplates\b|\bcutlery/, 'dish_handling'],
+  [/\blab\b|\bsamples?\b|\bvials?\b|\btubes?\b/, 'lab_samples'],
+  [/\bscrub|\bmop|\bclean|\bwipe|\bvacuum|\bsweep/, 'cleaning'],
+  [/\belevator|\b(?:each|every|between) floors?\b/, 'floor_delivery'],
+  [/\bkit(?:s|ting)?\b/, 'kitting'],
+  [/\bshel(?:f|ves)\b.*\b(?:stock|restock|fill)|\brestock/, 'shelf_stocking'],
+  [/\bbins?\b/, 'bin_picking'],
+  [/\bbox(?:es)?\b|\bpack|\bcases?\b/, 'case_packing'],
+  [/\bbak|\bbuns?\b|\btrays? of\b|\bproduce\b|\bfood/, 'food_handling'],
+  [/\binspect|\bcheck/, 'inspection'],
+  [/\bmove|\bcarry|\bdeliver|\btotes?\b|\bcarts?\b/, 'transport'],
+  [/\bpick|\bplace|\bput\b/, 'pick_and_place'],
+];
+function scriptedDrawing(sentence: string): string {
+  const first = sentence.toLowerCase().replace(/\s+/g, ' ').split(/(?<=[.!?]) /)[0] ?? '';
+  // The leading verb first ("Move full totes from kitting to shipping" is carrying, not kitting).
+  const verb = first.split(' ')[0] ?? '';
+  if (/^(?:move|carry|deliver|bring|take|haul)$/.test(verb)) return /\belevator|\b(?:each|every|between) floors?\b/.test(first) ? 'floor_delivery' : 'transport';
+  if (/^(?:load|tend)$/.test(verb) && /\bcnc\b|\bmachin|\blathe|\bpress\b/.test(first)) return 'machine_tending';
+  if (verb === 'pick' && !/\bbins?\b|\bharvest|\bstrawberr|\bcrops?\b/.test(first)) return 'pick_and_place';
+  return SCRIPTED_DRAWINGS.find(([words]) => words.test(first))?.[1] ?? 'other';
+}
 const ARTICLES = new Set(['the', 'a', 'an', 'each', 'all', 'every', 'our', 'some']);
 const TITLE_STOPS = new Set(['onto', 'into', 'in', 'on', 'at', 'after', 'before', 'every', 'each', 'when']);
 function scriptedJobBrief(input: { sentence: string; reading: { kind: string | null; object: string | null } }) {
@@ -147,7 +193,8 @@ function scriptedJobBrief(input: { sentence: string; reading: { kind: string | n
   const head = input.sentence.replace(/[.!?].*$/s, '').split(/\s+/).filter(Boolean);
   const stop = head.findIndex((word, index) => index > 0 && TITLE_STOPS.has(word.toLowerCase()));
   const title = head.slice(0, Math.min(stop > 0 ? stop : head.length, 7)).join(' ');
-  return { rows, kind, object, title: title ? title[0].toUpperCase() + title.slice(1) : null, costUsd: 0.0004 };
+  return { rows, kind, object, title: title ? title[0].toUpperCase() + title.slice(1) : null, drawing: scriptedDrawing(input.sentence),
+    costUsd: 0.0004 };
 }
 
 const harness = {
@@ -159,6 +206,8 @@ const harness = {
   redactor: { calls: 0, refuseNext: 0, refused: 0 },
   /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
   summaryLine: { calls: 0 },
+  /** The scripted summary-line check: reviews run, and chips it said were no label (`scriptedSummaryReview`). */
+  summaryReview: { calls: 0, rejected: 0 },
   /** The scripted job brief pass, off unless a run turns it on (`/api/reliability/job-brief`): passes run, and its delay. */
   jobBrief: { on: false, calls: 0, delayMs: 0 },
   /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
@@ -307,6 +356,14 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   // The summary line's pass, scripted (see `scriptedSummaryPicker`).
   const { useSummaryLinePicker } = await import('../../server/utils/jobSummaryLine');
   useSummaryLinePicker(scriptedSummaryPicker);
+  // The summary line's check, scripted (see `scriptedSummaryReview`): the same module instance the pass imports.
+  const { useSummaryLineReviewer } = await import('../../server/utils/jobSummaryReview');
+  useSummaryLineReviewer(async ({ chips }) => {
+    harness.summaryReview.calls++;
+    const answer = scriptedSummaryReview(chips);
+    harness.summaryReview.rejected += Object.values(answer.verdicts).filter(verdict => verdict?.sensible === false).length;
+    return answer;
+  });
 
   // The job brief's pass: off by default, so every spec keeps today's questions (see `scriptedJobBrief`).
   const { useJobBriefWriter } = await import('../../server/utils/jobBrief');

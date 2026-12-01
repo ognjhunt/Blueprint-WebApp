@@ -10,7 +10,11 @@
   --bp-paper-50: #f0f1e9;
   color: var(--ws-ink);
   background: var(--ws-paper);
-  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", sans-serif;
+  /* The public pages' and Find jobs' typeface, with their fallback (owner, 2026-12-01: one typeface across the product;
+     `minimal-site.css`). Without "Helvetica Neue" the account pages fell back to a different face whenever DM Sans had
+     not loaded. The two sized stand-ins come first (index.css). */
+  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
   display: flex;
   font-size: 15px;
@@ -996,7 +1000,7 @@
   border: 1px solid #b7bead;
   padding: 32px;
   margin: auto;
-  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", sans-serif;
+  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif;
 }
 .ws-native-dialog::backdrop {
   background: #22251e66;
@@ -1265,11 +1269,6 @@
 .ws-auto-introduce .ws-switch input { width: 18px; height: 18px; accent-color: #2f6b47; }
 .ws-auto-introduce .ws-note { margin: 0; }
 
-/* The offer form's header (owner, 2026-11-28): the company's mark, its name and website as a site sees them. */
-.ws-pilot-offer-company { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
-.ws-pilot-offer-company > div { display: grid; gap: 1px; min-width: 0; }
-.ws-pilot-offer-company strong { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
-.ws-pilot-offer-company span:not(.company-mark) { color: var(--ws-muted); font-size: 13px; overflow-wrap: anywhere; }
 /* A hint sits under its field, and the buttons follow the last field without a tall gap (the held switch is not shown). */
 .ws-pilot-offer > .ws-note { margin: -12px 0 0; }
 .ws-pilot-offer > .ws-form-actions { margin-top: 4px; }
@@ -1293,10 +1292,4 @@
 .ws-offer-list a[aria-current="page"] { border-color: #2b3127; box-shadow: inset 0 0 0 1px #2b3127; }
 .ws-offer-list a span { color: #6b7365; }
 .ws-offer-list .ws-offer-add { display: inline-flex; align-items: center; gap: 6px; min-width: 0; border-style: dashed; }
-/* The company's home (C2-4, C2-5, 2026-11-30): the publish press wraps rather than run off a phone, its reason sits right
-   under it, and the rows of what waits on the company read as one short list. */
-.ws-fits-row .ws-primary { white-space: normal; max-width: 100%; text-align: left; }
-.ws-fits-row .ws-primary + .ws-note { margin-top: 10px; }
-.ws-waits { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.ws-waits li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
-.ws-waits .ws-link { overflow-wrap: anywhere; }
+/* The company's home has its own stylesheet (`company-home.css`; owner, 2026-12-01). */

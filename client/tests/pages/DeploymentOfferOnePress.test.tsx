@@ -39,35 +39,37 @@ const read = (offer: unknown) => ({ ok: true, status: 200, json: async () => ({ 
   statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) });
 
 describe("a company's home", () => {
-  it("offers its deployment offer in one press: Publish one when it has none", async () => {
-    fetchMock.mockResolvedValue(read(null));
+  it("offers its deployment offer in one press: Publish your offer when it has none", async () => {
+    fetchMock.mockImplementation(async (url: string) => String(url).includes("/pilot-offer") ? read(null)
+      : { ok: true, status: 200, json: async () => ({ items: [], access: { allowed: true }, home: {} }) });
     render(<Overview />);
-    const section = (await screen.findByRole("heading", { name: "Your deployment offer" })).closest("section")!;
-    const press = await within(section).findByRole("link", { name: /^Publish one/ });
+    const press = await screen.findByRole("link", { name: "Publish your offer" });
     expect(press).toHaveAttribute("href", "/settings/deployment-offer");
     expect(fetchMock).toHaveBeenCalledWith("/api/site-worlds/pilot-offer", expect.objectContaining({
       headers: expect.objectContaining({ Authorization: "Bearer test-token" }) }));
   });
 
   it("says Edit, and where the offer stands, when it has one", async () => {
-    fetchMock.mockResolvedValue(read(OFFER));
+    fetchMock.mockImplementation(async (url: string) => String(url).includes("/pilot-offer")
+      ? { ok: true, status: 200, json: async () => ({ offer: OFFER, offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }) }
+      : { ok: true, status: 200, json: async () => ({ items: [], access: { allowed: true }, offerPublished: true, home: {} }) });
     render(<Overview />);
-    const section = (await screen.findByRole("heading", { name: "Your deployment offer" })).closest("section")!;
-    expect(await within(section).findByRole("link", { name: /^Edit/ })).toHaveAttribute("href", "/settings/deployment-offer");
-    expect(within(section).getByText("Your deployment offer is published.")).toBeVisible();
+    const offers = (await screen.findByRole("heading", { name: "Your offers" })).closest("section")!;
+    expect(await within(offers).findByRole("link", { name: "Edit offer 1" })).toHaveAttribute("href", "/settings/deployment-offer");
+    expect(offers).toHaveTextContent("Published");
   });
 
   it("shows nothing of an offer to a site", async () => {
     workspace.role = "site_operator";
     fetchMock.mockResolvedValue(read(null));
     render(<Overview />);
-    expect(screen.queryByRole("heading", { name: "Your deployment offer" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your offers" })).toBeNull();
     expect(fetchMock).not.toHaveBeenCalledWith("/api/site-worlds/pilot-offer", expect.anything());
   });
 });
 
 describe("the offer form", () => {
-  it("shows Jobs you take first, the rest folded under More about your offer (optional), and Publish before the folded fields", async () => {
+  it("shows Jobs you take first, then the robots, the rest folded under More about your offer (optional), and Publish before the folded fields", async () => {
     fetchMock.mockResolvedValueOnce(read(null));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
@@ -75,12 +77,14 @@ describe("the offer form", () => {
     expect(within(kinds).getByRole("checkbox", { name: "Palletizing" })).toBeVisible();
     const more = form.querySelector("details")!;
     expect(more).not.toHaveAttribute("open");
-    expect(within(more).getByText("More about your offer (optional)", { selector: "summary" })).toBeVisible();
+    expect(within(more).getByText("More about your offer (optional)", { selector: "summary > span" })).toBeVisible();
     for (const label of [/Heaviest item/, "Booking link (optional)"]) expect(within(more).getByRole("textbox", { name: label })).not.toBeVisible();
     expect(within(more).getByRole("spinbutton", { name: "First stage, in weeks" })).not.toBeVisible();
-    // The only field outside the fold is the required one; Publish is not inside it.
+    // Outside the fold: the required kinds of job and, under the statement that lists them, the robots, both chosen by
+    // picture (owner, 2026-12-01); Publish is not inside it.
+    const robots = within(form).queryByRole("group", { name: "Which robots do this job?" });
     expect([...form.querySelectorAll("input, select, textarea")].filter(field => !more.contains(field))
-      .every(field => kinds.contains(field))).toBe(true);
+      .every(field => kinds.contains(field) || Boolean(robots?.contains(field)))).toBe(true);
     const publish = within(form).getByRole("button", { name: "Publish" });
     expect(more.contains(publish)).toBe(false);
     expect(publish).toBeVisible();

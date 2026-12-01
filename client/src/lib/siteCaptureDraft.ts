@@ -1,5 +1,7 @@
 import { JOB_DESCRIPTION_MAX_LENGTH } from "./jobDescriptionLimit";
 import { validSiteLocationParts, type SiteLocationParts } from "./placeParts";
+import { parseRobotPreference } from "./robotPreference";
+import type { RobotKind } from "./robotKinds";
 import { readDurableSiteCaptureRecovery, writeDurableSiteCaptureRecovery, retireDurableSiteCaptureRecovery, durableSiteCaptureRecoveryKeys } from "./siteCaptureDurability";
 /** Local recovery only; server authorization and saved submission remain authoritative. */
 export const SITE_CAPTURE_DRAFT_VERSION = 1;
@@ -20,6 +22,8 @@ export type SiteCaptureDraft = {
   task: string; location: string; email: string;
   /** Optional success criteria typed with the task. */
   successDefinition?: string;
+  /** The kinds of robot the site picked under "Add details" (owner, 2026-12-01); absent is any kind. */
+  robotKinds?: RobotKind[];
   /** Retained from older browser drafts; new intake no longer asks for it. */
   company?: string;
   /** Optional buying context. Empty answers never block a first assessment. */
@@ -71,6 +75,7 @@ function validSiteCaptureRecovery(input: unknown): SiteCaptureRecovery | null {
       || (draft.company !== undefined && (typeof draft.company !== "string" || draft.company.length > 200))
       || (draft.jobFrequency !== undefined && (typeof draft.jobFrequency !== "string" || draft.jobFrequency.length > 120))
       || (draft.successDefinition !== undefined && (typeof draft.successDefinition !== "string" || draft.successDefinition.length > 1000))
+      || (draft.robotKinds !== undefined && parseRobotPreference(draft.robotKinds) === null)
       || (draft.regionFromPlace !== undefined && (typeof draft.regionFromPlace !== "string" || draft.regionFromPlace.length > 300))
       || (draft.placeParts !== undefined && !validSiteLocationParts(draft.placeParts))
       || (draft.purchaseReadiness !== undefined && !["", "exploring", "planning", "ready_for_proposals", "unsure"].includes(draft.purchaseReadiness))
@@ -132,14 +137,16 @@ export function writeSiteCaptureRecovery(key: string | null, value: SiteCaptureR
  * on a future caller's spread object.
  */
 function serializedSiteCaptureRecovery(value: SiteCaptureRecovery): string {
-  const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition } = value.draft;
+  const { task, location, email, company, method, region, regionManuallySet, regionFromPlace, placeParts, privateHandling, jobFrequency, purchaseReadiness, successDefinition, robotKinds } = value.draft;
   const keepsPlace = Boolean(regionFromPlace && region && !regionManuallySet);
   const parts = keepsPlace ? validSiteLocationParts(placeParts) : null;
+  const robots = parseRobotPreference(robotKinds);
   return JSON.stringify({
     version: value.version, savedAt: value.savedAt, requestId: value.requestId, retryToken: value.retryToken,
     draft: { task, location, email, ...(company !== undefined ? { company } : {}), method, region, regionManuallySet,
       ...(keepsPlace ? { regionFromPlace } : {}), ...(parts ? { placeParts: parts } : {}), ...(privateHandling === true ? { privateHandling } : {}),
-      ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(successDefinition ? { successDefinition } : {}) },
+      ...(jobFrequency ? { jobFrequency } : {}), ...(purchaseReadiness ? { purchaseReadiness } : {}), ...(successDefinition ? { successDefinition } : {}),
+      ...(robots?.length ? { robotKinds: robots } : {}) },
     pending: value.pending ? { body: value.pending.body, endpoint: value.pending.endpoint, acknowledged: value.pending.acknowledged } : null,
   });
 }

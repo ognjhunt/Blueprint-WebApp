@@ -21,6 +21,8 @@
  * not sent yet, or sent before this rule), readers pick in the same order from what is cleared at that read. A title
  * settled from a fallback, because the brief or its name check took longer than the send waits, gives way once to the
  * brief's title when that is cleared (`settledGivesWay`): every reader applies the same rule, so they agree at each read.
+ * A title settled from the summary line stands only while the summary line read now still gives it (owner, 2026-12-01;
+ * `settledSummaryTitleGone`): a stored summary the stricter check no longer keeps takes its title with it.
  *
  * Privacy (a hard stop), kept as it was: a stored title is read only while the site's identity is readable and leaves it
  * whole (`identifyingDetailsRemoved`), as every other word of the site is read again on each read; one cleared by the
@@ -89,11 +91,25 @@ function settledGivesWay(record: Record<string, any> | null | undefined, briefTi
   return storedOf(record)?.source !== "brief" && Boolean(briefTitle?.trim());
 }
 
+/**
+ * Whether a title settled from the summary line no longer stands (owner, 2026-12-01: chips such as "warehouse floors every
+ * night after the" on the cards). Every read checks the stored summary line again with the stricter rules
+ * (`jobSummaryCheck`), so a summary whose action or item is no label is gone at once, and the title made from them goes
+ * with it: such a title stands only while the summary line read now gives the same title (`summaryTitleNow`: that
+ * summary line's title, or null when there is none). Every reader applies it, so they agree at each read.
+ */
+function settledSummaryTitleGone(record: Record<string, any> | null | undefined, settled: string, summaryTitleNow: string | null): boolean {
+  return storedOf(record)?.source === "summary" && summaryTitleNow !== settled;
+}
+
 /** The title a company reads: the settled one (or the brief's cleared since a fallback), else the one order now. */
 export function companyJobTitle(record: Record<string, any> | null | undefined, brief: { summary?: unknown } | null | undefined,
   known: KnownSiteIdentity | null, nameCheck: boolean, words: CompanyJobTitleWords): string {
   const settled = settledCompanyJobTitle(record, brief, known, nameCheck);
   if (settled && settledGivesWay(record, words.briefTitle)) return words.briefTitle!.trim();
+  // A summary line not read here (undefined) leaves a settled title as it is.
+  if (settled && words.summaryLine !== undefined && settledSummaryTitleGone(record, settled,
+    isJobSummaryFields(words.summaryLine) ? summaryLineTitle(words.summaryLine) : null)) return companyJobTitleOf(words).title;
   return settled ?? companyJobTitleOf(words).title;
 }
 
@@ -177,8 +193,11 @@ export async function companyJobTitleToSettle(requestId: string,
     if (current && stored?.source !== options.replace && stored?.source === "brief") return { title: current, entry: null, seen };
     const picked = await titleNow(requestId, loaded, options.waitMs ?? TITLE_SETTLE_WAIT_MS);
     // A settled fallback stays as it is unless the brief's title is cleared now (`settledGivesWay`): it never moves
-    // between the summary line and the category title.
-    if (current && stored?.source !== options.replace && picked.source !== "brief") return { title: current, entry: null, seen };
+    // between the summary line and the category title, except that one settled from a summary line that no longer
+    // stands goes (`settledSummaryTitleGone`).
+    if (current && stored?.source !== options.replace && picked.source !== "brief"
+      && !settledSummaryTitleGone(loaded.record, current, picked.source === "summary" ? picked.title : null))
+      return { title: current, entry: null, seen };
     return { title: picked.title, seen, entry: { schemaVersion: 1, ...picked, descriptionKey: jobDescriptionKey(loaded.brief),
       nameCheck: loaded.nameCheck, settledAtIso: new Date().toISOString() } };
   } catch (error) {
@@ -228,6 +247,7 @@ export async function companyJobTitleFor(requestId: string): Promise<string | nu
     const settled = settledCompanyJobTitle(loaded.record, loaded.brief, loaded.known, loaded.nameCheck);
     if (settled && storedOf(loaded.record)?.source === "brief") return settled;
     const now = await titleNow(requestId, loaded, 0);
+    if (settled && settledSummaryTitleGone(loaded.record, settled, now.source === "summary" ? now.title : null)) return now.title;
     return settled && now.source !== "brief" ? settled : now.title;
   } catch (error) {
     logger.warn({ err: error, requestId }, "Could not read the job's title for companies");

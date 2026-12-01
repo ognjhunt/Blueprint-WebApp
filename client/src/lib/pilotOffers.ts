@@ -187,9 +187,28 @@ export interface PilotOfferView extends PilotOfferBody {
   bookingUrl?: string | null;
   /** Spec 10, only under a statement that lists them (`pilotOfferStatementLists`): the robots it uses and its past work. */
   robots?: import("./companyProfiles").OfferRobots;
+  /**
+   * The robots this offer uses (owner, 2026-12-01; `offerRobotKinds`): its own list, or for an offer saved before offers had
+   * their own, the company's robots as saved (`robots.kinds`). Only under a statement that lists them.
+   */
+  robotKinds?: import("./companyProfiles").RobotKind[];
   pastWork?: import("./companyProfiles").PastWorkEntry[];
   /** Its public page's opaque address part (`/companies/:slug`), once it has saved under that statement. */
   publicSlug?: string;
+}
+
+/**
+ * Each of a company's offers in one line, as its own form and its home read them (`readPilotOfferList`): its number,
+ * whether it is published, its kinds of job, the robots it uses (under a statement that lists them) and when it was last
+ * saved and first published. The company's own records only.
+ */
+export interface PilotOfferLine {
+  index: 1 | 2 | 3;
+  published: boolean;
+  kinds: OfferJobType[];
+  robotKinds?: import("./companyProfiles").RobotKind[];
+  updatedAtIso?: string;
+  publishedAtIso?: string;
 }
 
 /** The estimate rule's way of charging for each way the site pays: once is a total, monthly is a month. */
@@ -650,7 +669,8 @@ export type OfferTag = (typeof OFFER_TAGS)[number];
 export const OFFER_TAG_LABELS: Readonly<Record<OfferTag, string>> = {
   fits: "Fits your offer", asked: "Asked for your offer", sent: "You sent your offer", introduced: "Agreed to meet",
 };
-export const OFFER_FIT_FILTER_LABEL = "Fits my offer";
+/** The Find jobs filter says what the card's tag says (owner, 2026-12-01). */
+export const OFFER_FIT_FILTER_LABEL = OFFER_TAG_LABELS.fits;
 
 /** The company's job page: the site's request, as the company reads it. Nothing of the site. */
 export interface CompanyPilotRequest {

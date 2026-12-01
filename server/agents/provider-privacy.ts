@@ -71,6 +71,10 @@ export const LANE_DATA_CLASSES: Record<AgentTaskKind, DataClassRow> = {
     source: "tasks/job-brief-lesson.ts: one deployment company's own words about its answer on a job, after the deterministic pass, with the job's kind and the lessons already kept for that kind" },
   job_summary_line: { classes: ["site_job_text"],
     source: "tasks/job-summary-line.ts: the site's sentence exactly as deployment companies already read it, after the name check" },
+  // The summary line's check (owner, 2026-12-01): the same text the picker read and the chips plain code kept from it, so
+  // the same kinds of data, on the same rows ("picking a short summary of a job from the site's words").
+  job_summary_review: { classes: ["site_job_text"],
+    source: "tasks/job-summary-review.ts: the site's sentence exactly as deployment companies already read it, after the name check, and the summary line's chips picked from it" },
   // Public material, as the company website check: a public home page and its host. The host is the domain of the site's
   // work email, and the job, the address and the site's own words are never sent. The Privacy Policy names it from
   // 2026-12-01.1 (OpenAI's and Anthropic's rows: "reading the public website of the company a site's work email names");

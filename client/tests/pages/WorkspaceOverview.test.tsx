@@ -22,7 +22,8 @@ vi.mock("@/contexts/AuthContext", () => ({
 }));
 vi.mock("@/components/workspace/WorkspaceUI", async (original) => ({
   ...await original<typeof import("@/components/workspace/WorkspaceUI")>(),
-  Frame: ({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) => <main><header>{action}</header>{children}</main>,
+  Frame: ({ children, action, heading }: { children: React.ReactNode; action?: React.ReactNode; heading?: React.ReactNode }) =>
+    <main>{heading ?? <header>{action}</header>}{children}</main>,
 }));
 
 beforeEach(() => {
@@ -97,14 +98,18 @@ describe("what the account page says when there is no job to list", () => {
     expect(screen.queryByText(/video/i)).toBeNull();
   });
 
-  it("points a deployment company to Find jobs", () => {
+  it("points a deployment company to Find jobs", async () => {
     account.role = "robot_team";
     account.tasks = [];
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) })));
     render(<Overview />);
+    // Its home (owner, 2026-12-01: `CompanyHome`) leads with its own header, Find jobs in it.
+    await screen.findByRole("heading", { name: "Not approved yet" });
     // C2-4 (owner-approved, 2026-11-30): no "Jobs from sites" block beside the page's own Find jobs press.
     expect(screen.queryByRole("heading", { name: "Jobs from sites" })).toBeNull();
     expect(screen.getAllByRole("link", { name: "Find jobs" })).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Find jobs" })).toHaveAttribute("href", "/contact/robot-team");
     expect(screen.queryByText(/opportunit/i)).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

@@ -1,7 +1,7 @@
 import { TaskThumbnail } from "./TaskThumbnail";
 import { ArrowRight, Box, Building2, CircleCheck, CircleHelp, CircleX, Clock, Handshake, MapPin, Search, Send, Sparkles, Video, VideoOff, X,
   type LucideIcon } from "lucide-react";
-import { TaskFacts } from "./TaskFacts";
+import { taskFactEntries } from "./TaskFacts";
 import { useEffect, useRef, useState } from "react";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
@@ -115,7 +115,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     if (siteFilter && item.siteRef !== siteFilter) return false;
     if (standing && !standingMatches(item, standing)) return false;
     const listing = [item.headline, item.title, jobTitleForDisplay(item.title), item.sentence, item.taskFamily, item.region, item.objects,
-      item.siteType].join(" ").toLowerCase();
+      item.siteType, ...(item.keyFacts ?? []).map(fact => fact.value)].join(" ").toLowerCase();
     return terms.every(term => listing.includes(term));
   }).sort((left, right) => (Date.parse(right.publishedAtIso) || 0) - (Date.parse(left.publishedAtIso) || 0));
   const filtersActive = Boolean(terms.length || readyToTest || fitsFilter || hasVideo || siteFilter || standing);
@@ -193,23 +193,35 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         const offerTag = jobTagOf(item);
         const OfferIcon = offerTag ? JOB_TAG_ICONS[offerTag] : null;
         const siteChip = item.siteRef && (item.siteJobs ?? 0) > 1 ? siteJobsChip(item.siteJobs!) : null;
+        // The job's facts beside its picture (owner, 2026-12-01): up to three of its page's At a glance answers, then the
+        // listing's own facts; none, and no row, when there are none.
+        const facts = [...(item.keyFacts ?? []).map(fact => [fact.label, fact.value] as const), ...taskFactEntries(item, true)];
+        // How often and how long, in the line under the title, only where the facts do not say it already (the robots the
+        // site wants say neither).
+        const meta = item.keyFacts?.some(fact => fact.kind !== "robots") ? [] : item.headlineFacts ?? [];
         return <li key={item.id} id={`job-${item.id}`} className="opportunity-card">
           {/* Every card has a picture (owner, 2026-11-28): the job's own thumbnail, or a labelled drawing of its kind of job. */}
-          <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource} />
+          <TaskThumbnail src={item.thumbnailUrl} title={title} taskFamily={item.taskFamily} source={item.thumbnailSource}
+            drawing={item.drawing} />
           <div className="opportunity-content">
-            <h2 id={`job-title-${item.id}`}>{title}</h2>
-            {/* What makes the job real, in one line (owner-approved, 2026-11-30). */}
-            <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} />
+            <div className="opportunity-head">
+              <h2 id={`job-title-${item.id}`}>{title}</h2>
+              <div className="opportunity-meta">
+                {item.taskFamily !== "Other" && item.taskFamily && <span>{item.taskFamily}</span>}
+                {item.region && <span><MapPin size={14} aria-hidden="true" />{item.region}</span>}
+                {meta.map(fact => <span key={fact}>{fact}</span>)}
+              </div>
+              {/* What makes the job real, in one line (owner-approved, 2026-11-30); "Video" is said once, by its label below. */}
+              <ValidatedLine validated={item.validated} publishedAtIso={item.publishedAtIso} omitVideo={item.hasVideo === true} />
+            </div>
+            {facts.length > 0 && <dl className="opportunity-facts" aria-label="Key facts">
+              {facts.map(([label, value], index) => <div key={`${index}-${label}`}><dt>{label}</dt><dd>{value}</dd></div>)}
+            </dl>}
             {/* A sentence still in the name check says so, in the job page's words, instead of nothing (C-8). */}
             {item.sentence ? <p className="opportunity-sentence">{item.sentence}</p>
               : <p className="opportunity-sentence opportunity-sentence-pending">{SITE_DESCRIPTION_CANT_BE_SHOWN}</p>}
             {/* The job in one standard shape, beside the site's sentence, never in its place (owner, 2026-11-29). */}
             {item.sentence && isJobSummaryFields(item.summaryLine) && <SummaryLine fields={item.summaryLine} label={SUMMARY_LINE_LABEL} compact />}
-            <div className="opportunity-meta">
-              {item.taskFamily !== "Other" && item.taskFamily && <span>{item.taskFamily}</span>}
-              {item.region && <span><MapPin size={14} aria-hidden="true" />{item.region}</span>}
-              {(item.headlineFacts ?? []).map(fact => <span key={fact}>{fact}</span>)}
-            </div>
             {(videoTag || simulationStatus || offerTag || siteChip) && <div className="opportunity-labels">
               {videoTag}
               {simulationStatus && <span className={ready ? "opportunity-label-ready" : undefined}>{simulationStatus}</span>}
@@ -222,7 +234,6 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
                 <Building2 size={13} aria-hidden="true" />{siteChip}</button>}
               {siteChip && siteFilter && <span className="opportunity-label-site"><Building2 size={13} aria-hidden="true" />{siteChip}</span>}
             </div>}
-            <TaskFacts details={item} omitRegion />
           </div>
           <a className="opportunity-open" aria-describedby={`job-title-${item.id}`}
             href={`${item.jobUrl ?? `/jobs/${encodeURIComponent(item.id)}`}${filtersQuery ? `?from=${encodeURIComponent(filtersQuery)}` : ""}`}>

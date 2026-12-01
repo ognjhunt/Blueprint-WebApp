@@ -23,7 +23,7 @@ import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJ
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
-import { PROFILE_REFUSAL_SENTENCES, PAST_WORK_NOT_CHECKED, PAST_WORK_TOO_MANY, PAST_WORK_YEAR_REFUSED } from "../../client/src/lib/companyProfiles";
+import { PROFILE_REFUSAL_SENTENCES, PAST_WORK_NOT_CHECKED, PAST_WORK_TOO_MANY, PAST_WORK_YEAR_REFUSED, ROBOTS_REFUSED } from "../../client/src/lib/companyProfiles";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
@@ -567,5 +567,76 @@ describe("the model name check over a company's past-work lines", () => {
     expect(companyInputs()).toHaveLength(2);
     resetPublicCompaniesCache();
     expect((await publicPage(slugOf(NORTH))).body.profile.pastWork).toEqual(WORK);
+  });
+});
+
+describe("the robots each offer uses (owner, 2026-12-01)", () => {
+  const V3 = { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_3_VERSION };
+
+  it("takes each offer's robots from the closed list, new kinds included, and refuses anything else as the company's robots are", async () => {
+    const saved = await putOffer(NORTH, { ...V3, robots: ROBOTS, robotKinds: ["quadruped", "humanoid_wheeled", "arm"] });
+    expect(saved.status, saved.raw).toBe(200);
+    // In the form's order, each once.
+    expect(saved.body.offer.robotKinds).toEqual(["arm", "humanoid_wheeled", "quadruped"]);
+    expect(offerDoc(NORTH)).toMatchObject({ robotKinds: ["arm", "humanoid_wheeled", "quadruped"], robots: ROBOTS });
+    for (const robotKinds of [["teleporter"], ["arm", "arm"], "arm", [7], new Array(12).fill("arm")]) {
+      const refused = await putOffer(NORTH, { ...V3, robotKinds });
+      expect(refused.status, JSON.stringify(robotKinds)).toBe(400);
+      expect(refused.body.error).toBe(ROBOTS_REFUSED);
+    }
+    // The company's own list takes the new kinds too, and still refuses one outside it; its models are unchanged.
+    expect((await putOffer(NORTH, { ...V3, robots: { kinds: ["gantry", "forklift", "cobot"], models: ["UR10e"] } })).status).toBe(200);
+    expect(offerDoc(NORTH).robots).toEqual({ kinds: ["cobot", "forklift", "gantry"], models: ["UR10e"] });
+    const unknown = await putOffer(NORTH, { ...V3, robots: { kinds: ["dragon"], models: [] } });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error).toBe(ROBOTS_REFUSED);
+    // A save without them leaves the offer's robots as they were.
+    expect((await putOffer(NORTH, V3)).status).toBe(200);
+    expect(offerDoc(NORTH).robotKinds).toEqual(["arm", "humanoid_wheeled", "quadruped"]);
+    // Under the first statement, which lists nothing, an offer's robots are refused like the company's.
+    const under1 = await putOffer(SOUTH, { ...OFFER, robotKinds: ["arm"] });
+    expect(under1.status).toBe(400);
+    expect(offerDoc(SOUTH)).toBeUndefined();
+  });
+
+  it("keeps each offer's own robots, reads an older offer's from the company's, and shows the published offers' together", async () => {
+    // Offer 1 as saved before offers had their own robots: the company's only.
+    expect((await putOffer(NORTH, { ...V3, robots: ROBOTS, pastWork: WORK })).status).toBe(200);
+    expect(offerDoc(NORTH)).not.toHaveProperty("robotKinds");
+    const second = await putOffer(NORTH, { ...V3, kinds: ["cleaning"], offerIndex: 2, robotKinds: ["cleaning", "mobile"] });
+    expect(second.status, second.raw).toBe(200);
+    expect(second.body.offer.robotKinds).toEqual(["mobile", "cleaning"]);
+    expect(offerDoc(NORTH).moreOffers[0].robotKinds).toEqual(["mobile", "cleaning"]);
+    const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
+    // Offer 1 reads the company's robots as saved; each offer's line carries its own, with when it was saved.
+    expect(read.body.offer.robotKinds).toEqual(["arm", "mobile_arm"]);
+    expect(read.body.offers).toEqual([
+      expect.objectContaining({ index: 1, published: true, kinds: V3.kinds, robotKinds: ["arm", "mobile_arm"], updatedAtIso: expect.any(String),
+        publishedAtIso: expect.any(String) }),
+      expect.objectContaining({ index: 2, published: true, kinds: ["cleaning"], robotKinds: ["mobile", "cleaning"] })]);
+    // Anyone sees the robots of its published offers together, on its page and its card, and the filter finds it by one.
+    const robotsOnPage = async () => { resetPublicCompaniesCache(); return (await publicPage(slugOf(NORTH))).body.profile.robots; };
+    expect(await robotsOnPage()).toEqual({ kinds: ["arm", "mobile_arm", "mobile", "cleaning"], models: ROBOTS.models });
+    expect((await list()).body.companies[0].robots).toEqual(["arm", "mobile_arm", "mobile", "cleaning"]);
+    expect((await list("?robot=cleaning")).body.companies.map((card: { slug: string }) => card.slug)).toEqual([slugOf(NORTH)]);
+    expect((await list("?robot=quadruped")).body.companies).toEqual([]);
+    // Offer 1 says its own: the company's earlier list no longer stands for it, and stays on the record, readable.
+    expect((await putOffer(NORTH, { ...V3, robots: ROBOTS, robotKinds: ["cobot"] })).status).toBe(200);
+    expect(await robotsOnPage()).toEqual({ kinds: ["cobot", "mobile", "cleaning"], models: ROBOTS.models });
+    expect(offerDoc(NORTH).robots).toEqual(ROBOTS);
+    // A paused offer's robots leave the page with its kinds.
+    expect((await putOffer(NORTH, { ...V3, kinds: ["cleaning"], offerIndex: 2, published: false })).status).toBe(200);
+    expect(offerDoc(NORTH).moreOffers[0].robotKinds).toEqual(["mobile", "cleaning"]);
+    expect(await robotsOnPage()).toEqual({ kinds: ["cobot"], models: ROBOTS.models });
+  });
+
+  it("never changes an offer's revision, so a site's request and the company's agreement in advance stand", async () => {
+    const before = await putOffer(NORTH, { ...V3, robotKinds: ["arm"] });
+    const after = await putOffer(NORTH, { ...V3, robotKinds: ["humanoid", "quadruped"] });
+    expect(after.status, after.raw).toBe(200);
+    expect(after.body.offer.revision).toBe(before.body.offer.revision);
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer).not.toHaveProperty("robotKinds");
+    expect(JSON.stringify(offer)).not.toContain("quadruped");
   });
 });
