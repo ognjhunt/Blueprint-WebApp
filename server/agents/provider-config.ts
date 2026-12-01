@@ -36,6 +36,7 @@ const TASK_MODEL_SUFFIXES: Partial<Record<AgentTaskKind, string>> = {
   job_brief: "JOB_BRIEF_MODEL",
   job_brief_lesson: "JOB_BRIEF_LESSON_MODEL",
   job_summary_line: "JOB_SUMMARY_LINE_MODEL",
+  site_company_research: "SITE_COMPANY_RESEARCH_MODEL",
 };
 
 /**
@@ -164,6 +165,8 @@ const TASK_REASONING_EFFORT: Partial<Record<AgentTaskKind, OpenAiReasoningEffort
   job_brief_lesson: "low",
   // Four phrases copied from one short sentence: the small tier at low effort, as the name check before it.
   job_summary_line: "low",
+  // One home page and a few quoted fields: the small tier at low effort, as the company website check.
+  site_company_research: "low",
 };
 
 /**
@@ -181,6 +184,7 @@ const TASK_OPENAI_FIXED_DEFAULTS: Partial<Record<AgentTaskKind, { model: string 
   job_brief: { model: "gpt-6-luna" },
   job_brief_lesson: { model: "gpt-6-luna" },
   job_summary_line: { model: "gpt-6-luna" },
+  site_company_research: { model: "gpt-6-luna" },
 };
 
 function normalizeEffort(value: string | undefined | null): OpenAiReasoningEffort | null {
@@ -516,6 +520,8 @@ const TASK_DEFAULT_PROVIDER: Partial<Record<AgentTaskKind, StructuredProvider>> 
   job_brief_lesson: "openai_responses",
   // One site's sentence as companies already read it, at the small tier.
   job_summary_line: "openai_responses",
+  // The public home page of the company a site's work email names, at the small tier (gpt-6-luna by default).
+  site_company_research: "openai_responses",
 };
 
 /**

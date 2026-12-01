@@ -71,7 +71,8 @@ job is still proven on its own, and a page whose first email was held offers no
 (owner, 2026-11-29): the same model pass, under the same limits and the job's
 one cap, and nobody reads them until that pass succeeds. It and the job brief
 (below, with the lesson a company's answer on the job teaches the next brief)
-are the only things a described job spends on (owner, 2026-11-30), each under
+are the only things a described job spends on (owner, 2026-11-30), with the
+private reading of its company's website (owner, 2026-12-01, below), each under
 the job's one $40 cap. A job's description may run to 5,000 characters (owner,
 2026-11-30; `JOB_DESCRIPTION_MAX_LENGTH`), and the hold and the name check read
 every character before anyone else does. A pass is still held at the adapters'
@@ -137,6 +138,27 @@ deploys robots (a model reads the page; plain code checks the domain, the
 model's quote on the page and a daily cap). The owner decides, with one press,
 every application the rule does not settle, with the check's reasons in front
 of them. A technology partner is never approved by the rule.
+
+Owner decision, 2026-12-01, private use only: when a listed site job's poster
+has a work email (never a personal or throwaway provider, never an internal
+test job), Blueprint reads that company's public home page once, the same way
+(`server/utils/siteCompanyResearch.ts`, run by the ops monitor's sweep; a
+recent reading of the same domain, within 30 days, is reused). The model sees
+only the page and its host and returns its name, industry, what it makes or
+does, rough size and the places it names, each with a quote; plain code keeps
+a field only when its quote is on the page, and works out two flags:
+`looks_operating` (read on the domain, with a name and what it does) and
+`place_matches` (the job's city or state among the places named). It is
+stored encrypted on the job (`site_company_research`), staff see the flags on
+the admin job page, and they hold nothing. Companies never see any of it, and
+none of it goes to the Pipeline; the name found, when it fits the email's
+domain, is only taken out of what companies read (`knownSiteIdentity`, not the
+task context), so an affected job's words get a new name check. One small
+model call per company, held against the job's one cap and at most 50 a day
+and 2 a day per domain, counted only when the model is next. The switch,
+`SITE_COMPANY_RESEARCH_ENABLED`, is on unless set to 0, false, no or off: the
+owner, 2026-12-01, knowing the Privacy Policy of 2026-11-29.1 does not yet
+list reading a site's company website, said "switch on by default".
 
 Owner direction, 2026-11-28: the goal is more deployments, with fewer steps.
 The pages say "deployment", never "pilot", and "job" stays the main word; the

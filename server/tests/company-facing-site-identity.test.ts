@@ -459,3 +459,65 @@ describe("after the site asks to meet one company", () => {
     }
   });
 });
+
+/* ----------------------------------------------------------------- the private research of the site's company */
+
+/**
+ * Owner, 2026-12-01: what Blueprint reads of the site's company's public website (`siteCompanyResearch.ts`) is for
+ * Blueprint's own use only. Its profile and its two flags reach no company, before an introduction or in it; the one
+ * thing it changes for a company is that the business name it found is taken out of the site's words.
+ */
+const RESEARCH_PLANTED = ["Wibblewort", "Gizzardine", "Frobisher", "Plonkton", "site_company_research", "looks_operating",
+  "place_matches", "operating business", "identity_name"];
+const RESEARCHED_SENTENCE = `${SENTENCE} Wibblewort Kitchens bakes the treats on line 2.`;
+
+async function researchedJob() {
+  const { encryptFieldValue } = await import("../utils/field-encryption");
+  const profile = {
+    business_name: { value: "Zorblax Wibblewort Kitchens", quote: "Zorblax Wibblewort Kitchens bakes Gizzardine treats" },
+    industry: { value: "Gizzardine treats", quote: "Zorblax Wibblewort Kitchens bakes Gizzardine treats" },
+    what_it_does: { value: "bakes Gizzardine treats", quote: "Zorblax Wibblewort Kitchens bakes Gizzardine treats" },
+    size: { value: "large", quote: "We employ 4,000 Plonkton bakers" },
+    places: [{ value: "Frobisher Bay", quote: "Our plant in Frobisher Bay runs all night" }],
+  };
+  return plantedJob({ site_company_research: { schema_version: "site_company_research.v1", outcome: "researched",
+    checked_at_iso: "2026-12-01T10:00:00.000Z", attempts: 0, domain_key: "d1-planted", fetched_at_iso: "2026-12-01T10:00:00.000Z",
+    source_host: await encryptFieldValue("www.zorblax-plant.example"), model: "scripted", page_digest: `sha256:${"e".repeat(64)}`,
+    profile: await encryptFieldValue(JSON.stringify(profile)), profile_digest: `sha256:${"f".repeat(64)}`,
+    looks_operating: true, place_matches: "no", identity_name: true, reused_from_checked_at_iso: null } });
+}
+
+function expectNothingOfTheResearch(label: string, text: string) {
+  for (const planted of RESEARCH_PLANTED) expect(text.toLowerCase(), `${label} carries ${planted}`).not.toContain(planted.toLowerCase());
+}
+
+describe("the private research of the site's company never reaches a company", () => {
+  beforeEach(async () => {
+    state.docs.set(`inboundRequests/${ID}`, await researchedJob());
+    state.docs.set(`siteTaskBriefs/${ID}`, { ...(state.docs.get(`siteTaskBriefs/${ID}`) as Record<string, unknown>), summary: RESEARCHED_SENTENCE });
+  });
+
+  it("not on the job page, its card, Find jobs, the PDF, any signed link or the access state, and the name found is taken out", async () => {
+    for (const record of COMPANIES) {
+      for (const [label, text] of await everythingFetchable(record)) {
+        expectNothingOfTheResearch(`${record.company}: ${label}`, text);
+        expectNothingOfTheSite(`${record.company}: ${label}`, text);
+      }
+    }
+    const page = JSON.parse((await get(`/api/site-worlds/jobs/${ID}`, signIn(NORTH))).text).item;
+    expect(page.sentence).toMatch(/^Stack 12 kg cartons onto the pallet at the site/);
+    expect(page.sentence).toContain("bakes the treats on line 2.");
+  });
+
+  it("not in any email to a company, the introduction email included", async () => {
+    expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true, emailed: COMPANIES.length });
+    for (const record of COMPANIES) expect((await answer(record)).status).toBe(200);
+    expect(await requestIntroduction({ requestId: ID, alias: "Company A", actor: "site",
+      statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION })).toMatchObject({ ok: true });
+    await deliverOutbox({ limit: 50 });
+    const { sent, rows } = emailsToCompanies();
+    expect(sent.length).toBeGreaterThan(COMPANIES.length);
+    for (const message of sent) expectNothingOfTheResearch(`the email ${String(message.subject)} to ${message.to}`, JSON.stringify(message));
+    for (const row of rows) expectNothingOfTheResearch(`the outbox row ${row.key}`, JSON.stringify(row));
+  });
+});

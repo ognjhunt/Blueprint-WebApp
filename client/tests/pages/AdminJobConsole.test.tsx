@@ -163,6 +163,22 @@ describe("a job's page", () => {
     expect(screen.getByText("Deployment companies", { selector: "summary" })).toBeInTheDocument();
   });
 
+  it("says the private research of the site's company in the server's one line, only once it has run (owner, 2026-12-01)", async () => {
+    window.history.replaceState(null, "", "/admin/jobs?job=job-a");
+    const first = renderPage();
+    await screen.findByRole("heading", { level: 1, name: "Dock 4" });
+    expect(screen.queryByText(/Its company/)).toBeNull();
+    first.unmount();
+    const line = "Its company's website (acmefoods.example.test): looks like an operating business; the places it names include the job's city or state.";
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => String(input) === "/api/admin/jobs/job-a"
+      ? json({ ...siteJob, job: { ...siteJob.job, siteCompany: { looksOperating: true, placeMatches: "yes", line, atIso: "2026-12-01T12:00:00.000Z" } } })
+      : json({ error: "unexpected" }, 500));
+    renderPage();
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    // A note for staff, never a stop.
+    expect(screen.getByRole("region", { name: "What stopped it" })).not.toHaveTextContent(/company's website/);
+  });
+
   it("reads the job again after a company action, so the sharing line, stops and events above stay true", async () => {
     const panel = { sharing: { state: "shared_visible", words: "Shared and visible to approved companies.", reason: null }, hold: null,
       consentRevoked: false, libraryUrl: "https://tryblueprint.io/contact/robot-team#job-job-a", companies: [], sends: [], responses: [] };

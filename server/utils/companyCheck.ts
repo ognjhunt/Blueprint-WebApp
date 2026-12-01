@@ -50,6 +50,11 @@ const FREE_MAIL = new Set([
   "163.com", "126.com", "hey.com", "fastmail.com", "tutanota.com", "web.de",
 ]);
 
+/** A personal email provider's domain: an address there never names a company (also read by `siteCompanyResearch.ts`). */
+export function isPersonalEmailDomain(domain: string): boolean {
+  return FREE_MAIL.has(domain.trim().toLowerCase());
+}
+
 export function emailDomain(email: string): string {
   return email.trim().toLowerCase().split("@").pop() || "";
 }
