@@ -34,6 +34,8 @@ const DECIDE = "The Privacy Policy version changed. Decide in EARLIER_PRIVACY_VE
 // before it still count. The facts for deciding otherwise are in the 2026-11-29 note in `legalAcceptance.ts`. Privacy
 // 2026-12-01.1 ("meet", never "introduction", and reading the public website of the company a site's work email names;
 // owner, 2026-12-01: "go with recs") asks nobody again: 2026-11-29.1 and every version that counted before it still count.
+// Terms 2026-12-01.2 (the company section's money line; owner, 2026-12-01: "i approve") leaves the Privacy Policy at
+// 2026-12-01.1: the same Privacy versions count beside it as beside Terms 2026-12-01.1.
 describe("Privacy versions that still count beside the current Terms", () => {
   it("is exactly the current version, 2026-11-29.1, 2026-11-25.2, 2026-11-23.2, 2026-11-23.1, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1, 2026-11-13.1 and 2026-11-12.2", () => {
     expect(PRIVACY_VERSION, DECIDE).toBe(MEET_WORDS_VERSION);
@@ -45,7 +47,7 @@ describe("Privacy versions that still count beside the current Terms", () => {
 
   it("counts an acceptance of the current version, 2026-11-29.1, 2026-11-25.2, 2026-11-23.2, 2026-11-23.1, 2026-11-21.1, 2026-11-19.1, 2026-11-17.1, 2026-11-13.1 or 2026-11-12.2 beside a Terms version that counts, and no other", () => {
     const after = legalEffectiveAtMs(MEET_WORDS_VERSION) + 10 * 3_600_000;
-    for (const terms of [TERMS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
+    for (const terms of [TERMS_VERSION, MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, LIBRARY_MODEL_TERMS_VERSION, COMPANY_ESTIMATE_TERMS_VERSION, COMPANY_APPLICATION_VERSION, LAUNCH_COPY_VERSION,
       NO_EARLY_TRIAL_VERSION, NO_FACE_BLUR_VERSION, "2026-11-12.2"]) {
       for (const privacy of [MEET_WORDS_VERSION, DESCRIBE_FIRST_VERSION, NO_TESTED_ANSWER_VERSION, COMPANY_APPLICATION_VERSION, CITY_STATE_PRIVACY_VERSION, LAUNCH_COPY_VERSION, NO_EARLY_TRIAL_VERSION,
         NO_FACE_BLUR_VERSION, "2026-11-13.1", "2026-11-12.2"])
