@@ -10,9 +10,15 @@
  * (`companyReadSentenceNow`): never the sentence as typed, never anything else of the site, never for a job no company
  * can see. A summary is shown only after the code check, and checked again on every read.
  *
+ * Checked twice (owner, 2026-12-01: "we should be using AI/agents wherever possible / for checking as well as doing
+ * work"): plain code keeps the chips that are the site's own words and read as short labels (`jobSummaryCheck`), then a
+ * second small model reads the same text and those chips and plain code drops each it rejects (`jobSummaryReview.ts`);
+ * when that reviewer cannot be had, the chips plain code kept stand.
+ *
  * Stored by a digest of the exact text read (`inboundRequests/{job}/jobSummaryLines/{digest}`, Admin SDK only): the
- * phrases (`done`), or that the check refused them (`refused`), or that the site removed the summary
- * (`removed_by_site`). Each of the three is final for that text: no new pass. A changed sentence is a new digest. The
+ * phrases (`done`), or that the check or the reviewer refused them (`refused`, `refusedBy`), or that the site removed the
+ * summary (`removed_by_site`). Where staff see what went wrong: the plain-code check's dropped places and its refusal
+ * (`check`), and the reviewer's verdicts and one-line reasons (`review`). Each of the three is final for that text: no new pass. A changed sentence is a new digest. The
  * site's removal is stored against the digest of its own sentence as well (`summaryLineSiteSentenceKey`, F-6, owner
  * 2026-11-29), so it holds for that sentence however the text a company reads is screened (the name check switched
  * on or off, the site's held identity or the rules changed): no summary is shown for it and no pass reads it.
@@ -28,9 +34,10 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
-import { checkJobSummaryFields, type JobSummaryFields } from "../../client/src/lib/jobSummaryLine";
+import { checkJobSummaryFields, jobSummaryCheck, type JobSummaryFields } from "../../client/src/lib/jobSummaryLine";
 import type { KnownSiteIdentity } from "../../client/src/lib/contactRedaction";
 import { logger } from "../logger";
+import { resetSummaryReviewForTests, reviewSummaryChips } from "./jobSummaryReview";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 
 export const SUMMARY_LINE_COLLECTION = "jobSummaryLines";
@@ -246,10 +253,26 @@ async function runOnce(jobId: string, text: string): Promise<JobSummaryFields | 
     await endPass(ref, claim.token, { status: "failed", reason: failure ?? "no_answer", endedAtMs, endedAtIso });
     return null;
   }
-  const fields = checkJobSummaryFields(pass.fields, text, now.known);
-  // Refused by the code check: final for this text, and nothing of what the model returned is kept.
-  if (!fields) { await endPass(ref, claim.token, { status: "refused", endedAtMs, endedAtIso }); return null; }
-  return await endPass(ref, claim.token, { status: "done", fields, endedAtMs, endedAtIso, reason: null }) ? fields : null;
+  const check = jobSummaryCheck(pass.fields, text, now.known);
+  // Refused by the code check: final for this text. Nothing of what the model returned is kept but the rule it broke (and,
+  // for an action or item that is no label, that phrase: words of the text a company reads), for staff.
+  if (!check.fields) {
+    await endPass(ref, claim.token, { status: "refused", refusedBy: "check", check: { refusal: check.refusal, dropped: [] },
+      endedAtMs, endedAtIso });
+    return null;
+  }
+  // The check by a second small model (owner, 2026-12-01; `jobSummaryReview.ts`): the same text and the chips kept, read
+  // again just before the call. Whatever stops it, the chips plain code kept stand.
+  const reviewed = await reviewSummaryChips({ jobId, text, chips: check.fields, known: now.known, scriptedPick: Boolean(pickerOverride),
+    stillCurrent: async () => {
+      const again = await companyReadSentenceNow(jobId);
+      return Boolean(again && again.text === text && !(await removedForSiteSentence(jobId, again.siteSentence)));
+    } });
+  const reviewedAtMs = Date.now(), reviewedAtIso = new Date(reviewedAtMs).toISOString();
+  const kept = { check: { refusal: null, dropped: check.dropped }, review: reviewed.review, endedAtMs: reviewedAtMs, endedAtIso: reviewedAtIso };
+  // Rejected by the reviewer (its action or item): final for this text, with the verdicts for staff.
+  if (!reviewed.fields) { await endPass(ref, claim.token, { status: "refused", refusedBy: "review", ...kept }); return null; }
+  return await endPass(ref, claim.token, { status: "done", fields: reviewed.fields, ...kept, reason: null }) ? reviewed.fields : null;
 }
 
 /* ------------------------------------------------------------------------------------------------- reading it */
@@ -335,7 +358,9 @@ export async function summaryLinePassesSettledForTests() {
   while (inFlight.size) await Promise.all([...inFlight.values()]);
 }
 
+/** Tests only: no pass under way, the picker and the reviewer back to the model. */
 export function resetSummaryLineForTests() {
   inFlight.clear();
   pickerOverride = null;
+  resetSummaryReviewForTests();
 }
