@@ -1,3 +1,4 @@
+import { NO_RESPONSES_YET } from "@/lib/companyResponses";
 import { INTRODUCTION_CANCELLED, SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -218,9 +219,16 @@ describe("the job page's sections, bare bones", () => {
     expect(within(companies()).queryByText(SHARED_LINE)).toBeNull();
   });
 
+  // A listed job's section opens with the tracker and, with no response yet, "No responses yet." alone: "Posted for
+  // approved deployment companies" went with the counts (owner, 2026-12-01).
+  const saysPosted = () => {
+    expect(within(companies()).getByRole("list", { name: "Where your job stands" })).toBeVisible();
+    expect(within(companies()).getByText(NO_RESPONSES_YET)).toBeVisible();
+    expect(within(companies()).queryByText(SHARED_LINE)).toBeNull();
+  };
   it("says what is true of the card on the other-kind and no-pick screens, and while building", () => {
     const { unmount } = render(<SiteAnswer token="owner-token" answer={{ ...cannotAssessAnswer, ...VISIBLE }} />);
-    expect(within(companies()).getByText(SHARED_LINE)).toBeVisible();
+    saysPosted();
     unmount();
     const { unmount: second } = render(<SiteAnswer token="owner-token" answer={{ ...noPickAnswer, ...HIDDEN }}
       outlook={{ phase: "no_test", reason: "no_grant", sentence: "We have not built a simulation for this job." }} />);
@@ -228,7 +236,7 @@ describe("the job page's sections, bare bones", () => {
     second();
     // Shared at the start (the start form's opt-in), while the packet is still being built: shared, no button.
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE }} outlook={{ phase: "building", reason: null, sentence: null }} />);
-    expect(within(companies()).getByText(SHARED_LINE)).toBeVisible();
+    saysPosted();
     expect(screen.queryByText(NOT_SHARED_YET)).toBeNull();
     expect(screen.queryByRole("button", { name: FIND })).toBeNull();
   });
@@ -253,7 +261,9 @@ describe("the job page's sections, bare bones", () => {
     it("shared and visible: says we share the job, with no share button (a withdrawn job shares nothing)", () => {
       show(VISIBLE);
       if (ended === "withdrawn") { expect(within(companies()).getByText(NOTHING_IS_SHARED)).toBeVisible(); return; }
-      expect(within(companies()).getByText(SHARED_LINE)).toBeVisible();
+      expect(within(companies()).getByRole("list", { name: "Where your job stands" })).toBeVisible();
+      expect(within(companies()).getByText(NO_RESPONSES_YET)).toBeVisible();
+      expect(within(companies()).queryByText(SHARED_LINE)).toBeNull();
       expect(within(companies()).queryAllByRole("button")).toHaveLength(0);
       expect(companies().textContent).not.toMatch(/summary|not visible|Nothing/);
     });
@@ -575,12 +585,12 @@ describe("the deployment companies section, with sends, answers and introduction
     .flatMap(list => within(list).getAllByRole("listitem"));
   const lines = () => entryItems().map(item => item.textContent);
 
-  it("shows views and replies separately and offers Introduce us only to eligible companies", () => {
+  // The owner moved the counts of sends, views and responses out of the site's view (2026-12-01): every response stays.
+  it("shows every response and no count, and offers Introduce us only to eligible companies", () => {
     const stray = { ...activity, entries: activity.entries.map(entry => ({ ...entry, noteForSite: "NOTE-PLANT never shown.", words: "WORDS-PLANT" })) };
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: stray as never }} />);
-    expect(within(companies()).getByText(SHARED_LINE)).toBeVisible();
-    expect(within(companies()).getByText("Viewed by 3 companies")).toBeVisible();
-    expect(within(companies()).getByText("2 responses")).toBeVisible();
+    expect(companies().textContent).not.toMatch(/Viewed by|\d+ responses?\b|Sent to|approved compan|Posted for/);
+    expect(lines()).toHaveLength(2);
     // Company A's application waits on the site, so it comes first (S2-6); then Company B's answer.
     expect(lines()[0]).toContain("Company AAppliedAnswered November 13, 2026");
     expect(lines()[0]).not.toContain("No reason shared.");
@@ -648,22 +658,31 @@ describe("the deployment companies section, with sends, answers and introduction
         answerAtIso: "2026-11-14T09:00:00.000Z" }) })));
   });
 
-  // Owner, 2026-11-25: the site's screen is cut to whom it meets. Views and responses say where the job stands; how long
-  // the first response took decides nothing, so it is not said.
-  it("says views and responses, and not how long the first response took", () => {
+  // Owner, 2026-11-25: the site's screen is cut to whom it meets; 2026-12-01: the counts of views, responses and sends
+  // are internal, so none is said, nor how long the first response took.
+  it("says no count of views, responses or sends, and not how long the first response took", () => {
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { ...activity,
       startedAtIso: "2026-11-11T09:00:00.000Z", firstAnswerAtIso: "2026-11-12T09:00:00.000Z" } }} />);
-    expect(within(companies()).getByText("Viewed by 3 companies")).toBeVisible();
-    expect(within(companies()).getByText("2 responses")).toBeVisible();
+    expect(within(companies()).queryByText("Viewed by 3 companies")).toBeNull();
+    expect(within(companies()).queryByText("2 responses")).toBeNull();
+    expect(companies().textContent).not.toMatch(/Viewed by|\d+ responses?\b|Sent to|\b4 approved/);
     expect(companies().textContent).not.toMatch(/first response|1 day/i);
   });
 
-  it("shows a posted job even if nobody viewed or replied yet", () => {
+  it("shows a posted job with no response yet in one short line, and no count", () => {
     render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE,
-      companies: { interested: false, sent: null, entries: [] } }} />);
-    expect(within(companies()).getByText(SHARED_LINE)).toBeVisible();
-    expect(within(companies()).getByText("Viewed by 0 companies")).toBeVisible();
-    expect(within(companies()).getByText("0 responses")).toBeVisible();
+      companies: { interested: false, views: 2, sent: { count: 5, firstAtIso: "2026-11-11T10:00:00.000Z" }, entries: [] } }} />);
+    expect(within(companies()).getByRole("list", { name: "Where your job stands" })).toBeVisible();
+    expect(within(companies()).getByText(NO_RESPONSES_YET)).toBeVisible();
+    expect(companies().textContent).not.toMatch(/Viewed by|0 responses|Sent to|5 approved|waiting for one to open it|Posted for/);
+  });
+
+  // A send recorded by hand is the itemised form of the count of companies the job went to: not shown (2026-12-01).
+  it("lists no send recorded by hand, only the answers", () => {
+    render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE, companies: { ...activity,
+      entries: [{ kind: "sent" as const, alias: "Company C", atIso: "2026-11-11T12:00:00.000Z" }, ...activity.entries] } as never }} />);
+    expect(companies().textContent).not.toMatch(/Sent to Company C/);
+    expect(lines()).toHaveLength(2);
   });
 
   it.each([
@@ -681,7 +700,7 @@ describe("the deployment companies section, with sends, answers and introduction
 
   it("says nothing about sends without a company read, or for a withdrawn or older job", () => {
     const { unmount } = render(<SiteAnswer token="owner-token" answer={{ ...readyAnswer, ...VISIBLE }} />);
-    expect(within(companies()).getByText(SHARED_LINE)).toBeVisible();
+    expect(within(companies()).getByText(NO_RESPONSES_YET)).toBeVisible();
     expect(companies().textContent).not.toMatch(/Not sent|Sent to/);
     unmount();
     const unsent = { interested: false, sent: null, entries: [] };
@@ -1075,7 +1094,9 @@ describe("the deployment companies section, with sends, answers and introduction
     const tracker = within(companies()).getByRole("list", { name: "Where your job stands" });
     expect(within(tracker).getAllByRole("listitem").map(item => item.className)).toEqual(["site-job-tracker-done",
       "site-job-tracker-done", "site-job-tracker-done", "site-job-tracker-done", "site-job-tracker-current", "site-job-tracker-upcoming"]);
-    expect(within(tracker).getByText("Mark it below when a company visits")).toBeVisible();
+    // What is true now is one line under the tracker, not wrapped text under its step (owner, 2026-12-01).
+    expect(within(tracker).queryByText("Mark it below when a company visits")).toBeNull();
+    expect(within(companies()).getByText("Mark it below when a company visits")).toBeVisible();
     fetchMock.mockResolvedValueOnce(response({ ok: true, progress: { visitAtIso: "2026-11-20T10:00:00.000Z" } }));
     fireEvent.click(within(companies()).getByRole("button", { name: "We had a site visit" }));
     expect(await within(companies()).findByText("Site visit on November 20, 2026")).toBeVisible();

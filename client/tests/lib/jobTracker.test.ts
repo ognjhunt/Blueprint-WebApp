@@ -9,12 +9,15 @@ const answered = (alias: string, state: "interested" | "declined" | "needs_somet
 const states = (steps: ReturnType<typeof jobTrackerSteps>) => steps.map(step => `${step.key}:${step.state}`);
 
 describe("the site's job tracker", () => {
-  it("is posted with the date, and says it waits for companies to open it", () => {
+  // The owner moved the count of companies the job was sent to out of the site's view (2026-12-01): the step waits
+  // for companies to open the job, however many it went to.
+  it("is posted with the date, and says it waits for companies to open it, never how many it was sent to", () => {
     const steps = jobTrackerSteps(visible, { interested: false, entries: [], views: 0, sent: { count: 4, firstAtIso: "2026-11-10T09:00:00.000Z" } });
     expect(states(steps)).toEqual(["posted:done", "looking:current", "responses:upcoming", "introduced:upcoming", "visit:upcoming",
       "pilot:upcoming"]);
     expect(steps[0]).toMatchObject({ label: "Posted", atIso: "2026-11-10T09:00:00.000Z", detail: null });
-    expect(steps[1].detail).toBe("Sent to 4 approved companies; waiting for one to open it");
+    expect(steps[1].detail).toBe("Waiting for companies to open it");
+    expect(steps.map(step => step.detail ?? "").join(" ")).not.toMatch(/sent to|approved compan|\b4\b/i);
     expect(steps.slice(2).every(step => step.detail === null)).toBe(true);
   });
 
