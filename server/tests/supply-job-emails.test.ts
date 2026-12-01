@@ -83,7 +83,7 @@ describe("only jobs that fit my deployment offer", () => {
     expect(to(FITS)[0].body).toContain("You get an email like this for each new job that fits your deployment offer.");
     expect(to(NOFIT)).toEqual([]);
     expect(to(NOOFFER)).toHaveLength(1);
-    expect(to(NOOFFER)[0].body).toContain("You chose jobs that fit your deployment offer, but you have no published offer, so you get one for each new job.");
+    expect(to(NOOFFER)[0].body).toContain("With no published deployment offer, you get one for each new job.");
     for (const row of outbox().filter(row => row.kind === "robot_team_new_task")) expect(row.body).toMatch(/Unsubscribe from .*: http/);
   });
 });

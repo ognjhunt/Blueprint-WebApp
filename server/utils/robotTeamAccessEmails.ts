@@ -170,8 +170,8 @@ const NEW_JOB_ALERTS_LINE = "You get an email like this for each new job. Turn t
  * that fit its deployment offer, or that choice with no published offer, so every job, and why.
  */
 export const NEW_JOB_FITS_LINE = "You get an email like this for each new job that fits your deployment offer. Change this in Settings or unsubscribe below.";
-export const NEW_JOB_FITS_NO_OFFER_LINE = "You chose jobs that fit your deployment offer, but you have no published offer, so you get one for each new job. "
-  + "Publish your offer, or change this in Settings, or unsubscribe below.";
+export const NEW_JOB_FITS_NO_OFFER_LINE = "With no published deployment offer, you get one for each new job. "
+  + "Publish your offer, change this in Settings, or unsubscribe below.";
 export type NewJobEmailScope = "every" | "fits" | "fits_no_offer";
 const NEW_JOB_SCOPE_LINES: Readonly<Record<NewJobEmailScope, string>> = { every: NEW_JOB_ALERTS_LINE, fits: NEW_JOB_FITS_LINE,
   fits_no_offer: NEW_JOB_FITS_NO_OFFER_LINE };
