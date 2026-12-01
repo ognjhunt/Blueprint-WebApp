@@ -176,7 +176,7 @@ test("a described job from post to introduction, both sides' words", async ({ pa
     await companyPage.goto(`/jobs/${requestId}`);
     await dump(companyPage, "company-6-job-page-site-asked", "company");
     await companyPage.getByRole("button", { name: "Confirm", exact: true }).click();
-    await expect(companyPage.getByText(/^(Confirmed\.|Introduced )/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(companyPage.getByText(/^(Confirmed\.|Agreed to meet on )/).first()).toBeVisible({ timeout: 20_000 });
     await dump(companyPage, "company-7-confirmed", "company");
   });
   await step("mail-after-intro", async () => {

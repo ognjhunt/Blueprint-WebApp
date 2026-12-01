@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { DESCRIBE_FIRST_VERSION } from "@/lib/legalAcceptance";
+import { MEET_WORDS_VERSION } from "@/lib/legalAcceptance";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, estimateInWords } from "@/lib/companyResponses";
@@ -35,7 +35,7 @@ const item = (overrides: Partial<CompanyJobPage> = {}): CompanyJobPage => ({
     { key: "timing", label: "When", value: null, state: "unsure" }],
   simulationStatus: null,
   visitMustConfirm: ["How pallets arrive, where they are staged and how full ones leave."],
-  aboutSite: ["The site's name, street address and contact details come only with an introduction the site asks for."],
+  aboutSite: ["The site's name, street address and contact details come only when you and the site agree to meet."],
   publishedAtIso: "2026-11-12T10:00:00.000Z", sentence: "Stack 12 kg cartons onto the pallet. Call [removed]",
   jobFacts: ["Weight: 5 to 15 kg (11 to 33 lb)"], country: "United States",
   video: { state: "ready", url: "/api/company-media/jobs/job-1/video.mp4?x=1", width: 1280, height: 720, durationSeconds: 4 },
@@ -96,7 +96,7 @@ describe("the company's page for one job", () => {
     // What a first visit must still confirm for this kind of job, and the site's identity rule.
     expect(within(screen.getByRole("list", { name: "What a visit must confirm" }))
       .getByText("How pallets arrive, where they are staged and how full ones leave.")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "About the site" })).getByText(/come only with an introduction/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "About the site" })).getByText(/come only when you and the site agree to meet/)).toBeInTheDocument();
     expect(screen.queryByText(/does not show/)).toBeNull();
     // The page ends with the form: nothing of the job sits after it (owner, 2026-11-25: what sat below it was missed).
     const respond = screen.getByRole("region", { name: "Your response" });
@@ -637,7 +637,7 @@ describe("the company's page for one job", () => {
     expect(screen.getByText("Two shifts", { selector: ".opportunity-meta span" })).toBeInTheDocument();
     const [path, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(path).toBe("/api/robot-team-access/accept-terms");
-    expect(JSON.parse(String(init.body))).toEqual({ acceptedTerms: true, termsVersion: DESCRIBE_FIRST_VERSION, privacyVersion: DESCRIBE_FIRST_VERSION });
+    expect(JSON.parse(String(init.body))).toEqual({ acceptedTerms: true, termsVersion: MEET_WORDS_VERSION, privacyVersion: MEET_WORDS_VERSION });
   });
 
   // Stress test 2026-11-29 (H-20; owner-approved words): the Terms prompt and the load error had no heading at all.
@@ -753,7 +753,7 @@ describe("a job the company was introduced on", () => {
       introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: "2026-11-30T15:01:00.000Z", path: "accepted" } }) }) });
     render(<CompanyJob />);
     const respond = await screen.findByRole("region", { name: "Your response" });
-    expect(await responseLine()).toHaveTextContent(/^Introduced on November 30, 2026\. We emailed you the site's contact details\.$/);
+    expect(await responseLine()).toHaveTextContent(/^Agreed to meet on November 30, 2026\. We emailed you the site's contact details\.$/);
     expect(within(respond).getByText("Look for the email “A site accepted your application”.")).toBeInTheDocument();
     // The line comes first in the response.
     expect(respond.querySelector("h2")!.nextElementSibling).toBe(await responseLine());
@@ -782,12 +782,12 @@ describe("a job the company was introduced on", () => {
       introduction: { requestedAtIso: "2026-11-30T15:00:00.000Z", emailedAtIso: null, path: "asked" } }) }) });
     render(<CompanyJob />);
     const respond = await screen.findByRole("region", { name: "Your response" });
-    expect(within(respond).getByText("You and the site are being introduced. We are emailing you the site's contact details."))
+    expect(within(respond).getByText("You and the site agreed to meet. We are emailing you the site's contact details."))
       .toHaveAttribute("role", "status");
     // Its own latest action stands until then, as on its card.
     expect(await responseLine()).toHaveTextContent(/^Applied on November 29, 2026\.$/);
-    expect(within(respond).queryByText(/Introduced on/)).toBeNull();
-    expect(within(respond).getByText("Look for the email “You're introduced to a site that asked for your offer”.")).toBeInTheDocument();
+    expect(within(respond).queryByText(/Agreed to meet on/)).toBeNull();
+    expect(within(respond).getByText("Look for the email “You agreed to meet a site that asked for your offer”.")).toBeInTheDocument();
     expect(within(respond).getByRole("form", { name: "Your response" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Apply or respond" })).toBeInTheDocument();
   });

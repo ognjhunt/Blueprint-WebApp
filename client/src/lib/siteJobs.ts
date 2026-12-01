@@ -50,7 +50,7 @@ export function posterJobStatusLabel(status: PosterJobStatus): string {
     case "posted": return "Posted";
     case "not_posted": return "Not posted yet";
     case "responses": return `${status.count} ${status.count === 1 ? "response" : "responses"}`;
-    case "introductions": return `${status.count} ${status.count === 1 ? "introduction" : "introductions"}`;
+    case "introductions": return `Agreed to meet ${status.count} ${status.count === 1 ? "company" : "companies"}`;
   }
 }
 

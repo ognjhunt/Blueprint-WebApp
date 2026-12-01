@@ -574,7 +574,7 @@ describe("the test company's page, read through the signed route (POST /api/inte
       page: { video: { state: "ready", width: 1280, height: 720, duration_seconds: 4.2 }, simulation: { state: "not_finished" },
         simulation_download: { state: "ready", size_bytes: 12, file_name: expect.stringMatching(/^simulation-[A-Za-z0-9._-]+\.zip$/) },
         simulation_status: null, my_answer: { state: "interested", updated_at_iso: expect.any(String) }, fit_summary_from: "catalog",
-        about_site: [expect.stringContaining("come only with an introduction")], packet_facts: { present: false, pending: false } },
+        about_site: [expect.stringContaining("come only when you and the site agree to meet")], packet_facts: { present: false, pending: false } },
       // Since 2026-11-30 (owner) a job with no video reading wants its brief from its description; with no model configured
       // here, none runs.
       job_brief: { requested: true, current: false, run: null }, view: { opened_at_iso: expect.any(String) }, introduction: null,

@@ -26,7 +26,7 @@ export default function Partners() {
     <div className="bare-page bare-forms">
       <div className="bare-company">
         <BareScreen className="bare-company-intro">
-          <BareBig as="h1" sub={`Review real jobs, each with the site's description and answers, and a video where it added one. ${VISIT_WORTH_IT_LINE} Apply to the ones you can do; when a site accepts you, we introduce you both.`}>{PARTNERS_TITLE}</BareBig>
+          <BareBig as="h1" sub={`Review real jobs, each with the site's description and answers, and a video where it added one. ${VISIT_WORTH_IT_LINE} Apply to the ones you can do; when a site accepts you, we email you both each other's contact details.`}>{PARTNERS_TITLE}</BareBig>
           <div className="bare-company-next">
             <BareButton href="#partner-application">Apply to see jobs</BareButton>
             {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}

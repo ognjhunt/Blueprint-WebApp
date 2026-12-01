@@ -832,7 +832,7 @@ describe("the deployment companies section, with sends, answers and introduction
   it.each([
     ["asked", "You asked Northwind Robotics for their deployment offer, and they confirmed on November 14, 2026."],
     ["sent", "Northwind Robotics sent you their deployment offer, and you accepted it on November 14, 2026."],
-    ["auto", "You asked Northwind Robotics for their deployment offer on November 14, 2026, and they had already agreed to be introduced when a site asks."],
+    ["auto", "You asked Northwind Robotics for their deployment offer on November 14, 2026, and they had already agreed to meet when a site asks."],
     [undefined, "You accepted Northwind Robotics on November 14, 2026."],
   ])("says how an introduction was made (%s) in one sentence", (introductionPath, line) => {
     const introduced = { ...activity, introductions: { used: 1 }, entries: [

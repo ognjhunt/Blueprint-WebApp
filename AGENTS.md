@@ -162,7 +162,9 @@ list reading a site's company website, said "switch on by default".
 
 Owner direction, 2026-11-28: the goal is more deployments, with fewer steps.
 The pages say "deployment", never "pilot", and "job" stays the main word; the
-code keeps its first names (`pilotOffers`, `PilotOffers`). An approved
+code keeps its first names (`pilotOffers`, `PilotOffers`).
+Pages and emails say "meet" ("Ask to meet", "Agreed to meet"), never "introduction" (owner, 2026-12-01); code names and records keep "introduction" (`client/tests/meetWords.guard.test.ts`).
+An approved
 deployment company publishes up to three standing deployment offers, one per
 kind of job (owner, 2026-11-30), each with the kinds of job it takes, its limits
 and its own terms (`client/src/lib/pilotOffers.ts`, `server/utils/pilotOffers.ts`,

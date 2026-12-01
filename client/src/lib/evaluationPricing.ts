@@ -23,14 +23,14 @@
 export const betaFeeUsd = 0;
 
 /**
- * What a site can do when a company it was introduced to drops out (Terms 2026-11-21.1, owner approval of 2026-11-21;
- * in the words of Terms 2026-11-25.2, owner, 2026-11-25). No person at Blueprint reviews a replacement: the site accepts
- * any other company that applied (or whose stored answer is "Tested it: can do"), with no limit per job
- * (`server/utils/jobIntroductions.ts`).
+ * What a site can do when a company it agreed to meet drops out (Terms 2026-11-21.1, owner approval of 2026-11-21;
+ * in the words of Terms 2026-12-01.1, owner, 2026-12-01: "agreed to meet", never "introduced"). No person at Blueprint
+ * reviews a replacement: the site accepts any other company that applied (or whose stored answer is "Tested it: can
+ * do"), with no limit per job (`server/utils/jobIntroductions.ts`).
  * The Terms write this sentence out as `REPLACEMENT_SENTENCE`, so their digest covers it; a test keeps the two the same.
  */
 export const pilotReplacementPolicy =
-  "If a company you were introduced to drops out, you can accept another company that applied.";
+  "If a company you agreed to meet drops out, you can accept another company that applied.";
 
 /** What a site pays for the simulation, the evaluation and its result: nothing. */
 export const siteAssessment = {

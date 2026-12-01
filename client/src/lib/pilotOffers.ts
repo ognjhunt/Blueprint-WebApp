@@ -414,15 +414,15 @@ export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() 
 export const pilotOfferedLine = (atIso: string) => `Offered to you ${pilotDate(atIso)}.`;
 export const ACCEPT_OFFER_LABEL = "Accept this offer";
 export const PILOT_ACCEPTED_PENDING = "Accepted. We are emailing you both each other's contact details.";
-export const PILOT_ACCEPT_REFUSED_LINE = "The introduction could not be made. See Applicants.";
+export const PILOT_ACCEPT_REFUSED_LINE = "This could not go ahead. See Applicants.";
 export const pilotDeclinedLine = (reason?: string) => reason?.trim()
   ? `The company said not a fit: ${reason.trim().replace(/[.!?]+$/, "")}.` : "The company said not a fit.";
 /** In place of the button on an offer whose company's answer on the job is Not a fit (S2-5), with its cleared reason. */
 export const pilotSaidNotAFitLine = (reason?: string) => reason?.trim() ? `Said not a fit: “${reason.trim()}”` : "Said not a fit.";
 export const PILOT_QUESTION_LINE = "The company asked a question. Reply under Applicants.";
 export const PILOT_CONFIRMED_PENDING = "Confirmed. We are emailing you both each other's contact details.";
-export const pilotConfirmedLine = (atIso: string) => `Introduced ${pilotDate(atIso)}. Contact details are under Applicants.`;
-export const PILOT_REFUSED_LINE = "Confirmed, but the introduction could not be made. See Applicants.";
+export const pilotConfirmedLine = (atIso: string) => `Agreed to meet on ${pilotDate(atIso)}. Contact details are under Applicants.`;
+export const PILOT_REFUSED_LINE = "Confirmed, but this could not go ahead. See Applicants.";
 
 /** The site's request refusals, each in one plain sentence. */
 export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavailable", "already_introduced",
@@ -512,7 +512,7 @@ export const PILOT_OFFER_SETTINGS_LINK = "Your deployment offer";
  * on the company's own website host (`www.` ignored) or a known scheduling service (or its subdomain).
  */
 export const BOOKING_LINK_LABEL = "Booking link (optional)";
-export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after an introduction.";
+export const BOOKING_LINK_HINT = "Your calendar page. A site sees it only after you both agree to meet.";
 export const BOOKING_LINK_REFUSED = "Use an https link on your website or a calendar service.";
 export const BOOK_A_TIME_LABEL = "Book a time";
 /** The line before the link in the site's introduction email. */
@@ -552,7 +552,7 @@ let autoIntroduceOffered = true;
 export const autoIntroduceIsOffered = (): boolean => autoIntroduceOffered;
 export function setAutoIntroduceOfferedForTests(offered: boolean): void { autoIntroduceOffered = offered; }
 /** The tag beside the company's name on the site's card, when its switch is on. */
-export const INTRODUCES_AT_ONCE_TAG = "Introduces at once";
+export const INTRODUCES_AT_ONCE_TAG = "Agrees to meet at once";
 
 /** On the company's job page, while the site's request waits. */
 export const PILOT_REQUEST_BANNER = "The site asked for your deployment offer.";
@@ -560,22 +560,22 @@ export const pilotRequestAskedLine = (atIso: string) => `Your terms when it aske
 export const PILOT_CONFIRM_LABEL = "Confirm";
 export const PILOT_CONFIRM_OTHER_ANSWERS = "Or answer below.";
 export const PILOT_COMPANY_CONFIRMED_PENDING = "Confirmed. We are emailing you and the site each other's contact details.";
-export const pilotCompanyConfirmedLine = (atIso: string) => `Introduced ${pilotDate(atIso)}. We emailed you and the site each other's contact details.`;
+export const pilotCompanyConfirmedLine = (atIso: string) => `Agreed to meet on ${pilotDate(atIso)}. We emailed you and the site each other's contact details.`;
 export const PILOT_COMPANY_QUESTION = "You asked a question. You can still confirm.";
 export const PILOT_COMPANY_DECLINED = "You said not a fit. You can still confirm.";
 /** The introduction could not be made after the company confirmed: its application stands, and the site can accept it. */
 export const PILOT_COMPANY_REFUSAL_SENTENCES: Readonly<Record<string, string>> = {
   statement_not_current: "The site's details changed after it asked, so it has to accept you again.",
   not_listed: "The job is not in front of deployment companies right now.",
-  already_introduced: "You and the site are already introduced.",
-  company_not_approved: "Your company cannot be introduced right now.",
+  already_introduced: "You and the site already agreed to meet.",
+  company_not_approved: "Your company cannot agree to meet a site right now.",
   answer_changed: "Your application changed while it was being saved.",
   not_interested: "Your application was not on record.",
   consent_missing: "Your application was not on record.",
 };
 /** `final`: the site cannot accept again (`CompanyPilotRequest.final`), so the line does not say it can. */
 export const pilotCompanyRefusedLine = (reason: string | undefined, final = false) =>
-  `Your application is saved, but the introduction was not made. ${PILOT_COMPANY_REFUSAL_SENTENCES[reason ?? ""]
+  `Your application is saved, but your agreement to meet did not go through. ${PILOT_COMPANY_REFUSAL_SENTENCES[reason ?? ""]
     ?? "It could not go ahead."}${final ? "" : " The site can still accept your application."}`;
 export const PILOT_CONFIRM_FAILED = "We could not save your confirmation just now. Try again shortly.";
 
@@ -597,14 +597,14 @@ export const PILOT_SEND_REFUSAL_SENTENCES: Readonly<Record<PilotSendRefusal, str
   not_listed: "The job is not in front of deployment companies right now.",
   withdrawn: "The site withdrew this job.",
   offer_does_not_fit: "This job does not fit your deployment offer.",
-  already_introduced: "You and the site are already introduced.",
+  already_introduced: "You and the site already agreed to meet.",
 };
 
 /** The company's job list: a small tag on a card, from its own offer and what happened on that job. */
 export const OFFER_TAGS = ["fits", "asked", "sent", "introduced"] as const;
 export type OfferTag = (typeof OFFER_TAGS)[number];
 export const OFFER_TAG_LABELS: Readonly<Record<OfferTag, string>> = {
-  fits: "Fits your offer", asked: "Asked for your offer", sent: "You sent your offer", introduced: "Introduced",
+  fits: "Fits your offer", asked: "Asked for your offer", sent: "You sent your offer", introduced: "Agreed to meet",
 };
 export const OFFER_FIT_FILTER_LABEL = "Fits my offer";
 

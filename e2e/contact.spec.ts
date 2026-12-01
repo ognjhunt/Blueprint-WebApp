@@ -150,7 +150,7 @@ test("posting shows the v7 sharing line, the rest one tap away, no share box, an
   await expect(page.getByRole("checkbox", { name: /share an anonymised summary/ })).toHaveCount(0);
   // The rest of what pressing agrees to opens in place under the line (owner, 2026-11-12); the button stays put.
   await page.getByText("What you're agreeing to", { exact: true }).click();
-  await expect(page.getByText("We don't share your name, address or contact details unless you ask for an introduction.", { exact: false })).toBeVisible();
+  await expect(page.getByText("We share your name, address and contact details only with a company you agree to meet.", { exact: false })).toBeVisible();
   await expect(page.getByText("Only upload a video you may share.", { exact: false })).toHaveCount(0);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
   await expect(start).toBeVisible();

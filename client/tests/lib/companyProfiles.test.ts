@@ -59,7 +59,7 @@ describe("a company's own words", () => {
 describe("what the pages show", () => {
   it("says On Blueprint only for numbers of one or more", () => {
     expect(onBlueprintLines({ introductions: 0, visits: 0, deployments: 0 })).toEqual([]);
-    expect(onBlueprintLines({ introductions: 2, visits: 0, deployments: 1 })).toEqual(["2 introductions to a site", "1 deployment agreed"]);
+    expect(onBlueprintLines({ introductions: 2, visits: 0, deployments: 1 })).toEqual(["Agreed to meet sites on 2 jobs", "1 deployment agreed"]);
   });
 
   it("drops anything a page should not read", () => {

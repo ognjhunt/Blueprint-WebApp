@@ -50,7 +50,7 @@ describe("the company's page for a site whose job fits", () => {
     expect(dialog).toHaveTextContent("Company's figure, not a quote");
     expect(dialog).toHaveTextContent("The company's own claim. Blueprint has not checked it.");
     // On Blueprint: each line only at one or more.
-    expect(dialog).toHaveTextContent("3 introductions to a site");
+    expect(dialog).toHaveTextContent("Agreed to meet sites on 3 jobs");
     expect(dialog).toHaveTextContent("1 deployment agreed");
     expect(dialog).not.toHaveTextContent(/\d+ site visits?/);
     // Stress test 2026-11-29 (H-27): the next step inside the dialog is a group, not a complementary landmark (axe
@@ -58,7 +58,7 @@ describe("the company's page for a site whose job fits", () => {
     expect(within(dialog).queryByRole("complementary")).toBeNull();
     expect(within(dialog).getByRole("group", { name: "Next step" })).toBeInTheDocument();
     // Stress test 2026-11-29 (J-20; owner-approved words): the introductions are Blueprint's own records, not sites' marks.
-    expect(dialog).toHaveTextContent("Introductions from Blueprint's records; site visits and deployments as sites marked them.");
+    expect(dialog).toHaveTextContent("Agreed to meet: from Blueprint's records. Site visits and deployments: as sites marked them.");
     expect(dialog).not.toHaveTextContent("Counted by Blueprint from what sites marked.");
     expect(dialog.textContent).not.toMatch(/pilot|verified|certified/i);
     for (const icon of dialog.querySelectorAll("svg")) expect(icon).toHaveAttribute("aria-hidden", "true");
@@ -155,9 +155,9 @@ describe("the list of companies", () => {
     expect(north).toHaveAttribute("href", `/companies/c-${"1".repeat(20)}`);
     expect(north).toHaveTextContent("PalletizingPick and placeUnloading+2");
     expect(north).toHaveTextContent("Every US state");
-    expect(north).toHaveTextContent("4 introductions on Blueprint");
+    expect(north).toHaveTextContent("Agreed to meet sites on 4 Blueprint jobs");
     expect(cedar).toHaveTextContent("Ohio, Michigan +2");
-    expect(cedar).not.toHaveTextContent("introduction");
+    expect(cedar).not.toHaveTextContent("Agreed to meet");
     expect(screen.getByRole("status")).toHaveTextContent("2 companies");
     fireEvent.click(within(screen.getByRole("group", { name: "Kind of job" })).getByRole("button", { name: "Palletizing" }));
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/public/companies?kind=palletizing"));

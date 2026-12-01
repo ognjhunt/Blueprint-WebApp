@@ -27,7 +27,7 @@ export type StandingFilter = (typeof STANDING_FILTERS)[number];
 export const isStandingFilter = (value: unknown): value is StandingFilter =>
   typeof value === "string" && (STANDING_FILTERS as readonly string[]).includes(value);
 export const STANDING_FILTER_LABELS: Readonly<Record<StandingFilter, string>> = {
-  waiting: "Waiting for you", new: "New, not answered", introduced: "Introduced", unanswered: "Not answered yet",
+  waiting: "Waiting for you", new: "New, not answered", introduced: "Agreed to meet", unanswered: "Not answered yet",
 };
 export function standingMatches(card: { standing?: CompanyJobStanding }, filter: StandingFilter): boolean {
   return filter === "unanswered" ? card.standing === "new" || card.standing === "waiting" : card.standing === filter;
@@ -67,4 +67,4 @@ export function companyHomeCounts(cards: readonly CountedCard[]): CompanyHomeCou
 /** The home's rows (C2-5), each shown only above zero. */
 export const waitingForYouLine = (count: number) => `Waiting for you: ${count} ${count === 1 ? "site" : "sites"} asked for your offer`;
 export const newFitsLine = (count: number) => `New jobs that fit, not answered: ${count}`;
-export const introducedLine = (count: number) => `Introduced: ${count}`;
+export const introducedLine = (count: number) => `Agreed to meet: ${count}`;

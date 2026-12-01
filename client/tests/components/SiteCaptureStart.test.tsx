@@ -209,7 +209,7 @@ it("opens the optional details and the statements in place, on the same screen a
     fireEvent.click(screen.getByText("What you're agreeing to", { selector: "summary" }));
     expect(agreeing).toHaveAttribute("open");
     expect(within(agreeing).getByText(`“${TASK_CONFIRMATION_STATEMENT}”`)).toBeVisible();
-    expect(within(agreeing).getByText(/We don't share your name, address or contact details unless you ask for an introduction\./)).toBeVisible();
+    expect(within(agreeing).getByText(/We share your name, address and contact details only with a company you agree to meet\./)).toBeVisible();
     // Both stay on the one form: the heading, the fields and the button are all still there, at the same address.
     expect(screen.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -1019,7 +1019,7 @@ it("asks for the job, the place and the email, and sets the consent in one line 
   expect(agreeing).toHaveAttribute("open");
   expect(agreeing).not.toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
   expect(within(agreeing).queryByText(FOOTAGE_UPLOAD_NOTICE)).toBeNull();
-  expect(within(agreeing).getByText(/We don't share your name, address or contact details unless you ask for an introduction\./)).toBeVisible();
+  expect(within(agreeing).getByText(/We share your name, address and contact details only with a company you agree to meet\./)).toBeVisible();
   expect(document.querySelector("#start-password")).toBeNull();
   describeTask("Pack cartons");
   fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Austin, TX" } });

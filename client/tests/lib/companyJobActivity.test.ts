@@ -21,7 +21,7 @@ describe("what a company already did on a job, in one tag", () => {
     expect(jobCardTagOf({ introduced: false, answer: { state: "interested", atIso: at(2) }, videoAskedAtIso: at(1) })?.tag).toBe("applied");
     expect(jobCardTagOf({ introduced: false, answer: { state: "interested", atIso: at(1) }, videoAskedAtIso: at(2) })?.tag).toBe("asked_video");
     expect(jobCardTagOf({ introduced: true, answer: { state: "interested", atIso: at(1) }, videoAskedAtIso: at(2) })?.tag).toBe("introduced");
-    expect(JOB_CARD_TAG_LABELS.introduced).toBe("Introduced");
+    expect(JOB_CARD_TAG_LABELS.introduced).toBe("Agreed to meet");
   });
 
   it("reads the offer as before when the company did nothing else, and a fit last", () => {

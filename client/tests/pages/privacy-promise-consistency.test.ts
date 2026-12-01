@@ -3,7 +3,8 @@
  * PACKAGE_E, 2026-11-12: sharing is the service).
  *
  * The Terms, the Privacy Policy and the site's page for its own agreement say the same thing:
- * - a site's name, address and contact details go to a deployment company only through an introduction the site asked for;
+ * - a site's name, address and contact details go to a deployment company only through an introduction the site asked for
+ *   (since Terms and Privacy 2026-12-01.1 the pages say "unless you agree to meet it": the same promise);
  * - the video goes without its sound, only to the deployment companies Blueprint approves, only so they can decide
  *   whether they can do the job;
  * - a company's name reaches a site only through an introduction (since Terms and Privacy 2026-11-23.2: with its website,
@@ -61,13 +62,16 @@ function annexRow(label: string): string {
 // simulation only if there is one; two promises are added, on when a job with no video is shared and on a site's other
 // listed jobs; the company's sentence also names the introduction a deployment offer makes. The contact, use,
 // withdrawal and older-job promises stay word for word.
+// Terms and Privacy 2026-12-01.1 (owner, 2026-12-01: "go with recs"): pages say "meet", never "introduction". The contact
+// promise and the company's sentence say "agree to meet" where they said "an introduction", with the same meaning,
+// parties, timing and promise; every other promise stays word for word.
 const PROMISES = {
   sharing: "Posting a job means that we share it with robot deployment companies we've approved, so they can decide without a visit whether they can do it. We share your description of the job after an automated check that is designed to take names, addresses and contact details out of it, your answers to our questions, the kind of job and the city and state it is in. If you add a video, we share it without its sound, and any simulation we build from it. If you tell us what counts as the job done, we share that too.",
-  contacts: "We do not share your name, your street address or your contact details with a deployment company unless you ask for an introduction to it.",
+  contacts: "We do not share your name, your street address or your contact details with a deployment company unless you agree to meet it.",
   companyUse: "A deployment company may use your job only to decide whether it can do it. It may not pass it on, use it to train software, or keep it after we ask it to delete it.",
   withdrawal: "You can withdraw your job at any time from its page. It then leaves every company's view at once, and we ask any company that saved a copy to delete it. We cannot take back a copy a company has already saved.",
   olderJob: "A job started before November 12, 2026 is shared with companies only after you agree to share it on the job's page.",
-  companyApplication: "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only through an introduction: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to be introduced as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.",
+  companyApplication: "A site sees your company's name and website with each answer you give and the reason you give, with your contact details taken out. It gets your contact details only once you both agree to meet: when it accepts your application, after you applied (or answered Tested it: can do, an answer we no longer offer), or when it asks for your deployment offer and you confirm, or you chose to agree to meet as soon as a site asks. Answers you gave before November 23, 2026 stay under an alias.",
   noVideoJob: "We share a job with no video only for a site in the United States, once you have agreed to share it and we know the job is yours: you are signed in with a verified email, or you opened the job from the link we emailed you. If your description holds a contact detail or a street address, we hold the job back and ask you to reword it. A job you started without a video under an earlier agreement is shared without a video only after you agree to the current one on the job's page.",
   otherJobs: "When a deployment company looks at one of your listed jobs, we tell it how many other listed jobs you have, and how many of them are at the same place, and show them to it, without your name or your address.",
 };
@@ -88,7 +92,9 @@ describe("the sharing promises, in the Terms and the Privacy Policy, word for wo
 describe("name, address and contacts", () => {
   it("go to a company only through an introduction the site asked for, on every page that says what is shared", () => {
     expect(annexRow("Deployment companies")).toContain(PROMISES.contacts);
-    expect(AGREEING_ALSO_LINE).toBe("We don't share your name, address or contact details unless you ask for an introduction.");
+    // The start form's line in the pages' "meet" words (owner, 2026-12-01), with the same promise: shared only with a
+    // company the site itself agrees to meet. Since 2026-12-01.1 the Terms and the Privacy Policy say it in the same words.
+    expect(AGREEING_ALSO_LINE).toBe("We share your name, address and contact details only with a company you agree to meet.");
     expect(annexRow("Location")).toMatch(/sees the city, state and country of the job, not the address you typed/);
   });
 });
@@ -188,8 +194,9 @@ describe("what an introduction gives, and the answers a company can give", () =>
   it("says the address goes when the site accepts a company, in the Terms and the Privacy Policy", () => {
     // Since 2026-11-29.1 both pages say what an introduction gives the company as `siteDetailsOf` gives it (since
     // 2026-11-24): the site's email, the place it gave and any name it gave.
-    expect(termsText).toContain("When you accept a company that applied, or an introduction is made through a deployment offer, we give the company your email, the place you gave us and any name you gave us for the site or for yourself, and give you its name and contact details, and its booking link if it gave one.");
-    expect(privacyText).toContain("When an introduction is made, we give you the site's email, the place it gave us and any name it gave us.");
+    // Since 2026-12-01.1 they say "agree to meet" for an introduction (owner, 2026-12-01), with the same meaning.
+    expect(termsText).toContain("When you accept a company that applied, or you and a company agree to meet through a deployment offer, we give the company your email, the place you gave us and any name you gave us for the site or for yourself, and give you its name and contact details, and its booking link if it gave one.");
+    expect(privacyText).toContain("When you and a site agree to meet, we give you the site's email, the place it gave us and any name it gave us.");
     expect(termsText).not.toMatch(/we give it your name and contact details/);
   });
 

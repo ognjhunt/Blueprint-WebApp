@@ -171,7 +171,7 @@ describe("the word on the pages", () => {
 describe("the company's line when an introduction already stands", () => {
   it("says introduced, on every path", async () => {
     const { PILOT_COMPANY_REFUSAL_SENTENCES, PILOT_SEND_REFUSAL_SENTENCES } = await import("@/lib/pilotOffers");
-    expect(PILOT_COMPANY_REFUSAL_SENTENCES.already_introduced).toBe("You and the site are already introduced.");
-    expect(PILOT_SEND_REFUSAL_SENTENCES.already_introduced).toBe("You and the site are already introduced.");
+    expect(PILOT_COMPANY_REFUSAL_SENTENCES.already_introduced).toBe("You and the site already agreed to meet.");
+    expect(PILOT_SEND_REFUSAL_SENTENCES.already_introduced).toBe("You and the site already agreed to meet.");
   });
 });
