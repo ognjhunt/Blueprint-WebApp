@@ -10,7 +10,7 @@
   background: var(--ms-paper);
   color: var(--ms-ink);
   min-height: 100vh;
-  font-family: "DM Sans", "Helvetica Neue", sans-serif;
+  font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 .minimal-site h1, .minimal-site h2, .minimal-site h3 { font-family: inherit; color: inherit; font-weight: 400; }
@@ -422,7 +422,7 @@
   .ms-how-cta { align-items: start; flex-direction: column; gap: 25px; }
 }
 @media (prefers-reduced-motion: reduce) { .ms-scene-art { transition: none; transform: none; } }
-.ms-cookie-consent { font-family: "DM Sans", "Helvetica Neue", sans-serif; color-scheme: light; }
+.ms-cookie-consent { font-family: "DM Sans", "DM Sans Fallback", "DM Sans Fallback Roboto", "Helvetica Neue", sans-serif; color-scheme: light; }
 .ms-cookie-panel { background: #f6f5ef; color: #22251e; border: 1px solid #c5cabc; box-shadow: 0 8px 40px rgb(32 61 46 / .1); }
 .ms-cookie-consent h3, .ms-cookie-consent button { font-family: inherit; }
 .ms-cookie-panel { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; border-radius: 3px; }

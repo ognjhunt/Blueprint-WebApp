@@ -2,6 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+/* DM Sans's stand-ins while it downloads, sized to take the same room.
+   Prerendered pages paint before the web font arrives; with a plain fallback
+   the swap re-wraps lines, the page's whole layout shift (0.21 on /privacy).
+   Measured in Chromium over 30,000 characters of the site's own text, DM Sans
+   400 is 4.35% wider than Arial and 4.72% wider than Roboto, and DM Sans 600
+   is 0.53% wider than Arial Bold; Liberation Sans and Arimo share Arial's
+   widths. The Arial faces are set a little narrower than those averages
+   (103.5%, 98%): a short line that just fits in DM Sans, like the home page's
+   headline with 1.5 px to spare on a 390 px phone, must fit in its stand-in
+   too, and long text still keeps its line count. ascent and descent are DM
+   Sans's 0.992 and 0.310 em over each face's factor; its line gap is 0. */
+@font-face {
+  font-family: "DM Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("Arimo");
+  font-weight: 100 500;
+  size-adjust: 103.5%;
+  ascent-override: 95.85%;
+  descent-override: 29.95%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "DM Sans Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold");
+  font-weight: 600 900;
+  size-adjust: 98%;
+  ascent-override: 101.22%;
+  descent-override: 31.63%;
+  line-gap-override: 0%;
+}
+/* Android has no Arial; its Roboto stands in, bold synthesized from it, set
+   narrower than its 4.72% average by the same margin as Arial's face. */
+@font-face {
+  font-family: "DM Sans Fallback Roboto";
+  src: local("Roboto"), local("Roboto-Regular");
+  size-adjust: 103.87%;
+  ascent-override: 95.50%;
+  descent-override: 29.85%;
+  line-gap-override: 0%;
+}
+
 @layer base {
   :root {
     /* ============================================================

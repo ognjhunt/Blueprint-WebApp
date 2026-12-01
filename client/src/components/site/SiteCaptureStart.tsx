@@ -23,7 +23,7 @@ import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_SAVED
 import { RECORDING_RIGHTS_STATEMENT, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_VERSION } from "@/lib/recordingRightsStatement";
 import { TASK_CONFIRMATION_STATEMENT, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
 import { AGREEING_ALSO_LINE, SITE_START_CONSENT_DESCRIBED_V7, SITE_START_CONSENT_SAVED_V9, START_FORM_SHORT_CONSENT } from "@/lib/siteStartConsent";
-import { StartProgress } from "@/components/site/DescribedJob";
+import { StartProgress } from "@/components/site/StartProgress";
 import { RobotPreferenceTiles } from "@/components/site/RobotPreferenceTiles";
 import { robotKindsOf, type RobotKind } from "@/lib/robotKinds";
 import { ConsentWithLinks } from "@/components/site/ConsentLine";
@@ -225,7 +225,11 @@ export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: bo
   useEffect(() => {
     if (loading || hydrated !== storageKey) onSavedChange?.(false);
   }, [loading, hydrated, storageKey, onSavedChange]);
-  if (loading || !storageKey || hydrated !== storageKey) return <BareScreen><h1>Start a job</h1><p role="status">Loading…</p></BareScreen>;
+  // The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
+  // drawn on screen and then pushed off it (the page's whole layout shift, and what the prerendered page shows first).
+  if (loading || !storageKey || hydrated !== storageKey) {
+    return <BareScreen className="dj-start-pending"><h1>Start a job</h1><p role="status">Loading…</p></BareScreen>;
+  }
   // Identity changes discard later UI updates and prevent starting another upload.
   return <SiteCaptureStartForm key={storageKey} storageKey={storageKey} onSavedChange={onSavedChange} />;
 }

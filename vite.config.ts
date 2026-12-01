@@ -28,8 +28,15 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, "dist/public"),
     emptyOutDir: true,
+    // scripts/prerender.tsx reads it to preload each prerendered page's own
+    // chunks from its HTML, then removes it from the served directory.
+    manifest: true,
     rollupOptions: {
       output: {
+        // Icons shared by a few screens otherwise become chunks of a few
+        // hundred bytes each; side-effect-free chunks this small are merged
+        // into a chunk that imports them instead.
+        experimentalMinChunkSize: 2_000,
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
           const packageName = packageNameFromId(id);
@@ -68,9 +75,8 @@ export default defineConfig({
           ) {
             return "vendor-react";
           }
-          if (packageName === "lucide-react") {
-            return "vendor-icons";
-          }
+          // lucide-react is left to Rollup too: as one chunk it put every icon
+          // any screen uses (admin consoles included) on every page's first load.
           // Tiny helpers the app shell uses on every page. Left unassigned,
           // Rollup folds each into a manual chunk that also imports it, and
           // every marketing page then downloads that whole library, for

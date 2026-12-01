@@ -424,4 +424,34 @@ describe("build output", () => {
     expect(patterns).toEqual(expect.arrayContaining(["/", "/beta", "/partners", "/capture-upload/:token"]));
     expect(fs.existsSync(distPath("app-route-patterns.json"))).toBe(false);
   });
+
+  // A prerendered page paints from its own inline CSS, names its page's chunks up front and is hydrated, not redrawn:
+  // its first paint is its largest, and nothing waits on the whole stylesheet or a second round of downloads.
+  it("ships each prerendered page ready to paint at once and to hydrate", () => {
+    const pages: Array<[string, string]> = [
+      ["index.html", "Home"],
+      ["contact/site-operator/index.html", "Contact"],
+      ["partners/index.html", "Partners"],
+      ["beta/index.html", "Beta"],
+      ["companies/index.html", "Companies"],
+      ["sign-in/index.html", "Login"],
+    ];
+    for (const [file, pageChunk] of pages) {
+      const html = fs.readFileSync(distPath(file), "utf8");
+      expect(html, file).toContain('<div id="root" data-hydrate>');
+      expect(html, file).toMatch(/<style data-critical-css>[^<]{1000,}<\/style>/);
+      expect(html, file).toMatch(/<link rel="stylesheet" crossorigin href="\/assets\/index-[^"]+\.css" media="print" onload="this\.media='all'">/);
+      // The only render-blocking link to the whole stylesheet is the one for browsers without JavaScript.
+      const plainLinks = html.match(/(?:<noscript>)?<link rel="stylesheet" crossorigin href="\/assets\/[^"]+\.css">/g) ?? [];
+      expect(plainLinks.length, file).toBeGreaterThan(0);
+      expect(plainLinks.every((tag) => tag.startsWith("<noscript>")), file).toBe(true);
+      expect(html, file).toMatch(new RegExp(`<link rel="modulepreload" crossorigin href="/assets/${pageChunk}-[^"]+\\.js">`));
+      // A suspended boundary would put the loading screen in the page instead of the page.
+      expect(html, file).not.toContain("<!--$!-->");
+    }
+    // A path the client answers with a redirect keeps a snapshot the client replaces.
+    expect(fs.readFileSync(distPath("signup/robot-team/index.html"), "utf8")).toContain('<div id="root">');
+    // The Vite manifest is read by the prerender step and not published.
+    expect(fs.existsSync(distPath(".vite"))).toBe(false);
+  });
 });

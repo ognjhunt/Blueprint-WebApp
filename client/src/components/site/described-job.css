@@ -202,3 +202,7 @@
   box-sizing: border-box; }
 .proof-code-row .bare-button { flex: 0 0 auto; margin-top: 0; }
 .proof-refusal { display: flex; flex-direction: column; gap: 4px; }
+
+/* The start form while its saved copy is checked: as tall as the screen, so
+   the footer starts below it rather than jumping when the form arrives. */
+.bare-screen.dj-start-pending { min-height: 100vh; min-height: 100svh; }

@@ -1,12 +1,15 @@
 import { minimalMarketingRedirects } from "../client/src/data/minimalPublicSite";
 import { stampCanvasSurface } from "../client/src/app/canvasSurface";
-import { appRoutePatterns } from "../client/src/app/routes";
+import { appRoutePatterns, matchAppRoute, preloadMatchedRoute } from "../client/src/app/routes";
+import { AppRoot } from "../client/src/app/AppRoot";
+import { HYDRATE_ATTRIBUTE } from "../client/src/app/hydration";
 import { ROUTE_PATTERNS_FILE } from "../client/src/app/routeMatch";
+import { criticalCss, deferStylesheet } from "./criticalCss";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import type { ComponentType } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
 import { Helmet, HelmetProvider, type HelmetServerState } from "../client/src/lib/helmet";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Router } from "wouter";
@@ -31,6 +34,9 @@ const __dirname = path.dirname(__filename);
 type StaticRoute = {
   path: string;
   component: ComponentType;
+  // The page's source module, as the client's lazy route imports it (a key of
+  // the Vite manifest), so its HTML can fetch the page's chunks up front.
+  module?: string;
   props?: Record<string, unknown>;
   shell?: "site" | "bare";
 };
@@ -85,25 +91,80 @@ const PrerenderFallbackSummary = () => (
 );
 
 const staticRoutes: StaticRoute[] = [
-  { path: "/", component: Home },
-  { path: "/jobs", component: Partners },
-  { path: "/partners", component: Partners },
-  { path: "/beta", component: Beta },
-  { path: "/companies", component: Companies },
-  { path: "/contact/robot-team", component: Contact },
-  { path: "/contact/site-operator", component: Contact },
-  { path: "/sign-in", component: Login, shell: "bare" },
-  { path: "/signup", component: BusinessSignUpFlow, shell: "bare" },
-  { path: "/signup/business", component: BusinessSignUpFlow, shell: "bare" },
-  { path: "/signup/robot-team", component: BusinessSignUpFlow, shell: "bare" },
-  { path: "/signup/site-operator", component: BusinessSignUpFlow, shell: "bare" },
-  { path: "/forgot-password", component: ForgotPassword, shell: "bare" },
-  { path: "/privacy", component: Privacy },
-  { path: "/terms", component: Terms },
+  { path: "/", component: Home, module: "src/pages/Home.tsx" },
+  { path: "/jobs", component: Partners, module: "src/pages/Partners.tsx" },
+  { path: "/partners", component: Partners, module: "src/pages/Partners.tsx" },
+  { path: "/beta", component: Beta, module: "src/pages/Beta.tsx" },
+  { path: "/companies", component: Companies, module: "src/pages/Companies.tsx" },
+  { path: "/contact/robot-team", component: Contact, module: "src/pages/Contact.tsx" },
+  { path: "/contact/site-operator", component: Contact, module: "src/pages/Contact.tsx" },
+  { path: "/sign-in", component: Login, module: "src/pages/Login.tsx", shell: "bare" },
+  { path: "/signup", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
+  { path: "/signup/business", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
+  { path: "/signup/robot-team", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
+  { path: "/signup/site-operator", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },
+  { path: "/forgot-password", component: ForgotPassword, module: "src/pages/ForgotPassword.tsx", shell: "bare" },
+  { path: "/privacy", component: Privacy, module: "src/pages/Privacy.tsx" },
+  { path: "/terms", component: Terms, module: "src/pages/Terms.tsx" },
   { path: "/__blueprint-performance-fallback__", component: PrerenderFallbackSummary, shell: "bare" },
 ];
 
 const rootPattern = /<div id="root"><\/div>/;
+
+type ManifestChunk = { file: string; imports?: string[]; css?: string[] };
+type Manifest = Record<string, ManifestChunk>;
+
+// Vite writes the manifest inside the served directory; it is read here and
+// then removed so the build graph is not published.
+const MANIFEST_DIR = ".vite";
+
+async function readManifest(distPath: string): Promise<Manifest> {
+  const manifestPath = path.join(distPath, MANIFEST_DIR, "manifest.json");
+  return JSON.parse(await fs.promises.readFile(manifestPath, "utf8")) as Manifest;
+}
+
+/**
+ * The page's own chunk and every chunk it imports statically, as tags for its
+ * HTML. Without them the browser learns of them only once the entry script
+ * has run and asked for the route: a second round of downloads before the
+ * page can start (about half a second on a phone). Files the template
+ * already names are left out.
+ */
+function routePreloadTags(manifest: Manifest, module: string, template: string): string[] {
+  const root = manifest[module];
+  if (!root) {
+    throw new Error(`The Vite manifest has no chunk for ${module}; update its route in scripts/prerender.tsx.`);
+  }
+  const scripts: string[] = [];
+  const styles: string[] = [];
+  const seen = new Set<string>();
+  const visit = (key: string) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    const chunk = manifest[key];
+    if (!chunk) return;
+    scripts.push(chunk.file);
+    for (const css of chunk.css ?? []) styles.push(css);
+    for (const imported of chunk.imports ?? []) visit(imported);
+  };
+  visit(module);
+  const named = (file: string) => template.includes(`/${file}"`);
+  return [
+    ...[...new Set(styles)].filter((file) => !named(file)).map((file) => `<link rel="stylesheet" crossorigin href="/${file}">`),
+    ...[...new Set(scripts)].filter((file) => !named(file)).map((file) => `<link rel="modulepreload" crossorigin href="/${file}">`),
+  ];
+}
+
+function injectRoutePreloads(template: string, tags: string[]): string {
+  if (!tags.length) return template;
+  // After the template's own preloads, so the entry's files are asked for first.
+  const lastPreload = [...template.matchAll(/<link rel="modulepreload"[^>]*>\n?/g)].pop();
+  if (!lastPreload || lastPreload.index === undefined) {
+    return template.replace("</head>", `${tags.join("\n")}\n</head>`);
+  }
+  const at = lastPreload.index + lastPreload[0].length;
+  return `${template.slice(0, at)}${tags.map((tag) => `    ${tag}\n`).join("")}${template.slice(at)}`;
+}
 
 function routePathToFile(distPath: string, routePath: string) {
   if (routePath === "/") {
@@ -113,7 +174,51 @@ function routePathToFile(distPath: string, routePath: string) {
   return path.join(distPath, routePath.replace(/^\//, ""), "index.html");
 }
 
-function renderRoute(route: StaticRoute) {
+/**
+ * Whether the client answers `routePath` with the same lazy page this script
+ * prerenders, so the page can be the server rendering of the client's own
+ * tree and be hydrated. A path the client redirects (`/signup/robot-team`)
+ * keeps a plain snapshot that the client replaces.
+ */
+function hydratable(route: StaticRoute): boolean {
+  const component = matchAppRoute(route.path)?.component as { preload?: unknown } | undefined;
+  return Boolean(route.module) && typeof component?.preload === "function";
+}
+
+// React 18 says this of every useLayoutEffect it meets on the server (the
+// canvas sync, the toaster); the effects run in the browser after hydration,
+// as intended, and React 19 no longer says it.
+const SERVER_LAYOUT_EFFECT_WARNING = "useLayoutEffect does nothing on the server";
+
+/** The client's whole tree at `routePath`, as markup React can hydrate. */
+async function renderHydratableRoute(routePath: string) {
+  const render = () => {
+    const helmetContext: { helmet?: HelmetServerState } = {};
+    const consoleError = console.error;
+    console.error = (...args: unknown[]) => {
+      if (typeof args[0] === "string" && args[0].includes(SERVER_LAYOUT_EFFECT_WARNING)) return;
+      consoleError(...args);
+    };
+    try {
+      const markup = renderToString(<AppRoot ssrPath={routePath} helmetContext={helmetContext} />);
+      return { markup, helmet: helmetContext.helmet };
+    } finally {
+      console.error = consoleError;
+    }
+  };
+  await preloadMatchedRoute(routePath);
+  // React.lazy reads even a loaded module only after the render that first
+  // asks for it has suspended; the second render has the page.
+  render();
+  await new Promise((resolve) => setImmediate(resolve));
+  const rendered = render();
+  if (rendered.markup.includes("<!--$!-->")) {
+    throw new Error(`${routePath} still suspended when prerendered; its page would be drawn by the loading screen.`);
+  }
+  return rendered;
+}
+
+function renderStaticRoute(route: StaticRoute) {
   const Page = route.component;
   const page = <Page {...(route.props || {})} />;
   const content = route.shell === "bare" ? page : <SiteLayout>{page}</SiteLayout>;
@@ -172,8 +277,8 @@ function stripViteThemeStyle(template: string) {
   return template.replace(/\s*<style\s+data-vite-theme[^>]*>[\s\S]*?<\/style>\s*/i, "\n");
 }
 
-// The prerendered shell is a transient snapshot that the client JS bundle
-// replaces on boot (see main.tsx). Eager/above-the-fold images in that
+// A prerendered page the client replaces rather than hydrates (see main.tsx)
+// is a transient snapshot. Eager/above-the-fold images in that
 // snapshot are the only resources left that block the document `load` event, so
 // force every prerendered <img> to lazy + async-decode. This keeps the live app's
 // authored loading strategy intact (React re-renders the real <img> on boot) while
@@ -235,22 +340,37 @@ async function main() {
     "utf8",
   );
 
+  const manifest = await readManifest(distPath);
+  // The site's one stylesheet, which every page links and none can paint before.
+  const entryStylesheet = template.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/)?.[1];
+  if (!entryStylesheet) throw new Error("Could not find the built stylesheet link in the HTML template.");
+  const entryCss = await fs.promises.readFile(path.join(distPath, entryStylesheet.slice(1)), "utf8");
+
   for (const route of staticRoutes.filter((route) => !minimalMarketingRedirects[route.path])) {
-    const { markup, helmet } = renderRoute(route);
-    const html = stampCanvasSurface(
-      deferImageLoading(
-        injectHelmet(
-          template.replace(rootPattern, `<div id="root">${markup}</div>`),
-          helmet,
-        ),
+    const hydrate = hydratable(route);
+    const { markup, helmet } = hydrate ? await renderHydratableRoute(route.path) : renderStaticRoute(route);
+    // Only a hydrated page's client renders `module`; a redirect path's would not use its chunks.
+    const routeTemplate = hydrate && route.module
+      ? injectRoutePreloads(template, routePreloadTags(manifest, route.module, template))
+      : template;
+    const withMarkup = injectHelmet(
+      routeTemplate.replace(
+        rootPattern,
+        hydrate ? `<div id="root" ${HYDRATE_ATTRIBUTE}>${markup}</div>` : `<div id="root">${markup}</div>`,
       ),
-      route.path,
+      helmet,
     );
+    // A hydrated page keeps the images it was drawn with, so they keep the
+    // loading the page asks for; a replaced snapshot's images wait.
+    const page = stampCanvasSurface(hydrate ? withMarkup : deferImageLoading(withMarkup), route.path);
+    const html = deferStylesheet(page, entryStylesheet, criticalCss(entryCss, page));
     const outputFile = routePathToFile(distPath, route.path);
 
     await fs.promises.mkdir(path.dirname(outputFile), { recursive: true });
     await fs.promises.writeFile(outputFile, html, "utf8");
   }
+
+  await fs.promises.rm(path.join(distPath, MANIFEST_DIR), { recursive: true, force: true });
 }
 
 await main();

@@ -1,6 +1,4 @@
-import { StrictMode, Suspense } from "react";
-import { createRoot } from "react-dom/client";
-import { Route, Switch } from "wouter";
+import { createRoot, hydrateRoot } from "react-dom/client";
 import "./index.css";
 import "./components/site/minimal-site.css";
 import "./components/site/marketplace-public.css";
@@ -16,18 +14,10 @@ import "./components/site/job-page.css";
 import "./components/site/summary-line.css";
 import "./components/site/robot-preference.css";
 import "./components/auth/auth.css";
-import { QueryClientProvider } from "@tanstack/react-query";
-import { HelmetProvider } from "@/lib/helmet";
-import { queryClient } from "./lib/queryClient";
-import { Toaster } from "@/components/ui/toaster";
-import { SiteLayout } from "./components/site/SiteLayout";
-import { LoadingScreen } from "./components/site/LoadingScreen";
-import { CanvasSurfaceSync } from "./components/site/CanvasSurfaceSync";
-import { CookieConsent } from "./components/CookieConsent";
-import { AuthProvider } from "./contexts/AuthContext";
-import ProtectedRoute from "./components/ProtectedRoute";
 import { installClientLogger } from "./utils/clientLogger";
-import { appRoutes, preloadMatchedRoute } from "./app/routes";
+import { AppRoot } from "./app/AppRoot";
+import { preloadMatchedRoute } from "./app/routes";
+import { HYDRATE_ATTRIBUTE } from "./app/hydration";
 
 installClientLogger();
 
@@ -43,103 +33,64 @@ if (typeof document !== "undefined") {
     });
 }
 
-const withShell =
-  <P extends object>(
-    Component: React.ComponentType<P>,
-    options: {
-      protectedRoute?: boolean;
-      shell?: "site" | "bare";
-      requireRoles?: (typeof appRoutes)[number]["requireRoles"];
-    },
-  ) =>
-  (props: P) => {
-    const content =
-      options.shell === "bare" ? (
-        <Component {...props} />
-      ) : (
-        <SiteLayout>
-          <Component {...props} />
-        </SiteLayout>
-      );
-
-    if (options.protectedRoute) {
-      return (
-        <ProtectedRoute requireRoles={options.requireRoles}>{content}</ProtectedRoute>
-      );
-    }
-
-    return content;
-  };
-
-function Router() {
-  return (
-    <Suspense fallback={<LoadingScreen />}>
-      <Switch>
-        {appRoutes.map((route, index) => {
-          const wrappedComponent = withShell(route.component, {
-            protectedRoute: route.layout === "protected",
-            shell: route.shell || "site",
-            requireRoles: route.requireRoles,
-          });
-
-          if (!route.path) {
-            return <Route key={`fallback-${index}`} component={wrappedComponent} />;
-          }
-
-          return (
-            <Route
-              key={`${route.path}-${index}`}
-              path={route.path}
-              component={wrappedComponent}
-            />
-          );
-        })}
-      </Switch>
-    </Suspense>
-  );
-}
-
-const app = (
-  <StrictMode>
-    <HelmetProvider>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <CanvasSurfaceSync />
-          <Router />
-          <Toaster />
-          <CookieConsent />
-        </AuthProvider>
-      </QueryClientProvider>
-    </HelmetProvider>
-  </StrictMode>
-);
-
 const rootElement = document.getElementById("root")!;
 
-// Prerendered HTML serves SEO crawlers that don't run JS, and gives users a
-// real first paint before the JS bundle runs. Hydrating it isn't viable here
-// (prerendering uses renderToStaticMarkup, which emits no hydration markers),
-// so we clear it and do a client render instead. Clearing immediately and
-// rendering would otherwise flash the prerendered markup to blank + a
-// LoadingScreen fallback while the matched route's lazy chunk loads, so when
-// there's prerendered markup worth protecting we preload that chunk first and
-// only swap once it (or a timeout) resolves. Routes with no prerendered markup
-// (app-shell.html) have nothing to protect, so they mount immediately and get
-// the normal Suspense LoadingScreen fallback like before.
+// Prerendered HTML serves crawlers that run no JavaScript and gives visitors a
+// real first paint before the bundle runs. A page the prerender step marked
+// with HYDRATE_ATTRIBUTE is the server rendering of this same tree, so React
+// hydrates it: the markup on screen stays and becomes live, and the page's
+// largest paint is its first one. A mismatch is not fatal: React redraws the
+// page on the client, which is what every page did before.
+//
+// Other prerendered markup (a path the client answers with a redirect) is
+// replaced. Either way the matched route's chunk and the whole stylesheet are
+// awaited first (or a timeout), so React neither shows a loading fallback
+// over the prerendered page nor draws anything unstyled. Routes with no
+// prerendered markup (app-shell.html) mount at once with the usual Suspense
+// fallback.
 const ROUTE_PRELOAD_TIMEOUT_MS = 3000;
 const hasPrerenderedMarkup = rootElement.hasChildNodes();
 
+const hydratable = rootElement.hasAttribute(HYDRATE_ATTRIBUTE) && hasPrerenderedMarkup;
+
 function mountApp() {
+  if (hydratable) {
+    hydrateRoot(rootElement, <AppRoot />, {
+      onRecoverableError: (error) => {
+        console.warn("The prerendered page did not match; it was redrawn on the client.", error);
+      },
+    });
+    return;
+  }
   if (rootElement.hasChildNodes()) {
     rootElement.textContent = "";
   }
-  createRoot(rootElement).render(app);
+  createRoot(rootElement).render(<AppRoot />);
+}
+
+// A prerendered page inlines only the CSS its own markup needs and loads the
+// whole stylesheet without blocking the first paint (scripts/criticalCss.ts).
+// React draws more than that markup (menus, toasts, the cookie notice), so
+// the swap also waits for the whole stylesheet, within the same timeout.
+function siteStylesheetsLoaded(): Promise<unknown> {
+  const pending = Array.from(
+    document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href^="/assets/"]'),
+  ).filter((link) => !link.sheet);
+  return Promise.all(
+    pending.map(
+      (link) =>
+        new Promise((resolve) => {
+          link.addEventListener("load", resolve, { once: true });
+          link.addEventListener("error", resolve, { once: true });
+        }),
+    ),
+  );
 }
 
 const routePreload = hasPrerenderedMarkup ? preloadMatchedRoute(window.location.pathname) : null;
 if (routePreload) {
   const timeout = new Promise((resolve) => setTimeout(resolve, ROUTE_PRELOAD_TIMEOUT_MS));
-  Promise.race([routePreload, timeout])
+  Promise.race([Promise.all([routePreload, siteStylesheetsLoaded()]), timeout])
     .catch(() => {})
     .then(mountApp);
 } else {
