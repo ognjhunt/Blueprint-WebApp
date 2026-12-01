@@ -259,7 +259,7 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
 /* ------------------------------------------------------------------ the site's page */
 
 export const PILOT_OFFERS_HEADING = "Deployment offers that fit your job";
-export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us. A company confirms after you ask.";
+export const PILOT_OFFERS_LEAD = "Matched on paper to what you told us.";
 export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet. Approved companies can still see your job and answer.";
 /** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";

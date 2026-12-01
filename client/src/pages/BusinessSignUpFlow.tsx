@@ -13,8 +13,9 @@ export default function BusinessSignUpFlow() {
   return <AuthLayout>
     <MarketingRedirect to={destination} preserveQuery={false} />
     <h1>Start a job</h1>
-    {/* A job is posted from its description (owner, 2026-11-29); a video is optional (stress test C-9). */}
-    <p className="auth-description">A job starts with a description, the place and your email. You can save it to an account after.</p>
+    {/* A job is posted from its description (owner, 2026-11-29); a video is optional (stress test C-9). The start form's
+        own fields are not restated here (owner, 2026-12-01). */}
+    <p className="auth-description">You can save your job to an account after you post it.</p>
     <p><a className="auth-primary" href={destination}>Start a job</a></p>
   </AuthLayout>;
 }
