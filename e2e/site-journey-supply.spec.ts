@@ -124,7 +124,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await shot(page, "supply-home-fits-390");
   await fits.click();
   await expect(page).toHaveURL(/\/contact\/robot-team\?fits=1&standing=unanswered/);
-  await expect(page.getByRole("checkbox", { name: "Fits my offer" })).toBeChecked({ timeout: 30_000 });
+  await expect(page.getByRole("checkbox", { name: "Fits your offer" })).toBeChecked({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: /^Not answered yet/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(`#job-${site.requestId}`)).toBeVisible();
 

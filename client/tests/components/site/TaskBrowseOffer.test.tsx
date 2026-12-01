@@ -38,7 +38,7 @@ describe("the job list and the company's offer", () => {
       expect(icons).toHaveLength(1);
       expect(icons[0]).toHaveAttribute("aria-hidden", "true");
     }
-    fireEvent.click(screen.getByRole("checkbox", { name: "Fits my offer" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Fits your offer" }));
     expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Job A", "Job B", "Job D"]);
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
@@ -69,7 +69,7 @@ describe("the job list and the company's offer", () => {
       expect(icons[0]).toHaveAttribute("aria-hidden", "true");
     }
     // The fit filter still reads the fit, whatever the tag says.
-    fireEvent.click(screen.getByRole("checkbox", { name: "Fits my offer" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Fits your offer" }));
     expect(screen.getAllByRole("listitem").map(item => within(item).getByRole("heading").textContent)).toEqual(["Job A", "Job E", "Job F"]);
   });
 
@@ -131,6 +131,6 @@ describe("the job list and the company's offer", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ access, items: [card()] }) });
     render(<TaskBrowse />);
     expect(await screen.findByRole("checkbox", { name: "Simulation ready" })).toBeVisible();
-    expect(screen.queryByRole("checkbox", { name: "Fits my offer" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Fits your offer" })).toBeNull();
   });
 });
