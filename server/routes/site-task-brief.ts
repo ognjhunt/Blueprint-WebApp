@@ -1720,7 +1720,11 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
       .catch(() => companies) : companies;
     const described = await describedJobView(params, access);
-    return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(companiesRead ? { companiesRead } : {}),
+    // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
+    // words under "What companies read", only while companies can see the job, as they read it on its page.
+    const robotsWanted = access.listed ? robotPreferenceOf(params.request as Record<string, any>) : [];
+    const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
+    return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");

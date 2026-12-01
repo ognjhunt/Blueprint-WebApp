@@ -10,6 +10,7 @@ import { companyBriefTitle, companyFitSummary, companyJobHeadline, companyPlaceO
   siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
 import { cardKeyFacts, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
+import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { companyJobTitle } from "./companyJobTitle";
 import { KINDS_OF_JOB_TYPE, type JobFactKey } from "../../client/src/lib/jobFacts";
 import type { FitSummaryRow } from "../../client/src/lib/companyJobPage";
@@ -107,7 +108,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
     // it, empty until the model pass over it has succeeded, which starts now. The brief's title goes the same way.
     // The At a glance rows as the job's page reads them (`loadDescribedCompanyJobPage`), for the card's key facts.
     const fitInput = { jobBrief: jobBrief.current, estimates: null, sentence: jobBrief.sentence, facts: readJobFacts(record),
-      taskFamily: card.taskFamily, reading: null, estimated: new Set<JobFactKey>() };
+      taskFamily: card.taskFamily, reading: null, estimated: new Set<JobFactKey>(), robotKinds: robotPreferenceOf(record) };
     let fit: FitSummaryRow[];
     if (!describedJobModelScreening()) {
       sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
@@ -150,7 +151,8 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   // it), for the card's key facts.
   const reading = jobReadingOf(record);
   const fitInput = { jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts: readJobFacts(record),
-    taskFamily: card.taskFamily, reading: reading ? { ...reading, object: null, others: [] } : null, estimated: new Set<JobFactKey>() };
+    taskFamily: card.taskFamily, reading: reading ? { ...reading, object: null, others: [] } : null, estimated: new Set<JobFactKey>(),
+    robotKinds: robotPreferenceOf(record) };
   const read = (results: typeof screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
     briefTitle: companyBriefTitle(jobBrief.current, known, results),
     categoryTitle: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results),
