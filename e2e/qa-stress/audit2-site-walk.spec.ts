@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ORIGIN, localOnly, outbox, outboxTo, jobRecord, csrf, VIDEO } from "../helpers/journey";
 import { qaCompany, approvedCompany, saveOffer, companyAnswer, companyPilotPress, type QaCompany } from "./qa-e-helpers";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 test.describe.configure({ mode: "serial", timeout: 1_800_000 });
 
@@ -152,11 +153,10 @@ async function post(browser: Browser, input: { n: number; task: string; place?: 
     await option.click(); presses++;
     await page.waitForTimeout(500);
   } else {
-    await page.locator("#start-location").fill(input.place ?? "Austin, TX"); fields++;
+    // Typed and then picked from the suggestions: the country comes only from a picked address (owner, 2026-12-01).
+    await pickSitePlace(page, input.place ?? "Austin, TX"); fields++; presses++;
   }
   await page.locator("#start-email").fill(email); fields++;
-  const countryShown = await page.locator("#start-region").count();
-  if (countryShown) { await page.locator("#start-region").selectOption("us"); fields++; }
   const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request");
   const started = Date.now();
   await page.getByRole("button", { name: "Post my job", exact: true }).click(); presses++;

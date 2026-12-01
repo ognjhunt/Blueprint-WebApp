@@ -17,6 +17,7 @@ import fs from "node:fs";
 import { applicants, deliverOutbox, jobOf, jobRecord, localOnly, openEmailedLink, autoSend } from "./helpers/journey";
 import { approvedCompany, companyAnswer, companyPilotPress, qaCompany, saveOffer } from "./qa-stress/qa-e-helpers";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "../client/src/lib/siteStartConsent";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 const PHONE = { width: 390, height: 844 };
 const stamp = String(Date.now());
@@ -71,7 +72,7 @@ test("inside Applicants, an application to Accept, a question to Reply to and a 
   await page.locator("#start-task").fill("Pick up each sealed carton from the end of the conveyor and place it on the cart beside it. About 200 an hour.");
   await page.locator("#start-location").fill(`Quillfeather Harbour ${stamp}, Dockside`);
   await page.locator("#start-email").fill(`site-fold-${stamp}@example.test`);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const jobUrl = page.url().split("?")[0];

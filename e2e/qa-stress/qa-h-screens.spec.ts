@@ -15,6 +15,7 @@ import { ORIGIN, FIRESTORE_EMULATOR, localOnly, account, csrf, decide, outbox, j
 import fs from "node:fs";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { audit, sweep, focused, note, flush, evidenceShot, settle, EVIDENCE } from "./qa-h-audit";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 test.describe.configure({ mode: "serial", timeout: 1_800_000 });
 
@@ -53,7 +54,7 @@ async function post(page: Page, input: { sentence: string; place: string; email:
   await page.locator("#start-task").fill(input.sentence);
   await page.locator("#start-location").fill(input.place);
   await page.locator("#start-email").fill(input.email);
-  if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request");
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   const response = await answered;
@@ -99,7 +100,7 @@ test("site: the start form, its errors and long text", async ({ browser }) => {
     // A bad email.
     await page.locator("#start-task").fill("Move the boxes.");
     await page.locator("#start-location").fill("Austin, TX");
-    if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us");
+    await pickSitePlace(page);
     await page.locator("#start-email").fill("not-an-email");
     await page.getByRole("button", { name: "Post my job", exact: true }).click();
     await page.waitForTimeout(300);
@@ -124,7 +125,7 @@ test("site: the start form, its errors and long text", async ({ browser }) => {
     await page.route("**/api/inbound-request", route => route.fulfill({ status: 503, json: { message: "Synthetic outage." } }));
     await page.locator("#start-task").fill("Move the boxes from the shelf to the cart.");
     await page.locator("#start-location").fill("Austin, TX");
-    if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us");
+    await pickSitePlace(page);
     await page.locator("#start-email").fill(`site-h-fail-${stamp}@example.test`);
     await page.getByRole("button", { name: "Post my job", exact: true }).click();
     await page.waitForTimeout(800);

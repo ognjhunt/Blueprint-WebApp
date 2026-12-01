@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { seedCookieConsent } from "./helpers/cookie-consent";
 import { mockExternalFonts } from "./helpers/static-assets";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 /** The optional sentence: typing it confirms the brief (owner direction 2026-11-11). */
 async function describeTask(page: import("@playwright/test").Page) {
@@ -12,6 +13,8 @@ test.beforeEach(async ({ page }) => {
   await mockExternalFonts({ page });
   await page.route("**/api/csrf", route => route.fulfill({ json: { csrfToken: "e2e-safe-token" } }));
   await page.route("https://photon.komoot.io/**", route => route.fulfill({ json: { features: [] } }));
+  // Google's suggestions never leave the browser here: the proxy answers as unconfigured, so Photon (above) is asked.
+  await page.route("**/api/location-autocomplete**", route => route.fulfill({ status: 503, json: { code: "not_configured" } }));
   await page.route("**/api/site-worlds/tasks", route => route.fulfill({ json: { items: [], access: { gated: true, status: "none", signedIn: false, emailVerified: false, allowed: false, staff: false } } }));
 });
 
@@ -80,7 +83,7 @@ test("phone: the first screen holds the description box, the place, the email an
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("capture accepts a typed city and country permission without a street address and keeps non-US filming held", async ({ page }) => {
+test("capture takes the country only from a picked address, asks to choose a typed one, and keeps non-US filming held", async ({ page }) => {
   const submissions: any[] = [];
   await page.route("**/api/inbound-request", route => {
     submissions.push(route.request().postDataJSON());
@@ -90,23 +93,26 @@ test("capture accepts a typed city and country permission without a street addre
   await describeTask(page);
   await page.locator("#start-location").fill("Berlin");
   await page.locator("#start-email").fill("owner@example.test");
-  // An ambiguous optional city cannot supply permission. Native country
-  // validation stops the request without requiring a fuller address.
+  // Typed text never gives a country (owner, 2026-12-01: no country select): with suggestions for it, the press asks for
+  // one from the list, under the field, which takes focus with the suggestions open, and nothing is sent.
+  await page.route("https://photon.komoot.io/**", route => route.fulfill({ json: { features: [{ properties: {
+    name: "Berlin", type: "city", country: "Germany", countrycode: "DE" } }] } }));
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
-  await expect(page.locator("#start-region")).toBeFocused();
-  await expect(page.locator("#start-region")).toHaveValue("");
+  await expect(page.locator("#start-location-error")).toHaveText("Choose your address from the list.");
+  await expect(page.locator("#start-location")).toBeFocused();
+  await expect(page.getByRole("listbox", { name: "Location suggestions" })).toBeVisible();
+  await expect(page.locator("#start-region")).toHaveCount(0);
   await expect(page.locator("#start-location")).not.toHaveAttribute("required", "");
   expect(submissions).toHaveLength(0);
   // The place is required (owner, 2026-11-30; S-7): cleared, it is asked for under its field and nothing is sent.
   await page.locator("#start-location").fill("");
-  await page.locator("#start-region").selectOption("non_us");
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect(page.locator("#start-location-error")).toHaveText("Say where the job is: a city or region.");
   await expect(page.locator("#start-location")).toBeFocused();
   expect(submissions).toHaveLength(0);
-  await page.locator("#start-location").fill("Berlin");
-  await page.locator("#start-region").selectOption("non_us");
-  await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
+  await pickSitePlace(page, "Berlin", { country: "DE" });
+  await expect(page.locator("#start-region")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save my job", exact: true }).click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ buyerType: "site_operator", siteLocation: "Berlin", captureRegion: "non_us", siteTaskGates: {}, consentAttestation: null,
     taskConfirmation: { granted: true, statementVersion: "2026-11-21.v2" } });
@@ -139,7 +145,7 @@ test("posting shows the v7 sharing line, the rest one tap away, no share box, an
   await expect(page.getByText("Only upload a video you may share.", { exact: false })).toHaveCount(0);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
   await expect(start).toBeVisible();
-  await page.locator("#start-location").fill("Austin, TX"); await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page, "Austin, TX");
   await page.locator("#start-email").fill("owner@example.test");
   await describeTask(page);
   await start.click();

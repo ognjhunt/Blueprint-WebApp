@@ -9,6 +9,7 @@
  */
 import { test, expect, type Locator } from "@playwright/test";
 import { localOnly, applyAndApprove, companyBrowser, type Company } from "../helpers/journey";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -73,7 +74,7 @@ test("a site's job page whose status cannot be read: Try again", async ({ page }
   await page.locator("#start-task").fill("Pick up each sealed carton from the end of the conveyor and place it on the cart.");
   await page.locator("#start-location").fill("Austin, TX");
   await page.locator("#start-email").fill(`site-ui-${stamp}@example.test`);
-  if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const jobUrl = page.url().replace(/\?.*$/, "");

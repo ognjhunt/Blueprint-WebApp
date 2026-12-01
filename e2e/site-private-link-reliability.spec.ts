@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { earlyTaskHoldOutcome, projectPreparationOutcome } from "../server/utils/taskPreparationOutcome";
 import { projectTaskStatus, taskStatusInputFrom } from "../server/utils/taskStatusProjection";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 const legacyJobWorkflow = () => ({
   schemaVersion: "job_marketplace.v1", revision: "fixture-revision", stage: "job_submitted",
@@ -434,7 +435,7 @@ test("desktop handoff recognizes retained footage without claiming processing co
   await page.goto("/contact/site-operator");
   // The optional sentence confirms the brief at submission (owner direction 2026-11-11).
   if (!await page.locator("#start-task").isVisible()) await page.getByText("Add details", { exact: true }).click(); await page.locator("#start-task").fill("Move sealed cartons onto a pallet");
-  await page.locator("#start-location").fill("Austin, TX"); await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page, "Austin, TX");
   await page.locator("#start-email").fill("operator@example.test");
   // Posted (owner, 2026-11-29): the form opens the job page itself; the job page says where retained footage stands.
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();

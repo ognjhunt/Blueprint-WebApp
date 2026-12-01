@@ -12,6 +12,7 @@ import { ORIGIN, AUTH_EMULATOR, PROJECT, FIRESTORE_EMULATOR, account, signIn, cs
   localOnly, type Company, type OutboxRow } from "../helpers/journey";
 import { TERMS_VERSION, PRIVACY_VERSION } from "../../client/src/lib/legalAcceptance";
 import { TASK_CONFIRMATION_VERSION } from "../../client/src/lib/taskConfirmationStatement";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 /** Lane B's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
 export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/b";
@@ -194,7 +195,7 @@ export async function postViaForm(page: Page, input: { email: string; place?: st
   await page.locator("#start-task").fill(input.task);
   await page.locator("#start-location").fill(input.place ?? "Columbus, Ohio");
   await page.locator("#start-email").fill(input.email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   const posted = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/inbound-request");
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   const body = (await posted).postDataJSON();

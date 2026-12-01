@@ -17,6 +17,7 @@ import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "../../client/
 import { SITE_PLACE_REQUIRED } from "../../client/src/lib/intakeFieldLimits";
 import { JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, NOT_SURE_LABEL, jobFactKeysFor, siteAskOrder,
   withDecisionJobFactKeys, type JobFactKey } from "../../client/src/lib/jobFacts";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 /** Lane A's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
 export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/a";
@@ -204,8 +205,8 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
   // The place.
   const place = job.place;
   if (place.kind === "typed") {
-    await page.locator("#start-location").fill(place.text);
-    await page.locator("#start-region").selectOption(place.country);
+    // The country comes only from a picked address (owner, 2026-12-01): the typed text, picked as it reads.
+    await pickSitePlace(page, place.text, { country: place.country === "us" ? "US" : "CA" });
   } else if (place.kind === "picked") {
     await page.locator("#start-location").click();
     await page.locator("#start-location").pressSequentially(place.query, { delay: 40 });
@@ -228,7 +229,7 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
     await press.click();
     await expect(page.getByText(SITE_PLACE_REQUIRED, { exact: true })).toBeVisible();
     await expect(page.locator("#start-location")).toBeFocused();
-    await page.locator("#start-region").selectOption(place.country);
+    await expect(page.locator("#start-region")).toHaveCount(0);
     await press.click();
     await expect(page.getByText(SITE_PLACE_REQUIRED, { exact: true })).toBeVisible();
     await page.waitForTimeout(500);

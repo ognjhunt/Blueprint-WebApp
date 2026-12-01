@@ -11,6 +11,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { outboxTo, outbox, firestoreDoc } from "../helpers/journey";
 import { dumpOutbox, emailedLink, jobsFor, laneIp, note, noteJob, shot, siteBrowser, siteEmail } from "./qa-b-helpers";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 const GENERAL_DAILY_LIMIT = /reached today's limit for new jobs/;
 
@@ -25,7 +26,7 @@ async function post(page: Page, email: string) {
   await page.locator("#start-task").fill(TASK);
   await page.locator("#start-location").fill("Akron, Ohio");
   await page.locator("#start-email").fill(email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request");
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   const response = await answered;

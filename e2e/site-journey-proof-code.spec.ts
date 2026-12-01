@@ -11,6 +11,7 @@ import { ORIGIN, applicants, applyAndApprove, autoSend, companyBrowser, companyF
   respond } from "./helpers/journey";
 import { PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_FIELD, PROOF_CODE_PRESS_AGAIN, PROOF_CODE_PROMPT, mailSentTo, CHANGE_EMAIL_BUTTON,
   SEND_AGAIN_BUTTON } from "../client/src/lib/jobLinkEmail";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -27,7 +28,7 @@ test("the laptop the job was posted from presses Accept after typing the code fr
   await page.locator("#start-task").fill("Move each sealed carton from the end of the conveyor onto the pallet by the dock door.");
   await page.locator("#start-location").fill(`Quillfeather Harbour ${stamp}, Dockside`);
   await page.locator("#start-email").fill(email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   const jobUrl = page.url().split("?")[0];

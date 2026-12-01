@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { pickSitePlace } from "./helpers/sitePlace";
 const { PNG } = createRequire(import.meta.url)("pngjs");
 const taskPhoto = PNG.sync.write({ width: 480, height: 300, data: Buffer.alloc(480 * 300 * 4, 180) });
 const out = "output/qa/onboarding-p1";
@@ -252,8 +253,8 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
   await form.locator("#start-location").fill("Chicago, Illinois");
   await form.locator("#start-email").fill("owner@example.test");
   await expect(form.locator("#start-rights")).toHaveCount(0);
-  // Typed text is never read for a country (the privacy gate): the site chooses it.
-  await form.locator("#start-region").selectOption("us");
+  // Typed text is never read for a country (the privacy gate): the address is picked (owner, 2026-12-01).
+  await pickSitePlace(page);
   // No video on the start form: the one button posts the job.
   await expect(form.locator("#start-footage")).toHaveCount(0);
   await form.getByRole("button", { name: "Post my job", exact: true }).click();

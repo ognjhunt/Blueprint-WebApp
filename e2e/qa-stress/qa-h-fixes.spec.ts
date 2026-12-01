@@ -5,6 +5,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { localOnly } from "../helpers/journey";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -19,7 +20,7 @@ async function postDescribed(page: Page, sentence = "Pick up each sealed carton 
   await page.locator("#start-task").fill(sentence);
   await page.locator("#start-location").fill("Austin, TX");
   await page.locator("#start-email").fill(`site-h-fix-${stamp}-${ip}@example.test`);
-  if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   await expect(page.locator("#dj-taps-question")).toBeVisible({ timeout: 30_000 });
@@ -76,7 +77,7 @@ test("a failed post moves focus to Recover saved job", async ({ page }) => {
   await page.locator("#start-task").fill("Move the boxes from the shelf to the cart.");
   await page.locator("#start-location").fill("Austin, TX");
   await page.locator("#start-email").fill(`site-h-fix-${stamp}-fail@example.test`);
-  if (await page.locator("#start-region").count()) await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).press("Enter");
   await expect(page.getByText("Synthetic outage.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Recover saved job" })).toBeFocused();

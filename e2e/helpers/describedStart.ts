@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { pickSitePlace } from "./sitePlace";
 
 /**
  * The start of a site's job as it works since 2026-11-29 (owner: "the video is optional and on request"): the start
@@ -10,9 +11,9 @@ export async function postThenAddVideo(page: Page, input: { email: string; addre
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
   await expect(page.locator("#start-footage")).toHaveCount(0);
   await page.locator("#start-task").fill(input.task);
-  await page.locator("#start-location").fill(input.address);
+  // The country comes only from a picked address (owner, 2026-12-01).
+  await pickSitePlace(page, input.address);
   await page.locator("#start-email").fill(input.email);
-  await page.locator("#start-region").selectOption("us");
   const posted = page.waitForRequest(request => request.method() === "POST"
     && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(request.url()).pathname));
   const answered = page.waitForResponse(response => response.request().method() === "POST"

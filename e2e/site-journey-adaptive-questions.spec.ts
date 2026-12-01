@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { ORIGIN, applyAndApprove, companyBrowser, companyFor, firestoreDoc, jobOf, jobRecord, localOnly, openEmailedLink } from "./helpers/journey";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 // Screenshots go to QA_EVIDENCE_DIR when a run sets it, else into Playwright's own results folder (CI has no other).
 const EVIDENCE = process.env.QA_EVIDENCE_DIR || path.join(process.cwd(), "test-results", "adaptive-questions");
@@ -52,7 +53,7 @@ async function post(page: Page, task: string, email: string, ip: string) {
   await page.locator("#start-task").fill(task);
   await page.locator("#start-location").fill("Columbus, Ohio");
   await page.locator("#start-email").fill(email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
   return jobOf(page.url().split("?")[0]);

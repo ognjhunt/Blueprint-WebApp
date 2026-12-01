@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { pickSitePlace } from "./helpers/sitePlace";
 
 /** The optional sentence: typing it confirms the brief (owner direction 2026-11-11). */
 async function fillJobDescription(page: import("@playwright/test").Page, value: string) {
@@ -22,7 +23,7 @@ test("lost create response survives reload with the same private retry identity"
   await context.tracing.start({ screenshots: true, snapshots: true });
   await page.goto("/contact/site-operator");
   await fillJobDescription(page, "Move sealed cartons onto a pallet");
-  await page.locator("#start-location").fill("Austin, TX"); await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page, "Austin, TX");
   await page.locator("#start-email").fill("qa@example.invalid");
   await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
   await expect(page.getByRole("alert")).toContainText("could not reach Blueprint");
@@ -72,7 +73,7 @@ test("browser process restart after posting returns to the same job", async ({},
     let page = await context.newPage();
     await page.goto("http://127.0.0.1:4181/contact/site-operator");
     await fillJobDescription(page, "Move sealed cartons onto a pallet");
-    await page.locator("#start-location").fill("Austin TX"); await page.locator("#start-region").selectOption("us");
+    await pickSitePlace(page, "Austin TX");
     await page.locator("#start-email").fill("qa@example.invalid");
     await expect(page.locator("#start-footage")).toHaveCount(0);
     await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();
@@ -184,9 +185,7 @@ test.describe("the start form on a phone", () => {
   test("catches a script that fills every rendered input", async ({ page }) => {
     const posts: string[] = [];
     await open(page, posts, () => ({ status: 202, json: { ok: true, requestId: "fake-id", status: "submitted" } }));
-    await page.locator("#start-location").fill("Austin, TX");
-    await page.getByRole("button", { name: "Post my job" }).click();
-    await page.locator("#start-region").selectOption("us");
+    await pickSitePlace(page, "Austin, TX");
     await page.locator("#start-email").fill("bot@example.invalid");
     // A script: every rendered text input still empty gets a value, whether or not a person could see it.
     const filled = await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('form input[type="text"], form input[type="email"]')]

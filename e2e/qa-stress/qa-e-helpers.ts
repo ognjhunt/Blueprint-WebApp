@@ -16,6 +16,7 @@ import { ORIGIN, account, csrf, decide, jobOf, jobRecord, localOnly, outbox, sig
 import { PRIVACY_VERSION, TERMS_VERSION } from "../../client/src/lib/legalAcceptance";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { PILOT_OFFER_CURRENT_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
+import { pickSitePlace } from "../helpers/sitePlace";
 
 /** Lane E's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
 export const EVIDENCE = process.env.QA_EVIDENCE_DIR || "/home/user/Blueprint-WebApp/qa-2026-11-29/e";
@@ -129,7 +130,7 @@ export async function postDescribed(browser: Browser, missing: string[], input: 
   await page.locator("#start-task").fill(input.task);
   await page.locator("#start-location").fill(input.place);
   await page.locator("#start-email").fill(email);
-  await page.locator("#start-region").selectOption("us");
+  await pickSitePlace(page);
   const answered = page.waitForResponse(response => response.request().method() === "POST"
     && /\/api\/inbound-request$/.test(new URL(response.url()).pathname));
   await page.getByRole("button", { name: "Post my job", exact: true }).click();
