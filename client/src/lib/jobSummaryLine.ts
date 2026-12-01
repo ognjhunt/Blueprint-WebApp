@@ -75,10 +75,10 @@ export const SUMMARY_LINE_EDGE_WORDS: ReadonlySet<string> = new Set([
   "approximately", "roughly", "daily", "nightly", "weekly", "hourly",
 ]);
 
-/** Number words: an action never starts with one ("Two pallets", "First stack"). */
+/** Number words and fractions: an action never starts with one ("Two pallets"), and none alone is a place ("into thirds"). */
 const NUMBER_WORDS: ReadonlySet<string> = new Set(["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-  "ten", "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "hundred", "thousand", "dozen", "half", "first", "second",
-  "third"]);
+  "ten", "eleven", "twelve", "twenty", "thirty", "forty", "fifty", "hundred", "thousand", "dozen", "half", "halves", "first",
+  "second", "third", "thirds", "quarter", "quarters"]);
 
 /** Units of weight, size or speed that name no place, whatever is around them. */
 const UNIT_WORDS: ReadonlySet<string> = new Set(["lb", "lbs", "kg", "kgs", "kilogram", "kilograms", "oz", "ounce", "ounces",

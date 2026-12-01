@@ -6,6 +6,7 @@
  *  - a weight, a size, a time or how often ("11 lb", "5 am", "every night", "30 seconds");
  *  - a pronoun, a form of "be" or a word of time joining words ("They", "is", "itself", "until", "after", "about");
  *  - a capitalised small word after a chip's first word, where a new sentence starts ("shipping The shipping area");
+ *  - an item that runs on into a place or a purpose ("carton off the incoming pallet", "bracket for scratches");
  *  - a place that is the item itself.
  * Everything else is true. Each verdict carries a one-line reason. Plain code around it is real: the hold against the
  * job's cap, the deadline, the reading of the answer and the chips it drops.
@@ -19,6 +20,7 @@ const TIME_WORDS = new Set(['night', 'nights', 'morning', 'mornings', 'evening',
 const JOINING_WORDS = new Set(['they', 'them', 'it', 'itself', 'themselves', 'is', 'are', 'was', 'were', 'be', 'about', 'this', 'there',
   'we']);
 const SENTENCE_STARTS = new Set(['the', 'they', 'it', 'this', 'there', 'we', 'a', 'an', 'each', 'every', 'these', 'those']);
+const PLACE_OR_PURPOSE = new Set(['off', 'from', 'onto', 'into', 'between', 'for', 'at', 'on', 'in', 'to']);
 
 /** One chip's verdict by the rules above. */
 export function scriptedChipVerdict(slot: keyof Chips, chip: string, chips: Chips): Verdict {
@@ -30,6 +32,8 @@ export function scriptedChipVerdict(slot: keyof Chips, chip: string, chips: Chip
     return { sensible: false, reason: 'A broken piece of a sentence: it holds a pronoun or a joining word.' };
   if (words.slice(1).some((word, at) => /^\p{Lu}/u.test(word) && SENTENCE_STARTS.has(lower[at + 1])))
     return { sensible: false, reason: 'It runs on into the next sentence.' };
+  if (slot === 'item' && lower.slice(1).some(word => PLACE_OR_PURPOSE.has(word)))
+    return { sensible: false, reason: 'The item runs on into a place or a purpose.' };
   if ((slot === 'from' || slot === 'to') && chip.toLowerCase() === chips.item.toLowerCase())
     return { sensible: false, reason: 'The place names the item itself.' };
   const label = slot === 'action' ? 'what is done' : slot === 'item' ? 'what it is done to' : slot === 'from' ? 'where it comes from'

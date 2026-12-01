@@ -419,6 +419,7 @@ describe("the harness's scripted reviewer (synthetic)", () => {
     expect(of({ action: "Move", item: "totes", from: "receiving", to: "shipping The shipping area is" })).toMatchObject({ to: false });
     expect(of({ action: "Run", item: "floor scrubber", from: "charging dock", to: "itself until 5 am" })).toMatchObject({ to: false });
     expect(of({ action: "Stack", item: "cartons", from: "cartons", to: "pallet" })).toMatchObject({ from: false, to: true });
+    expect(of({ action: "Take", item: "carton off the incoming pallet", from: null, to: null })).toMatchObject({ item: false });
     expect(of({ action: "Stack", item: "sealed cartons", from: "end of the line", to: "dock 4" })).toEqual({ action: true, item: true, from: true, to: true });
     for (const verdict of Object.values(scriptedSummaryReview(GOOD).verdicts)) expect(verdict?.reason).toMatch(/^[^\n]{5,80}$/);
   });

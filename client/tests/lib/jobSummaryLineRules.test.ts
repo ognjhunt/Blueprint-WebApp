@@ -95,7 +95,7 @@ describe("each rule", () => {
     for (const place of ["conveyor", "dock 4", "conveyor 3", "inbound conveyor", "packing line", "foot of the stairs", "second floor", "CNC lathe"])
       expect(readsAsPlace(words(place)), place).toBe(true);
     for (const notPlace of ["11 lb", "itself until 5 am", "5 am", "5am", "every night", "night", "20 minutes", "3", "2.5 kg", "40 an hour",
-      "30 seconds", "morning", "3 feet"])
+      "30 seconds", "morning", "3 feet", "thirds", "twice a day"])
       expect(readsAsPlace(words(notPlace)), notPlace).toBe(false);
   });
 });
