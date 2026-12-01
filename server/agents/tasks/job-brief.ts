@@ -7,6 +7,7 @@ import { JOB_BRIEF_CHOICES_MAX, JOB_BRIEF_CHOICES_MIN, JOB_BRIEF_CHOICE_MAX, JOB
   JOB_BRIEF_MIN_ROWS, JOB_BRIEF_OBJECT_MAX, JOB_BRIEF_QUESTIONS_MAX, JOB_BRIEF_QUESTION_MAX, JOB_BRIEF_QUOTE_MAX, JOB_BRIEF_TITLE_MAX,
   JOB_BRIEF_WHY_MAX, type JobBriefEstimateField } from "../../../client/src/lib/jobBrief";
 import { READER_JOB_KINDS, type JobFactKey, type ReaderJobKind } from "../../../client/src/lib/jobFacts";
+import { JOB_DRAWING_KINDS, JOB_DRAWING_MEANINGS } from "../../../client/src/lib/jobDrawings";
 import type { JobBriefLessonForBrief } from "../../../client/src/lib/jobBriefLessons";
 
 /**
@@ -29,12 +30,16 @@ import type { JobBriefLessonForBrief } from "../../../client/src/lib/jobBriefLes
  * questions adapt to its job), and again when the video reading lands or the inputs' digest otherwise changes
  * (`server/utils/jobBrief.ts`). Its rows are also the site's quick questions: two to five, with a why-line for each of its
  * own and at most two follow-ups, all in this one call. With no reading it also names the job's kind and main object
- * from the description, and for every job a concise title for companies (owner, 2026-11-30). The lessons are not in
+ * from the description, and for every job a concise title for companies (owner, 2026-11-30) and the line drawing for
+ * the job's picture, from a closed list (owner, 2026-12-01: "add more drawings for common kinds"; "we should be using
+ * AI/agents wherever possible / for checking as well as doing work"): one more field of this same call, never a call
+ * of its own; plain code keeps it only from the list and only when it does not clearly disagree with the job's own words
+ * and its kind (`checkJobDrawing` in `client/src/lib/jobDrawings.ts`). The lessons are not in
  * the digest: a brief already written is not written again when the lessons change; the next brief written reads them.
  * The stored run keeps a digest of the site's text, never the text.
  */
 export const jobBriefOutputSchema = z.object({ job_brief: z.unknown().optional(), job_kind: z.unknown().optional(),
-  job_object: z.unknown().optional(), job_title: z.unknown().optional() });
+  job_object: z.unknown().optional(), job_title: z.unknown().optional(), job_drawing: z.unknown().optional() });
 export type JobBriefOutput = z.infer<typeof jobBriefOutputSchema>;
 
 export type JobBriefInput = {
@@ -80,6 +85,10 @@ Each row:
 
 With no reading (reading.kind and reading.object both null), also return job_kind, one of ${READER_JOB_KINDS.map(kind => `"${kind}"`).join(", ")}, read from the description, and job_object: the job's main object as a short noun phrase copied from the description in lower case (at most ${JOB_BRIEF_OBJECT_MAX} characters, for example "cartons" or "tables"), or null when it names none. Always return job_title: a concise title for the job as companies read it, at most ${JOB_BRIEF_TITLE_MAX} characters, sentence case, plain words naming the action and the object from the description and the reading ("Move sealed cartons from conveyor to cart"), no figure, no full stop.
 
+Always return job_drawing: the one line drawing that shows this job on its card, chosen from this closed list by what the robot would do (the job's main action and its object, not the room it is in):
+${JOB_DRAWING_KINDS.map(kind => `- "${kind}": ${JOB_DRAWING_MEANINGS[kind]}`).join("\n")}
+Use "other" when none fits. Copy the kind exactly as written in quotes.
+
 Rules:
 - Write every label, question, choice, why line and title in sentence case: capitalise only its first word ("Lamp size and weight", never "Lamp Size and Weight"). A capitalised word inside is read as a name, and the row is not shown.
 - Never invent a value, a number, an answer or a fact about the site. A label names a fact; it never states one.
@@ -102,14 +111,15 @@ export const JOB_BRIEF_RETURN_SHAPE = {
   job_kind: "one of the kinds, only with no reading",
   job_object: "a short noun phrase from the description, only with no reading",
   job_title: "string",
+  job_drawing: "one of the drawing kinds listed",
 };
 
 export const jobBriefTask: StructuredTaskDefinition<JobBriefInput, JobBriefOutput> = {
   kind: "job_brief",
   default_provider: getStructuredAutomationProvider("job_brief"),
   model_by_provider: getTaskModelByProvider("job_brief"),
-  // Six short rows of JSON with their why-lines and follow-ups, a kind, an object and a title, and a little thinking at low
-  // effort (2,000 before the rows carried the site's questions).
+  // Six short rows of JSON with their why-lines and follow-ups, a kind, an object, a title and a drawing's name, and a
+  // little thinking at low effort (2,000 before the rows carried the site's questions).
   max_output_tokens_ceiling: 3_000,
   max_output_corrections: 0,
   persist_content: "redacted",
@@ -123,6 +133,7 @@ export const jobBriefTask: StructuredTaskDefinition<JobBriefInput, JobBriefOutpu
         "Every row names one source for its value and writes no value itself.",
         "No row is about money, the site's identity or a robot's make.",
         "Two to five rows ask the site, catalog questions first where one fits; at most two follow-ups.",
+        "job_drawing is exactly one of the listed drawing kinds, \"other\" when none fits.",
       ],
       self_checks: [
         "Is every label specific to this job's object and places, with no figure in it?",

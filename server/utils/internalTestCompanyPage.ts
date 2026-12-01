@@ -142,13 +142,20 @@ const isoOrNull = (value: unknown) => typeof value === "string" && value ? value
 const codeOrNull = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_:.-]{1,80}$/.test(value) ? value : value ? "not_shown" : null;
 const countOrNull = (value: unknown) => Number.isInteger(value) ? value as number : null;
 
-/** The brief's run as `job_brief_run` holds it: how it stands, and why it stopped. Never its claim or its hold. */
+/**
+ * The brief's run as `job_brief_run` holds it: how it stands, why it stopped, and a drawing the code's check did not
+ * keep (the kind the brief chose and the kinds today's rules read: codes only). Never its claim or its hold.
+ */
 function briefRun(run: unknown) {
   if (!run || typeof run !== "object") return null;
   const raw = run as Record<string, unknown>;
+  const disagreement = raw.drawingDisagreement && typeof raw.drawingDisagreement === "object"
+    ? raw.drawingDisagreement as Record<string, unknown> : null;
   return { status: codeOrNull(raw.status), attempts: countOrNull(raw.attempts), total: countOrNull(raw.total),
     reason: codeOrNull(raw.reason), limit: codeOrNull(raw.limit), claimed_at_iso: isoOrNull(raw.claimedAtIso),
-    ended_at_iso: isoOrNull(raw.endedAtIso) };
+    ended_at_iso: isoOrNull(raw.endedAtIso),
+    drawing_disagreement: disagreement ? { chosen: codeOrNull(disagreement.chosen),
+      rules: (Array.isArray(disagreement.rules) ? disagreement.rules : []).slice(0, 8).map(codeOrNull) } : null };
 }
 
 /** Wait for `work` at most `ms`: true when it ended (well or not), false when the wait ran out. */
