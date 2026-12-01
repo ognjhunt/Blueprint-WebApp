@@ -43,21 +43,21 @@ describe("the company's page over the job page keeps the keyboard inside it", ()
 });
 
 /**
- * "Request this deployment" is replaced by where the request stands (stress test lane H, 2026-11-29): the button the
+ * "Ask to meet" is replaced by where the request stands (stress test lane H, 2026-11-29): the button the
  * keyboard was on went away and focus fell to the page's body. The line that replaces it now takes focus.
  */
-describe("after Request this deployment, the keyboard is on the line that says where it stands", () => {
+describe("after Ask to meet, the keyboard is on the line that says where it stands", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("moves focus to the card's status line", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, requestedAtIso: "2026-11-29T10:00:00.000Z" }),
       { status: 200 })));
     render(<PilotOffers token="tok" pilot={pilot} />);
-    const button = screen.getByRole("button", { name: "Request this deployment" });
+    const button = screen.getByRole("button", { name: "Ask to meet" });
     button.focus();
     fireEvent.click(button);
     const line = await screen.findByRole("status");
-    expect(line).toHaveTextContent(/^Requested Nov 29, 2026/);
+    expect(line).toHaveTextContent(/^Asked to meet on Nov 29, 2026/);
     await waitFor(() => expect(document.activeElement).toBe(line));
   });
 });

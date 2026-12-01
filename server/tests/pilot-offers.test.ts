@@ -386,7 +386,7 @@ describe("the site's request", () => {
     const pressed = await requestPilot(offer.offerRef);
     expect(pressed.status, pressed.raw).toBe(409);
     expect(pressed.body).toMatchObject({ ok: false, code: "pilot_request_refused", reason: "withdrawn",
-      error: "You withdrew this job, so you cannot request a deployment offer." });
+      error: "You withdrew this job, so you cannot ask to meet a company." });
     const accepted = await call("POST", `/api/site-task-brief/${token()}/introductions`, { alias: "A",
       statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, await siteBrowser());
     expect(accepted.status, accepted.raw).toBe(409);
@@ -490,7 +490,7 @@ describe("a request the company does not answer (X-5)", () => {
     // It names no company, as no site email does before an introduction; the job page shows which.
     expect(row).toMatchObject({ to: SITE.email, subject: "A company did not answer your request", status: "pending" });
     expect(row.body).not.toContain("North Robotics");
-    expect(row.body.startsWith("The deployment company you asked did not answer your request for its deployment offer. Other deployment offers fit your job: "
+    expect(row.body.startsWith("The deployment company you asked to meet did not answer. Other deployment offers fit your job: "
       + "open it to ask another company.\n\nThis link opens your job without a password, so please don't forward it.\n\nOpen your job:\n")).toBe(true);
     // Its owner link, as the site's other emails carry it, to the offers that fit (`#offers`).
     const link = /Open your job:\n(\S+)$/.exec(row.body)?.[1] ?? "";
@@ -738,9 +738,9 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
 
 // Owner, 2026-11-28 (Part E): the company's own booking link, a contact detail, given to the site only by an introduction.
 // Owner, 2026-11-30 (finding E-9): "whoever presses second, the introduction is made". A company that already applied
-// (an introducible answer under its response line) has given its agreement; the site's "Request this deployment" is then
+// (an introducible answer under its response line) has given its agreement; the site's "Ask to meet" is then
 // the introduction, made by requestIntroduction exactly as Accept makes it, recorded as asked.
-describe("Request this deployment on a company that already applied", () => {
+describe("Ask to meet on a company that already applied", () => {
   const applies = (state: string) => call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state, inputs: "We do this every day.",
     statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(NORTH));
 
@@ -788,7 +788,7 @@ describe("Request this deployment on a company that already applied", () => {
 });
 
 // Owner, 2026-11-30 (friction audit S2-5): a company whose answer on the job is Not a fit keeps its card among the offers
-// that fit, but the card has no "Request this deployment": it says "Said not a fit", with the company's reason only once
+// that fit, but the card has no "Ask to meet": it says "Said not a fit", with the company's reason only once
 // the site may read it, and the server refuses a press from a page read before, emailing no one. A changed answer brings
 // the button back; Accept this offer on an offer the company sent is unchanged (pinned in "the site's Accept on a sent
 // offer").
@@ -880,7 +880,7 @@ describe("a press from a page read before the company changed its offer", () => 
     expect((await sitePilot())!.offers[0].revision).toBe(offer.revision);
   });
 
-  it("refuses Request this deployment at the old revision, writing nothing; at the page's new revision it is made", async () => {
+  it("refuses Ask to meet at the old revision, writing nothing; at the page's new revision it is made", async () => {
     await putOffer(NORTH);
     const [seen] = (await sitePilot())!.offers;
     await putOffer(NORTH, CHANGED);

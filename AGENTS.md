@@ -125,9 +125,9 @@ and contact details are never shared without asking the site first. A
 withdrawal removes the job from every company's view at once. A copy a company
 already saved cannot be taken back; the company is asked to delete it.
 
-No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off; a company may choose in Settings only the jobs that fit its published deployment offer on paper (with no published offer it gets every job, and is told why) and one email a day listing the day's new jobs instead of one per job (owner-approved, 2026-11-30; `server/utils/jobDigest.ts`). People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address, or typed the 6-digit code from that email on the job page (single use, at most 24 hours, stored as a keyed hash, five wrong tries per job an hour; owner, 2026-11-30, `server/utils/posterEmailCode.ts`), may press what shares contact details or records a billable event (Accept, Request this deployment, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
-approved companies on its own, the site presses Accept (or "Request this
-deployment", or "Accept this offer"), and the follow-up questions are sent.
+No person at Blueprint stands between a site's job and an introduction. When a job is ready it is shown to every approved deployment company, and each is emailed about it unless it turned job emails off; a company may choose in Settings only the jobs that fit its published deployment offer on paper (with no published offer it gets every job, and is told why) and one email a day listing the day's new jobs instead of one per job (owner-approved, 2026-11-30; `server/utils/jobDigest.ts`). People act only where their own decision is the point: a site sends, confirms, asks for an introduction and can withdraw; a company publishes and sends its deployment offer, applies and answers; Blueprint approves a company once. The site asks for an introduction with one press for each company it wants to meet; Blueprint then gives each side the other's name and contact details by email. Nothing else shares them. Only the browser that opened a link we emailed to the job's address, or typed the 6-digit code from that email on the job page (single use, at most 24 hours, stored as a keyed hash, five wrong tries per job an hour; owner, 2026-11-30, `server/utils/posterEmailCode.ts`), may press what shares contact details or records a billable event (Accept, Ask to meet, Accept this offer); a job proven by its signed-in account needs no such browser, and a deployment request recorded before this rule waits for the site to ask again (owner, 2026-11-29 and 2026-11-30; `server/utils/siteProof.ts`, `pressedBeforeEmailedLinkRule`). The website works this way: a job goes to the
+approved companies on its own, the site presses Accept (or "Ask to meet", or
+"Accept this offer"), and the follow-up questions are sent.
 
 Owner direction, 2026-11-23: approval in minutes, not days. Blueprint still
 approves a company once, now by a published rule checked automatically
@@ -156,7 +156,7 @@ requested: its card says "Said not a fit", with the company's reason once it is
 cleared for the site, in place of the button, and the server refuses the press;
 a changed answer brings the button back (owner, 2026-11-30). An introduction needs two agreements: the site's press under the
 introduction sentence, and the company's Apply under its response line. The
-site presses "Request this deployment" and the company presses Confirm; or the
+site presses "Ask to meet" ("Request this deployment" until 2026-12-01) and the company presses Confirm; or the
 company presses "Send my offer" on a job that fits and the site presses "Accept
 this offer". Whoever presses second, the introduction is made the way Accept
 makes it, with the same billable event (`requestIntroduction`, nowhere else).
@@ -247,7 +247,7 @@ Waits on the other side's press (owner-approved, 2026-11-30). An application
 reminder email to the site, naming how many companies wait, once per job per
 waiting set; none for a job withdrawn, held or an internal test job, or once
 the site acted on the job (`server/utils/siteApplicationReminders.ts`). A
-site's "Request this deployment" that the company has not answered (no Confirm,
+site's "Ask to meet" that the company has not answered (no Confirm,
 question or "not a fit") gets one reminder email to the company 3 days after the
 request, with its one-use sign-in link to the job; still unanswered 14 days
 after the request, the request ends: the site's card says the company did not

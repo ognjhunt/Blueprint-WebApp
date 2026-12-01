@@ -161,7 +161,7 @@ export function findAll(value: unknown, key: string, out: any[] = []): any[] {
   return out;
 }
 
-/** The site's "Request this deployment" press on one company's offer, found on its page by the company's name. */
+/** The site's "Ask to meet" press on one company's offer, found on its page by the company's name. */
 export async function requestOffer(request: APIRequestContext, token: string, companyName: string) {
   const status = await siteStatus(request, token);
   const offer = findAll(status.body, "offerRef").find(item => JSON.stringify(item).includes(companyName));

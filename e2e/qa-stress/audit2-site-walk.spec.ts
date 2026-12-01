@@ -375,20 +375,20 @@ test("2 main job (brief off): post, taps, posted state, code, offers, request, a
     await job.page.waitForTimeout(2500);
     await words(job.page, "job page live with offers", 6000);
     await shot(job.page, "12-job-live-offers");
-    await fold(job.page, "first Request this deployment", job.page.getByRole("button", { name: "Request this deployment" }));
-    note(`OFFER cards: ${await job.page.getByRole("button", { name: "Request this deployment" }).count()} Request buttons`);
+    await fold(job.page, "first Ask to meet", job.page.getByRole("button", { name: "Ask to meet" }));
+    note(`OFFER cards: ${await job.page.getByRole("button", { name: "Ask to meet" }).count()} Request buttons`);
     await dumpOutbox(request, "main-after-send", job.requestId);
   });
   await safely("offer card reading", async () => {
-    const card = job.page.getByRole("button", { name: "Request this deployment" }).first().locator("xpath=ancestor::*[self::li or self::article][1]");
+    const card = job.page.getByRole("button", { name: "Ask to meet" }).first().locator("xpath=ancestor::*[self::li or self::article][1]");
     note(`OFFER card text: ${flat(await card.innerText().catch(() => ""), 1500)}`);
     await card.screenshot({ path: path.join(EVID, "screens", "12b-offer-card-390.png") }).catch(() => undefined);
   });
-  await safely("Request this deployment, company confirms", async () => {
-    const press = job.page.getByRole("button", { name: "Request this deployment" }).first();
+  await safely("Ask to meet, company confirms", async () => {
+    const press = job.page.getByRole("button", { name: "Ask to meet" }).first();
     await press.click();
     await job.page.waitForTimeout(2000);
-    await words(job.page, "after Request this deployment", 3000);
+    await words(job.page, "after Ask to meet", 3000);
     await shot(job.page, "13-after-request");
     await dumpOutbox(request, "main-after-request", job.requestId);
     let confirmedBy = "";

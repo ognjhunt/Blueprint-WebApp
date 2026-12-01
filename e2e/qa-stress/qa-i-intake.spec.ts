@@ -281,7 +281,7 @@ test("I-2: once the real site opens its emailed link, the stranger's own link ca
     // The stranger presses Accept with the link its own browser got at posting: refused in one sentence, nothing recorded.
     const refused = await introduce(request, strangerToken, alias);
     expect(refused).toEqual({ status: 403, body: { ok: false, code: "site_proof_required", error: SITE_PROOF_REQUIRED } });
-    // "Request this deployment" from the same link is refused the same way, before anything is recorded.
+    // "Ask to meet" from the same link is refused the same way, before anything is recorded.
     const asked = await request.post(`${ORIGIN}/api/site-task-brief/${strangerToken}/pilot-requests`, { headers: await csrf(request),
       data: { offerRef: `p-${"d".repeat(32)}`, statementVersion: "introduction-request-2026-11-24" } });
     expect({ status: asked.status(), body: await asked.json() }).toEqual({ status: 403,

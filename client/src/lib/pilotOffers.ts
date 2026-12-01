@@ -245,7 +245,8 @@ export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet
 /** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
 export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
-export const REQUEST_PILOT_LABEL = "Request this deployment";
+/** The site's press on an offer that fits (owner, 2026-12-01: "Request this deployment" until then). */
+export const REQUEST_PILOT_LABEL = "Ask to meet";
 /** Under a company's own dollar figure, wherever a site reads one. */
 export const COMPANY_OWN_FIGURE = "Company's figure, not a quote";
 
@@ -388,7 +389,7 @@ export interface SitePilotOffer {
   introducesAtOnce?: true;
   /**
    * The company's answer on this job now is Not a fit (owner, 2026-11-30; friction audit S2-5), on an offer the site has
-   * not asked for: no "Request this deployment", one line in its place (`pilotSaidNotAFitLine`). `reason`: the company's
+   * not asked for: no "Ask to meet", one line in its place (`pilotSaidNotAFitLine`). `reason`: the company's
    * words as the site reads them under Applicants, only once cleared for the site.
    */
   notAFit?: { reason?: string };
@@ -421,7 +422,7 @@ const pilotDate = (value: string) => {
   return Number.isNaN(date.getTime()) ? value
     : date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 };
-export const pilotRequestedLine = (atIso: string) => `Requested ${pilotDate(atIso)}. Waiting for the company.`;
+export const pilotRequestedLine = (atIso: string) => `Asked to meet on ${pilotDate(atIso)}. Waiting for the company.`;
 /** A request the company did not answer in time (`ended`): no button on this card, the site asks another company. */
 export const pilotNoAnswerLine = (companyName: string) => `${companyName.trim() || "The company"} did not answer. You can ask another company.`;
 /** An offer the company sent to the site's job. */
@@ -443,15 +444,15 @@ export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavail
   "statement_not_current", "offer_changed", "not_a_fit"] as const;
 export type PilotRequestRefusal = (typeof PILOT_REQUEST_REFUSALS)[number];
 export const PILOT_REQUEST_REFUSAL_SENTENCES: Readonly<Record<PilotRequestRefusal, string>> = {
-  not_listed: "Your job is not in front of deployment companies right now, so you cannot request a deployment offer.",
-  withdrawn: "You withdrew this job, so you cannot request a deployment offer.",
+  not_listed: "Your job is not in front of deployment companies right now, so you cannot ask to meet a company.",
+  withdrawn: "You withdrew this job, so you cannot ask to meet a company.",
   offer_unavailable: "This deployment offer is not open to your job any more. Reload the page to see the offers that fit.",
   already_introduced: "You have already accepted this company.",
-  statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Request this deployment again.",
+  statement_not_current: "The wording on this page has changed. Reload the page, read it, then press Ask to meet again.",
   /** The company changed its offer after the page was read (owner, 2026-11-30; finding E-6): nothing was recorded. */
   offer_changed: "This offer changed. Reload the page to see its terms.",
   /** The company's answer on the job is Not a fit (S2-5): nothing was recorded and the company was not emailed. */
-  not_a_fit: "This company said your job is not a fit, so you cannot request its deployment offer.",
+  not_a_fit: "This company said your job is not a fit, so you cannot ask to meet it.",
 };
 export const PILOT_REQUEST_FAILED = "We could not send your request just now. Try again shortly.";
 export const isPilotRequestRefusal = (value: unknown): value is PilotRequestRefusal => isOneOf(PILOT_REQUEST_REFUSALS, value);
