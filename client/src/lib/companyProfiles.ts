@@ -24,12 +24,38 @@ import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_
 
 /* ------------------------------------------------------------------ what a company adds */
 
-export const ROBOT_KINDS = ["arm", "mobile", "mobile_arm", "humanoid", "cleaning", "other"] as const;
+/**
+ * The kinds of robot a company may say it uses (owner, 2026-12-01: "we shouldn't include embodiment at all? like what if a
+ * site only wants a bipedal humanoid? or a fixed arm"). The six first keys stay, so every record saved before reads as it
+ * did: `arm` was "Robot arm" beside "Arm on a mobile base", so it is a fixed arm; `humanoid` keeps its word, since a
+ * company that chose it may use a humanoid on wheels. The rest are new. Order: as the form shows them.
+ */
+export const ROBOT_KINDS = ["arm", "cobot", "mobile_arm", "mobile", "forklift", "humanoid", "humanoid_wheeled", "quadruped",
+  "cleaning", "gantry", "other"] as const;
 export type RobotKind = (typeof ROBOT_KINDS)[number];
 export const ROBOT_KIND_LABELS: Readonly<Record<RobotKind, string>> = {
-  arm: "Robot arm", mobile: "Mobile robot", mobile_arm: "Arm on a mobile base", humanoid: "Humanoid", cleaning: "Cleaning robot",
-  other: "Other",
+  arm: "Fixed robot arm", cobot: "Collaborative arm (cobot)", mobile_arm: "Arm on a mobile base", mobile: "Mobile robot (AMR)",
+  forklift: "Autonomous forklift", humanoid: "Humanoid", humanoid_wheeled: "Humanoid on wheels", quadruped: "Four-legged robot",
+  cleaning: "Cleaning robot", gantry: "Gantry robot", other: "Other",
 };
+export const isRobotKind = (value: unknown): value is RobotKind =>
+  typeof value === "string" && (ROBOT_KINDS as readonly string[]).includes(value);
+/** Well-formed robot kinds, each once, in the form's order; anything else is left out. */
+export function robotKindsOf(value: unknown): RobotKind[] {
+  const kinds = Array.isArray(value) ? value.filter(isRobotKind) : [];
+  return ROBOT_KINDS.filter(kind => kinds.includes(kind));
+}
+/**
+ * The robots one deployment offer uses (owner, 2026-12-01): each offer says its own (`robotKinds` on the offer's own
+ * fields: offer 1's at the record's top level, offers 2 and 3 in `moreOffers`). An offer saved before offers had their own
+ * reads the company's robots as they were saved for all its offers (`robots.kinds`), so no saved robot is lost. Kept in
+ * one place so a site's robot preference can be matched against it later (not done now: the owner is deciding that).
+ */
+export function offerRobotKinds(offer: { robotKinds?: unknown } | null | undefined, companyRobots?: unknown): RobotKind[] {
+  if (offer && Array.isArray(offer.robotKinds)) return robotKindsOf(offer.robotKinds);
+  const company = companyRobots && typeof companyRobots === "object" ? (companyRobots as { kinds?: unknown }).kinds : undefined;
+  return robotKindsOf(company);
+}
 export const ROBOT_MODELS_MAX = 5;
 export const ROBOT_MODEL_MAX_CHARS = 40;
 export const PAST_WORK_MAX = 6;
@@ -125,10 +151,9 @@ const cleanLine = (value: unknown, max: number) => typeof value === "string" ? v
 /** Only well-formed robots; anything else is empty. */
 export function sanitizeOfferRobots(value: unknown): OfferRobots {
   const raw = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  const kinds = Array.isArray(raw.kinds) ? [...new Set(raw.kinds.filter((kind): kind is RobotKind => isOneOf(ROBOT_KINDS, kind)))] : [];
   const models = Array.isArray(raw.models) ? [...new Set(raw.models.map(model => cleanLine(model, ROBOT_MODEL_MAX_CHARS)).filter(Boolean))]
     .slice(0, ROBOT_MODELS_MAX) : [];
-  return { kinds: ROBOT_KINDS.filter(kind => kinds.includes(kind)), models };
+  return { kinds: robotKindsOf(raw.kinds), models };
 }
 
 /** Only well-formed past jobs, at most six; anything else is left out. */

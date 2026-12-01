@@ -197,6 +197,7 @@ const MODEL_LANE_LABELS: Readonly<Record<string, string>> = {
   job_brief: "Job brief",
   job_brief_lesson: "Lessons from companies' answers",
   job_summary_line: "Job summary line",
+  job_summary_review: "Job summary line check",
   site_company_research: "Reading the site's company website (private)",
 };
 const laneLabel = (key: string) => LEDGER_LABELS.find(([ledger]) => ledger === key)?.[1]

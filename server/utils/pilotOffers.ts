@@ -8,7 +8,8 @@
  *
  * Records (Admin SDK only; the client never reads them, so the rules' catch-all denial covers them):
  * - `pilotOffers/{companyId}`: `{ schemaVersion: 1, companyId, published, revision, kinds, limits, terms, statementVersion,
- *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch?, robots?, pastWork?, pastWorkChecked?, publicSlug? }`. The
+ *   acceptedByUid, updatedAtIso, publishedAtIso?, markFetch?, robots?, robotKinds?, pastWork?, pastWorkChecked?, publicSlug? }`;
+ *   `robotKinds` is the robots offer 1 uses (owner, 2026-12-01; each entry of `moreOffers` may hold its own). The
  *   company's name and website are read from `robotTeamAccess` when an offer is shown, never copied here; `markFetch`
  *   holds only the website host its icon is owed for (`companyMark.ts`); `pastWorkChecked` the digests of the past-work
  *   lines the model name check cleared (`pastWorkNameCheck`), the only lines ever shown.
@@ -44,7 +45,7 @@ import {
   PILOT_OFFER_STATEMENT_3_VERSION, autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
-  pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
@@ -57,7 +58,7 @@ import type { SiteCompanyActivity } from "../../client/src/lib/companyResponses"
 import {
   PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_REFUSED, PAST_WORK_TOO_MANY, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_REFUSED,
   COMPANY_SLUG, ROBOT_KINDS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, ROBOTS_REFUSED, acceptedOwnSiteUrl, pastWorkYearOk,
-  profileTextProblem, sanitizeOfferRobots, sanitizePastWork, type ProfileRefusal,
+  offerRobotKinds, profileTextProblem, robotKindsOf, sanitizeOfferRobots, sanitizePastWork, type ProfileRefusal,
 } from "../../client/src/lib/companyProfiles";
 import { companyMaySeeJobs } from "./companyTerms";
 import { hasInternalTestCompanyMarker, isInternalTestCompanyRow } from "./internalTestCompany";
@@ -129,6 +130,9 @@ export const pilotOfferInputSchema = z.object({
     kinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(unique),
     models: z.array(z.string().trim().min(1).max(ROBOT_MODEL_MAX_CHARS)).max(ROBOT_MODELS_MAX).refine(unique),
   }).strict().optional(),
+  // The robots this one offer uses (owner, 2026-12-01: each offer may use different robots), from the same closed list as
+  // the company's robots, each once; only under a statement that lists them. Absent: left as they were.
+  robotKinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(unique).optional(),
   pastWork: z.array(z.object({
     kind: z.enum(PILOT_OFFER_JOB_TYPES),
     robot: z.enum(ROBOT_KINDS),
@@ -151,7 +155,8 @@ export const pilotOfferInputSchema = z.object({
 }).strict().refine(offer => offer.autoIntroduce !== true || offer.autoIntroduceStatementVersion !== undefined,
   { path: ["autoIntroduceStatementVersion"], message: "The response line's version is required." })
   // Robots and past work are shown only under a statement that says so: a form under `.1` may not send them.
-  .refine(offer => pilotOfferStatementLists(offer.statementVersion) || (offer.robots === undefined && offer.pastWork === undefined),
+  .refine(offer => pilotOfferStatementLists(offer.statementVersion)
+    || (offer.robots === undefined && offer.robotKinds === undefined && offer.pastWork === undefined),
     { path: ["statementVersion"], message: "Robots and past work are published under the current statement." });
 export type PilotOfferInput = z.infer<typeof pilotOfferInputSchema>;
 
@@ -166,7 +171,7 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
     return "The wording on this page has changed. Reload the page, read it, then save again.";
   if (field === "kinds") return "Choose at least one kind of job you take.";
   if (field === "offerIndex") return OFFER_INDEX_REFUSED;
-  if (field === "robots") return ROBOTS_REFUSED;
+  if (field === "robots" || field === "robotKinds") return ROBOTS_REFUSED;
   if (field === "pastWork") {
     if (detail === undefined || issues[0].code === "too_big" && issues[0].path.length === 1) return PAST_WORK_TOO_MANY;
     return issues[0].path[2] === "year" ? PAST_WORK_YEAR_REFUSED : PAST_WORK_REFUSED;
@@ -209,8 +214,14 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
     autoIntroduce: own.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null,
     // Spec 10: only under a statement that lists them; the company's own form reads them back, with its page's address.
     ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
-      ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}) };
+      ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}),
+    // The robots this offer uses (owner, 2026-12-01), under a statement that lists them: its own, else the company's as saved.
+    ...(offerListsRobots(stored, own) ? { robotKinds: offerRobotKinds(own, stored.robots) } : {}) };
 }
+
+/** Whether an offer's robots are said under a statement that lists them: the record's (offer 1's) or the offer's own. */
+const offerListsRobots = (record: Data, own: Data) =>
+  pilotOfferStatementLists(record.statementVersion) || pilotOfferStatementLists(own.statementVersion);
 
 const AUTO_INTRODUCE_FIELDS = ["autoIntroduceStatementVersion", "autoIntroduceAtIso", "autoIntroduceByUid", "autoIntroduceRevision"] as const;
 
@@ -253,11 +264,22 @@ export async function readPilotOffer(companyId: string, index: OfferIndex = 1): 
   return pilotOfferViewOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data(), index);
 }
 
-/** Each of the company's offers in one line, for its form's list: its number, whether it is published, its kinds. */
-export async function readPilotOfferList(companyId: string): Promise<Array<{ index: OfferIndex; published: boolean; kinds: string[] }>> {
+/**
+ * Each of the company's offers in one line, for its form's list and its home (`PilotOfferLine`): its number, whether it is
+ * published, its kinds, the robots it uses (under a statement that lists them) and when it was saved and first published.
+ */
+export function pilotOfferLinesOf(record: Data | undefined): PilotOfferLine[] {
+  const iso = (value: unknown) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : undefined;
+  return storedOffersOf(record).map(offer => {
+    const updatedAtIso = iso(offer.data.updatedAtIso), publishedAtIso = iso(offer.data.publishedAtIso);
+    return { index: offer.index, published: offer.data.published === true, kinds: offer.body.kinds,
+      ...(offerListsRobots(record!, offer.data) ? { robotKinds: offerRobotKinds(offer.data, record!.robots) } : {}),
+      ...(updatedAtIso ? { updatedAtIso } : {}), ...(publishedAtIso ? { publishedAtIso } : {}) };
+  });
+}
+export async function readPilotOfferList(companyId: string): Promise<PilotOfferLine[]> {
   const store = requireDb();
-  return storedOffersOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data())
-    .map(offer => ({ index: offer.index, published: offer.data.published === true, kinds: offer.body.kinds }));
+  return pilotOfferLinesOf((await store.collection(PILOT_OFFERS_COLLECTION).doc(companyId).get()).data());
 }
 
 /** `pastWorkUnchecked`: a past-work line the model name check could not read now is saved and shown to nobody (E-3). */
@@ -317,7 +339,7 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
       // Offer 2 or 3: its own fields in `moreOffers`; the record's top level (offer 1 and the company's own fields) as it was,
       // but for the booking link, robots and past work when the form sent them.
       const extra = { published: input.offer.published, revision, ...body, statementVersion: input.offer.statementVersion,
-        acceptedByUid: input.uid, updatedAtIso: atIso, ...auto,
+        acceptedByUid: input.uid, updatedAtIso: atIso, ...auto, ...offerRobotFieldsForSave(input.offer, own),
         ...(input.offer.published ? { publishedAtIso: typeof own?.publishedAtIso === "string" ? own.publishedAtIso : atIso }
           : typeof own?.publishedAtIso === "string" ? { publishedAtIso: own.publishedAtIso } : {}) };
       const moreOffers = [...priorMore];
@@ -331,7 +353,7 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     }
     const stored = { schemaVersion: 1, companyId: input.companyId, published: input.offer.published, revision,
       ...body, statementVersion: input.offer.statementVersion, acceptedByUid: input.uid, updatedAtIso: atIso, ...auto, bookingUrl,
-      ...profile.fields,
+      ...profile.fields, ...offerRobotFieldsForSave(input.offer, prior),
       ...(markFetch ? { [MARK_FETCH_FIELD]: markFetch } : {}),
       ...(input.offer.published ? { publishedAtIso: typeof prior?.publishedAtIso === "string" ? prior.publishedAtIso : atIso }
         : typeof prior?.publishedAtIso === "string" ? { publishedAtIso: prior.publishedAtIso } : {}),
@@ -344,6 +366,17 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
     return { ok: true, offer: pilotOfferViewOf(stored)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
   });
+}
+
+/**
+ * The robots one offer uses as a save stores them (owner, 2026-12-01): the list sent, under a statement that lists them
+ * (the schema refuses it under any other), from the closed list; absent, the offer's own list as it was, if it had one.
+ * Never part of the offer's revision: the robots are not its terms, so a site's request and "Agree to meet as soon as a
+ * site asks" stand when only they change.
+ */
+export function offerRobotFieldsForSave(offer: PilotOfferInput, own: Data | undefined): { robotKinds?: ReturnType<typeof robotKindsOf> } {
+  if (offer.robotKinds !== undefined && pilotOfferStatementLists(offer.statementVersion)) return { robotKinds: robotKindsOf(offer.robotKinds) };
+  return Array.isArray(own?.robotKinds) ? { robotKinds: robotKindsOf(own!.robotKinds) } : {};
 }
 
 /**
@@ -1260,8 +1293,8 @@ export async function companyListOffers(companyId: string): Promise<PilotOfferBo
  * passed), `introduced` for the "Introduced" tag. Nothing of the site.
  */
 export async function companyListMarks(jobId: string, companyId: string, record: Data, taskFamily: string, offers: readonly PilotOfferBody[]):
-  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; standing?: CompanyJobStanding;
-    noSiteAnswer?: true }> {
+  Promise<{ offerFit?: "fits"; offerState?: "asked" | "sent" | "introduced"; tag?: JobCardTag; tagAtIso?: string;
+    standing?: CompanyJobStanding; noSiteAnswer?: true }> {
   const store = requireDb();
   if (isInternalTestJob(record)) return {};
   const jobRef = store.collection(JOBS).doc(jobId);
@@ -1297,6 +1330,9 @@ export async function companyListMarks(jobId: string, companyId: string, record:
     : tagged?.tag === "fits" ? "new" : null;
   // An application the site has not decided on for fourteen days, and no introduction under way (C2-10).
   const noSiteAnswer = outcome.kind !== "stands" && noSiteAnswerYet(tagged);
+  // When the tag's own step happened, from the company's own records (owner, 2026-12-01: its home's timeline): its answer,
+  // its "Ask for a video", its sent offer, the site's request it waits on (its job page says the day), the introduction.
+  const tagAtIso = tagged?.tag === "introduced" ? made ?? undefined : tagged?.atIso ?? undefined;
   return { ...(fits ? { offerFit: "fits" as const } : {}), ...(offerState ? { offerState } : {}), ...(tagged ? { tag: tagged.tag } : {}),
-    ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}) };
+    ...(tagAtIso ? { tagAtIso } : {}), ...(standing ? { standing } : {}), ...(noSiteAnswer ? { noSiteAnswer: true as const } : {}) };
 }

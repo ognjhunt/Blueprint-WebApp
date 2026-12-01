@@ -6,12 +6,13 @@ export type { PublicLiveJob } from "../../client/src/types/taskBrowse";
 import { jobCardAnswerShared, loadJobCardAnswerHeadline } from "./jobCardAnswer";
 import { loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceOf, type TeamJobAccess, type TeamJobAccessContext } from "./teamJobAccess";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
-import { companyBriefTitle, companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany, siteSentenceSource,
-  summaryLineForCompany } from "./companyJobPage";
+import { companyBriefTitle, companyFitSummary, companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany,
+  siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
-import { publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
+import { cardKeyFacts, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
 import { companyJobTitle } from "./companyJobTitle";
-import { KINDS_OF_JOB_TYPE } from "../../client/src/lib/jobFacts";
+import { KINDS_OF_JOB_TYPE, type JobFactKey } from "../../client/src/lib/jobFacts";
+import type { FitSummaryRow } from "../../client/src/lib/companyJobPage";
 import { jobReadingOf } from "./siteRobotFit";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { storedCompanySimulation } from "./websiteCompanySimulation";
@@ -76,10 +77,20 @@ export async function libraryJobStage(id: string, record: Record<string, any>): 
   }
 }
 
-/** The job's brief while it was written from what the record holds now, for its title (`companyBriefTitle`); null otherwise. */
+/**
+ * The job's brief while it was written from what the record holds now, for its title (`companyBriefTitle`) and its At a
+ * glance rows (`companyFitSummary`), with the estimates and the sentence those rows read; an empty brief otherwise.
+ */
 async function currentJobBrief(record: Record<string, any>, brief: FirebaseFirestore.DocumentData | undefined) {
   const { jobBriefOfRecord } = await import("./jobBrief");
-  try { return jobBriefOfRecord(record, brief).current; } catch { return null; }
+  try { const { current, estimates, sentence } = jobBriefOfRecord(record, brief); return { current, estimates, sentence }; }
+  catch { return { current: null, estimates: null, sentence: "" }; }
+}
+
+/** The card's key facts: picked from exactly the At a glance rows the job's page shows (`companyFitSummary`), never the object row. */
+function keyFactsOf(rows: Parameters<typeof cardKeyFacts>[0]) {
+  const facts = cardKeyFacts(rows);
+  return facts.length ? { keyFacts: facts } : {};
 }
 
 async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
@@ -94,20 +105,28 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
     let sentence: string, briefTitle: string | null;
     // The name check off: the deterministic screening alone. On (the default): the sentence as a video job's card reads
     // it, empty until the model pass over it has succeeded, which starts now. The brief's title goes the same way.
+    // The At a glance rows as the job's page reads them (`loadDescribedCompanyJobPage`), for the card's key facts.
+    const fitInput = { jobBrief: jobBrief.current, estimates: null, sentence: jobBrief.sentence, facts: readJobFacts(record),
+      taskFamily: card.taskFamily, reading: null, estimated: new Set<JobFactKey>() };
+    let fit: FitSummaryRow[];
     if (!describedJobModelScreening()) {
       sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
-      briefTitle = companyBriefTitle(jobBrief, known, NOTHING_SCREENED(), true);
+      briefTitle = companyBriefTitle(jobBrief.current, known, NOTHING_SCREENED(), true);
+      fit = companyFitSummary(fitInput, known, NOTHING_SCREENED(), true);
     } else {
-      const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results), title: companyBriefTitle(jobBrief, known, results) });
+      const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+        title: companyBriefTitle(jobBrief.current, known, results), fit: companyFitSummary(fitInput, known, results) });
       const screenings = await loadScreenings(card.id);
       let words = read(screenings);
       if (screenings.missing.length && screeningWaitMs > 0) {
         if (await screenAndWait(card.id, screenings.missing, screeningWaitMs)) words = read(await loadScreenings(card.id));
       } else screenInBackground(card.id, screenings.missing);
-      ({ sentence, title: briefTitle } = words);
+      ({ sentence, title: briefTitle, fit } = words);
     }
     const summaryLine = await summaryLineForCompany(card.id, sentence, known, siteSentenceSource(brief));
     return { ...card, region: card.region || country || "", sentence, ...(summaryLine ? { summaryLine } : {}),
+      // The drawing the job's current brief chose for its picture, when it kept one (`jobDrawings.ts`).
+      ...(jobBrief?.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),
       simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
       // The "Validated" line (owner-approved, 2026-11-30): only what the job's page shows, or its listing says.
       validated: companyValidatedFacts(record, { described: true, taskFamily: card.taskFamily, reading: null, video: false }),
@@ -115,7 +134,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
       // brief's title once screened, else its summary line, else the category title.
       headline: companyJobTitle(record, brief, known, describedJobModelScreening(), { briefTitle, summaryLine,
         categoryTitle: jobTitleForDisplay(card.title) }),
-      headlineFacts: rateInWords(readJobFacts(record)) };
+      headlineFacts: rateInWords(readJobFacts(record)), ...keyFactsOf(fit) };
   }
   const simulationDownloadAvailable = Boolean(storedCompanySimulation(session, captureId));
   const [country, simulationStage, known, screenings, jobBrief] = await Promise.all([
@@ -127,9 +146,15 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   ]);
   // The site's sentence, the brief's title and the title from the video reading (its object name), each only once the
   // model pass over it has succeeded (`siteWordsForCompany`, `companyBriefTitle`, `companyJobHeadline`); else it starts now.
+  // The At a glance rows as the job's page reads them (`loadCompanyJobPage`), with no object row (the card's title names
+  // it), for the card's key facts.
+  const reading = jobReadingOf(record);
+  const fitInput = { jobBrief: jobBrief.current, estimates: jobBrief.estimates, sentence: jobBrief.sentence, facts: readJobFacts(record),
+    taskFamily: card.taskFamily, reading: reading ? { ...reading, object: null, others: [] } : null, estimated: new Set<JobFactKey>() };
   const read = (results: typeof screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
-    briefTitle: companyBriefTitle(jobBrief, known, results),
-    categoryTitle: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results) });
+    briefTitle: companyBriefTitle(jobBrief.current, known, results),
+    categoryTitle: companyJobHeadline(record, card.taskFamily, jobTitleForDisplay(card.title), known, results),
+    fit: companyFitSummary(fitInput, known, results) });
   let words = read(screenings);
   if (screenings.missing.length && screeningWaitMs > 0) {
     if (await screenAndWait(card.id, screenings.missing, screeningWaitMs)) words = read(await loadScreenings(card.id));
@@ -139,11 +164,11 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   // The job's summary line, picked from exactly the sentence the card shows (`jobSummaryLine.ts`); none: nothing.
   const summaryLine = await summaryLineForCompany(card.id, words.sentence, known, siteSentenceSource(brief));
   return { ...card, region: card.region || country || "", sentence: words.sentence, ...(summaryLine ? { summaryLine } : {}), simulationStage,
-    simulationDownloadAvailable, hasVideo: true,
+    simulationDownloadAvailable, hasVideo: true, ...(jobBrief?.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),
     // The job's one title for companies (C2-2, X2-6; `companyJobTitle.ts`), as the described card's.
     headline: companyJobTitle(record, brief, known, true, { briefTitle: words.briefTitle, summaryLine, categoryTitle: words.categoryTitle }),
-    headlineFacts: rateInWords(readJobFacts(record)),
-    validated: companyValidatedFacts(record, { described: false, taskFamily: card.taskFamily, reading: jobReadingOf(record), video: true }) };
+    headlineFacts: rateInWords(readJobFacts(record)), ...keyFactsOf(words.fit),
+    validated: companyValidatedFacts(record, { described: false, taskFamily: card.taskFamily, reading, video: true }) };
 }
 
 /**

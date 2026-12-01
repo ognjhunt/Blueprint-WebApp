@@ -18,6 +18,57 @@ const DRAWINGS: Readonly<Record<RobotKind, ReactNode>> = {
     <circle cx="20" cy="20" r="2.6" fill={GROUND} />
     <path d="M40 12L46 14M46 14L47 9M46 14L50 17" />
   </>,
+  // A collaborative arm: rounded links and big round joints on a small base.
+  cobot: <>
+    <path d="M16 42H34" />
+    <path d="M20 42V38H30V42Z" fill={FILL_DARK} />
+    <path d="M25 38V21L42 17" strokeWidth="6" stroke={FILL} />
+    <path d="M25 38V21L42 17" />
+    <circle cx="25" cy="33" r="3" fill={FILL_DARK} />
+    <circle cx="25" cy="21" r="3.6" fill={FILL_DARK} />
+    <circle cx="42" cy="17" r="3" fill={FILL_DARK} />
+    <path d="M42 20V24M39 24H45M39.5 24V28M44.5 24V28" />
+  </>,
+  // An autonomous forklift: a body with a sensor and no seat, a mast, and a box on its forks.
+  forklift: <>
+    <path d="M4 43H60" />
+    <path d="M22 38V22H46V38Z" fill={FILL} />
+    <path d="M36 22V17H42V22" fill={FILL_DARK} />
+    <path d="M38.5 14.5C38.5 13 40.5 13 40.5 14.5" />
+    <path d="M19 41V8M22 8V22" />
+    <path d="M19 40H6" strokeWidth="2.4" />
+    <path d="M7 37V27H18V37Z" fill={FILL_DARK} />
+    <circle cx="28" cy="40" r="3" fill={GROUND} /><circle cx="41" cy="40" r="3" fill={GROUND} />
+  </>,
+  // A humanoid on a wheeled base.
+  humanoid_wheeled: <>
+    <circle cx="32" cy="9" r="4.5" fill={FILL} />
+    <path d="M25 16H39V29H25Z" fill={FILL_DARK} />
+    <path d="M25 18L19 28M39 18L45 28" />
+    <path d="M30 29V34M34 29V34" />
+    <path d="M21 34H43V40H21Z" fill={FILL} />
+    <circle cx="25" cy="42" r="2.6" fill={GROUND} /><circle cx="39" cy="42" r="2.6" fill={GROUND} />
+    <path d="M30 9H34" />
+  </>,
+  // A four-legged robot, standing.
+  quadruped: <>
+    <path d="M6 44H58" />
+    <rect x="16" y="17" width="28" height="11" rx="4" fill={FILL} />
+    <path d="M44 19H51V26H44Z" fill={FILL_DARK} />
+    <path d="M48 22.5H49" />
+    <path d="M20 28L17 35.5L20 43M26 28L23 35.5L26 43M36 28L33 35.5L36 43M42 28L39 35.5L42 43" />
+  </>,
+  // A gantry: two posts, a beam, and a carriage lowering a gripper to a box.
+  gantry: <>
+    <path d="M4 43H60" />
+    <path d="M12 43V12M52 43V12" />
+    <path d="M9 7H55V12H9Z" fill={FILL} />
+    <path d="M26 12V17H38V12" fill={FILL_DARK} />
+    <path d="M32 17V29" strokeWidth="4" stroke={FILL_DARK} />
+    <path d="M32 17V29" />
+    <path d="M27 29H37M28 29V33M36 29V33" />
+    <path d="M26 43V35H38V43Z" fill={FILL} />
+  </>,
   // A mobile robot with a tote on top.
   mobile: <>
     <path d="M8 43H56" />
@@ -66,12 +117,17 @@ const DRAWINGS: Readonly<Record<RobotKind, ReactNode>> = {
  */
 export function RobotDrawing({ kind, label = true }: { kind: RobotKind; label?: boolean }) {
   return <span className="robot-drawing" data-kind={kind}>
-    <svg viewBox="0 0 64 48" aria-hidden="true" focusable="false">
-      <rect width="64" height="48" rx="6" fill={GROUND} />
-      <g fill="none" stroke={LINE} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{DRAWINGS[kind]}</g>
-    </svg>
+    <RobotIcon kind={kind} />
     {label && <span>{ROBOT_KIND_LABELS[kind]}</span>}
   </span>;
+}
+
+/** The drawing alone, for a tile or a row of icons whose words say the kind elsewhere. Decoration only. */
+export function RobotIcon({ kind, className }: { kind: RobotKind; className?: string }) {
+  return <svg viewBox="0 0 64 48" aria-hidden="true" focusable="false" className={className} data-kind={kind}>
+    <rect width="64" height="48" rx="6" fill={GROUND} />
+    <g fill="none" stroke={LINE} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{DRAWINGS[kind]}</g>
+  </svg>;
 }
 
 export default RobotDrawing;

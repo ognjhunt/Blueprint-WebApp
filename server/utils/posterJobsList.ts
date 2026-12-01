@@ -100,7 +100,10 @@ export async function listPosterJobs(posterKey: string, thumbnailPath: (jobId: s
     const summary = typeof brief?.summary === "string" && brief.summary.trim() !== "Your site task" ? brief.summary.trim() : "";
     const [place, status] = await Promise.all([placeForSite(record), statusOf(id, record, access.listed)]);
     const thumbnail = taskThumbnailUrl(id, record) ? thumbnailPath(id) : null;
+    // The drawing the job's current brief chose for its picture, as companies' cards show it (`jobDrawings.ts`).
+    const drawing = await import("./jobBrief").then(({ jobDrawingOfRecord }) => jobDrawingOfRecord(record, brief));
     return { id, sentence: summary, taskFamily: access.listed ? access.details.taskFamily : anonymizedOpportunityDraft(summary).taskFamily,
-      place, thumbnailUrl: thumbnail, ...(thumbnail ? { thumbnailSource: thumbnailSourceOf(record) } : {}), status };
+      place, thumbnailUrl: thumbnail, ...(thumbnail ? { thumbnailSource: thumbnailSourceOf(record) } : {}), ...(drawing ? { drawing } : {}),
+      status };
   }));
 }

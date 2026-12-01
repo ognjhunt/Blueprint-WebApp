@@ -23,10 +23,11 @@ import { STANDING_FILTER_PARAM } from "@/lib/companyHome";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
   PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT,
   SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
-  sharedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
+  postedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { ValidatedLine } from "@/components/site/ValidatedLine";
+import { sanitizeValidatedFacts } from "@/lib/jobValidated";
 import { VISIT_WORTH_IT_LINE } from "@/lib/publicCopy";
 import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
@@ -372,19 +373,29 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     <button className="ms-button" onClick={() => setRetry(retry + 1)}>Try again</button></div></div>;
 
   const simulationReady = page.simulationDownload?.state === "ready";
+  const title = page.headline || jobTitleForDisplay(page.title);
+  // One date, said one way: the "Validated" line's "Posted today"; only without that line, the day it was posted.
+  const postedOn = sanitizeValidatedFacts(page.validated) ? null : postedOnInWords(page.publishedAtIso);
   const canAskForSimulation = Boolean(user) && !simulationReady && page.simulationRequest?.state === "can_ask";
   // One column of what the job is, beside the form; the page ends with the form (owner, 2026-11-25: the cards that sat
   // below the form were missed, and took more room than they were worth).
   return <div className="bare-screen company-job company-job-ready" role="region" aria-label="Job">
     <a className="company-job-back" href={backHref}><ArrowLeft size={17} aria-hidden="true" />Back to jobs</a>
-    <h1>{page.headline || jobTitleForDisplay(page.title)}</h1>
-    <div className="opportunity-meta">
-      {page.country && <span><MapPin size={15} aria-hidden="true" />{page.country}</span>}
-      {page.headlineFacts.map(fact => <span key={fact}>{fact}</span>)}
-      {sharedOnInWords(page.publishedAtIso) && <span>{sharedOnInWords(page.publishedAtIso)}</span>}
+    {/* The job's header, as its Find jobs card (owner, 2026-12-01): the same picture (its video's frame, or the labelled
+        drawing of its kind of job when it has no video) beside its title, where it is and what makes it real. */}
+    <div className="company-job-head">
+      <TaskThumbnail src={page.thumbnailUrl} title={title} taskFamily={page.taskFamily} source={page.thumbnailSource} drawing={page.drawing} />
+      <div className="company-job-head-text">
+        <h1>{title}</h1>
+        {(page.country || page.headlineFacts.length > 0 || postedOn) && <div className="opportunity-meta">
+          {page.country && <span><MapPin size={15} aria-hidden="true" />{page.country}</span>}
+          {page.headlineFacts.map(fact => <span key={fact}>{fact}</span>)}
+          {postedOn && <span>{postedOn}</span>}
+        </div>}
+        {/* What makes the job real, in one line, as on its Find jobs card (owner-approved, 2026-11-30); it says when it was posted. */}
+        <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} />
+      </div>
     </div>
-    {/* What makes the job real, in one line, as on its Find jobs card (owner-approved, 2026-11-30). */}
-    <ValidatedLine validated={page.validated} publishedAtIso={page.publishedAtIso} />
     {/* The job in one standard shape, Blueprint's and labelled so, picked from the site's words shown below (owner, 2026-11-29). */}
     {isJobSummaryFields(page.summaryLine) && page.sentence && <SummaryLine fields={page.summaryLine} label={SUMMARY_LINE_LABEL} />}
     {page.aboutSite.length > 0 && <ul className="company-job-about" aria-label="About the site">
@@ -486,7 +497,7 @@ function MoreFromThisSite({ more }: { more: MoreFromSite }) {
       const title = job.headline || jobTitleForDisplay(job.taskFamily);
       return <li key={job.id}>
         <a href={`/jobs/${encodeURIComponent(job.id)}`} className="company-site-job">
-          <TaskThumbnail src={job.thumbnailUrl} title={title} taskFamily={job.taskFamily} source={job.thumbnailSource} />
+          <TaskThumbnail src={job.thumbnailUrl} title={title} taskFamily={job.taskFamily} source={job.thumbnailSource} drawing={job.drawing} />
           <span className="company-site-job-words">
             <strong>{title}</strong>
             <span className="company-site-job-meta">

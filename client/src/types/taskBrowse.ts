@@ -1,6 +1,7 @@
 import type { ListingTargeting } from "./updatePreferences";
 import type { AnswerBasis, AnswerConfidenceLevel, AnswerEvidence } from "../lib/siteAnswer";
 import { SIMULATION_ON_REQUEST_STAGE_LABEL } from "../lib/simulationRequest";
+import type { JobDrawingKind } from "../lib/jobDrawings";
 /** Public fields approved by the site owner, never copied from private intake. */
 export interface TaskListingDetails {
   targeting?: ListingTargeting;
@@ -37,6 +38,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
   thumbnailUrl: string | null;
   /** What the thumbnail is, when there is one: a render of the job's simulation, or a frame of its video. */
   thumbnailSource?: "simulation_render" | "company_clip_frame";
+  /**
+   * The line drawing the job's brief chose for its picture while it has no thumbnail (`client/src/lib/jobDrawings.ts`):
+   * one kind from a closed list. Absent when the brief kept none; the card then draws it by today's rules.
+   */
+  drawing?: JobDrawingKind;
   /** The company's page for this job (`/jobs/:jobId`). */
   jobUrl?: string;
   /**
@@ -55,6 +61,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
   headline?: string;
   /** How often and how long, when the site said ("60 to 300 times an hour", "Two shifts"). */
   headlineFacts?: string[];
+  /**
+   * Up to three of the job's facts beside its picture (owner, 2026-12-01), picked from exactly the At a glance rows its
+   * page shows a company (`cardKeyFacts`); absent when the site answered none.
+   */
+  keyFacts?: import("../lib/companyJobPage").CardKeyFact[];
   /** For a signed-in company with a published offer: the offer fits this job on paper. */
   offerFit?: "fits";
   /** What has passed between this company and the job's site on its offer: the site asked, it sent it, or they were introduced. */
@@ -64,6 +75,8 @@ export interface TaskBrowseCard extends TaskListingDetails {
    * latest (`jobCardTagOf`): Applied, Not a fit, Asked a question, Asked for a video or Introduced; else its offer's state.
    */
   tag?: import("../lib/companyJobActivity").JobCardTag;
+  /** When the tag's step happened, from the company's own records (owner, 2026-12-01: its home's timeline); absent when unknown. */
+  tagAtIso?: string;
   /** With the tag "Applied": the site has not decided on it fourteen days after it (C2-10; `noSiteAnswerYet`). */
   noSiteAnswer?: true;
   /**
@@ -91,6 +104,8 @@ export interface SiteJobCard {
   place: string | null;
   thumbnailUrl: string | null;
   thumbnailSource?: "simulation_render" | "company_clip_frame";
+  /** The line drawing the job's brief chose for its picture (as on its own card), when it kept one. */
+  drawing?: JobDrawingKind;
 }
 /**
  * The site's other listed jobs, on a company's job page (owner, 2026-11-28): counts and cards only, never the site's name
@@ -207,6 +222,15 @@ const opportunityCategories = {
 } as const;
 
 type OpportunityCategory = typeof opportunityCategories[keyof typeof opportunityCategories];
+
+/**
+ * The fixed category a category's title names ("Move materials": "Material handling"), or null for any other words: so a
+ * public live job's row, which carries only that title, gets its picture by the cards' own rule (`jobIllustrationKind`).
+ */
+export function taskFamilyOfCategoryTitle(display: string): string | null {
+  for (const [title, taskFamily] of Object.values(opportunityCategories)) if (taskFamily && jobTitleForDisplay(title) === display) return taskFamily;
+  return null;
+}
 
 function categoryDraft([title, taskFamily, objects]: OpportunityCategory): TaskListingDetails {
   return { title, taskFamily, objects, siteType: "", region: "", cycleTarget: "", pilotTiming: "", pilotBudget: "", pilotPriceStatus: "target_budget", pilotConditions: "", ongoingTarget: "", opportunity: "open" };
@@ -431,6 +455,8 @@ export interface CompanyJobPage {
   thumbnailUrl?: string | null;
   /** What the thumbnail is: a render of the job's simulation, or a frame of its video. */
   thumbnailSource?: "simulation_render" | "company_clip_frame" | null;
+  /** The line drawing the job's brief chose for its picture (as on its card), when it kept one. */
+  drawing?: JobDrawingKind;
   /**
    * "Download the simulation" (E9): the job's simulation package behind a short ticket, or "not finished yet".
    * `sizeBytes` is the stored package's size, said on the button in whole megabytes; `fileName` the name it is saved

@@ -5,10 +5,14 @@ import type { TaskListingDetails } from "@/types/taskBrowse";
  * first-stage price or budget (`pilotBudget`) is stored but not shown: no price is stated anywhere (owner-approved, stress
  * test 2026-11-29, K-2).
  */
-export function TaskFacts({ details, className = "ms-task-facts", omitRegion = false }: { details: TaskListingDetails; className?: string; omitRegion?: boolean }) {
+export function taskFactEntries(details: TaskListingDetails, omitRegion = false): Array<[label: string, value: string]> {
   const facts: [string, string | undefined][] = [["Objects", details.objects], ["Site", details.siteType], ["Region", omitRegion ? undefined : details.region],
     ["Cycle target", details.cycleTarget], ["Deployment timing", details.pilotTiming],
     ["Deployment conditions", details.pilotConditions], ["Ongoing price target", details.ongoingTarget]];
-  return <dl className={className}>{facts.filter(([, value]) => value).map(([label, value]) =>
+  return facts.filter((fact): fact is [string, string] => Boolean(fact[1]));
+}
+
+export function TaskFacts({ details, className = "ms-task-facts", omitRegion = false }: { details: TaskListingDetails; className?: string; omitRegion?: boolean }) {
+  return <dl className={className}>{taskFactEntries(details, omitRegion).map(([label, value]) =>
     <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
 }

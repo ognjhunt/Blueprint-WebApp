@@ -67,9 +67,15 @@ const { getOpenAiReasoningEffort, getTaskModelByProvider } = await import("../ag
 describe("the code check: the model only picks words", () => {
   const TEXT = "Stack the sealed Cartons from conveyor 3 onto a pallet, 40 an hour.";
 
-  it("keeps picked words: any case, a plural either way, joining words", () => {
+  it("keeps picked words: any case, a plural either way, joining words inside a phrase", () => {
+    expect(checkJobSummaryFields({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "pallets" }, TEXT))
+      .toEqual({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "pallets" });
+    expect(checkJobSummaryFields({ action: "stack", item: "the sealed Cartons from conveyor", from: null, to: null }, TEXT)).toBeNull();
+    expect(checkJobSummaryFields({ action: "stack", item: "sealed Cartons from conveyor 3", from: null, to: null }, TEXT))
+      .toEqual({ action: "stack", item: "sealed Cartons from conveyor 3", from: null, to: null });
+    // 2026-12-01: a place starting with a small word ("onto a pallet") is no label: dropped, the rest kept.
     expect(checkJobSummaryFields({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "onto a pallets" }, TEXT))
-      .toEqual({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: "onto a pallets" });
+      .toEqual({ action: "stack", item: "sealed carton", from: "Conveyor 3", to: null });
     expect(checkJobSummaryFields({ action: "Stack", item: "CARTONS", from: null, to: null }, TEXT))
       .toEqual({ action: "Stack", item: "CARTONS", from: null, to: null });
     // Punctuation around a phrase and empty places are tidied, not refused.
@@ -90,11 +96,19 @@ describe("the code check: the model only picks words", () => {
     ["joining words only", { action: "Stack", item: "the a", from: null, to: null }],
     ["an action over three words", { action: "Stack the sealed cartons", item: "cartons", from: null, to: null }],
     ["an item over six words", { action: "Stack", item: "the sealed cartons from conveyor 3 onto", from: null, to: null }],
-    ["a place over five words", { action: "Stack", item: "cartons", from: "sealed cartons from conveyor 3 onto", to: null }],
+    ["an item over five words (2026-12-01)", { action: "Stack", item: "sealed Cartons from conveyor 3 onto", from: null, to: null }],
     ["a phrase that is not a string", { action: "Stack", item: ["cartons"], from: null, to: null }],
     ["not an object", ["Stack", "cartons"]],
   ])("refuses %s", (_name, raw) => {
     expect(checkJobSummaryFields(raw, TEXT)).toBeNull();
+  });
+
+  // 2026-12-01: a place that is no short label is dropped and the rest kept (`client/tests/lib/jobSummaryLineRules.test.ts`).
+  it("drops a place over four words, and keeps the rest", () => {
+    expect(checkJobSummaryFields({ action: "Stack", item: "cartons", from: "sealed cartons from conveyor 3 onto", to: null }, TEXT))
+      .toEqual({ action: "Stack", item: "cartons", from: null, to: null });
+    expect(checkJobSummaryFields({ action: "Stack", item: "cartons", from: "sealed Cartons from conveyor 3", to: "pallet" }, TEXT))
+      .toEqual({ action: "Stack", item: "cartons", from: null, to: "pallet" });
   });
 
   // Finding F-04 (owner, 2026-11-29): each phrase is a continuous run of the sentence's words, in its order (a phrase built

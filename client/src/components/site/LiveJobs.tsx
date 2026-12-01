@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, Cog, Layers, Package, Truck, Wrench, type LucideIcon } from "lucide-react";
-import type { PublicLiveJob } from "@/types/taskBrowse";
+import { ArrowRight } from "lucide-react";
+import { taskFamilyOfCategoryTitle, type PublicLiveJob } from "@/types/taskBrowse";
+import { JobDrawing, jobIllustrationKind, type JobIllustrationKind } from "./TaskThumbnail";
+import { READER_JOB_KINDS } from "@/lib/jobFacts";
 
 export const LIVE_JOBS_HEADING = "Live jobs";
 export const LIVE_JOBS_LEAD = "Jobs sites have posted. Open one to apply; approved deployment companies see its video and description, and its simulation when one has been built.";
@@ -8,10 +10,16 @@ export const LIVE_JOB_OPEN = "See job";
 /** Said when the list was read and holds no live job (outreach playbook fix 12, 2026-11-27). */
 export const LIVE_JOBS_EMPTY = "No live jobs right now. New jobs appear here when a site posts one.";
 
-/** A simple picture for each kind of job, in place of a thumbnail: the thumbnail is the site's own, for approved companies. */
-const KIND_ICONS: Readonly<Record<PublicLiveJob["kindKey"], LucideIcon>> = {
-  pick_and_place: Package, palletizing: Layers, machine_tending: Cog, transport: Truck, other: Wrench,
-};
+/**
+ * Each row's picture (owner, 2026-12-01): the line drawing the Find jobs cards draw for its kind of job, small, chosen only
+ * from the row's own fixed words: a category's title by the cards' rule with that category (`jobIllustrationKind`), else
+ * the kind the video reading named (`kindKey`). Never the site's thumbnail or words, which are for approved companies.
+ */
+export function liveJobDrawingKind(job: Pick<PublicLiveJob, "kind"> & { kindKey?: unknown }): JobIllustrationKind {
+  const family = taskFamilyOfCategoryTitle(job.kind);
+  if (family !== null) return jobIllustrationKind(job.kind, family);
+  return (READER_JOB_KINDS as readonly unknown[]).includes(job.kindKey) ? job.kindKey as JobIllustrationKind : jobIllustrationKind(job.kind, "");
+}
 
 const day = (value: string) => {
   const date = new Date(`${value}T00:00:00Z`);
@@ -22,7 +30,7 @@ const isRef = (value: unknown): value is string => typeof value === "string" && 
 
 /**
  * The live jobs anyone may see on /jobs (owner, 2026-11-23), from `/api/public/live-jobs`: each job's kind, country,
- * the day it was posted and whether its simulation is ready, nothing a site said, with a picture for its kind. Each row
+ * the day it was posted and whether its simulation is ready, nothing a site said, with the drawing of its kind. Each row
  * opens the job's page: an approved company reads the job there, and anyone else is asked to apply and comes back to
  * that job once approved. Says plainly when the list was read and holds no live job; shows nothing when it cannot be read.
  */
@@ -48,11 +56,10 @@ export function LiveJobs() {
     <p className="live-jobs-lead">{LIVE_JOBS_LEAD}</p>
     <ul>
       {jobs.map((job, index) => {
-        const Icon = KIND_ICONS[job.kindKey] ?? Wrench;
         const meta = [job.country, day(job.postedOn) && `Posted ${day(job.postedOn)}`, job.simulationReady ? "Simulation ready" : null]
           .filter(Boolean).join(" · ");
         const body = <>
-          <span className="live-job-icon" aria-hidden="true"><Icon size={22} strokeWidth={1.6} /></span>
+          <span className="live-job-picture"><JobDrawing kind={liveJobDrawingKind(job)} /></span>
           <span className="live-job-text"><strong>{job.kind}</strong><span>{meta}</span></span>
         </>;
         return <li key={job.ref ?? `${job.postedOn}-${index}`}>

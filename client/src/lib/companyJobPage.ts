@@ -144,6 +144,41 @@ export function fitRowsHoldSiteAnswers(rows: readonly FitSummaryRow[]): boolean 
   return rows.some(row => (row.state === "stated" || row.state === "unsure") && row.source !== "site_sentence");
 }
 
+/** One of a job's key facts on its Find jobs card: a short label above its value, as its page's At a glance row says them. */
+export interface CardKeyFact { label: string; value: string }
+export const CARD_KEY_FACTS_MAX = 3;
+/** A value longer than this does not fit a card's fact; the job's page shows it. */
+export const CARD_KEY_FACT_VALUE_MAX = 48;
+/** The three facts a card leads with (owner, 2026-12-01: "heaviest item, rate, shifts"), by the catalog's key, else by the row's label. */
+const CARD_FACT_SLOTS: ReadonlyArray<{ keys: readonly JobFactKey[]; label: RegExp }> = [
+  { keys: ["maxLoadedWeightKg", "weight"], label: /\b(weigh\w*|heav\w*)\b/i },
+  { keys: ["perHour", "peakPerMinute", "machineCycleSeconds"], label: /\b(rate|per (hour|minute)|an hour|a minute|cycle|throughput|how often)\b/i },
+  { keys: ["hours"], label: /\b(shifts?|hours)\b/i },
+];
+/** Not on a card: the object (the title names it), and what the "Validated" line already says (approval, who decides, when). */
+const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", "timing", "funding", "deciderRole", "peopleOnJob"]);
+
+/**
+ * At most three of a job's facts for its Find jobs card (owner, 2026-12-01: "make the card do the work with key facts beside
+ * the picture (heaviest item, rate, shifts)"), picked from exactly the At a glance rows its page shows a company
+ * (`companyFitSummary`), so a card never says more than the page: only a row the site answered (its quick answer, its
+ * choice, or its own words quoted, in quotation marks), never "Not sure", "Not stated" or Blueprint's estimate. The heaviest
+ * item, the rate and the hours first, then the page's other answers in its order. None when the site answered none.
+ */
+export function cardKeyFacts(rows: readonly FitSummaryRow[]): CardKeyFact[] {
+  const answered = rows.filter(row => row.state === "stated" && row.value && row.source !== "video_estimate" && !NOT_CARD_FACTS.has(row.key)
+    && row.value.length <= CARD_KEY_FACT_VALUE_MAX);
+  const picked: FitSummaryRow[] = [];
+  for (const slot of CARD_FACT_SLOTS) {
+    const row = answered.find(item => !picked.includes(item) && (slot.keys as readonly string[]).includes(item.key))
+      ?? answered.find(item => !picked.includes(item) && item.key.startsWith("brief:") && slot.label.test(item.label));
+    if (row) picked.push(row);
+  }
+  for (const row of answered) if (picked.length < CARD_KEY_FACTS_MAX && !picked.includes(row)) picked.push(row);
+  return picked.slice(0, CARD_KEY_FACTS_MAX).map(row => ({ label: row.label,
+    value: row.source === "site_sentence" ? `“${row.value}”` : row.value! }));
+}
+
 /** The marks after a row's value, each with its own leading space or dot: where it came from, and an estimate below. */
 export function fitRowMarks(row: FitSummaryRow): string[] {
   const marks: string[] = [];
@@ -328,7 +363,17 @@ export const SIMULATION_NOT_FINISHED = "The simulation of the site is not finish
 /** Under the simulation's buttons once its download is ready. */
 export const SIMULATION_DOWNLOAD_HINT = "A 3D simulation of the site, to test in your own tools. Open scene.usda first; the README inside explains each file.";
 
-/** The day the job was shared, as the page's title line says it ("Shared November 12, 2026"); "" without a date. */
+/**
+ * The day the job was posted, as the company's job page says it when it has no "Validated" line to say "Posted today"
+ * ("Posted Dec 1, 2026"); null without a date.
+ */
+export function postedOnInWords(iso: string): string | null {
+  const date = new Date(iso);
+  return iso && !Number.isNaN(date.getTime())
+    ? `Posted ${date.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })}` : null;
+}
+
+/** The day the job was shared, as the job summary's title line says it ("Shared November 12, 2026"); "" without a date. */
 export function sharedOnInWords(iso: string): string {
   const date = new Date(iso);
   return iso && !Number.isNaN(date.getTime())

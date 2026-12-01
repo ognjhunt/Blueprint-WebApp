@@ -45,7 +45,7 @@ describe("the company's page for a site whose job fits", () => {
     expect(dialog).toHaveTextContent("Work email on this website's domain");
     expect(within(dialog).getByRole("list", { name: "Jobs it takes" })).toHaveTextContent("PalletizingPick and placeUnloading+1");
     expect(dialog).toHaveTextContent("Texas and Oklahoma");
-    expect(within(dialog).getByRole("list", { name: "Robots it uses" })).toHaveTextContent("Robot armArm on a mobile base");
+    expect(within(dialog).getByRole("list", { name: "Robots it uses" })).toHaveTextContent("Fixed robot armArm on a mobile base");
     expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("$5,000 to $8,000");
     expect(dialog).toHaveTextContent("Company's figure, not a quote");
     expect(dialog).toHaveTextContent("The company's own claim. Blueprint has not checked it.");

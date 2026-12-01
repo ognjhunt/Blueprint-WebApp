@@ -97,7 +97,16 @@ picked, not written: the `job_summary_line` lane reads only the sentence
 exactly as companies already read it (after the name check), and plain code
 keeps the four phrases only when every word is a word of that text
 (`checkJobSummaryFields` in `client/src/lib/jobSummaryLine.ts`); anything else
-and there is simply no summary. The site sees it under "What companies read"
+and there is simply no summary. Each phrase must also read as a short label
+(one sentence, no small word at either end, a few words, a place that is not a
+weight or a time): a place that fails is dropped, an action or item that fails
+leaves no summary (`jobSummaryCheck`). A second small-model pass,
+`job_summary_review`, reads the same text and those phrases, and plain code
+drops each one it rejects (owner, 2026-12-01: "AI/agents ... for checking as
+well as doing work"; `server/utils/jobSummaryReview.ts`), held against the
+job's one cap once per pick; when it is off (`BLUEPRINT_JOB_SUMMARY_REVIEW` set
+to exactly `off`), unavailable, over the cap, failing or late, the plain-code
+result stands. The site sees it under "What companies read"
 and "Wrong? Remove it" removes it for that sentence for every company at once;
 a changed sentence gets a new one. The lane is the small tier at low effort
 with an 800-token output ceiling; every pass is held against the job's one cap,
@@ -218,8 +227,14 @@ questions (a catalog question wherever one fits, since offers are matched on
 those answers; its own where none does; nothing the description already says),
 each of its own with one line on why companies ask it, at most two follow-ups
 asked only after the choice that asks them, and a concise title for companies,
-screened like the brief's other words. A job has one title wherever a company
-reads it (owner-approved 2026-11-30; `server/utils/companyJobTitle.ts`): the
+screened like the brief's other words. The same call names the line drawing a
+job's picture shows while it has no frame of its own, from a closed list of
+common kinds of job (owner, 2026-12-01: more drawings, never a generated image
+per job); plain code keeps only a kind in the list that does not clearly
+disagree with the job's words and kind, records a disagreement on the brief's
+run for staff, and otherwise today's rules draw it
+(`client/src/lib/jobDrawings.ts`). A job has one title wherever a company reads
+it (owner-approved 2026-11-30; `server/utils/companyJobTitle.ts`): the
 brief's title once cleared by the name check, else the summary line's action
 and item, else the category title, settled when the job is sent (the send
 waits a few seconds for a brief still being written) and stored, so the

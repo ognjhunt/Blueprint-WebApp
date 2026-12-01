@@ -63,7 +63,7 @@ export default function YourJobs() {
         <ul className="your-jobs-list">{jobs.map(job => {
           const title = job.sentence || SENTENCE_PENDING;
           return <li key={job.id} className="your-jobs-row">
-            <TaskThumbnail src={job.thumbnailUrl} title={title} taskFamily={job.taskFamily} source={job.thumbnailSource} />
+            <TaskThumbnail src={job.thumbnailUrl} title={title} taskFamily={job.taskFamily} source={job.thumbnailSource} drawing={job.drawing} />
             <div className="your-jobs-words">
               <p className={job.sentence ? "your-jobs-sentence" : "your-jobs-sentence your-jobs-sentence-missing"}>{title}</p>
               <div className="your-jobs-meta">

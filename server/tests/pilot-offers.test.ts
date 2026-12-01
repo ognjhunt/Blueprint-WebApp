@@ -1271,14 +1271,22 @@ describe("the company's job list marks", () => {
     // The card's one tag (C-13, 2026-11-30): the fit, then the offer the company sent, then the introduction.
     expect(listed.items[0]).toMatchObject({ id: ID, offerFit: "fits", tag: "fits" });
     expect(listed.items[0]).not.toHaveProperty("offerState");
+    // A fit is no step of the company's: no time (owner, 2026-12-01: the home's timeline reads `tagAtIso`).
+    expect(listed.items[0]).not.toHaveProperty("tagAtIso");
     await sendOffer(NORTH);
-    expect((await library(NORTH)).items[0]).toMatchObject({ offerFit: "fits", offerState: "sent", tag: "sent" });
+    const sent = (await library(NORTH)).items[0];
+    expect(sent).toMatchObject({ offerFit: "fits", offerState: "sent", tag: "sent" });
+    // When it sent its offer, from its own record.
+    const offerDocument = docsUnder(`inboundRequests/${ID}/pilotRequests/`)[0];
+    expect(sent.tagAtIso).toBe(offerDocument.offeredAtIso);
     await requestPilot((await sitePilot())!.offers[0].offerRef);
     markIntroductionSent(NORTH);
-    expect((await library(NORTH)).items[0]).toMatchObject({ offerState: "introduced", tag: "introduced" });
-    // Nothing of the site: the card carries what a company with no offer reads, and the three marks.
+    const introduced = (await library(NORTH)).items[0];
+    expect(introduced).toMatchObject({ offerState: "introduced", tag: "introduced" });
+    expect(Number.isFinite(Date.parse(introduced.tagAtIso))).toBe(true);
+    // Nothing of the site: the card carries what a company with no offer reads, and the marks.
     const marked = (await library(NORTH)).items[0], plain = (await library(SOUTH)).items[0];
-    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState", "tag", "standing"].sort());
+    expect(Object.keys(marked).sort()).toEqual([...Object.keys(plain), "offerFit", "offerState", "tag", "tagAtIso", "standing"].sort());
     expect(JSON.stringify(marked)).not.toMatch(/QUOKKA|owner@/);
   });
 
