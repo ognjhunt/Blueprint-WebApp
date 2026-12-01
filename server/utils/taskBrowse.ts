@@ -177,7 +177,7 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
  */
 export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boolean;
   /** A signed-in company: each card says whether its published offer (read once by the caller) fits, and what passed. */
-  offerMarks?: { companyId: string; offers: readonly import("../../client/src/lib/pilotOffers").PilotOfferBody[] };
+  offerMarks?: { companyId: string; offers: readonly import("./companyOffers").OfferForFit[] };
   /** A signed-in company: each card of a site with other listed jobs carries that site's reference for this company and
    * the count (`siteGroupsForList`), from the list's own records. */
   siteGroups?: { companyId: string } } = {}): Promise<TaskBrowseCard[]> {

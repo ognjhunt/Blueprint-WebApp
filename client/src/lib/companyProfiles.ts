@@ -21,35 +21,18 @@
  */
 import { containsContactDetails, identifyingDetailsRemoved, removeIdentifyingDetails, removeNamesNotHeld } from "./contactRedaction";
 import { PILOT_OFFER_JOB_TYPES, PILOT_OFFER_JOB_TYPE_LABELS, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "./pilotOffers";
+import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
 
 /* ------------------------------------------------------------------ what a company adds */
 
-/**
- * The kinds of robot a company may say it uses (owner, 2026-12-01: "we shouldn't include embodiment at all? like what if a
- * site only wants a bipedal humanoid? or a fixed arm"). The six first keys stay, so every record saved before reads as it
- * did: `arm` was "Robot arm" beside "Arm on a mobile base", so it is a fixed arm; `humanoid` keeps its word, since a
- * company that chose it may use a humanoid on wheels. The rest are new. Order: as the form shows them.
- */
-export const ROBOT_KINDS = ["arm", "cobot", "mobile_arm", "mobile", "forklift", "humanoid", "humanoid_wheeled", "quadruped",
-  "cleaning", "gantry", "other"] as const;
-export type RobotKind = (typeof ROBOT_KINDS)[number];
-export const ROBOT_KIND_LABELS: Readonly<Record<RobotKind, string>> = {
-  arm: "Fixed robot arm", cobot: "Collaborative arm (cobot)", mobile_arm: "Arm on a mobile base", mobile: "Mobile robot (AMR)",
-  forklift: "Autonomous forklift", humanoid: "Humanoid", humanoid_wheeled: "Humanoid on wheels", quadruped: "Four-legged robot",
-  cleaning: "Cleaning robot", gantry: "Gantry robot", other: "Other",
-};
-export const isRobotKind = (value: unknown): value is RobotKind =>
-  typeof value === "string" && (ROBOT_KINDS as readonly string[]).includes(value);
-/** Well-formed robot kinds, each once, in the form's order; anything else is left out. */
-export function robotKindsOf(value: unknown): RobotKind[] {
-  const kinds = Array.isArray(value) ? value.filter(isRobotKind) : [];
-  return ROBOT_KINDS.filter(kind => kinds.includes(kind));
-}
+// The kinds of robot (owner, 2026-12-01), in their own small module so the start form's robot preference reads them without
+// this file's screening (`robotKinds.ts`); every name is still exported from here.
+export { ROBOT_KINDS, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, type RobotKind } from "./robotKinds";
 /**
  * The robots one deployment offer uses (owner, 2026-12-01): each offer says its own (`robotKinds` on the offer's own
  * fields: offer 1's at the record's top level, offers 2 and 3 in `moreOffers`). An offer saved before offers had their own
  * reads the company's robots as they were saved for all its offers (`robots.kinds`), so no saved robot is lost. Kept in
- * one place so a site's robot preference can be matched against it later (not done now: the owner is deciding that).
+ * one place: a site's robot preference is matched against it (owner, 2026-12-01; `offerRobotsForFit`, `pilotOfferFit`).
  */
 export function offerRobotKinds(offer: { robotKinds?: unknown } | null | undefined, companyRobots?: unknown): RobotKind[] {
   if (offer && Array.isArray(offer.robotKinds)) return robotKindsOf(offer.robotKinds);
