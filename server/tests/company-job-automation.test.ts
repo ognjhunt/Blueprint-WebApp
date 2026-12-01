@@ -624,6 +624,9 @@ describe("the company's page for one job (E3)", () => {
       ["People on the job", null, "not_stated"],
     ]);
     expect(item.visitMustConfirm).toEqual([...VISIT_MUST_CONFIRM.palletizing]);
+    // Its Find jobs card (owner, 2026-12-01): the answered rows of exactly this At a glance as key facts, never the object.
+    const card = (await list()).body.items.find((entry: Record<string, unknown>) => entry.id === ID);
+    expect(card.keyFacts).toEqual([{ label: "Heaviest loaded item", value: "14 kg" }, { label: "Hours a day", value: "Two shifts" }]);
     expect(item.aboutSite).toEqual([SITE_IDENTITY_RULE]);
     expect(item).not.toHaveProperty("notShown");
     // A viewer exists in this fixture, so the simulation needs no status.
@@ -684,6 +687,14 @@ describe("the company's page for one job (E3)", () => {
         { key: "peopleOnJob", label: "People on the job", value: null, state: "not_stated", source: "site" },
       ]);
       expectNoSiteIn("the job page payload with a brief", raw);
+      // Its Find jobs card (owner, 2026-12-01): three of the rows the site answered, the rate and the hours first, the
+      // site's own words in quotation marks; never the object, Blueprint's estimate, the brief row the screening left out
+      // or a question not answered.
+      const listed = await list();
+      expect(listed.body.items.find((entry: Record<string, unknown>) => entry.id === ID).keyFacts).toEqual([
+        { label: "How often it is moved", value: "A few times a day" }, { label: "Hours a day", value: "Two shifts" },
+        { label: "From table to shelf", value: "“from the round bedside table to the glass shelf”" }]);
+      expectNoSiteIn("the job list with a brief", listed.raw);
     } finally {
       resetJobBriefForTests();
     }

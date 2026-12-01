@@ -117,3 +117,22 @@ describe("the Validated line's facts on a Find jobs card and the company's job p
     expect(JSON.stringify(card.validated)).not.toMatch(new RegExp([SITE.name, "QUOKKA", SITE.email, "Austin"].join("|")));
   });
 });
+
+// Owner, 2026-12-01: "make the card do the work with key facts beside the picture (heaviest item, rate, shifts)".
+describe("a Find jobs card's key facts", () => {
+  it("are up to three of the answers its job page shows at a glance, and none when the site answered none", async () => {
+    await putDescribedJob(ID, { job_facts: { weight: "5_15kg", perHour: "60_300", funding: "approved", deciderRole: "decide",
+      timing: "3_months", hours: "unsure", updatedAtIso: AT } });
+    const card = (await list()).items.find((item: Record<string, any>) => item.id === ID);
+    // The heaviest item and the rate; "Not sure" is no fact, and what the "Validated" line says (approval, who decides,
+    // when) is not repeated.
+    expect(card.keyFacts).toEqual([{ label: "Weight", value: "5 to 15 kg (11 to 33 lb)" }, { label: "Times an hour", value: "60 to 300" }]);
+    // Each one is a row the job's own page shows, in the same words: nothing a company does not already read there.
+    const shown = (await page()).body.fitSummary.map((row: Record<string, unknown>) => `${row.label}: ${row.value}`);
+    for (const fact of card.keyFacts) expect(shown).toContain(`${fact.label}: ${fact.value}`);
+    await putDescribedJob(ID, { job_facts: { funding: "approved", hours: "unsure", updatedAtIso: AT } });
+    expect((await list()).items[0]).not.toHaveProperty("keyFacts");
+    await putDescribedJob(ID);
+    expect((await list()).items[0]).not.toHaveProperty("keyFacts");
+  });
+});
