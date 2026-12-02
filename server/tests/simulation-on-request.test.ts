@@ -563,3 +563,65 @@ describe("the simulation-ready email", () => {
     expect(await queueSimulationReadyNotices("job-plain", () => new Date(NOW))).toMatchObject({ queued: 0, closed: true });
   });
 });
+
+/* ----------------------------------------------------------------- the could-not-be-built email (owner, 2026-12-02) */
+
+describe("the could-not-be-built email", () => {
+  const asked = (push: "pending" | "stopped") => ({ [S.SIMULATION_REQUEST_FIELD]: { schema_version: "simulation_request.v1",
+    first_requested_at_iso: "2026-11-28T10:00:00.000Z", first_row_id: "a".repeat(64), source: "company",
+    request_digest: `sha256:${"1".repeat(64)}`, count: 1 }, [S.SIMULATION_REQUEST_PUSH_FIELD]: { schema_version: "simulation_request_push.v1",
+    state: push, attempts: 1, lease_id: null, lease_until_ms: 0, last_result: push === "stopped" ? "grant_window_passed" : null,
+    ...(push === "stopped" ? { stopped_reason: "grant_window_passed" } : {}) } });
+  const row = (companyId: string) => state.docs.set(`inboundRequests/${ID}/${S.SIMULATION_REQUESTS_COLLECTION}/${companyId}`,
+    { schema_version: "simulation_request_row.v1", request_id: ID, row_id: companyId, source: "company", capture_id: `walkthrough-${ID}`,
+      requested_at_iso: "2026-11-28T10:00:00.000Z" });
+
+  it("tells each company that asked, once, when the simulation it asked for cannot be built, and is re-checked before it goes", async () => {
+    const N = await import("../utils/simulationReadyNotice");
+    const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
+    const north = seedCompany("north", { newJobAlertsOptIn: true });
+    const south = seedCompany("south", { newJobAlertsOptIn: true });
+    seedJob(asked("stopped"));
+    row(north.companyId);
+    // South only opened the job: it did not ask, and is not told.
+    state.docs.set(`inboundRequests/${ID}/companyViews/${south.companyId}`, { companyId: south.companyId });
+    expect(await N.queueSimulationNotBuiltNotices(ID, () => new Date(NOW))).toEqual({ queued: 1, closed: true });
+    const queued = state.docs.get(`captureOutbox/company_simulation_not_built:${ID}:${north.companyId}`) as Record<string, any>;
+    expect(queued).toMatchObject({ to: north.email, kind: "company_simulation_not_built", subject: "The simulation of the site could not be built" });
+    expect(queued.body).toContain("The simulation of the site you asked for could not be built for a job on Blueprint. You can still answer from the job's page.");
+    expect(queued.body).toMatch(new RegExp(`/jobs/${ID}\\?link=[^\\s#]+#your-response`));
+    expect(state.docs.has(`captureOutbox/company_simulation_not_built:${ID}:${south.companyId}`)).toBe(false);
+    expect(jobDoc()[N.SIMULATION_NOT_BUILT_NOTICE_FIELD]).toMatchObject({ queued: 1 });
+    // Once: a second pass owes nothing.
+    expect(await N.queueSimulationNotBuiltNotices(ID, () => new Date(NOW))).toMatchObject({ queued: 0, reason: "not_owed" });
+    // The outbox re-checks it: it goes while the job is listed for the company with nothing stored, and not after a withdrawal.
+    const entry = { kind: queued.kind, requestId: ID, to: queued.to, idempotencyKey: queued.idempotencyKey };
+    const current = () => sharedFakeFirestore.runTransaction(tx => N.simulationReadyNoticeIsCurrent(entry, tx as never));
+    expect(await current()).toBe(true);
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), test_listed: false });
+    expect(await current()).toBe(false);
+  });
+
+  it("owes nothing while the simulation can still be built, and tells no one about a job built or no longer shared", async () => {
+    const N = await import("../utils/simulationReadyNotice");
+    const north = seedCompany("north", { newJobAlertsOptIn: true });
+    seedJob(asked("pending"));
+    row(north.companyId);
+    expect(await N.queueSimulationNotBuiltNotices(ID, () => new Date(NOW))).toMatchObject({ queued: 0, reason: "not_owed" });
+    seedJob({ ...asked("stopped"), test_simulation_ready: true });
+    expect(await N.queueSimulationNotBuiltNotices(ID, () => new Date(NOW))).toEqual({ queued: 0, closed: true, reason: "simulation_stored" });
+    seedJob({ ...asked("stopped"), test_listed: false });
+    expect(await N.queueSimulationNotBuiltNotices(ID, () => new Date(NOW))).toEqual({ queued: 0, closed: true, reason: "not_listed" });
+    expect([...state.docs.keys()].filter(key => key.startsWith("captureOutbox/company_simulation_not_built:"))).toEqual([]);
+  });
+
+  it("is found by the worker's sweep among the jobs with a request on record", async () => {
+    const N = await import("../utils/simulationReadyNotice");
+    const north = seedCompany("north", { newJobAlertsOptIn: true });
+    seedJob(asked("stopped"));
+    row(north.companyId);
+    seedJob({}, 6, "job-unasked");
+    expect(await N.sweepSimulationNotBuiltNotices()).toEqual({ examined: 1, queued: 1 });
+    expect(await N.sweepSimulationNotBuiltNotices()).toMatchObject({ queued: 0 });
+  });
+});

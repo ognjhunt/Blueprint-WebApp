@@ -280,6 +280,25 @@ export function simulationReadyEmail(params: { to: string; jobUrl: string; title
   };
 }
 
+/**
+ * The one email to each company that asked for a job's simulation once it cannot be built (owner, 2026-12-02: the page
+ * says "Ready by <date> at the latest, or we'll tell you it can't be built."; `simulationReadyNotice.ts`): the job's
+ * title as its page leads with it, and its link. Never the site's name, place, contact or sentence.
+ */
+export const SIMULATION_NOT_BUILT_EMAIL_SUBJECT = "The simulation of the site could not be built";
+export const SIMULATION_NOT_BUILT_EMAIL_BODY = "The simulation of the site you asked for could not be built for a job on Blueprint. "
+  + "You can still answer from the job's page.";
+const SIMULATION_NOT_BUILT_LINE = "You get this email once for each job whose simulation you asked for. Turn job emails off in Settings or unsubscribe below.";
+
+export function simulationNotBuiltEmail(params: { to: string; jobUrl: string; title?: string | null }) {
+  const title = params.title?.trim() && !GENERIC_TITLES.has(params.title.trim()) ? params.title.trim() : null;
+  return {
+    subject: SIMULATION_NOT_BUILT_EMAIL_SUBJECT,
+    body: appendCommercialEmailFooter({ text: [SIMULATION_NOT_BUILT_EMAIL_BODY, ...(title ? ["", `Job: ${title}`] : []), "",
+      "Open the job:", params.jobUrl, "", SIMULATION_NOT_BUILT_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
+  };
+}
+
 /** Audit B-03: the one email to a company that accepted the Terms after jobs were sent. Nothing about any site. */
 export const OPEN_JOBS_EMAIL_SUBJECT = "Jobs on Blueprint you can open now";
 export const OPEN_JOBS_EMAIL_BODY = "Sites posted jobs before you could see them. Open Find jobs to see each job packet and respond.";

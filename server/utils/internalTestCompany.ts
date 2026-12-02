@@ -58,7 +58,7 @@ export interface InternalTestCompanyMarker {
  * (to both sides, both the inbox). A test job's row of any other kind is cancelled, as before.
  */
 export const INTERNAL_TEST_DELIVERABLE_KINDS: ReadonlySet<string> = new Set(["robot_team_new_task", "job_clarification",
-  "company_simulation_ready", "company_answered", "introduction_made_company", "introduction_made_site", "job_outcome_question"]);
+  "company_simulation_ready", "company_simulation_not_built", "company_answered", "introduction_made_company", "introduction_made_site", "job_outcome_question"]);
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

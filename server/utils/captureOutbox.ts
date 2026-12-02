@@ -113,6 +113,8 @@ export type OutboxKind =
   | "job_withdrawn_company"
   /** Company: the simulation of a job it answered or opened is ready; once per job (owner, 2026-11-25; `simulationReadyNotice.ts`). */
   | "company_simulation_ready"
+  /** Company: the simulation it asked for cannot be built; once per job (owner, 2026-12-02; `simulationReadyNotice.ts`). */
+  | "company_simulation_not_built"
   /** Company: a site asked for the pilot its standing offer describes; once per job (owner, 2026-11-28; `pilotOffers.ts`). */
   | "pilot_requested_company"
   /** Company: the site's request still unanswered after 3 days; once per request (owner-approved 2026-11-30; `pilotRequestWaits.ts`). */

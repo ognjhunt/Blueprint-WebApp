@@ -359,6 +359,9 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
         await sweepAutomaticSends();
         await import("./simulationReadyNotice").then(({ sweepSimulationReadyNotices }) => sweepSimulationReadyNotices())
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
+        // A simulation a company asked for that can no longer be built: each company that asked is told once (owner, 2026-12-02).
+        await import("./simulationReadyNotice").then(({ sweepSimulationNotBuiltNotices }) => sweepSimulationNotBuiltNotices())
+          .catch(error => logger.warn({ err: error }, "Simulation-not-built notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
         // The one reminder a guest's described job is owed 24 hours after posting while its link is unopened (X-1).

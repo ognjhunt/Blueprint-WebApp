@@ -27,7 +27,7 @@ async function everyEmail(): Promise<Email[]> {
   const [{ buildTaskLifecycleNotification, introductionMadeSiteCopy }, { siteVideoAskedEmail, companyVideoAddedEmail },
     { siteOfferNoticeCopy }, { siteReplyReminderCopy }, { clarificationEmailBody, CLARIFICATION_SUBJECT },
     { withdrawalCompanyBody, withdrawalCompanyOpenedBody, WITHDRAWAL_COMPANY_SUBJECT }, { pilotRequestEmail },
-    { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, introductionCompanyEmail },
+    { accessApprovedEmail, accessDeclinedEmail, newJobEmail, openJobsEmail, simulationReadyEmail, simulationNotBuiltEmail, introductionCompanyEmail },
     { signInLinkEmail }, { buildOutcomeQuestionEmail, buildSiteOutcomeRoundEmail }, { buildSiteActionNotification }, { captureUploadUrlFor }, { companyJobUrl },
     { applicationReminderCopy }, { pilotRequestReminderEmail, pilotRequestEndedSiteEmail }, { jobEmailUrl, findJobsEmailUrl },
     { SITE_OFFERS_SECTION, toSection }] = await Promise.all([
@@ -85,6 +85,8 @@ async function everyEmail(): Promise<Email[]> {
   toCompany("robot_team_new_task", newJobEmail({ to: COMPANY.email, jobUrl, kind: "Move materials", country: "United States", title: "Move materials" }));
   toCompany("robot_team_new_task", openJobsEmail({ to: COMPANY.email, findJobsUrl: findJobsEmailUrl(signInFor) }));
   toCompany("company_simulation_ready", simulationReadyEmail({ to: COMPANY.email, jobUrl, title: "Move materials" }));
+  // Owner, 2026-12-02: the company that asked is told when the simulation it asked for cannot be built.
+  toCompany("company_simulation_not_built", simulationNotBuiltEmail({ to: COMPANY.email, jobUrl, title: "Move materials" }));
   toCompany("robot_team_sign_in_link", signInLinkEmail(company, "token-fixture"));
   toCompany("introduction_made_company", introductionCompanyEmail({ site: { name: SITE.place, contactName: null, email: SITE.email, phone: null,
     location: SITE.place }, jobUrl: jobEmailUrl(jobUrl, JOB, signInFor), contactName: COMPANY.name, answerLabel: "Apply", placeLabel: "Place",
@@ -110,7 +112,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
 
   it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
     const emails = await everyEmail();
-    expect(new Set(emails.map(email => email.kind)).size).toBe(21);
+    expect(new Set(emails.map(email => email.kind)).size).toBe(22);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
       expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
@@ -147,7 +149,8 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     expect(emails.filter(item => item.kind === "task_received" && item.body.includes("555 123"))).toHaveLength(2);
     // The site's email that its request ended opens the offers that fit on its job page (X2-8).
     expect(linkOf("pilot_request_ended_site")[0]).toMatch(/\/capture-upload\/[^/?#\s]+#offers$/);
-    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_simulation_ready"])
+    for (const kind of ["company_video_added", "job_clarification", "pilot_requested_company", "pilot_request_reminder", "company_simulation_ready",
+      "company_simulation_not_built"])
       expect(linkOf(kind)[0], kind).toMatch(new RegExp(`/jobs/${JOB}(\\?|$)`));
     // X-9 (owner-approved, 2026-11-30): the introduction email carries the company's one-use sign-in link for the job, as
     // its other job emails do.
