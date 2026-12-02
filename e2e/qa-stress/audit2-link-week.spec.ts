@@ -639,6 +639,7 @@ test("hand-offs round 2: a busy first week for a site with three jobs and compan
   const issues = audit([...words.values()].filter(row => !(row.kind === "job_outcome_question" && row.id.includes(":company:"))), {
     siteSecrets: Object.fromEntries(jobs.map(site => [site.requestId, [site.email]])),
     companySecrets: Object.values(cos).flatMap(co => [co.name, co.email, co.website.replace(/^https:\/\//, "")]),
+    companyNamesForProvenSite: Object.values(cos).map(co => co.name),
     companyEmails: Object.values(cos).map(co => co.email), allowedHosts: Object.values(cos).map(co => co.website) });
   save("audit-issues.json", issues);
   expect.soft(issues, JSON.stringify(issues, null, 1)).toEqual([]);
