@@ -2,7 +2,8 @@
  * The job brief on a site's job (`job_brief`, `client/src/lib/jobBrief.ts`): written at posting, from the site's
  * description and place before any video (owner, 2026-11-30: the site's quick questions adapt to its job, from the moment
  * it posts), again when the video reading lands, and again only when what it was written from changes. Its rows are the
- * company's "At a glance" and the site's quick questions (`client/src/lib/adaptiveTaps.ts`).
+ * company's "At a glance" and its own questions are among the site's optional ones on its job page
+ * (`client/src/lib/adaptiveTaps.ts`).
  *
  * What it is written from is only what the job record already holds: the site's description and success rule, the city
  * and state it gave, the video reading when there is one (kind, object, other items, the link reading's summary and what
@@ -31,6 +32,13 @@
  * policy permits configured, or `BLUEPRINT_JOB_BRIEF_AT_POSTING` set to exactly "off" for a job with no reading, no run
  * starts and nothing is held or counted.
  *
+ * The same call also names, for the heaviest item, the size, how often, the hours and where the load is picked up, the
+ * exact words of the description that state each (owner, 2026-12-02: remove friction). Plain code keeps a value only when
+ * those words are in the description the model read, word for word, and the value parses from them
+ * (`readDescriptionFacts` in `client/src/lib/descriptionFacts.ts`), and stores it as the site's answer, marked as read from
+ * its description, in the same transaction as the brief (never over an answer the site gave itself). The site sees it as
+ * "We read" and can change or remove it; the taps after posting never ask it.
+ *
  * The brief also names the line drawing for the job's picture, in the same call (owner, 2026-12-01). Plain code keeps it
  * only from the closed list, and not when it clearly disagrees with the job's own words and its kind
  * (`checkJobDrawing` in `client/src/lib/jobDrawings.ts`): then the pages draw the job by today's rules, and the run
@@ -51,6 +59,7 @@ import {
 import { KIND_JOB_FACT_KEYS as JOB_FACT_KEYS, JOB_FACT_QUESTIONS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, jobFactLabel, type JobReading } from "../../client/src/lib/jobFacts";
 import type { JobBriefInput } from "../agents/tasks/job-brief";
 import { checkJobDrawing, type JobDrawingDisagreement, type JobDrawingKind } from "../../client/src/lib/jobDrawings";
+import { mergeDescriptionReads, readDescriptionFacts, type DescriptionRead } from "../../client/src/lib/descriptionFacts";
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { logger } from "../logger";
 import { jobCityState, siteSentenceSource, siteSuccessRuleSource } from "./companyJobPage";
@@ -227,10 +236,10 @@ export function jobDrawingOfRecord(record: Record<string, any> | null | undefine
 }
 
 /**
- * Whether the job's brief may still land for the site's page to wait for (the quick taps after posting wait a few
- * seconds for it, `QuickTaps`): no current brief, a model it may be written by, and a run under way or one that may start
- * now. False when none can come now (no description, switched off, a limit, a failed run waiting its retry): the page
- * asks today's questions at once.
+ * Whether the job's brief may still land (the quick taps after posting read the questions quickly meanwhile, for what it
+ * reads from the description, `QuickTaps`; they never wait for it): no current brief, a model it may be written by, and a
+ * run under way or one that may start now. False when none can come now (no description, switched off, a limit, a failed
+ * run waiting its retry).
  */
 export async function jobBriefPending(record: Record<string, any> | null | undefined,
   brief: { summary?: unknown; successCriteria?: any } | null | undefined): Promise<boolean> {
@@ -319,7 +328,9 @@ function taskInputOf(record: Record<string, any>, sources: JobBriefSources, know
  * also say what it cost (`costUsd`); otherwise it costs nothing.
  */
 export type JobBriefWriter = (input: JobBriefInput, requestId: string) =>
-  Promise<unknown[] | { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown; costUsd?: number } | null>;
+  Promise<unknown[] | { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown;
+    /** The facts the description states, with the words that state them (`job_facts_read`). */
+    factsRead?: unknown; costUsd?: number } | null>;
 
 let writerOverride: JobBriefWriter | null = null;
 /** Unit tests and the local journey harness only: a scripted writer in place of the model. Null puts the model back. */
@@ -333,25 +344,25 @@ async function writerAvailable(): Promise<boolean> {
   return getStructuredProviderOrder("job_brief").length > 0;
 }
 
-type RunResult = { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown; costUsd: number | null;
-  basis: "reported_usage" | "no_provider_request" | "scripted" };
+type RunResult = { rows: unknown; kind?: unknown; object?: unknown; title?: unknown; drawing?: unknown; factsRead?: unknown;
+  costUsd: number | null; basis: "reported_usage" | "no_provider_request" | "scripted" };
 
 async function runWriter(input: JobBriefInput, requestId: string): Promise<RunResult> {
   if (writerOverride) {
     const answer = await writerOverride(input, requestId);
     if (Array.isArray(answer) || !answer || typeof answer !== "object") return { rows: Array.isArray(answer) ? answer : null, costUsd: 0, basis: "scripted" };
     return { rows: answer.rows, kind: answer.kind, object: answer.object, title: answer.title, drawing: answer.drawing,
-      costUsd: typeof answer.costUsd === "number" ? answer.costUsd : 0, basis: "scripted" };
+      factsRead: answer.factsRead, costUsd: typeof answer.costUsd === "number" ? answer.costUsd : 0, basis: "scripted" };
   }
   const [{ runAgentTask }, { runCostUsd }] = await Promise.all([import("../agents/runtime"), import("./jobLaneSpend")]);
   const result = await runAgentTask<JobBriefInput, { job_brief?: unknown; job_kind?: unknown; job_object?: unknown; job_title?: unknown;
-    job_drawing?: unknown }>({
+    job_drawing?: unknown; job_facts_read?: unknown }>({
     kind: "job_brief", input, metadata: { request_id: requestId },
   }, { dispatchQueuedOnFinish: false, privacyRequestBinding: { request_id: requestId } });
   const costUsd = runCostUsd(result as { artifacts?: Record<string, unknown> });
   const output = result.status === "completed" ? result.output : null;
   return { rows: output?.job_brief ?? null, kind: output?.job_kind, object: output?.job_object, title: output?.job_title,
-    drawing: output?.job_drawing, costUsd, basis: costUsd === 0 ? "no_provider_request" : "reported_usage" };
+    drawing: output?.job_drawing, factsRead: output?.job_facts_read, costUsd, basis: costUsd === 0 ? "no_provider_request" : "reported_usage" };
 }
 
 /**
@@ -436,14 +447,20 @@ function sameQuestion(before: AskedQuestion | undefined, after: AskedQuestion | 
     && before!.choices.length === after!.choices.length && before!.choices.every((choice, index) => choice === after!.choices[index]);
 }
 
+/** What a run read from the site's description (`readDescriptionFacts`), and the description it was checked against. */
+type RunReads = { reads: DescriptionRead[]; description: string };
+
 /**
  * The run's end, written only while the claim is still this run's. A brief with enough rows is stored whole, with its
  * digest, and the run records any drawing the code's check did not keep (`drawingDisagreement`); the site's answers to
  * questions the new brief no longer asks in the same words are taken off `job_facts` (an answer is a choice's index, so
- * it would otherwise read as another choice).
+ * it would otherwise read as another choice). What the run read from the site's own description is added to `job_facts`
+ * in the same write, marked as read (`mergeDescriptionReads`: never over an answer the site gave itself), whether or not
+ * its rows were enough for a brief.
  */
 async function endRun(requestId: string, token: string,
-  end: { brief: StoredJobBrief; drawingDisagreement?: JobDrawingDisagreement | null } | { failed: string }): Promise<boolean> {
+  end: ({ brief: StoredJobBrief; drawingDisagreement?: JobDrawingDisagreement | null } | { failed: string }) & { read?: RunReads | null }):
+  Promise<boolean> {
   const store = db!;
   const ref = store.collection("inboundRequests").doc(requestId);
   return store.runTransaction(async tx => {
@@ -451,24 +468,29 @@ async function endRun(requestId: string, token: string,
     const run = record?.[JOB_BRIEF_RUN_FIELD];
     if (!record || run?.claimToken !== token || run.status !== "running") return false;
     const endedAtMs = Date.now(), endedAtIso = new Date(endedAtMs).toISOString();
+    const facts = record[JOB_FACTS_FIELD];
+    const withReads = (value: unknown) => end.read?.reads.length
+      ? mergeDescriptionReads(value, end.read.reads, end.read.description, endedAtIso) : null;
     if ("failed" in end) {
-      tx.set(ref, { [JOB_BRIEF_RUN_FIELD]: { ...run, status: "failed", reason: end.failed, endedAtMs, endedAtIso } },
-        { mergeFields: [JOB_BRIEF_RUN_FIELD] });
+      const read = withReads(facts);
+      tx.set(ref, { [JOB_BRIEF_RUN_FIELD]: { ...run, status: "failed", reason: end.failed, endedAtMs, endedAtIso },
+        ...(read ? { [JOB_FACTS_FIELD]: read } : {}) }, { mergeFields: [JOB_BRIEF_RUN_FIELD, ...(read ? [JOB_FACTS_FIELD] : [])] });
       return true;
     }
     const before = storedJobBriefOf(record);
-    const facts = record[JOB_FACTS_FIELD];
     const custom = facts && typeof facts === "object" && facts.custom && typeof facts.custom === "object" ? facts.custom as Record<string, unknown> : null;
     const [was, now] = [askedById(before?.rows), askedById(end.brief.rows)];
     const kept = custom ? Object.fromEntries(Object.entries(custom).filter(([id]) => sameQuestion(was.get(id), now.get(id)))) : null;
     const pruned = custom && kept && Object.keys(kept).length !== Object.keys(custom).length;
+    const prunedFacts = pruned ? { ...facts, custom: kept } : facts;
+    const nextFacts = withReads(prunedFacts) ?? (pruned ? prunedFacts : null);
     tx.set(ref, {
       [JOB_BRIEF_FIELD]: end.brief,
       // A drawing the code's check did not keep is recorded for staff; a run that kept one clears an earlier record.
       [JOB_BRIEF_RUN_FIELD]: { ...run, status: "done", reason: null, endedAtMs, endedAtIso,
         drawingDisagreement: end.drawingDisagreement ?? null },
-      ...(pruned ? { [JOB_FACTS_FIELD]: { ...facts, custom: kept } } : {}),
-    }, { mergeFields: [JOB_BRIEF_FIELD, JOB_BRIEF_RUN_FIELD, ...(pruned ? [JOB_FACTS_FIELD] : [])] });
+      ...(nextFacts ? { [JOB_FACTS_FIELD]: nextFacts } : {}),
+    }, { mergeFields: [JOB_BRIEF_FIELD, JOB_BRIEF_RUN_FIELD, ...(nextFacts ? [JOB_FACTS_FIELD] : [])] });
     return true;
   });
 }
@@ -538,8 +560,11 @@ async function writeOnce(requestId: string): Promise<StoredJobBrief | null> {
   await settleJobLaneSpend(requestId, claim.reservationId, result.costUsd, result.basis).catch(error =>
     logger.warn({ err: error, requestId }, "The job brief's hold could not be settled; it stays counted in full"));
   if (result.rows === null || result.rows === undefined) { await endRun(requestId, claim.token, { failed: failure ?? "no_answer" }); return null; }
+  // What the description itself states (owner, 2026-12-02), each kept only when its words are in the description the model
+  // read and the value parses from them (`readDescriptionFacts`).
+  const read: RunReads = { reads: readDescriptionFacts(result.factsRead, input.sentence), description: input.sentence };
   const rows = sanitizeJobBriefRows(result.rows, { sentence: input.sentence, estimates: new Set(estimateFieldsMade(sources.estimates)) });
-  if (rows.length < JOB_BRIEF_MIN_ROWS) { await endRun(requestId, claim.token, { failed: "too_few_rows" }); return null; }
+  if (rows.length < JOB_BRIEF_MIN_ROWS) { await endRun(requestId, claim.token, { failed: "too_few_rows", read }); return null; }
   // With no kind and no object from a video, the kind and object the brief read from the description (the object only
   // as the description holds it), and for every job the title for companies; each left out when it does not pass.
   const sentenceReading = !sources.reading.kind && !sources.reading.object
@@ -551,7 +576,7 @@ async function writeOnce(requestId: string): Promise<StoredJobBrief | null> {
     taskFamily: anonymizedOpportunityDraft(sources.sentence).taskFamily, readerKind: sources.reading.kind });
   const written: StoredJobBrief = { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows, generatedAtIso: new Date().toISOString(), inputDigest: digest,
     ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}), ...(drawing ? { drawing } : {}) };
-  return await endRun(requestId, claim.token, { brief: written, drawingDisagreement: disagreement }) ? written : null;
+  return await endRun(requestId, claim.token, { brief: written, drawingDisagreement: disagreement, read }) ? written : null;
 }
 
 export function resetJobBriefForTests() {

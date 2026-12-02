@@ -114,6 +114,30 @@ describe("POST /api/job-facts/:token", () => {
     expect((await tap({ key: "weight", code: "under_5kg" }, owner("req-missing"))).status).toBe(404);
     expect(sharedFakeFirestoreState.docs.has("inboundRequests/req-missing")).toBe(false);
   });
+
+  // Owner, 2026-12-02: an answer the brief read from the site's description shows as "We read"; the site changes or
+  // removes it. Either way it is the site's own from then on: no longer marked as read, and a removed one keeps its words.
+  it("changes or removes an answer read from the description, keeping the rest and the words removed", async () => {
+    sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { ...job(), job_facts: { maxLoadedWeightKg: "30lb", pickupHandoff: "conveyor",
+      hours: "one_shift", custom: { facing_one_way: 1 },
+      fromDescription: { maxLoadedWeightKg: "each up to 30 lb", pickupHandoff: "from the end of conveyor 3" }, updatedAtIso: "2026-12-02T10:00:00.000Z" } });
+    const changed = await tap({ key: "maxLoadedWeightKg", code: "35lb" });
+    expect(changed.status).toBe(200);
+    expect(changed.body.jobFacts).toMatchObject({ maxLoadedWeightKg: "35lb", fromDescription: { pickupHandoff: "from the end of conveyor 3" },
+      custom: { facing_one_way: 1 } });
+    expect(changed.body.jobFacts.fromDescription).not.toHaveProperty("maxLoadedWeightKg");
+    const removed = await tap({ remove: "pickupHandoff" });
+    expect(removed.status).toBe(200);
+    expect(readJobFacts(job())).toEqual({ maxLoadedWeightKg: "35lb", hours: "one_shift", custom: { facing_one_way: 1 },
+      removedFromDescription: { pickupHandoff: "from the end of conveyor 3" }, updatedAtIso: expect.any(String) });
+    // A site's own answer can be taken off too; nothing is remembered for it.
+    expect((await tap({ remove: "hours" })).status).toBe(200);
+    expect(readJobFacts(job())).not.toHaveProperty("hours");
+    expect(readJobFacts(job())?.removedFromDescription).toEqual({ pickupHandoff: "from the end of conveyor 3" });
+    for (const body of [{ remove: "colour" }, { remove: "hours", key: "hours" }, { remove: ["hours"] }])
+      expect((await tap(body)).status).toBe(400);
+    expect((await tap({ remove: "maxLoadedWeightKg" }, film())).status).toBe(403);
+  });
 });
 
 describe("parseJobFactTap and readJobFacts", () => {
