@@ -34,6 +34,8 @@ ui-debug.log
 coverage/
 .tmp/
 test-results/
+# Evidence and screenshots the stress lanes write (e2e/qa-stress, QA_EVIDENCE_DIR defaults)
+qa-20*/
 playwright-report/
 .playwright-mcp/
 paperclip-desktop/
