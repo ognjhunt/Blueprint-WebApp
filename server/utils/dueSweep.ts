@@ -35,8 +35,9 @@ export const OUTCOME_QUESTIONS_DUE_FIELD = "outcome_questions_due_at_ms";
  * What a listing record's writer stamps beside it: the thumbnail and the site company research are both owed a look
  * from the moment a job is shared, whatever else is true of it then.
  */
-export function listingSweepDueFields(nowMs: number): Record<string, number> {
-  return { [JOB_THUMBNAIL_DUE_FIELD]: nowMs, [SITE_COMPANY_RESEARCH_DUE_FIELD]: nowMs };
+export function listingSweepDueFields(atMs: number): Record<string, number> {
+  const due = Number.isFinite(atMs) ? atMs : Date.now();
+  return { [JOB_THUMBNAIL_DUE_FIELD]: due, [SITE_COMPANY_RESEARCH_DUE_FIELD]: due };
 }
 
 /**
@@ -72,6 +73,15 @@ export async function setNextDue(ref: FirebaseFirestore.DocumentReference, field
     if (current !== observed && typeof current === "number") value = value === null ? current : Math.min(value, current);
     if (value === current) return;
     tx.update(ref, { [field]: value });
+  });
+}
+
+/** The backfill's stamp: `value` on a record that has no due time yet, read again in a transaction so no newer time is lost. */
+export async function stampDueIfMissing(ref: FirebaseFirestore.DocumentReference, field: string, value: number): Promise<void> {
+  if (!db) return;
+  await db.runTransaction(async tx => {
+    const snapshot = await tx.get(ref);
+    if (snapshot.exists && snapshot.data()?.[field] === undefined) tx.update(ref, { [field]: value });
   });
 }
 

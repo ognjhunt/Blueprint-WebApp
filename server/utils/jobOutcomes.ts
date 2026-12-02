@@ -46,7 +46,7 @@ import { createJobOutcomeToken, verifyJobOutcomeToken, type OutcomeSide } from "
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { appOrigin } from "./appOrigin";
-import { backfillDuePage, dueDocs, OUTCOME_QUESTIONS_DUE_FIELD, setNextDue } from "./dueSweep";
+import { backfillDuePage, dueDocs, OUTCOME_QUESTIONS_DUE_FIELD, setNextDue, stampDueIfMissing } from "./dueSweep";
 
 export { outcomeQuestionIsCurrent, OUTCOME_QUESTION_DAYS, type OutcomeRecord } from "./jobOutcomeGate";
 export { OUTCOME_STATE_LABELS, OUTCOME_STATES, outcomeLabel, type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
@@ -255,12 +255,8 @@ export async function sweepOutcomeQuestions(options: { now?: Date } = {}): Promi
       const where = introductionPath(doc.ref.path);
       if (!where || stamped.has(where.requestId)) return;
       stamped.add(where.requestId);
-      const jobRef = store.collection("inboundRequests").doc(where.requestId);
       // Due now: the look reads every introduction on the job and sets the next time from them.
-      await store.runTransaction(async tx => {
-        const job = await tx.get(jobRef);
-        if (job.exists && job.data()?.[OUTCOME_QUESTIONS_DUE_FIELD] === undefined) tx.update(jobRef, { [OUTCOME_QUESTIONS_DUE_FIELD]: nowMs });
-      });
+      await stampDueIfMissing(store.collection("inboundRequests").doc(where.requestId), OUTCOME_QUESTIONS_DUE_FIELD, nowMs);
     } });
   for (const job of await dueDocs("inboundRequests", OUTCOME_QUESTIONS_DUE_FIELD, nowMs, DUE_JOBS_PER_PASS)) {
     const record = (job.data() ?? null) as Record<string, unknown> | null;

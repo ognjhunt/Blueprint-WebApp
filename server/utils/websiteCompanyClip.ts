@@ -22,6 +22,7 @@ import { signedWebsitePipelineRequest } from "./websitePipelineSignedRequest";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { RECORDING_VERSIONS_THAT_SHARE } from "./teamJobAccess";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
+import { JOB_THUMBNAIL_DUE_FIELD } from "./dueSweep";
 
 export const COMPANY_CLIP_FIELD = "company_clip";
 export const MAX_COMPANY_CLIP_BYTES = 64 * 1024 * 1024;
@@ -99,6 +100,8 @@ export async function recordWebsiteCompanyClip(requestId: string, sceneId: strin
       throw new Error("website_company_clip_stale");
     } else {
       transaction.set(sessionRef, { [COMPANY_CLIP_FIELD]: clip, updated_at_iso: new Date().toISOString() }, { merge: true });
+      // A new clip shared with companies: its thumbnail is owed a look now (`jobThumbnail.ts`).
+      if (clip.permission_basis !== "internal_test") transaction.set(requestRef, { [JOB_THUMBNAIL_DUE_FIELD]: Date.now() }, { merge: true });
     }
     return { schema_version: "website_company_clip_acceptance.v1", accepted: true as const,
       clip_revision: clip.clip_revision, clip_digest: clip.clip_digest };

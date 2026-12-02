@@ -545,6 +545,88 @@ describe("the company's page for one job (E3)", () => {
     expect(state.docs.get(`taskThumbnails/${ID}`)).toBeUndefined();
   });
 
+  // Efficiency audit T1 (2026-12-02): the catch-up reads the jobs owed a look, not every listed job each pass.
+  describe("what the thumbnail catch-up reads", () => {
+    const DUE = "thumbnail_due_at_ms";
+    const T = Date.parse("2026-11-23T12:00:00.000Z");
+    const backfillDone = () => state.docs.set("automationCursors/job_thumbnail_due_backfill", { complete_at_iso: "2026-11-23T00:00:00.000Z" });
+    async function frameDeps(atMs = T) {
+      const { createRequire } = await import("node:module");
+      const { PNG } = createRequire(import.meta.url)("pngjs") as { PNG: { sync: { write: (image: object) => Buffer } } };
+      return { now: () => new Date(atMs), downloadClip: async () => true,
+        extractFrame: async () => PNG.sync.write({ width: 8, height: 5, data: Buffer.alloc(8 * 5 * 4, 9) }) };
+    }
+    const looked: string[] = [];
+    async function pass(atMs = T) {
+      const thumbnail = await import("../utils/jobThumbnail");
+      const deps = await frameDeps(atMs);
+      state.reads = 0;
+      const made = await thumbnail.sweepJobThumbnails(deps, jobId => { looked.push(jobId); return thumbnail.makeJobThumbnail(jobId, deps); });
+      return { reads: state.reads, made };
+    }
+    beforeEach(() => { looked.length = 0; });
+
+    it("costs the same few reads with 10 or 5,000 listed jobs when none is owed a look", async () => {
+      backfillDone();
+      const record = jobDoc();
+      const seed = (count: number) => {
+        for (const key of [...state.docs.keys()]) if (key.startsWith("inboundRequests/job-")) state.docs.delete(key);
+        for (let i = 0; i < count; i += 1) state.docs.set(`inboundRequests/job-${i}`, { ...structuredClone(record), [DUE]: null,
+          public_task_listing: { ...record.public_task_listing, thumbnailDigest: "a".repeat(64) } });
+      };
+      state.docs.set(`inboundRequests/${ID}`, { ...record, [DUE]: null });
+      seed(10);
+      const small = await pass();
+      seed(5_000);
+      const large = await pass();
+      // The backfill's marker and one empty query of due jobs.
+      expect(small).toEqual({ reads: 2, made: 0 });
+      expect(large).toEqual(small);
+      expect(looked).toEqual([]);
+    });
+
+    it("looks at a described job with no clip once, then only when a clip asks, and makes the frame from it", async () => {
+      const session = state.docs.get(`captureUploadSessions/${CAPTURE}`) as Record<string, any>;
+      const { company_clip: clip, ...withoutClip } = session;
+      state.docs.set(`captureUploadSessions/${CAPTURE}`, withoutClip);
+      // Listed before the due time existed: the backfill gives it one, and the same pass looks at it.
+      expect(await pass()).toMatchObject({ made: 0 });
+      expect(looked).toEqual([ID]);
+      expect(jobDoc()[DUE]).toBeNull();
+      expect(await pass(T + 60 * 60_000)).toMatchObject({ made: 0 });
+      expect(looked).toEqual([ID]);
+      // The clip arrives (`recordWebsiteCompanyClip` sets the due time): the next pass makes the frame.
+      state.docs.set(`captureUploadSessions/${CAPTURE}`, { ...withoutClip, company_clip: clip });
+      patchJob({ [DUE]: T + 2 * 60 * 60_000 });
+      expect(await pass(T + 2 * 60 * 60_000)).toMatchObject({ made: 1 });
+      expect(jobDoc().public_task_listing.thumbnailDigest).toMatch(/^[a-f0-9]{64}$/);
+      expect(jobDoc()[DUE]).toBeNull();
+    });
+
+    it("looks at a job not listed yet again later, not at every pass, and makes its frame once it is listed", async () => {
+      const { recheckAfterMs } = await import("../utils/dueSweep");
+      const brief = state.docs.get(`siteTaskBriefs/${ID}`) as Record<string, any>;
+      // Not listed while its brief has no sentence of the job.
+      state.docs.set(`siteTaskBriefs/${ID}`, { ...brief, summary: "Your site task" });
+      expect(await pass()).toMatchObject({ made: 0 });
+      const listedAt = Date.parse(jobDoc().public_task_listing.wentLiveIso);
+      const next = T + recheckAfterMs(T - listedAt);
+      expect(jobDoc()[DUE]).toBe(next);
+      expect(await pass(next - 1)).toMatchObject({ made: 0 });
+      expect(looked).toEqual([ID]);
+      state.docs.set(`siteTaskBriefs/${ID}`, brief);
+      expect(await pass(next)).toMatchObject({ made: 1 });
+      expect(looked).toEqual([ID, ID]);
+    });
+
+    it("never looks again at a withdrawn job", async () => {
+      patchJob({ capture_withdrawal: { requested_at_iso: "2026-11-20T00:00:00.000Z" } });
+      expect(await pass()).toMatchObject({ made: 0 });
+      expect(jobDoc()[DUE]).toBeNull();
+      expect(state.docs.get(`taskThumbnails/${ID}`)).toBeUndefined();
+    });
+  });
+
   // Owner, 2026-11-23: anyone may see on /jobs that real jobs exist, but only what Blueprint derives about each.
   it("lists a shared job publicly by its kind, country, day and simulation state only", async () => {
     const { listPublicLiveJobs } = await import("../utils/taskBrowse");

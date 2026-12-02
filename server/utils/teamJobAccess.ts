@@ -48,6 +48,7 @@ import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJ
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob, posterProven } from "./describedJob";
+import { recheckAfterMs } from "./dueSweep";
 
 /** Why a job is closed to robot teams, in the order the checks run. */
 export type TeamJobClosedReason =
@@ -261,6 +262,23 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   if (context.companySimulationReady !== true)
     return { listed: true, evaluationAvailable: false, reason: "simulation_not_ready", details };
   return { listed: true, evaluationAvailable: true, reason: null, details };
+}
+
+/** Closed to companies for good, by the job record alone: nothing written later lists the job. */
+const CLOSED_FOR_GOOD: ReadonlySet<TeamJobClosedReason> = new Set(["internal_test_job", "not_a_site_job", "pipeline_placeholder",
+  "consent_withdrawn"]);
+
+/**
+ * When a sweep that waits for a job to be listed (its thumbnail, its site company research) looks at an unlisted job
+ * again: never once the job is closed for good; otherwise by how long its listing record has existed (`recheckAfterMs`),
+ * every five minutes in its first eight days, as the ops monitor did for every job.
+ */
+export function unlistedJobRecheckAtMs(record: RecordLike, nowMs: number): number | null {
+  const access = teamJobAccess(record);
+  if (!access.listed && CLOSED_FOR_GOOD.has(access.reason)) return null;
+  const listing = (record as { public_task_listing?: { wentLiveIso?: unknown; approvedAtIso?: unknown } } | null)?.public_task_listing;
+  const listedAtMs = Date.parse(String(listing?.wentLiveIso ?? listing?.approvedAtIso ?? ""));
+  return nowMs + recheckAfterMs(Number.isFinite(listedAtMs) ? nowMs - listedAtMs : 0);
 }
 
 /**
