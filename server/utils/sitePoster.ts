@@ -30,7 +30,7 @@ import { jobTitleForDisplay, type SiteJobCard, type MoreFromSite } from "../../c
 import { decryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
 import { posterProven } from "./describedJob";
-import { loadCompanyJobAccess, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
+import { listedAsCardOnly, loadCompanyJobAccess, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { jobThumbnailViewUrl } from "./jobThumbnailTicket";
 import { logger } from "../logger";
 
@@ -185,7 +185,9 @@ export async function loadListedSiteGroup(requestId: string, record: Record<stri
       const data = doc.data() as Record<string, any>;
       if (isInternalTestJob(data)) continue;
       const { access, brief } = await loadCompanyJobAccess(doc.id, data);
-      if (!access.listed) continue;
+      // An older job listed as its card only (`olderJobCard.ts`) is never linked to the site's other jobs: its card is all
+      // its site agreed a company sees.
+      if (!access.listed || listedAsCardOnly(access)) continue;
       jobs.push({ id: doc.id, record: data, brief, publishedAtIso: String(data.public_task_listing?.approvedAtIso ?? ""),
         taskFamily: access.details.taskFamily, title: access.details.title });
       for (const next of provenPosterKeys(data)) if (!keys.has(next)) { keys.add(next); queue.push(next); }

@@ -1,7 +1,7 @@
 import { newWebsiteCaptureOwnerBinding } from "../utils/websiteCaptureOwner";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "../utils/sceneScreenGate";
 import { buildJobSharedListing } from "../utils/jobSharedListing";
-import { isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { describedJobSentenceHold } from "../utils/describedJob";
 import { isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
 import { hasCurrentRecordingConsent } from "../utils/recordingConsent";
@@ -1452,6 +1452,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const describedPost = buyerType === "site_operator" && !internalTest && descriptionOnly && consentAttestation == null
       && Boolean(descriptionAuthority) && captureRegion === "us"
       && isDescribedJobAuthorityVersion((descriptionAuthority as { statement_version?: unknown } | null)?.statement_version);
+    const cardPost = buyerType === "site_operator" && !internalTest && descriptionOnly && consentAttestation == null
+      && (descriptionAuthority as { statement_version?: unknown } | null)?.statement_version === DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION;
     const initialPublicListing = buyerType === "site_operator" && consentAttestation
       && isSharingRecordingStatementVersion(consentAttestation.statement_version)
       ? buildJobSharedListing({ taskStatement, atIso: consentAttestation.recorded_at_iso,
@@ -1459,7 +1461,13 @@ export async function submitInboundRequest(req: Request, res: Response) {
       : describedPost && descriptionAuthority
         ? buildJobSharedListing({ taskStatement, atIso: descriptionAuthority.recorded_at_iso,
           descriptionStatementVersion: descriptionAuthority.statement_version ?? undefined })
-        : null;
+        // A page opened before 2026-11-29 posts with no video under description statement v5 ("We share your job with robot
+        // deployment companies we've approved."): its own words share the job, which is listed as its card only (owner,
+        // 2026-12-02; `olderJobCard.ts`), as the jobs posted under it before.
+        : cardPost && descriptionAuthority
+          ? buildJobSharedListing({ taskStatement, atIso: descriptionAuthority.recorded_at_iso,
+            descriptionStatementVersion: DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION })
+          : null;
     // The two development authoring consents: the start form shows their boxes only in a development build, so
     // production ignores them from a hand-made request (finding A-04). Development builds keep them.
     const developmentAuthoring = !isProduction();
@@ -2159,7 +2167,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
 
     // A described job posted by a signed-in site is listed now (its poster is proven by its account): it goes to the
     // approved companies at once, not at the sweep's next turn. Fire and forget; the sweep catches a lost call.
-    if (describedPost) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+    if (describedPost || cardPost) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
       .catch(() => undefined);
 
     // 8a. Draft the task brief, so there is something for the operator to

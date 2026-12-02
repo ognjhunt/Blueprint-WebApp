@@ -120,7 +120,8 @@ export async function makeJobThumbnail(jobId: string, deps: JobThumbnailDeps = d
   if (!db) return "unavailable";
   const store = db;
   const { record, access, session } = await loadCompanyJobAccess(jobId);
-  if (!record || !access.listed) return "not_listed";
+  // An older job listed as its card only (`olderJobCard.ts`): a frame of its footage is never shown.
+  if (!record || !access.listed || ("card" in access && access.card === true)) return "not_listed";
   const { captureId } = siteWalkthroughIdentity(jobId, record as Record<string, any>);
   const clip = storedCompanyClip(session, captureId);
   if (!clip) return "no_clip";

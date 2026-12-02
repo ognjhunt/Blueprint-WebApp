@@ -35,6 +35,9 @@
  * - A signed-in account whose recorded acceptance is 2026-11-02.1 or 2026-11-25.1 is asked to accept the current
  *   versions the next time it is checked (`acceptedVersionsAreCurrent` is false for them; `server/routes/workspace.ts`).
  * The permission to share a job never rests on the Terms alone: it rests on recording statement v4.
+ * (Owner, 2026-12-02: the one exception is what Terms 2026-11-02.1 and 2026-11-25.1 themselves authorized, an
+ * anonymized job card: an older job whose stored acceptance is one of them, with its card authorized and not hidden, is
+ * listed as that card only, never more; `server/utils/olderJobCard.ts`.)
  */
 /*
  * 2026-11-12, later the same day (owner: "if they want to talk to 1 that should be fine if they want to go through the

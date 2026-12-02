@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { JOB_CARD_ONLY_LINE } from "@/lib/olderJobCard";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION } from "@/lib/legalAcceptance";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -723,6 +724,19 @@ function emailedLink(expMs: number) {
     kind: "account_sign_in", jti: "b".repeat(32), exp: Math.floor(expMs / 1000) };
   return `${btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.signature-fixture`;
 }
+
+// Owner, 2026-12-02: an older job listed as its card only says plainly that it is a job card without a video, where the video
+// would be, and offers no "Ask for a video" (`olderJobCard.ts`).
+describe("an older job listed as its card only", () => {
+  it("says it is a job card without a video and offers no video ask", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ described: true, card: true,
+      video: { state: "none" } }) }) });
+    render(<CompanyJob />);
+    expect(await screen.findByTestId("job-card-only")).toHaveTextContent(JOB_CARD_ONLY_LINE);
+    expect(screen.queryByRole("button", { name: "Ask for a video" })).toBeNull();
+    expect(screen.queryByTestId("no-video-yet")).toBeNull();
+  });
+});
 
 // C-2 (owner-approved, 2026-11-30): once introduced, the page says so at the top of the company's response, in the
 // introduction email's words, and shows what it sent instead of the Apply form. The site's details go by email only.

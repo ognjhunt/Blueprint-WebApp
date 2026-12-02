@@ -361,6 +361,22 @@ describe("a described job's own pieces", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Your job could not be posted just now. Try again.");
   });
 
+  // Owner, 2026-12-02: an older job listed as its card only meanwhile (`olderJobCard.ts`): the status says so, and the same
+  // v7 sentence and button share it in full.
+  it("says a job listed as its card only is posted as a job card, and offers v7 beside the same button", () => {
+    const view = sanitizeDescribedView({ posted: false, listed: false, agreementAvailable: true, card: true, askers: 0 });
+    expect(view).toMatchObject({ agreementAvailable: true, card: true });
+    render(<DescribedJobStatus token="tok" view={view!} onChanged={() => undefined} />);
+    const agreement = screen.getByTestId("described-agreement");
+    expect(agreement).toHaveTextContent("Posted as a job card");
+    expect(agreement).toHaveTextContent("Approved companies see your description, the kind of job and the country. Nothing else.");
+    expect(agreement).not.toHaveTextContent("Not posted yet");
+    expect(within(agreement).getByText(SITE_START_CONSENT_DESCRIBED_V7)).toBeVisible();
+    expect(within(agreement).getByRole("button", { name: "Post my job" })).toBeVisible();
+    // `card` is read only beside the agreement.
+    expect(sanitizeDescribedView({ posted: true, listed: true, card: true, askers: 0 })).not.toHaveProperty("card");
+  });
+
   it("shows the Add a video card with a camera, one line, and how many companies asked", () => {
     const onAdd = vi.fn();
     const { rerender } = render(<AddVideoCard askers={0} onAdd={onAdd} />);

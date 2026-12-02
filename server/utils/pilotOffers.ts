@@ -475,7 +475,10 @@ export function offerCompanyShownToSite(company: Data | undefined): { name: stri
  * kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), none for any kind.
  */
 export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<PilotFitJob> {
-  const { companyStateOf } = await import("./companyJobPage");
+  const [{ companyStateOf }, { olderJobCardBasis }] = await Promise.all([import("./companyJobPage"), import("./olderJobCard")]);
+  // An older job listed as its card only (`olderJobCard.ts`) is matched on its kind alone: its answers, its video's
+  // reading and its place below the country are not shared, so no fit is read from them.
+  if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily, facts: null, usState: null };
   const robotKinds = robotPreferenceOf(record);
   return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, facts: readJobFacts(record),
     usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}) };

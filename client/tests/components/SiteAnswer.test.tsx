@@ -539,6 +539,22 @@ describe("an older job takes the current statement on its page", () => {
       body: JSON.stringify({ granted: true, statementVersion: "2026-11-23.v6" }) }));
   });
 
+  // Owner, 2026-12-02: an older job listed as its card only (`olderJobCard.ts`) is in front of companies as that card, and
+  // its page says so; the current statement is still offered beside the same button, word for word.
+  it("says a job listed as its card only is posted as a job card, and still offers the current statement", async () => {
+    fetchMock.mockResolvedValue(response({ ok: true }));
+    render(<SiteAnswer token="owner token" answer={{ ...readyAnswer, sharing: { state: "visible", sharedAtIso: "2026-12-02T12:00:00.000Z",
+      card: true, olderStatement: true } }} />);
+    expect(within(companies()).getByText("Posted as a job card")).toBeVisible();
+    expect(within(companies()).getByTestId("site-card-line")).toHaveTextContent(
+      "Approved companies see your description, the kind of job and the country. Nothing else.");
+    const button = within(companies()).getByRole("button", { name: OLDER_JOB_AGREE });
+    expect(within(companies()).getByText(CURRENT_STATEMENT)).toHaveAttribute("id", button.getAttribute("aria-describedby"));
+    fireEvent.click(button);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/self-capture/uploads/owner%20token/recording-consent",
+      expect.objectContaining({ body: JSON.stringify({ granted: true, statementVersion: "2026-11-30.v8" }) })));
+  });
+
   it("keeps the button with the server's sentence when the agreement cannot be saved", async () => {
     fetchMock.mockResolvedValue(response({ error: "Recording permission needs review. Contact hello@tryblueprint.io with your job link." }, 409));
     render(<SiteAnswer token="owner-token" answer={older} />);

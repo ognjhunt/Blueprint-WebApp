@@ -41,6 +41,7 @@ import { teamJobAccess } from "./teamJobAccess";
 import { internalTestJobCreatedAtIso, isInternalTestJob } from "./internalTestJob";
 import { jobIsShared } from "./jobSharedListing";
 import { hasCurrentRecordingConsent } from "./recordingConsent";
+import { jobOutsideApprovedRegion } from "./descriptionAuthority";
 
 /** The Pipeline's model table from the measured scene, as the status read projects it. */
 export type SceneRobotFit = Pick<PublicRobotFit, "models"> | null;
@@ -752,6 +753,15 @@ export function jobSharingOf(request: Record<string, any>,
   if (!jobIsShared(request)) {
     const older = isRecord(request.request) && request.request.buyerType === "site_operator"
       && hasCurrentRecordingConsent(request.request.consent_attestation) && !projectWebsiteCaptureRights(request).consent_revoked;
+    // An older job listed as its card only (owner, 2026-12-02; `olderJobCard.ts`): in front of companies as that card. Its
+    // page still offers the current statement when it holds an older recording grant, which shares the job in full (never
+    // in a country Blueprint takes no video from, where the statement cannot be taken).
+    const access = wholeAccess ?? teamJobAccess(request);
+    if (access.listed && access.reason === "job_card_only") {
+      const listing = isRecord(request.public_task_listing) ? request.public_task_listing : {};
+      return { state: "visible", sharedAtIso: text(listing.approvedAtIso) ?? text(listing.wentLiveIso), card: true,
+        ...(older && !jobOutsideApprovedRegion(request) ? { olderStatement: true } : {}) };
+    }
     return older ? { state: "not_shared", sharedAtIso: null, olderStatement: true } : { state: "not_shared", sharedAtIso: null };
   }
   const listing = request.public_task_listing as Record<string, unknown>;

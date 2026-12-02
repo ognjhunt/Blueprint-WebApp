@@ -29,7 +29,7 @@ import { loadCompanyJobAccess } from "./teamJobAccess";
 import { companyJobHeadline, countryOf } from "./companyJobPage";
 import { companyJobTitleToSettle, storeSettledCompanyJobTitle } from "./companyJobTitle";
 import { readJobFacts } from "./jobFacts";
-import { rateInWords } from "../../client/src/lib/companyJobPage";
+import { jobHeadline, rateInWords } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS,
@@ -133,8 +133,12 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     const country = await countryOf(record);
     // The job's title as settled above, stored with the send (after every read), and how often it runs, as its page leads
     // with them (`rateInWords`); the category title when none could be settled (the site's identity could not be read).
-    const title = storeTitle() ?? companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null);
-    const often = rateInWords(readJobFacts(record));
+    // An older job listed as its card only (`olderJobCard.ts`): its category title and none of its answers.
+    const card = "card" in access && access.card === true;
+    const title = storeTitle() ?? (card ? jobHeadline({ kind: null, object: null, actions: [], taskFamily: access.details.taskFamily,
+      fallback: jobTitleForDisplay(access.details.title) })
+      : companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null));
+    const often = card ? [] : rateInWords(readJobFacts(record));
     for (const company of companies) {
       tx.set(jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
         sentAtIso, sentBy: "system", sentByEmail: null });

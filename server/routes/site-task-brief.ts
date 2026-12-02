@@ -1627,14 +1627,17 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
  * positions exactly what a described job's company page shows (`loadDescribedCompanyJobPage`), the success rule
  * included since companies read it (owner, 2026-11-29, C-2; stress test lane F's F-7: never more than they read).
  */
-async function describedCompaniesRead(params: StatusAnswerParams) {
+async function describedCompaniesRead(params: StatusAnswerParams,
+  /** An older job listed as its card only (`olderJobCard.ts`): its sentence alone, as its company page shows. */
+  card = false) {
   const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource,
     siteSuccessRuleSource, withSummaryLine }] = await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
   if (describedJobModelScreening())
-    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
+    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never, undefined, card);
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);
+  if (card) return text ? { sentence: { text } } : {};
   const rule = describedJobWordsForCompany(siteSuccessRuleSource(params.brief as never), known);
   const view = { ...(text ? { sentence: { text } } : {}), ...(rule ? { successRule: { text: rule } } : {}) };
   // The job's summary line beside the words, as a company's page shows it (`jobSummaryLine.ts`).
@@ -1647,7 +1650,8 @@ async function describedCompaniesRead(params: StatusAnswerParams) {
  * and, for a job started without a video under an older statement, that the one-press v7 agreement is offered. Null for
  * every other job.
  */
-async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true }) {
+async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true;
+  card?: true }) {
   const { describedJobHeldExcerpts, describedJobShares, postedAsDescribedJob } = await import("../utils/describedJob");
   const { videoAskSummaryOf } = await import("../utils/videoAsks");
   const record = params.request as Record<string, any>;
@@ -1668,10 +1672,13 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
       ...(heldAt.length ? { heldAt } : {}), askers,
       videoReceived: params.videoReceived };
   }
-  // A job started without a video under an older statement, in the United States: the page offers v7, once.
+  // A job started without a video under an older statement, in the United States: the page offers v7, once; also while
+  // it is listed as its card only (owner, 2026-12-02; `olderJobCard.ts`), which v7 shares in full.
+  const card = access.listed && access.card === true;
   if (!postedAsDescribedJob(record) && !params.videoReceived && record.request?.capture_region === "us"
-    && !projectWebsiteCaptureRights(record).consent_revoked && !access.listed)
-    return { posted: false as const, listed: false, agreementAvailable: true as const, askers, videoReceived: false };
+    && !projectWebsiteCaptureRights(record).consent_revoked && (!access.listed || card))
+    return { posted: false as const, listed: false, agreementAvailable: true as const, askers, videoReceived: false,
+      ...(card ? { card: true as const } : {}) };
   return null;
 }
 
@@ -1701,7 +1708,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       // Exactly what companies read of the site's own words (2026-11-24), shown on the site's page, only while companies
       // can see the job (a review of PR #1437: no paid pass for words no company reads).
       // A described job's words, exactly as its company page reads them (`describedJob.ts`).
-      access.listed && "described" in access && access.described ? describedCompaniesRead(params)
+      access.listed && "described" in access && access.described ? describedCompaniesRead(params, "card" in access && access.card === true)
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
       : access.listed ? import("../utils/companyJobPage").then(({ companiesReadSiteWords }) => companiesReadSiteWords(params.requestId,
         params.request as Record<string, any>, params.brief as never))
@@ -1709,7 +1716,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         : null]);
     // The site is told, once, that companies see its other listed jobs beside this one (`SITE_ALSO_SEEN`): only while
     // this job is listed and the same proven poster has another listed job (`sitePoster.ts`).
-    if (sharing.state === "visible" && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
+    if (sharing.state === "visible" && !sharing.card && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
       && await import("../utils/sitePoster").then(({ posterHasOtherListedJob }) => posterHasOtherListedJob(params.requestId,
         params.request as Record<string, any>)).catch(() => false))
       sharing.otherListedJobs = true;
@@ -1725,7 +1732,8 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     const described = await describedJobView(params, access);
     // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
     // words under "What companies read", only while companies can see the job, as they read it on its page.
-    const robotsWanted = access.listed ? robotPreferenceOf(params.request as Record<string, any>) : [];
+    // Not on a card: companies read none of its answers (`olderJobCard.ts`).
+    const robotsWanted = access.listed && !("card" in access && access.card) ? robotPreferenceOf(params.request as Record<string, any>) : [];
     const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
     return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };

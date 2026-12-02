@@ -467,8 +467,10 @@ export async function sweepSiteCompanyResearch(deps: SiteCompanyResearchDeps = d
     if (stored >= SWEEP_PER_PASS || examined >= SWEEP_EXAMINED_PER_PASS) break;
     examined += 1;
     try {
-      // An unlisted job is passed over here and looked at again next pass; it never takes a listed job's place.
-      if (!(await loadCompanyJobAccess(doc.id, doc.data())).access.listed) continue;
+      // An unlisted job is passed over here and looked at again next pass; it never takes a listed job's place. An older
+      // job listed as its card only (`olderJobCard.ts`) is never read about: nothing is spent on it but its name check.
+      const { access } = await loadCompanyJobAccess(doc.id, doc.data());
+      if (!access.listed || ("card" in access && access.card === true)) continue;
       if (await researchSiteCompany(doc.id, deps)) stored += 1;
     } catch (error) {
       logger.warn({ error, jobId: doc.id }, "Could not research the site's company");

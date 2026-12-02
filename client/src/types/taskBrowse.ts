@@ -29,6 +29,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
   simulationStage?: LibraryJobStage | null;
   /** A described job (owner, 2026-11-29): listed with no video yet. */
   described?: true;
+  /**
+   * An older job listed as its anonymized job card only (owner, 2026-12-02; `server/utils/olderJobCard.ts`): its
+   * description, its kind and the country; no video, simulation or answers. Always with `described`.
+   */
+  card?: true;
   /** The job has a video a company can watch now or soon (false for a described job): the card's label and the filter. */
   hasVideo?: boolean;
   /** A verified simulation package for the job's current capture is stored. */
@@ -449,6 +454,12 @@ export interface CompanyJobPage {
    * place only, and offers "Ask for a video" (`videoAsk`); no simulation is offered until a video exists.
    */
   described?: true;
+  /**
+   * An older job listed as its anonymized job card only (owner, 2026-12-02; `server/utils/olderJobCard.ts`): the page
+   * shows its description, its kind and the country, and says it is a job card without a video (`JOB_CARD_ONLY_LINE`).
+   * No "Ask for a video", no simulation, no answers. Always with `described`.
+   */
+  card?: true;
   /** This company's "Ask for a video" on a described job: when it asked, or null when it has not. */
   videoAsk?: { askedAtIso: string | null };
   /** The job's thumbnail (`server/utils/jobThumbnail.ts`), shown before the video plays; null until made. */

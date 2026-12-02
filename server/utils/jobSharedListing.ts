@@ -3,14 +3,16 @@
  * also checks for a usable video and job description before approved companies can see the job.
  *
  * The listing record keeps the statement version and category-only details (`anonymizedOpportunityDraft`). Older
- * jobs may carry a listing under description statement v5. These records are kept for history.
+ * jobs may carry a listing under description statement v5, and an older job whose own agreement covered its anonymized
+ * job card gets one marked `terms_card` (owner, 2026-12-02; `olderJobCard.ts`): each lists the job as its card only
+ * (`isOlderJobCardListing`), and a sharing statement agreed since replaces it with its own.
  */
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { RECORDING_RIGHTS_STATEMENT_V4_VERSION, RECORDING_RIGHTS_STATEMENT_V6_VERSION, RECORDING_RIGHTS_STATEMENT_V8_VERSION,
   isSharingRecordingStatementVersion }
   from "../../client/src/lib/recordingRightsStatement";
-import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, isDescribedJobAuthorityVersion, isSharingDescriptionAuthorityVersion }
-  from "../../client/src/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION, isDescribedJobAuthorityVersion,
+  isSharingDescriptionAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { describedJobShares } from "./describedJob";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
 import { buildLegalAcceptanceRecord } from "../../client/src/lib/legalAcceptance";
@@ -24,18 +26,26 @@ export interface JobSharedListing {
   consentVersion: typeof JOB_SHARED_LISTING_VERSION;
   approvedAtIso: string;
   wentLiveIso: string;
-  approvedBy: "recording_statement" | "description_statement";
-  /** The recording statement the job is shared under, or null for a job shared by its description statement (v5). */
+  /**
+   * `terms_card`: an older job listed as its anonymized job card under the Terms it accepted (owner, 2026-12-02;
+   * `olderJobCard.ts`), never as more.
+   */
+  approvedBy: "recording_statement" | "description_statement" | "terms_card";
+  /** The recording statement the job is shared under, or null for a job shared by its description statement (v5) or its card. */
   recordingStatementVersion: string | null;
   /** Only for a job sent without a video: the description statement (v5, or v7 for a described job) it is shared under. */
   descriptionStatementVersion?: string;
+  /** Only for `terms_card`: the Terms version whose card clause lists it (`TERMS_VERSIONS_WITH_JOB_CARD`). */
+  termsVersion?: string;
   /** The job's thumbnail (`jobThumbnail.ts`): none when the listing is written; set once the frame is made. */
   thumbnailDigest: string | null;
   reviewRequired: false;
 }
 
 export function buildJobSharedListing(params: { taskStatement: string | null | undefined; atIso: string;
-  recordingStatementVersion?: string; descriptionStatementVersion?: string }): JobSharedListing {
+  recordingStatementVersion?: string; descriptionStatementVersion?: string;
+  /** An older job's card under the Terms it accepted (`olderJobCard.ts`): that Terms version. */
+  olderJobCardTermsVersion?: string }): JobSharedListing {
   const byDescription = Boolean(params.descriptionStatementVersion) && !params.recordingStatementVersion;
   return {
     enabled: true,
@@ -43,7 +53,9 @@ export function buildJobSharedListing(params: { taskStatement: string | null | u
     consentVersion: JOB_SHARED_LISTING_VERSION,
     approvedAtIso: params.atIso,
     wentLiveIso: params.atIso,
-    ...(byDescription
+    ...(params.olderJobCardTermsVersion && !byDescription && !params.recordingStatementVersion
+      ? { approvedBy: "terms_card" as const, recordingStatementVersion: null, termsVersion: params.olderJobCardTermsVersion }
+      : byDescription
       ? { approvedBy: "description_statement" as const, recordingStatementVersion: null,
         descriptionStatementVersion: params.descriptionStatementVersion }
       : { approvedBy: "recording_statement" as const,
@@ -57,6 +69,17 @@ export function buildJobSharedListing(params: { taskStatement: string | null | u
 export function isJobSharedListing(record: unknown): boolean {
   const listing = (record as { public_task_listing?: Record<string, unknown> } | null)?.public_task_listing;
   return Boolean(listing) && listing!.consentVersion === JOB_SHARED_LISTING_VERSION && listing!.enabled === true;
+}
+
+/**
+ * The listing record lists the job as its card only (`olderJobCard.ts`): written under the Terms' card clause, or under
+ * description statement v5. A sharing statement agreed since replaces it with its own (`recordingConsentWrite`,
+ * `describedConsentWrite`), so the record names what the job is shared under.
+ */
+export function isOlderJobCardListing(record: unknown): boolean {
+  const listing = (record as { public_task_listing?: Record<string, unknown> } | null)?.public_task_listing;
+  return isJobSharedListing(record) && (listing!.approvedBy === "terms_card"
+    || (listing!.approvedBy === "description_statement" && listing!.descriptionStatementVersion === DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION));
 }
 
 /** The site accepted a sharing recording statement (v4 or later), granted and not withdrawn. */
@@ -112,8 +135,8 @@ export function describedConsentWrite(params: { record: Record<string, any>; atI
     request: { ...request, description_authority: { granted: true, statement_version: statementVersion,
       recorded_at_iso: atIso, recorded_by: "signed_owner_link" },
       ...(request.description_authority ? { description_authority_earlier: [...earlier, request.description_authority] } : {}) },
-    ...(isJobSharedListing(record) ? {} : { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso,
-      descriptionStatementVersion: statementVersion }) }),
+    ...(isJobSharedListing(record) && !isOlderJobCardListing(record) ? {} : { public_task_listing: buildJobSharedListing({
+      taskStatement: params.taskStatement, atIso, descriptionStatementVersion: statementVersion }) }),
     terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
     ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}),
   };
@@ -169,7 +192,8 @@ export function recordingConsentWrite(params: {
   const earlierTerms = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
   const termsAcceptance = { terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
     ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}) };
-  const listing = sharing && !isJobSharedListing(record)
+  // A job listed as its card only (`olderJobCard.ts`) gets the listing record of the statement it now agrees to.
+  const listing = sharing && (!isJobSharedListing(record) || isOlderJobCardListing(record))
     ? { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso, recordingStatementVersion: statementVersion }),
       summary_shared_notice: { owed: true }, ...termsAcceptance } : null;
   // What a recorded grant writes beside it: the listing record when missing (with the acceptance), else, under v6 and v8,

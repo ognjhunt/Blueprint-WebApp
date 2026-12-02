@@ -4,12 +4,13 @@ import type { InboundRequest } from "../types/inbound-request";
 import { jobTitleForDisplay, type LibraryJobStage, type PublicLiveJob, type TaskBrowseCard, type TaskCardDetail } from "../../client/src/types/taskBrowse";
 export type { PublicLiveJob } from "../../client/src/types/taskBrowse";
 import { jobCardAnswerShared, loadJobCardAnswerHeadline } from "./jobCardAnswer";
-import { loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceOf, type TeamJobAccess, type TeamJobAccessContext } from "./teamJobAccess";
+import { listedAsCardOnly, loadCompanyJobAccess, taskThumbnailUrl, teamJobAccess, thumbnailSourceOf, type TeamJobAccess,
+  type TeamJobAccessContext } from "./teamJobAccess";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyBriefTitle, companyFitSummary, companyJobHeadline, companyPlaceOf, countryOf, knownSiteIdentity, siteSentenceForCompany,
   siteSentenceSource, summaryLineForCompany } from "./companyJobPage";
 import { readJobFacts } from "./jobFacts";
-import { cardKeyFacts, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
+import { cardKeyFacts, jobHeadline, publicJobKind, rateInWords } from "../../client/src/lib/companyJobPage";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { companyJobTitle } from "./companyJobTitle";
 import { KINDS_OF_JOB_TYPE, type JobFactKey } from "../../client/src/lib/jobFacts";
@@ -35,12 +36,16 @@ export function projectTaskBrowseCard(id: string, record: InboundRequest, decide
   const captured = Boolean(raw.capture_privacy_screen?.screened_at_iso || raw.capture_coverage
     || record.pipeline?.artifacts?.worldlabs_world_manifest_uri);
   // No price, not even 0: no price is stated anywhere (owner, 2026-11-12). The card's old `costUsd` went on 2026-11-19.
-  return { ...access.details, id, stage: ready ? "ready" : captured ? "preparing" : "capture",
+  // An older job listed as its card only (`olderJobCard.ts`): no thumbnail (a frame of footage), and marked as a card.
+  const card = listedAsCardOnly(access);
+  const thumbnailUrl = card ? null : taskThumbnailUrl(id, record);
+  return { ...access.details, id, stage: ready ? "ready" : captured && !card ? "preparing" : "capture",
     evaluationAvailable: ready,
     publishedAtIso: raw.public_task_listing.approvedAtIso, jobUrl: `/jobs/${encodeURIComponent(id)}`,
-    thumbnailUrl: taskThumbnailUrl(id, record),
-    ...(taskThumbnailUrl(id, record) ? { thumbnailSource: thumbnailSourceOf(record) } : {}),
-    ...("described" in access && access.described ? { described: true as const } : {}) };
+    thumbnailUrl,
+    ...(thumbnailUrl ? { thumbnailSource: thumbnailSourceOf(record) } : {}),
+    ...("described" in access && access.described ? { described: true as const } : {}),
+    ...(card ? { card: true as const } : {}) };
 }
 
 /** Recorded endings after which no simulation is built for the job: everything but a hold. */
@@ -99,6 +104,24 @@ async function libraryCard(card: TaskBrowseCard, record: Record<string, any>,
   /** How long one card's own read waits for a model pass its sentence still needs; the whole list waits for none. */
   screeningWaitMs = 0): Promise<TaskBrowseCard> {
   const { captureId } = siteWalkthroughIdentity(card.id, record);
+  // An older job listed as its card only (owner, 2026-12-02; `olderJobCard.ts`): its name-screened sentence, its kind and
+  // the country, as its page reads them; nothing else of it, and nothing started for it but that name check.
+  if (card.card) {
+    const [country, known, { describedJobModelScreening, describedJobWordsForCompany }, { siteSentenceSource }] = await Promise.all([
+      companyPlaceOf(record), knownSiteIdentity(record).catch(() => null), import("./describedJob"), import("./companyJobPage")]);
+    let sentence: string;
+    if (!describedJobModelScreening()) sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
+    else {
+      const screenings = await loadScreenings(card.id);
+      sentence = siteSentenceForCompany(brief, known, screenings);
+      if (screenings.missing.length && screeningWaitMs > 0) {
+        if (await screenAndWait(card.id, screenings.missing, screeningWaitMs)) sentence = siteSentenceForCompany(brief, known, await loadScreenings(card.id));
+      } else screenInBackground(card.id, screenings.missing);
+    }
+    return { ...card, region: country || "", sentence, simulationStage: "no_video", simulationDownloadAvailable: false, hasVideo: false,
+      headline: jobHeadline({ kind: null, object: null, actions: [], taskFamily: card.taskFamily, fallback: jobTitleForDisplay(card.title) }),
+      headlineFacts: [] };
+  }
   // A described job (owner, 2026-11-29): no video yet; its words as its page reads them (`describedJob.ts`).
   if (card.described) {
     const [country, known, { describedJobModelScreening, describedJobWordsForCompany }, { siteSentenceSource }, jobBrief] = await Promise.all([
@@ -194,7 +217,8 @@ export async function listTaskBrowseCards(options: { withAnswerHeadlines?: boole
     const { access, session, brief } = await loadCompanyJobAccess(doc.id, record);
     const listed = projectTaskBrowseCard(doc.id, record, access);
     if (!listed) return null;
-    listedRecords.push({ id: doc.id, record: record as unknown as Record<string, any> });
+    // A card is never grouped with its site's other jobs (`olderJobCard.ts`).
+    if (!listed.card) listedRecords.push({ id: doc.id, record: record as unknown as Record<string, any> });
     const marks = options.offerMarks;
     const [card, headline, offerMarks] = await Promise.all([libraryCard(listed, record, session, brief),
       options.withAnswerHeadlines && jobCardAnswerShared(record) ? loadJobCardAnswerHeadline(doc.id, record) : null,
@@ -245,7 +269,8 @@ export async function listPublicLiveJobs(): Promise<PublicLiveJob[]> {
     const record = doc.data() as InboundRequest;
     const { access, session } = await loadCompanyJobAccess(doc.id, record);
     const listed = projectTaskBrowseCard(doc.id, record, access);
-    if (!listed || !/^\d{4}-\d{2}-\d{2}/.test(String(listed.publishedAtIso ?? ""))) return null;
+    // A card's site agreed to show it to approved companies only, never on a public page (`olderJobCard.ts`).
+    if (!listed || listed.card || !/^\d{4}-\d{2}-\d{2}/.test(String(listed.publishedAtIso ?? ""))) return null;
     const raw = record as unknown as Record<string, any>;
     const { captureId } = siteWalkthroughIdentity(doc.id, raw);
     // The video reading's kind of job where the keyword category says less (owner, 2026-11-23): fixed words only.

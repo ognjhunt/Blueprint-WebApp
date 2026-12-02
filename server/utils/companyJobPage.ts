@@ -27,7 +27,7 @@ import { companySimulationFileName, companySimulationUrl, storedCompanySimulatio
 import { REMOVED, identifyingDetailsRemoved } from "../../client/src/lib/contactRedaction";
 import { clarificationOnReply, questionOnReply, queueClarificationNotice } from "./jobClarifications";
 import { knownSiteIdentity } from "./siteIdentity";
-import { loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
+import { listedAsCardOnly, loadCompanyJobAccess, RECORDING_VERSION_PLACE_LEVEL, taskThumbnailUrl, thumbnailSourceOf } from "./teamJobAccess";
 import { recordingStatementShares } from "./jobSharedListing";
 import { describedJobModelScreening, describedJobWordsForCompany } from "./describedJob";
 import { describedJobShares } from "./describedJob";
@@ -103,7 +103,8 @@ export async function companyMediaRefusal(requestId: string, captureId: string, 
   const { record: job, access, clipShown } = await loadCompanyJobAccess(requestId, record === undefined ? undefined : record ?? null, undefined,
     internalTestCompany ? { internalTestCompany } : undefined);
   const served = media === "clip" && clipShown ? clipShown.captureId : siteWalkthroughIdentity(requestId, job ?? undefined).captureId;
-  return Boolean(job) && access.listed && served === captureId ? null : "unavailable";
+  // An older job listed as its card only (`olderJobCard.ts`): its footage and reconstruction stay restricted.
+  return Boolean(job) && access.listed && !listedAsCardOnly(access) && served === captureId ? null : "unavailable";
 }
 
 const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
@@ -401,12 +402,16 @@ export function siteSentenceForCompany(brief: { summary?: unknown } | undefined 
  * cannot be read (a company then reads none of its words either).
  */
 export async function companiesReadSiteWords(requestId: string, record: Record<string, any>,
-  brief: { summary?: unknown; successCriteria?: any } | null | undefined, waitMs = 5_000): Promise<CompaniesReadSiteWords | null> {
+  brief: { summary?: unknown; successCriteria?: any } | null | undefined, waitMs = 5_000,
+  /** An older job listed as its card only (`olderJobCard.ts`): companies read its sentence alone, with no summary line. */
+  card = false): Promise<CompaniesReadSiteWords | null> {
   const known = await knownSiteIdentity(record).catch(() => null);
   if (!known) return null;
+  const fields = card ? [["sentence", siteSentenceSource(brief)]] as const
+    : [["sentence", siteSentenceSource(brief)], ["successRule", siteSuccessRuleSource(brief)]] as const;
   const read = (screenings: Screenings) => {
     const view: CompaniesReadSiteWords = {};
-    for (const [field, source] of [["sentence", siteSentenceSource(brief)], ["successRule", siteSuccessRuleSource(brief)]] as const) {
+    for (const [field, source] of fields) {
       if (!siteWordsDeterministic(source, known).trim()) continue;
       const read = siteWordsStateForCompany(source, known, screenings);
       // Shown, being prepared, could not be checked yet after three failed passes (F-10), or held at a limit: each said
@@ -422,7 +427,7 @@ export async function companiesReadSiteWords(requestId: string, record: Record<s
   const firstView = read(first);
   if (first.missing.length) await screenAndWait(requestId, first.missing, waitMs);
   const view = first.missing.length ? read(await loadScreenings(requestId)) : firstView;
-  return withSummaryLine(requestId, view, known, siteSentenceSource(brief));
+  return card ? view : withSummaryLine(requestId, view, known, siteSentenceSource(brief));
 }
 
 /**
@@ -480,7 +485,7 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   if (!record || !access.listed) return null;
   // A described job (owner, 2026-11-29): its own page (`describedJob.ts`).
   if ("described" in access && access.described === true)
-    return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief);
+    return loadDescribedCompanyJobPage(requestId, viewer, record, access.details, brief, listedAsCardOnly(access));
   const { captureId } = siteWalkthroughIdentity(requestId, record);
   const [answerRow, country, known, about, stage, screenings, introduction] = await Promise.all([
     db.collection("inboundRequests").doc(requestId).collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
@@ -653,9 +658,14 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
  * anything else of it, and no packet facts, video reading, brief or simulation: none exists, and none is started from
  * here. Where the video would be, the page offers "Ask for a video" (`videoAsk`). Apply, Not a fit, Need more details,
  * Send my offer and Confirm work as on any listed job.
+ *
+ * `card`: an older job listed as its anonymized job card only (owner, 2026-12-02; `olderJobCard.ts`). The page is narrowed
+ * to the card: the name-screened description (the same name check), the kind and the country, and says it is a job card
+ * without a video (`card: true`). No answers, success rule, summary line, brief title or rows, "Validated" line, other
+ * jobs of the site, video, "Ask for a video" or simulation; nothing is started for it but the name check.
  */
 async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyId: string }, record: Record<string, any>,
-  details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined): Promise<CompanyJobPage> {
+  details: { title: string; taskFamily: string }, brief: FirebaseFirestore.DocumentData | undefined, card = false): Promise<CompanyJobPage> {
   const jobRef = db!.collection("inboundRequests").doc(requestId);
   const [answerRow, country, known, about, askRow, introduction] = await Promise.all([
     jobRef.collection("robotTeamInterest").doc(viewer.companyId).get().then(doc => doc.data()),
@@ -666,14 +676,16 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
       .then(doc => doc.data()).catch(() => undefined),
     companyIntroductionOf(requestId, viewer.companyId),
   ]);
-  const facts = readJobFacts(record);
+  // A card shows no answers (`olderJobCard.ts`).
+  const facts = card ? null : readJobFacts(record);
   const taskFamily = details.taskFamily;
   const question = questionOnReply(answerRow);
   const clarification = question ? clarificationOnReply(answerRow, question.id) : undefined;
   // The job's brief, written at posting from the site's description (owner, 2026-11-30), when it was written from what the
   // record holds now; a job with none gets one written in the background, never waited for (the catalog's rows meanwhile).
+  // A card neither reads nor starts one.
   const { jobBriefOfRecord, requestJobBrief } = await import("./jobBrief");
-  const jobBrief = jobBriefOfRecord(record, brief);
+  const jobBrief = card ? { current: null, wanted: false, estimates: null, sentence: "" } : jobBriefOfRecord(record, brief);
   if (jobBrief.wanted) requestJobBrief(requestId);
   const fitInput = { jobBrief: jobBrief.current, estimates: null, sentence: jobBrief.sentence, facts, taskFamily, reading: null,
     estimated: new Set<JobFactKey>(), robotKinds: robotPreferenceOf(record) };
@@ -685,11 +697,24 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   let fit: FitSummaryRow[], briefTitle: string | null;
   if (!describedJobModelScreening()) {
     sentence = describedJobWordsForCompany(siteSentenceSource(brief), known);
-    successRead = known ? { state: "shown", text: describedJobWordsForCompany(siteSuccessRuleSource(brief), known) } : { state: "pending" };
+    successRead = card ? { state: "shown", text: "" }
+      : known ? { state: "shown", text: describedJobWordsForCompany(siteSuccessRuleSource(brief), known) } : { state: "pending" };
     const text = clarification === undefined ? null : describedJobWordsForCompany(clarification, known) || null;
     replyRead = text === null ? null : { state: "shown", text };
-    fit = companyFitSummary(fitInput, known, NOTHING_SCREENED(), true);
-    briefTitle = companyBriefTitle(jobBrief.current, known, NOTHING_SCREENED(), true);
+    fit = card ? [] : companyFitSummary(fitInput, known, NOTHING_SCREENED(), true);
+    briefTitle = card ? null : companyBriefTitle(jobBrief.current, known, NOTHING_SCREENED(), true);
+  } else if (card) {
+    // The card's one name check: its sentence and the site's own reply, nothing else of it.
+    const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
+      reply: clarification === undefined ? null : siteReplyStateForCompany(clarification, known, results) });
+    const screenings = await loadScreenings(requestId);
+    let words = read(screenings);
+    if (screenings.missing.length && await screenAndWait(requestId, screenings.missing, 4_000)) words = read(await loadScreenings(requestId));
+    sentence = words.sentence;
+    successRead = { state: "shown", text: "" };
+    replyRead = words.reply;
+    fit = [];
+    briefTitle = null;
   } else {
     const read = (results: Screenings) => ({ sentence: siteSentenceForCompany(brief, known, results),
       successRule: siteWordsStateForCompany(siteSuccessRuleSource(brief), known, results),
@@ -707,10 +732,11 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const reply = replyRead?.state === "shown" ? replyRead.text : null;
   // As on a video job's page: the rule once shown; while the site gave one that is not shown yet, said so, never its words.
   const successRule = successRead.state === "shown" ? successRead.text : "";
-  const successRulePending = successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
+  const successRulePending = !card && successRead.state !== "shown" && Boolean(siteSuccessRuleSource(brief));
   // The company reads the site's reply now: its "The site answered your question" is queued if it is not yet (G-8).
   if (reply !== null) await queueClarificationNotice(requestId, viewer.companyId);
-  const summaryLine = await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
+  // No summary line on a card: none is picked (nothing spent) and none is shown.
+  const summaryLine = card ? null : await summaryLineForCompany(requestId, sentence, known, siteSentenceSource(brief));
   const pilot = await import("./pilotOffers").then(({ companyPilotRequestOf }) => companyPilotRequestOf(requestId, viewer.companyId, answerRow))
     .catch(error => { logger.warn({ error, requestId }, "Could not read the site's pilot request"); return null; });
   const pilotSheet = pilot?.request.introducedAtIso ? await import("./pilotOffers").then(({ pilotSheetOf }) =>
@@ -718,20 +744,23 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
   const pilotOfferFit = pilot || isInternalTestJob(record) ? null
     : await import("./pilotOffers").then(({ companyOfferFitFor }) => companyOfferFitFor(requestId, viewer.companyId, record, taskFamily))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the company's own offer"); return null; });
-  const moreFromSite = isInternalTestJob(record) ? undefined
+  const moreFromSite = isInternalTestJob(record) || card ? undefined
     : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
   const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
   // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video".
-  const videoSaved = await import("./videoAsks").then(({ describedVideoSaved }) => describedVideoSaved(requestId, record));
+  // A card says nothing of any video it may have: none is shared.
+  const videoSaved = !card && await import("./videoAsks").then(({ describedVideoSaved }) => describedVideoSaved(requestId, record));
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
     title: details.title,
     // The job's one title for companies (C2-2, X2-6; `companyJobTitle.ts`): the one settled when it was sent, else the
-    // brief's concise title once screened (owner, 2026-11-30), else its summary line, else the category title.
-    headline: companyJobTitle(record, brief, known, describedJobModelScreening(), { briefTitle, summaryLine,
-      categoryTitle: jobHeadline({ kind: null, object: null, actions: [], taskFamily, fallback: jobTitleForDisplay(details.title) }) }),
+    // brief's concise title once screened (owner, 2026-11-30), else its summary line, else the category title. A card's is
+    // the category title.
+    headline: card ? jobHeadline({ kind: null, object: null, actions: [], taskFamily, fallback: jobTitleForDisplay(details.title) })
+      : companyJobTitle(record, brief, known, describedJobModelScreening(), { briefTitle, summaryLine,
+        categoryTitle: jobHeadline({ kind: null, object: null, actions: [], taskFamily, fallback: jobTitleForDisplay(details.title) }) }),
     headlineFacts: rateInWords(facts),
     taskFamily,
     publishedAtIso: String(record.public_task_listing?.approvedAtIso ?? ""),
@@ -745,7 +774,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     country,
     video: videoSaved ? { state: "preparing" } : { state: "none" },
     described: true,
-    ...(videoSaved ? {} : { videoAsk: { askedAtIso } }),
+    ...(card ? { card: true as const } : videoSaved ? {} : { videoAsk: { askedAtIso } }),
     thumbnailUrl: null,
     thumbnailSource: null,
     ...(jobBrief.current?.drawing ? { drawing: jobBrief.current.drawing } : {}),
@@ -770,6 +799,6 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     ...(pilotSheet ? { pilotSheet } : {}),
     ...(pilotOfferFit ? { pilotOfferFit } : {}),
     ...(moreFromSite ? { moreFromSite } : {}),
-    validated: companyValidatedFacts(record, { described: true, taskFamily, reading: null, video: videoSaved }),
+    ...(card ? {} : { validated: companyValidatedFacts(record, { described: true, taskFamily, reading: null, video: videoSaved }) }),
   };
 }
