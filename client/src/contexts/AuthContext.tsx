@@ -81,6 +81,17 @@ const authRequiredPathPatterns = [
   /^\/onboarding(?:\/|$)/,
 ];
 
+/**
+ * Pages that draw themselves while the sign-in is checked and read `loading` themselves. The start form is one (walk
+ * finding F1, 2026-12-02): every site goes through it, it is prerendered and typed in at once, and waiting for the
+ * sign-in here drew nothing over the prerendered page, then a second copy of the page under it once the sign-in came.
+ */
+const drawnWhileAuthLoadsPathPatterns = [/^\/contact\/site-operator\/?$/];
+
+function isDrawnWhileAuthLoads(path: string) {
+  return drawnWhileAuthLoadsPathPatterns.some((pattern) => pattern.test(path));
+}
+
 function isAuthSensitivePath(path: string) {
   return authSensitivePathPatterns.some((pattern) => pattern.test(path));
 }
@@ -756,7 +767,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {(!loading || isDrawnWhileAuthLoads(location)) && children}
     </AuthContext.Provider>
   );
 }

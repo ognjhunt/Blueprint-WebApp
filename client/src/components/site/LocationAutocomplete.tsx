@@ -9,7 +9,7 @@
  * city, state and country from the provider's own structured parts (`placeParts.ts`), never its street, postal code,
  * place id or coordinates, and the country comes only from a picked place, never from typed text.
  */
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { getGoogleMapsApiKey } from "@/lib/client-env";
 import { NEARBY_RADIUS_METERS, US_LOCATION_BIAS, rankLocations, type LocationOrigin } from "@/lib/location-preferences";
 import { googlePlaceParts, photonPlaceParts, type PlaceParts, type SiteLocationParts } from "@/lib/placeParts";
@@ -285,6 +285,12 @@ export function LocationAutocomplete(props: {
   // (on a phone, from the button below) must not close the list it opens.
   const keepOpenUntil = useRef(0);
   const browserKey = getGoogleMapsApiKey();
+  // Text typed before the page's script ran (the start form is in the prerendered page): the field keeps it as typed.
+  // Held only in the input until now, it would be drawn over with the empty value on the next render.
+  useLayoutEffect(() => {
+    const typed = inputRef.current?.value ?? "";
+    if (typed !== value) setValue(typed);
+  }, []);
 
   // Google's script (about 337 KB over 8 requests, measured 2026-12-02) loads when the field is first focused, not on
   // every view of the form: a site that never reaches the place field never pays for it. Until it is ready the field
