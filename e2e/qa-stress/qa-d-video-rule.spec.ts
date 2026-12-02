@@ -26,17 +26,17 @@ async function readyCompany(browser: Browser, request: APIRequestContext, compan
   return { company, idToken, ...await companyTerms(browser, company, jobId) };
 }
 
-test("a poster who never opened the emailed link adds a video: the job still waits for its poster's proof", async ({ page, request, browser }) => {
-  // Finding D-5, fixed (owner, 2026-11-30): AGENTS.md "A job reaches companies once its site agreed to share it, its poster is
-  // proven ..."; a job posted from its description is listed by its video only once its poster is proven (`teamJobAccess`).
+test("a poster who never opened the emailed link adds a video: the job is listed by its video all the same", async ({ page, request, browser }) => {
+  // Finding D-5 (owner, 2026-11-30) is superseded by the owner's direction of 2026-12-02 ("post and done"): a job is listed
+  // before its poster is proven, with or without a video; only the presses that share contact details need the proof.
   test.setTimeout(240_000);
   const missing: string[] = [];
   await localOnly(page.context(), missing);
   const stamp = Date.now();
   const site = siteFor(stamp, "unproven");
   const { requestId } = await postDescribed(page, site, TASK);
-  // Never opens the emailed link: the job waits for its poster's proof.
-  expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+  // Never opens the emailed link: listed all the same.
+  expect((await jobRecord(request, requestId)).access).toEqual({ listed: true, reason: "no_video_yet" });
   await shot(page, "unproven-before-video");
   await addVideo(page);
   expect((await tick(request, requestId)).finished).toBe(true);
@@ -52,7 +52,7 @@ test("a poster who never opened the emailed link adds a video: the job still wai
   await dumpOutbox(request, requestId, "unproven-poster-video");
   await A.context.close();
   expect(missing.concat(A.missing)).toEqual([]);
-  expect(access).toEqual({ listed: false, reason: "poster_not_proven" });
+  expect(access).toMatchObject({ listed: true });
 });
 
 test("a sentence held for a phone number takes a video: what companies read", async ({ page, request, browser }) => {

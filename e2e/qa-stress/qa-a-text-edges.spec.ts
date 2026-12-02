@@ -82,7 +82,8 @@ for (const [index, group] of groups.entries()) {
       expect.soft(result.tapsOk, `${job.id}: the questions asked are the kind's`).toBe(true);
       if (result.answered) expect.soft(result.answersStoredAsChosen, `${job.id}: answers stored as chosen`).toBe(true);
       expect.soft(result.copyProblems, `${job.id}: what the site is told`).toEqual([]);
-      expect.soft(result.access?.reason, `${job.id}: waiting for the emailed link`).toBe("poster_not_proven");
+      // Listed as it is posted, before the emailed link is opened (owner, 2026-12-02).
+      expect.soft(result.access?.reason, `${job.id}: listed before the emailed link is opened`).toBe("no_video_yet");
       expect.soft(result.pageErrors, `${job.id}: page errors`).toEqual([]);
     }
     expect(missing, "routes outside the harness").toEqual([]);

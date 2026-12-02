@@ -321,19 +321,13 @@ test("2 main job (brief off): post, taps, posted state, code, offers, request, a
     await job.page.waitForTimeout(800);
     await words(job.page, "posted state", 2000);
     await shot(job.page, "08-posted-state");
-    await fold(job.page, "posted Send it again", job.page.getByRole("button", { name: "Send it again" }));
+    // Owner, 2026-12-02: the posted state has no "Send it again"; "Email me a code" sits beside a refused press instead.
+    await fold(job.page, "posted Wrong address", job.page.getByRole("button", { name: "Wrong address? Change it" }));
     await fold(job.page, "posted See my job", job.page.getByRole("button", { name: "See my job" }));
     note(`POSTED code field shown: ${await job.page.getByLabel(/6-digit code/).count()}`);
     const rows = await dumpOutbox(request, "main-after-post", job.requestId);
     const link = rows.find(row => row.to && !row.kind.startsWith("robot_team"));
     if (link) note(`JOB LINK EMAIL subject "${link.subject}" :: ${flat(masked(link.body.replace(/\/capture-upload\/[A-Za-z0-9_.-]+/g, "/capture-upload/<token>")), 2000)}`);
-  });
-  await safely("Send it again", async () => {
-    const before = (await outbox(request, job.requestId)).length;
-    await job.page.getByRole("button", { name: "Send it again" }).click();
-    await job.page.waitForTimeout(1200);
-    note(`SEND AGAIN said: ${flat(masked(await job.page.locator("[data-testid=link-email]").innerText().catch(() => "")), 400)}; outbox rows ${before} -> ${(await outbox(request, job.requestId)).length}`);
-    await shot(job.page, "09-posted-send-again", { fullPage: false });
   });
   await safely("job page before proof", async () => {
     await job.page.getByRole("button", { name: "See my job" }).click();
@@ -530,7 +524,7 @@ test("5 recovery: typo, change it, second job, lost link, edit, video, withdraw"
     await page.waitForTimeout(400);
     await shot(page, "30-typo-change-open", { fullPage: false });
     await page.locator("#dj-change-email").fill(right);
-    await page.getByRole("button", { name: "Send the link here" }).click();
+    await page.getByRole("button", { name: "Use this email" }).click();
     await page.waitForTimeout(1500);
     note(`CHANGE said: ${flat(masked(await page.locator("[data-testid=link-email]").innerText().catch(() => "")), 300)}`);
     await shot(page, "31-typo-changed", { fullPage: false });

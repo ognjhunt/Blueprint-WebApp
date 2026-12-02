@@ -124,10 +124,12 @@ test("a job with no video: what the site is asked and told", async ({ page }) =>
   expect(body.descriptionOnly).toBe(true);
   expect(body.descriptionAuthority).toEqual({ granted: true, statementVersion: "2026-11-29.v7" });
   expect(body.consentAttestation ?? null).toBeNull();
-  // The job page opens on the quick taps; leaving them, the page says the emailed link posts it, and offers a video.
+  // The job page opens on the quick taps; leaving them, the job is posted (owner, 2026-12-02: no trip to the inbox first),
+  // and the page offers a video.
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/);
   await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
-  await expect(page.getByText("Open the link we emailed you to put your job in front of companies.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your job is posted." })).toBeVisible();
+  await expect(page.getByText(/Open the link we emailed you|in front of companies/)).toHaveCount(0);
   await page.getByRole("button", { name: "See my job", exact: true }).click();
   await expect(page.getByTestId("add-video-card")).toBeVisible();
   const after = await pageText(page);

@@ -1,7 +1,8 @@
 /**
  * Lane B, case 1: when a job posted with no video is listed and sent (owner, 2026-11-29; `server/utils/describedJob.ts`).
- * Not listed before its poster is proven; listed, and sent to each approved company exactly once, after the emailed link
- * is opened; opening it again, or in a second tab, sends nothing more. A proof for another address does not count. A
+ * Owner, 2026-12-02 ("post and done"): listed as it is posted, before its poster is proven, and sent to each approved
+ * company exactly once; companies read "Poster's email not verified yet" until the emailed link (or its code) proves it.
+ * Opening the link, again, or in a second tab, sends nothing more. A proof for another address does not count. A
  * signed-in account whose email is not verified is not proof until it opens the link; a verified one is.
  */
 import { test, expect } from "@playwright/test";
@@ -28,7 +29,7 @@ function expectSentToEach(sends: Array<Record<string, unknown>>) {
   for (const send of sends) expect(send).toMatchObject({ sentBy: "system" });
 }
 
-test("guest: not listed before the emailed link; listed and sent once after it; reopening and a second tab send nothing more", async ({ browser, request }) => {
+test("guest: listed and sent once at posting, before the emailed link; opening it, reopening and a second tab send nothing more", async ({ browser, request }) => {
   const missing: string[] = [];
   const email = siteEmail("proof");
   const { context, page } = await siteBrowser(browser, laneIp(1, 1), missing);
@@ -36,21 +37,20 @@ test("guest: not listed before the emailed link; listed and sent once after it; 
   // The link handed to the browser proves nothing: it carries no `via`.
   expect(tokenPayload(posted.token).via).toBeUndefined();
   await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
-  await expect(page.getByRole("heading", { name: "Your job is saved." })).toBeVisible();
-  await shot(page, "1-guest-saved-before-proof");
+  await expect(page.getByRole("heading", { name: "Your job is posted." })).toBeVisible();
+  await shot(page, "1-guest-posted-before-proof");
   await page.getByRole("button", { name: "See my job", exact: true }).click();
-  await expect(page.getByTestId("described-status")).toContainText("Check your email", { timeout: 30_000 });
+  await expect(page.getByTestId("described-status")).toContainText("Live", { timeout: 30_000 });
   await shot(page, "1-guest-job-page-before-proof");
 
-  // Not listed, not sent, not visible to any company, and the sweep does not send it.
-  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
-  await autoSend(request);
-  expect((await jobRecord(request, posted.requestId)).sends).toEqual([]);
+  // Listed at posting, and sent once to each approved company; each reads the poster's email as not verified yet.
+  await waitAccess(request, posted.requestId, { listed: true, reason: "no_video_yet" });
+  await expect.poll(async () => (await jobRecord(request, posted.requestId)).sends.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(companies.length);
   for (const company of companies) {
     const view = await companyView(request, company, posted.requestId);
-    expect({ inList: view.inList, job: view.jobStatus, pdf: view.pdfStatus }, company.word).toEqual({ inList: false, job: 404, pdf: 404 });
+    expect({ inList: view.inList, job: view.jobStatus, pdf: view.pdfStatus }, company.word).toEqual({ inList: true, job: 200, pdf: 200 });
+    expect(view.card?.validated?.emailVerified, company.word).toBe(false);
   }
-  expect((await outbox(request, posted.requestId)).filter(row => row.kind === "robot_team_new_task")).toEqual([]);
 
   // The emailed link (in the task_received row) is marked as emailed.
   const link = await emailedLink(request, posted.requestId);
@@ -58,13 +58,14 @@ test("guest: not listed before the emailed link; listed and sent once after it; 
   const rows = await outbox(request, posted.requestId);
   expect(rows.filter(row => row.kind === "task_received").map(row => row.to)).toEqual([email]);
 
-  // Opening the emailed link: listed, and sent once to each approved company.
+  // Opening the emailed link proves the poster: still listed, sent once to each approved company, and now verified.
+  const first = await jobRecord(request, posted.requestId);
+  expectSentToEach(first.sends);
   const emailed = await context.newPage();
   await emailed.goto(link);
   await waitAccess(request, posted.requestId, { listed: true, reason: "no_video_yet" });
-  await expect.poll(async () => (await jobRecord(request, posted.requestId)).sends.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(companies.length);
-  const first = await jobRecord(request, posted.requestId);
-  expectSentToEach(first.sends);
+  await expect.poll(async () => (await companyView(request, companies[0], posted.requestId)).card?.validated?.emailVerified, { timeout: 30_000 })
+    .toBe(true);
   await expect(emailed.getByTestId("described-status")).toContainText("Live", { timeout: 30_000 });
   await shot(emailed, "1-guest-job-page-after-proof");
   const alertsAfterFirst = (await outbox(request, posted.requestId)).filter(row => row.kind === "robot_team_new_task");
@@ -135,16 +136,18 @@ test("a proof for another address does not count: a changed contact email after 
   const sendsA = (await jobRecord(request, jobA.requestId)).sends.length;
 
   // 1. A's contact email changes after the proof (seeded: no route changes it, so the stored key is set to a new address's
-  // key): the proof was for the old address, so the job is no longer listed.
+  // key): the proof was for the old address, so the poster is not proven. Listed all the same (owner, 2026-12-02), and
+  // each company reads its email as not verified yet.
   await patchDoc(request, `inboundRequests/${jobA.requestId}`, { poster_email_key: fsString(posterKeyOf(siteEmail("addr-new"))) },
     ["poster_email_key"]);
-  await waitAccess(request, jobA.requestId, { listed: false, reason: "poster_not_proven" });
-  for (const company of companies) expect((await companyView(request, company, jobA.requestId)).inList, company.word).toBe(false);
+  await waitAccess(request, jobA.requestId, { listed: true });
+  for (const company of companies) expect((await companyView(request, company, jobA.requestId)).card?.validated?.emailVerified, company.word).toBe(false);
 
-  // 2. C carries a proof recorded for B's address (copied from B's job): not proven, not listed.
+  // 2. C carries a proof recorded for B's address (copied from B's job): not proven (listed, its email not verified yet).
   await patchDoc(request, `inboundRequests/${jobC.requestId}`, { poster_email_proof: fsMap({ key: fsString(posterKeyOf(b)),
     proven_at_iso: fsString(new Date().toISOString()) }) }, ["poster_email_proof"]);
-  expect((await jobRecord(request, jobC.requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+  expect((await jobRecord(request, jobC.requestId)).access).toMatchObject({ listed: true });
+  expect((await companyView(request, companies[0], jobC.requestId)).card?.validated?.emailVerified).toBe(false);
 
   // 3. B's own "Your jobs" list cannot open C's job (a link emailed to another job's address).
   await pressYourJobs(request, tokenOfUrl(await emailedLink(request, jobB.requestId)));
@@ -156,9 +159,10 @@ test("a proof for another address does not count: a changed contact email after 
   const openA = await request.post(`${ORIGIN}/api/your-jobs/${listToken}/open`, { data: { jobId: jobA.requestId } });
   expect(openA.status()).toBe(404);
 
-  // 4. C opens its own emailed link: now proven for its own address, listed.
+  // 4. C opens its own emailed link: now proven for its own address.
   await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, jobC.requestId)));
-  await waitAccess(request, jobC.requestId, { listed: true });
+  await expect.poll(async () => (await companyView(request, companies[0], jobC.requestId)).card?.validated?.emailVerified, { timeout: 30_000 })
+    .toBe(true);
   // A's own emailed link proves A's own contact address again (and rewrites the key from it); the send happened once
   // already and is not repeated.
   await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, jobA.requestId)));
@@ -173,13 +177,13 @@ test("signed in: an unverified account is not proof until it opens the link; a v
   const unverified = await postSignedIn(request, idToken, { task: TASK, ip: laneIp(1, 6) }, "1-signed-in-unverified");
   note("1-proof", `unverified post: ${unverified.status} ${JSON.stringify(unverified.body).slice(0, 300)}`);
   expect(unverified.status).toBeLessThan(300);
-  expect((await jobRecord(request, unverified.requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+  // Listed at posting (owner, 2026-12-02), its poster not proven.
+  expect((await jobRecord(request, unverified.requestId)).access).toEqual({ listed: true, reason: "no_video_yet" });
   // Its own page (the link the browser got) does not prove it either.
   if (unverified.token) await openOwnerLinkApi(request, unverified.token);
   await new Promise(resolve => setTimeout(resolve, 1_500));
-  expect((await jobRecord(request, unverified.requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
   const status = await siteStatus(request, unverified.token!);
-  expect(status?.companyStatus?.described).toMatchObject({ posted: true, listed: false, waiting: "proof" });
+  expect(status?.companyStatus?.described).toMatchObject({ posted: true, listed: true, unproven: true });
   const link = await emailedLink(request, unverified.requestId);
   await openOwnerLinkApi(request, tokenOfUrl(link));
   await waitAccess(request, unverified.requestId, { listed: true });
@@ -203,7 +207,8 @@ test("a guest job saved to a verified account with its own address (the claim) i
   const email = siteEmail("claim");
   const posted = await postDescribed(request, { email, task: TASK, ip: laneIp(1, 8) }, "1-claim");
   expect(posted.status).toBe(201);
-  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+  // Listed at posting (owner, 2026-12-02); the claim proves the poster.
+  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: true, reason: "no_video_yet" });
   const claimToken = String(posted.body?.claimUrl ?? "").split("/").pop();
   expect(claimToken).toBeTruthy();
   const idToken = await account(request, email, "lane-b-site-pass");
