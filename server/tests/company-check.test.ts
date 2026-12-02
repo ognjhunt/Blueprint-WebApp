@@ -54,6 +54,99 @@ describe("the email's domain against the website", () => {
     expect(check.domainMatch("ada@arm.example", "https://arm.example.evil.test")).toEqual({ matches: false, reason: "domain_mismatch" });
     expect(check.domainMatch("ada@arm.example", null)).toEqual({ matches: false, reason: "website_invalid" });
   });
+
+  // Owner, 2026-12-02: the same registrable domain, with subdomains on either side, and never a shared suffix.
+  it("matches one registrable domain with subdomains on either side, never two registrants under one public suffix", () => {
+    expect(check.sameOrganization("sales.acme.com", "robots.acme.com")).toBe(true);
+    expect(check.sameOrganization("www.acme.co.uk", "acme.co.uk")).toBe(true);
+    expect(check.sameOrganization("acme.co.uk", "other.co.uk")).toBe(false);
+    expect(check.sameOrganization("acme.github.io", "other.github.io")).toBe(false);
+    expect(check.sameOrganization("acme.com", "acme.com.evil.test")).toBe(false);
+    expect(check.sameOrganization("127.0.0.1", "127.0.0.1")).toBe(false);
+    expect(check.domainMatch("ada@eu.acme.com", "https://robots.acme.com")).toEqual({ matches: true });
+    expect(check.registrableDomain("WWW.Sales.Acme.Co.UK.")).toBe("acme.co.uk");
+    // A regional personal mailbox never qualifies, so a small company's own contact address there ties nobody else to it.
+    expect(check.isPersonalEmailDomain("hotmail.co.uk")).toBe(true);
+    expect(check.domainMatch("ada@hotmail.co.uk", "https://hotmail.co.uk")).toEqual({ matches: false, reason: "webmail" });
+  });
+});
+
+// Owner, 2026-12-02: a parent company's email and its brand's website, tied only on evidence the website's owner controls.
+describe("a work email at another domain than the website", () => {
+  const BRAND = "https://acmerobotics.example";
+  const parent = { email: "ada@acme-group.example", website: BRAND };
+  const brandPage = (extra: string) => `<html><body><h1>Acme Robotics</h1><p>${QUOTE} for food plants.</p>${extra}</body></html>`;
+  const site = (html: string) => vi.fn(async (url: string) => ({ status: 200, finalUrl: url, html }));
+
+  it.each([
+    ["a link to the email's domain", '<a href="https://www.acme-group.example/about">Part of Acme Group</a>'],
+    ["a link to a subdomain of it", "<a href='https://careers.acme-group.example'>Careers</a>"],
+    ["a mailto address at it", '<a href="mailto:sales@acme-group.example?subject=Hi">Email us</a>'],
+    ["an address at it in the text", "<footer>Write to info@acme-group.example</footer>"],
+  ])("approves when the website's home page names it with %s", async (_label, extra) => {
+    const run = deps({ fetchPage: site(brandPage(extra)) });
+    expect(await check.assessCompany(parent, run)).toMatchObject({ outcome: "approved", domainTie: "website_names_email_domain" });
+    expect(run.fetchPage).toHaveBeenCalledTimes(1);
+    expect(run.askModel).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a link in a comment", "<!-- <a href=\"https://acme-group.example\">old</a> -->"],
+    ["a script naming it", "<script>var mail = 'x@acme-group.example'; location.href = 'https://acme-group.example';</script>"],
+    ["a domain that only ends like it", '<a href="https://notacme-group.example">Other</a>'],
+    ["a lookalike address", "<p>ada@acme-group.example.evil.test</p>"],
+  ])("does not count %s", async (_label, extra) => {
+    const run = deps({ fetchPage: vi.fn(async (url: string) => url.startsWith(BRAND)
+      ? { status: 200, finalUrl: url, html: brandPage(extra) } : { status: 200, finalUrl: url, html: "<p>Acme Group</p>" }) });
+    expect(await check.assessCompany(parent, run)).toMatchObject({ outcome: "needs_owner", reasons: ["domain_mismatch"] });
+    expect(run.askModel).not.toHaveBeenCalled();
+  });
+
+  it("approves a brand site whose home page sends visitors to the email's domain, and reads the page it lands on", async () => {
+    const run = deps({ fetchPage: vi.fn(async () => ({ status: 200, finalUrl: "https://www.acme-group.example/robotics", html: HOME })) });
+    expect(await check.assessCompany(parent, run)).toMatchObject({ outcome: "approved", domainTie: "website_redirects_to_email_domain" });
+    expect(run.askModel).toHaveBeenCalledWith({ websiteHost: "acme-group.example", pageText: expect.stringContaining(QUOTE) });
+  });
+
+  // Anyone can point a domain they own at a real company's website: the email domain's own redirect never approves.
+  it("records an email domain that sends visitors to the website for the owner, and does not approve on it or ask the model", async () => {
+    const run = deps({ fetchPage: vi.fn(async (url: string) => url.includes("acme-group")
+      ? { status: 200, finalUrl: `${BRAND}/`, html: brandPage("") } : { status: 200, finalUrl: url, html: brandPage("") }) });
+    expect(await check.assessCompany(parent, run)).toMatchObject({ outcome: "needs_owner", reasons: ["email_domain_tie_only"],
+      domainTie: "email_domain_redirects_to_website" });
+    expect(run.fetchPage.mock.calls.map(([url]) => url)).toEqual([`${BRAND}/`, "https://acme-group.example/"]);
+    expect(run.askModel).not.toHaveBeenCalled();
+  });
+
+  it("does not count the email domain's page linking to the website", async () => {
+    const run = deps({ fetchPage: vi.fn(async (url: string) => url.includes("acme-group")
+      ? { status: 200, finalUrl: url, html: `<a href="${BRAND}">Our robots</a>` } : { status: 200, finalUrl: url, html: brandPage("") }) });
+    expect(await check.assessCompany(parent, run)).toMatchObject({ outcome: "needs_owner", reasons: ["domain_mismatch"] });
+  });
+
+  it("counts the email domain's page against the domain's share of the day, and skips it when the share is used", async () => {
+    const fetchPage = vi.fn(async (url: string) => ({ status: 200, finalUrl: url, html: brandPage("") }));
+    expect(check.COMPANY_CHECK_DOMAIN_DAILY_CAP).toBe(5);
+    for (let index = 0; index < 3; index += 1)
+      expect(await check.assessCompany(parent, deps({ fetchPage }))).toMatchObject({ reasons: ["domain_mismatch"] });
+    // Two units and two fetches for each of the first two (the website, then the email domain), one for the third, whose
+    // second unit was refused; the fourth is held at the share before any fetch.
+    expect(fetchPage).toHaveBeenCalledTimes(5);
+    expect(await check.assessCompany(parent, deps({ fetchPage }))).toMatchObject({ reasons: ["domain_daily_check_cap"] });
+    expect(fetchPage).toHaveBeenCalledTimes(5);
+  });
+
+  it("still refuses a website that sends visitors to a third domain", async () => {
+    const run = deps({ fetchPage: vi.fn(async () => ({ status: 200, finalUrl: "https://elsewhere.example/", html: brandPage("") })) });
+    expect(await check.assessCompany(parent, run)).toMatchObject({ outcome: "needs_owner", reasons: ["redirected_off_domain"] });
+  });
+
+  it("records the tie on the approval and its note, and shows the owner the tie", async () => {
+    const { id } = await apply({ email: "ada@acme-group.example", website: BRAND });
+    await check.checkCompanyApplication(id, deps({ fetchPage: site(brandPage('<a href="https://acme-group.example">Acme Group</a>')) }));
+    expect(stored(id)).toMatchObject({ status: "approved", companyCheck: { domainTie: "website_names_email_domain" },
+      decisionNote: "Approved by the published rule: the website's home page names the work email's domain, and the website shows the company deploys robots." });
+  });
 });
 
 describe("the page and the quote", () => {
@@ -86,13 +179,20 @@ describe("what the rule finds", () => {
     expect(run.fetchPage).toHaveBeenCalledWith("https://arm.example/home");
   });
 
-  it.each([
-    ["webmail", { email: "ada@gmail.com" }, {}],
-    ["domain_mismatch", { website: "https://other.example" }, {}],
-  ])("sends %s to the owner without fetching, asking a model or counting against the cap", async (reason, change, _unused) => {
+  it("sends webmail to the owner without fetching, asking a model or counting against the cap", async () => {
     const run = deps();
-    expect(await check.assessCompany({ ...record, ...change }, run)).toMatchObject({ outcome: "needs_owner", reasons: [reason] });
+    expect(await check.assessCompany({ ...record, email: "ada@gmail.com" }, run)).toMatchObject({ outcome: "needs_owner", reasons: ["webmail"] });
     expect(run.fetchPage).not.toHaveBeenCalled();
+    expect(run.askModel).not.toHaveBeenCalled();
+    expect([...state.docs.keys()].some(key => key.startsWith(check.COMPANY_CHECK_COUNTER_COLLECTION))).toBe(false);
+  });
+
+  it("sends another domain with no tie to the owner: the website's home page and the email domain's are read, no model is asked", async () => {
+    const run = deps();
+    expect(await check.assessCompany({ ...record, website: "https://other.example/about?x=1" }, run))
+      .toMatchObject({ outcome: "needs_owner", reasons: ["domain_mismatch"] });
+    // The home page only (never a deeper page the applicant chose), then the email domain's home page.
+    expect(run.fetchPage.mock.calls.map(([url]) => url)).toEqual(["https://other.example/", "https://arm.example/"]);
     expect(run.askModel).not.toHaveBeenCalled();
     expect([...state.docs.keys()].some(key => key.startsWith(check.COMPANY_CHECK_COUNTER_COLLECTION))).toBe(false);
   });
@@ -284,6 +384,32 @@ describe("the catch-up sweep", () => {
     expect(stored(id)).toMatchObject({ status: "approved", companyCheck: { outcome: "approved" } });
     expect(slack).toHaveBeenCalledTimes(2);
     expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: true, check: { outcome: "approved", reasons: [] } });
+  });
+
+  // Owner, 2026-12-02: a website or a model that did not answer is tried again an hour later, not a day.
+  it("tries a website that did not answer again an hour later, and a day's cap once the UTC day turns", async () => {
+    const at = Date.parse("2026-11-23T12:00:00.000Z");
+    const failed = (reasons: string[]) => ({ schemaVersion: "company_check.v1" as const, checkedAtIso: new Date(at).toISOString(),
+      outcome: "needs_owner" as const, reasons: reasons as never, emailDomain: "arm.example", website: "https://arm.example" });
+    for (const reason of ["website_unreadable", "model_unavailable", "check_failed"]) {
+      expect(check.applicationCheckDue(failed([reason]), at + check.COMPANY_APPLICATION_RETRY_MS - 1)).toBe(false);
+      expect(check.applicationCheckDue(failed([reason]), at + check.COMPANY_APPLICATION_RETRY_MS)).toBe(true);
+    }
+    expect(check.COMPANY_APPLICATION_RETRY_MS).toBe(60 * 60 * 1000);
+    for (const reason of ["daily_check_cap", "domain_daily_check_cap"]) {
+      expect(check.applicationCheckDue(failed([reason]), Date.parse("2026-11-23T23:59:59.000Z"))).toBe(false);
+      expect(check.applicationCheckDue(failed([reason]), Date.parse("2026-11-24T00:00:00.000Z"))).toBe(true);
+    }
+    expect(check.applicationCheckDue(failed(["domain_mismatch"]), at + 30 * 24 * 3_600_000)).toBe(false);
+
+    const { id, record } = await apply();
+    state.docs.set(`${early.ROBOT_TEAM_ACCESS_COLLECTION}/${id}`, { ...stored(id), appliedAtIso: "2026-11-23T11:00:00.000Z" });
+    await check.checkNewCompanyApplication(record, deps({ fetchPage: vi.fn(async () => { throw new Error("down"); }) }));
+    expect(stored(id)).toMatchObject({ status: "applied", companyCheck: { reasons: ["website_unreadable"] } });
+    const hourLater = () => new Date(at + check.COMPANY_APPLICATION_RETRY_MS);
+    expect(await check.sweepUncheckedCompanyApplications(at + check.COMPANY_APPLICATION_RETRY_MS - 60_000, deps())).toBe(0);
+    expect(await check.sweepUncheckedCompanyApplications(hourLater().getTime(), deps({ now: hourLater }))).toBe(1);
+    expect(stored(id)).toMatchObject({ status: "approved" });
   });
 
   it("never checks again an application the rule sent to the owner for a reason that holds", async () => {
