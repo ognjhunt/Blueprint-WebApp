@@ -7,7 +7,8 @@ import type { AgentProvider } from "./types";
  * One closed set of reasons a provider call failed, for the Anthropic and
  * OpenAI SDK error objects and the adapters' own typed stop failures.
  *
- * Only `no_funds` may ever move a call to another provider. Everything here is
+ * Of these classes only `no_funds` moves a call to another provider; an
+ * outage (`providerOutageOf`, below) is the only other reason. Everything here is
  * read from typed fields (HTTP status, `error.type`, `error.code` or
  * `error.details.error_code`), with ONE exception below; both providers say
  * their messages can change. A shape the documentation does not settle is not
@@ -186,6 +187,43 @@ export function classifyProviderError(error: unknown, provider: AgentProvider | 
     link = (link as { cause?: unknown }).cause;
   }
   return { error_class: "other", provider, sdk: "unknown", status: null, type: null, code: null };
+}
+
+/**
+ * Why a call failed when the provider itself was down, or null for any other
+ * failure. Kept apart from the error classes above, which are the same in the
+ * website and the Pipeline: this only decides whether a run may move to the
+ * next provider (runtime.ts, `executeTask`).
+ *
+ * - "server_error": the provider answered with a 5xx status (an overload
+ *   included), or Anthropic's stream reported its own overload or API error.
+ * - "timeout": no answer in time (the SDKs' connection timeout, or a 408).
+ * - "connection": the connection failed or dropped before an answer.
+ *
+ * Never a 4xx (a request the provider refused as invalid, unauthorised, rate
+ * limited or out of funds), a refusal, a truncated answer or an error that is
+ * not the SDKs' own. Read from typed fields and SDK classes only.
+ */
+export type ProviderOutage = "server_error" | "timeout" | "connection";
+
+export function providerOutageOf(error: unknown): ProviderOutage | null {
+  let link: unknown = error;
+  for (let depth = 0; depth < 8 && link && typeof link === "object"; depth += 1) {
+    if (link instanceof ProviderRefusalError || link instanceof ProviderOutputTruncatedError
+      || link instanceof ProviderUnexpectedStopError) return null;
+    // A timeout is a connection error to both SDKs, so it is asked first.
+    if (isInstance(link, OpenAI?.APIConnectionTimeoutError) || isInstance(link, Anthropic?.APIConnectionTimeoutError)) return "timeout";
+    if (isInstance(link, OpenAI?.APIConnectionError) || isInstance(link, Anthropic?.APIConnectionError)) return "connection";
+    if (isInstance(link, OpenAI?.APIError) || isInstance(link, Anthropic?.APIError)) {
+      const status = typeof (link as { status?: unknown }).status === "number" ? (link as { status: number }).status : null;
+      if (status !== null) return status >= 500 ? "server_error" : status === 408 ? "timeout" : null;
+      const body = record(record((link as { error?: unknown }).error)?.error);
+      const type = text((link as { type?: unknown }).type) ?? text(body?.type);
+      return type === "overloaded_error" || type === "api_error" ? "server_error" : null;
+    }
+    link = (link as { cause?: unknown }).cause;
+  }
+  return null;
 }
 
 function classifyOne(error: unknown, provider: AgentProvider | null): ProviderErrorClassification | null {
