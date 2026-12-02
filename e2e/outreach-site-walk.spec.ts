@@ -19,7 +19,7 @@ import path from "node:path";
 import { initializeApp, getApps } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { crossRuntimeArtifactDigest } from "../server/utils/crossRuntimeCanonical";
-import { VIDEO_TOO_LARGE } from "../client/src/lib/captureVideoLimit";
+import { videoTooLargeMessage } from "../client/src/lib/captureVideoLimit";
 import { FILMING_NOTICE } from "../client/src/lib/footageNotice";
 import { PROJECT, VIDEO, localOnly, openEmailedLink, publishCompanyClip, startWithVideo, tick } from "./site-answer-journey-helpers";
 import { pickSitePlace } from "./helpers/sitePlace";
@@ -161,9 +161,10 @@ test("a video over the upload limit: what the site reads", async ({ page }) => {
   await page.locator('input[type="file"]').first().setInputFiles(big);
   const response = await uploaded;
   console.log("[too big] server:", response.status(), await response.text());
-  // Fixed 2026-11-27 (D1): 413 with a sentence the site can act on, shown alone.
+  // Fixed 2026-11-27 (D1): 413 with a sentence the site can act on, shown alone. It names the limit the server runs with
+  // (owner, 2026-12-02: 1 GB by default; here the small limit this run set).
   expect(response.status()).toBe(413);
-  await expect(page.getByText(VIDEO_TOO_LARGE)).toBeVisible();
+  await expect(page.getByText(videoTooLargeMessage(limit))).toBeVisible();
   console.log("[too big] the site reads:", (await pageText(page)).slice(0, 1000));
   expect(await pageText(page)).not.toContain("We couldn't confirm your video arrived");
   // The same file cannot be sent again from here.

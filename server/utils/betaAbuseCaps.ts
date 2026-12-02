@@ -16,11 +16,13 @@ import {
  * times the single instance restarts. They sit behind the existing in-memory
  * limiters, which still absorb bursts before anything reaches Firestore.
  *
- * Defaults are sized from the observed beta, not from hope: the invited cohort
- * is 3–5 sites, the Resend free plan sends 100 emails a day, and a typical
- * walkthrough is about 60 MB (2 GiB is the upload ceiling). Each default is an
- * env var so the founder can raise it in Render without a deploy. A limit of 0
- * closes that path; there is no "unlimited" value on purpose.
+ * Defaults are sized from the observed beta, not from hope: the Resend free
+ * plan sends 100 emails a day, and a typical walkthrough is about 60 MB (1 GB is
+ * the upload ceiling, `captureVideoLimit.ts`). Each default is an env var so the
+ * founder can raise it in Render without a deploy. A limit of 0 closes that
+ * path; there is no "unlimited" value on purpose. There is no platform-wide
+ * daily intake cap (owner, 2026-12-02): `BLUEPRINT_INTAKE_DAILY_LIMIT` is only
+ * the intake's kill switch (`intakeClosed`).
  */
 
 type Env = NodeJS.ProcessEnv;
@@ -42,18 +44,34 @@ function usdFromEnv(env: Env, key: string, fallback: number): number {
 /* ------------------------------------------------------------ intake */
 
 export const INTAKE_CAP_DEFAULTS = {
-  /** Every intake can start Blueprint-paid preparation (~$40-70 a job, 2026-11 cost model), and the invited
-   * beta is 3-5 sites, so 5 a day caps open-intake exposure near one day of real use (owner decision D-13). */
-  global: 5,
-  /** An office NAT can carry several honest sites; one network cannot open the day's whole quota. */
+  /** An office NAT can carry several honest sites; one network cannot post without end. */
   perIp: 20,
   /** The 15-minute limiter allows 3; a person rarely starts more than a handful of jobs in a day. */
   perEmail: 5,
 } as const;
 
+/**
+ * What `BLUEPRINT_INTAKE_DAILY_LIMIT` holds. It keeps one meaning (owner, 2026-12-02): `0` closes intake for everyone,
+ * the intake's kill switch. The platform-wide cap of 5 jobs a day it once set is gone: that cap was sized for ~$40-70 of
+ * preparation a job and 3-5 invited sites, and a job posted from its description now spends cents (the name check and
+ * the brief), already held under the job's $40 cap, the brief's daily limit for unproven posters and the account's
+ * monthly limit. Any other value is ignored, so a 5 still set in Render caps nothing; startup says so once
+ * (`server/index.ts`).
+ */
+export function intakeDailyLimitSetting(env: Env = process.env): { state: "unset" | "closed" | "ignored"; value: string | null } {
+  const raw = String(env.BLUEPRINT_INTAKE_DAILY_LIMIT ?? "").trim();
+  if (!raw) return { state: "unset", value: null };
+  return Number(raw) === 0 ? { state: "closed", value: raw } : { state: "ignored", value: raw.slice(0, 40) };
+}
+
+/** The intake's kill switch: `BLUEPRINT_INTAKE_DAILY_LIMIT=0` (`intakeDailyLimitSetting`). */
+export function intakeClosed(env: Env = process.env): boolean {
+  return intakeDailyLimitSetting(env).state === "closed";
+}
+
 export function intakeCapLimits(env: Env = process.env) {
   return {
-    global: limitFromEnv(env, "BLUEPRINT_INTAKE_DAILY_LIMIT", INTAKE_CAP_DEFAULTS.global),
+    closed: intakeClosed(env),
     perIp: limitFromEnv(env, "BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT", INTAKE_CAP_DEFAULTS.perIp),
     perEmail: limitFromEnv(env, "BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT", INTAKE_CAP_DEFAULTS.perEmail),
   };
@@ -80,27 +98,30 @@ export function mailboxSubject(address: string): string {
  * One durable admission per intake. The request id is the idempotency key, so
  * a retried or racing submission of the same request is never charged twice.
  *
- * Who counts where (owner-approved, 2026-11-30):
- * - the global cap counts only a post whose poster is proven at posting: a
- *   verified account (`accountVerified`) or an address proven on another of
- *   its jobs (`addressProven`, `sitePoster.emailProvenOnAJob`). An unproven
- *   guest's post counts toward the per-IP and per-email caps only, so one
- *   stranger cannot close the start form for every site (stress test I-6). A
- *   global limit of 0 still closes intake for everyone;
- * - an address proven on another of its jobs passes the per-email cap, so a
- *   stranger typing a site's address cannot stop the site posting (B-1, I-5).
+ * Who counts where:
+ * - there is no platform-wide daily cap (owner, 2026-12-02). With the kill switch closed (`intakeClosed`) every intake
+ *   is refused before any counter is touched; its refusal keeps the code the global cap had (`intake_global_daily_limit`),
+ *   so the start form still reads it as definitive: nothing was saved;
+ * - every other intake counts toward its network's and its mailbox's daily caps, except that an address proven on
+ *   another of its jobs (`addressProven`, `sitePoster.emailProvenOnAJob`) passes the per-email cap, so a stranger typing
+ *   a site's address cannot stop the site posting (B-1, I-5; owner-approved, 2026-11-30).
  */
+export const INTAKE_CLOSED_CAP = "intake_global";
+
 export async function admitIntake(input: { requestId: string; clientIp: string; email: string; failClosed: boolean;
-  accountVerified?: boolean; addressProven?: () => Promise<boolean> }, options: DailyCapOptions = {}): Promise<DailyCapDecision> {
+  addressProven?: () => Promise<boolean> }, options: DailyCapOptions = {}): Promise<DailyCapDecision> {
   const limits = intakeCapLimits(options.env ?? process.env);
+  if (limits.closed) {
+    const now = options.now ? options.now() : new Date();
+    return { allowed: false, day: now.toISOString().slice(0, 10), reason: "limit_reached", cap: INTAKE_CLOSED_CAP, used: 0,
+      limit: 0, retryAfterSeconds: secondsUntilNextUtcDay(now) };
+  }
   const addressProven = input.addressProven ? await input.addressProven() : false;
-  const countsGlobally = limits.global === 0 || input.accountVerified === true || addressProven;
   return consumeDailyCaps({
     scope: "inbound_intake",
     idempotencyKey: input.requestId,
     failClosed: input.failClosed,
     caps: [
-      ...(countsGlobally ? [{ name: "intake_global", limit: limits.global }] : []),
       { name: "intake_ip", limit: limits.perIp, subject: input.clientIp },
       ...(addressProven ? [] : [{ name: "intake_email", limit: limits.perEmail, subject: mailboxSubject(input.email) }]),
     ],
@@ -115,10 +136,12 @@ export function intakeRefusal(decision: Exclude<DailyCapDecision, { allowed: tru
     return { status: 503, code: "intake_capacity_unavailable", retryAfterSeconds: decision.retryAfterSeconds,
       message: `We could not accept new jobs just now. Please try again in a minute, or ${CONTACT}.` };
   }
-  // The per-address cap says what the general limit says (stress test I-5, owner-approved 2026-11-30): its own words told a
-  // stranger who typed a site's address that the address had started jobs today. Its code stays, for the client.
+  // The per-address cap says what the general limit said (stress test I-5, owner-approved 2026-11-30): its own words told a
+  // stranger who typed a site's address that the address had started jobs today. Its code stays, for the client. The kill
+  // switch says intake is closed, not that a day's limit was reached: it holds until someone opens it again.
   const message = decision.cap === "intake_ip"
     ? `Too many jobs have been started from this network today. Please try again tomorrow, or ${CONTACT}.`
+    : decision.cap === INTAKE_CLOSED_CAP ? `We are not taking new jobs just now. Please try again later, or ${CONTACT}.`
     : `We have reached today's limit for new jobs. Please try again tomorrow, or ${CONTACT}.`;
   return { status: 429, code: `${decision.cap}_daily_limit`, retryAfterSeconds: decision.retryAfterSeconds, message };
 }
@@ -181,9 +204,9 @@ export function intakeMessageSuppression(kind: "task_received" | "confirmation" 
 
 const MIB = 1024 * 1024;
 export const UPLOAD_CAP_DEFAULTS_MB = {
-  /** ~340 typical 60 MB walkthroughs or ten 2 GiB uploads; bounds a month of junk to ~600 GB. */
+  /** ~340 typical 60 MB walkthroughs or about twenty 1 GB uploads; bounds a month of junk to ~600 GB. */
   global: 20_480,
-  /** One full 2 GiB upload plus one complete retry. */
+  /** Sized for one full 2 GiB upload plus one complete retry, the upload limit until 2026-12-02 (now 1 GB). */
   perJob: 4_096,
 } as const;
 

@@ -1,11 +1,30 @@
 /**
- * The United States state of a job whose place was typed, not picked from a suggestion. Only the state is ever read
+ * The United States state of a job whose place was typed, not picked from a suggestion. Only the state is read here
  * from free text, never a city: typed text can hold a site's name or street, and a company must never be shown those.
  * The state is taken only when the typed place ends with a state's name or its two-letter code as a whole
  * comma-separated part, optionally followed by a country part ("Austin, Texas", "Austin, TX", "Austin, TX, USA",
  * "Texas"). A closed list; nothing else matches.
+ *
+ * One other reading of typed text exists (owner, 2026-12-02): a US address the start form sent as typed because no
+ * address provider could answer for it (`siteLocationMetadata.source` "typed"). The server reads that text itself with
+ * the form's own rule (`typedPlaceMetadata`, `client/src/lib/typedUsAddress.ts`), which takes a city only from the place a
+ * city has in a full address, after a street part, and only when it reads as a city's name.
  */
 import type { PlaceLocationMetadata } from "../types/inbound-request";
+import { typedUsAddress } from "../../client/src/lib/typedUsAddress";
+
+/**
+ * The stored place for a US address typed when no provider could answer for it (source "typed"): only what the server
+ * itself reads from the typed place (`typedUsAddress`): the city when a full address gives one, the state and the
+ * country, whatever else the browser sent. Text that does not read as a US address gives no place. Any other source
+ * is unchanged.
+ */
+export function typedPlaceMetadata(metadata: PlaceLocationMetadata | null, typedPlace: string): PlaceLocationMetadata | null {
+  if (metadata?.source !== "typed") return metadata;
+  const read = typedUsAddress(typedPlace);
+  return read ? { source: "typed", placeId: null, formattedAddress: null, lat: null, lng: null, city: read.city ?? null,
+    state: read.state, country: read.country, postalCode: null } : null;
+}
 
 export const US_STATES: Readonly<Record<string, string>> = {
   AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut",

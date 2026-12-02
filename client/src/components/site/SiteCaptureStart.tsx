@@ -7,8 +7,10 @@ import { CaptureHandoffQr } from "@/components/site/CaptureHandoffQr";
 import { CaptureLiveStatus } from "@/components/site/CaptureLiveStatus";
 import { LocationAutocomplete, type ChosenPlace, type LocationFieldHandle, type SettledPlace } from "@/components/site/LocationAutocomplete";
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
+import { typedUsAddress } from "@/lib/typedUsAddress";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
+  captureRegionAheadLine,
   captureRegionHeldNotice,
   captureRegionNotice,
   isApprovedCaptureRegion,
@@ -112,16 +114,18 @@ const regionOfPlace = (place: ChosenPlace): CaptureRegion | "" => place.countryC
 /** The draft store's refusal when another tab changed the draft (`freezeSiteCaptureRecovery`): plain, so shown as is. */
 const DRAFT_CHANGED_IN_ANOTHER_TAB = /^This draft was changed in another tab\./;
 /**
- * Said under the address when the button is pressed with an address typed and not picked (owner, 2026-12-01): the country
- * comes only from a picked place, never from typed text, so the suggestions for it open under the field.
+ * Said under the address when the button is pressed with an address typed and not picked, and a provider has suggestions
+ * for it (owner, 2026-12-01): the country comes from a picked place, so the suggestions open under the field. Typed text
+ * is read only when no provider can answer for it (owner, 2026-12-02; `typedUsAddress`).
  */
 export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list.";
 /**
- * Typed text that no address provider could find or answer for (owner, 2026-12-01: the start form never asks for a
- * country, and a job with no country is saved but never listed, so it is not posted half-way): said under the field,
- * and the draft stays as typed.
+ * Typed text that no address provider could find or answer for, and that does not end as a US address does (owner,
+ * 2026-12-02: a typed US address with a state or a ZIP code is then taken as typed, `typedUsAddress`): said under the
+ * field, with what would let it through, and the draft stays as typed. A job with no country is saved but never listed,
+ * so it is not posted half-way (owner, 2026-12-01).
  */
-export const PLACE_NOT_FOUND = "We couldn't find that address. Check it and try again, or choose it from the list.";
+export const PLACE_NOT_FOUND = "We couldn't find that address. Add its state or ZIP code, or choose it from the list.";
 /** Said under the description box when the button is pressed with nothing in it (owner, 2026-11-30: never "one sentence"). */
 const TASK_MISSING = "Say what the robot should do.";
 /**
@@ -558,10 +562,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     // The place is required (CLAUDE.md: "a description, the place and an email"; owner, 2026-11-30, S-7).
     const typedPlace = String(new FormData(formRef.current!).get("startLocation") ?? "").trim();
     const placeMissing = !retained && !typedPlace;
-    // Its country comes only from a place the person picked, a suggestion or "Use my location" (owner, 2026-12-01; the
-    // privacy gate: typed text is never read for a country, "Perth, WA" is not in the US), or from an older form's country
-    // select while the address is unedited. Typed text not picked is asked about once more: with suggestions for it, the
-    // person chooses one; only when no provider could answer for it is it sent as typed, with no country.
+    // Its country comes from a place the person picked, a suggestion or "Use my location" (owner, 2026-12-01), or from an
+    // older form's country select while the address is unedited. Typed text not picked is asked about once more: with
+    // suggestions for it, the person chooses one. Only when no provider could answer for it (owner, 2026-12-02, overriding
+    // the rule of 2026-12-01 for this case alone) is a typed US address taken as typed: one that ends with a state or a ZIP
+    // code (`typedUsAddress`), sent with the country, the state and, in a full address, the city, source "typed".
+    // Anything else typed is asked about again ("Perth, WA" with suggestions for it is still chosen from the list).
     const pickedHere = Boolean(regionPlace) && regionPlace!.trim() === typedPlace;
     const chosenByHand = regionManuallySet && Boolean(region);
     let settled: SettledPlace | null = null;
@@ -574,7 +580,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       if (!active.current) return;
     }
     const placeToChoose = settled?.kind === "choose";
-    const placeNotFound = settled?.kind === "unanswered";
+    const typedUs = settled?.kind === "unanswered" ? typedUsAddress(typedPlace) : null;
+    const placeNotFound = settled?.kind === "unanswered" && !typedUs;
     if (!retained && (emailRefusal || videoMissing || taskMissing || taskTooLong || placeMissing || placeToChoose || placeNotFound)) {
       setEmailError(emailRefusal ? EMAIL_REFUSAL_SENTENCES[emailRefusal] : null);
       setTaskError(taskMissing ? TASK_MISSING : taskTooLong ? jobDescriptionTooLong(typedTask.length) : null);
@@ -588,11 +595,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       }, 0);
       return;
     }
-    // The country and parts this press sends: a place settled just now gives its own; else the form's, whose parts go
-    // only with the place they came from.
+    // The country and parts this press sends: a place settled just now gives its own, and a typed US address its own
+    // (above); else the form's, whose parts go only with the place they came from.
     const pickedNow = settled?.kind === "picked" ? settled.place : null;
-    const sendRegion: CaptureRegion | "" = pickedNow ? regionOfPlace(pickedNow) : settled ? "" : region;
-    const sendParts = pickedNow?.countryCode ? siteLocationParts(pickedNow) : settled ? null : pickedHere ? placeParts : null;
+    const sendRegion: CaptureRegion | "" = pickedNow ? regionOfPlace(pickedNow) : typedUs ? "us" : settled ? "" : region;
+    const sendParts = pickedNow?.countryCode ? siteLocationParts(pickedNow) : typedUs ?? (settled ? null : pickedHere ? placeParts : null);
     // A pick settled only now can change the line under the button (a site outside the United States saves under its own
     // line): the form shows it, and the person reads it and presses again.
     if (!retained && (sendRegion === "non_us") !== (region === "non_us")) return;
@@ -604,7 +611,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!retained && footageWanted && !footage) return;
 
     const data = new FormData(formRef.current!);
-    const operationRecovery = recovery.current;
+    // A typed US address sends the country "us": the saved submission's draft carries it too, as the draft store requires,
+    // with no place label, so a reload never reads the country back from the typed text.
+    const operationRecovery: SiteCaptureRecovery = typedUs && !retained
+      ? { ...recovery.current, draft: { ...recovery.current.draft, region: "us", regionManuallySet: false } }
+      : recovery.current;
     let savedAnswers = retained ? JSON.parse(retained.body) as Record<string, unknown> : null;
     const savedFields: Record<string, string> = { startTask: "taskStatement", startLocation: "siteLocation", startEmail: "email" };
     const read = (key: string) => String(savedAnswers ? savedAnswers[savedFields[key]] ?? "" : data.get(key) ?? "").trim();
@@ -642,7 +653,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           // Its words are not removed alone from what companies read (`siteIdentity.ts`, owner, 2026-12-01: street address).
           siteName: location,
           siteLocation: location,
-          // The picked place's city, state and country from the provider's own parts; never from typed text.
+          // The picked place's city, state and country from the provider's own parts; from typed text only for a typed US
+          // address no provider could answer for (source "typed", read again by the server, `typedPlaceMetadata`).
           ...(sendParts ? { siteLocationMetadata: sendParts } : {}),
           taskStatement: read("startTask"),
           taskDescription: read("startTask"),
@@ -1028,6 +1040,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         )}
 
         <div className="dj-card">
+        {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States for
+            now, said above the box rather than only under the button once the form is filled. */}
+        <p className="bare-helper dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
         {/* The job, described (owner, 2026-11-20: a job reaches deployment companies only with it; 2026-11-30: "as descriptive
             as possible"). A box that grows with the text, what helps behind one quiet line (never required; S2-8), a counter
             only near the limit. Nothing under it asks to be agreed to: pressing the button under the one line confirms the
@@ -1089,7 +1104,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             defaultValue={recovery.current.draft.location}
             maxLength={300}
             invalid={Boolean(placeError)}
-            describedBy={describedBy("start-location", { helper: true, error: placeError })}
+            describedBy={[describedBy("start-location", { helper: true, error: placeError }),
+              region === "non_us" ? "start-location-region" : null].filter(Boolean).join(" ") || undefined}
             onSelectionChange={(place) => {
               if (place) setPlaceError(null);
               setRegionManuallySet(false);
@@ -1099,8 +1115,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               if (place) retainDraft(place);
             }}
             onInputChange={(text) => {
-              // Privacy gate: typed text is never read for a country ("Perth, WA" is not in the US). Only a place
-              // chosen from the suggestions, or "Use my location", resolves it; an edit drops any country held before.
+              // Typed text is not read for a country as it is typed ("Perth, WA" is not in the US). A place chosen from the
+              // suggestions, or "Use my location", resolves it; an edit drops any country held before. Only at the press,
+              // when no provider can answer for the text, is a typed US address read (`typedUsAddress`, owner 2026-12-02).
               setRegionManuallySet(false);
               setRegion("");
               setRegionPlace(null);
@@ -1108,11 +1125,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               if (text.trim()) setPlaceError(null);
             }}
           />
+          {/* No country select (owner, 2026-12-01): the country comes only from the address picked. An address picked
+              outside the United States is said here, at the field, the moment it is picked (owner, 2026-12-02), not only
+              by the button's "Save my job"; the live region is always there, so the line is announced when it appears. */}
+          <div role="status" aria-live="polite" className="dj-region-status">
+            {region === "non_us" && <p className="bare-notice" id="start-location-region">{captureRegionNotice}</p>}
+          </div>
           </BareField>
         </div>
-
-        {/* No country select (owner, 2026-12-01): the country comes only from the address picked. */}
-        {region === "non_us" && <div className="bare-group"><BareNotice>{captureRegionNotice}</BareNotice></div>}
 
         {!currentUser && (
           <div className="dj-field">

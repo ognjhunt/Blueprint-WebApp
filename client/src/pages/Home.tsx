@@ -6,6 +6,7 @@ import { FREE_FOR_SITES, HOME_SEO_DESCRIPTION, HOME_SEO_TITLE, HOME_SUB_LINE, HO
 import { Camera } from "lucide-react";
 import { organizationJsonLd, webPageJsonLd, websiteJsonLd } from "@/lib/seoStructuredData";
 import { COMPANIES_HOME_LINK, COMPANIES_PATH } from "@/lib/companyProfiles";
+import { captureRegionAheadLine } from "@/data/captureResidency";
 
 export default function Home() {
   return (
@@ -20,6 +21,8 @@ export default function Home() {
             </div>
             <BareGroup className="bare-home-start">
               <BareButton href="/contact/site-operator" helper={FREE_FOR_SITES}>{START_JOB}</BareButton>
+              {/* Before a site starts (owner, 2026-12-02): jobs are listed only from the United States for now. */}
+              <p className="bare-helper bare-home-region">{captureRegionAheadLine}</p>
             </BareGroup>
             <BareGroup>
               <BareSteps id="how-it-works" label="How it works" steps={HOW_STEPS.map(step => ({ ...step }))} />

@@ -33,6 +33,10 @@
 .dj-start .location-actions:has(> .location-use[data-idle]):not(:has(> :not(.location-use):not(:empty))) { margin-top: 0; }
 .dj-start .bare-group.dj-submit { margin-top: 16px; }
 .dj-field + .dj-field { border-top: 1px solid #e6e7e1; }
+/* The line above the description box (owner, 2026-12-02): jobs are shown only from the United States for now. One quiet
+   line, so "Post my job" stays above the fold at 390. The address field's notice for a place outside it sits under the box. */
+.dj-card > .dj-region-line { margin: 8px 0 0; }
+.dj-region-status > .bare-notice { margin-top: 8px; }
 .dj-field-plain { grid-template-columns: minmax(0, 1fr); }
 .dj-field-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin-top: 2px;
   border-radius: 10px; background: #e9efe6; color: var(--bare-green, #203d2e); }

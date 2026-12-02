@@ -167,9 +167,11 @@ current limits on the Resend pricing page). Expected beta volume per new site:
 1 task-received or confirmation email, 1 ops notice, plus lifecycle and
 status-update emails over the following weeks (typically 3–6 per active site),
 and robot-team result/new-task emails. Ops notices and escalations count too.
-Around **15–20 new sites a day** would reach the daily cap; the intake cap
-(5 new jobs a day by default, below) keeps new sites under that unless it is
-raised. The durable intake
+Around **15–20 new sites a day** would reach the daily cap. There is no daily
+cap on new jobs (owner, 2026-12-02; it was 5 a day), so nothing keeps new sites
+under that: each new job still sends Blueprint one ops notice email, and the
+email plan, not the form, is what runs out first. Upgrade before a wave that
+could bring more than about 20 sites in a day. The durable intake
 message caps (below) keep first-touch email to at most 40 a day and 2 per
 recipient, so the form cannot be used to flood a third party's inbox.
 
@@ -193,8 +195,8 @@ the others. IPs, email addresses and job ids are stored only as HMAC keys.
 
 | Cap | Env (default) | Applies to | Over cap | Store unavailable |
 | --- | --- | --- | --- | --- |
-| Intakes, all | `BLUEPRINT_INTAKE_DAILY_LIMIT` (5; `0` closes intake) | `POST /api/inbound-request` and workspace job starts. Invited robot-team evaluation requests are not counted. | 429 + `Retry-After` (seconds to UTC midnight), `code: intake_global_daily_limit`. No record, email, ops notice or model call. | Production: 503 `intake_capacity_unavailable`, `Retry-After: 60` (fail closed: the record needs the same store, and failing open would make a degraded store the way to unlimited intake). |
-| Intakes per IP | `BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT` (20) | same | 429 `intake_ip_daily_limit` | same |
+| Intake kill switch (no daily cap) | `BLUEPRINT_INTAKE_DAILY_LIMIT` (empty; only `0` is read, and closes intake for everyone; any other value is ignored and logged once at startup, `intake_daily_limit_ignored`; owner, 2026-12-02) | `POST /api/inbound-request` and workspace job starts. Invited robot-team evaluation requests and internal test jobs are not held. | While `0`: 429 + `Retry-After` (seconds to UTC midnight), `code: intake_global_daily_limit`, "We are not taking new jobs just now." No record, email, ops notice or model call. No counter is read. | n/a (read from the environment) |
+| Intakes per IP | `BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT` (20) | `POST /api/inbound-request` and workspace job starts. Invited robot-team evaluation requests are not counted. | 429 + `Retry-After` (seconds to UTC midnight), `code: intake_ip_daily_limit`. No record, email, ops notice or model call. | Production: 503 `intake_capacity_unavailable`, `Retry-After: 60` (fail closed: the record needs the same store, and failing open would make a degraded store the way round these caps). |
 | Intakes per mailbox | `BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT` (5; `+tags` and Gmail dots folded) | same | 429 `intake_email_daily_limit` | same |
 | Intake messages, all | `BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT` (40) | The one first-touch email per intake (task received, or the generic confirmation) and the film-link handoff to a named filmer. Ops notices are not counted. | Message withheld. The request records `intake_message_suppression` (or `filmer_handoff_suppression`) with `reason`; no outbox intent; the submit response still returns the private job link; a retry does not re-send it. | Withheld, `reason: cap_store_unavailable`. |
 | Intake messages per recipient | `BLUEPRINT_INTAKE_EMAIL_PER_RECIPIENT_DAILY_LIMIT` (2) | same | same, `reason: recipient_daily_limit` | same |
@@ -209,13 +211,17 @@ is the per-review cap and `spending_gated` is `true`; each
 `capture_inference_reservations` receipt carries `daily_cap_usd` and
 `daily_cap_day`.
 
-Defaults are sized from the observed beta: 3–5 invited sites, ~60 MB typical
-walkthroughs, the Resend free plan's 100 emails a day (at the intake cap of 5,
-at most 5 intake ops notices a day; with the 40 first-touch emails the message
-cap allows and at most 10 owner's application emails, that is 55 and stays
-under it), and a 2 GiB upload ceiling (4 GiB per job is
-one full upload plus a retry). The intake cap of 5 is owner decision D-13: each
-intake can start Blueprint-paid preparation (`server/utils/betaAbuseCaps.ts:44-47`). Raise a value in Render (web and worker) when
+Defaults are sized from the observed beta: ~60 MB typical walkthroughs, the
+Resend free plan's 100 emails a day (40 first-touch emails the message cap
+allows and at most 10 owner's application emails; intake ops notices are one
+per new job and are not capped, since the daily cap on new jobs was removed),
+and a 1 GB upload ceiling (the per-job 4 GiB was sized for one full 2 GiB
+upload plus a retry, the ceiling until 2026-12-02). The daily cap of 5 new jobs
+(owner decision D-13, sized for ~$40-70 of preparation a job and 3–5 invited
+sites) was removed by the owner on 2026-12-02: a job posted from its
+description spends cents, held under the job's $40 cap, the brief's daily
+limit for unproven posters (`BLUEPRINT_JOB_BRIEF_UNPROVEN_DAILY_LIMIT`) and the
+account's monthly limit. Raise a value in Render (web and worker) when
 honest traffic approaches it; no deploy is needed. Watch for
 `Durable daily cap reached` (warn, with the cap name and day; never the
 subject), `Intake confirmation email withheld by daily cap`,

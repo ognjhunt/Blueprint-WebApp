@@ -5,7 +5,8 @@
  * - a good .mp4 (the synthetic fixture), then the job read as a video job once its clip is published;
  * - a wrong file: text renamed .mp4, a PNG, a PNG renamed .mp4; then a good one;
  * - a .mov (made here with ffmpeg, a synthetic test pattern with a tone);
- * - a file over the 2 GiB limit (sparse, made in the evidence folder and never committed): refused before any byte;
+ * - a file over the 1 GB limit (1,000,000,000 bytes since 2026-12-02; sparse, made in the evidence folder and never
+ *   committed): refused in the browser before any byte;
  * - an upload cut off by the network, then retried; a page closed and a page reloaded mid-upload, then sent again;
  * - a second upload: the same link again, and "Send a new video" (on the page, or under Job settings).
  * Every outbox is written to `<evidence>/outbox/<case>.json`.
@@ -16,7 +17,7 @@ import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { VIDEO_TOO_LARGE } from "../../client/src/lib/captureVideoLimit";
+import { MAX_CAPTURE_VIDEO_BYTES, VIDEO_TOO_LARGE } from "../../client/src/lib/captureVideoLimit";
 import { ORIGIN, firestoreDoc, jobRecord, localOnly, publishCompanyClip, tick } from "../helpers/journey";
 import { EVIDENCE, VIDEO, agreeToRecording, approveCompany, chooseFile, companyD, companyJob, companyTerms, dumpOutbox, note, openAddVideo, pageText, postDescribed,
   proveByEmail, shot, siteFor, uploadStatus } from "./qa-d-helpers";
@@ -38,10 +39,10 @@ test.beforeAll(() => {
   // About 8 MB, for the uploads cut off on the way: the fixture's bytes, then random padding (the route reads only the head
   // before it stores; none of these uploads is meant to finish).
   if (!existsSync(file("padded-8mb.mp4"))) writeFileSync(file("padded-8mb.mp4"), Buffer.concat([readFileSync(VIDEO), randomBytes(8 * 1024 * 1024)]));
-  // Over the 2 GiB limit by one byte, sparse: it takes no disk space. Never committed (the evidence folder is untracked).
+  // Over the 1 GB limit by one byte, sparse: it takes no disk space. Never committed (the evidence folder is untracked).
   const big = file("over-limit-sparse.mp4");
   if (!existsSync(big)) { const fd = openSync(big, "w"); closeSync(fd); }
-  execFileSync("truncate", ["-s", String(2 * 1024 * 1024 * 1024 + 1), big]);
+  execFileSync("truncate", ["-s", String(MAX_CAPTURE_VIDEO_BYTES + 1), big]);
   const head = readFileSync(VIDEO).subarray(0, 64);
   const fd = openSync(big, "r+"); writeSync(fd, head, 0, head.length, 0); closeSync(fd);
 });
@@ -135,7 +136,7 @@ test("a file over the limit is refused before any byte is sent, in words the sit
   const { requestId, ownerToken, missing } = await readyToUpload(page, request, "toolarge");
   const posts: string[] = [];
   page.on("request", sent => { if (sent.method() === "POST" && /\/api\/self-capture\/uploads\/[^/]+$/.test(new URL(sent.url()).pathname)) posts.push(sent.url()); });
-  expect(statSync(file("over-limit-sparse.mp4")).size).toBe(2 * 1024 * 1024 * 1024 + 1);
+  expect(statSync(file("over-limit-sparse.mp4")).size).toBe(MAX_CAPTURE_VIDEO_BYTES + 1);
   await page.locator('input[type="file"]').first().setInputFiles(file("over-limit-sparse.mp4"));
   await expect(page.getByText(VIDEO_TOO_LARGE, { exact: true })).toBeVisible({ timeout: 30_000 });
   await shot(page, "upload-too-large");

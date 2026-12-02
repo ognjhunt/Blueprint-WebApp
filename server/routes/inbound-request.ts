@@ -254,7 +254,7 @@ import type {
 } from "../types/inbound-request";
 import { TASK_CONTEXT_AS_WRITTEN_FIELD, TASK_CONTEXT_IDENTITY_FIELD } from "../utils/websiteTaskContext";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
-import { withTypedUsState } from "../utils/typedPlaceState";
+import { typedPlaceMetadata, withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 import { ROBOT_PREFERENCE_FIELD, parseRobotPreference } from "../../client/src/lib/robotPreference";
@@ -1146,9 +1146,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const siteName = payload.siteName?.trim() || "";
     const siteLocation = payload.siteLocation?.trim() || "";
     // A job in the United States with no structured state (a place typed, not picked) keeps the state its typed place
-    // ends with, and nothing else from the text (`withTypedUsState`).
-    const siteLocationMetadata = withTypedUsState(
-      normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation, payload.captureRegion);
+    // ends with, and nothing else from the text (`withTypedUsState`). A US address the form sent as typed, because no
+    // provider could answer for it (owner, 2026-12-02), keeps only what the server reads from it (`typedPlaceMetadata`).
+    const siteLocationMetadata = withTypedUsState(typedPlaceMetadata(
+      normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation), siteLocation, payload.captureRegion);
     // A sentence with no letter in it ("...!!!???", emoji only) is no sentence, as the start form treats it (A-13).
     const taskStatement = jobDescriptionWords(payload.taskStatement);
     // Sharing is the service (2026-11-12): there is no share box. A `publicTaskListing` sent by a page opened before
@@ -1511,8 +1512,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // An address already proven on another of its jobs passes the limits kept for one address: the 15-minute and daily
     // posting limits and the daily first-email limit (stress test B-1 and I-5, owner-approved 2026-11-30), so a stranger
     // typing a site's address can neither stop the site posting nor keep its link from it. Read once, by the keyed hash
-    // only (`emailProvenOnAJob`). The day's global limits still apply; the global posting cap counts only a proven
-    // poster's post (I-6, `admitIntake`).
+    // only (`emailProvenOnAJob`). The day's global email limit and the intake's kill switch still apply; there is no
+    // platform-wide posting cap (owner, 2026-12-02; `admitIntake`).
     // Only for a browser that opened a link emailed to this address (`addressProofHolds`, lead's review of B-1): a
     // stranger typing a proven address is held by the per-address limits as before.
     let provenRead: Promise<boolean> | null = null;
@@ -1796,8 +1797,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // 6b. Durable daily caps: global (proven posters only, I-6), per client IP
-    // and per mailbox. The limiter above resets with the process; these hold across restarts. The
+    // 6b. Durable daily caps: per client IP and per mailbox, and the intake's kill switch; there is no platform-wide
+    // daily cap (owner, 2026-12-02). The limiter above resets with the process; these hold across restarts. The
     // request id is the idempotency key, so a retried or racing submission of
     // the same request is charged once. An invited robot team's evaluation
     // request is gated by its invitation instead and is not counted.
@@ -1805,13 +1806,13 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // Production fails closed (503 + Retry-After) when the counter cannot be
     // written: the record below needs the same Firestore a moment later, so
     // the honest answer is "try again shortly", and failing open would make
-    // a degraded or contended store the way to unlimited intake. The site's
+    // a degraded or contended store the way round the per-network and per-mailbox caps. The site's
     // browser keeps its draft and retry identity on a 5xx or 429.
     const capExempt = Boolean(res.locals.workspaceIntake?.workspace_evaluation);
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
       const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
-        failClosed: isProduction(), accountVerified: res.locals.workspaceIntake?.poster_account_verified === true, addressProven });
+        failClosed: isProduction(), addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);
         res.set("Retry-After", String(refusal.retryAfterSeconds));

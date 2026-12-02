@@ -121,27 +121,41 @@ afterEach(async () => {
 });
 
 describe("durable daily intake caps", () => {
-  it("refuses past the global cap with 429 and Retry-After, creating nothing and calling nothing", async () => {
+  // Owner, 2026-12-02: there is no platform-wide daily cap on new jobs. A job posted from its description spends cents,
+  // already held under the job's $40 cap, the brief's daily limit for unproven posters and the account's monthly limit.
+  // A BLUEPRINT_INTAKE_DAILY_LIMIT still set (production may hold the old 5) caps nothing.
+  it("has no platform-wide daily cap: a positive BLUEPRINT_INTAKE_DAILY_LIMIT caps nothing", async () => {
     vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "2");
-    // The global cap counts only posts whose poster is proven at posting (stress test I-6).
-    // Each from a browser that opened a link emailed to its address (`addressCookie`).
     for (const email of ["a@site.test", "b@site.test", "c@site.test"]) proveAddress(email);
     const started = await start(); server = started.server;
-    expect((await started.post(site("cap-a", "a@site.test"), undefined, await addressCookie("a@site.test"))).status).toBe(201);
-    expect((await started.post(site("cap-b", "b@site.test"), undefined, await addressCookie("b@site.test"))).status).toBe(201);
+    for (const id of ["a", "b", "c"]) {
+      const email = `${id}@site.test`;
+      expect((await started.post(site(`cap-${id}`, email), undefined, await addressCookie(email))).status, `proven ${id}`).toBe(201);
+    }
+    expect((await started.post({ ...site("cap-verified", "verified@site.test"), verified: true })).status).toBe(201);
+    for (let index = 1; index <= 4; index += 1)
+      expect((await started.post(site(`cap-guest-${index}`, `guest-${index}@site.test`))).status, `guest ${index}`).toBe(201);
+    expect(counter("intake_global")).toEqual([]);
+  });
+
+  it("refuses everything with 429 and Retry-After while intake is closed (0), creating nothing and calling nothing", async () => {
+    vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "0");
+    proveAddress("closed-proven@site.test");
+    const started = await start(); server = started.server;
+    for (const [id, cookie] of [["closed-guest", undefined], ["closed-proven", await addressCookie("closed-proven@site.test")]] as const) {
+      const refused = await started.post(site(id, `${id}@site.test`), undefined, cookie);
+      expect(refused.status).toBe(429);
+      expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect(await refused.json()).toMatchObject({ ok: false, code: "intake_global_daily_limit",
+        message: "We are not taking new jobs just now. Please try again later, or email hello@tryblueprint.io." });
+      expect(sharedFakeFirestoreState.docs.has(`inboundRequests/${id}`)).toBe(false);
+      expect(sharedFakeFirestoreState.docs.has(`captureOutbox/${id}:task_received`)).toBe(false);
+    }
     await settle();
-    vi.clearAllMocks();
-    const refused = await started.post(site("cap-c", "c@site.test"), undefined, await addressCookie("c@site.test"));
-    expect(refused.status).toBe(429);
-    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(await refused.json()).toMatchObject({ ok: false, code: "intake_global_daily_limit",
-      message: expect.stringContaining("today's limit for new jobs") });
-    await settle();
-    expect(sharedFakeFirestoreState.docs.has("inboundRequests/cap-c")).toBe(false);
-    expect(sharedFakeFirestoreState.docs.has("captureOutbox/cap-c:task_received")).toBe(false);
     expect(sendEmail).not.toHaveBeenCalled();
     expect(deliverIntakeOpsNoticeAtIntake).not.toHaveBeenCalled();
-    expect(counter("intake_global")).toEqual([2]);
+    expect(counter("intake_global")).toEqual([]);
+    expect(counter("intake_ip")).toEqual([]);
   });
 
   it("caps one network and one mailbox per day, without storing either in the clear", async () => {
@@ -178,25 +192,18 @@ describe("durable daily intake caps", () => {
   });
 
   // Stress test I-6 (owner-approved, 2026-11-30): with the default of 5 a day, five posts by one stranger closed the
-  // start form for every site. The global cap now counts only posts whose poster is proven at posting (a verified
-  // account, or an address proven on another of its jobs); an unproven guest's post counts toward the per-network and
-  // per-email caps only.
-  it("counts only proven posters toward the global cap, so unproven guests cannot close the form", async () => {
-    vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "2");
+  // start form for every site. There is no platform-wide cap now (owner, 2026-12-02): a guest, a proven poster and a
+  // verified account are each held only by their own network's and mailbox's caps.
+  it("holds every poster only by its own network's and mailbox's caps, so nobody can close the form for others", async () => {
     const started = await start(); server = started.server;
     for (let index = 1; index <= 6; index += 1)
       expect((await started.post(site(`guest-${index}`, `guest-${index}@site.test`))).status, `guest ${index}`).toBe(201);
-    expect(counter("intake_global")).toEqual([]);
     proveAddress("proven-site@site.test");
     const provenBrowser = await addressCookie("proven-site@site.test");
-    expect((await started.post(site("proven-site-1", "proven-site@site.test"), undefined, provenBrowser)).status).toBe(201);
+    for (const id of ["proven-site-1", "proven-site-2", "proven-site-3"])
+      expect((await started.post(site(id, "proven-site@site.test"), undefined, provenBrowser)).status, id).toBe(201);
     expect((await started.post({ ...site("verified-site-1", "verified@site.test"), verified: true })).status).toBe(201);
-    expect(counter("intake_global")).toEqual([2]);
-    const refused = await started.post(site("proven-site-2", "proven-site@site.test"), undefined, provenBrowser);
-    expect(refused.status).toBe(429);
-    expect((await refused.json()).code).toBe("intake_global_daily_limit");
-    // An unproven guest still posts, and is still held by its own caps.
-    expect((await started.post(site("guest-7", "guest-7@site.test"))).status).toBe(201);
+    expect(counter("intake_global")).toEqual([]);
     vi.stubEnv("BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT", "1");
     expect((await started.post(site("guest-8", "guest-8@site.test"), "203.0.113.77")).status).toBe(201);
     expect((await (await started.post(site("guest-9", "guest-9@site.test"), "203.0.113.77")).json()).code).toBe("intake_ip_daily_limit");
@@ -215,27 +222,28 @@ describe("durable daily intake caps", () => {
     expect((await started.post(site("race-four", "race@site.test"))).status).toBe(429);
   });
 
-  it("closes intake entirely when the global limit is 0", async () => {
+  it("closes intake entirely when BLUEPRINT_INTAKE_DAILY_LIMIT is 0, for a verified account too", async () => {
     vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "0");
     const started = await start(); server = started.server;
     expect((await started.post(site("closed", "closed@site.test"))).status).toBe(429);
+    expect((await started.post({ ...site("closed-verified", "closed-verified@site.test"), verified: true })).status).toBe(429);
     expect(sharedFakeFirestoreState.docs.has("inboundRequests/closed")).toBe(false);
+    expect(sharedFakeFirestoreState.docs.has("inboundRequests/closed-verified")).toBe(false);
   });
 
   it("charges a retried or racing submission once and still recovers it after the cap is spent", async () => {
-    vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "1");
-    for (const email of ["retry@site.test", "other@site.test"]) proveAddress(email);
+    vi.stubEnv("BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT", "1");
+    const network = "203.0.113.61";
     const started = await start(); server = started.server;
     const body = site("retry-one", "retry@site.test", { retryToken: "r".repeat(64) });
-    const retryBrowser = await addressCookie("retry@site.test");
-    const racing = await Promise.all([started.post(body, undefined, retryBrowser), started.post(body, undefined, retryBrowser)]);
+    const racing = await Promise.all([started.post(body, network), started.post(body, network)]);
     expect(racing.map((response) => response.status).sort()).toEqual([200, 201]);
-    expect(counter("intake_global")).toEqual([1]);
-    const retry = await started.post(body, undefined, retryBrowser);
+    expect(counter("intake_ip")).toEqual([1]);
+    const retry = await started.post(body, network);
     expect(retry.status).toBe(200);
     expect((await retry.json()).captureUrl).toContain("/capture-upload/");
-    expect(counter("intake_global")).toEqual([1]);
-    expect((await started.post(site("retry-two", "other@site.test"), undefined, await addressCookie("other@site.test"))).status).toBe(429);
+    expect(counter("intake_ip")).toEqual([1]);
+    expect((await started.post(site("retry-two", "other@site.test"), network)).status).toBe(429);
   });
 
   it("does not count an invited robot team's evaluation request", async () => {
@@ -397,7 +405,7 @@ describe("an address proven on another of its jobs", () => {
       .toMatchObject({ kind: "task_received", reason: "recipient_daily_limit" });
   });
 
-  it("the day's global limits still apply to a proven address", async () => {
+  it("the day's global email limit and the intake's kill switch still apply to a proven address", async () => {
     vi.stubEnv("BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT", "1");
     seedJob("global-earlier", emailProof());
     const started = await start(); server = started.server;
@@ -408,8 +416,11 @@ describe("an address proven on another of its jobs", () => {
     expect(firstEmail("global-2")).toBe(false);
     expect(sharedFakeFirestoreState.docs.get("inboundRequests/global-2")?.intake_message_suppression)
       .toMatchObject({ reason: "global_daily_limit" });
+    // A positive value caps nothing (owner, 2026-12-02); 0 closes intake for this address too.
     vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "2");
-    const refused = await started.post(site("global-3", ADDRESS), undefined, browser);
+    expect((await started.post(site("global-3", ADDRESS), undefined, browser)).status).toBe(201);
+    vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "0");
+    const refused = await started.post(site("global-4", ADDRESS), undefined, browser);
     expect(refused.status).toBe(429);
     expect((await refused.json()).code).toBe("intake_global_daily_limit");
   });

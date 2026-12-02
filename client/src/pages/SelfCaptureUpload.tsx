@@ -65,7 +65,8 @@ import { ConsentWithLinks } from "@/components/site/ConsentLine";
 import { withCsrfHeader } from "@/lib/csrf";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { readSimulationContents, type SimulationContents } from "@/lib/simulationContents";
-import { receivedVideoResult, retrySelfCaptureProcessing, uploadSelfCaptureVideo, type VideoUploadResult } from "@/lib/selfCaptureVideo";
+import { isCaptureVideoTooLarge, receivedVideoResult, retrySelfCaptureProcessing, uploadSelfCaptureVideo, VIDEO_TOO_LARGE,
+  type VideoUploadResult } from "@/lib/selfCaptureVideo";
 
 /** Mirrors the server's `projectTaskStatus`; the shared truth about where a task stands. */
 /** The button under recording statement v4 for a job started without a video. */
@@ -587,6 +588,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const send = useCallback(
     async (file: File) => {
       if (operationInFlight.current) return;
+      // Over the limit (1 GB, `captureVideoLimit.ts`): said in the browser the moment the file is chosen, before any byte is
+      // sent and before the page moves to an upload (owner, 2026-12-02). The same file is never offered again (`final`).
+      if (isCaptureVideoTooLarge(file)) {
+        selectedFile.current = null;
+        setFileName(file.name);
+        setUpload({ status: "failed", message: VIDEO_TOO_LARGE, final: true });
+        return;
+      }
       operationInFlight.current = true;
       const generation = linkGeneration.current;
       selectedFile.current = file;

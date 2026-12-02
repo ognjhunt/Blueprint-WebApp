@@ -982,6 +982,16 @@ describe("capture-first workspace intake", () => {
     expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-typed" })).status).toBe(201);
     expect(state.intakes.at(-1).body.siteLocationMetadata).toBeUndefined();
   });
+  // Owner, 2026-12-02: a US address typed when no provider could answer for it comes as source "typed"; the intake reads
+  // the typed text again (`typedPlaceMetadata`). Any other source is still refused.
+  it("passes a typed US address's parts to the intake, and refuses a source it does not know", async () => {
+    const siteLocationMetadata = { source: "typed", city: "Austin", state: "Texas", country: "US" };
+    expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-typed-us", siteLocation: "12 Testfield Road, Austin, TX",
+      siteLocationMetadata })).status).toBe(201);
+    expect(state.intakes.at(-1).body.siteLocationMetadata).toEqual(siteLocationMetadata);
+    expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-guessed",
+      siteLocationMetadata: { ...siteLocationMetadata, source: "guessed" } })).status).toBe(400);
+  });
   // Stress test A-17 (owner-approved, 2026-11-30): a description over the limit was refused with zod's raw "Too big:
   // expected string to have <=2000 characters"; the public route says the one limit's sentence.
   it("refuses an over-limit description with the public route's sentence", async () => {
