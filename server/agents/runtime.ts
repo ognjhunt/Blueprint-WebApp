@@ -22,9 +22,10 @@ import {
 } from "./policies";
 import { getTaskDefinition } from "./tasks";
 import { ACCOUNTING_ONLY_TASK_KINDS, chooseFailoverProvider, type FailoverDecision, getAgentMaxInferenceCostUsd,
-  getDefaultAnthropicModel, isRemovedProviderId, isStructuredProvider } from "./provider-config";
+  getDefaultAnthropicModel, isRemovedProviderId, isStructuredProvider, RUN_CAP_ENFORCING_PROVIDERS } from "./provider-config";
 import { isProviderCoolingDown, markProviderOutOfFunds } from "./provider-funds";
 import { classifyProviderError, providerOutageOf, type ProviderErrorClassification, type ProviderOutage } from "./provider-errors";
+import { readSpendWindows, recordRunSpend, type CountedSpendWindow, type SpendWindowKey } from "./spend-windows";
 import type {
   AgentResult,
   AgentProvider,
@@ -778,7 +779,8 @@ async function executeTask<TInput, TOutput>(
   if (threw) {
     // Recorded under the provider that last ran, with the switch, as a failed
     // run that needs a person, never as a cheaper or healthier run. Its cost
-    // cannot be told: the job's hold stays whole.
+    // cannot be told: the job's hold stays whole and the spend windows count
+    // the run at the per-run cap (`countedRunSpendUsd`).
     const message = secondError instanceof Error ? secondError.message : "Unknown agent runtime error";
     return { status: "failed", provider: switched.provider, runtime: switched.runtime, model: switched.model,
       tool_mode: switched.tool_policy.mode, requires_approval: false, requires_human_review: true, error: message,
@@ -960,6 +962,10 @@ function hasThresholds(thresholds: AgentSpendThresholds) {
   return Object.values(thresholds).some((value) => typeof value === "number" && value > 0);
 }
 
+/**
+ * The recent runs read whole, as the spend stop read them before the counters (spend-windows.ts). Used only during
+ * the change over, until the counters have covered the longest window: a run that cannot be read still refuses then.
+ */
 async function listRecentRunsForCostTelemetry(limit = 500): Promise<PersistedAgentRun[]> {
   if (!db) return [];
   const count = Math.max(1, Math.min(limit, 1000));
@@ -979,18 +985,50 @@ async function listRecentRunsForCostTelemetry(limit = 500): Promise<PersistedAge
   }));
 }
 
-function compactRollingSpendSummary(params: {
-  summary: ReturnType<typeof summarizeRollingAgentSpend>;
-  agentKey: string;
-}) {
-  return {
-    windows: params.summary.windows,
-    agent_windows: params.summary.by_agent[params.agentKey] ?? null,
-  };
+/** A window that holds a run whose spend cannot be told, while that window has a stop threshold. */
+export class AgentSpendUnknownError extends Error {
+  constructor(readonly windowKey: string, readonly unknownRuns: number) {
+    super(`agent_spend_unknown: ${windowKey} holds ${unknownRuns} run${unknownRuns === 1 ? "" : "s"} whose spend could not be told`);
+    this.name = "AgentSpendUnknownError";
+  }
+}
+
+type GuardrailWindow = CountedSpendWindow & { status: "ok" | "warn" | "stop" };
+
+function spendWindowStatus(costUsd: number, windowKey: SpendWindowKey, warnUsd: AgentSpendThresholds, stopUsd: AgentSpendThresholds) {
+  const stop = stopUsd[windowKey], warn = warnUsd[windowKey];
+  if (typeof stop === "number" && stop > 0 && costUsd >= stop) return "stop" as const;
+  if (typeof warn === "number" && warn > 0 && costUsd >= warn) return "warn" as const;
+  return "ok" as const;
+}
+
+/**
+ * The account's spend in the last 15 minutes, hour and day, each with its status against the WARN and STOP settings.
+ * Read from the spend counters (spend-windows.ts): the same few documents whatever the number of runs, and no run's
+ * record. During the change over each window is the larger of the counters and the recent runs read as before.
+ */
+async function readRollingSpend() {
+  const warnUsd = readCostThresholds("WARN");
+  const stopUsd = readCostThresholds("STOP");
+  const counted = await readSpendWindows();
+  const recent = counted.complete ? null
+    : summarizeRollingAgentSpend(await listRecentRunsForCostTelemetry(), { warnUsd, stopUsd }).windows;
+  const windows = {} as Record<SpendWindowKey, GuardrailWindow>;
+  for (const key of Object.keys(counted.windows) as SpendWindowKey[]) {
+    const fromCounters = counted.windows[key], fromRuns = recent?.[key];
+    const window = fromRuns && fromRuns.cost_usd > fromCounters.cost_usd
+      ? { runs: Math.max(fromRuns.runs, fromCounters.runs), cost_usd: fromRuns.cost_usd, prompt_tokens: fromRuns.prompt_tokens,
+        completion_tokens: fromRuns.completion_tokens, cached_tokens: fromRuns.cached_tokens, unknown_runs: fromCounters.unknown_runs }
+      : { ...fromCounters, runs: Math.max(fromRuns?.runs ?? 0, fromCounters.runs) };
+    windows[key] = { ...window, status: spendWindowStatus(window.cost_usd, key, warnUsd, stopUsd) };
+  }
+  return { warn_usd: warnUsd, stop_usd: stopUsd, windows,
+    counted_from: counted.complete ? "spend_counters" as const : "spend_counters_and_recent_runs" as const,
+    counting_since_ms: counted.counting_since_ms };
 }
 
 function highestSpendGuardrailStatus(
-  metadata: Awaited<ReturnType<typeof buildRollingSpendMetadata>> | null,
+  metadata: Awaited<ReturnType<typeof readRollingSpend>> | null,
 ) {
   if (!metadata) return null;
   const stopped = Object.entries(metadata.windows).find(([, window]) => window.status === "stop");
@@ -1000,24 +1038,32 @@ function highestSpendGuardrailStatus(
   return null;
 }
 
-async function buildRollingSpendMetadata(params: {
-  currentRun?: PersistedAgentRun;
-  currentTelemetry?: AgentCostTelemetryRecord;
-}) {
-  const warnUsd = readCostThresholds("WARN");
-  const stopUsd = readCostThresholds("STOP");
-  const recentRuns = await listRecentRunsForCostTelemetry();
-  const runsForSummary =
-    params.currentRun
-      ? [params.currentRun, ...recentRuns.filter((run) => run.id !== params.currentRun?.id)]
-      : recentRuns;
-  const summary = summarizeRollingAgentSpend(runsForSummary, { warnUsd, stopUsd });
-  const agentKey = params.currentTelemetry?.agent_key ?? "unknown";
-  return {
-    warn_usd: warnUsd,
-    stop_usd: stopUsd,
-    ...compactRollingSpendSummary({ summary, agentKey }),
-  };
+/**
+ * What a run adds to the account's spend windows: what its cost record counts (the reported cost, or the known part
+ * and the full reservation of every request whose usage is unknown), as the recent runs were read before the counters.
+ * A run whose cost cannot be told (it threw, its record has no spend, or its second provider threw) counts at the
+ * per-run cap when every provider it reached enforces that cap, for the adapters refuse any request past it; the read
+ * of the recent runs refused every lane for such a run. Otherwise it is unknown (null), and a window holding it refuses.
+ */
+function countedRunSpendUsd(task: NormalizedAgentTask<unknown, unknown>, result: AgentResult<unknown> | null,
+  telemetry: AgentCostTelemetryRecord | null): number | null {
+  const spend = telemetry ? telemetry.conservative_spend_usd ?? telemetry.cost_estimate_usd : null;
+  const known = typeof spend === "number" && Number.isFinite(spend) && spend >= 0;
+  const failover = (result?.artifacts as Record<string, unknown> | undefined)?.provider_failover as
+    { second_attempt?: { threw?: boolean } } | undefined;
+  if (known && failover?.second_attempt?.threw !== true) return spend;
+  const reached = [task.provider, result?.provider].filter((provider): provider is AgentProvider => Boolean(provider));
+  const capped = !ACCOUNTING_ONLY_TASK_KINDS.has(task.kind)
+    && reached.every((provider) => isStructuredProvider(provider) && RUN_CAP_ENFORCING_PROVIDERS.has(provider));
+  if (!capped) return null;
+  return Math.max(known ? spend : 0, getAgentMaxInferenceCostUsd());
+}
+
+async function recordAgentRunSpend(task: NormalizedAgentTask<unknown, unknown>, startedAtMs: number,
+  result: AgentResult<unknown> | null, telemetry: AgentCostTelemetryRecord | null) {
+  await recordRunSpend({ startedAtMs, spendUsd: countedRunSpendUsd(task, result, telemetry),
+    promptTokens: telemetry?.prompt_tokens ?? null, completionTokens: telemetry?.completion_tokens ?? null,
+    cachedTokens: telemetry?.cached_tokens ?? null });
 }
 
 async function evaluatePreRunCostStop(params: {
@@ -1029,26 +1075,28 @@ async function evaluatePreRunCostStop(params: {
   if (!hasThresholds(stopUsd)) {
     return null;
   }
-  const warnUsd = readCostThresholds("WARN");
-  const recentRuns = await listRecentRunsForCostTelemetry();
-  const summary = summarizeRollingAgentSpend(recentRuns, { warnUsd, stopUsd });
-  const stoppedWindow = Object.entries(summary.windows).find(([, window]) => window.status === "stop");
+  const spend = await readRollingSpend();
+  // Spend that cannot be told is never taken as zero (money fails closed).
+  const unknown = (Object.entries(spend.windows) as Array<[SpendWindowKey, GuardrailWindow]>)
+    .find(([key, window]) => window.unknown_runs > 0 && typeof stopUsd[key] === "number");
+  if (unknown) throw new AgentSpendUnknownError(unknown[0], unknown[1].unknown_runs);
+  const stoppedWindow = Object.entries(spend.windows).find(([, window]) => window.status === "stop");
   if (!stoppedWindow) {
     return {
       stopped: false as const,
       metadata: {
-        warn_usd: warnUsd,
-        stop_usd: stopUsd,
-        windows: summary.windows,
+        warn_usd: spend.warn_usd,
+        stop_usd: spend.stop_usd,
+        windows: spend.windows,
       },
     };
   }
   const [windowKey, window] = stoppedWindow;
   const error = `Agent runtime cost stop threshold reached for ${windowKey}: $${window.cost_usd.toFixed(4)}.`;
   const metadata = {
-    warn_usd: warnUsd,
-    stop_usd: stopUsd,
-    windows: summary.windows,
+    warn_usd: spend.warn_usd,
+    stop_usd: spend.stop_usd,
+    windows: spend.windows,
     stopped_window: windowKey,
     stopped_cost_usd: window.cost_usd,
   };
@@ -1531,7 +1579,8 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
       sessionId: options?.sessionId || normalizedTask.session_id || null,
     });
   } catch (error) {
-    const message = error instanceof AgentEvidenceError ? error.message : "agent_spend_evidence_unavailable";
+    const message = error instanceof AgentEvidenceError || error instanceof AgentSpendUnknownError ? error.message
+      : "agent_spend_evidence_unavailable";
     await markRunStatus(runId, "failed", { error: message, requires_human_review: true }).catch(() => undefined);
     return { status: "failed", provider: normalizedTask.provider, runtime: normalizedTask.runtime,
       model: normalizedTask.model, tool_mode: normalizedTask.tool_policy.mode,
@@ -1593,8 +1642,9 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
   }
 
   let retainedAdapterResult: AgentResult<TOutput> | undefined;
+  let spendRecorded = false;
+  const startedAtMs = Date.now();
   try {
-    const startedAtMs = Date.now();
     const assertActive = async () => {
       const run = await db?.collection("agentRuns").doc(runId).get();
       const sessionId = options?.sessionId || normalizedTask.session_id;
@@ -1627,10 +1677,10 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
       createdAtIso: new Date(startedAtMs).toISOString(),
     });
     const costTelemetry = extractAgentCostTelemetry(telemetryRun);
-    const costGuardrail = await buildRollingSpendMetadata({
-      currentRun: telemetryRun,
-      currentTelemetry: costTelemetry,
-    }).catch((error) => ({
+    // Counted before the run's record is written, so a record that cannot be written never loses the spend.
+    spendRecorded = true;
+    await recordAgentRunSpend(normalizedTaskForLogs, startedAtMs, result as AgentResult<unknown>, costTelemetry);
+    const costGuardrail = await readRollingSpend().catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));
     const spendAlert =
@@ -1784,6 +1834,8 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
 
     return result;
   } catch (error) {
+    // A run that threw before its cost was told: counted at the per-run cap, or as unknown (`countedRunSpendUsd`).
+    if (!spendRecorded) await recordAgentRunSpend(normalizedTaskForLogs, startedAtMs, null, null);
     const redactedError = storesContentRedacted(normalizedTask.kind) ? redactedFailure(error, normalizedTask.provider) : null;
     const message = redactedError ? redactedError.summary
       : error instanceof Error ? error.message : "Unknown agent runtime error";

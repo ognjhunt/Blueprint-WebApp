@@ -11,6 +11,17 @@
 export type StoredDoc = Record<string, unknown>;
 
 /**
+ * A real `FieldValue.increment(n)` (from `firebase-admin/firestore`), applied
+ * as Firestore applies it in a merge: added to the number already there, or to
+ * 0. Read by its shape, so a test that reloads its modules still matches it.
+ */
+function incrementOperand(value: unknown): number | null {
+  if (!value || typeof value !== "object") return null;
+  const transform = value as { methodName?: unknown; operand?: unknown };
+  return transform.methodName === "FieldValue.increment" && typeof transform.operand === "number" ? transform.operand : null;
+}
+
+/**
  * What `FieldValue.delete()` resolves to here.
  *
  * A string rather than a symbol because documents are cloned through JSON,
@@ -65,10 +76,15 @@ function applySet(existing: StoredDoc, payload: StoredDoc, options?: SetOptions)
 
 export type FakeFirestoreState = {
   docs: Map<string, StoredDoc>;
+  /**
+   * Documents read, as Firestore bills them: one per document fetched, a
+   * missing one included, and one for a query that returns nothing.
+   */
+  reads?: number;
 };
 
 export function createFakeFirestoreState(): FakeFirestoreState {
-  return { docs: new Map() };
+  return { docs: new Map(), reads: 0 };
 }
 
 function clone<T>(value: T): T {
@@ -89,6 +105,11 @@ function deepMerge(
       delete merged[key];
       continue;
     }
+    const operand = incrementOperand(value);
+    if (operand !== null) {
+      merged[key] = (typeof merged[key] === "number" ? merged[key] as number : 0) + operand;
+      continue;
+    }
     if (
       value !== null &&
       typeof value === "object" &&
@@ -102,9 +123,19 @@ function deepMerge(
       merged[key] = deepMerge(existing, value);
       continue;
     }
+    // A new map that carries an increment is merged into nothing, so the increment applies to 0.
+    if (containsIncrement(value)) {
+      merged[key] = deepMerge({}, value as Record<string, unknown>);
+      continue;
+    }
     merged[key] = clone(value);
   }
   return merged;
+}
+
+function containsIncrement(value: unknown): boolean {
+  return Boolean(value) && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype
+    && Object.values(value as Record<string, unknown>).some(entry => incrementOperand(entry) !== null || containsIncrement(entry));
 }
 
 type QueryFilter = { field: string; op: string; value: unknown };
@@ -168,6 +199,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     const stored = state.docs.get(docKey(collection, id));
     return stored ? clone(stored) : undefined;
   };
+  const countReads = (count: number) => { state.reads = (state.reads ?? 0) + count; };
 
   function makeDocRef(collectionName: string, id: string): any {
     return {
@@ -177,12 +209,15 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       __collection: collectionName,
       // A snapshot carries its own reference, as Firestore's does, so a route
       // that reads a document and then writes through `snap.ref` works here.
-      get: async () => ({
-        id,
-        exists: Boolean(readDoc(collectionName, id)),
-        data: () => readDoc(collectionName, id),
-        ref: makeDocRef(collectionName, id),
-      }),
+      get: async () => {
+        countReads(1);
+        return {
+          id,
+          exists: Boolean(readDoc(collectionName, id)),
+          data: () => readDoc(collectionName, id),
+          ref: makeDocRef(collectionName, id),
+        };
+      },
       set: async (payload: StoredDoc, options?: SetOptions) => {
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), applySet(existing, payload, options));
@@ -244,6 +279,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         if (limitCount !== null) {
           entries = entries.slice(0, limitCount);
         }
+        countReads(Math.max(1, entries.length));
         return {
           docs: entries.map((entry) => ({
             id: entry.id,
@@ -329,6 +365,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             return (ref as { get: () => Promise<never> }).get();
           }
           const docRef = ref as MockDocRef;
+          countReads(1);
           return {
             id: docRef.id,
             exists: Boolean(readDoc(docRef.__collection, docRef.id)),
