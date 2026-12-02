@@ -6,8 +6,14 @@
  *
  * Every rule a described job is listed under is here, read by `teamJobAccess` (the one listing rule):
  * - rights: the site agreed to v7, and nothing else lists a job with no video (`describedJobShares`);
- * - a real address: the poster is proven (`posterProven`): signed in with a verified email, or it opened the job from a
- *   link that went only to its email (`poster_email_proof`, `sitePoster.ts`). A typed address proves nothing;
+ * - a real address is no longer a listing rule (owner, 2026-12-02: "post and done"): a job is listed as it is posted, since
+ *   before an introduction a company reads only the city, the state and the screened words. Whether the poster is proven
+ *   (`posterProven`: signed in with a verified email, or it opened the job from a link that went only to its email or
+ *   typed that email's code, `poster_email_proof`, `sitePoster.ts`; a typed address proves nothing) is told to companies
+ *   ("Poster's email verified" or "not verified yet", `jobValidated.ts`), decides whether the site's emails name a
+ *   company, and keeps the private reading of the site's company website (`siteCompanyResearch.ts`) and the brief's
+ *   daily limit for unproven posters as they were. Every press that shares the site's contact details or records a
+ *   billable event still needs the proven browser (`siteProof.ts`);
  * - privacy: a sentence holding a contact detail or a street address holds the job (`describedJobSentenceHold`: not
  *   listed; the site is told why and asked to reword it). A listed job's words then get the name check a video job's
  *   words get before the other side reads them (`describedJobModelScreening`, on: owner, 2026-11-29);

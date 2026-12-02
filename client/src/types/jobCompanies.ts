@@ -18,7 +18,6 @@ export type TeamAccessReason =
   | "closed_by_site"
   | "job_ended"
   | "consent_withdrawn"
-  | "poster_not_proven"
   | "described_words_held"
   | "no_video_yet"
   | "blueprint_hold"

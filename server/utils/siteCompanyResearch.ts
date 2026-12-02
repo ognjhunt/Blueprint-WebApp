@@ -12,7 +12,9 @@
  * is taken OUT of what companies read (`siteIdentity.ts`), never to the Pipeline's digest-bound task context.
  *
  * Mirrors the deployment company check (`companyCheck.ts`). Plain code decides: the job is a listed site job whose
- * poster's email is a work address (never a personal or throwaway provider, never an internal test job); the company's
+ * poster is proven (`describedJob.posterProven`: a verified account, or the emailed link or code; owner, 2026-12-02: a job
+ * is listed before its poster is proven, and an unproven address may not be the site's, so its domain is never read for
+ * it), and whose poster's email is a work address (never a personal or throwaway provider, never an internal test job); the company's
  * website is `https://{email domain}` (then the `www.` host), fetched through the SSRF guard (`fetchPinnedPublicText`)
  * and still on that domain after redirects; nothing usable is recorded plainly, with no model call; a recent research of
  * the same domain (30 days) is reused instead of paying again; the job's one cap, a daily cap and a per-domain daily cap
@@ -37,6 +39,7 @@ import { emailDomain, isPersonalEmailDomain, pageText, quoteOnPage } from "./com
 import { dailyCapSubjectKey } from "./durableDailyCaps";
 import { decryptFieldValue, encryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
+import { posterProven } from "./describedJob";
 import { fetchPinnedPublicText } from "./publicFetchGuard";
 import { SITE_COMPANY_RESEARCH_FIELD } from "./siteIdentity";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
@@ -68,7 +71,7 @@ const MODEL_DEADLINE_MS = 45_000;
 const MIN_PAGE_TEXT = 40;
 const SWEEP_PER_PASS = 5;
 /**
- * At most this many jobs looked at a pass. Unlisted jobs (unproven, withdrawn) are passed over without counting against
+ * At most this many jobs looked at a pass. Unlisted jobs (held, withdrawn) are passed over without counting against
  * the five researched, so old abandoned posts cannot keep later listed jobs waiting (review of PR 1493).
  */
 const SWEEP_EXAMINED_PER_PASS = 500;
@@ -299,10 +302,13 @@ async function takeDailyShares(domain: string, now: Date): Promise<"ok" | "daily
 
 /* ------------------------------------------------------------------------------------------- one job */
 
-/** A site's job, not an internal test job: the only jobs researched. */
+/**
+ * A site's job, not an internal test job, whose poster is proven: the only jobs researched. Listed is not enough (owner,
+ * 2026-12-02): a job is listed before its poster is proven, and a typed address may not be the site's.
+ */
 export function researchableJob(record: Record<string, any> | null | undefined): boolean {
   return Boolean(record) && record!.request?.buyerType === "site_operator" && !isInternalTestJob(record!)
-    && !record!.workspace_evaluation;
+    && !record!.workspace_evaluation && posterProven(record);
 }
 
 /** Whether the job is due a research: none yet, or one that failed only for the moment a day ago, within its tries. */
@@ -379,7 +385,7 @@ export async function researchSiteCompany(jobId: string, deps: SiteCompanyResear
   const now = deps.now();
   const { loadCompanyJobAccess } = await import("./teamJobAccess");
   const { record, access } = await loadCompanyJobAccess(jobId);
-  // Only once the job is listed (its poster proven): a junk post costs nothing.
+  // Only once the job is listed and its poster proven (`researchableJob`): a junk post costs nothing.
   if (!record || !researchableJob(record) || !access.listed) return null;
   const prior = record[SITE_COMPANY_RESEARCH_FIELD] ?? null;
   if (!siteCompanyResearchDue(prior, now.getTime())) return null;

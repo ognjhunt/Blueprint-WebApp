@@ -1966,16 +1966,19 @@ describe("a described job's page", () => {
     expect(page).not.toHaveTextContent("cartons.");
   });
 
+  // Owner, 2026-12-02 ("post and done"): an unproven guest's job is posted as it is saved; nothing sends it to its inbox.
   it("opens straight after posting on the quick questions alone, and ends in the posted state", async () => {
     window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
     const posts: Array<{ url: string; body: unknown }> = [];
-    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: false, waiting: "proof", askers: 0 }, posts));
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, unproven: true, askers: 0, sentTo: "site@example.test" }, posts));
     render(<SelfCaptureUpload />);
     expect(await screen.findByRole("progressbar")).toBeVisible();
     expect(screen.queryByTestId("add-video-card")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-    expect(await screen.findByRole("heading", { name: "Your job is saved." })).toBeVisible();
-    expect(screen.getByText("Open the link we emailed you to put your job in front of companies.")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your job is posted." })).toBeVisible();
+    expect(screen.queryByText(/Open the link we emailed you|in front of companies/)).toBeNull();
+    expect(screen.getByText("We email site@example.test when a company applies.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Wrong address? Change it" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "See my job" }));
     expect(await screen.findByTestId("described-job")).toBeVisible();
     expect(window.location.search).not.toContain("step=");

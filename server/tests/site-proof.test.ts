@@ -479,6 +479,82 @@ describe("the 6-digit code from the email", () => {
   });
 });
 
+/* ----------------------- a described job listed before its poster is proven (owner, 2026-12-02: "post and done") */
+
+describe("a described job, listed as soon as it is posted, before its poster is proven", () => {
+  const V7 = "2026-11-29.v7";
+  const AT = "2026-11-29T12:00:00.000Z";
+  beforeEach(async () => {
+    const { buildJobSharedListing } = await import("../utils/jobSharedListing");
+    const { posterEmailKey } = await import("../utils/sitePoster");
+    state.docs.set(`inboundRequests/${ID}`, job(ID, {
+      request: { buyerType: "site_operator", capture_mode: "self_capture", capture_region: "us", siteLocation: `encrypted:${SITE.address}`,
+        siteLocationMetadata: { country: "encrypted:US", state: "encrypted:Texas", city: "encrypted:Austin" },
+        description_authority: { granted: true, statement_version: V7, recorded_at_iso: AT }, consent_attestation: null },
+      public_task_listing: buildJobSharedListing({ taskStatement: "Stack cartons onto the pallet", atIso: AT, descriptionStatementVersion: V7 }),
+      poster_email_key: posterEmailKey(SITE.email) }));
+    state.docs.delete(`captureUploadSessions/walkthrough-${ID}`);
+  });
+  /** The 6-digit code in the newest link email to the job's address. */
+  const codeEmailed = () => {
+    const row = docsUnder("captureOutbox/").filter(entry => entry.kind === "task_received" && entry.to === SITE.email).pop();
+    const match = /Your code: (\d{3}) (\d{3})\./.exec(String(row?.body ?? ""));
+    expect(match, JSON.stringify(row)).toBeTruthy();
+    return `${match![1]}${match![2]}`;
+  };
+
+  it("is listed, and Accept, Ask to meet and Accept this offer still refuse a browser without proof, recording nothing", async () => {
+    const { loadCompanyJobAccess } = await import("../utils/teamJobAccess");
+    const { posterProven } = await import("../utils/describedJob");
+    expect(posterProven(jobDoc())).toBe(false);
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true });
+    await northApplies();
+    // The posting tab: listed, so the presses are offered, and each is refused exactly as before for want of proof.
+    expect((await statusRead(browserToken())).body).toMatchObject({ proofCodeEntry: true });
+    expectRefused(await accept());
+    expect(recorded()).toEqual(NOTHING);
+    await southOffer();
+    expectRefused(await requestOffer());
+    expect(recorded()).toEqual(NOTHING);
+  });
+
+  it("refuses Accept this offer on a sent offer without proof, making no introduction", async () => {
+    await southOffer(true);
+    expectRefused(await requestOffer());
+    expect(recorded()).toEqual(NOTHING);
+    expect(docsUnder(`inboundRequests/${ID}/pilotRequests/`).map(row => row.state)).toEqual(["offered"]);
+  });
+
+  // "Email me a code" (owner, 2026-12-02): how Accept works on the posting tab or any second device.
+  it("Email me a code emails a fresh code to the job's own address; typed, it proves this browser, and Accept is made once", async () => {
+    await northApplies();
+    expectRefused(await accept());
+    const asked = await call("POST", `/api/site-task-brief/${browserToken()}/link-email`, {});
+    expect(asked.status, asked.raw).toBe(202);
+    const typed = await typeCode(codeEmailed());
+    expect(typed.status, typed.raw).toBe(200);
+    expect(jobDoc().poster_email_proof).toBeTruthy();
+    const made = await accept({ cookie: `${CSRF_COOKIE}; ${cookiesOf(typed)}` });
+    expect(made.body, made.raw).toMatchObject({ ok: true, introducedAtIso: expect.any(String) });
+    expect(recorded()).toMatchObject({ introductions: 1, billable: 1 });
+  });
+
+  it("Email me a code works on a second device after the poster is proven: its code proves that browser too", async () => {
+    await northApplies();
+    // The phone opened the emailed link: the poster is proven, the phone may press.
+    await cookieFromEmailedLink();
+    expect(jobDoc().poster_email_proof).toBeTruthy();
+    // The laptop holds no proof: refused, then "Email me a code" sends a fresh code all the same.
+    expectRefused(await accept());
+    expect((await statusRead(browserToken())).body).toMatchObject({ proofCodeEntry: true });
+    expect((await call("POST", `/api/site-task-brief/${browserToken()}/link-email`, {})).status).toBe(202);
+    const typed = await typeCode(codeEmailed());
+    expect(typed.status, typed.raw).toBe(200);
+    const made = await accept({ cookie: `${CSRF_COOKIE}; ${cookiesOf(typed)}` });
+    expect(made.body, made.raw).toMatchObject({ ok: true, introducedAtIso: expect.any(String) });
+  });
+});
+
 describe("the check itself", () => {
   it("passes an internal test job and a job with no record, and refuses a job with no address", async () => {
     const { siteProofHolds } = await import("../utils/siteProof");

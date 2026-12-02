@@ -198,7 +198,8 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
     const action = <>
       {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status"><StateIcon size={15} aria-hidden="true" />{line}</p>}
       {button && actionOf(offer)}
-      {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+      {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED
+        ? <ProofRefusal className="pilot-offer-error" action={cardOf(offer).accepts ? "accept" : "meet"} />
         : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
     </>;
     return <div className="cp-overlay" onClick={event => { if (event.target === event.currentTarget) close(); }}>
@@ -253,8 +254,9 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false }
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
                 <StateIcon size={15} aria-hidden="true" />{line}</p>}
               {button && actionOf(offer)}
-              {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
-              {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+              {/* Refused for lack of the emailed link's proof: the 6-digit code field and "Email me a code" where the page can take one (S-2). */}
+              {errors[offer.offerRef] && (errors[offer.offerRef] === SITE_PROOF_REQUIRED
+                ? <ProofRefusal className="pilot-offer-error" action={cardOf(offer).accepts ? "accept" : "meet"} />
                 : <p className="pilot-offer-error" role="alert">{errors[offer.offerRef]}</p>)}
             </div>}
             {sheet && <PilotSheet sheet={sheet} />}

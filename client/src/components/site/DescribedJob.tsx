@@ -13,17 +13,19 @@
  *   eight, the kind's own (chosen from the sentence, in `siteAskOrder`) and the three, each numbered by its place in the
  *   job page's own list (`describedJobQuestions`). It saves each tap through the same route as the job page's questions
  *   (`/api/job-facts`).
- * - `PostedState`: the one clear state at the end of the taps, with a tick.
- * - `DescribedJobStatus`: the status, one chip and one line, with the one press the site may owe (the emailed link, a
- *   reworded sentence, or the v7 agreement for a job started under an older statement). On the job page it sits in the
- *   job's header card (`JobHeader`), the one place for where the job stands.
+ * - `PostedState`: the one clear state at the end of the taps, with a tick: "Your job is posted." as soon as it is saved
+ *   (owner, 2026-12-02: "post and done"; nothing asks the site to open its email first).
+ * - `DescribedJobStatus`: the status, one chip and one line, with the one press the site may owe (a reworded sentence,
+ *   or the v7 agreement for a job started under an older statement). On the job page it sits in the job's header card
+ *   (`JobHeader`), the one place for where the job stands. The 6-digit code is asked for only at the presses that share
+ *   contact details (`ProofRefusal`, `ProofCode.tsx`).
  * - `AddVideoCard`: "Add a video", with a camera icon, and how many companies asked to see it.
  *
  * Every word is the site's own page's (`client/src/lib/videoAsk.ts` and below); nothing says a video is required.
  */
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  BadgeCheck, Box, Calendar, Camera, CircleCheck, CircleHelp, Clock, DoorOpen, Gauge, Layers, LoaderCircle, Mail, MapPin, Move, PenLine,
+  BadgeCheck, Box, Calendar, Camera, CircleCheck, CircleHelp, Clock, DoorOpen, Gauge, Layers, LoaderCircle, MapPin, Move, PenLine,
   Ruler, Scale, Shuffle, Timer, UserCheck, Users, Search, Repeat, Package, type LucideIcon,
 } from "lucide-react";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -39,9 +41,8 @@ import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } from "@/lib/siteSubmission
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
-import { ProofCodeForm } from "@/components/site/ProofCode";
-import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, SEND_AGAIN_BUTTON,
-  SEND_AGAIN_FAILED, changedTo, mailSentTo, sendAgainAsked } from "@/lib/jobLinkEmail";
+import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, changedTo,
+  jobEmailsTo } from "@/lib/jobLinkEmail";
 import { BareGrowingTextarea } from "@/components/bare/BareForm";
 import { StartProgress } from "@/components/site/StartProgress";
 
@@ -58,30 +59,21 @@ export const tapsQuestionNumber = (step: number) => `Question ${step}`;
 export const TAPS_CHOOSING = "Choosing questions for your job…";
 export const POSTED_TITLE = "Your job is posted.";
 export const POSTED_LINE = "Approved companies can see it. Offers that fit show on your page.";
+/** A described job that is not posted: its description holds a detail to take out, or it is not listed for another reason. */
 export const SAVED_TITLE = "Your job is saved.";
-/** Rule 4 (spec 12): the one short line, beside a mail icon, until the poster opens the emailed link. */
-export const MAIL_LINE = "Open the link we emailed you to put your job in front of companies.";
-/**
- * In place of the mail line when the daily email limits held the first email back (stress test B-1, owner-approved
- * 2026-11-30): said plainly, once, with the new-link press beside it. No reason, no limit, no promise.
- */
-export const EMAIL_HELD_LINE = "We did not email you the link that puts your job in front of companies.";
-export const FRESH_LINK_BUTTON = "Email me a new link";
-/** After the press: what happens, true whether or not an email goes this time (the route answers the same either way). */
-export const FRESH_LINK_ASKED = "We send the link only to the email address used for this job.";
-export const FRESH_LINK_FAILED = "We could not send that just now. Try again shortly.";
 export const SEE_MY_JOB = "See my job";
 export const STATUS_LIVE = "Live";
 export const STATUS_LIVE_LINE = "Approved companies can see your job.";
 /** While no approved company can see jobs (owner-approved, stress test H-23): the chip is not "Live", and the line says so. */
 export const STATUS_POSTED = "Posted";
 export const STATUS_NO_COMPANY_LINE = "Your job goes to companies as soon as one is approved.";
-export const STATUS_CHECK_EMAIL = "Check your email";
 export const STATUS_REWORD = "Reword your job";
 export const REWORD_LINE = "Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.";
 export const REWORD_SAVE = "Save and post";
 export const REWORD_FAILED = "Your job could not be saved. Try again.";
 export const STATUS_NOT_POSTED = "Not posted yet";
+/** A described job not listed for a reason that is not the site's step (a hold, the site closed it): said plainly. */
+export const STATUS_NOT_VISIBLE_LINE = "Your job is not visible to companies right now.";
 export const AGREE_LINE = "Post it to approved companies with one press.";
 export const AGREE_BUTTON = "Post my job";
 export const AGREE_FAILED = "Your job could not be posted just now. Try again.";
@@ -295,72 +287,39 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
 
 /* ------------------------------------------------------------------------------------------------ states */
 
-export type DescribedView = { posted: boolean; listed: boolean; waiting?: "proof" | "words"; agreementAvailable?: true; askers: number;
+export type DescribedView = { posted: boolean; listed: boolean; waiting?: "words"; agreementAvailable?: true; askers: number;
   videoReceived?: boolean;
-  /** Waiting for the emailed link, and the daily email limits held that email back (B-1). */
-  emailHeld?: true;
   /** Held for a detail in its words: the parts of the site's own description that hold it, quoted (at most three). */
   heldAt?: string[];
+  /** The job's poster has not proven its email yet (owner, 2026-12-02: the job is listed all the same). */
+  unproven?: true;
   /**
-   * Waiting for the emailed link, on the page the job was posted from: the address the link went to, in full (the site
-   * typed it in this browser), with "Send it again" and "Wrong address? Change it" (S-1).
+   * While its poster is unproven, on the page the job was posted from: the job's address, in full (the site typed it in
+   * this browser), with "Wrong address? Change it" (S-1).
    */
   sentTo?: string };
 
 export function sanitizeDescribedView(value: unknown): DescribedView | null {
   const raw = value as Record<string, unknown> | null;
   if (!raw || typeof raw !== "object" || typeof raw.posted !== "boolean" || typeof raw.listed !== "boolean") return null;
-  return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "proof" || raw.waiting === "words" ? { waiting: raw.waiting } : {}),
+  return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "words" ? { waiting: raw.waiting } : {}),
     ...(raw.agreementAvailable === true ? { agreementAvailable: true as const } : {}),
-    ...(raw.emailHeld === true ? { emailHeld: true as const } : {}),
     ...(raw.waiting === "words" && Array.isArray(raw.heldAt) && raw.heldAt.length
       ? { heldAt: raw.heldAt.filter((part): part is string => typeof part === "string" && part.length > 0 && part.length <= 320).slice(0, 3) } : {}),
-    ...(raw.waiting === "proof" && typeof raw.sentTo === "string" && raw.sentTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.sentTo)
+    ...(raw.unproven === true ? { unproven: true as const } : {}),
+    ...(raw.unproven === true && typeof raw.sentTo === "string" && raw.sentTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.sentTo)
       ? { sentTo: raw.sentTo } : {}),
     askers: Number.isInteger(raw.askers) && (raw.askers as number) > 0 ? raw.askers as number : 0,
     videoReceived: raw.videoReceived === true };
 }
 
-/** The mail line of rule 4: one short line beside a mail icon (or, when the first email was held back, the line that says so). */
-export function MailLine({ held = false }: { held?: boolean }) {
-  return <p className="dj-mail"><Mail size={18} aria-hidden="true" />{held ? EMAIL_HELD_LINE : MAIL_LINE}</p>;
-}
-
-/** "Email me a new link" (`POST /:token/fresh-link`), for a job whose first email was held back. */
-function FreshLinkPress({ token }: { token: string }) {
-  const [state, setState] = useState<"idle" | "sending" | "asked" | "failed">("idle");
-  async function ask() {
-    if (state === "sending") return;
-    setState("sending");
-    try {
-      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/fresh-link`, {
-        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), body: "{}",
-      });
-      setState(response.ok ? "asked" : "failed");
-    } catch { setState("failed"); }
-  }
-  if (state === "asked") return <p className="dj-status-line" role="status">{FRESH_LINK_ASKED}</p>;
-  return <>
-    <button type="button" className="bare-button" disabled={state === "sending"} onClick={() => void ask()}>
-      {state === "sending" ? "Sending…" : FRESH_LINK_BUTTON}</button>
-    {state === "failed" && <p className="dj-error" role="alert">{FRESH_LINK_FAILED}</p>}
-  </>;
-}
-
 /**
- * The address the link went to, in full, with "Send it again" and "Wrong address? Change it" (stress test S-1, owner-approved
- * 2026-11-30): only on the page the job was posted from, while its poster is unproven (the server sends `sentTo` only
- * then). Both are quiet links under the 6-digit code field (`code`), whose "Use code" is the one solid press (S2-1). Each answer is the same whether an email went or the limits held it back. With the first email held back, the
- * new-link press beside it stands in for "Send it again".
+ * The job's address, in full, with "Wrong address? Change it" (stress test S-1, owner-approved 2026-11-30; owner,
+ * 2026-12-02): only on the page the job was posted from, while its poster is unproven (the server sends `sentTo` only
+ * then). A quiet link: nothing here is a step before the job is posted. The answer is the same whether an email went or
+ * the limits held it back.
  */
-export function LinkEmailControls({ token, email, held = false, onChanged, code }: { token: string; email: string; held?: boolean;
-  onChanged?: () => void;
-  /**
-   * The 6-digit code field (owner, 2026-11-30; friction audit S2-1), right under the address and before the quiet links:
-   * on the page the job was posted from, while the first email went and this browser may type its code.
-   */
-  code?: ReactNode }) {
-  const [again, setAgain] = useState<"idle" | "sending" | "asked" | "failed">("idle");
+export function LinkEmailControls({ token, email, onChanged }: { token: string; email: string; onChanged?: () => void }) {
   const [changing, setChanging] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -368,16 +327,6 @@ export function LinkEmailControls({ token, email, held = false, onChanged, code 
   const [changed, setChanged] = useState<string | null>(null);
   const field = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (changing) field.current?.focus(); }, [changing]);
-  async function sendAgain() {
-    if (again === "sending") return;
-    setAgain("sending");
-    try {
-      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/link-email`, {
-        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer", body: "{}",
-      });
-      setAgain(response.ok ? "asked" : "failed");
-    } catch { setAgain("failed"); }
-  }
   async function change(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
@@ -392,25 +341,19 @@ export function LinkEmailControls({ token, email, held = false, onChanged, code 
       });
       const result = await response.json().catch(() => null);
       if (response.ok && result?.ok === true) {
-        setChanged(checked.email); setChanging(false); setDraft(""); setAgain("idle");
+        setChanged(checked.email); setChanging(false); setDraft("");
         onChanged?.();
         return;
       }
       setChangeError(typeof result?.error === "string" && result.error ? result.error : CHANGE_EMAIL_FAILED);
-      // A job proven meanwhile (its link opened elsewhere) is read again: the page then says it is posted.
+      // A job proven meanwhile (its link opened elsewhere) is read again: the page then stops offering the change.
       if (result?.code === "contact_email_proven") onChanged?.();
     } catch { setChangeError(CHANGE_EMAIL_FAILED); }
     finally { setSaving(false); }
   }
   const shown = changed ?? email;
   return <div className="dj-mail-to" data-testid="link-email">
-    <p className="dj-status-line">{changed ? changedTo(changed) : mailSentTo(shown)}</p>
-    {code}
-    {/* A quiet link: the code is the one solid press here (S2-1). */}
-    {!held && (again === "asked" ? <p className="dj-status-line" role="status">{sendAgainAsked(shown)}</p>
-      : <button type="button" className="dj-skip" disabled={again === "sending"} onClick={() => void sendAgain()}>
-        {again === "sending" ? "Sending…" : SEND_AGAIN_BUTTON}</button>)}
-    {again === "failed" && <p className="dj-error" role="alert">{SEND_AGAIN_FAILED}</p>}
+    <p className="dj-status-line">{changed ? changedTo(changed) : jobEmailsTo(shown)}</p>
     {changing ? <form className="dj-change-email" onSubmit={change} noValidate aria-label={CHANGE_EMAIL_BUTTON}>
       <label htmlFor="dj-change-email">{CHANGE_EMAIL_LABEL}</label>
       <input id="dj-change-email" ref={field} type="email" autoComplete="email" inputMode="email" autoCapitalize="none" maxLength={320}
@@ -424,22 +367,17 @@ export function LinkEmailControls({ token, email, held = false, onChanged, code 
 }
 
 /**
- * The end of the taps: one clear state with a tick, then the page below. A posted job that no approved company can see
- * yet (none is approved) says so in the status line's own words, never that companies can see it.
- *
- * Saved and waiting for its poster's proof, on the page it was posted from (owner, 2026-11-30; friction audit S2-1): under
- * the address, the 6-digit code field with "Use code" the one solid press, then quiet links: "Didn't get it? Send it
- * again", "Wrong address? Change it" and "See my job". With no code to type (the first email held back, or no address
- * shown), "See my job" stays the one solid press.
+ * The end of the taps: one clear state with a tick, then the page below (owner, 2026-12-02: "post and done"). A job is
+ * posted as it is saved, whether or not its poster opened its email: "Your job is posted." with the honest line (a posted
+ * job that no approved company can see yet, none being approved, says so in the status line's own words, never that
+ * companies can see it). While its poster is unproven, the page it was posted from shows the job's address with "Wrong
+ * address? Change it" (S-1); the 6-digit code is asked for only at the presses that need it (`ProofRefusal`). A held
+ * description asks for its reword.
  */
-export function PostedState({ token, view, noCompanyCanSee, onContinue, onChanged, codeEntry = false }: { token?: string;
-  view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void; onChanged?: () => void;
-  /** This page can take the 6-digit code from the job's link email (the status read's `proofCodeEntry`). */
-  codeEntry?: boolean }) {
+export function PostedState({ token, view, noCompanyCanSee, onContinue, onChanged }: { token?: string;
+  view: DescribedView; noCompanyCanSee?: boolean; onContinue: () => void; onChanged?: () => void }) {
   const posted = view.listed;
-  const address = !posted && view.waiting === "proof" && view.sentTo && token ? view.sentTo : null;
-  const code = address && token && codeEntry && view.emailHeld !== true
-    ? <ProofCodeForm token={token} onProven={() => onChanged?.()} /> : null;
+  const address = view.sentTo && token ? view.sentTo : null;
   // The end of the taps replaces the chip the keyboard was on: focus goes to the state's heading.
   const heading = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => { heading.current?.focus(); }, []);
@@ -448,13 +386,13 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
   return <section className="dj-posted jp-posted" aria-live="polite">
     <StartProgress step={2} />
     <span className={`dj-posted-tick${posted ? "" : " dj-posted-tick-wait"}`} aria-hidden="true">
-      {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : <Mail size={52} strokeWidth={1.75} />}</span>
+      {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : view.waiting === "words" ? <PenLine size={52} strokeWidth={1.75} />
+        : <Clock size={52} strokeWidth={1.75} />}</span>
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
     {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
-      ? <><p className="dj-posted-line">{REWORD_LINE}</p>{view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}</> : <p className="dj-posted-line">{view.emailHeld ? EMAIL_HELD_LINE : MAIL_LINE}</p>}
-    {address && token ? <LinkEmailControls token={token} email={address} held={view.emailHeld === true} onChanged={onChanged}
-      code={code} /> : null}
-    <button type="button" className={code ? "dj-skip dj-posted-quiet" : "bare-button dj-wide"} onClick={onContinue}>{SEE_MY_JOB}</button>
+      ? <><p className="dj-posted-line">{REWORD_LINE}</p>{view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}</> : null}
+    {address && token ? <LinkEmailControls token={token} email={address} onChanged={onChanged} /> : null}
+    <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
   </section>;
 }
 
@@ -472,23 +410,24 @@ function HeldAt({ parts }: { parts: string[] }) {
 /**
  * The status: one chip and one line, and the one press it may owe. On the job page it sits in the job's header card, the
  * page's one place for where the job stands; there a listed job shows its chip alone (`listedLine={false}`), since the
- * tracker under Applicants says the rest (owner, 2026-12-01: one clear place for the job's status).
+ * tracker under Applicants says the rest (owner, 2026-12-01: one clear place for the job's status). While its poster is
+ * unproven, the page it was posted from adds the job's address with "Wrong address? Change it" under the chip (S-1).
  */
-export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged, codeEntry = false, listedLine = true }: { token: string;
+export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onChanged, listedLine = true }: { token: string;
   view: DescribedView; noCompanyCanSee?: boolean; sentence?: string | null; onChanged: () => void;
-  /** This page can take the 6-digit code from the job's link email (S-2): offered while the job waits for its proof. */
-  codeEntry?: boolean;
   /** A listed job's line under its chip ("Approved companies can see your job."). */
   listedLine?: boolean }) {
   // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
-  const reworded = useFocusAfterPress<HTMLDivElement>(view.listed ? "listed" : view.waiting ?? "mail");
+  const reworded = useFocusAfterPress<HTMLDivElement>(view.listed ? "listed" : view.waiting ?? "not_listed");
   if (view.agreementAvailable) return <DescribedAgreement token={token} onChanged={onChanged} />;
   const chip = (tone: "live" | "wait", icon: ReactNode, label: string) =>
     <span className={`dj-chip-status dj-chip-${tone}`}>{icon}{label}</span>;
+  const address = view.sentTo ? <LinkEmailControls token={token} email={view.sentTo} onChanged={onChanged} /> : null;
   if (view.listed) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
     {noCompanyCanSee ? chip("wait", <Clock size={15} aria-hidden="true" />, STATUS_POSTED)
       : chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
     {listedLine && <p className="dj-status-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : STATUS_LIVE_LINE}</p>}
+    {address}
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
@@ -496,19 +435,11 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
     <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
-  // The first email was held back: no code was sent, so none is asked for (X2-2).
-  if (view.emailHeld) return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
-    {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
-    <MailLine held />
-    <FreshLinkPress token={token} />
-    {view.sentTo && <LinkEmailControls token={token} email={view.sentTo} held onChanged={onChanged} />}
-  </div>;
-  // The code field under the address, before its quiet links (S2-1); alone where the address is not shown.
-  const code = codeEntry ? <ProofCodeForm token={token} onProven={onChanged} /> : null;
+  // Not listed for another reason (Blueprint's hold, a rights hold, the site closed it): said plainly, with no step.
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
-    {chip("wait", <Mail size={15} aria-hidden="true" />, STATUS_CHECK_EMAIL)}
-    <MailLine />
-    {view.sentTo ? <LinkEmailControls token={token} email={view.sentTo} onChanged={onChanged} code={code} /> : code}
+    {chip("wait", <Clock size={15} aria-hidden="true" />, STATUS_NOT_POSTED)}
+    <p className="dj-status-line">{STATUS_NOT_VISIBLE_LINE}</p>
+    {address}
   </div>;
 }
 
