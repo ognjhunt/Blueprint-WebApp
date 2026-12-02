@@ -11,7 +11,55 @@ a newer entry or with `AGENTS.md`, the newer text is right.
 
 ## 2026-12-02: remove friction (owner)
 
-_Filled in below as each change lands._
+The owner asked to remove friction from the service, from first principles,
+keeping only the hard stops (privacy, rights, money). What changed, and why:
+
+- **Jobs are listed when posted.** Proof of the poster (the emailed link or its
+  6-digit code) guarded the listing, but before an introduction a company reads
+  only the city, the state and the name-screened words, so that proof was
+  anti-spam, not privacy. Proof now guards only the presses that share contact
+  details or record a billable event, as it already did. Companies read whether
+  the poster's email is verified. The first email is a receipt; the 24-hour
+  link reminder is gone. "Email me a code" works from any browser, so Accept
+  works on a second device. The site's answer emails name the company once the
+  poster is proven (before that the address may not be the site's).
+- **Fewer questions.** The brief's one call now also names the words that state
+  the facts offers are matched on; plain code keeps a value only when those
+  words are in the description. At most three fit questions follow posting;
+  "when" and the three decision questions wait until a company has applied.
+- **Intake.** The platform-wide limit of five jobs a day rested on a cost of
+  "~$40-70 a job" that a described job no longer has; the per-job cap and the
+  monthly limit protect money. It is gone; `BLUEPRINT_INTAKE_DAILY_LIMIT=0`
+  stays as the way to close intake. Sites outside the United States are told
+  before they type. A typed address is taken when no provider answers, only
+  with a ZIP code in a US state (a state's name alone also names places
+  elsewhere: Georgia, WA). Videos are limited to 1 GB, checked in the browser,
+  since frame extraction stops there.
+- **Company approval, faster not looser.** Registrable domains match; a
+  website's own home page naming the email's domain is a tie. An email domain
+  that only redirects to the website is not, since its owner alone sets the
+  redirect: it goes to the owner. One-press Approve/Decline from the owner's
+  email, a reminder each working day, a receipt and status page for the
+  applicant, and a declined company may apply again.
+- **Company side.** The "Agree to meet as soon as a site asks" switch sits at
+  the top and a changed offer asks to keep it on. An offer listing no robots is
+  unknown on robots, not ruled out. New-job emails carry the job's first lines
+  (the screened text). A simulation request shows the one true bound ("ready by
+  <date> at the latest") where the grant sets it, and nothing about time
+  otherwise, since no build duration is recorded; a video that cannot be
+  prepared says so; two re-issue refusals that protected neither money nor
+  rights are gone. The $40 cap is unchanged.
+- **Wording.** A press under an earlier wording is accepted while those words
+  still cover what happens; the version pressed is recorded. A pressed
+  introduction is not cancelled because a company's Terms version lapsed.
+- **Older jobs.** Jobs under statements that never said "we share your job"
+  are shown only as far as their own agreement went: an anonymized job card
+  where Terms 2026-11-02.1 or 2026-11-25.1 authorized one ("Footage,
+  reconstruction, exact location, contacts and sensitive operating details
+  remain restricted"). The others, and cards with a video, get one email asking
+  the site to accept the current statement, once a company can see jobs.
+- **This guide** keeps only the rules that stand; the dated history moved
+  here.
 
 ## Up to 2026-12-01: the guide as it stood
 
