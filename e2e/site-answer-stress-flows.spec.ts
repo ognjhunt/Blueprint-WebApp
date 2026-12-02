@@ -246,14 +246,19 @@ test("a depalletizing job is asked about its incoming pallets, and a weight type
   const missing: string[] = [];
   const { requestId } = await listedJob(page, request, missing, stamp, { task: "Take each carton off the incoming pallet and put it on the conveyor." });
   const facts = page.getByRole("region", { name: "A few quick questions help companies answer" });
-  await expect(facts.locator(".site-job-fact-question")).toHaveText("What are the incoming pallets like?", { timeout: 30_000 });
-  await facts.getByRole("button", { name: "Same size and pattern" }).click();
-  await expect(facts.locator(".site-job-fact-question")).toHaveText("How heavy is the heaviest loaded item?");
+  // The facts offer matching reads come first (owner, 2026-12-02: weight, rate, hours), then the kind's own questions.
+  await expect(facts.locator(".site-job-fact-question")).toHaveText("How heavy is the heaviest loaded item?", { timeout: 30_000 });
   await facts.getByRole("spinbutton", { name: "Weight" }).fill("44");
   await expect(facts.getByRole("combobox", { name: "Unit" })).toHaveValue("lb");
   const saved = page.waitForResponse(response => response.url().includes("/job-facts") && response.request().method() === "POST");
   await facts.getByRole("button", { name: "Save", exact: true }).click();
   expect((await saved).request().postDataJSON()).toEqual({ key: "maxLoadedWeightKg", code: "44lb" });
+  await expect(facts.locator(".site-job-fact-question")).toHaveText("How many items arrive per minute at the busiest time?");
+  await facts.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(facts.locator(".site-job-fact-question")).toHaveText("How many hours a day does this job run?");
+  await facts.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(facts.locator(".site-job-fact-question")).toHaveText("What are the incoming pallets like?");
+  await facts.getByRole("button", { name: "Same size and pattern" }).click();
 
   const company = companyFor(stamp, "Q", 21);
   await applyAndApprove(request, company);

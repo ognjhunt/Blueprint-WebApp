@@ -1,8 +1,9 @@
 /**
  * A few quick questions for the site (PACKAGE_E E1).
  *
- * Asked on the site's job page, one at a time. Every question has
- * "Not sure", and skipping never holds a job. The answers are stored on the job as `job_facts` with
+ * Asked one at a time: at most three right after posting, and the rest on the site's job page (`adaptiveTaps.ts`). Every
+ * question has "Not sure", and skipping never holds a job. An answer the site's own description states is read from it
+ * (`descriptionFacts.ts`) and marked so the site can change or remove it. The answers are stored on the job as `job_facts` with
  * exactly the codes below, and a deployment company reads them in the same words
  * (`jobFactsInWords`). The weight answer's upper bound turns a conditional first-look row into a
  * plain yes or no (`client/src/lib/firstLookWords.ts`).
@@ -22,11 +23,41 @@ export type JobFactKey = (typeof JOB_FACT_KEYS)[number];
 
 /**
  * Three questions a company's first call asks (owner, 2026-11-28): whether the job is approved to go ahead, the site's
- * part in the decision, and how many people do the job. Asked of every job, after its kind's own questions; fixed
+ * part in the decision, and how many people do the job. Asked of every job on its page once a company has applied
+ * (owner, 2026-12-02; `AFTER_APPLICATION_JOB_FACT_KEYS`); fixed
  * choices, never a figure, never a name. They are the site's own answers and nothing else: never in the task context,
  * anything sent to the Pipeline, the first look, the fit rule, the job's brief or its title.
  */
 export const DECISION_JOB_FACT_KEYS = ["funding", "deciderRole", "peopleOnJob"] as const satisfies readonly JobFactKey[];
+/**
+ * Asked on the site's job page only once a company has applied to the job (owner, 2026-12-02: remove friction): when the
+ * site wants it and the three above. Never in the quick taps after posting; optional, one at a time; a company reads each
+ * only once the site gave it (`fitSummary` in `companyJobPage.ts`, `jobBriefFitSummary` in `jobBrief.ts`).
+ */
+export const AFTER_APPLICATION_JOB_FACT_KEYS = ["timing", ...DECISION_JOB_FACT_KEYS] as const satisfies readonly JobFactKey[];
+export const isAfterApplicationJobFactKey = (key: JobFactKey) => (AFTER_APPLICATION_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
+
+/**
+ * The catalog questions whose answer the job's brief may read from the site's own description (owner, 2026-12-02;
+ * `client/src/lib/descriptionFacts.ts`): the heaviest item, the size, how often, the hours (what deployment-offer matching
+ * reads, `pilotOfferFit.ts`) and where the load is picked up. Stored as the site's answer with the words it was read from
+ * (`fromDescription`); the site sees it as "We read" and can change or remove it.
+ */
+export const DESCRIPTION_READ_KEYS = ["maxLoadedWeightKg", "size", "perHour", "hours", "pickupHandoff"] as const satisfies readonly JobFactKey[];
+export type DescriptionReadKey = (typeof DESCRIPTION_READ_KEYS)[number];
+/** The longest words an answer is read from (the brief's quote limit). */
+export const DESCRIPTION_QUOTE_MAX = 200;
+
+/**
+ * Two catalog questions that ask the same fact in two ways (offer matching reads either, `pilotOfferFit.ts`): the heaviest
+ * item typed or as a range, and how often as times an hour or as items a minute at the busiest time.
+ */
+const SAME_FACT: Readonly<Partial<Record<JobFactKey, JobFactKey>>> = {
+  maxLoadedWeightKg: "weight", weight: "maxLoadedWeightKg", perHour: "peakPerMinute", peakPerMinute: "perHour",
+};
+/** The key itself, then the other key that asks the same fact, if there is one. */
+export const sameFactKeys = (key: JobFactKey): JobFactKey[] => SAME_FACT[key] ? [key, SAME_FACT[key]!] : [key];
+
 /** The catalog before the three: what the job's brief is written from and its digest reads, unchanged. */
 export const KIND_JOB_FACT_KEYS: readonly JobFactKey[] = JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key));
 /** A kind's questions with the three after them (any the list already has stays where it is). */
@@ -464,7 +495,14 @@ const CUSTOM_JOB_FACTS_MAX = 12;
 
 export type JobFacts = { [Key in JobFactKey]?: JobFactCode<Key> } & { updatedAtIso: string;
   /** Answers to the job brief's own questions, by row id; absent when there are none. */
-  custom?: Readonly<Record<string, CustomJobFactAnswer>> };
+  custom?: Readonly<Record<string, CustomJobFactAnswer>>;
+  /**
+   * The answers read from the site's own description (`DESCRIPTION_READ_KEYS`), each with the words it was read from: a
+   * marker for the site's own page ("We read"), never shown to a company. Gone once the site changes or removes the answer.
+   */
+  fromDescription?: Readonly<Partial<Record<DescriptionReadKey, string>>>;
+  /** Answers read from the description that the site removed, with those words: the same words never fill it again. */
+  removedFromDescription?: Readonly<Partial<Record<DescriptionReadKey, string>>> };
 
 /** Whether a stored value can be an answer to a brief's own question: a choice index, or "unsure". */
 export function isCustomJobFactAnswer(value: unknown): value is CustomJobFactAnswer {
@@ -548,21 +586,40 @@ export function sanitizeJobFacts(value: unknown): JobFacts | null {
   const facts: Record<string, string> = {};
   for (const key of JOB_FACT_KEYS) if (isJobFactCode(key, raw[key])) facts[key] = raw[key] as string;
   const custom = sanitizeCustomJobFacts(raw.custom);
-  if (Object.keys(facts).length === 0 && !custom) return null;
+  // A marker only beside the answer it marks; a removed one only where there is no answer now.
+  const fromDescription = descriptionQuotes(raw.fromDescription, key => Boolean(facts[key]));
+  const removedFromDescription = descriptionQuotes(raw.removedFromDescription, key => !facts[key]);
+  if (Object.keys(facts).length === 0 && !custom && !removedFromDescription) return null;
   const updatedAtIso = typeof raw.updatedAtIso === "string" && !Number.isNaN(Date.parse(raw.updatedAtIso)) ? raw.updatedAtIso : "";
-  return { ...(facts as Omit<JobFacts, "updatedAtIso" | "custom">), ...(custom ? { custom } : {}), updatedAtIso };
+  return { ...(facts as Omit<JobFacts, "updatedAtIso" | "custom">), ...(custom ? { custom } : {}),
+    ...(fromDescription ? { fromDescription } : {}), ...(removedFromDescription ? { removedFromDescription } : {}), updatedAtIso };
+}
+
+/** The well-formed words by key under a stored marker (`fromDescription`, `removedFromDescription`), or null when none. */
+function descriptionQuotes(value: unknown, keep: (key: DescriptionReadKey) => boolean): Partial<Record<DescriptionReadKey, string>> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const quotes: Partial<Record<DescriptionReadKey, string>> = {};
+  for (const key of DESCRIPTION_READ_KEYS) {
+    const quote = (value as Record<string, unknown>)[key];
+    if (typeof quote === "string" && quote.trim().length > 0 && quote.length <= DESCRIPTION_QUOTE_MAX && !/[\r\n]/.test(quote) && keep(key))
+      quotes[key] = quote;
+  }
+  return Object.keys(quotes).length ? quotes : null;
 }
 
 /**
  * The site's answers in the same words on both pages: one line per answered question, in question order. Only the
- * job's own questions (chosen as the site's page chose them, `jobFactKeysFor`), the general five and the three every job
- * is asked (`DECISION_JOB_FACT_KEYS`) are said.
+ * job's own questions (chosen as the site's page chose them, `jobFactKeysFor`), the general five, the three asked once a
+ * company applied (`DECISION_JOB_FACT_KEYS`) and any answer read from the site's own description are said.
  */
 export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: Pick<JobReading, "kind" | "object"> | null): string[] {
   const clean = sanitizeJobFacts(facts);
   if (!clean) return [];
   const lines: string[] = [];
-  const visible = taskFamily || reading?.kind ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS]) : JOB_FACT_KEYS;
+  // An answer read from the site's own description is said whatever the job's questions are: it is the site's own words.
+  const read = Object.keys(clean.fromDescription ?? {}) as JobFactKey[];
+  const visible = taskFamily || reading?.kind
+    ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS, ...read]) : JOB_FACT_KEYS;
   for (const key of visible) {
     const code = clean[key];
     const label = code ? jobFactLabel(key, code) : null;

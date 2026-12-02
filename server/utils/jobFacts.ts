@@ -2,9 +2,10 @@
  * `job_facts` on a site's job (PACKAGE_E E1): the site's tap answers to a few quick questions.
  *
  * The code lists, labels and words live in `client/src/lib/jobFacts.ts` so both pages read the same
- * ones; this file adds what only the server does: validate a choice or bounded measurement, write it,
+ * ones; this file adds what only the server does: validate a choice or bounded measurement, write it (or take it off),
  * and read the stored value back for a payload. Free text is never accepted: an answer to a question of the job's
- * brief (`client/src/lib/jobBrief.ts`) is the index of the choice tapped, under `custom`.
+ * brief (`client/src/lib/jobBrief.ts`) is the index of the choice tapped, under `custom`. An answer the job's brief read
+ * from the site's own description is written with the brief (`server/utils/jobBrief.ts`), never here.
  */
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { robotKindsOf, type RobotKind } from "../../client/src/lib/companyProfiles";
@@ -33,6 +34,36 @@ export function parseJobFactTap(body: unknown): { ok: true; tap: JobFactTap } | 
   if (!isJobFactKey(raw.key)) return { ok: false, reason: "unknown_question" };
   if (!isJobFactCode(raw.key, raw.code)) return { ok: false, reason: "unknown_answer" };
   return { ok: true, tap: { key: raw.key, code: raw.code as string } };
+}
+
+/**
+ * Exactly `{ remove: key }`: the site takes an answer off (owner, 2026-12-02: an answer read from its description, which
+ * it sees as "We read", can be removed). A known question only.
+ */
+export function parseJobFactRemoval(body: unknown): { ok: true; key: JobFactKey } | { ok: false; reason: JobFactTapRefusal } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, reason: "body_not_object" };
+  const raw = body as Record<string, unknown>;
+  if (Object.keys(raw).some(field => field !== "remove")) return { ok: false, reason: "unexpected_field" };
+  if (!isJobFactKey(raw.remove)) return { ok: false, reason: "unknown_question" };
+  return { ok: true, key: raw.remove };
+}
+
+/**
+ * The stored value with one answer set (`code`) or taken off (null): the brief's own answers stay as they are; an answer
+ * read from the description that the site changes or removes is no longer marked as read (it is the site's own now), and
+ * one it removes keeps the words it was read from, so the same words never fill it again (`mergeDescriptionReads`).
+ */
+function withAnswer(current: JobFacts | null, key: JobFactKey, code: string | null, now: Date): JobFacts {
+  const next: Record<string, string> = {};
+  for (const item of JOB_FACT_KEYS) if (current?.[item] && item !== key) next[item] = current[item] as string;
+  if (code !== null) next[key] = code;
+  const from = { ...(current?.fromDescription ?? {}) } as Record<string, string>;
+  const removed = { ...(current?.removedFromDescription ?? {}) } as Record<string, string>;
+  if (code === null && from[key] !== undefined) removed[key] = from[key];
+  delete from[key];
+  if (code !== null) delete removed[key];
+  return { ...next, ...(current?.custom ? { custom: current.custom } : {}), ...(Object.keys(from).length ? { fromDescription: from } : {}),
+    ...(Object.keys(removed).length ? { removedFromDescription: removed } : {}), updatedAtIso: now.toISOString() } as JobFacts;
 }
 
 /** One tap on a question of the job's brief: the row's id, and the index of the choice tapped or "unsure". */
@@ -71,6 +102,15 @@ export class JobFactsRefused extends Error {
  * refused, and nothing is written. Returns the stored answers after the write.
  */
 export async function saveJobFactTap(requestId: string, tap: JobFactTap, now = new Date()): Promise<JobFacts> {
+  return writeJobFact(requestId, tap.key, tap.code, now);
+}
+
+/** Take one answer off the job (`parseJobFactRemoval`), in the same kind of transaction as a tap. */
+export async function removeJobFactAnswer(requestId: string, key: JobFactKey, now = new Date()): Promise<JobFacts> {
+  return writeJobFact(requestId, key, null, now);
+}
+
+async function writeJobFact(requestId: string, key: JobFactKey, code: string | null, now: Date): Promise<JobFacts> {
   if (!db) throw new JobFactsRefused("store_unavailable");
   const store = db;
   const ref = store.collection("inboundRequests").doc(requestId);
@@ -79,15 +119,11 @@ export async function saveJobFactTap(requestId: string, tap: JobFactTap, now = n
     if (!snapshot.exists) throw new JobFactsRefused("job_missing");
     const record = (snapshot.data() ?? {}) as Record<string, unknown>;
     if (projectWebsiteCaptureRights(record).consent_revoked) throw new JobFactsRefused("consent_withdrawn");
-    const current = readJobFacts(record);
-    const next: Record<string, string> = {};
-    for (const key of JOB_FACT_KEYS) if (current?.[key]) next[key] = current[key] as string;
-    next[tap.key] = tap.code;
     // The answers to the job brief's own questions stay as they are.
-    const stored = { ...next, ...(current?.custom ? { custom: current.custom } : {}), updatedAtIso: now.toISOString() } as JobFacts;
-    // `update` with the whole map replaces the field's value, so nothing but known codes remains under it;
-    // every other field on the job is untouched.
-    tx.update(ref, { [JOB_FACTS_FIELD]: stored });
+    const stored = withAnswer(readJobFacts(record), key, code, now);
+    // The whole map replaces the field's value (`mergeFields`), so nothing but known codes remains under it, and an
+    // answer or a marker taken off is gone; every other field on the job is untouched.
+    tx.set(ref, { [JOB_FACTS_FIELD]: stored }, { mergeFields: [JOB_FACTS_FIELD] });
     return stored;
   });
 }
@@ -150,7 +186,11 @@ export async function saveCustomJobFactTap(requestId: string, tap: CustomJobFact
     if (tap.code !== "unsure" && tap.code >= asked.choices.length) throw new JobFactsRefused("unknown_answer");
     const next: Record<string, unknown> = {};
     for (const key of JOB_FACT_KEYS) if (current?.[key]) next[key] = current[key];
-    const stored = { ...next, custom: { ...(current?.custom ?? {}), [tap.id]: tap.code }, updatedAtIso: now.toISOString() } as JobFacts;
+    // What was read from the description, and what the site removed of it, stay as they are.
+    const stored = { ...next, custom: { ...(current?.custom ?? {}), [tap.id]: tap.code },
+      ...(current?.fromDescription ? { fromDescription: current.fromDescription } : {}),
+      ...(current?.removedFromDescription ? { removedFromDescription: current.removedFromDescription } : {}),
+      updatedAtIso: now.toISOString() } as JobFacts;
     tx.update(ref, { [JOB_FACTS_FIELD]: stored });
     return stored;
   });

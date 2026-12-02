@@ -1,5 +1,6 @@
 /**
- * `POST /api/job-facts/:token`: one tap on the site's quick questions (PACKAGE_E E1).
+ * `POST /api/job-facts/:token`: one tap on the site's quick questions (PACKAGE_E E1), or `{ remove: key }` to take an
+ * answer off (owner, 2026-12-02: an answer read from the site's description, shown to it as "We read", can be removed).
  *
  * The credential is the site's own signed link, verified by the same function as every other owner
  * route on the job page (`verifyCaptureUploadToken`, owner scope); there is no second scheme. Rate
@@ -11,15 +12,17 @@
  *
  * `GET /api/job-facts/:token/questions`: the questions the site's page asks now, read quickly (owner, 2026-11-30: the
  * quick questions adapt to the job from the moment it posts). The job brief's questions while it is current and used
- * (`siteJobBriefOf`), whether one may still land (`jobBriefPending`: the taps after posting wait a few seconds for it),
- * and the answers so far. A job with no current brief gets one started, without waiting, as the status read does.
+ * (`siteJobBriefOf`), whether one may still land (`jobBriefPending`: the taps after posting read this quickly meanwhile,
+ * never waiting), and the answers so far, with what the brief read from the description. A job with no current brief
+ * gets one started, without waiting, as the status read does.
  * Owner link only; reads nothing else of the job.
  */
 import { Router } from "express";
 import { csrfProtection } from "../middleware/csrf";
 import { logger } from "../logger";
 import { verifyCaptureUploadToken } from "../utils/captureUploadToken";
-import { JobFactsRefused, parseCustomJobFactTap, parseJobFactTap, saveCustomJobFactTap, saveJobFactTap, saveRobotPreference } from "../utils/jobFacts";
+import { JobFactsRefused, parseCustomJobFactTap, parseJobFactRemoval, parseJobFactTap, removeJobFactAnswer, saveCustomJobFactTap, saveJobFactTap,
+  saveRobotPreference } from "../utils/jobFacts";
 import { ROBOT_PREFERENCE_NOT_SAVED, parseRobotPreference } from "../../client/src/lib/robotPreference";
 
 const router = Router();
@@ -33,13 +36,25 @@ router.post("/:token", csrfProtection, async (req, res) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload || payload.scope !== "owner")
     return res.status(403).json({ ok: false, code: "job_facts_owner_link_required", error: "This link cannot change the job." });
-  // A question of the job's brief names its row (`custom`); a catalog question, its key.
-  const custom = req.body && typeof req.body === "object" && !Array.isArray(req.body) && "custom" in req.body;
-  const parsed = custom ? parseCustomJobFactTap(req.body) : parseJobFactTap(req.body);
-  if (!parsed.ok) return res.status(400).json({ ok: false, code: `job_facts_${parsed.reason}`, error: NOT_SAVED });
+  // A question of the job's brief names its row (`custom`); a catalog question, its key; an answer taken off, `remove`.
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body as Record<string, unknown> : null;
+  const refused = (reason: string) => res.status(400).json({ ok: false, code: `job_facts_${reason}`, error: NOT_SAVED });
+  let save: () => ReturnType<typeof saveJobFactTap>;
+  if (body && "remove" in body) {
+    const removal = parseJobFactRemoval(body);
+    if (!removal.ok) return refused(removal.reason);
+    save = () => removeJobFactAnswer(payload.requestId, removal.key);
+  } else if (body && "custom" in body) {
+    const parsed = parseCustomJobFactTap(body);
+    if (!parsed.ok) return refused(parsed.reason);
+    save = () => saveCustomJobFactTap(payload.requestId, parsed.tap);
+  } else {
+    const parsed = parseJobFactTap(req.body);
+    if (!parsed.ok) return refused(parsed.reason);
+    save = () => saveJobFactTap(payload.requestId, parsed.tap);
+  }
   try {
-    const jobFacts = "id" in parsed.tap ? await saveCustomJobFactTap(payload.requestId, parsed.tap)
-      : await saveJobFactTap(payload.requestId, parsed.tap);
+    const jobFacts = await save();
     return res.json({ ok: true, jobFacts });
   } catch (error) {
     if (error instanceof JobFactsRefused) {

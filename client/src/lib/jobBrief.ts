@@ -22,8 +22,10 @@
  * (`fitSummary` in `companyJobPage.ts`).
  *
  * The site's quick questions adapt to its job (owner, 2026-11-30): the brief is written at posting from the site's
- * description and place, before any video, and its questions are the site's (`adaptiveTapSequence` in
- * `client/src/lib/adaptiveTaps.ts`). So the code also keeps, each checked here: at most five rows that ask the site; a
+ * description and place, before any video, and its questions are among the site's optional ones on its job page
+ * (`jobPageQuestions` in `client/src/lib/adaptiveTaps.ts`); the same call reads what the description states of the facts
+ * offer matching reads, so the site is not asked them (owner, 2026-12-02; `descriptionFacts.ts`, kept on the server).
+ * So the code also keeps, each checked here: at most five rows that ask the site; a
  * short line under each of its own questions saying why companies ask it (`why`); at most two follow-ups in all, each on
  * one of its own questions and asked only once the site taps one of the choices it names (`follow_up`); for a job with
  * no video reading, the kind of job and its main object read from the description (`sentenceReading`); a concise
@@ -35,7 +37,7 @@ import type { FitSummaryRow } from "./companyJobPage";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
 import {
   CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, READER_JOB_KINDS,
-  isJobFactKey, jobFactLabel, sanitizeJobFacts, type JobFactKey, type JobFacts, type ReaderJobKind,
+  isAfterApplicationJobFactKey, isJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, type JobFactKey, type JobFacts, type ReaderJobKind,
 } from "./jobFacts";
 
 export const JOB_BRIEF_SCHEMA_VERSION = "job_brief.v1";
@@ -432,11 +434,17 @@ function companyRow(row: JobBriefRow, inputs: JobBriefCompanyInputs, answers: Jo
   const key = `brief:${row.id}` as const;
   switch (row.evidence) {
     case "site_answer": {
-      const code = answers?.[row.answer_key];
+      // A fact asked in two ways is read in the way the site answered it (a heaviest item typed, or read from its
+      // description, under a "Weight" row). When and the three decision questions are asked only once a company applied
+      // (owner, 2026-12-02): such a row shows only once the site answered it.
+      const answerKey = answers?.[row.answer_key] ? row.answer_key
+        : sameFactKeys(row.answer_key).find(other => answers?.[other]) ?? row.answer_key;
+      const code = answers?.[answerKey];
+      if (!code && isAfterApplicationJobFactKey(answerKey)) return null;
       const estimateBelow = inputs.estimated?.has(row.answer_key) ? { estimateBelow: true } : {};
-      const base = { key: row.answer_key, label: row.label, source: "site" as const };
+      const base = { key: answerKey, label: row.label, source: "site" as const };
       if (code === "unsure") return { ...base, value: null, state: "unsure", ...estimateBelow };
-      const label = code ? jobFactLabel(row.answer_key, code) : null;
+      const label = code ? jobFactLabel(answerKey, code) : null;
       return label ? { ...base, value: label, state: "stated" } : { ...base, value: null, state: "not_stated", ...estimateBelow };
     }
     case "video_estimate": {
@@ -494,16 +502,19 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
       inputs, answers);
     return followRow ? [item, followRow] : [item];
   });
-  const asked = new Set(brief.rows.flatMap(row => row.evidence === "site_answer" ? [row.answer_key] : []));
+  // The questions the rows read, in either of a fact's two ways (a row may read the other way's answer).
+  const asked = new Set([...brief.rows.flatMap(row => row.evidence === "site_answer" ? [row.answer_key] : []),
+    ...rows.flatMap(row => isJobFactKey(row.key) ? [row.key] : [])]);
   const isDecision = (key: JobFactKey) => (DECISION_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
   const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && !isDecision(key) && answers?.[key] && answers[key] !== "unsure").flatMap(key => {
     const label = jobFactLabel(key, answers![key]!);
     return label ? [{ key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: "stated" as const, source: "site" as const }] : [];
   });
-  // The three every job is asked (`DECISION_JOB_FACT_KEYS`) last, answered or not, so a skipped one is named too.
-  const decision = DECISION_JOB_FACT_KEYS.filter(key => !asked.has(key)).map((key): FitSummaryRow => {
-    const code = answers?.[key];
-    const label = code && code !== "unsure" ? jobFactLabel(key, code) : null;
+  // The three decision questions (`DECISION_JOB_FACT_KEYS`) last, each only once the site answered it: they are asked
+  // only once a company applied (owner, 2026-12-02), so one not answered is not named.
+  const decision = DECISION_JOB_FACT_KEYS.filter(key => !asked.has(key) && answers?.[key]).map((key): FitSummaryRow => {
+    const code = answers![key]!;
+    const label = code !== "unsure" ? jobFactLabel(key, code) : null;
     return { key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: code === "unsure" ? "unsure" : label ? "stated" : "not_stated",
       source: "site" };
   });
