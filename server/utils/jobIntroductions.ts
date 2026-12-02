@@ -32,6 +32,8 @@ import { companyMayActOnJob } from "./companyTerms";
 import { INTERNAL_TEST_SITE_NAME, internalTestCompanyEmail, internalTestPairAccessOptions } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
 import { HELD_STATUS } from "./jobIntroductionGate";
+import { outcomeQuestionsDueOnIntroduction } from "./jobOutcomeGate";
+import { OUTCOME_QUESTIONS_DUE_FIELD } from "./dueSweep";
 import { introductionCompanyEmail, type IntroductionSiteDetails } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
@@ -240,7 +242,9 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     const siteRowRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(introductionSiteKey(input.requestId, companyId, attempt));
     const [companyRow, siteRow] = [await tx.get(companyRowRef), await tx.get(siteRowRef)];
     const requestedAtIso = now().toISOString();
-    tx.set(jobRef, { introductions_used: used + 1 }, { merge: true });
+    // The outcome questions' sweep reads this job again on the introduction's first question day (`jobOutcomes.ts`).
+    tx.set(jobRef, { introductions_used: used + 1, [OUTCOME_QUESTIONS_DUE_FIELD]:
+      outcomeQuestionsDueOnIntroduction(record[OUTCOME_QUESTIONS_DUE_FIELD], Date.parse(requestedAtIso)) }, { merge: true });
     // A retry replaces the cancelled record (its details were already removed); the void event keeps the earlier attempt.
     const introRef = jobRef.collection(INTRODUCTIONS_COLLECTION).doc(companyId);
     tx[retry ? "set" : "create"](introRef, { schemaVersion: 1, alias: letter, requestedAtIso,

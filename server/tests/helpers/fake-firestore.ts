@@ -80,7 +80,7 @@ export type FakeFirestoreState = {
 };
 
 export function createFakeFirestoreState(): FakeFirestoreState {
-  return { docs: new Map() };
+  return { docs: new Map(), reads: 0 };
 }
 
 function clone<T>(value: T): T {

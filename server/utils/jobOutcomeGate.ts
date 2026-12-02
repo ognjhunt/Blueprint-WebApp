@@ -81,6 +81,35 @@ export function dueOutcomeQuestionDay(introduction: IntroductionLike | null | un
 }
 
 /**
+ * The next moment after `afterMs` that one of these introductions is owed a question: the next of its 14, 45 and 90 days
+ * for each side still asked. Null when none is left. The sweep reads a job again only then (`OUTCOME_QUESTIONS_DUE_FIELD`).
+ */
+export function nextOutcomeQuestionDueAtMs(introductions: ReadonlyArray<IntroductionLike | null | undefined>, afterMs: number): number | null {
+  let next: number | null = null;
+  for (const introduction of introductions) {
+    const startMs = typeof introduction?.requestedAtIso === "string" ? Date.parse(introduction.requestedAtIso) : NaN;
+    if (!Number.isFinite(startMs)) continue;
+    for (const side of ["site", "company"] as const) {
+      if (outcomeQuestionsEnded(introduction, side)) continue;
+      const day = OUTCOME_QUESTION_DAYS.find(candidate => startMs + candidate * DAY_MS > afterMs);
+      if (day !== undefined && (next === null || startMs + day * DAY_MS < next)) next = startMs + day * DAY_MS;
+    }
+  }
+  return next;
+}
+
+/**
+ * The job's due time once an introduction is made at `requestedAtMs`: its first question's day, or sooner if another
+ * introduction is owed one first. A job whose due time was never written (made before it existed) is due at once, so the
+ * sweep reads every introduction on it.
+ */
+export function outcomeQuestionsDueOnIntroduction(stored: unknown, requestedAtMs: number): number {
+  const first = requestedAtMs + OUTCOME_QUESTION_DAYS[0] * DAY_MS;
+  if (typeof stored === "number" && Number.isFinite(stored)) return Math.min(stored, first);
+  return stored === null ? first : requestedAtMs;
+}
+
+/**
  * The job still takes questions: it exists, is not an internal test job, and the site has not withdrawn (a privacy stop). Whether companies
  * can still see the job does not matter here: closing it, a hold or an authority end leaves the questions owed. An
  * internal test job's introduction to the internal test company is decided by `introductionTakesOutcomeQuestions`.

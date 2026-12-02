@@ -35,6 +35,7 @@ import { WEBSITE_JOB_WINDOW_DEFAULT_SECONDS, WEBSITE_JOB_WINDOW_MAX_SECONDS, WEB
 import { recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding, WEBSITE_JOB_NO_GRANT_ENDING_FIELD,
   WEBSITE_JOB_WINDOW_ENDING_FIELD } from "./websiteJobWindowEnding";
 import { SITE_CONSENT_STATEMENTS, websiteJobPrivacyPolicyVersion, websiteSiteConsents } from "./siteConsentStatements";
+import { earlierDue, JOB_WINDOW_SWEEP_DUE_FIELD } from "./dueSweep";
 
 function continuationAuthority(authority: Record<string, any>, input: {
   brief: SiteTaskBriefRecord; record: Record<string, any>; inventory?: TaskItemInventoryRecord | null;
@@ -523,7 +524,9 @@ export async function loadWebsiteSceneSponsorship(requestId: string, create = fa
         : projectWebsiteTaskContext(input.brief, projectWebsiteCaptureRights(record), {siteIdentity: input.siteIdentity,
           inventory: input.inventory, purpose,
           preparationGrantContextDigest: preparationGrantContextDigest(record)}).context_digest} : {})});
+    // The window sweep looks at the job when its window ends (`websiteJobWindowSweep.ts`).
     if (!record.website_scene_sponsorship) transaction.update(ref, { website_scene_sponsorship: authority,
+      [JOB_WINDOW_SWEEP_DUE_FIELD]: earlierDue(record[JOB_WINDOW_SWEEP_DUE_FIELD], authority.expires_at_epoch * 1000, Date.now()),
       ...(authority.purpose === "scene_preparation" && isPlaceholderSummary(input.brief.summary)
         ? { [UNNAMED_TASK_GRANT_FIELD]: authority.authority_digest } : {}) });
     return continuationAuthority(authority, {...input, captureId, captureBinding});
@@ -660,6 +663,8 @@ export async function reissueWebsiteSceneSponsorshipForSimulationRequest(input: 
   const update: Record<string, any> = {
     website_scene_sponsorship: issued,
     website_scene_sponsorship_history: [previous],
+    // The window sweep looks at the job when the new window ends (`websiteJobWindowSweep.ts`).
+    [JOB_WINDOW_SWEEP_DUE_FIELD]: earlierDue(record[JOB_WINDOW_SWEEP_DUE_FIELD], issued.expires_at_epoch * 1000, nowEpoch * 1000),
     [WEBSITE_SCENE_SPONSORSHIP_REISSUE_FIELD]: { schema_version: "website_scene_sponsorship_reissue.v1",
       reason: SIMULATION_REQUEST_REISSUE_REASON, reissued_at_epoch: nowEpoch, parent_authority_digest: previous.authority_digest,
       parent_expires_at_epoch: previous.expires_at_epoch, authority_digest: issuedDigest },

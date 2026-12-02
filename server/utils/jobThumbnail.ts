@@ -26,7 +26,8 @@ import { resolveFfmpegBinary } from "../agents/adapters/video-audio-strip";
 import { sanitizeTaskThumbnail } from "./taskThumbnail";
 import { fetchCompanyClip, storedCompanyClip, type WebsiteCompanyClip } from "./websiteCompanyClip";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { loadCompanyJobAccess } from "./teamJobAccess";
+import { loadCompanyJobAccess, unlistedJobRecheckAtMs } from "./teamJobAccess";
+import { backfillDuePage, dueDocs, JOB_THUMBNAIL_DUE_FIELD, recheckAfterMs, setNextDue, stampDueIfMissing } from "./dueSweep";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { z } from "zod";
 import { WEBSITE_ATLAS_CAPTURE_ID, WEBSITE_ATLAS_REQUEST_ID } from "./websiteAtlasPreview";
@@ -120,10 +121,12 @@ export async function makeJobThumbnail(jobId: string, deps: JobThumbnailDeps = d
   if (!db) return "unavailable";
   const store = db;
   const { record, access, session } = await loadCompanyJobAccess(jobId);
-  if (!record || !access.listed) return "not_listed";
+  if (!record) return "not_listed";
   const { captureId } = siteWalkthroughIdentity(jobId, record as Record<string, any>);
   const clip = storedCompanyClip(session, captureId);
+  // With no clip there is nothing to make, listed or not; a clip, when it comes, asks again (`recordWebsiteCompanyClip`).
   if (!clip) return "no_clip";
+  if (!access.listed) return "not_listed";
   const imageRef = store.collection(JOB_THUMBNAIL_COLLECTION).doc(jobId);
   const existing = (await imageRef.get()).data() as StoredJobThumbnail | undefined;
   const listedDigest = (record as Record<string, any>).public_task_listing?.thumbnailDigest;
@@ -174,32 +177,55 @@ export function makeJobThumbnailSoon(jobId: string): void {
 }
 
 const SWEEP_ATTEMPTS_PER_PASS = 3;
+/** At most this many due jobs are read a pass. */
+const SWEEP_DUE_PER_PASS = 25;
 /** A job whose thumbnail could not be made is tried again after this long, so it never holds up the others. */
 export const JOB_THUMBNAIL_RETRY_AFTER_MS = 6 * 60 * 60 * 1000;
 export const JOB_THUMBNAIL_ATTEMPTS_COLLECTION = "taskThumbnailAttempts";
+const BACKFILL = "job_thumbnail_due_backfill";
 
 /**
  * The ops monitor's catch-up: listed jobs with no thumbnail yet (shared before thumbnails, or whose making failed) get
- * one. Every candidate is looked at: one not listed or without a clip costs no read of a video and is passed over;
- * at most three a pass read a video; one that failed waits six hours before it is tried again. Returns how many were made.
+ * one. Only jobs owed a look are read (`JOB_THUMBNAIL_DUE_FIELD`): a listing record or a new clip asks for one, and each
+ * look sets the next. A job with its thumbnail, or with no clip to make one from, is not looked at again until a listing
+ * or a clip is written; one not listed yet is looked at again as `unlistedJobRecheckAtMs` says; one whose making failed
+ * waits six hours. At most three a pass read a video. Returns how many were made.
  */
 export async function sweepJobThumbnails(deps: JobThumbnailDeps = defaultDeps,
   make: (jobId: string) => Promise<JobThumbnailOutcome> = (jobId) => makeJobThumbnail(jobId, deps)): Promise<number> {
   if (!db) return 0;
   const store = db;
-  const { docs } = await store.collection("inboundRequests")
-    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
   const nowMs = deps.now().getTime();
+  // Jobs listed before the due time existed: each without a thumbnail is owed a look, after a failure's six hours.
+  await backfillDuePage({ name: BACKFILL, field: JOB_THUMBNAIL_DUE_FIELD, pageSize: 100, nowMs,
+    query: store.collection("inboundRequests").where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION),
+    visit: async doc => {
+      if (doc.data()?.public_task_listing?.thumbnailDigest) return;
+      const last = Date.parse(String((await store.collection(JOB_THUMBNAIL_ATTEMPTS_COLLECTION).doc(doc.id).get()).data()?.failedAtIso ?? ""));
+      await stampDueIfMissing(doc.ref, JOB_THUMBNAIL_DUE_FIELD, Number.isFinite(last) ? Math.max(nowMs, last + JOB_THUMBNAIL_RETRY_AFTER_MS) : nowMs);
+    } });
   let attempts = 0, made = 0;
-  for (const doc of docs) {
+  for (const doc of await dueDocs("inboundRequests", JOB_THUMBNAIL_DUE_FIELD, nowMs, SWEEP_DUE_PER_PASS)) {
     if (attempts >= SWEEP_ATTEMPTS_PER_PASS) break;
-    if (doc.data()?.public_task_listing?.thumbnailDigest) continue;
-    const attemptRef = store.collection(JOB_THUMBNAIL_ATTEMPTS_COLLECTION).doc(doc.id);
-    const last = Date.parse(String((await attemptRef.get()).data()?.failedAtIso ?? ""));
-    if (Number.isFinite(last) && nowMs - last < JOB_THUMBNAIL_RETRY_AFTER_MS) continue;
-    const outcome = await make(doc.id);
-    if (outcome === "made") { made += 1; attempts += 1; await attemptRef.delete().catch(() => undefined); }
-    else if (outcome === "unavailable") { attempts += 1; await attemptRef.set({ failedAtIso: deps.now().toISOString() }); }
+    const record = doc.data() ?? {};
+    const listing = record.public_task_listing;
+    // Nothing more is owed until a listing record or a clip is written again (each sets the due time).
+    let next: number | null = null;
+    if (listing?.consentVersion === JOB_SHARED_LISTING_VERSION && !listing.thumbnailDigest) {
+      const attemptRef = store.collection(JOB_THUMBNAIL_ATTEMPTS_COLLECTION).doc(doc.id);
+      let outcome: JobThumbnailOutcome | null = null;
+      try { outcome = await make(doc.id); }
+      catch (error) { logger.warn({ error, jobId: doc.id }, "Could not look at the job's thumbnail; it is looked at again soon"); }
+      if (outcome === "made") { made += 1; attempts += 1; await attemptRef.delete().catch(() => undefined); }
+      else if (outcome === "unavailable") {
+        attempts += 1;
+        await attemptRef.set({ failedAtIso: deps.now().toISOString() });
+        next = nowMs + JOB_THUMBNAIL_RETRY_AFTER_MS;
+      } else if (outcome === "not_listed") next = unlistedJobRecheckAtMs(record, nowMs);
+      else if (outcome === null) next = nowMs + recheckAfterMs(0);
+    }
+    await setNextDue(doc.ref, JOB_THUMBNAIL_DUE_FIELD, record[JOB_THUMBNAIL_DUE_FIELD], () => next)
+      .catch(error => logger.warn({ error, jobId: doc.id }, "Could not set when the job's thumbnail is next looked at"));
   }
   return made;
 }
