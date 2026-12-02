@@ -186,7 +186,9 @@ test("Find jobs and the job page over listed described jobs of every kind and jo
   // Search by kind and by place.
   const search = browse.getByRole("searchbox", { name: "Search jobs" });
   for (const [term, expected] of [["Machine tending", jobs.filter(job => job.row.family === "Machine tending").length],
-    ["Texas", jobs.filter(job => job.row.region.includes("Texas")).length + videoJobs.filter(job => job.place.includes("TX")).length],
+    // The unproven job (posted in Austin, TX, listed as it is posted since 2026-12-02) is found by its state too.
+    ["Texas", jobs.filter(job => job.row.region.includes("Texas")).length + videoJobs.filter(job => job.place.includes("TX")).length
+      + (unproven.place.includes("TX") ? 1 : 0)],
     ["Columbus", jobs.filter(job => job.row.region.includes("Columbus")).length],
     ["Cleaning", jobs.filter(job => job.row.family === "Cleaning").length]] as const) {
     await search.fill(term);
