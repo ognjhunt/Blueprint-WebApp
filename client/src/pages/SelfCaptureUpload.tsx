@@ -621,7 +621,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         });
         if (linkGeneration.current === generation) {
           // "Video received." replaces the button the keyboard was on: it takes focus (stress test H-22).
-          if (outcome.status !== "failed") receivedLine.arm();
+          if (outcome.status !== "failed") { receivedLine.arm(); setVideoJustSent(true); }
           setUpload(outcome);
         }
       } finally { if (linkGeneration.current === generation) operationInFlight.current = false; }
@@ -779,6 +779,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // One focus pattern for a press that saves (`keepFocus.ts`, stress test H-22): the step or line that replaces the button.
   const filmStepFocus = useFocusAfterPress<HTMLDivElement>(link.status === "valid", filmStepRef);
   const receivedLine = useFocusAfterPress<HTMLDivElement>(saved);
+  // A video this page just sent: said once, here, even where the job's first look came before it (see below).
+  const [videoJustSent, setVideoJustSent] = useState(false);
 
   // The link waits on the account: before a video, or after one that arrived before it.
   const accountHold = link.status === "held"
@@ -793,6 +795,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The answer leads the page once there is one. It never waits on the brief, so the brief's
   // forms below become an optional correction of the job we read from the video.
   const answer = saved && scope === "owner" && currentStatusKnown ? status?.answer ?? null : null;
+  // The job's page says "We're watching your video." while it reads one. A job can have its first look before any video,
+  // from what its description states (owner, 2026-12-02); its page then says nothing of a video just sent, so the line
+  // "Video received." does, alone (its other controls are the job page's own).
+  const answerSaysReading = Boolean(answer) && (answer?.state === "reading" || status?.outlook?.phase === "reading");
   const companyStatus = scope === "owner" && currentStatusKnown ? status?.companyStatus : null;
   const canWithdrawDescription = companyStatus?.descriptionOnly === true;
   const jobSentence = answer?.job.sentence;
@@ -1400,7 +1406,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               }}
             />
           )}
-          {saved ? (answer ? null : (
+          {saved ? (answer ? (videoJustSent && !answerSaysReading ? <div className="job-video-received" tabIndex={-1}
+            ref={receivedLine.target} style={{ marginBottom: "8px" }}><strong>Video received.</strong></div> : null) : (
             <>
               <div className="job-video-received" tabIndex={-1} ref={receivedLine.target}
                 style={{ marginBottom: "8px" }}
