@@ -628,6 +628,29 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
     expect((await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH))).body.offer.autoIntroduce).toBe(false);
   });
 
+  // Owner, 2026-12-02 (remove friction): the form asks "Keep agreeing" when the offer changes while the switch is on, and
+  // the same save records the switch again for the changed offer, under the same version: nothing stops silently.
+  it("a changed offer saved with the switch kept on still meets at once; the form reads whether the agreement on record acts", async () => {
+    await putOffer(NORTH, AUTO);
+    const read = async () => (await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH))).body.offer;
+    expect(await read()).toMatchObject({ autoIntroduce: true, autoIntroduceActs: true });
+    const changed = { ...AUTO, terms: { ...AUTO.terms, weeks: 8 } };
+    expect((await putOffer(NORTH, changed)).status).toBe(200);
+    const stored = state.docs.get(offerKey(NORTH)) as Record<string, any>;
+    expect(stored).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION,
+      autoIntroduceRevision: stored.revision });
+    expect(await read()).toMatchObject({ autoIntroduce: true, autoIntroduceActs: true });
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.introducesAtOnce).toBe(true);
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    // An agreement on record for another revision of the offer (saved without the switch's choice) reads as not acting.
+    state.docs.set(offerKey(NORTH), { ...stored, autoIntroduceRevision: "0".repeat(64) });
+    expect(await read()).toMatchObject({ autoIntroduce: true, autoIntroduceActs: false });
+    // Off: nothing to say.
+    expect((await putOffer(NORTH, { ...changed, autoIntroduce: false, autoIntroduceStatementVersion: undefined })).status).toBe(200);
+    expect(await read()).not.toHaveProperty("autoIntroduceActs");
+  });
+
   it("shows the site only a boolean for the tag, and only for an offer whose company introduces at once", async () => {
     await putOffer(NORTH, AUTO);
     await putOffer(SOUTH);

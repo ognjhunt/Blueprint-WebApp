@@ -239,10 +239,13 @@ test("Agree to meet as soon as a site asks: the press is the introduction; a cha
   await introductionHolds(request, site, poplar, "auto", sentNow);
   expect((await companyJob(request, poplar, site.requestId)).body?.pilotSheet).toBeTruthy();
 
-  // Quince turned the switch on, then changed its offer without agreeing again: the press waits for its Confirm.
+  // Quince turned the switch on, then changed its offer through a save that did not carry the switch's choice (the form
+  // asks "Keep agreeing to meet as soon as a site asks" beside Publish and sends it, owner 2026-12-02): the press waits for
+  // its Confirm, and its form reads that the agreement on record does not act for the offer as it stands.
   const changed = await saveOffer(request, quince, { kinds: ["pick_and_place"], weeks: 6 });
   expect(changed.status).toBe(200);
   expect(changed.body?.offer?.autoIntroduce).toBe(true);
+  expect(changed.body?.offer?.autoIntroduceActs).toBe(false);
   const waiting = await job(browser, request, "auto-changed");
   const quinceOffer = await offerFor(waiting, quince);
   expect(quinceOffer?.introducesAtOnce, "no 'Agrees to meet at once' tag for a changed offer").toBeUndefined();
@@ -254,7 +257,8 @@ test("Agree to meet as soon as a site asks: the press is the introduction; a cha
   expect((await companyPilotPress(request, quince, waiting.requestId, "confirm")).body?.introduced).toBe(true);
   await introductionHolds(request, waiting, quince, "auto-changed then confirm", await deliver(request));
 
-  // The form sends the switch with every save: saving a changed offer with the switch on agrees again, for that offer.
+  // The form sends the switch with every save ("Keep agreeing" checked): saving a changed offer with the switch on agrees
+  // again, for that offer.
   const again = await saveOffer(request, quince, { kinds: ["pick_and_place"], weeks: 8, autoIntroduce: true });
   expect(again.status).toBe(200);
   const third = await job(browser, request, "auto-re-agreed");

@@ -51,8 +51,15 @@ export const REMOVE_LABEL = "Remove";
 export const PAST_WORK_LINE_LABEL = "What you did, in one line";
 export const PAST_WORK_LINK_FIELD = "Link on your website (optional)";
 export const YOUR_PAGE_LINK = "See your company page";
-/** The fold over every field but the one required (owner, 2026-11-30; friction audit C-11). */
+/** The fold over every field but the one required and the switch (owner, 2026-11-30; friction audit C-11). */
 export const MORE_ABOUT_OFFER = "More about your offer (optional)";
+/**
+ * Beside Publish when a company saves a changed offer while "Agree to meet as soon as a site asks" is on (owner,
+ * 2026-12-02: remove friction): checked, the same save records the switch again for the offer as changed, under the
+ * switch's own version and words (the label and the response line shown under it above); unchecked, the switch turns off.
+ */
+export const KEEP_AGREEING_LABEL = "Keep agreeing to meet as soon as a site asks";
+export const AUTO_MEET_TURNED_OFF = "Saved. \u201cAgree to meet as soon as a site asks\u201d is off now: a site that asks waits for your Confirm.";
 /** Up to three offers, one per kind of job (owner, 2026-11-30): the list over the form, and its one line for offers 2 and 3. */
 export const OFFERS_NAV_LABEL = "Your deployment offers";
 export const ADD_ANOTHER_OFFER = "Add another offer";
@@ -111,13 +118,20 @@ function draftOf(offer: PilotOfferView | null): Draft {
 const newPastWork = (kinds: OfferJobType[]): PastWorkDraft => ({ kind: kinds[0] ?? "pick_and_place", robot: "arm",
   year: String(new Date().getFullYear()), line: "", url: "" });
 const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(entry => entry !== item) : [...list, item];
+/** What of a draft makes the offer's revision (`pilotOfferRevision`: its kinds, limits and terms), to see a changed offer. */
+const termsKey = (draft: Draft) => JSON.stringify([[...draft.kinds].sort(), draft.maxKg.trim(), draft.maxSide, draft.minHours, draft.minRate,
+  draft.paysOnceAtRate, draft.allStates, draft.allStates ? [] : [...draft.states].sort(), draft.weeks.trim(), draft.pays,
+  draft.pays === "nothing" ? "" : draft.low.trim(), draft.pays === "nothing" ? "" : draft.high.trim(), [...draft.siteProvides].sort(),
+  draft.earliestStart, draft.afterPilot]);
 
 /**
  * "Your deployment offer" (owner, 2026-11-28), one press from the company's home (`/app`) and from its Settings: up to
  * three standing offers, one per kind of job (owner, 2026-11-30), each published, edited or paused on its own (`?offer=2`). Only "Jobs you take" is needed; every other field is folded under "More
  * about your offer (optional)", with its default, and Publish follows the one required field (owner, 2026-11-30; C-10, C-11).
- * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default:
- * "Agree to meet as soon as a site asks", with the company's response line under it while it is on, word for word.
+ * Closed choices and numbers only. The statement under the buttons is recorded with the offer. One switch, off by default,
+ * right under "Jobs you take" (owner, 2026-12-02): "Agree to meet as soon as a site asks", with the company's response line
+ * under it while it is on, word for word. Saving a changed offer while it is on asks beside Publish, checked, whether to
+ * keep agreeing (`KEEP_AGREEING_LABEL`), so the switch never stops silently.
  */
 export const PILOT_OFFER_SEO_TITLE = "Your deployment offer | Blueprint";
 export const PILOT_OFFER_SEO_DESCRIPTION = "Your company's deployment offers, up to three: the kinds of job each takes, where it works and its own terms. A site whose job fits one sees it on its job page.";
@@ -139,6 +153,8 @@ export default function PilotOfferSettings() {
   const [offers, setOffers] = useState<OfferLine[]>([]);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  // "Keep agreeing to meet as soon as a site asks", beside Publish while it is asked (`keepAsked`): checked by default.
+  const [keepAgreeing, setKeepAgreeing] = useState(true);
   // Every field but "Jobs you take" sits folded under `MORE_ABOUT_OFFER`; anything said about one of them opens it.
   const more = useRef<HTMLDetailsElement>(null);
   const openMore = () => { if (more.current) more.current.open = true; };
@@ -199,6 +215,9 @@ export default function PilotOfferSettings() {
     }
     const sitePays = draft.pays === "nothing" || !range || range === "invalid" ? { kind: "nothing" as const }
       : { kind: draft.pays, low: range.lowUsd, high: range.highUsd };
+    // On, the switch is agreed again for the offer as this save stores it, unless "Keep agreeing" was unchecked.
+    const agrees = draft.autoIntroduce && (!keepAsked || keepAgreeing);
+    const turnedOff = keepAsked && !keepAgreeing;
     setSaving(true); setMessage("");
     try {
       const response = await fetch("/api/site-worlds/pilot-offer", { method: "PUT", credentials: "include",
@@ -217,14 +236,16 @@ export default function PilotOfferSettings() {
               url: entry.url.trim() || null })) } : {}),
           // On, the switch is the company's Apply given in advance under its response line, shown under it: its version.
           ...(index === 1 ? { bookingUrl } : { offerIndex: index }),
-          // The switch's choice is sent only while the switch is shown (`autoIntroduceIsOffered`).
-          ...(autoIntroduceIsOffered() ? { autoIntroduce: draft.autoIntroduce } : {}),
-          ...(autoIntroduceIsOffered() && draft.autoIntroduce ? { autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION } : {}) }) });
+          // The switch's choice is sent only while the switch is shown (`autoIntroduceIsOffered`); "Keep agreeing" unchecked
+          // turns it off with this save.
+          ...(autoIntroduceIsOffered() ? { autoIntroduce: agrees } : {}),
+          ...(autoIntroduceIsOffered() && agrees ? { autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION } : {}) }) });
       const body = await response.json().catch(() => null);
       // A refusal by the server may name any field, most of them folded: the fold opens with it.
       if (!response.ok || body?.ok !== true) { openMore(); setMessage(typeof body?.error === "string" ? body.error : PILOT_FORM_FAILED); return; }
       // Saved; a past-work line that could not be checked for names yet is said so (E-3), never "Saved." alone.
-      setOffer(body.offer); setDraft(draftOf(body.offer)); setMessage(typeof body.fieldError === "string" ? body.fieldError : PILOT_FORM_SAVED);
+      setOffer(body.offer); setDraft(draftOf(body.offer)); setKeepAgreeing(true);
+      setMessage(typeof body.fieldError === "string" ? body.fieldError : turnedOff ? AUTO_MEET_TURNED_OFF : PILOT_FORM_SAVED);
       if (body.offer) setOffers(current => [...current.filter(line => line.index !== index),
         { index, published: body.offer.published === true, kinds: body.offer.kinds }].sort((a, b) => a.index - b.index));
     } catch { setMessage(PILOT_FORM_FAILED); }
@@ -238,6 +259,10 @@ export default function PilotOfferSettings() {
   const thisYear = new Date().getFullYear();
 
   const statusWords = !offer ? PILOT_OFFER_NONE_YET : offer.published ? PILOT_OFFER_PUBLISHED : PILOT_OFFER_PAUSED;
+  // The switch is on for this offer, and this save would change the offer it was agreed for (its terms changed here), or the
+  // agreement on record no longer acts for the offer as it stands: "Keep agreeing" is asked beside Publish.
+  const keepAsked = autoIntroduceIsOffered() && offer?.autoIntroduce === true && draft.autoIntroduce
+    && (termsKey(draft) !== termsKey(draftOf(offer)) || offer.autoIntroduceActs === false);
   const listsRobots = statement ? pilotOfferStatementLists(statement.version) : false;
 
   return <AppShell active="settings" breadcrumb={PILOT_OFFER_FORM_HEADING}>
@@ -293,6 +318,13 @@ export default function PilotOfferSettings() {
             </div>
           </fieldset>
         </div>
+        {/* The switch, right under the kinds of job (owner, 2026-12-02: the biggest friction remover, never folded away). */}
+        {autoIntroduceIsOffered() && <div className="ws-auto-introduce of-auto-introduce" id="agree-to-meet">
+          <label className="ws-switch"><input type="checkbox" role="switch" checked={draft.autoIntroduce}
+            aria-describedby={draft.autoIntroduce ? "pilot-offer-auto-introduce" : undefined}
+            onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_CURRENT_LABEL}</label>
+          {draft.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">{COMPANY_RESPONSE_STATEMENT}</p>}
+        </div>}
         {listsRobots && <div className="of-step">
           <span className="of-step-number" aria-hidden="true">2</span>
           <fieldset className="of-tiles of-robot-tiles" id="offer-robots" aria-describedby="offer-robots-hint"><legend>{OFFER_ROBOTS_LEGEND}</legend>
@@ -366,12 +398,6 @@ export default function PilotOfferSettings() {
           onChange={() => set({ paysOnceAtRate: !draft.paysOnceAtRate })} /> {PAYS_ONCE_AT_RATE_COMPANY}</label>
         <p className="ws-note" id="pilot-offer-rate-hint">{PAYS_ONCE_AT_RATE_HINT}</p>
         </div>
-        {autoIntroduceIsOffered() && <div className="ws-auto-introduce">
-          <label className="ws-switch"><input type="checkbox" role="switch" checked={draft.autoIntroduce}
-            aria-describedby={draft.autoIntroduce ? "pilot-offer-auto-introduce" : undefined}
-            onChange={() => set({ autoIntroduce: !draft.autoIntroduce })} /> {AUTO_INTRODUCE_CURRENT_LABEL}</label>
-          {draft.autoIntroduce && <p className="ws-note" id="pilot-offer-auto-introduce">{COMPANY_RESPONSE_STATEMENT}</p>}
-        </div>}
         </div>
         {index === 1 && <div className="of-group">
         <h2 className="of-group-title">{MORE_GROUP_COMPANY}</h2>
@@ -425,6 +451,10 @@ export default function PilotOfferSettings() {
           <button className="ws-primary" disabled={saving} aria-describedby="pilot-offer-statement">
             {saving ? "Saving…" : offer?.published ? "Save changes" : "Publish"}</button>
           {offer?.published && <button type="button" className="ws-link" disabled={saving} onClick={() => void save(false)}>Pause the offer</button>}
+          {/* A changed offer while the switch is on: agreed again in the same save unless unchecked (owner, 2026-12-02). */}
+          {keepAsked && <label className="ws-check-row of-keep-agreeing"><input type="checkbox" checked={keepAgreeing}
+            aria-describedby="pilot-offer-auto-introduce" onChange={() => { setKeepAgreeing(!keepAgreeing); setMessage(""); }} />
+            {KEEP_AGREEING_LABEL}</label>}
         </div>
         {statement && <p className="ws-note of-statement" id="pilot-offer-statement">{statement.text}</p>}
         {message && <p role="status" className="of-message">{message}</p>}

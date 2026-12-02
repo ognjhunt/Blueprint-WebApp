@@ -216,6 +216,9 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
   return { ...body, offerIndex: index, published: own.published === true, revision: String(own.revision ?? ""),
     statementVersion: String(own.statementVersion ?? ""), updatedAtIso: String(own.updatedAtIso ?? ""),
     autoIntroduce: own.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null,
+    // While on: whether the agreement on record acts for this offer as it stands (paused or not), so the form asks to keep
+    // agreeing when it does not (owner, 2026-12-02).
+    ...(own.autoIntroduce === true ? { autoIntroduceActs: autoIntroduceAgreement({ ...own, published: true }, body) !== null } : {}),
     // Spec 10: only under a statement that lists them; the company's own form reads them back, with its page's address.
     ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
       ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}),

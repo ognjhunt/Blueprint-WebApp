@@ -204,6 +204,11 @@ export interface PilotOfferView extends PilotOfferBody {
   updatedAtIso: string;
   /** "Introduce me as soon as a site asks" is on (owner, 2026-11-28). */
   autoIntroduce?: boolean;
+  /**
+   * While the switch is on: whether the agreement on record acts for the offer as it stands now (its revision and a
+   * response line an answer may still be given under), so the form can ask to keep agreeing when it does not.
+   */
+  autoIntroduceActs?: boolean;
   /** The company's booking link, on its own form only; null when it has none. */
   bookingUrl?: string | null;
   /** Spec 10, only under a statement that lists them (`pilotOfferStatementLists`): the robots it uses and its past work. */
