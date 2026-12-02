@@ -4,7 +4,7 @@ import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import { SITE_RESPONSES_SECTION, entryWaitsOnSite } from "@/lib/jobPageSections";
+import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite } from "@/lib/jobPageSections";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
@@ -647,8 +647,12 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
   }
   // "Introduce us" is offered beside each answer the server says can be introduced (`interested`, or a stored
   // `tested_can_do`, E9), with no limit per job (owner, 2026-11-12).
-  // What waits on the site, then the rest, each in date order (S2-6).
-  const waiting = activity.entries.filter(entryWaitsOnSite);
+  // What waits on the site, then the rest, each in date order (S2-6). An email about one company's answer opens the page
+  // with that company's card first, its Accept the first in view (owner, 2026-12-02; `withApplicantFirst`).
+  const first = typeof window === "undefined" ? null : applicantFirstOf(window.location.search);
+  const isFirst = (entry: SiteCompanyActivity["entries"][number]) => first !== null
+    && (entry.alias === `Company ${first}` || entry.alias === first);
+  const waiting = activity.entries.filter(entryWaitsOnSite).sort((a, b) => Number(isFirst(b)) - Number(isFirst(a)));
   // A send recorded by hand ("Sent to Company A on …") is the itemised form of the count of companies the job went to:
   // moved out of the site's view with it (owner, 2026-12-01). Every answer stays.
   const rest = activity.entries.filter(entry => entry.kind === "answered" && !entryWaitsOnSite(entry));
@@ -691,7 +695,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
             {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
           </BareButton>)}
         {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
-        {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+        {/* Refused for lack of the emailed link's proof: the 6-digit code field and "Email me a code" where the page can take one (S-2). */}
         {entry.kind === "answered" && errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
           : <p role="alert">{errorFor(entry)}</p>)}
       </li>;

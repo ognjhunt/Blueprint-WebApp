@@ -121,7 +121,8 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     if (prior && humanDecisionDigest({ ...prior, firstAnsweredAtIso: next.firstAnsweredAtIso, firstAppliedAtIso: applied.firstAppliedAtIso,
       appliedAtOrBeforeIso: applied.appliedAtOrBeforeIso, updatedAtIso: null })
       === humanDecisionDigest({ ...next, updatedAtIso: null })) return;
-    const prepared = await prepareCompanyAnswerInTransaction(tx, ref, taskId, current, companyId, input.state, captureUrl);
+    const prepared = await prepareCompanyAnswerInTransaction(tx, ref, taskId, current, companyId, input.state, captureUrl,
+      { answer: next, company });
     prepared.write();
     tx.set(interestRef, next);
     // A new question opens its reply window (`siteReplyReminders.ts`): a date for the site, and one reminder at it.

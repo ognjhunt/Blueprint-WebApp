@@ -46,3 +46,30 @@ export function offersToActOn(pilot: SitePilotOffers | null | undefined): boolea
   return pilot.offers.some(offer => (!offer.request && !offer.notAFit) || offer.request?.state === "offered"
     || (offer.request?.state === "refused" && offer.request.retry === true));
 }
+
+/**
+ * The query parameter an email about one company's answer carries (owner, 2026-12-02): the site's page shows that
+ * company's card first among what waits on the site under Applicants, so its Accept is the first one in view. Its value
+ * is the company's alias letter on the job ("A"), which the site's page already shows; nothing else.
+ */
+export const APPLICANT_FIRST_PARAM = "company";
+const ALIAS_LETTER = /^[A-Z]{1,3}$/;
+
+/** The link with the company's letter (`APPLICANT_FIRST_PARAM`), or without any when `letter` is null; its fragment kept. */
+export function withApplicantFirst(url: string, letter: string | null): string {
+  const at = url.indexOf("#");
+  const hash = at === -1 ? "" : url.slice(at);
+  const base = at === -1 ? url : url.slice(0, at);
+  const q = base.indexOf("?");
+  const params = new URLSearchParams(q === -1 ? "" : base.slice(q + 1));
+  params.delete(APPLICANT_FIRST_PARAM);
+  if (letter && ALIAS_LETTER.test(letter)) params.set(APPLICANT_FIRST_PARAM, letter);
+  const query = params.toString();
+  return `${q === -1 ? base : base.slice(0, q)}${query ? `?${query}` : ""}${hash}`;
+}
+
+/** The company letter a page's address asks to show first (`APPLICANT_FIRST_PARAM`), or null. */
+export function applicantFirstOf(search: string): string | null {
+  const letter = new URLSearchParams(search).get(APPLICANT_FIRST_PARAM);
+  return letter && ALIAS_LETTER.test(letter) ? letter : null;
+}

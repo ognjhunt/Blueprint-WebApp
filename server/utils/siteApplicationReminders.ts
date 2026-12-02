@@ -1,8 +1,10 @@
 /**
  * The wait on a company's application (owner-approved 2026-11-30, finding X-6): an application, or any company answer that
  * waits on the site's press (a sent offer is an application too), that the site has not acted on three days after it was
- * given gets one reminder email to the site, naming how many companies are waiting and linking to the job page. Nothing is
- * held or closed: the site can still accept, and the company can still change its answer.
+ * given gets one reminder email to the site, naming how many companies are waiting and linking to the job page. When the
+ * job's poster is proven it names them too (owner, 2026-12-02: the name each company agreed the site sees with its answer,
+ * `applicantShownToSite`), and a reminder about one company opens the page with its card first. Nothing is held or
+ * closed: the site can still accept, and the company can still change its answer.
  *
  * A wait is recorded where the answer first becomes an application (`companyAnswer.ts`, in the answer's transaction), in
  * `siteApplicationWaits/{jobId}__{companyId}` (`{ schemaVersion: 1, jobId, companyId, sinceIso, remindAtIso, state }`), so
@@ -39,12 +41,44 @@ const READ_LIMIT = 1000;
 type Tx = FirebaseFirestore.Transaction;
 type Data = Record<string, any>;
 
-/** The reminder's words: how many companies wait, no company's name or words, and the private link. */
-export function applicationReminderCopy(url: string, count: number): { subject: string; body: string } {
+/**
+ * The reminder's words: how many companies wait, never their words, and the private link. `names`: the waiting companies'
+ * names, given only when the job's poster is proven and every one of them may be named; else none is.
+ */
+export function applicationReminderCopy(url: string, count: number, names: readonly string[] = []): { subject: string; body: string } {
   const many = count > 1;
+  const named = names.length === count ? names.map(name => name.replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 120))
+    .filter(Boolean) : [];
+  const all = named.length === count && count > 0;
+  if (all && !many) return { subject: `${named[0]} is waiting to hear from you`,
+    body: `${named[0]} applied to your job and is waiting to hear from you. To meet them, press Accept on your job page.`
+      + `\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
   return { subject: many ? `${count} deployment companies are waiting to hear from you` : "A deployment company is waiting to hear from you",
     body: `${many ? `${count} deployment companies applied to your job and are waiting` : "A deployment company applied to your job and is waiting"} `
-      + `to hear from you. To meet them, press Accept on your job page.\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
+      + `to hear from you${all ? `: ${named.join(", ")}` : ""}. To meet them, press Accept on your job page.`
+      + `\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
+}
+
+/**
+ * The waiting companies' names as the site's page shows them (`applicantShownToSite`), in the order given, and the one
+ * company's alias letter, for a job whose poster is proven (owner, 2026-12-02); no names for any other job. Reads only.
+ */
+async function waitingNames(tx: Tx, jobId: string, record: Data, companyIds: readonly string[]): Promise<{ names: string[];
+  letter: string | null }> {
+  const [{ posterProven }, { applicantShownToSite, storedAliases }, { ROBOT_TEAM_ACCESS_COLLECTION }] = await Promise.all([
+    import("./describedJob"), import("./jobCompanies"), import("./robotTeamEarlyAccess")]);
+  const letter = companyIds.length === 1 ? storedAliases(record)[companyIds[0]] ?? null : null;
+  if (!posterProven(record)) return { names: [], letter };
+  const jobRef = db!.collection(JOBS).doc(jobId);
+  const names: string[] = [];
+  for (const companyId of companyIds) {
+    const answer = (await tx.get(jobRef.collection(RESPONSES).doc(companyId))).data();
+    const company = (await tx.get(db!.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
+    const shown = applicantShownToSite(answer, company);
+    if (!shown) return { names: [], letter };
+    names.push(shown.name);
+  }
+  return { names, letter };
 }
 
 /** The wait for an answer that has just become an application: written in the answer's transaction, after its reads. */
@@ -135,7 +169,7 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
   // Read at call time: the outbox imports this module for its dispatch check.
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
   const { captureUploadUrlFor } = await import("./captureUploadToken");
-  const { SITE_RESPONSES_SECTION, toSection } = await import("../../client/src/lib/jobPageSections");
+  const { SITE_RESPONSES_SECTION, toSection, withApplicantFirst } = await import("../../client/src/lib/jobPageSections");
   const { decryptFieldValue } = await import("./field-encryption");
   let queued = 0;
   for (const [jobId] of [...due].sort((a, b) => a[1].localeCompare(b[1])).slice(0, PER_PASS)) {
@@ -163,13 +197,15 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
         const outboxRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(key);
         const already = remind ? (await tx.get(outboxRef)).exists : true;
         const to = remind && !already ? String(await decryptFieldValue(record!.contact?.email ?? "")).trim() : "";
+        const shown = remind && !already ? await waitingNames(tx, jobId, record!, members.map(member => member.companyId))
+          : { names: [], letter: null };
         // Every read is above; the writes follow.
         for (const ref of ended) tx.set(ref, { state: "closed", closedAtIso: atIso }, { merge: true });
         if (!remind) return false;
         const queue = !already && EMAIL.test(to);
         if (queue) {
-          const { subject, body } = applicationReminderCopy(toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }), SITE_RESPONSES_SECTION),
-            members.length);
+          const { subject, body } = applicationReminderCopy(withApplicantFirst(toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }),
+            SITE_RESPONSES_SECTION), shown.letter), members.length, shown.names);
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: key, requestId: jobId, kind: SITE_APPLICATION_REMINDER_KIND, to, subject, body }));
         } else if (!already) {
           logger.warn({ requestId: jobId }, "The site has no usable email; its application reminder is not queued");
