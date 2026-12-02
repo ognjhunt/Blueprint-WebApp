@@ -686,34 +686,27 @@ describe("an introduction that may no longer go ahead at dispatch is cancelled a
     expect(state.docs.get(`billableEvents/introduction-${ID}-${north()}`)).toMatchObject({ status: "void", voidReason: reason });
   }
 
-  it("T4b: an acceptance that goes stale between the request and the dispatch cancels both emails; other companies can still be introduced", async () => {
+  it("T4b: an acceptance that goes stale between the press and the dispatch cancels nothing (owner, 2026-12-02); a new press still needs it", async () => {
     await answer(NORTH); await answer(SOUTH); await answer(EAST); await answer(WEST);
     expect(await introduce("A")).toMatchObject({ ok: true });
+    // The company's Terms version stops counting after the site pressed: the introduction both sides agreed to goes ahead.
     setTerms(NORTH, { ...currentTermsAcceptance(), terms_version: "2026-11-02.1" });
-    await expectCancelled("company_not_approved");
-    // The site's page shows that company's answer again, without an introduction and without any of its details.
-    const activity = await loadSiteCompanyActivity(ID);
-    const a = activity.entries.find(entry => entry.kind === "answered" && entry.alias === "Company A") as Record<string, any>;
-    expect(a).toBeDefined();
-    expect(a).not.toHaveProperty("introducedAtIso");
-    expect(a).not.toHaveProperty("company");
-    expect(a.canIntroduce).toBe(false);
-    // The applicant's name and website show with its answer (owner, 2026-11-23); its contact details never before Accept.
-    expect(JSON.stringify(activity)).not.toMatch(/contact@north|Person North/);
-    expect(activity.introductions.used).toBe(0);
-    // A cancelled introduction does not count among those made.
     seams.sendEmail.mockClear();
-    for (const alias of ["B", "C", "D"]) expect(await introduce(alias)).toMatchObject({ ok: true });
-    expect(await introduce("A")).toEqual({ ok: false, reason: "already_introduced" });
-    expect((await loadSiteCompanyActivity(ID)).introductions.used).toBe(3);
     await deliverOutbox({ limit: 50 });
+    await deliverOutbox({ limit: 50 });
+    const { company, site } = rows();
+    expect(company).toMatchObject({ status: "sent" });
+    expect(site).toMatchObject({ status: "sent" });
     const sentTo = seams.sendEmail.mock.calls.map(([message]) => String(message.to));
-    for (const record of [SOUTH, EAST, WEST]) expect(sentTo).toContain(record.email);
-    const meet = seams.sendEmail.mock.calls.filter(([message]) => message.to === SITE.email && /Meet /.test(String(message.subject)));
-    expect(meet).toHaveLength(3);
-    const counted = [...state.docs.entries()].filter(([key, value]) => key.startsWith("billableEvents/")
-      && (value as Record<string, unknown>).status === "recorded_no_price");
-    expect(counted).toHaveLength(3);
+    expect(sentTo).toContain(NORTH.email);
+    const intro = state.docs.get(`inboundRequests/${ID}/introductions/${north()}`) as Record<string, any>;
+    expect(intro).not.toHaveProperty("cancelledAtIso");
+    expect(state.docs.get(`billableEvents/introduction-${ID}-${north()}`)).toMatchObject({ status: "recorded_no_price" });
+    // A new press on another company whose Terms stopped counting is still refused, as every press is.
+    setTerms(SOUTH, { ...currentTermsAcceptance(), terms_version: "2026-11-02.1" });
+    expect(await introduce("B")).toEqual({ ok: false, reason: "company_not_approved" });
+    for (const alias of ["C", "D"]) expect(await introduce(alias)).toMatchObject({ ok: true });
+    expect((await loadSiteCompanyActivity(ID)).introductions.used).toBe(3);
   });
 
   it("a company suspended before the dispatch: both emails cancelled", async () => {

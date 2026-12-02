@@ -2770,8 +2770,8 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(result).toMatchObject({ sent: true, count: 5 });
     expect(state.docs.has(`inboundRequests/${ID}/companySends/system-${sha(NORTH.email)}`)).toBe(false);
     expect(outbox().filter(row => row.kind === "robot_team_new_task").map(row => row.to)).not.toContain(NORTH.email);
-    // A new-job email queued while it had accepted, and an introduction to it, are cancelled at dispatch once its
-    // acceptance is no longer current.
+    // A new-job email queued while it had accepted is cancelled at dispatch once its acceptance is no longer current. An
+    // introduction already pressed is not (owner, 2026-12-02): the press needed the current Terms, and both sides agreed.
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
     state.docs.set(`captureOutbox/robot_team_new_task:${ID}:${sha(NORTH.email)}`, { idempotencyKey: `robot_team_new_task:${ID}:${sha(NORTH.email)}`,
       requestId: ID, kind: "robot_team_new_task", to: NORTH.email, subject: "New job on Blueprint", body: "x", status: "pending", attempts: 0,
@@ -2783,8 +2783,9 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     await deliverOutbox({ limit: 50 });
     const { outboxRecipientMatches } = await import("../utils/captureOutbox");
     expect(outbox().find(row => row.kind === "robot_team_new_task" && outboxRecipientMatches(row, NORTH.email))).toMatchObject({ status: "cancelled", to: "", body: "" });
-    expect(outbox().find(row => row.kind === "introduction_made_company")).toMatchObject({ status: "cancelled" });
-    expect(seams.sendEmail.mock.calls.map(([message]) => message.to)).not.toContain(NORTH.email);
+    expect(outbox().find(row => row.kind === "introduction_made_company")).toMatchObject({ status: "sent" });
+    expect(seams.sendEmail.mock.calls.filter(([message]) => message.to === NORTH.email).map(([message]) => String(message.subject)))
+      .not.toContainEqual(expect.stringMatching(/^New job/));
     // And no new introduction can be asked for it.
     expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A")).toMatchObject({ canIntroduce: false });
   });

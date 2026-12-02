@@ -1395,11 +1395,14 @@ async function companyEmailFailed(record: { email: string }) {
     end!.failed(tx as never);
   });
 }
-/** The company is not approved when its email is checked: the gate cancels, `company_not_approved` (not retryable). */
+/**
+ * The company is not approved when its email is checked: the gate cancels, `company_not_approved` (not retryable). Its
+ * approval ended (a Terms version that stopped counting no longer cancels a pressed introduction: owner, 2026-12-02).
+ */
 async function companyNotApprovedAtDispatch(record: { email: string }) {
   const key = `robotTeamAccess/${sha(record.email)}`;
   const before = state.docs.get(key) as Record<string, unknown>;
-  state.docs.set(key, { ...before, termsAcceptance: null });
+  state.docs.set(key, { ...before, status: "declined" });
   await sharedFakeFirestore.runTransaction(async tx => {
     const check = await gate.introductionEmailCheck(companyRow(record), tx as never);
     expect(check.current).toBe(false);
