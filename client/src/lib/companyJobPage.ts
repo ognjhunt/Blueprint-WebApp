@@ -384,6 +384,16 @@ export const SITE_DESCRIPTION_CANT_BE_SHOWN = "The site's description can't be s
 export const SITE_ANSWERS_HINT = "The site's own answers. Blueprint has not checked them.";
 /** Said while the sound-free copy of the site's video is not ready. */
 export const VIDEO_PREPARING = "The video is being prepared.";
+/**
+ * Said instead, for good, when the server knows the copy will not come (owner, 2026-12-02): the video was too large to be
+ * read, or the job's window ended without it (`companyVideoNotPrepared`), with what the company can do next.
+ */
+export const VIDEO_NOT_PREPARED = "The site's video could not be prepared.";
+export const VIDEO_NOT_PREPARED_NEXT = "You can still answer from the site's description.";
+/** How often the company's page reads the job again while its video is being prepared. */
+export const VIDEO_PREPARING_REFRESH_MS = 60_000;
+/** Under the simulation's buttons when its package has no success rule (`success_rule.json`): what it is missing. */
+export const SIMULATION_WITHOUT_RULE = "This simulation has no rule for what counts as done.";
 export const SIMULATION_NOT_FINISHED = "The simulation of the site is not finished yet.";
 /** Under the simulation's buttons once its download is ready. */
 export const SIMULATION_DOWNLOAD_HINT = "A 3D simulation of the site, to test in your own tools. Open scene.usda first; the README inside explains each file.";

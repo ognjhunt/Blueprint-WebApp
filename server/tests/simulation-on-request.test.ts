@@ -273,6 +273,24 @@ describe("the grant: nothing creates, widens or extends one", () => {
     expect(S.simulationRequestState(record(1), ID, NOW / 1000)).toBe("cannot_ask");
     expect(S.simulationRequestState({ website_scene_sponsorship: {} }, ID, NOW / 1000)).toBe("not_on_request");
   });
+  // Owner, 2026-12-02: no build time is stated; the one true bound is the end of the job's grant window, which a build
+  // cannot outlast, said only once a company asked and only while the job holds a grant of its own that has not passed.
+  it("bounds a waiting request by the end of the job's grant window, and says nothing about time without one", async () => {
+    const asked = { [S.SIMULATION_ON_REQUEST_FIELD]: true, [S.SIMULATION_REQUEST_FIELD]: { schema_version: "simulation_request.v1",
+      first_requested_at_iso: "2026-11-28T10:00:00.000Z", first_row_id: "a".repeat(64), source: "company",
+      request_digest: `sha256:${"1".repeat(64)}`, count: 1 } };
+    const grant = (days: number, requestId = ID) => ({ website_scene_sponsorship: { request_id: requestId, expires_at_epoch: NOW / 1000 + days * DAY } });
+    expect(await S.simulationBuildUntilEpoch({ ...asked, ...grant(5) }, ID, NOW / 1000)).toBe(NOW / 1000 + 5 * DAY);
+    // No grant yet (the hand-off issues one), another job's grant, or none asked for: no bound.
+    expect(await S.simulationBuildUntilEpoch(asked, ID, NOW / 1000)).toBeNull();
+    expect(await S.simulationBuildUntilEpoch({ ...asked, ...grant(5, "other") }, ID, NOW / 1000)).toBeNull();
+    expect(await S.simulationBuildUntilEpoch({ [S.SIMULATION_ON_REQUEST_FIELD]: true, ...grant(5) }, ID, NOW / 1000)).toBeNull();
+    // A request whose push stopped is no longer waiting: it cannot be built, and no bound is said.
+    expect(await S.simulationBuildUntilEpoch({ ...asked, ...grant(5), [S.SIMULATION_REQUEST_PUSH_FIELD]: {
+      schema_version: "simulation_request_push.v1", state: "stopped", attempts: 1, lease_id: null, lease_until_ms: 0, last_result: "withdrawn" } },
+    ID, NOW / 1000)).toBeNull();
+  });
+
   it("offers the company's button only where the press would be taken, and keeps every other job's line", () => {
     const record = (days: number, extra: Record<string, unknown> = {}) => ({ [S.SIMULATION_ON_REQUEST_FIELD]: true,
       website_scene_sponsorship: { request_id: ID, expires_at_epoch: NOW / 1000 + days * DAY }, ...extra });
@@ -299,7 +317,16 @@ describe("the grant: nothing creates, widens or extends one", () => {
       simulationStatus: "Asked November 28, 2026. The simulation is being built from the site's video.",
       simulationRequest: { state: "asked", askedAtIso: "2026-11-28T10:00:00.000Z" } });
     expect(status(asked, "simulation_built")).toEqual({ simulationStatus: "The simulation is built. Its download is being prepared." });
-    expect(status(asked, "no_simulation")).toEqual({ simulationStatus: "There is no simulation for this job." });
+    // Asked, and it can no longer be built (owner, 2026-12-02): said so, for the company that asked.
+    expect(status(asked, "no_simulation")).toEqual({ simulationStatus: "The simulation of the site could not be built for this job." });
+    expect(W.SIMULATION_NOT_BUILT_COMPANY).toBe("The simulation of the site could not be built for this job.");
+    // The one true bound, when the job has one (owner, 2026-12-02): the end of its grant window, never a build time.
+    const bounded = S.companySimulationStatus({ ...asked, ...push("delivered") }, ID, "simulation_building", NOW / 1000,
+      Date.UTC(2026, 11, 4, 9) / 1000);
+    expect(bounded).toEqual({ simulationStatus: "Asked November 28, 2026. Ready by December 4, 2026 at the latest, or we'll tell you it can't be built.",
+      simulationRequest: { state: "asked", askedAtIso: "2026-11-28T10:00:00.000Z" } });
+    expect(S.companySimulationStatus(asked, ID, "simulation_building", NOW / 1000, Date.UTC(2026, 11, 4, 9) / 1000).simulationStatus)
+      .toBe("Asked November 28, 2026. Ready by December 4, 2026 at the latest, or we'll tell you it can't be built.");
     // A job from before the change: today's line for its stage, exactly.
     for (const stage of ["no_video", "video_received", "simulation_building", "simulation_built", "no_simulation", null] as const)
       expect(status({ website_scene_sponsorship: { request_id: ID, expires_at_epoch: NOW / 1000 + DAY } }, stage), String(stage))
@@ -420,9 +447,9 @@ describe("the push to the Pipeline", () => {
     expect(await S.deliverSimulationRequestPush(ID, { fetch, nowMs: NOW })).toBe("stopped");
     expect(S.storedSimulationRequestPush(jobDoc())?.stopped_reason).toBe("grant_window_passed");
     expect(calls).toHaveLength(0);
-    // The pages then say no simulation will be built, and offer no button.
+    // The pages then say the simulation asked for cannot be built, and offer no button.
     expect(S.simulationRequestState(jobDoc(), ID, NOW / 1000)).toBe("cannot_ask");
-    expect(S.companySimulationStatus(jobDoc(), ID, null, NOW / 1000)).toEqual({ simulationStatus: "There is no simulation for this job." });
+    expect(S.companySimulationStatus(jobDoc(), ID, null, NOW / 1000)).toEqual({ simulationStatus: "The simulation of the site could not be built for this job." });
   });
 
   it("never pushes from a pull request preview, which shares the production store", async () => {

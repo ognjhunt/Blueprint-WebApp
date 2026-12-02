@@ -547,6 +547,18 @@ describe("the company's page for one job", () => {
     expect(page).not.toHaveTextContent(/first look|Universal Robots|Fits if the item|And 27 more|Most likely to fit/i);
   });
 
+  // Owner, 2026-12-02: a package that stopped short (at the job's cap it ships what it has, flagged) says what it is missing.
+  it("says plainly what a package is missing: the job's object, the rule for what counts as done", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ simulation: { state: "not_finished" },
+      simulationDownload: { state: "ready", url: "/api/company-media/jobs/job-1/simulation.zip?x=1", sizeBytes: 170_400_000,
+        fileName: "simulation-1a2b3c4d.zip", objectIncluded: false, successRuleIncluded: false } }) }) });
+    render(<CompanyJob />);
+    await screen.findByRole("link", { name: "Download the simulation (170 MB)" });
+    const section = screen.getByRole("region", { name: "Simulation of the site" });
+    expect(within(section).getByText("This simulation is the site's room. Nothing in it is set up as a separate object a robot can move.")).toBeVisible();
+    expect(within(section).getByText("This simulation has no rule for what counts as done.")).toBeVisible();
+  });
+
   it("offers only Apply, Not a fit and Need more details, even once the job has a simulation package", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ simulation: { state: "not_finished" },
       simulationDownload: { state: "ready", url: "/api/company-media/jobs/job-1/simulation.zip?x=1", sizeBytes: 170_400_000,
@@ -562,6 +574,7 @@ describe("the company's page for one job", () => {
     expect(screen.getByText("A 3D simulation of the site, to test in your own tools. Open scene.usda first; the README inside explains each file.")).toBeInTheDocument();
     expect(screen.queryByText(/Gaussian splat/)).toBeNull();
     expect(screen.queryByText("The simulation of the site is not finished yet.")).toBeNull();
+    expect(screen.queryByText("This simulation has no rule for what counts as done.")).toBeNull();
     expect(screen.queryByRole("link", { name: "Report simulation result" })).toBeNull();
     expect(screen.getAllByRole("form")).toHaveLength(1);
     const form = screen.getByRole("form", { name: "Your response" });

@@ -595,6 +595,20 @@ describe("a described job whose video is saved and being prepared", () => {
     expect(jobDoc().simulation_request).toBeUndefined();
   });
 
+  // Owner, 2026-12-02: once the server knows the copy will not come, the company reads so, for good, with its next step.
+  it.each([
+    ["the job's grant window has passed", () => ({ website_scene_sponsorship: { request_id: ID, expires_at_epoch: Date.now() / 1000 - 60 } })],
+    ["the site was asked for a smaller video", () => ({ website_large_video_ask: { schema_version: "website_large_video_ask.v1", request_id: ID,
+      capture_id: CAPTURE, raw_video_object: `scenes/site-${ID}/captures/${CAPTURE}/raw/video.mp4`, raw_video_size_bytes: 2_000_000_000,
+      ask_digest: `sha256:${"a".repeat(64)}`, recorded_at_iso: "2026-11-30T00:00:00.000Z" } })],
+  ])("reads 'The site's video could not be prepared.' when %s", async (_case, facts) => {
+    patchJob({ ...proven(), request: { ...jobDoc().request, consent_attestation: VIDEO_GRANT }, ...facts() });
+    seams.received = true;
+    const item = (await page()).body.item;
+    expect(item.video).toEqual({ state: "not_prepared" });
+    expect(item).not.toHaveProperty("videoAsk");
+  });
+
   it("still reads 'No video yet' with Ask for a video, and the simulation press 'once the site adds a video', before any video", async () => {
     patchJob(proven());
     const item = (await page()).body.item;
