@@ -710,7 +710,7 @@ Send the left column as it stands. The right column is why.
 
 | Instruction to the site | Ground |
 | --- | --- |
-| Use a phone. Send a .mov or .mp4 file, under 1 GB if you can. | Other formats are refused. Over 2 GiB is refused when the file is chosen (`client/src/lib/captureVideoLimit.ts`, on the branch; the route answers 413 `video_too_large`). By default frames are read only from videos up to 1,000,000,000 bytes (`server/utils/websiteLargeVideoBlock.ts:4-7`); the deployed value is unread |
+| Use a phone. Send a .mov or .mp4 file, under 1 GB if you can. | Other formats are refused. Since 2026-12-02 (owner) over 1,000,000,000 bytes is refused in the browser when the file is chosen (`client/src/lib/captureVideoLimit.ts`; the route answers 413 `video_too_large` at the same default). By default frames are read only from videos up to 1,000,000,000 bytes (`server/utils/websiteLargeVideoBlock.ts`); the deployed value is unread |
 | Film one full round of the job, from start to finish, in one shot. | The start form's own words, "One full round of the job." (`client/src/components/site/SiteCaptureStart.tsx:887`); the one end-to-end job was one continuous shot (first-run log, "Footage") |
 | Hold the phone sideways if you can. | That job was filmed sideways (1920x1080). An upright phone video was read upright in a $0 check; the rest of the chain has not seen one (Pipeline `docs/test-footage/clip-mix-v1.json:63-85`) |
 | Walk slowly in a half circle around where the job happens, and keep it in view. | `client/src/lib/footageNotice.ts:31`. The one end-to-end job was seen from one side, got no measured scale and shipped without its object (first-run log, "The simulation package") |

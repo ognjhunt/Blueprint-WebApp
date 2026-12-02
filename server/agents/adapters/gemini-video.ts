@@ -56,8 +56,9 @@ import { AudioStripError, isAudioFreeVideo, stripVideoAudio, type AudioFreeVideo
  */
 const MAX_VIDEO_BYTES = 64 * 1024 * 1024;
 /**
- * The largest streamed video the reading takes: what the start form accepts (`SELF_CAPTURE_MAX_UPLOAD_BYTES`, 2 GiB by
- * default, `server/routes/self-capture-uploads.ts`). It bounds the temporary file on disk.
+ * The largest streamed video the reading takes: `SELF_CAPTURE_MAX_UPLOAD_BYTES` when set, else 2 GiB, the upload limit
+ * until 2026-12-02 (`server/routes/self-capture-uploads.ts` now takes 1,000,000,000 bytes by default), so a video stored
+ * under the old limit is still read. It bounds the temporary file on disk.
  */
 const maxStreamedVideoBytes = () => {
   const configured = Number(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES);

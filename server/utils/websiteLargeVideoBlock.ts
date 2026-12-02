@@ -1,9 +1,11 @@
 /**
  * Whether the job's current video was too large for frame extraction.
  *
- * The WebApp accepts an upload up to `SELF_CAPTURE_MAX_UPLOAD_BYTES` (2 GiB by default), while
- * BlueprintCapture's `extractFrames` extracts frames only from a video up to its own inline limit
- * (1,000,000,000 bytes by default, overridable in its deployment). A larger video gets no frames, no
+ * The WebApp accepts an upload up to `SELF_CAPTURE_MAX_UPLOAD_BYTES` (1,000,000,000 bytes by default since
+ * 2026-12-02, checked in the browser before sending; 2 GiB before), while BlueprintCapture's `extractFrames` extracts
+ * frames only from a video up to its own inline limit (1,000,000,000 bytes by default, overridable in its deployment).
+ * This stays the backstop: for a video stored under the old limit, and for a deployment whose inline limit is lower
+ * than the upload limit. A larger video gets no frames, no
  * delivery record and no hand-off, so the Pipeline never hears of the job and no grant is ever
  * requested. What `extractFrames` leaves is one marker beside the capture,
  * `scenes/<scene>/captures/<capture>/large_video_ingest_blocked.json`
