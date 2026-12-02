@@ -1208,9 +1208,8 @@ describe("the company's page for one job (E3)", () => {
     expect(await refusal({ state: "interested", details: { similarJobs: "lots" } })).toBe("Choose how many similar jobs you have done from the list.");
     expect(await refusal({ state: "interested", inputs: "x".repeat(2001) })).toBe("Keep your note to 2,000 characters or fewer.");
     expect(await refusal({ state: "maybe" })).toBe("Choose a response.");
-    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-12" }))
-      .toBe("The wording on this page has changed. Reload the page, read it, then send your response again.");
-    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-23" }))
+    // A line no form showed (or one not in force) is refused; every line in force is taken (below).
+    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-01" }))
       .toBe("The wording on this page has changed. Reload the page, read it, then send your response again.");
     expect(await refusal({ state: "interested", details: { nickname: "x" } })).toBe("Your response could not be read. Reload the page and send it again.");
   });
@@ -1222,6 +1221,24 @@ describe("the company's page for one job (E3)", () => {
     expect(response.status).toBe(200);
     expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as Record<string, any>).statementVersion)
       .toBe("company-response-2026-11-23.2");
+  });
+
+  // Owner, 2026-12-02 (versions in force: a press agrees to the words shown): a form that showed the 2026-11-23 line (no
+  // estimate named) or the 2026-11-12 line (no name named) still answers, recorded under the line it showed, and the site
+  // is shown what that line said and no more: no estimate under either, and the alias under the 2026-11-12 line.
+  it("accepts an answer under the 2026-11-23 and 2026-11-12 lines and shows the site only what each line said", async () => {
+    const details = { chargeModel: "per_task", estimate: { lowUsd: 2, highUsd: 3 } };
+    expect((await answer(SOUTH, { state: "interested", details, statementVersion: "company-response-2026-11-23" })).status).toBe(200);
+    expect((await answer(NORTH, { state: "interested", details, statementVersion: "company-response-2026-11-12" })).status).toBe(200);
+    expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as Record<string, any>).statementVersion)
+      .toBe("company-response-2026-11-23");
+    expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>).statementVersion)
+      .toBe("company-response-2026-11-12");
+    const entries = (await loadSiteCompanyActivity(ID)).entries.filter(row => row.kind === "answered") as Array<Record<string, any>>;
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) expect(entry.details?.estimate).toBeUndefined();
+    const named = entries.filter(entry => entry.applicant);
+    expect(named.map(entry => entry.applicant.name)).toEqual([SOUTH.company]);
   });
 
   // Owner, 2026-12-01 ("i approve": the line, shorter): a form opened before the release shows the 2026-11-25 line, which
@@ -2808,8 +2825,8 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(result).toMatchObject({ sent: true, count: 5 });
     expect(state.docs.has(`inboundRequests/${ID}/companySends/system-${sha(NORTH.email)}`)).toBe(false);
     expect(outbox().filter(row => row.kind === "robot_team_new_task").map(row => row.to)).not.toContain(NORTH.email);
-    // A new-job email queued while it had accepted, and an introduction to it, are cancelled at dispatch once its
-    // acceptance is no longer current.
+    // A new-job email queued while it had accepted is cancelled at dispatch once its acceptance is no longer current. An
+    // introduction already pressed is not (owner, 2026-12-02): the press needed the current Terms, and both sides agreed.
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
     state.docs.set(`captureOutbox/robot_team_new_task:${ID}:${sha(NORTH.email)}`, { idempotencyKey: `robot_team_new_task:${ID}:${sha(NORTH.email)}`,
       requestId: ID, kind: "robot_team_new_task", to: NORTH.email, subject: "New job on Blueprint", body: "x", status: "pending", attempts: 0,
@@ -2821,8 +2838,9 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     await deliverOutbox({ limit: 50 });
     const { outboxRecipientMatches } = await import("../utils/captureOutbox");
     expect(outbox().find(row => row.kind === "robot_team_new_task" && outboxRecipientMatches(row, NORTH.email))).toMatchObject({ status: "cancelled", to: "", body: "" });
-    expect(outbox().find(row => row.kind === "introduction_made_company")).toMatchObject({ status: "cancelled" });
-    expect(seams.sendEmail.mock.calls.map(([message]) => message.to)).not.toContain(NORTH.email);
+    expect(outbox().find(row => row.kind === "introduction_made_company")).toMatchObject({ status: "sent" });
+    expect(seams.sendEmail.mock.calls.filter(([message]) => message.to === NORTH.email).map(([message]) => String(message.subject)))
+      .not.toContainEqual(expect.stringMatching(/^New job/));
     // And no new introduction can be asked for it.
     expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A")).toMatchObject({ canIntroduce: false });
   });

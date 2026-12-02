@@ -62,12 +62,14 @@ describe("where a site's job stands with deployment companies", () => {
       .toEqual({ state: "not_shared", sharedAtIso: null });
   });
 
-  it("a legacy v5 description-only listing stays private until a video is available", () => {
+  // Owner, 2026-12-02: v5's words ("We share your job with robot deployment companies we've approved.") share the job,
+  // naming neither its answers nor its city and state, so it is listed as its card only (`olderJobCard.ts`).
+  it("a legacy v5 description-only listing is listed as its card only, until a video or the current statement", () => {
     const v5 = { ...grant("2026-11-12.v5") };
     const record = site({ public_task_listing: buildJobSharedListing({ taskStatement: "Move totes", atIso: AT,
       descriptionStatementVersion: "2026-11-12.v5" }) }, { description_authority: v5, consent_attestation: null });
-    expect(teamJobAccess(record)).toMatchObject({ listed: false });
-    expect(jobSharingOf(record)).toEqual({ state: "not_shared", sharedAtIso: null });
+    expect(teamJobAccess(record)).toMatchObject({ listed: true, reason: "job_card_only", described: true, card: true });
+    expect(jobSharingOf(record)).toEqual({ state: "visible", sharedAtIso: AT, card: true });
     // An older description statement does not share it, nor does v5 once a recording grant under an older statement exists.
     expect(teamJobAccess(site({ public_task_listing: record.public_task_listing },
       { description_authority: grant("2026-11-11.v3"), consent_attestation: null }))).toMatchObject({ listed: false, reason: "older_statement" });
@@ -78,10 +80,11 @@ describe("where a site's job stands with deployment companies", () => {
       request: { ...record.request, consent_attestation: { granted: false, revoked_at_iso: AT } } };
     expect(teamJobAccess(withdrawn)).toMatchObject({ listed: false, reason: "consent_withdrawn" });
     expect(jobSharingOf(withdrawn)).toEqual({ state: "not_shared", sharedAtIso: null });
-    // Accepting v4 on its page later lists it with its video like any other: no second listing record.
+    // Accepting v4 on its page later lists it with its video like any other, under v4's own listing record.
     const write = recordingConsentWrite({ record, statementVersion: "2026-11-12.v4", atIso: AT, taskStatement: "Move totes",
       hasCurrentGrant: false, canGrantInitial: true, revoked: false });
-    expect(write).toMatchObject({ outcome: "granted", listing: null });
+    expect(write).toMatchObject({ outcome: "granted", listing: { public_task_listing: { approvedBy: "recording_statement",
+      recordingStatementVersion: "2026-11-12.v4" } } });
     if (write.outcome === "held") return;
     const after = { ...record, request: { ...record.request, ...write.request } };
     expect(teamJobAccess(after, { companyVideoReady: false })).toMatchObject({ listed: false, reason: "video_required" });

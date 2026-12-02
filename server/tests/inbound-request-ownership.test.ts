@@ -442,8 +442,10 @@ it.each([
     descriptionAuthority: { granted: true, statementVersion: "2026-11-12.v4" }, hasExistingFootage: true, descriptionOnly: false }, true],
   ["v3 with a video (a page opened before the change)", { consentAttestation: { granted: true, statementVersion: "2026-11-11.v3" },
     descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v2" }, hasExistingFootage: true, descriptionOnly: false }, false],
+  // A page opened before 2026-11-29 posts under v5, whose words share the job: listed as its card only (owner, 2026-12-02;
+  // `olderJobCard.ts`).
   ["v5 without a video", { consentAttestation: null, descriptionAuthority: { granted: true, statementVersion: "2026-11-12.v5" },
-    hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true }, false],
+    hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true }, "card"],
   ["v3 without a video (a page opened before the change)", { consentAttestation: null,
     descriptionAuthority: { granted: true, statementVersion: "2026-11-11.v3" }, hasExistingFootage: false, descriptionOnly: true, acceptedTerms: true }, false],
   // A site outside the United States saves its job under v9 (owner, 2026-11-30; finding A-15), as it did under v3.
@@ -462,12 +464,18 @@ it.each([
       "x-forwarded-for": `198.51.100.${label.length + (shared ? 100 : 0)}` }, body: JSON.stringify(input) });
     expect(response.status, await response.clone().text()).toBe(201);
     const record = sharedFakeFirestoreState.docs.get(`inboundRequests/${requestId}`)!;
-    if (shared) {
+    if (shared === true) {
       expect(record.public_task_listing).toEqual({ enabled: true, details: anonymizedOpportunityDraft(taskStatement),
         consentVersion: "job-shared-2026-11-12", approvedAtIso: record.request.consent_attestation.recorded_at_iso,
         wentLiveIso: record.request.consent_attestation.recorded_at_iso, approvedBy: "recording_statement",
         recordingStatementVersion: "2026-11-12.v4", thumbnailDigest: null, reviewRequired: false });
       expect(record.summary_shared_notice).toEqual({ owed: true });
+      expect(JSON.stringify(record.public_task_listing)).not.toMatch(/Acme|123 High|owner@example/);
+    } else if (shared === "card") {
+      expect(record.public_task_listing).toEqual({ enabled: true, details: anonymizedOpportunityDraft(taskStatement),
+        consentVersion: "job-shared-2026-11-12", approvedAtIso: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+        wentLiveIso: record.public_task_listing.approvedAtIso, approvedBy: "description_statement",
+        recordingStatementVersion: null, descriptionStatementVersion: "2026-11-12.v5", thumbnailDigest: null, reviewRequired: false });
       expect(JSON.stringify(record.public_task_listing)).not.toMatch(/Acme|123 High|owner@example/);
     } else {
       expect(record.public_task_listing).toBeUndefined();

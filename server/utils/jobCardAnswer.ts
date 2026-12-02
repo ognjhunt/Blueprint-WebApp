@@ -10,6 +10,7 @@
 import type { AnswerRobot, SiteAnswer } from "../../client/src/lib/siteAnswer";
 import type { JobCardAnswerRobot, JobCardAnswerSummary } from "../../client/src/types/taskBrowse";
 import { sharedJobListing } from "./taskListingDetails";
+import { isOlderJobCardListing } from "./jobSharedListing";
 import { TIGHT_FIT_SENTENCE } from "../../client/src/lib/siteAnswer";
 import { logger } from "../logger";
 
@@ -19,7 +20,8 @@ import { logger } from "../logger";
  * widens it. Cards under the older share statements (v1 to v3) are no longer listed, so their gates are gone.
  */
 export function jobCardAnswerShared(record: unknown): boolean {
-  return sharedJobListing(record) !== null;
+  // Never on an older job listed as its card only (`olderJobCard.ts`): the first look is not part of the card.
+  return sharedJobListing(record) !== null && !isOlderJobCardListing(record);
 }
 
 const SITE_WORDS: Array<[RegExp, string]> = [

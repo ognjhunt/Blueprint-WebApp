@@ -68,9 +68,16 @@ export const PILOT_OFFER_STATEMENT_4 = "Anyone can see your company page: your n
 /** The version the offer form shows and records now. */
 export const PILOT_OFFER_CURRENT_STATEMENT_VERSION = PILOT_OFFER_STATEMENT_4_VERSION;
 export const PILOT_OFFER_CURRENT_STATEMENT = PILOT_OFFER_STATEMENT_4;
-/** Every version an offer may be published under. */
-export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
-  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION];
+/**
+ * Every version an offer may be published under: the versions in force (owner, 2026-12-02: a press agrees to the words
+ * shown). Publish under any of them does what its own words say and no more: an offer under `.1` is not listed and keeps
+ * no robots or past work (`pilotOfferStatementLists`), and the icon is shown only under a version that names it
+ * (`pilotOfferStatementNamesIcon`). So a form opened under an earlier one still publishes, recorded under the version
+ * pressed. A change of words adds its version here.
+ */
+export const PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE = [PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
+  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION] as const;
+export const PILOT_OFFER_STATEMENT_VERSIONS: readonly string[] = PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE;
 /** The words of each version in `PILOT_OFFER_STATEMENT_VERSIONS`, as recorded. */
 export const PILOT_OFFER_STATEMENT_TEXTS: Readonly<Record<string, string>> = { [PILOT_OFFER_STATEMENT_VERSION]: PILOT_OFFER_STATEMENT,
   [PILOT_OFFER_STATEMENT_2_VERSION]: PILOT_OFFER_STATEMENT_2, [PILOT_OFFER_STATEMENT_3_VERSION]: PILOT_OFFER_STATEMENT_3,

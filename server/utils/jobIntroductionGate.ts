@@ -6,7 +6,8 @@
  * email (`introduction_made_site`) is created held and released only when the company's row is definitely sent.
  * - Before that point, the one predicate `introductionMayProceed` decides for both: the introduction is on record and not
  *   cancelled, the job is not withdrawn and is still shared under the whole rule (`loadCompanyJobAccess`), the
- *   company is an approved deployment company with a current signed-in acceptance of the Terms (`companyMaySeeJobs`),
+ *   company is still an approved deployment company (`companyMayCompleteIntroduction`; its Terms were checked at the
+ *   press, and a Terms version that stopped counting since does not cancel it: owner, 2026-12-02),
  *   and the company's answer on the job, as it stands now, still allows an introduction (`answerConsentsToIntroduction`:
  *   Apply or Tested it: can do, given under a line that agrees to one). A company that changed its answer to anything
  *   else after the site pressed Accept (Not a fit, Need more details, Tested it: cannot yet) is not introduced or billed
@@ -35,7 +36,7 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
-import { companyMayActOnJob } from "./companyTerms";
+import { companyMayCompleteIntroduction } from "./companyTerms";
 import { internalTestPairAccessOptions } from "./internalTestCompany";
 
 export const INTRODUCTION_COMPANY_KIND = "introduction_made_company";
@@ -83,9 +84,10 @@ export async function introductionMayProceed(requestId: string, companyId: strin
   const record = job.data();
   if (!job.exists || projectWebsiteCaptureRights(record).consent_revoked)
     return { ok: false, reason: "job_withdrawn", introductionOnRecord: true };
-  // Approved, a deployment company, and the current Terms accepted, signed in (`companyMaySeeJobs`); on an internal test
-  // job, Blueprint's internal test company only (`companyMayActOnJob`, `internalTestCompany.ts`).
-  if (!companyMayActOnJob(record, companyId, company.data())) return { ok: false, reason: "company_not_approved", introductionOnRecord: true };
+  // Still approved as a deployment company; on an internal test job, Blueprint's internal test company only
+  // (`internalTestCompany.ts`). Not its Terms (owner, 2026-12-02): the press needed the current Terms, and a version that
+  // stopped counting since does not cancel an introduction already pressed (`companyMayCompleteIntroduction`).
+  if (!companyMayCompleteIntroduction(record, companyId, company.data())) return { ok: false, reason: "company_not_approved", introductionOnRecord: true };
   // The company's answer as it stands now still allows an introduction: Apply or Tested it: can do (money: never
   // introduce or bill a company that has since said Not a fit or anything else). Imported here, not at the top, as the
   // gate stays importable by the outbox without a cycle.

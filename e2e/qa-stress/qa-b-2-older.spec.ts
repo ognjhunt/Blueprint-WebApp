@@ -1,8 +1,10 @@
 /**
  * Lane B, case 2: a job started without a video under an older statement (v5, v3: a start page opened before 2026-11-29
- * sends them, and the intake still records them) is not listed until its site presses the one-press v7 agreement on its
- * page (`/:token/description-consent`, `describedConsentWrite`); then it is listed once its poster is proven. A job outside
- * the United States is offered no agreement and pressing it anyway lists nothing.
+ * sends them, and the intake still records them). Under v3, whose words share nothing, it is not listed until its site
+ * presses the one-press v7 agreement on its page (`/:token/description-consent`, `describedConsentWrite`); then it is listed
+ * once its poster is proven. Under v5, whose words share the job but name neither its answers nor its city and state, it is
+ * listed at once as its card only (owner, 2026-12-02; `olderJobCard.ts`), and the same press lists it in full. A job
+ * outside the United States is offered no agreement and pressing it anyway lists nothing.
  */
 import { test, expect } from "@playwright/test";
 import { ORIGIN, jobRecord, csrf, outbox, autoSend, firestoreDoc } from "../helpers/journey";
@@ -22,21 +24,21 @@ const agree = async (request: Parameters<typeof csrf>[0], token: string, stateme
   request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/description-consent`,
     { headers: await csrf(request), data: { statementVersion } });
 
-test("a v5 job already proven: older statement until the one press, then listed and sent once; a second press changes nothing", async ({ browser, request }) => {
+test("a v5 job: listed as its card at once, then in full after the one press, sent once; a second press changes nothing", async ({ browser, request }) => {
   const missing: string[] = [];
   const email = siteEmail("older-v5");
   const posted = await postDescribed(request, { email, task: TASK, ip: laneIp(2, 1), version: V5 }, "2-older-v5-proven");
   expect(posted.status, JSON.stringify(posted.body)).toBe(201);
-  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: false, reason: "older_statement" });
-  // The poster opens its emailed link first: still not listed, the statement is older.
+  // v5's words share the job: listed as its card only, with no proof needed for a card (owner, 2026-12-02).
+  await waitAccess(request, posted.requestId, { listed: true, reason: "job_card_only" });
   const link = await emailedLink(request, posted.requestId);
   await openOwnerLinkApi(request, tokenOfUrl(link));
-  await new Promise(resolve => setTimeout(resolve, 1_500));
-  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: false, reason: "older_statement" });
-  expect((await jobRecord(request, posted.requestId)).sends).toEqual([]);
-  expect((await companyView(request, companies[0], posted.requestId)).jobStatus).toBe(404);
+  await expect.poll(async () => (await jobRecord(request, posted.requestId)).sends.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  // A company reads the card: its description, its kind and the country.
+  expect((await companyView(request, companies[0], posted.requestId)).jobStatus).toBe(200);
   const before = await siteStatus(request, tokenOfUrl(link));
-  expect(before?.companyStatus?.described).toMatchObject({ posted: false, listed: false, agreementAvailable: true });
+  expect(before?.companyStatus?.described).toMatchObject({ posted: false, listed: false, agreementAvailable: true, card: true });
+  expect(before?.companyStatus?.sharing).toMatchObject({ state: "visible", card: true });
 
   // The page shows v7 word for word beside its one button; the press lists it.
   const { context, page } = await siteBrowser(browser, laneIp(2, 1), missing);

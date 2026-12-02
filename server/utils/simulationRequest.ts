@@ -282,6 +282,9 @@ export async function askForSimulation(input: { taskId: string; companyId: strin
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();
     const mayAct = input.internalTestCompany ? isInternalTestCompanyRow(companyId, company) : companyMaySeeJobs(company as never);
     if (!record || !access.listed || !mayAct || withdrawn(record)) return { ok: false, status: 409, error: SIMULATION_ASK_NOT_SHARED };
+    // An older job listed as its card only (owner, 2026-12-02; `olderJobCard.ts`): its site never agreed to share a
+    // reconstruction, so none is asked for, and nothing is said of any video it has.
+    if ("card" in access && access.card === true) return { ok: false, status: 409, error: SIMULATION_ASK_NOT_SHARED };
     // A described job has no video (owner, 2026-11-29): a simulation is asked for only once the site adds one. Nothing is
     // re-issued, written or pushed.
     // Its video saved and being prepared: said so, as its page says it (finding D-9).

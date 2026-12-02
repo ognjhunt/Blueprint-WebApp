@@ -77,6 +77,9 @@ export type OutboxKind =
   | "job_link_reminder"
   /** Site: a fresh private link to its job page, asked for from an expired one (its way back in, like a password reset). */
   | "fresh_link"
+  /** Site: its older job is not fully in front of companies; once, asking it to agree to the current statement on its page
+   * (owner, 2026-12-02; `olderJobAgreementEmail.ts`). */
+  | "older_job_agreement"
   /** Site: the link to its list of all its jobs, asked for from one job's page; to the job's own email, no job detail
    * (owner, 2026-11-28; `posterJobsToken.ts`). */
   | "your_jobs"

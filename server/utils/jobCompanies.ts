@@ -781,6 +781,9 @@ const consoleReason = (reason: TeamJobClosedReason): AdminJobCompanies["sharing"
 /** The job's sharing state in words, as `teamJobAccess` decides it. */
 export function sharingInWords(record: Data, access = teamJobAccess(record)): AdminJobCompanies["sharing"] {
   const shared = isRecord(record.public_task_listing) && record.public_task_listing.enabled === true;
+  // An older job listed as its card only (owner, 2026-12-02; `olderJobCard.ts`): said so for staff.
+  if (access.listed && access.reason === "job_card_only") return { state: "shared_visible",
+    words: "Visible to approved companies as its job card only: its description, kind and country.", reason: null };
   if (access.listed) return { state: "shared_visible", words: "Shared and visible to approved companies.", reason: null };
   if (!shared) return { state: "not_shared", words: "Not shared: the site has not accepted the current statement.", reason: consoleReason(access.reason) };
   const why = CLOSED_WORDS[access.reason] ?? "it is not under the current sharing record";

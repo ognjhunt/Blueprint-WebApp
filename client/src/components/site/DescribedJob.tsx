@@ -39,6 +39,7 @@ import { BRIEF_WAIT_MS, adaptiveTapSequence, catalogTapQuestion, slotAnswersOf, 
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION } from "@/lib/siteSubmissionAuthority";
 import { ADD_VIDEO_LINE, ADD_VIDEO_TITLE, companiesAskedLine } from "@/lib/videoAsk";
+import { SITE_CARD_AGREE_LINE, SITE_CARD_LINE, SITE_CARD_STATUS } from "@/lib/olderJobCard";
 import { JOB_DESCRIPTION_MAX_LENGTH } from "@/lib/jobDescriptionLimit";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES } from "@/lib/emailAddress";
 import { CHANGE_EMAIL_BUTTON, CHANGE_EMAIL_CANCEL, CHANGE_EMAIL_FAILED, CHANGE_EMAIL_LABEL, CHANGE_EMAIL_SAVE, changedTo,
@@ -289,6 +290,8 @@ export function QuickTaps({ token, taskFamily, facts, onDone, brief: givenBrief 
 
 export type DescribedView = { posted: boolean; listed: boolean; waiting?: "words"; agreementAvailable?: true; askers: number;
   videoReceived?: boolean;
+  /** With `agreementAvailable`: the job is listed as its card only meanwhile (owner, 2026-12-02; `olderJobCard.ts`). */
+  card?: true;
   /** Held for a detail in its words: the parts of the site's own description that hold it, quoted (at most three). */
   heldAt?: string[];
   /** The job's poster has not proven its email yet (owner, 2026-12-02: the job is listed all the same). */
@@ -304,6 +307,7 @@ export function sanitizeDescribedView(value: unknown): DescribedView | null {
   if (!raw || typeof raw !== "object" || typeof raw.posted !== "boolean" || typeof raw.listed !== "boolean") return null;
   return { posted: raw.posted, listed: raw.listed, ...(raw.waiting === "words" ? { waiting: raw.waiting } : {}),
     ...(raw.agreementAvailable === true ? { agreementAvailable: true as const } : {}),
+    ...(raw.agreementAvailable === true && raw.card === true ? { card: true as const } : {}),
     ...(raw.waiting === "words" && Array.isArray(raw.heldAt) && raw.heldAt.length
       ? { heldAt: raw.heldAt.filter((part): part is string => typeof part === "string" && part.length > 0 && part.length <= 320).slice(0, 3) } : {}),
     ...(raw.unproven === true ? { unproven: true as const } : {}),
@@ -419,7 +423,7 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
   listedLine?: boolean }) {
   // A reworded sentence replaces the form with the new status: the status takes the keyboard (stress test H-22).
   const reworded = useFocusAfterPress<HTMLDivElement>(view.listed ? "listed" : view.waiting ?? "not_listed");
-  if (view.agreementAvailable) return <DescribedAgreement token={token} onChanged={onChanged} />;
+  if (view.agreementAvailable) return <DescribedAgreement token={token} onChanged={onChanged} card={view.card === true} />;
   const chip = (tone: "live" | "wait", icon: ReactNode, label: string) =>
     <span className={`dj-chip-status dj-chip-${tone}`}>{icon}{label}</span>;
   const address = view.sentTo ? <LinkEmailControls token={token} email={view.sentTo} onChanged={onChanged} /> : null;
@@ -486,8 +490,11 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
   </form>;
 }
 
-/** A job started without a video under an older statement: v7, word for word, beside its one button. */
-export function DescribedAgreement({ token, onChanged }: { token: string; onChanged: () => void }) {
+/**
+ * A job started without a video under an older statement: v7, word for word, beside its one button. `card`: the job is
+ * listed as its card only meanwhile (owner, 2026-12-02; `olderJobCard.ts`), and the lines say so.
+ */
+export function DescribedAgreement({ token, onChanged, card = false }: { token: string; onChanged: () => void; card?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function agree() {
@@ -508,8 +515,8 @@ export function DescribedAgreement({ token, onChanged }: { token: string; onChan
     finally { setBusy(false); }
   }
   return <div className="dj-status" data-testid="described-agreement">
-    <span className="dj-chip-status dj-chip-wait"><PenLine size={15} aria-hidden="true" />{STATUS_NOT_POSTED}</span>
-    <p className="dj-status-line">{AGREE_LINE}</p>
+    <span className="dj-chip-status dj-chip-wait"><PenLine size={15} aria-hidden="true" />{card ? SITE_CARD_STATUS : STATUS_NOT_POSTED}</span>
+    <p className="dj-status-line">{card ? `${SITE_CARD_LINE} ${SITE_CARD_AGREE_LINE}` : AGREE_LINE}</p>
     <button type="button" className="bare-button dj-wide" disabled={busy} onClick={() => void agree()}>{busy ? "Posting…" : AGREE_BUTTON}</button>
     <p className="bare-helper" data-consent-line>{SITE_START_CONSENT_DESCRIBED_V7}</p>
     {error && <p className="dj-error" role="alert">{error}</p>}

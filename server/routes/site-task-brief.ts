@@ -4,6 +4,7 @@ import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
+import { DESCRIBED_JOB_AUTHORITY_VERSIONS } from "../../client/src/lib/siteSubmissionAuthority";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
 import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
@@ -1322,12 +1323,14 @@ router.post("/:token/contact-email", csrfProtection, async (req: Request, res: R
  * job is then listed once its poster is proven. Only the owner's link, only for a site in the United States, never a
  * withdrawn or internal test job. Nothing about a video is agreed by it.
  */
-const describedConsentSchema = z.object({ statementVersion: z.literal("2026-11-29.v7") }).strict();
+// The described-job statements in force (`DESCRIBED_JOB_AUTHORITY_VERSIONS`), recorded as pressed.
+const describedConsentSchema = z.object({ statementVersion: z.enum(DESCRIBED_JOB_AUTHORITY_VERSIONS) }).strict();
 router.post("/:token/description-consent", csrfProtection, async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
   if (payload.scope !== "owner") return res.status(403).json({ error: "This link is for recording only.", code: "capture_token_film_only" });
-  if (!describedConsentSchema.safeParse(req.body ?? {}).success)
+  const consent = describedConsentSchema.safeParse(req.body ?? {});
+  if (!consent.success)
     return res.status(400).json({ error: "The wording on this page has changed. Reload it and press the button again.", code: "statement_not_current" });
   if (!db) return res.status(503).json({ error: "Your job could not be posted just now. Try again." });
   try {
@@ -1340,7 +1343,7 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
       const record = (await tx.get(ref)).data();
       if (!record || isInternalTestJob(record)) return null;
       proven = posterProven(record);
-      const update = describedConsentWrite({ record, atIso: new Date().toISOString(),
+      const update = describedConsentWrite({ record, atIso: new Date().toISOString(), statementVersion: consent.data.statementVersion,
         taskStatement: typeof brief?.summary === "string" ? brief.summary : null });
       if (update) tx.update(ref, update as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
       return update;
@@ -1624,14 +1627,17 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
  * positions exactly what a described job's company page shows (`loadDescribedCompanyJobPage`), the success rule
  * included since companies read it (owner, 2026-11-29, C-2; stress test lane F's F-7: never more than they read).
  */
-async function describedCompaniesRead(params: StatusAnswerParams) {
+async function describedCompaniesRead(params: StatusAnswerParams,
+  /** An older job listed as its card only (`olderJobCard.ts`): its sentence alone, as its company page shows. */
+  card = false) {
   const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource,
     siteSuccessRuleSource, withSummaryLine }] = await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
   if (describedJobModelScreening())
-    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
+    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never, undefined, card);
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);
+  if (card) return text ? { sentence: { text } } : {};
   const rule = describedJobWordsForCompany(siteSuccessRuleSource(params.brief as never), known);
   const view = { ...(text ? { sentence: { text } } : {}), ...(rule ? { successRule: { text: rule } } : {}) };
   // The job's summary line beside the words, as a company's page shows it (`jobSummaryLine.ts`).
@@ -1645,7 +1651,8 @@ async function describedCompaniesRead(params: StatusAnswerParams) {
  * its poster is proven (owner, 2026-12-02: "post and done"); `unproven` says the poster is not, so the page it was posted
  * from may still correct its address (the status read adds `sentTo` there).
  */
-async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true }) {
+async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true;
+  card?: true }) {
   const { describedJobHeldExcerpts, describedJobShares, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
   const { videoAskSummaryOf } = await import("../utils/videoAsks");
   const record = params.request as Record<string, any>;
@@ -1662,10 +1669,13 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
       ...(posterProven(record) ? {} : { unproven: true as const }), askers,
       videoReceived: params.videoReceived };
   }
-  // A job started without a video under an older statement, in the United States: the page offers v7, once.
+  // A job started without a video under an older statement, in the United States: the page offers v7, once; also while
+  // it is listed as its card only (owner, 2026-12-02; `olderJobCard.ts`), which v7 shares in full.
+  const card = access.listed && access.card === true;
   if (!postedAsDescribedJob(record) && !params.videoReceived && record.request?.capture_region === "us"
-    && !projectWebsiteCaptureRights(record).consent_revoked && !access.listed)
-    return { posted: false as const, listed: false, agreementAvailable: true as const, askers, videoReceived: false };
+    && !projectWebsiteCaptureRights(record).consent_revoked && (!access.listed || card))
+    return { posted: false as const, listed: false, agreementAvailable: true as const, askers, videoReceived: false,
+      ...(card ? { card: true as const } : {}) };
   return null;
 }
 
@@ -1695,7 +1705,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       // Exactly what companies read of the site's own words (2026-11-24), shown on the site's page, only while companies
       // can see the job (a review of PR #1437: no paid pass for words no company reads).
       // A described job's words, exactly as its company page reads them (`describedJob.ts`).
-      access.listed && "described" in access && access.described ? describedCompaniesRead(params)
+      access.listed && "described" in access && access.described ? describedCompaniesRead(params, "card" in access && access.card === true)
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
       : access.listed ? import("../utils/companyJobPage").then(({ companiesReadSiteWords }) => companiesReadSiteWords(params.requestId,
         params.request as Record<string, any>, params.brief as never))
@@ -1703,7 +1713,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         : null]);
     // The site is told, once, that companies see its other listed jobs beside this one (`SITE_ALSO_SEEN`): only while
     // this job is listed and the same proven poster has another listed job (`sitePoster.ts`).
-    if (sharing.state === "visible" && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
+    if (sharing.state === "visible" && !sharing.card && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
       && await import("../utils/sitePoster").then(({ posterHasOtherListedJob }) => posterHasOtherListedJob(params.requestId,
         params.request as Record<string, any>)).catch(() => false))
       sharing.otherListedJobs = true;
@@ -1719,7 +1729,8 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     const described = await describedJobView(params, access);
     // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
     // words under "What companies read", only while companies can see the job, as they read it on its page.
-    const robotsWanted = access.listed ? robotPreferenceOf(params.request as Record<string, any>) : [];
+    // Not on a card: companies read none of its answers (`olderJobCard.ts`).
+    const robotsWanted = access.listed && !("card" in access && access.card) ? robotPreferenceOf(params.request as Record<string, any>) : [];
     const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
     return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };

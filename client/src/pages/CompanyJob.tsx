@@ -46,6 +46,7 @@ import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
 import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
+import { JOB_CARD_ONLY_LINE } from "@/lib/olderJobCard";
 import { busyButton } from "@/lib/keepFocus";
 import { SEO } from "@/components/SEO";
 import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
@@ -468,6 +469,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
           {page.video.state === "ready"
             ? <CompanyJobVideo url={page.video.url} poster={page.thumbnailUrl ?? undefined} width={page.video.width}
                 height={page.video.height} onTicketEnded={refreshTickets} />
+            // An older job listed as its card only (owner, 2026-12-02): said plainly, with no "Ask for a video".
+            : page.card ? <p className="dj-novideo" data-testid="job-card-only">{JOB_CARD_ONLY_LINE}</p>
             : page.video.state === "none" ? <NoVideoYet user={user} jobId={page.id} askedAtIso={page.videoAsk?.askedAtIso ?? null}
               onChanged={refreshTickets} />
             // The server knows the copy will not come (owner, 2026-12-02): said for good, with what the company can do next.

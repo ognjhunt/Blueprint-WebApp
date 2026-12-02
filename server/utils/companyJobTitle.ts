@@ -114,7 +114,9 @@ export function companyJobTitle(record: Record<string, any> | null | undefined, 
 }
 
 type Loaded = { record: Record<string, any>; brief: Record<string, any> | undefined; known: KnownSiteIdentity | null;
-  details: { title: string; taskFamily: string }; described: boolean; nameCheck: boolean };
+  details: { title: string; taskFamily: string }; described: boolean; nameCheck: boolean;
+  /** An older job listed as its card only (`olderJobCard.ts`): its title is the category title, and nothing is started. */
+  card: boolean };
 
 /** The job as a company may read it (an internal test job as Blueprint's internal test company does), or null. */
 async function loadForTitle(requestId: string): Promise<Loaded | null> {
@@ -128,7 +130,7 @@ async function loadForTitle(requestId: string): Promise<Loaded | null> {
   if (!record || !access.listed) return null;
   const described = "described" in access && access.described === true;
   return { record, brief, known: await knownSiteIdentity(record).catch(() => null), details: access.details, described,
-    nameCheck: !described || describedJobModelScreening() };
+    nameCheck: !described || describedJobModelScreening(), card: "card" in access && access.card === true };
 }
 
 /**
@@ -137,6 +139,9 @@ async function loadForTitle(requestId: string): Promise<Loaded | null> {
  * `waitMs`. Without, nothing is started or waited for.
  */
 async function titleNow(requestId: string, loaded: Loaded, waitMs: number): Promise<{ title: string; source: CompanyJobTitleSource }> {
+  // A card: the category title, as its page and its Find jobs card name it; no brief, no summary line, nothing spent.
+  if (loaded.card) return { title: jobHeadline({ kind: null, object: null, actions: [], taskFamily: loaded.details.taskFamily,
+    fallback: jobTitleForDisplay(loaded.details.title) }), source: "category" };
   const [{ companyBriefTitle, companyJobHeadline, siteSentenceForCompany, siteSentenceSource }, { describedJobWordsForCompany },
     { loadScreenings, screenAndWait, NOTHING_SCREENED }, { ensureJobBrief, jobBriefOfRecord, jobBriefPending },
     { readSummaryLine, summaryLineForNewJob }] = await Promise.all([import("./companyJobPage"), import("./describedJob"),

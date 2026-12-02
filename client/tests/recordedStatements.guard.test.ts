@@ -18,7 +18,7 @@ import {
 import { COMPANY_ESTIMATE_STATEMENT_VERSIONS, COMPANY_NAME_STATEMENT_VERSIONS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, COMPANY_RESPONSE_STATEMENT_VERSIONS, COMPANY_RESPONSE_STATEMENT_2026_11_12, COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23, COMPANY_RESPONSE_STATEMENT_2026_11_23_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23_2, COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION,
   COMPANY_RESPONSE_STATEMENT_2026_11_25_1, COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION } from "@/lib/companyResponses";
 import { INTRODUCTION_REQUEST_STATEMENT, INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_REQUEST_STATEMENT_2026_11_12,
-  INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSIONS, introduceSentence } from "@/lib/siteIntroductions";
+  INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSIONS, INTRODUCTION_STATEMENTS_IN_FORCE, introduceSentence } from "@/lib/siteIntroductions";
 import { DESCRIPTION_AUTHORITY_STATEMENTS, DESCRIPTION_AUTHORITY_VERSIONS } from "@/lib/siteSubmissionAuthority";
 import { TASK_CONFIRMATION_LINE_VERSIONS, TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSIONS } from "@/lib/taskConfirmationStatement";
 import { CURRENT_UPDATE_PREFERENCES_VERSION } from "@/types/updatePreferences";
@@ -272,7 +272,10 @@ describe("recorded statements keep their exact text under their version", () => 
     expect([...COMPANY_NAME_STATEMENT_VERSIONS]).toEqual(["company-response-2026-12-01.1", "company-response-2026-11-25.1", "company-response-2026-11-23.2",
       "company-response-2026-11-23"]);
     expect([...COMPANY_ESTIMATE_STATEMENT_VERSIONS]).toEqual(["company-response-2026-12-01.1", "company-response-2026-11-25.1", "company-response-2026-11-23.2"]);
-    expect([...COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS]).toEqual(["company-response-2026-12-01.1", "company-response-2026-11-25.1", "company-response-2026-11-23.2"]);
+    // The lines in force (owner, 2026-12-02): every line, each read by its own words (name and estimate shown only under a
+    // line that names them), so a form opened under any of them still answers, recorded as pressed.
+    expect([...COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS]).toEqual(["company-response-2026-12-01.1", "company-response-2026-11-25.1",
+      "company-response-2026-11-23.2", "company-response-2026-11-23", "company-response-2026-11-12"]);
     // The switch: each version names its label and the response line its Apply is recorded under, that line unchanged.
     for (const version of AUTO_INTRODUCE_STATEMENT_VERSIONS)
       expect(CONSTANT_STATEMENTS.some(row => row.version === version && row.text === AUTO_INTRODUCE_STATEMENTS[version].label), version).toBe(true);
@@ -301,9 +304,14 @@ describe("recorded statements keep their exact text under their version", () => 
     expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/helper=\{introduceSentence\(shownName\(entry\), statementVersion\)\}/);
     expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/const shownName = \(entry: AnsweredEntry\) => entry\.applicant\?\.name \?\? entry\.alias;/);
     expect(sourceText("client/src/components/site/SiteAnswer.tsx")).toMatch(/body: JSON\.stringify\(\{ alias: alias\.replace\(\/\^Company \/, ""\), statementVersion, answerAtIso: atIso \}\)/);
-    // The route refuses a press with no recorded version; the transaction refuses one that is not this job's.
+    // The route refuses a press with no recorded version; the transaction refuses one whose words do not cover what this
+    // job gives (owner, 2026-12-02: the 2026-11-12 sentence covers a job under the 2026-11-24 one, not the other way), and
+    // records the version pressed.
     expect(sourceText("server/routes/site-task-brief.ts")).toMatch(/!isIntroductionStatementVersion\(body\.data\.statementVersion\)/);
-    expect(sourceText("server/utils/jobIntroductions.ts")).toMatch(/input\.statementVersion !== statementVersion\) return \{ ok: false, reason: "statement_not_current", statementVersion \}/);
+    expect(sourceText("server/utils/jobIntroductions.ts")).toMatch(/if \(!introductionPressInForce\(input\.statementVersion, trueVersion\)\)\s+return \{ ok: false, reason: "statement_not_current", statementVersion: trueVersion \}/);
+    expect(sourceText("server/utils/jobIntroductions.ts")).toMatch(/const statementVersion = input\.statementVersion;/);
+    expect(INTRODUCTION_STATEMENTS_IN_FORCE).toEqual({ "introduction-request-2026-11-24": ["introduction-request-2026-11-24", "introduction-request-2026-11-12"],
+      "introduction-request-2026-11-12": ["introduction-request-2026-11-12"] });
   });
 
   it("shows the sharing statement word for word on every surface that records it", () => {

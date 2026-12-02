@@ -314,7 +314,8 @@ describe("what the site receives", () => {
     const before = status.entries.find((entry: Record<string, unknown>) => entry.kind === "answered");
     expect(before).toMatchObject({ alias: "Company A", state: "interested", canIntroduce: true, reason: NORTH_REASON });
     // The job holds no name (as one from the start form): its page shows the sentence of what the company is given, the
-    // site's email and the place it gave (2026-11-24), and a press under the older sentence is refused.
+    // site's email and the place it gave (2026-11-24). A press under a sentence no page showed is refused; one under the
+    // older sentence, which names more than the job gives, is in force (owner, 2026-12-02; `INTRODUCTION_STATEMENTS_IN_FORCE`).
     expect(status.introductionStatementVersion).toBe("introduction-request-2026-11-24");
     const token = createCaptureUploadToken({ requestId: ID, captureId: `walkthrough-${ID}`, sceneId: `site-${ID}`, scope: "owner" });
     // From the site's own browser, which opened a link we emailed for the job (`siteProof.ts`).
@@ -322,10 +323,9 @@ describe("what the site receives", () => {
     const press = (statementVersion: string) => fetch(`${base}/api/site-task-brief/${token}/introductions`, { method: "POST",
       body: JSON.stringify({ alias: "A", statementVersion }),
       headers: { "content-type": "application/json", cookie, "x-csrf-token": "c1-test" } });
-    const older = await press("introduction-request-2026-11-12");
-    expect(older.status).toBe(409);
-    // The refusal names the sentence true for the job, so the page shows it next rather than loop on "reload".
-    expect(await older.json()).toMatchObject({ code: "introduction_statement_changed", statementVersion: "introduction-request-2026-11-24" });
+    const unknown = await press("introduction-request-2026-10-01");
+    expect(unknown.status).toBe(409);
+    expect(await unknown.json()).toMatchObject({ code: "introduction_statement_changed" });
     expect([...state.docs.keys()].filter(key => key.startsWith("billableEvents/"))).toEqual([]);
     const response = await press(INTRODUCTION_REQUEST_STATEMENT_VERSION);
     expect(response.status, await response.clone().text()).toBe(200);

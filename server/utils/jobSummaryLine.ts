@@ -138,6 +138,8 @@ export async function companyReadSentenceNow(jobId: string): Promise<{ text: str
     import("./teamJobAccess"), import("./companyJobPage"), import("./describedJob"), import("./freeTextScreening")]);
   const { record, access, brief } = await loadCompanyJobAccess(jobId);
   if (!record || !access.listed || projectWebsiteCaptureRights(record).consent_revoked) return null;
+  // An older job listed as its card only (`olderJobCard.ts`) has no summary line: none is picked, nothing is spent.
+  if ("card" in access && access.card === true) return null;
   const known = await knownSiteIdentity(record).catch(() => null);
   if (!known) return null;
   const described = "described" in access && access.described === true;

@@ -31,7 +31,7 @@ import { companyJobHeadline, countryOf } from "./companyJobPage";
 import { companyJobTitleToSettle, storeSettledCompanyJobTitle } from "./companyJobTitle";
 import { readJobFacts } from "./jobFacts";
 import { posterVerifiedForCompanies } from "./jobValidated";
-import { rateInWords } from "../../client/src/lib/companyJobPage";
+import { jobHeadline, rateInWords } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS,
@@ -139,8 +139,12 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     const country = await countryOf(record);
     // The job's title as settled above, stored with the send (after every read), and how often it runs, as its page leads
     // with them (`rateInWords`); the category title when none could be settled (the site's identity could not be read).
-    const title = storeTitle() ?? companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null);
-    const often = rateInWords(readJobFacts(record));
+    // An older job listed as its card only (`olderJobCard.ts`): its category title and none of its answers.
+    const card = "card" in access && access.card === true;
+    const title = storeTitle() ?? (card ? jobHeadline({ kind: null, object: null, actions: [], taskFamily: access.details.taskFamily,
+      fallback: jobTitleForDisplay(access.details.title) })
+      : companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null));
+    const often = card ? [] : rateInWords(readJobFacts(record));
     // Whether the poster's email is verified, as the job's card and page say it (owner, 2026-12-02; `jobValidated.ts`).
     const posterEmailVerified = posterVerifiedForCompanies(record, "described" in access && access.described === true);
     for (const company of companies) {
@@ -345,9 +349,11 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
- * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the daily
- * digests of new jobs (`jobDigest.ts`), and at most five owed company website icons (`companyMark.ts`). The reminder of an
- * unopened job link is gone (owner, 2026-12-02): a job is listed as it is posted, so there is nothing to remind.
+ * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the older
+ * jobs listed as their card and the one email asking an older job's site to agree to the current statement
+ * (`olderJobCard.ts`, `olderJobAgreementEmail.ts`), the daily digests of new jobs (`jobDigest.ts`), and at most five owed
+ * company website icons (`companyMark.ts`). The reminder of an unopened job link is gone (owner, 2026-12-02): a job is
+ * listed as it is posted, so there is nothing to remind.
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -368,6 +374,13 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
           .catch(error => logger.warn({ err: error }, "Simulation-not-built notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
+        // Older jobs (owner, 2026-12-02): those whose own agreement covered a card are listed as it, once a day at most
+        // (`olderJobCard.ts`); then the sites of the rest, and of the cards with a video, are asked once to agree to the
+        // current statement (`olderJobAgreementEmail.ts`).
+        await import("./olderJobCard").then(({ sweepOlderJobCards }) => sweepOlderJobCards())
+          .catch(error => logger.warn({ err: error }, "Older job card sweep failed; it will retry"));
+        await import("./olderJobAgreementEmail").then(({ sweepOlderJobAgreementEmails }) => sweepOlderJobAgreementEmails())
+          .catch(error => logger.warn({ err: error }, "Older job agreement email sweep failed; it will retry"));
         // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
         await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
           .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));
