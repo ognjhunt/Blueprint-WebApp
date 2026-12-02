@@ -201,6 +201,22 @@ describe("health routes", () => {
     }
   });
 
+  it("answers thirty readiness checks a minute from one address, then 429 without running the check", async () => {
+    const { server, baseUrl } = await startServer();
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 30; i++) statuses.push((await fetch(`${baseUrl}/health/ready`)).status);
+      expect(statuses.every(status => status === 503)).toBe(true);
+      const limited = await fetch(`${baseUrl}/health/ready`);
+      expect(limited.status).toBe(429);
+      expect(await limited.json()).toMatchObject({ status: "rate_limited" });
+      // The liveness probe Render uses is not limited.
+      expect((await fetch(`${baseUrl}/health`)).status).toBe(200);
+    } finally {
+      await stopServer(server);
+    }
+  });
+
   it("ignores a health status token passed in the query string", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("HEALTH_STATUS_TOKEN", "test-health-diagnostics-token");

@@ -153,7 +153,8 @@ the only proxy we operate. `tryblueprint.io` DNS is served by Namecheap
 (`docs/runbooks/resend-email.md`, setup evidence 2026-09-23), not by a
 Cloudflare zone; `render.yaml` and this file configure no CDN or proxy; and
 nothing in the server read a Cloudflare header before this change. Cloudflare
-appears only for the Paperclip tunnel and the `cdnjs` script host. That is
+appears only for the Paperclip tunnel (the CSP's `cdnjs` script host, which nothing
+loaded, was removed on 2026-12-02). That is
 repo evidence, not a production observation, and Render's own edge is not
 visible from here, so confirm it once after deploy:
 
