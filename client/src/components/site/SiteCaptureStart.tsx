@@ -9,6 +9,7 @@ import { LocationAutocomplete, type ChosenPlace, type LocationFieldHandle, type 
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
+  captureRegionAheadLine,
   captureRegionHeldNotice,
   captureRegionNotice,
   isApprovedCaptureRegion,
@@ -1028,6 +1029,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         )}
 
         <div className="dj-card">
+        {/* Before the site types (owner, 2026-12-02): jobs are shown to deployment companies only from the United States for
+            now, said above the box rather than only under the button once the form is filled. */}
+        <p className="bare-helper dj-region-line" id="start-region-line">{captureRegionAheadLine}</p>
         {/* The job, described (owner, 2026-11-20: a job reaches deployment companies only with it; 2026-11-30: "as descriptive
             as possible"). A box that grows with the text, what helps behind one quiet line (never required; S2-8), a counter
             only near the limit. Nothing under it asks to be agreed to: pressing the button under the one line confirms the
@@ -1089,7 +1093,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             defaultValue={recovery.current.draft.location}
             maxLength={300}
             invalid={Boolean(placeError)}
-            describedBy={describedBy("start-location", { helper: true, error: placeError })}
+            describedBy={[describedBy("start-location", { helper: true, error: placeError }),
+              region === "non_us" ? "start-location-region" : null].filter(Boolean).join(" ") || undefined}
             onSelectionChange={(place) => {
               if (place) setPlaceError(null);
               setRegionManuallySet(false);
@@ -1108,11 +1113,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               if (text.trim()) setPlaceError(null);
             }}
           />
+          {/* No country select (owner, 2026-12-01): the country comes only from the address picked. An address picked
+              outside the United States is said here, at the field, the moment it is picked (owner, 2026-12-02), not only
+              by the button's "Save my job"; the live region is always there, so the line is announced when it appears. */}
+          <div role="status" aria-live="polite" className="dj-region-status">
+            {region === "non_us" && <p className="bare-notice" id="start-location-region">{captureRegionNotice}</p>}
+          </div>
           </BareField>
         </div>
-
-        {/* No country select (owner, 2026-12-01): the country comes only from the address picked. */}
-        {region === "non_us" && <div className="bare-group"><BareNotice>{captureRegionNotice}</BareNotice></div>}
 
         {!currentUser && (
           <div className="dj-field">

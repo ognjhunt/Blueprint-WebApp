@@ -64,7 +64,15 @@ export const captureRegionOptions: readonly { value: CaptureRegion; label: strin
 ];
 
 /**
- * Said before the recording, not after.
+ * Said before a site types anything (owner, 2026-12-02: "tell them before they type"): one line above the start form's
+ * description box, and one by "Start a job" on the home page. A site outside the United States learns it before it fills
+ * the form, not under the button after it has. True while `APPROVED_CAPTURE_REGIONS` is the United States alone.
+ */
+export const captureRegionAheadLine = "For now, jobs are shown to deployment companies only from sites in the United States.";
+
+/**
+ * Said before the recording, not after, and at the address field the moment a picked address is outside the United
+ * States (owner, 2026-12-02), not only under the button.
  *
  * The audit finding this answers was specifically about ordering: "State the
  * actual eligibility before collection. Do not make someone record a site

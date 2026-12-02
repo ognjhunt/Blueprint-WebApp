@@ -276,6 +276,31 @@ describe("the country comes only from the address picked", () => {
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
   });
 
+  // Owner, 2026-12-02: an address picked outside the United States is said at the address field at once, announced, and
+  // read with the field, not only by the button turning to "Save my job" (which stays, for a site that still wants to save).
+  it("says at the address field, the moment a place outside the United States is picked, that companies won't see the job", async () => {
+    answerPosts();
+    await renderReady(<SiteCaptureStart />);
+    readyToPost();
+    const location = document.querySelector<HTMLInputElement>("#start-location")!;
+    const status = location.closest(".bare-field")!.querySelector('[role="status"].dj-region-status')!;
+    expect(status).toBeEmptyDOMElement();
+    fireEvent.change(location, { target: { value: "Testweg 4, Munich" } });
+    await pickPlace("non_us");
+    const notice = within(status as HTMLElement).getByText(nonUsNotice);
+    expect(notice).toHaveAttribute("id", "start-location-region");
+    expect(location.getAttribute("aria-describedby")!.split(" ")).toContain("start-location-region");
+    expect(screen.getAllByText(nonUsNotice)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Save my job" })).toBeInTheDocument();
+    expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_SAVED_V9);
+    // A place in the United States clears it.
+    fireEvent.change(location, { target: { value: "12 Testfield Road, Austin, TX" } });
+    await pickPlace("us");
+    expect(status).toBeEmptyDOMElement();
+    expect(location.getAttribute("aria-describedby") ?? "").not.toContain("start-location-region");
+    expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
+  });
+
   it.each(["Perth, WA", "Vancouver, WA", "Washington", "Austin, TX", "austin tx", "Austin, Texas, United States"])(
     "never reads a country from typed text (%s): with suggestions for it, nothing is sent until one is chosen", async (typed) => {
       answerPosts();
@@ -738,6 +763,18 @@ it("has no line under its heading", async () => {
   expect(screen.queryByText(/in your own words, the place and your email/)).toBeNull();
   expect(document.querySelector(".dj-start-sub")).toBeNull();
   expect(heading.nextElementSibling?.tagName).not.toBe("P");
+});
+
+// Owner, 2026-12-02: tell a site outside the United States before it types. One short line above the description box; the
+// statement under the button is unchanged.
+it("says above the description box, before anything is typed, that jobs are shown only from the United States for now", async () => {
+  await renderReady(<SiteCaptureStart />);
+  const line = screen.getByText("For now, jobs are shown to deployment companies only from sites in the United States.");
+  expect(line).toBe(document.querySelector("#start-region-line"));
+  expect(line.compareDocumentPosition(document.querySelector("#start-task")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(line.closest(".dj-card")).toBe(document.querySelector("#start-task")!.closest(".dj-card"));
+  expect(document.querySelector("[data-consent-line]")).toHaveTextContent(SITE_START_CONSENT_DESCRIBED_V7);
+  expect(screen.getByRole("button", { name: "Post my job" })).toBeInTheDocument();
 });
 
 describe("the job's description invites detail", () => {

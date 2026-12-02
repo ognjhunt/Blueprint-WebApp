@@ -16,6 +16,9 @@ describe("Site-led homepage", () => {
     expect(starts).toHaveLength(1);
     expect(starts[0]).toHaveAttribute("href", "/contact/site-operator");
     expect(screen.getByText("Free for sites.")).toBeInTheDocument();
+    // Owner, 2026-12-02: a site outside the United States learns it by the button, before it starts.
+    const region = screen.getByText("For now, jobs are shown to deployment companies only from sites in the United States.");
+    expect(region.closest(".bare-home-start")).toBe(starts[0].closest(".bare-home-start"));
     expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check|contact details/i);
     // No price, no invented test result, no model or product names.
     expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI robot|AI software|how sure|confidence|%/i);
