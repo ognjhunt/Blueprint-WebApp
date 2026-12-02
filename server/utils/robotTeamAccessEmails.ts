@@ -10,6 +10,8 @@ import { robotTeamAccountInvitation } from "./accountInvitations";
 import type { RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { appOrigin } from "./appOrigin";
 import { VISIT_WORTH_IT_LINE } from "../../client/src/lib/publicCopy";
+import { SUMMARY_LINE_LABEL, SUMMARY_LINE_SLOTS, type JobSummaryFields } from "../../client/src/lib/jobSummaryLine";
+import { JOB_PAGE_HEADINGS } from "../../client/src/lib/companyJobPage";
 
 
 function firstName(name: string): string | null {
@@ -157,9 +159,33 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
 /**
  * The new-job email (package E, E4), like a load alert: the job's one title for companies (`companyJobTitle.ts`,
  * owner-approved 2026-11-30, X-10, C2-2: the brief's title once cleared, else its summary line's action and item, else
- * the category title), how often and how long when the site said, and the country. Never the site's name, place,
- * contact or sentence. A job without a kind ("Other") or a country leaves that line out.
+ * the category title), how often and how long when the site said, and the country; and (owner, 2026-12-02: remove
+ * friction) the summary line's chips when there are some, and the description's first lines (`descriptionExcerpt`),
+ * only as a company already reads them on the job's page after the name check (`newJobEmailWords`), none until then.
+ * Never the site's name, place or contact. A job without a kind ("Other") or a country leaves that line out.
  */
+/** About how much of the description a new-job email and the digest carry, cut at a word. */
+export const NEW_JOB_EXCERPT_MAX_CHARS = 300;
+/**
+ * The description's first lines for an email: its words on one line, whole when they fit in `max` characters, else cut
+ * at the last word that fits and ended with "…". Empty for none.
+ */
+export function descriptionExcerpt(text: string | null | undefined, max = NEW_JOB_EXCERPT_MAX_CHARS): string {
+  const words = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (words.length <= max) return words;
+  const cut = words.slice(0, max + 1);
+  const space = cut.lastIndexOf(" ");
+  const kept = (space > 0 ? cut.slice(0, space) : words.slice(0, max)).replace(/[\s,;:.!?\u2013\u2014-]+$/, "");
+  return `${kept}…`;
+}
+/** The summary line's chips as one email line: "Summary by Blueprint, from the site's words: Action: stack · Item: …". */
+export function summaryChipsLine(fields: JobSummaryFields | null | undefined): string | null {
+  if (!fields?.action?.trim() || !fields.item?.trim()) return null;
+  const chips = (["action", "item", "from", "to"] as const).map(slot => [slot, fields[slot]?.trim()] as const)
+    .filter((chip): chip is readonly [keyof JobSummaryFields, string] => Boolean(chip[1]))
+    .map(([slot, value]) => `${SUMMARY_LINE_SLOTS[slot]}: ${value}`);
+  return `${SUMMARY_LINE_LABEL}: ${chips.join(" · ")}`;
+}
 export const NEW_JOB_EMAIL_SUBJECT = "New job on Blueprint";
 // True of a job sent with its description only as of a filmed one (statement v5 lists both). The answers themselves
 // are on the job's page.
@@ -183,7 +209,8 @@ const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
  * company in on the way when it is not signed in already (`jobEmailUrl`), so the email leads straight to the job.
  */
 export function newJobEmail(params: { to: string; jobUrl: string; kind?: string | null; country?: string | null;
-  title?: string | null; facts?: readonly string[]; scope?: NewJobEmailScope }) {
+  title?: string | null; facts?: readonly string[]; scope?: NewJobEmailScope; sentence?: string | null;
+  summary?: JobSummaryFields | null }) {
   const { facts, headline } = newJobFacts(params);
   return {
     subject: headline ? `${NEW_JOB_EMAIL_SUBJECT}: ${headline}` : NEW_JOB_EMAIL_SUBJECT,
@@ -192,28 +219,37 @@ export function newJobEmail(params: { to: string; jobUrl: string; kind?: string 
   };
 }
 
-/** One job's lines, as its new-job email says them: its title (else its kind), how often, and the country. */
-function newJobFacts(params: { kind?: string | null; country?: string | null; title?: string | null; facts?: readonly string[] }) {
+/**
+ * One job's lines, as its new-job email says them: its title (else its kind), how often, the country, the summary line's
+ * chips and the description's first lines, each when there is one.
+ */
+function newJobFacts(params: { kind?: string | null; country?: string | null; title?: string | null; facts?: readonly string[];
+  sentence?: string | null; summary?: JobSummaryFields | null }) {
   const kind = params.kind?.trim() && params.kind.trim() !== "Other" ? params.kind.trim() : null;
   const title = params.title?.trim() && !GENERIC_TITLES.has(params.title.trim()) ? params.title.trim() : null;
   const country = params.country?.trim() || null;
   const often = (params.facts ?? []).map(fact => fact.trim()).filter(Boolean);
   // The title says the kind of job too; the kind alone only when there is no title.
+  const chips = summaryChipsLine(params.summary);
+  const excerpt = descriptionExcerpt(params.sentence);
   const facts = [...(title ? [`Job: ${title}`] : kind ? [`Kind of job: ${kind}`] : []),
-    ...(often.length ? [`How often: ${often.join(", ")}`] : []), ...(country ? [`Country: ${country}`] : [])];
+    ...(often.length ? [`How often: ${often.join(", ")}`] : []), ...(country ? [`Country: ${country}`] : []),
+    ...(chips ? [chips] : []), ...(excerpt ? [`${JOB_PAGE_HEADINGS.job}: ${excerpt}`] : [])];
   return { facts, headline: title ?? kind };
 }
 
 /**
  * The daily digest (owner-approved, 2026-11-30; finding C-18; `jobDigest.ts`): for a company that chose one email a day,
  * the day's new jobs, each in its new-job email's own lines with its own one-use sign-in link to the job, at most
- * `OPEN_JOBS_ALERT_MAX_JOBS` of them, then Find jobs for the rest. Never the site's name, place, contact or sentence.
+ * `OPEN_JOBS_ALERT_MAX_JOBS` of them, then Find jobs for the rest: the description's first lines and the summary's chips
+ * as the new-job email carries them, read again as the digest goes. Never the site's name, place or contact.
  */
 export const JOB_DIGEST_SUBJECT = "New jobs on Blueprint";
 export const JOB_DIGEST_LINE = "You get one email a day listing the day's new jobs. Change this in Settings or unsubscribe below.";
 export const JOB_DIGEST_FITS_LINE = "You get one email a day listing the day's new jobs that fit your deployment offer. Change this in Settings or unsubscribe below.";
 export function jobDigestEmail(params: { to: string; day: string; jobs: ReadonlyArray<{ jobUrl: string; kind?: string | null;
-  country?: string | null; title?: string | null; facts?: readonly string[] }>; more: number; findJobsUrl: string; fits?: boolean }) {
+  country?: string | null; title?: string | null; facts?: readonly string[]; sentence?: string | null; summary?: JobSummaryFields | null }>;
+  more: number; findJobsUrl: string; fits?: boolean }) {
   const count = params.jobs.length + params.more;
   const day = new Date(`${params.day}T12:00:00.000Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   const lead = `Sites posted ${count} new ${count === 1 ? "job" : "jobs"} on Blueprint on ${day}. Open one to see its job packet and respond.`;
@@ -241,6 +277,25 @@ export function simulationReadyEmail(params: { to: string; jobUrl: string; title
     subject: SIMULATION_READY_EMAIL_SUBJECT,
     body: appendCommercialEmailFooter({ text: [SIMULATION_READY_EMAIL_BODY, ...(title ? ["", `Job: ${title}`] : []), "",
       "Open the job:", params.jobUrl, "", SIMULATION_READY_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
+  };
+}
+
+/**
+ * The one email to each company that asked for a job's simulation once it cannot be built (owner, 2026-12-02: the page
+ * says "Ready by <date> at the latest, or we'll tell you it can't be built."; `simulationReadyNotice.ts`): the job's
+ * title as its page leads with it, and its link. Never the site's name, place, contact or sentence.
+ */
+export const SIMULATION_NOT_BUILT_EMAIL_SUBJECT = "The simulation of the site could not be built";
+export const SIMULATION_NOT_BUILT_EMAIL_BODY = "The simulation of the site you asked for could not be built for a job on Blueprint. "
+  + "You can still answer from the job's page.";
+const SIMULATION_NOT_BUILT_LINE = "You get this email once for each job whose simulation you asked for. Turn job emails off in Settings or unsubscribe below.";
+
+export function simulationNotBuiltEmail(params: { to: string; jobUrl: string; title?: string | null }) {
+  const title = params.title?.trim() && !GENERIC_TITLES.has(params.title.trim()) ? params.title.trim() : null;
+  return {
+    subject: SIMULATION_NOT_BUILT_EMAIL_SUBJECT,
+    body: appendCommercialEmailFooter({ text: [SIMULATION_NOT_BUILT_EMAIL_BODY, ...(title ? ["", `Job: ${title}`] : []), "",
+      "Open the job:", params.jobUrl, "", SIMULATION_NOT_BUILT_LINE].join("\n"), email: params.to, scope: "optional_updates" }),
   };
 }
 

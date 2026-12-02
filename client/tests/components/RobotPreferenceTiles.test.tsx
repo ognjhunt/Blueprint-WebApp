@@ -35,7 +35,7 @@ describe("the kind of robot tiles", () => {
     // Each tile shows its drawing, as decoration only.
     for (const label of within(group()).getAllByRole("checkbox").map(item => item.closest("label")!))
       expect(label.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(group()).toHaveAccessibleDescription(/only deployment offers that use one of them fit your job/);
+    expect(group()).toHaveAccessibleDescription(/offers that use only other kinds of robot do not fit your job/);
   });
 
   it("picking a kind clears Any; several kinds may be picked; clearing the last one goes back to Any", () => {

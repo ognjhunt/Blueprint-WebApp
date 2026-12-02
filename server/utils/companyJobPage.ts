@@ -49,7 +49,7 @@ import type { CompaniesReadSiteWords } from "../../client/src/lib/companiesRead"
 import { JOB_DESCRIPTION_MAX_LENGTH } from "../../client/src/lib/jobDescriptionLimit";
 import { simulationContentsOf } from "../../client/src/lib/simulationContents";
 import { usStateCodeOf } from "../../client/src/lib/pilotOffers";
-import { companySimulationStatus } from "./simulationRequest";
+import { companySimulationStatus, simulationBuildUntilEpoch } from "./simulationRequest";
 import { companyValidatedFacts } from "./jobValidated";
 import { companyJobTitle } from "./companyJobTitle";
 
@@ -554,8 +554,10 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
   // A job whose simulation is built only when a company asks (owner, 2026-11-28; `simulationRequest.ts`): the button while
   // one can be asked for, and when it was asked once it has been, until the simulation is built or has ended. Every other
   // job, and this one once built or ended, keeps the lines above.
+  // A request still waiting says the one true bound on its build, the end of the job's grant window, when it has one.
+  const buildUntilEpoch = simulationUrl || viewerUrl ? null : await simulationBuildUntilEpoch(record, requestId);
   const { simulationStatus, simulationRequest } = simulationUrl || viewerUrl ? { simulationStatus: null, simulationRequest: undefined }
-    : companySimulationStatus(record, requestId, stage);
+    : companySimulationStatus(record, requestId, stage, undefined, buildUntilEpoch);
   // The site's request for this company's pilot, if it made one (owner, 2026-11-28): the company's own terms as of the
   // request, never anything of the site. The pilot sheet once the introduction is made, with the site's words exactly as
   // this page already shows them.
@@ -611,7 +613,10 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     // button says the stored size, and the file is saved under the package's version (owner, 2026-11-25).
     simulationDownload: simulationUrl && simulationPackage ? { state: "ready", url: simulationUrl,
       sizeBytes: simulationPackage.size_bytes, fileName: companySimulationFileName(simulationPackage),
-      ...(!simulationContentsOf(simulationPackage).objectIncluded ? { objectIncluded: false as const } : {}) } : { state: "not_finished" },
+      ...(!simulationContentsOf(simulationPackage).objectIncluded ? { objectIncluded: false as const } : {}),
+      // What a package that stopped short (at the job's cap it ships what it has, flagged) is missing, said plainly.
+      ...(!simulationContentsOf(simulationPackage).successRuleIncluded ? { successRuleIncluded: false as const } : {}) }
+      : { state: "not_finished" },
     simulation: viewerUrl ? { state: "ready", viewerUrl } : { state: "not_finished" },
     simulationStatus,
     ...(simulationRequest ? { simulationRequest } : {}),
@@ -640,6 +645,30 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     // The "Validated" line, as on the job's Find jobs card (owner-approved, 2026-11-30).
     validated: companyValidatedFacts(record, { described: false, taskFamily, reading, video: true }),
   };
+}
+
+/**
+ * Whether the server knows the sound-free copy of a saved video will not come (owner, 2026-12-02), from what it records:
+ * the video was too large for frame extraction (`largeVideoIngestBlock`, the marker beside the capture, or the ask the
+ * no-grant sweep recorded from it), so the Pipeline never receives it; the job's no-grant ending or its window ending is
+ * recorded; or the job's grant window has passed (`websiteJobWorkWindow`), after which the Pipeline starts nothing more
+ * for the job. The Pipeline does not report a copy it could not make (`website_company_clip.py` retries each pass), so
+ * anything else is still "being prepared". Never throws: an unreadable fact is no failure.
+ */
+export async function companyVideoNotPrepared(requestId: string, record: Record<string, any>, nowEpoch = Date.now() / 1000): Promise<boolean> {
+  try {
+    const { recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding, websiteLargeVideoAsk } = await import("./websiteJobWindowEnding");
+    const identity = siteWalkthroughIdentity(requestId, record);
+    if (recordedWebsiteJobWindowEnding(record) || recordedWebsiteJobNoGrantEnding(record, requestId)
+      || websiteLargeVideoAsk(record, requestId, identity.captureId)) return true;
+    const { websiteJobWorkWindow } = await import("./websiteSceneSponsorship");
+    if ((await websiteJobWorkWindow(record, nowEpoch)).ended) return true;
+    const { largeVideoIngestBlock } = await import("./websiteLargeVideoBlock");
+    return Boolean(await largeVideoIngestBlock(identity));
+  } catch (error) {
+    logger.warn({ error, requestId }, "Could not read whether the site's video can be prepared; the page says it is being prepared");
+    return false;
+  }
 }
 
 /**
@@ -722,8 +751,10 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     : await import("./sitePoster").then(({ moreFromSiteForCompany }) => moreFromSiteForCompany(requestId, record, viewer.companyId))
       .catch(error => { logger.warn({ error, requestId }, "Could not read the site's other jobs"); return undefined; });
   const askedAtIso = typeof askRow?.askedAtIso === "string" ? askRow.askedAtIso : null;
-  // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video".
+  // The site's video is saved and its clip is being made (finding D-9): "The video is being prepared.", no "Ask for a video";
+  // or, once the server knows that clip will not come, "The site's video could not be prepared." (owner, 2026-12-02).
   const videoSaved = await import("./videoAsks").then(({ describedVideoSaved }) => describedVideoSaved(requestId, record));
+  const videoNotPrepared = videoSaved && await companyVideoNotPrepared(requestId, record);
   return {
     schemaVersion: "company_job_page.v1",
     id: requestId,
@@ -743,7 +774,7 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     // The brief's rows once its words are screened, else the catalog's rows (`companyFitSummary`).
     fitSummary: fit,
     country,
-    video: videoSaved ? { state: "preparing" } : { state: "none" },
+    video: videoNotPrepared ? { state: "not_prepared" } : videoSaved ? { state: "preparing" } : { state: "none" },
     described: true,
     ...(videoSaved ? {} : { videoAsk: { askedAtIso } }),
     thumbnailUrl: null,

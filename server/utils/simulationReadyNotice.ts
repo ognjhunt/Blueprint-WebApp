@@ -22,6 +22,14 @@
  *   real job.
  *
  * Nothing about the site: the job's title as its page leads with it (`companyJobTitle.ts`) and the job's link.
+ *
+ * "The simulation of the site could not be built" (owner, 2026-12-02): a company that asked for a job's simulation reads
+ * on the job's page "Ready by <date> at the latest, or we'll tell you it can't be built." Once it cannot
+ * (`askedSimulationNotBuilt`: the request's push stopped, or the job's stage says nothing more will be built), each company
+ * that asked gets ONE email saying so: kind `company_simulation_not_built`, id `company_simulation_not_built:{jobId}:{companyId}`,
+ * found by the automatic-send worker's sweep over jobs with a request on record (`sweepSimulationNotBuiltNotices`) and
+ * marked done on the job (`company_simulation_not_built_notice`), under the same rules as the ready email: only while the
+ * job is listed for the company and nothing is stored for it, re-checked at dispatch.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
@@ -32,7 +40,8 @@ import { isInternalTestJob } from "./internalTestJob";
 import { companyWantsJobEmails, suppressedForJobAlerts } from "./newJobAlerts";
 import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { loadCompanyJobAccess } from "./teamJobAccess";
-import { SIMULATION_REQUESTS_COLLECTION, storedSimulationRequest } from "./simulationRequest";
+import { askedSimulationNotBuilt, SIMULATION_REQUESTS_COLLECTION, storedSimulationRequest } from "./simulationRequest";
+import { automationBatch } from "./automationBatch";
 
 import { SIMULATION_READY_NOTICE_FIELD, type SimulationReadyNoticeMarker } from "./simulationReadyNoticeMarker";
 export { owedSimulationReadyNotice, SIMULATION_READY_NOTICE_FIELD, type SimulationReadyNoticeMarker } from "./simulationReadyNoticeMarker";
@@ -169,6 +178,7 @@ export function parseSimulationReadyNoticeKey(jobId: string, key: string | undef
  */
 export async function simulationReadyNoticeIsCurrent(entry: { kind: string; requestId: string; to: string; idempotencyKey?: string },
   tx: Tx): Promise<boolean> {
+  if (entry.kind === SIMULATION_NOT_BUILT_NOTICE_KIND) return simulationNotBuiltNoticeIsCurrent(entry, tx);
   if (entry.kind !== SIMULATION_READY_NOTICE_KIND) return true;
   const companyId = parseSimulationReadyNoticeKey(entry.requestId, entry.idempotencyKey);
   if (!companyId || !db) return false;
@@ -179,4 +189,102 @@ export async function simulationReadyNoticeIsCurrent(entry: { kind: string; requ
   if (!recipient || recipient.email !== String(entry.to ?? "").trim().toLowerCase()) return false;
   const { access } = await loadCompanyJobAccess(entry.requestId, job, tx, accessOptions(job));
   return access.listed && access.evaluationAvailable;
+}
+
+/* ----------------------------------------------------------------- the simulation could not be built (owner, 2026-12-02) */
+
+export const SIMULATION_NOT_BUILT_NOTICE_KIND = "company_simulation_not_built" as const;
+/** On the job, once: when the notices were queued (or why none could be), so the sweep passes it by. */
+export const SIMULATION_NOT_BUILT_NOTICE_FIELD = "company_simulation_not_built_notice";
+export const simulationNotBuiltNoticeKey = (jobId: string, companyId: string) => `${SIMULATION_NOT_BUILT_NOTICE_KIND}:${jobId}:${companyId}`;
+const NOT_BUILT_CURSOR = "simulation_not_built_notice_sweep";
+
+/**
+ * Queue one job's "could not be built" notices, once (see the header): to each company that asked for its simulation and
+ * may still be sent job emails, only while the job is listed for it and no simulation is stored. Idempotent: the job's
+ * marker, and each row's id fixed by job and company. A job whose simulation can still be built owes nothing yet.
+ */
+export async function queueSimulationNotBuiltNotices(jobId: string, now: () => Date = () => new Date()): Promise<SimulationReadyQueueResult> {
+  if (!db) return { queued: 0, closed: false, reason: "store_unavailable" };
+  const store = db;
+  const jobRef = store.collection("inboundRequests").doc(jobId);
+  const first = (await jobRef.get()).data();
+  if (!first || first[SIMULATION_NOT_BUILT_NOTICE_FIELD] || !storedSimulationRequest(first)) return { queued: 0, closed: false, reason: "not_owed" };
+  const { libraryJobStage } = await import("./taskBrowse");
+  const stage = await libraryJobStage(jobId, first);
+  if (!askedSimulationNotBuilt(first, jobId, stage, now().getTime() / 1000)) return { queued: 0, closed: false, reason: "not_owed" };
+  const [{ buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION }, { jobEmailUrl }, { companyJobUrl }, { simulationNotBuiltEmail },
+    { CUSTOMER_JOB_EMAIL_IDENTITY }, { companyJobTitleFor }] = await Promise.all([import("./captureOutbox"), import("./jobAutoSend"),
+    import("./jobCompanies"), import("./robotTeamAccessEmails"), import("./emailLayout"), import("./companyJobTitle")]);
+  const title = await companyJobTitleFor(jobId);
+  return store.runTransaction(async (tx): Promise<SimulationReadyQueueResult> => {
+    const record = (await tx.get(jobRef)).data();
+    if (!record || record[SIMULATION_NOT_BUILT_NOTICE_FIELD] || !askedSimulationNotBuilt(record, jobId, stage, now().getTime() / 1000))
+      return { queued: 0, closed: false, reason: "not_owed" };
+    const { access } = await loadCompanyJobAccess(jobId, record, tx, accessOptions(record));
+    const atIso = now().toISOString();
+    const close = (fields: Record<string, unknown>) => tx.set(jobRef, { [SIMULATION_NOT_BUILT_NOTICE_FIELD]: { atIso, ...fields } }, { merge: true });
+    // A job no company can see now is told to no one; one whose simulation is stored was built after all.
+    if (!access.listed || access.evaluationAvailable) {
+      const reason = access.evaluationAvailable ? "simulation_stored" : access.reason ?? "not_listed";
+      close({ queued: 0, closedReason: reason });
+      return { queued: 0, closed: true, reason };
+    }
+    const asked = (await tx.get(jobRef.collection(SIMULATION_REQUESTS_COLLECTION).limit(5000))).docs
+      .map(doc => doc.id).filter(id => /^[a-f0-9]{64}$/.test(id)).sort();
+    const planned: Array<{ ref: FirebaseFirestore.DocumentReference; companyId: string; email: string; revision: string | null }> = [];
+    for (const companyId of asked) {
+      const company = (await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
+      const recipient = await noticeRecipient(tx, record, companyId, company);
+      if (!recipient) continue;
+      const ref = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(simulationNotBuiltNoticeKey(jobId, companyId));
+      if ((await tx.get(ref)).exists) continue;
+      planned.push({ ref, companyId, ...recipient });
+    }
+    for (const row of planned) {
+      const message = simulationNotBuiltEmail({ to: row.email, title: title ?? (access.details ? jobTitleForDisplay(access.details.title) : null),
+        jobUrl: jobEmailUrl(companyJobUrl(jobId), jobId, { id: row.companyId, email: row.email, revision: row.revision }) });
+      tx.create(row.ref, buildOutboxEntry({ idempotencyKey: row.ref.id, requestId: jobId, kind: SIMULATION_NOT_BUILT_NOTICE_KIND,
+        to: row.email, subject: message.subject, body: message.body, replyTo: CUSTOMER_JOB_EMAIL_IDENTITY.replyTo }));
+    }
+    close({ queued: planned.length });
+    return { queued: planned.length, closed: true };
+  });
+}
+
+/**
+ * One sweep pass over a few jobs with a simulation request on record (a single-field equality query, a rotating cursor),
+ * passing by each already told. Best effort per job: a failure is tried again on a later pass.
+ */
+export async function sweepSimulationNotBuiltNotices(limit = 25): Promise<{ examined: number; queued: number }> {
+  const summary = { examined: 0, queued: 0 };
+  if (!db || isPullRequestPreview()) return summary;
+  const query = db.collection("inboundRequests").where("simulation_request.schema_version", "==", "simulation_request.v1");
+  const rows = await automationBatch(db, query, NOT_BUILT_CURSOR, limit);
+  for (const doc of rows.docs) {
+    if (doc.data()?.[SIMULATION_NOT_BUILT_NOTICE_FIELD]) continue;
+    summary.examined += 1;
+    try { summary.queued += (await queueSimulationNotBuiltNotices(doc.id)).queued; }
+    catch (error) { logger.warn({ error, requestId: doc.id }, "The simulation-not-built notices were not queued; the sweep will try again"); }
+  }
+  return summary;
+}
+
+/**
+ * The outbox's check before it sends one: the row's id names this job and the company its address is keyed by; that
+ * company may still be sent it; the job is still listed for it, with no simulation stored, and still cannot be built
+ * (its request on record). Reads only.
+ */
+async function simulationNotBuiltNoticeIsCurrent(entry: { kind: string; requestId: string; to: string; idempotencyKey?: string },
+  tx: Tx): Promise<boolean> {
+  const prefix = `${SIMULATION_NOT_BUILT_NOTICE_KIND}:${entry.requestId}:`;
+  const companyId = entry.idempotencyKey?.startsWith(prefix) ? entry.idempotencyKey.slice(prefix.length) : "";
+  if (!/^[a-f0-9]{64}$/.test(companyId) || !db) return false;
+  const job = (await tx.get(db.collection("inboundRequests").doc(entry.requestId))).data();
+  if (!job || !storedSimulationRequest(job)) return false;
+  const company = (await tx.get(db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
+  const recipient = await noticeRecipient(tx, job, companyId, company);
+  if (!recipient || recipient.email !== String(entry.to ?? "").trim().toLowerCase()) return false;
+  const { access } = await loadCompanyJobAccess(entry.requestId, job, tx, accessOptions(job));
+  return access.listed && !access.evaluationAvailable;
 }

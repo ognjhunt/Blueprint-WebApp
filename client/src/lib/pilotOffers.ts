@@ -204,6 +204,11 @@ export interface PilotOfferView extends PilotOfferBody {
   updatedAtIso: string;
   /** "Introduce me as soon as a site asks" is on (owner, 2026-11-28). */
   autoIntroduce?: boolean;
+  /**
+   * While the switch is on: whether the agreement on record acts for the offer as it stands now (its revision and a
+   * response line an answer may still be given under), so the form can ask to keep agreeing when it does not.
+   */
+  autoIntroduceActs?: boolean;
   /** The company's booking link, on its own form only; null when it has none. */
   bookingUrl?: string | null;
   /** Spec 10, only under a statement that lists them (`pilotOfferStatementLists`): the robots it uses and its past work. */
@@ -330,13 +335,19 @@ export const pilotProvidesLabel = (reader: PilotTermsReader = "site") => reader 
 const listInWords = (items: readonly string[]) =>
   items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
 
-/** A fact the fit could not check because the site has not said it (or the record does not hold it). */
-export const PILOT_FIT_FACTS = ["job_type", "weight", "size", "hours", "region", "rate"] as const;
+/**
+ * A fact the fit could not check because the site has not said it (or the record does not hold it); `robot`: the site
+ * wants a kind of robot and the offer lists no robots (owner, 2026-12-02).
+ */
+export const PILOT_FIT_FACTS = ["job_type", "weight", "size", "hours", "region", "rate", "robot"] as const;
 export type PilotFitFact = (typeof PILOT_FIT_FACTS)[number];
 
 const kg = (value: number) => `${Number(value.toFixed(1))} kg`;
 const statesInWords = (states: string[] | "all_us") => states === "all_us" ? "every US state"
   : states.length > 3 ? `${states.length} states` : listInWords(states.map(code => US_STATE_NAMES[code] ?? code));
+
+/** On the site's card of an offer that lists no robots, for a job whose site wants a kind (owner, 2026-12-02). */
+export const PILOT_ROBOTS_NOT_LISTED = "Robots not listed.";
 
 /**
  * One short line for each fact the fit left open, with what the company takes, so the site knows what would settle it.
@@ -355,6 +366,7 @@ export function pilotUnknownLine(fact: PilotFitFact, offer: PilotOfferBody, weig
       : `Hours not given. Takes jobs that run ${PILOT_HOURS_LIMIT_LABELS[offer.limits.minHours]}.`;
     case "region": return `State not on record. Works in ${statesInWords(offer.limits.states)}.`;
     case "rate": return !offer.limits.minRate ? null : `Rate not given. Takes jobs done ${PILOT_RATE_LIMIT_LABELS[offer.limits.minRate]}.`;
+    case "robot": return PILOT_ROBOTS_NOT_LISTED;
   }
 }
 

@@ -29,8 +29,8 @@ export interface PilotFitJob {
   robotKinds?: readonly RobotKind[];
 }
 
-/** A stated fact that cannot fit, or `robot`: the offer uses none of the kinds of robot the site wants. */
-export type PilotNoFitReason = PilotFitFact | "robot";
+/** A stated fact that cannot fit; `robot`: the offer lists robots, and none of the kinds the site wants. */
+export type PilotNoFitReason = PilotFitFact;
 export interface PilotFit {
   fits: boolean;
   /** Facts the rule could not check: shown with the offer, never a reason to leave it out. */
@@ -72,7 +72,8 @@ function rateBandOf(facts: Partial<JobFacts> | null): number | null {
 
 /**
  * `offerRobots`: the robots this one offer uses (`offerRobotKinds`: its own, else its company's as saved), as the server
- * reads them for matching (`offerRobotsForFit` in `server/utils/companyOffers.ts`). Read only when the site wants a kind.
+ * reads them for matching (`offerRobotsForFit` in `server/utils/companyOffers.ts`). Read only when the site wants a kind;
+ * none listed is `unknown` on robots, never a reason to leave the offer out.
  */
 export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob, offerRobots: readonly RobotKind[]): PilotFit {
   const unknown: PilotFitFact[] = [];
@@ -125,11 +126,13 @@ export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob, offerRobo
   if (job.usState === null) unknown.push("region");
   else if (offer.limits.states !== "all_us" && !offer.limits.states.includes(job.usState)) rule("region");
 
-  // The kind of robot (owner, 2026-12-01: "lets go with your recs"): a job whose site picked one or more kinds fits only an
-  // offer that uses one of them. An older offer that names no robot, at the offer or at its company, does not fit such a
-  // job: it said nothing, so nothing shows it uses a kind the site asked for (a choice recorded here, per the owner's brief
-  // of 2026-12-01); it still fits every job whose site wants any kind. Never `unknown`: the site said what it wants.
-  if (!offerMeetsRobotPreference(offerRobots, job.robotKinds)) rule("robot");
+  // The kind of robot (owner, 2026-12-01: "lets go with your recs"): a job whose site picked one or more kinds does not fit
+  // an offer that lists only other kinds. An offer that lists no robot, at the offer or at its company, is `unknown` on
+  // robots (owner, 2026-12-02: remove friction), as an answer the site has not given is: shown, with "Robots not listed.",
+  // never ruled out. A job whose site wants any kind never reads the offer's robots.
+  const robots = offerMeetsRobotPreference(offerRobots, job.robotKinds);
+  if (robots === "unknown") unknown.push("robot");
+  else if (robots === "no") rule("robot");
 
   return { fits: why === null, unknown, why, ...(weightPartly ? { weightPartly: true as const } : {}) };
 }

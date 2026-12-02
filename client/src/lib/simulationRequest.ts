@@ -36,9 +36,15 @@ export function simulationAskedOn(iso: string | null | undefined): string {
 /**
  * The company's page after the first request: when it was made, and what is happening. Until the request has reached the
  * Pipeline (`reached` false) nothing is being built yet, so it says only when it was asked (finding D-06, owner 2026-11-29).
+ *
+ * `untilIso`, when the job has one: the one true bound on the build (owner, 2026-12-02: no build time is stated, as none is
+ * measured), the end of the job's grant window, which a build cannot outlast (a build that meets it ends the job): "Ready by
+ * <date> at the latest, or we'll tell you it can't be built." Without one, nothing is said about time.
  */
-export function simulationAskedLine(iso: string | null | undefined, reached = true): string {
+export function simulationAskedLine(iso: string | null | undefined, reached = true, untilIso?: string | null): string {
   const day = simulationAskedOn(iso);
+  const until = simulationAskedOn(untilIso);
+  if (until) return `${day ? `Asked ${day}. ` : ""}Ready by ${until} at the latest, or we'll tell you it can't be built.`;
   if (!reached) return day ? `Asked ${day}.` : "A simulation was asked for.";
   return day ? `Asked ${day}. The simulation is being built from the site's video.`
     : "The simulation is being built from the site's video.";
@@ -51,6 +57,8 @@ export const SIMULATION_CANNOT_BE_ASKED = "A simulation can no longer be built f
 export const SIMULATION_NOT_ON_REQUEST = "This job's simulation is built without being asked for.";
 export const SIMULATION_ASK_NOT_SHARED = "This job is no longer shared, so a simulation can't be asked for.";
 export const SIMULATION_ASK_FAILED = "Your request could not be saved just now. Try again.";
+/** The company's page, and its one email, once a simulation that was asked for cannot be built (owner, 2026-12-02). */
+export const SIMULATION_NOT_BUILT_COMPANY = "The simulation of the site could not be built for this job.";
 
 /**
  * Where the company's page stands on a job's simulation request, from the server (`CompanyJobPage.simulationRequest`):

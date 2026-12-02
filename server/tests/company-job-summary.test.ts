@@ -142,6 +142,14 @@ describe("the job summary holds what the job page shows, in its words and its or
     // A room without the job's object is said, as beside the page's download.
     const room = textOf(item({ simulationDownload: { state: "ready", url: DOWNLOAD_URL, sizeBytes: 1, fileName: "simulation-1.zip", objectIncluded: false } }));
     expect(room.replace(/\n/g, " ")).toContain(SIMULATION_WITHOUT_OBJECT);
+    // Owner, 2026-12-02: what a package that stopped short is missing, and a video whose copy will not come, said plainly.
+    const noRule = textOf(item({ simulationDownload: { state: "ready", url: DOWNLOAD_URL, sizeBytes: 1, fileName: "simulation-1.zip",
+      successRuleIncluded: false } })).replace(/\n/g, " ");
+    expect(noRule).toContain("This simulation has no rule for what counts as done.");
+    expect(room).not.toContain("This simulation has no rule for what counts as done.");
+    const notPrepared = textOf(item({ described: true, video: { state: "not_prepared" } })).replace(/\n/g, " ");
+    expect(notPrepared).toContain("The site's video could not be prepared.");
+    expect(notPrepared).not.toContain(VIDEO_PREPARING);
   });
 
   it("a described job (owner, 2026-11-29): no video yet, and nothing is said to be being prepared or built", () => {

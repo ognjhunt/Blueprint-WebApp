@@ -32,8 +32,9 @@
  *   (`reissueWebsiteSceneSponsorshipForSimulationRequest`, `websiteSceneSponsorship.ts`): the same scope, under the policy
  *   it was proven issued under, with a new issue time and a new expiry; the old grant goes to the job's grant history.
  *   Nothing widens a cap, the number of paid attempts or anything the site agreed to. It is refused, and nothing is
- *   written, for a second request, an internal test job, a changed policy or task context, a recorded window or no-grant
- *   ending, a scene intake, a reservation or an owner's amendment under the old grant. No person renews a grant
+ *   written, for a second request, a changed policy or task context, a recorded window ending, a scene intake, a
+ *   reservation or an owner's amendment under the old grant (owner, 2026-12-02: an internal test job and a no-grant ending
+ *   left on a job that holds a grant no longer refuse it; see `simulationRequestReissueRefusal`). No person renews a grant
  *   (`renewExpiredWebsiteSceneSponsorship` was removed on 2026-11-23; `site-assessment-preparation.test.ts` pins its
  *   absence), and the owner's time-only extension is a door step for a scene intake, not a company's press. The pages
  *   offer the button and say a simulation is built if a company asks while the grant covers a build or the job record
@@ -53,9 +54,9 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { signedWebsitePipelineRequest } from "./websitePipelineSignedRequest";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
-import { reissueWebsiteSceneSponsorshipForSimulationRequest, simulationRequestReissueRefusal } from "./websiteSceneSponsorship";
+import { reissueWebsiteSceneSponsorshipForSimulationRequest, simulationRequestReissueRefusal, websiteJobWorkWindow } from "./websiteSceneSponsorship";
 import { SIMULATION_ON_REQUEST_FIELD, SIMULATION_ALREADY_ASKED, SIMULATION_ASKED, SIMULATION_ASK_NOT_SHARED, SIMULATION_CANNOT_BE_ASKED,
-  SIMULATION_NOT_ON_REQUEST, SIMULATION_ON_REQUEST_COMPANY, simulationAskedLine, type CompanySimulationRequest }
+  SIMULATION_NOT_BUILT_COMPANY, SIMULATION_NOT_ON_REQUEST, SIMULATION_ON_REQUEST_COMPANY, simulationAskedLine, type CompanySimulationRequest }
   from "../../client/src/lib/simulationRequest";
 import { SIMULATION_STATUS } from "../../client/src/lib/companyJobPage";
 import type { LibraryJobStage } from "../../client/src/types/taskBrowse";
@@ -183,18 +184,47 @@ export function simulationRequestState(record: Record<string, any> | null | unde
 }
 
 /**
+ * Whether a simulation that was asked for can no longer be built (owner, 2026-12-02: the company is told): a request is on
+ * record, and its push stopped, or the job's stage says nothing will be built (`no_simulation`: an ending after which
+ * nothing more is built, the job's cap among them). Never for a job whose simulation was not asked for.
+ */
+export function askedSimulationNotBuilt(record: Record<string, any> | null | undefined, requestId: string,
+  stage: LibraryJobStage | null, nowEpoch = Date.now() / 1000): boolean {
+  if (!record || !simulationOnRequest(record) || !storedSimulationRequest(record) || stage === "simulation_built") return false;
+  return stage === "no_simulation" || simulationRequestState(record, requestId, nowEpoch) === "cannot_ask";
+}
+
+/**
+ * The one true bound on a simulation that was asked for (owner, 2026-12-02): while a request on record still waits, the end
+ * of the job's grant window, with an owner's verified extension (`websiteJobWorkWindow`), which a build cannot outlast;
+ * null when the job has none for itself (no grant yet: the Pipeline issues one at the hand-off) or it has passed. Read only.
+ */
+export async function simulationBuildUntilEpoch(record: Record<string, any> | null | undefined, requestId: string,
+  nowEpoch = Date.now() / 1000): Promise<number | null> {
+  if (!record || simulationRequestState(record, requestId, nowEpoch) !== "asked") return null;
+  const grant = record.website_scene_sponsorship;
+  if (!grant || grant.request_id !== requestId) return null;
+  return (await websiteJobWorkWindow(record, nowEpoch).catch(() => null))?.untilEpoch ?? null;
+}
+
+/**
  * The company page's line about the simulation while neither its viewer nor its download is ready, and the request part
  * that offers the button. A job whose simulation is not on request keeps `SIMULATION_STATUS[stage]` exactly; so does a
- * job on request once its simulation is built or has ended (`simulation_built`, `no_simulation`).
+ * job on request once its simulation is built or has ended (`simulation_built`, `no_simulation`), but for one that was
+ * asked for and cannot be built, which says so (`SIMULATION_NOT_BUILT_COMPANY`). `buildUntilEpoch`: the bound
+ * (`simulationBuildUntilEpoch`), said with the request while it waits.
  */
 export function companySimulationStatus(record: Record<string, any> | null | undefined, requestId: string,
-  stage: LibraryJobStage | null, nowEpoch = Date.now() / 1000): { simulationStatus: string; simulationRequest?: CompanySimulationRequest } {
+  stage: LibraryJobStage | null, nowEpoch = Date.now() / 1000, buildUntilEpoch: number | null = null):
+  { simulationStatus: string; simulationRequest?: CompanySimulationRequest } {
+  if (askedSimulationNotBuilt(record, requestId, stage, nowEpoch)) return { simulationStatus: SIMULATION_NOT_BUILT_COMPANY };
   const state = simulationRequestState(record, requestId, nowEpoch);
   const settled = stage === "simulation_built" || stage === "no_simulation";
   if (state === "not_on_request" || settled) return { simulationStatus: SIMULATION_STATUS[stage ?? "unknown"] };
   // "Being built" only once the request reached the Pipeline (its push delivered; finding D-06): until then, when it was asked.
+  const untilIso = typeof buildUntilEpoch === "number" && Number.isFinite(buildUntilEpoch) ? new Date(buildUntilEpoch * 1000).toISOString() : null;
   if (state === "asked") return { simulationStatus: simulationAskedLine(storedSimulationRequest(record)!.first_requested_at_iso,
-    storedSimulationRequestPush(record)?.state === "delivered"),
+    storedSimulationRequestPush(record)?.state === "delivered", untilIso),
     simulationRequest: { state: "asked", askedAtIso: storedSimulationRequest(record)!.first_requested_at_iso } };
   if (state === "can_ask") return { simulationStatus: SIMULATION_ON_REQUEST_COMPANY, simulationRequest: { state: "can_ask" } };
   return { simulationStatus: SIMULATION_STATUS.no_simulation };

@@ -470,6 +470,8 @@ describe("the site's remove press", () => {
 
 // X-10 (owner-approved 2026-11-30): every new-job email read "New job on Blueprint: Move materials" whatever the job. Its
 // subject names the job by its own summary line, the name-checked words a company already reads, never the sentence.
+// Owner, 2026-12-02 (remove friction): its body carries the summary's chips and the description's first lines, exactly as a
+// company reads them on the job's page after the name check, never the sentence as typed.
 describe("the new-job email's subject (X-10)", () => {
   const newJobRows = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/robot_team_new_task:"))
     .map(([, value]) => value as Record<string, any>);
@@ -481,8 +483,22 @@ describe("the new-job email's subject (X-10)", () => {
     const [row] = newJobRows();
     expect(row.subject).toBe("New job on Blueprint: Stack sealed cartons");
     expect(row.body).toContain("\nJob: Stack sealed cartons\n");
-    for (const words of [SENTENCE, SCREENED, LOWER_CASE_NAME, "conveyor", "pallet", SITE.name, "QUOKKA", SITE.email])
+    // The chips and the screened words, as the job's page shows them; never the sentence as typed, nothing else of the site.
+    expect(row.body).toContain("\nSummary by Blueprint, from the site's words: Action: Stack · Item: sealed cartons · From: conveyor · To: pallet\n");
+    expect(row.body).toContain(`\nThe job, in the site's words: ${SCREENED}\n`);
+    expect(row.subject).not.toContain(SCREENED);
+    for (const words of [SENTENCE, LOWER_CASE_NAME, SITE.name, "QUOKKA", SITE.email])
       expect(`${row.subject}\n${row.body}`.toLowerCase()).not.toContain(words.toLowerCase());
+  });
+
+  it("leaves the site's words and the chips out while the name check over them has not passed", async () => {
+    redactor.answering = false;
+    const { sendJobToApprovedCompanies } = await import("../utils/jobAutoSend");
+    expect(await sendJobToApprovedCompanies(ID)).toMatchObject({ sent: true, emailed: 1 });
+    const [row] = newJobRows();
+    expect(row.body).not.toContain("The job, in the site's words");
+    expect(row.body).not.toContain("Summary by Blueprint");
+    for (const words of [SENTENCE, SCREENED, "conveyor", LOWER_CASE_NAME]) expect(row.body.toLowerCase()).not.toContain(words.toLowerCase());
   });
 
   it("keeps the job's title when there is no summary line: the feature off, or the pick refused", async () => {
