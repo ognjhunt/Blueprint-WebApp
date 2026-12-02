@@ -50,8 +50,10 @@ test("a described job's steps on its page: focus goes to the new step's heading"
 test("a quick-tap chip shows a focus ring", async ({ page }) => {
   const missing = await postDescribed(page);
   await page.locator("#dj-taps-question").focus();
-  await page.keyboard.press("Tab");
+  // The first question may be a typed number (owner, 2026-12-02: the heaviest item first): its box, unit and Save come
+  // before the chips, so the keyboard tabs on until it reaches the first chip.
   const chip = page.locator(".dj-chips button").first();
+  for (let press = 0; press < 5 && !(await chip.evaluate(el => el === document.activeElement)); press += 1) await page.keyboard.press("Tab");
   await expect(chip).toBeFocused();
   const ring = await chip.evaluate(el => { const style = getComputedStyle(el); return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) }; });
   expect(ring.style).not.toBe("none");

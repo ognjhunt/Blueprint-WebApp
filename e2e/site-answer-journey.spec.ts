@@ -213,13 +213,19 @@ test.describe("desktop", () => {
     // No counts of views or responses (owner, 2026-12-01): one short line while nobody has answered.
     await expect(companies(page)).toContainText("No responses yet.");
     await expect(companies(page)).not.toContainText(/Viewed by|0 responses/);
+    // The facts offer matching reads come first (owner, 2026-12-02: weight, rate, hours), then the kind's others; each is
+    // optional. When and the three decision questions wait for a company's application.
     const facts = page.getByRole("region", { name: "A few quick questions help companies answer" });
-    await expect(facts.getByText("Where does the robot pick up the load?")).toBeVisible();
-    await facts.getByRole("button", { name: "Moving conveyor" }).click();
     await expect(facts.getByText("How heavy is the heaviest loaded item?")).toBeVisible();
     await facts.getByRole("spinbutton", { name: "Weight" }).fill("20");
     await facts.getByRole("button", { name: "Save", exact: true }).click();
     await expect(facts.getByText("How many items arrive per minute at the busiest time?")).toBeVisible();
+    await facts.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(facts.getByText("How many hours a day does this job run?")).toBeVisible();
+    await facts.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(facts.getByText("Where does the robot pick up the load?")).toBeVisible();
+    await facts.getByRole("button", { name: "Moving conveyor" }).click();
+    await expect(facts.getByText("When would you want this?")).toHaveCount(0);
 
     // 3. A deployment company applies, staff approve it, and it accepts the current Terms (signed in, in the browser).
     const applicationContext = await browser.newContext();
