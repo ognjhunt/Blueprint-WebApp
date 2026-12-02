@@ -418,6 +418,10 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/your-jobs', yourJobs);
   app.use('/api/public/companies', publicCompanies);
   app.use('/api/site-claim', siteClaim);
+  // A company application's status link and the owner's emailed Approve/Decline links (owner, 2026-12-02), mounted as
+  // server/routes.ts mounts them: the signed token is the credential.
+  const { default: companyApplication } = await import('../../server/routes/company-application');
+  app.use('/api/company-application', companyApplication);
   // The unsubscribe page's form posts form-encoded, which the app's own parser reads in production (`server/index.ts`).
   const { default: express } = await import('express');
   app.use('/api/growth/email', express.urlencoded({ extended: false }), emailPreferences);
