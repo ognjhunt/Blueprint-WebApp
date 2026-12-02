@@ -31,8 +31,9 @@ describe("a typed address read as one in the United States", () => {
     ["78701", { state: "Texas" }],
     ["12 Main St, 10001", { state: "New York" }],
     ["12 Main St, Austin, TX 98101", { city: "Austin", state: "Texas" }],
-    // A street's own direction is not a state: the ZIP code gives it.
+    // A street's own direction, or a street named for a state, is not a state: the ZIP code gives it.
     ["123 Peachtree St NE 30303", { state: "Georgia" }],
+    ["1600 Pennsylvania 20500", { state: "District of Columbia" }],
   ])("%j", (typed, place) => {
     expect(typedUsAddress(typed)).toEqual({ source: "typed", ...place, country: "US" });
   });
@@ -40,7 +41,8 @@ describe("a typed address read as one in the United States", () => {
   it.each([
     "12 Testfield Road", "Austin", "Washington", "USA", "Perth, WA, Australia", "Via Roma 1, 20121 Milano MI",
     "Hauptstrasse 5, 10115 Berlin", "10 Rue de Rivoli, 75001 Paris", "Toronto, ON M5V 2T6", "Perth WA 6000", "austin tx",
-    "12 Oak Ct", "Acme Co", "123 Peachtree St NE", "Austin, Texass", "", "   ", ",,,", "12 Main St, 00901",
+    "12 Oak Ct", "Acme Co", "123 Peachtree St NE", "1600 Pennsylvania", "12 West Virginia", "500 OH", "Austin, Texass", "",
+    "   ", ",,,", "12 Main St, 00901",
   ])("%j is not read", (typed) => {
     expect(typedUsAddress(typed)).toBeNull();
   });

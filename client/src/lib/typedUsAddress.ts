@@ -79,20 +79,25 @@ function cityName(part: string | undefined): string | null {
 /**
  * How the last part ends: a state's name or code and an optional ZIP code, or a ZIP code alone, with what comes before it
  * in the same part (`lead`, as "Austin" in "Austin TX 78701"). A code after only a space, with no ZIP code after it,
- * counts only in capitals ("Austin TX"), so "Oak Ct" and "Acme Co" are not read as states; and a code right after a
- * street's last word is the street's ("Peachtree St NE"), never a state.
+ * counts only in capitals ("Austin TX"), so "Oak Ct" and "Acme Co" are not read as states; a code right after a street's
+ * last word is the street's ("Peachtree St NE"); and a state's name or code right after a house number alone is the
+ * street's name ("1600 Pennsylvania"), never a state.
  */
 function readEnd(part: string): { lead: string; state: string | null; zip: string | null } | null {
   const zipped = ZIP_AT_END.exec(part);
   const zip = zipped ? zipped[2] : null;
   const rest = zipped ? (zipped[1] ?? "").trim() : part;
   const lower = rest.toLowerCase();
-  for (const [name, code] of STATE_NAMES) {
-    if (lower === name || lower.endsWith(` ${name}`)) return { lead: rest.slice(0, rest.length - name.length).trim(), state: code, zip };
+  const street = (lead: string) => /^\d+[a-z]?$/i.test(lead);
+  const named = STATE_NAMES.find(([name]) => lower === name || lower.endsWith(` ${name}`));
+  if (named) {
+    const lead = rest.slice(0, rest.length - named[0].length).trim();
+    if (!street(lead)) return { lead, state: named[1], zip };
+    return zip ? { lead: rest, state: null, zip } : null;
   }
   const coded = CODE_AT_END.exec(rest);
   const leadWords = (coded?.[1] ?? "").toLowerCase().replace(/\./g, "").split(/\s+/);
-  const afterStreet = STREET_LAST.has(leadWords[leadWords.length - 1]);
+  const afterStreet = STREET_LAST.has(leadWords[leadWords.length - 1]) || street(coded?.[1] ?? "");
   if (coded && US_STATE_NAMES[coded[2].toUpperCase()] && !afterStreet
     && (!coded[1] || zip || coded[2] === coded[2].toUpperCase())) {
     return { lead: (coded[1] ?? "").trim(), state: coded[2].toUpperCase(), zip };
