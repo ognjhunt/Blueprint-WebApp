@@ -65,6 +65,11 @@ function applySet(existing: StoredDoc, payload: StoredDoc, options?: SetOptions)
 
 export type FakeFirestoreState = {
   docs: Map<string, StoredDoc>;
+  /**
+   * Document reads as Firestore bills them, when a test sets this to an empty array: one entry per document read, named
+   * by its collection path (a document's own id left out), and one for a query that finds nothing. Unset, nothing is kept.
+   */
+  readLog?: string[];
 };
 
 export function createFakeFirestoreState(): FakeFirestoreState {
@@ -168,6 +173,10 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     const stored = state.docs.get(docKey(collection, id));
     return stored ? clone(stored) : undefined;
   };
+  /** A billed read of one document (or of a query that found nothing) in `collection`, when the test counts them. */
+  const countRead = (collection: string, documents = 1) => {
+    for (let index = 0; index < Math.max(1, documents); index += 1) state.readLog?.push(collection.replace(/\/[^/]+\//g, "/*/"));
+  };
 
   function makeDocRef(collectionName: string, id: string): any {
     return {
@@ -177,12 +186,15 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       __collection: collectionName,
       // A snapshot carries its own reference, as Firestore's does, so a route
       // that reads a document and then writes through `snap.ref` works here.
-      get: async () => ({
-        id,
-        exists: Boolean(readDoc(collectionName, id)),
-        data: () => readDoc(collectionName, id),
-        ref: makeDocRef(collectionName, id),
-      }),
+      get: async () => {
+        countRead(collectionName);
+        return {
+          id,
+          exists: Boolean(readDoc(collectionName, id)),
+          data: () => readDoc(collectionName, id),
+          ref: makeDocRef(collectionName, id),
+        };
+      },
       set: async (payload: StoredDoc, options?: SetOptions) => {
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), applySet(existing, payload, options));
@@ -215,6 +227,30 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     limitCount: number | null = null,
     afterId: string | null = null,
   ): any {
+    function matching(): Array<{ id: string; data: StoredDoc }> {
+      let entries = Array.from(state.docs.entries())
+        .filter(([key, data]) => {
+          if (!key.startsWith(`${collectionName}/`) || key.slice(collectionName.length + 1).includes("/")) {
+            return false;
+          }
+          return filters.every((filter) => queryMatches(data, filter));
+        })
+        .map(([key, data]) => ({
+          id: key.slice(collectionName.length + 1),
+          data: clone(data),
+        }));
+      for (const order of [...orders].reverse()) {
+        entries = entries.sort((a, b) => {
+          const comparison = compareValues(order.field === "__name__" ? a.id : fieldAt(a.data, order.field), order.field === "__name__" ? b.id : fieldAt(b.data, order.field));
+          return order.direction === "desc" ? -comparison : comparison;
+        });
+      }
+      if (afterId) entries = entries.filter(entry => entry.id > afterId);
+      if (limitCount !== null) {
+        entries = entries.slice(0, limitCount);
+      }
+      return entries;
+    }
     return {
       where: (field: string, op: string, value: unknown) =>
         makeQuery(collectionName, [...filters, { field, op, value }], orders, limitCount, afterId),
@@ -223,27 +259,8 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       limit: (count: number) => makeQuery(collectionName, filters, orders, count, afterId),
       startAfter: (id: string) => makeQuery(collectionName, filters, orders, limitCount, id),
       get: async () => {
-        let entries = Array.from(state.docs.entries())
-          .filter(([key, data]) => {
-            if (!key.startsWith(`${collectionName}/`) || key.slice(collectionName.length + 1).includes("/")) {
-              return false;
-            }
-            return filters.every((filter) => queryMatches(data, filter));
-          })
-          .map(([key, data]) => ({
-            id: key.slice(collectionName.length + 1),
-            data: clone(data),
-          }));
-        for (const order of [...orders].reverse()) {
-          entries = entries.sort((a, b) => {
-            const comparison = compareValues(order.field === "__name__" ? a.id : fieldAt(a.data, order.field), order.field === "__name__" ? b.id : fieldAt(b.data, order.field));
-            return order.direction === "desc" ? -comparison : comparison;
-          });
-        }
-        if (afterId) entries = entries.filter(entry => entry.id > afterId);
-        if (limitCount !== null) {
-          entries = entries.slice(0, limitCount);
-        }
+        const entries = matching();
+        countRead(collectionName, entries.length);
         return {
           docs: entries.map((entry) => ({
             id: entry.id,
@@ -257,6 +274,14 @@ export function createFakeFirestore(state: FakeFirestoreState) {
           size: entries.length,
         };
       },
+      /** `Query.count()`: billed as one read per thousand documents counted, and one when there are none. */
+      count: () => ({
+        get: async () => {
+          const count = matching().length;
+          countRead(collectionName, Math.ceil(count / 1000));
+          return { data: () => ({ count }) };
+        },
+      }),
     };
   }
 
@@ -267,6 +292,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       orderBy: (field: string, direction: "asc" | "desc" = "asc") =>
         makeQuery(collectionName, [], [{ field, direction }]),
       limit: (count: number) => makeQuery(collectionName, [], [], count),
+      count: () => makeQuery(collectionName, []).count(),
     }; }
   return {
     doc: (path: string) => makeDocRef(path.slice(0, path.lastIndexOf("/")), path.slice(path.lastIndexOf("/") + 1)),
@@ -329,6 +355,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             return (ref as { get: () => Promise<never> }).get();
           }
           const docRef = ref as MockDocRef;
+          countRead(docRef.__collection);
           return {
             id: docRef.id,
             exists: Boolean(readDoc(docRef.__collection, docRef.id)),

@@ -1,0 +1,44 @@
+/**
+ * One read that many readers share for a short while (efficiency audit 2026-12-02, E2).
+ *
+ * A site's job page reads its status every few seconds while it is open. Some of what that read needs is the same for
+ * every job and every page (the approved companies, the published deployment offers), and read for each view it grows
+ * with every company Blueprint approves. Here it is read once: readers that ask at the same moment wait on the same read,
+ * and its answer is kept for `keptMs`, then read again. A read that fails is not kept. The process that changes what was
+ * read forgets it at once (`forget`), so its own pages show the change on their next read.
+ *
+ * Only for what a page shows. Whatever decides who sees a job, an introduction, a billable event or money reads the store
+ * itself, fresh, never this.
+ *
+ * No imports, so the test setup can forget every shared read between tests without loading anything else.
+ */
+export interface SharedRead<T> {
+  /** The kept answer while it is younger than `keptMs`, else a new read (shared by every reader until it lands). */
+  get(nowMs?: number): Promise<T>;
+  /** The next reader reads again. */
+  forget(): void;
+}
+
+const everyRead = new Set<SharedRead<unknown>>();
+
+export function sharedRead<T>(read: () => Promise<T>, keptMs: number): SharedRead<T> {
+  let kept: { atMs: number; value: Promise<T> } | null = null;
+  const shared: SharedRead<T> = {
+    get(nowMs = Date.now()) {
+      if (kept && nowMs - kept.atMs < keptMs) return kept.value;
+      const entry = { atMs: nowMs, value: Promise.resolve().then(read) };
+      kept = entry;
+      // A failed read is not kept: the next reader reads again. Each reader still gets the failure.
+      entry.value.catch(() => { if (kept === entry) kept = null; });
+      return entry.value;
+    },
+    forget() { kept = null; },
+  };
+  everyRead.add(shared as SharedRead<unknown>);
+  return shared;
+}
+
+/** For tests: forget every shared read, so none outlives the test that made it. */
+export function forgetSharedReads(): void {
+  for (const shared of everyRead) shared.forget();
+}

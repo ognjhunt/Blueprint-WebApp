@@ -32,6 +32,7 @@ import type { AccessEmailNotification } from "./robotTeamAccessEmails";
 import type { CompanyCheck } from "../../client/src/lib/companyCheck";
 import { hasInternalTestCompanyMarker } from "./internalTestCompany";
 import { appOrigin } from "./appOrigin";
+import { forgetApprovedCompanies } from "./approvedCompanies";
 
 export const ROBOT_TEAM_ACCESS_COLLECTION = "robotTeamAccess";
 
@@ -213,7 +214,8 @@ export async function decideAccessApplication(params: {
     tx.set(ref, update, { merge: true });
     notice?.write();
     return { record, notification: notice?.notification ?? NO_ACCESS_EMAIL };
-  });
+  // The pages read the approved companies again at once (`approvedCompanies.ts`).
+  }).finally(forgetApprovedCompanies);
 }
 
 /**
@@ -266,7 +268,7 @@ export async function inviteRobotTeam(params: {
     tx.set(ref, record);
     notice.write();
     return { record, created: !prior, alreadyApproved: false, notification: notice.notification };
-  });
+  }).finally(forgetApprovedCompanies);
 }
 
 /** An explicit lost-link request rechecks current approval in the queue transaction. */
