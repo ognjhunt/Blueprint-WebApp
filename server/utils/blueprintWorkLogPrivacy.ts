@@ -12,7 +12,13 @@ const TICKET_QUERY_ROUTES = ["/api/website-atlas-preview-views/", "/api/website-
  * to case, so neither does this.
  */
 const SIGNED_LINK_PATH_ROUTES = ["/api/site-task-brief/", "/api/self-capture/uploads/", "/api/site-claim/",
-  "/api/job-facts/", "/api/job-outcomes/", "/api/job-workflow/owner/"];
+  "/api/job-facts/", "/api/job-outcomes/", "/api/job-workflow/owner/",
+  // The 30-day list of a poster's jobs (`posterJobsToken.ts`): its "Open" mints a fresh owner link to each job, so the
+  // token is as strong as the site's own job link (security audit, 2026-12-02).
+  "/api/your-jobs/",
+  // The pages those links open. Page requests are not logged, but the 5xx monitor records every path and an alert
+  // can carry it to Slack.
+  "/your-jobs/", "/capture-upload/", "/claim/"];
 
 /** OAuth material, signed tickets and links, and private address searches must not enter request logs. */
 export function privateWorkLogPath(url: string): string {
