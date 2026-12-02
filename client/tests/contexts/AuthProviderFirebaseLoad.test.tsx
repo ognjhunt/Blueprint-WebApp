@@ -10,7 +10,8 @@ const firebaseMock = vi.hoisted(() => ({
   firebasePersistence: vi.fn(async () => {}),
 }));
 
-vi.mock("wouter", () => ({ useLocation: () => ["/pricing", vi.fn()] }));
+const route = vi.hoisted(() => ({ path: "/pricing" }));
+vi.mock("wouter", () => ({ useLocation: () => [route.path, vi.fn()] }));
 vi.mock("@/lib/firebase", () => ({
   auth: {},
   browserLocalPersistence: {},
@@ -33,6 +34,7 @@ beforeEach(() => {
   vi.stubGlobal("requestIdleCallback", (task: () => void) => setTimeout(task, 0));
   vi.stubGlobal("cancelIdleCallback", (id: number) => clearTimeout(id));
   window.localStorage.clear();
+  route.path = "/pricing";
 });
 
 afterEach(() => {
@@ -72,5 +74,29 @@ describe("AuthProvider on a public page", () => {
     render(<AuthProvider><p>page</p></AuthProvider>);
 
     await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
+  });
+});
+
+// Walk finding F1 (2026-12-02): the start form is prerendered and typed in at once. A browser holding a session checks
+// it before anything else draws, which drew nothing over the prerendered form and then a second page under it; the start
+// form reads `loading` itself, so it is drawn while the check runs. Other pages that wait for it still wait.
+describe("AuthProvider while a held session is checked", () => {
+  beforeEach(() => {
+    window.localStorage.setItem("firebase:authUser:fixture-key:[DEFAULT]", JSON.stringify({ uid: "fixture" }));
+  });
+
+  it("draws the start form while the sign-in is checked", async () => {
+    route.path = "/contact/site-operator";
+    const view = render(<AuthProvider><p>start form</p></AuthProvider>);
+    expect(view.getByText("start form")).toBeInTheDocument();
+    await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
+    expect(view.getByText("start form")).toBeInTheDocument();
+  });
+
+  it("still holds another signed-in page until the sign-in is checked", async () => {
+    route.path = "/settings";
+    const view = render(<AuthProvider><p>settings</p></AuthProvider>);
+    await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
+    expect(view.queryByText("settings")).toBeNull();
   });
 });
