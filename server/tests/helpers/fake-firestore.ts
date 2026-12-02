@@ -65,10 +65,15 @@ function applySet(existing: StoredDoc, payload: StoredDoc, options?: SetOptions)
 
 export type FakeFirestoreState = {
   docs: Map<string, StoredDoc>;
+  /**
+   * Reads as Firestore bills them: one per document read, one per document a query returns, and one for a query that
+   * returns nothing. A test sets it to 0 and reads it back, to prove a pass costs what is due and not every record.
+   */
+  reads?: number;
 };
 
 export function createFakeFirestoreState(): FakeFirestoreState {
-  return { docs: new Map() };
+  return { docs: new Map(), reads: 0 };
 }
 
 function clone<T>(value: T): T {
@@ -168,6 +173,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     const stored = state.docs.get(docKey(collection, id));
     return stored ? clone(stored) : undefined;
   };
+  const billReads = (count: number) => { state.reads = (state.reads ?? 0) + Math.max(1, count); };
 
   function makeDocRef(collectionName: string, id: string): any {
     return {
@@ -177,7 +183,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       __collection: collectionName,
       // A snapshot carries its own reference, as Firestore's does, so a route
       // that reads a document and then writes through `snap.ref` works here.
-      get: async () => ({
+      get: async () => (billReads(1), {
         id,
         exists: Boolean(readDoc(collectionName, id)),
         data: () => readDoc(collectionName, id),
@@ -244,6 +250,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         if (limitCount !== null) {
           entries = entries.slice(0, limitCount);
         }
+        billReads(entries.length);
         return {
           docs: entries.map((entry) => ({
             id: entry.id,
@@ -329,6 +336,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             return (ref as { get: () => Promise<never> }).get();
           }
           const docRef = ref as MockDocRef;
+          billReads(1);
           return {
             id: docRef.id,
             exists: Boolean(readDoc(docRef.__collection, docRef.id)),
