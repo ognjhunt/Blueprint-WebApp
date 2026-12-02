@@ -18,7 +18,9 @@
  *
  * Bounded by the existing limits: one email per company per day, at most `OPEN_JOBS_ALERT_MAX_JOBS` jobs named in it.
  * Nothing identifying a site is held or sent: the title, kind, how often and the country, as the new-job email says them;
- * the title is the job's one title for companies (`companyJobTitle.ts`), read again as the digest goes.
+ * the title is the job's one title for companies (`companyJobTitle.ts`), read again as the digest goes. The description's
+ * first lines and the summary's chips (owner, 2026-12-02) are never held: each is read as the digest goes, exactly as a
+ * company reads it on the job's page then (`newJobEmailWords`), and left out until the name check has passed.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -65,6 +67,18 @@ async function titlesNow(jobs: unknown): Promise<Map<string, string>> {
 }
 const withTitle = (job: DigestJob, titles: ReadonlyMap<string, string>): DigestJob => ({ ...job, title: titles.get(job.jobId) ?? job.title });
 
+/** Each held job's words as a company reads them now (`newJobEmailWords`), read before the transaction; none held. */
+type JobWords = import("./jobSummaryLine").NewJobEmailWords;
+async function wordsNow(jobs: unknown): Promise<Map<string, JobWords>> {
+  const words = new Map<string, JobWords>();
+  const { newJobEmailWords } = await import("./jobSummaryLine");
+  for (const job of (Array.isArray(jobs) ? jobs : []).slice(0, OPEN_JOBS_ALERT_MAX_JOBS) as DigestJob[])
+    if (typeof job?.jobId === "string") words.set(job.jobId, await newJobEmailWords(job.jobId));
+  return words;
+}
+const withWords = (job: DigestJob, words: ReadonlyMap<string, JobWords>) =>
+  ({ ...job, sentence: words.get(job.jobId)?.sentence ?? null, summary: words.get(job.jobId)?.summary ?? null });
+
 /** Hold one job for that digest, in the send's transaction: once, at most `OPEN_JOBS_ALERT_MAX_JOBS` named, the rest counted. */
 export function holdForDigest(tx: Tx, hold: DigestHold, job: DigestJob, fits: boolean): void {
   const jobs: DigestJob[] = Array.isArray(hold.held?.jobs) ? hold.held!.jobs : [];
@@ -91,6 +105,7 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
   for (const doc of due) {
     try {
       const titles = await titlesNow(doc.data()?.jobs);
+      const words = await wordsNow(doc.data()?.jobs);
       const result = await store.runTransaction(async (tx): Promise<"queued" | "closed" | "skip"> => {
         const held = (await tx.get(doc.ref)).data();
         if (!held || held.status !== "collecting") return "skip";
@@ -114,7 +129,7 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
         const more = Number.isInteger(held.more) ? Number(held.more) : 0;
         const message = jobDigestEmail({ to: email, day, more, fits: held.fits === true,
           findJobsUrl: findJobsEmailUrl({ id: companyId, email, revision }),
-          jobs: listed.map(job => ({ ...job, jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
+          jobs: listed.map(job => ({ ...withWords(job, words), jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
         tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: outboxRef.id, requestId: listed[0].jobId, kind: "robot_team_new_task",
           to: email, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
           jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId: listed[0].jobId, companyId, jobIds: listed.map(job => job.jobId), digest: true } }));
@@ -151,7 +166,7 @@ export async function jobDigestNow(entry: OutboxEntry): Promise<{ subject: strin
   const listed: DigestJob[] = [];
   for (const job of jobs) if ((await loadCompanyJobAccess(job.jobId)).access.listed) listed.push(job);
   if (!listed.length || listed.length === named.size) return null;
-  const titles = await titlesNow(listed);
+  const [titles, words] = [await titlesNow(listed), await wordsNow(listed)];
   listed.splice(0, listed.length, ...listed.map(job => withTitle(job, titles)));
   const email = String(entry.to ?? "").trim().toLowerCase();
   const revision = typeof company.decidedAtIso === "string" ? company.decidedAtIso : null;
@@ -159,7 +174,7 @@ export async function jobDigestNow(entry: OutboxEntry): Promise<{ subject: strin
   const more = Number.isInteger(held.more) ? Number(held.more) : 0;
   const message = jobDigestEmail({ to: email, day, more, fits: held.fits === true,
     findJobsUrl: findJobsEmailUrl({ id: companyId, email, revision }),
-    jobs: listed.map(job => ({ ...job, jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
+    jobs: listed.map(job => ({ ...withWords(job, words), jobUrl: jobEmailUrl(companyJobUrl(job.jobId), job.jobId, { id: companyId, email, revision }) })) });
   return { subject: message.subject, body: message.body,
     extra: { jobAlert: { ...alert, jobId: listed[0].jobId, jobIds: listed.map(job => job.jobId) } } };
 }

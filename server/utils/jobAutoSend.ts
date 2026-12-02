@@ -16,7 +16,8 @@
  * A worker sweep catches any moment that was missed.
  *
  * Nothing identifying the site is written here: the email carries the job's one title for companies (`companyJobTitle.ts`),
- * the kind of job, the country and the job's link.
+ * the kind of job, the country, the job's link and (owner, 2026-12-02) the summary's chips and the description's first
+ * lines exactly as a company reads them on the job's page after the name check (`newJobEmailWords`), none until then.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -87,6 +88,10 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
   // description: nothing is waited for (a changed description is settled here again, as the site's change calls the send).
   const before = await loadCompanyJobAccess(requestId).catch(() => null);
   const settling = before?.record && before.access.listed ? await companyJobTitleToSettle(requestId) : null;
+  // The site's words as a company reads them on the job's page now, once the title's wait above has let the name check and
+  // the summary line land (owner, 2026-12-02): read only, never held for a digest (it reads them again as it goes).
+  const words = before?.record && before.access.listed
+    ? await import("./jobSummaryLine").then(({ newJobEmailWords }) => newJobEmailWords(requestId)) : null;
   const result = await store.runTransaction(async (tx): Promise<AutoSendResult> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
     if (!record || !access.listed) return { sent: false, reason: "not_listed" };
@@ -148,7 +153,7 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
         continue;
       }
       const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(jobUrl, requestId, company), kind: access.details.taskFamily,
-        country, title, facts: often, scope: company.scope });
+        country, title, facts: often, scope: company.scope, sentence: words?.sentence ?? null, summary: words?.summary ?? null });
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(requestId, company.id)), buildOutboxEntry({
         idempotencyKey: newJobAlertKey(requestId, company.id), requestId, kind: "robot_team_new_task", to: company.email,
         subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",

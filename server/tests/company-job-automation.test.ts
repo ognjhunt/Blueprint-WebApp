@@ -1567,7 +1567,9 @@ describe("the automatic send (E4)", () => {
     expect(alerts[0]).toMatchObject({ subject: "New job on Blueprint: Palletize cartons" });
     // The job's link is one labelled button, the company's own ("Open the job"), not the site's default.
     expect(alerts[0].subject).toBe("New job on Blueprint: Palletize cartons");
-    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=[^\s#]+#your-response\n\nYou get an email like this for each new job\. Turn them off in Settings /);
+    // Owner, 2026-12-02: the description's first lines as a company reads them on the job's page, after the name check.
+    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\nThe job, in the site's words: Stack 12 kg cartons onto the pallet, 2 shifts, 24\/7\. Call \[removed\] or email \[removed\], see \[removed\]\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=[^\s#]+#your-response\n\nYou get an email like this for each new job\. Turn them off in Settings /);
+    expect(alerts[0].body).not.toMatch(/415 555|owner@site-plant|www\.site-plant/);
     // Owner, 2026-11-23: the job's link signs that company in on the way, once, for a week, and opens this job.
     const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
     for (const alert of alerts) {
