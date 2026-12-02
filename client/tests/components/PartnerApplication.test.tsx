@@ -39,9 +39,23 @@ describe("the one company application", () => {
       partnerRole: "deployment", name: "Alex Example", email: "alex@example.com", company: "Example Robotics", website: "https://example.com",
     }));
     expect(screen.getByRole("heading", { name: "Your application is saved." })).toBeInTheDocument();
-    // Owner, 2026-12-01: the receipt says what to watch for, nothing of how approval works or when.
-    expect(screen.getByRole("status")).toHaveTextContent("We'll email you if your company is approved.");
-    expect(screen.getByRole("status").textContent).not.toMatch(/rule|working days|minutes|each new job|charged/i);
+    // Owner, 2026-12-02: one line, the same for every address, saying where to follow it; nothing of how approval works.
+    expect(screen.getByRole("status")).toHaveTextContent("Your application is saved.We've emailed you a link to follow it.");
+    expect(screen.getByRole("status").textContent).not.toMatch(/rule|working days|minutes|each new job|charged|approved|declined/i);
+  });
+
+  // Owner, 2026-12-02: a declined company applies again from its own application page, the form filled in.
+  it("starts filled in, under its own heading and button, when a company applies again", async () => {
+    application.save.mockResolvedValue({ status: "applied", notificationStatus: "not_requested" });
+    render(<PartnerApplication heading="Apply again" submitLabel="Apply again"
+      initial={{ name: "Alex Example", email: "alex@example.com", company: "Example Robotics", website: "https://example.com" }} />);
+    expect(screen.getByRole("heading", { name: "Apply again" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Work email")).toHaveValue("alex@example.com");
+    fireEvent.change(screen.getByLabelText("Company"), { target: { value: "Example Robotics Inc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply again" }));
+    await waitFor(() => expect(application.save).toHaveBeenCalledWith({ partnerRole: "deployment", name: "Alex Example",
+      email: "alex@example.com", company: "Example Robotics Inc", website: "https://example.com" }));
+    expect(await screen.findByRole("heading", { name: "Your application is saved." })).toBeInTheDocument();
   });
 
   // Owner, 2026-12-01 ("i feel like this is basically internal/TMI"): the form no longer says how approval works, how long

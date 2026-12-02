@@ -8,19 +8,23 @@
  *   (`requestCompanySignInLink`: one per address each five minutes; with the page's `next`, the link opens that job);
  * - an address with jobs gets its "Your jobs" email, exactly as "Email me links to my jobs" sent it (`emailYourJobsSoon`:
  *   a network's five asks an hour and the three emails an hour one address may get, `siteLinkEmailLimit.ts`);
- * - an address that is both gets both, and any other address gets nothing.
+ * - an address with a waiting or declined deployment company application gets the email with its private link to follow
+ *   it (`applicationReceipt.ts`, owner 2026-12-02: at most three of those a day to one address);
+ * - an address that holds several gets each, and any other address gets nothing.
  * The client's five asks a minute are the route's (`applyLimiter`, the limit the company link had). Nothing logs the
  * address or what it holds.
  */
 import { logger } from "../logger";
 import { requestCompanySignInLink } from "./companySignInLink";
 import { emailYourJobsSoon, settleYourJobsAsksForTests } from "./yourJobsByEmail";
+import { emailApplicationLinkSoon, settleApplicationEmailsForTests } from "./applicationReceipt";
 
 const inFlight = new Set<Promise<void>>();
 /** Tests only: wait for the asks answered so far to finish their work, both emails. */
 export async function settleEmailMeALinkForTests(): Promise<void> {
   await Promise.all([...inFlight]);
   await settleYourJobsAsksForTests();
+  await settleApplicationEmailsForTests();
 }
 
 /** After the asker was answered: email the address what it holds, within each email's own limits. */
@@ -31,4 +35,5 @@ export function emailMeALinkSoon(input: { email: string; network: string; job: s
   inFlight.add(work);
   void work.finally(() => inFlight.delete(work));
   emailYourJobsSoon({ email: input.email, network: input.network });
+  emailApplicationLinkSoon({ email: input.email, reason: "asked" }, nowMs);
 }

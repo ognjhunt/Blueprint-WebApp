@@ -49,6 +49,8 @@ vi.mock("express-rate-limit", () => ({
 }));
 
 const early = await import("../utils/robotTeamEarlyAccess");
+const { settleApplicationEmailsForTests } = await import("../utils/applicationReceipt");
+const { verifyApplicationStatusToken } = await import("../utils/companyApplicationLinks");
 const accessRouter = (await import("../routes/robot-team-access")).default;
 const adminRouter = (await import("../routes/admin-robot-team-access")).default;
 const siteWorldsRouter = (await import("../routes/site-worlds")).default;
@@ -240,7 +242,12 @@ describe("who sees the job library", () => {
 
 
 describe("applying", () => {
-  it("requires CSRF, records one application per email, and sends no receipt (the page says it was received)", async () => {
+  const outboxRows = () => [...state.docs.entries()].filter(([key]) => key.startsWith("captureOutbox/"))
+    .map(([key, value]) => ({ key, ...(value as { kind: string; to: string; subject: string; body: string }) }));
+
+  // Owner, 2026-12-02 (reversing 2026-11-19's "no receipt"): every application emails its own address a private link to
+  // follow it. The page's answer stays the same for every address.
+  it("requires CSRF, records one application per email, and emails its address a receipt with a private status link", async () => {
     const post = (headers: Record<string, string>) => fetch(`${base}/api/robot-team-access/apply`, {
       method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(form),
     });
@@ -249,6 +256,7 @@ describe("applying", () => {
     expect(first.status).toBe(202);
     expect(await first.json()).toMatchObject({ status: "applied", notificationStatus: "not_requested" });
     expect((await post(CSRF)).status).toBe(202);
+    await settleApplicationEmailsForTests();
 
     const records = [...state.docs.entries()].filter(([key]) => key.startsWith("robotTeamAccess/"));
     expect(records).toHaveLength(1);
@@ -257,8 +265,25 @@ describe("applying", () => {
     expect(records[0][1]).not.toHaveProperty("applicationTermsAcceptance");
     expect(records[0][1]).not.toHaveProperty("termsAcceptance");
     expect(records[0][1]).not.toHaveProperty("termsAcceptedByUid");
-    expect([...state.docs.keys()].some(key => key.startsWith("captureOutbox/"))).toBe(false);
+    const receipts = outboxRows();
+    expect(receipts.map(row => row.kind)).toEqual(["robot_team_application_status", "robot_team_application_status"]);
+    for (const row of receipts) {
+      expect(row).toMatchObject({ to: "ada@arm.example", subject: "Your application to see jobs on Blueprint" });
+      expect(row.body).toContain("Your application to see jobs on Blueprint is saved.");
+      const token = /\/partners\/application\/(\S+)/.exec(row.body)?.[1] ?? "";
+      expect(verifyApplicationStatusToken(token)).toEqual({ recordId: early.accessRecordId("ada@arm.example") });
+    }
     expect(slack).toHaveBeenCalledTimes(1);
+  });
+
+  it("emails one address at most three of these a day, however many times the form names it", async () => {
+    for (let n = 0; n < 5; n += 1) {
+      const response = await fetch(`${base}/api/robot-team-access/apply`, { method: "POST",
+        headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify({ ...form, company: `Arm Co ${n}` }) });
+      expect(response.status).toBe(202);
+      await settleApplicationEmailsForTests();
+    }
+    expect(outboxRows().filter(row => row.to === "ada@arm.example")).toHaveLength(3);
   });
 
   // Stress test round 2 (2026-11-24): a hundred junk applications from a handful of addresses.
@@ -310,31 +335,60 @@ describe("applying", () => {
   // The rule (planner, 19:50Z): a company's acceptance exists only as a signed-in act of its own; nothing an unsigned
   // request sends can create, replace or carry one, or change a record that has been decided.
   it.each([
-    ["an approved deployment company that never accepted", { status: "approved", partnerRole: "deployment" }],
+    ["an approved deployment company that never accepted", { status: "approved", partnerRole: "deployment" }, "robot_team_sign_in_link"],
     ["an approved deployment company that accepted", { status: "approved", partnerRole: "deployment",
-      termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: "uid-ada" }],
-    ["an approved technology partner", { status: "approved", partnerRole: "technology" }],
-    ["a declined application", { status: "declined", partnerRole: "deployment" }],
-  ])("leaves %s exactly as it is and answers as for a new application", async (_label, decided) => {
+      termsAcceptance: currentTermsAcceptance(), termsAcceptedByUid: "uid-ada" }, "robot_team_sign_in_link"],
+    ["an approved technology partner", { status: "approved", partnerRole: "technology" }, "robot_team_sign_in_link"],
+    ["a waiting technology partner", { status: "applied", partnerRole: "technology", decidedAtIso: null, decidedBy: null },
+      "robot_team_application_status"],
+  ])("leaves %s exactly as it is, answers as for a new application, and tells only its own inbox", async (_label, decided, emailed) => {
     const id = early.accessRecordId("ada@arm.example");
     const now = "2026-09-23T00:00:00.000Z";
-    const stored = { ...application, email: "ada@arm.example", ...decided, appliedAtIso: now, updatedAtIso: now,
-      decidedAtIso: now, decidedBy: "ops@tryblueprint.io", decisionNote: null };
+    const stored = { ...application, email: "ada@arm.example", appliedAtIso: now, updatedAtIso: now,
+      decidedAtIso: now, decidedBy: "ops@tryblueprint.io", decisionNote: null, ...decided };
     state.docs.set(`robotTeamAccess/${id}`, stored as never);
     const before = new Map(state.docs);
     const fresh = await fetch(`${base}/api/robot-team-access/apply`, { method: "POST", headers: { "content-type": "application/json", ...CSRF },
       body: JSON.stringify({ ...form, email: "someone-new@arm.example" }) });
     const newAnswer = { status: fresh.status, body: await fresh.json() };
+    await settleApplicationEmailsForTests();
+    await vi.waitFor(() => expect(companyCheck).toHaveBeenCalled());
     state.docs.clear();
     for (const [key, value] of before) state.docs.set(key, value);
     const response = await fetch(`${base}/api/robot-team-access/apply`, { method: "POST", headers: { "content-type": "application/json", ...CSRF },
       body: JSON.stringify({ ...form, company: "Mallory Corp", name: "Mallory", partnerRole: "deployment" }) });
     expect({ status: response.status, body: await response.json() }).toEqual(newAnswer);
+    await settleApplicationEmailsForTests();
     expect(state.docs.get(`robotTeamAccess/${id}`)).toEqual(stored);
-    // Nothing but the address's daily count (`APPLICATIONS_PER_ADDRESS_DAILY`), which every application from it takes alike.
-    expect([...state.docs.keys()].filter(key => !before.has(key) && !key.startsWith("durableDailyCap"))).toEqual([]);
+    // Nothing but the daily counts, which every application takes alike, and the one email to the address's own inbox:
+    // an approved company's sign-in link, or a waiting application's status link. Only that inbox sees which.
+    const added = [...state.docs.keys()].filter(key => !before.has(key) && !key.startsWith("durableDailyCap"));
+    expect(added).toEqual([expect.stringMatching(new RegExp(`^captureOutbox/${emailed}:${id}:`))]);
+    expect(state.docs.get(added[0])).toMatchObject({ to: "ada@arm.example" });
     const { companyMaySeeJobs } = await import("../utils/companyTerms");
     expect(companyMaySeeJobs(state.docs.get(`robotTeamAccess/${id}`) as never)).toBe(Boolean((decided as { termsAcceptedByUid?: string }).termsAcceptedByUid));
+  });
+
+  // Owner, 2026-12-02: a decline is no longer permanent. The record goes back to waiting with the new details and a new
+  // application date, keeps the decline in its history, and is checked again; the answer is the same as for anyone.
+  it("lets a declined company apply again: back to waiting, its decline kept, checked again, and its inbox told", async () => {
+    const id = early.accessRecordId("ada@arm.example");
+    const then = "2026-09-23T00:00:00.000Z";
+    state.docs.set(`robotTeamAccess/${id}`, { ...application, email: "ada@arm.example", partnerRole: "deployment", status: "declined",
+      appliedAtIso: then, updatedAtIso: then, decidedAtIso: then, decidedBy: "ops@tryblueprint.io", decisionNote: "Website down",
+      noteForCompany: true, teamIds: ["team-1"], companyCheck: { outcome: "needs_owner", reasons: ["website_unreadable"] } } as never);
+    const response = await fetch(`${base}/api/robot-team-access/apply`, { method: "POST", headers: { "content-type": "application/json", ...CSRF },
+      body: JSON.stringify({ ...form, company: "Arm Co Robotics" }) });
+    expect({ status: response.status, body: await response.json() }).toEqual({ status: 202, body: { status: "applied", notificationStatus: "not_requested" } });
+    await settleApplicationEmailsForTests();
+    const record = state.docs.get(`robotTeamAccess/${id}`) as Record<string, unknown>;
+    expect(record).toMatchObject({ status: "applied", company: "Arm Co Robotics", decidedAtIso: null, decidedBy: null, decisionNote: null,
+      teamIds: ["team-1"], decisionHistory: [{ status: "declined", appliedAtIso: then, decidedAtIso: then, decidedBy: "ops@tryblueprint.io",
+        decisionNote: "Website down", noteForCompany: true }] });
+    expect(record.appliedAtIso).not.toBe(then);
+    expect(record).not.toHaveProperty("companyCheck");
+    await vi.waitFor(() => expect(companyCheck).toHaveBeenCalledWith(expect.objectContaining({ email: "ada@arm.example", status: "applied" })));
+    expect(outboxRows().map(row => row.kind)).toEqual(["robot_team_application_status"]);
   });
 });
 
@@ -453,7 +507,8 @@ describe("an application has no fit checklist", () => {
       method: "POST", headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify({ ...form, partnerRole: "technology" }),
     });
     expect(response.status).toBe(202);
-    await vi.waitFor(() => expect(slack).toHaveBeenCalledWith({ email: "ada@arm.example", autoApproved: false }));
+    // The plain bell, with the one-press links while it waits (owner, 2026-12-02).
+    await vi.waitFor(() => expect(slack).toHaveBeenCalledWith(expect.objectContaining({ email: "ada@arm.example", autoApproved: false })));
     expect(companyCheck).not.toHaveBeenCalled();
   });
 

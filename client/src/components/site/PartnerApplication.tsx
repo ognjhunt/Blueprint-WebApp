@@ -6,19 +6,24 @@ import { companyJobReturnPath } from "@/lib/authReturnPath";
 import { applicantWebsiteWithScheme } from "@/lib/companyApplicant";
 
 /**
- * The saved application: what to watch for, nothing of how approval works (owner, 2026-12-01: "basically internal/TMI").
- * The same words as Find jobs says while the application waits (`RobotTeamEarlyAccess`).
+ * The saved application: one line, the same for every address (owner, 2026-12-02). The form is unsigned, so the page
+ * never says whether an address applied before, was approved or declined; the address's own inbox gets the link to follow
+ * the application (or an approved company's sign-in link), and that page says where it stands
+ * (`/partners/application/:token`). Nothing of how approval works (owner, 2026-12-01: "basically internal/TMI").
  */
-export const APPLICATION_SAVED_LINES = "We'll email you if your company is approved.";
+export const APPLICATION_SAVED_LINES = "We've emailed you a link to follow it.";
+
+/** What the form starts with: a declined company's own application, on its page, to apply again. */
+export type PartnerApplicationInitial = Partial<{ name: string; email: string; company: string; website: string }>;
 
 /**
  * The one application a deployment company sends to see jobs (on `/partners`; `/contact/robot-team` points here). Four
  * fields: your name, work email, company and company website. Nothing is agreed here; the signed-in agreement before
  * the first job is what counts (`companyTerms.ts`).
  */
-export function PartnerApplication({ returnToJob: forJob, heading = "Apply to see jobs" }: {
+export function PartnerApplication({ returnToJob: forJob, heading = "Apply to see jobs", initial, submitLabel = "Apply" }: {
   /** The job the application was started from (a job's gated page): the approval email brings the company back to it. */
-  returnToJob?: string; heading?: string } = {}) {
+  returnToJob?: string; heading?: string; initial?: PartnerApplicationInitial; submitLabel?: string } = {}) {
   const [interactive, setInteractive] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "saved" | "error">("idle");
   const [error, setError] = useState("");
@@ -68,16 +73,16 @@ export function PartnerApplication({ returnToJob: forJob, heading = "Apply to se
       <fieldset disabled={!interactive || state === "sending"}>
         <legend className="sr-only">Your company</legend>
         <div className="ms-form-row">
-          <label>Your name<input name="name" autoComplete="name" maxLength={120} required /></label>
-          <label>Work email<input name="email" type="email" autoComplete="email" maxLength={320} required /></label>
+          <label>Your name<input name="name" autoComplete="name" maxLength={120} required defaultValue={initial?.name} /></label>
+          <label>Work email<input name="email" type="email" autoComplete="email" maxLength={320} required defaultValue={initial?.email} /></label>
         </div>
-        <label>Company<input name="company" autoComplete="organization" maxLength={160} required /></label>
+        <label>Company<input name="company" autoComplete="organization" maxLength={160} required defaultValue={initial?.company} /></label>
         {/* A plain text field read as a website (C-6): "example.com" is taken, never refused by the browser for its missing https://. */}
         <label>Company website<input name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false}
-          maxLength={300} required placeholder="example.com" /></label>
+          maxLength={300} required placeholder="example.com" defaultValue={initial?.website} /></label>
       </fieldset>
       {error && <p role="alert">{error} Your entries are still here. You can also <a href="mailto:hello@tryblueprint.io">contact us</a>.</p>}
-      <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : "Apply"}<ArrowRight size={18} aria-hidden="true" /></button>
+      <button className="ms-button" disabled={!interactive || state === "sending"}>{state === "sending" ? "Saving…" : submitLabel}<ArrowRight size={18} aria-hidden="true" /></button>
       {/* A notice, not a tick: nothing is agreed on this form (owner, 2026-11-23). */}
       <p className="ms-form-note"><a className="ms-form-note-link" href={PRIVACY_URL}>Privacy Policy</a></p>
       <noscript><p>Enable JavaScript to apply, or email your name, your company and its website to <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p></noscript>

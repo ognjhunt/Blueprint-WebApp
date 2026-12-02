@@ -85,6 +85,7 @@ const { requestIntroduction } = await import("../utils/jobIntroductions");
 const { loadSiteCompanyActivity } = await import("../utils/jobCompanies");
 const { deliverOutbox } = await import("../utils/captureOutbox");
 const { accessRecordId } = await import("../utils/robotTeamEarlyAccess");
+const { settleApplicationEmailsForTests } = await import("../utils/applicationReceipt");
 
 const ID = "req-e2";
 const CAPTURE = `walkthrough-${ID}`;
@@ -554,7 +555,9 @@ describe("T2 the unsigned application form cannot create, replace or carry an ac
     expect(recordOf(NORTH)).toEqual(before);
     expect(companyMaySeeJobs(recordOf(NORTH) as never)).toBe(false);
     expect((await page()).status).toBe(403);
-    expect(outbox().filter(row => row.to === NORTH.email)).toEqual([]);
+    // Only its own inbox hears of it: its sign-in link (owner, 2026-12-02), never an acceptance or a change.
+    await settleApplicationEmailsForTests();
+    expect(outbox().filter(row => row.to === NORTH.email).map(row => row.kind)).toEqual(["robot_team_sign_in_link"]);
   });
 
   it("leaves a technology partner a technology partner", async () => {
