@@ -232,7 +232,14 @@ test("the site is emailed once per job when an offer first fits: no company name
   const expected: Record<string, number> = {};
   for (const item of proven) expected[item.requestId] = ((await siteOffers(item))?.offers.length ?? 0) > 0 ? 1 : 0;
   await log("offer-notice", { counts, expected });
-  expect(counts).toEqual(expected);
+  // A job is listed as it is posted (owner, 2026-12-02), so its one notice may be queued before the site's own answers rule
+  // an offer out. The outbox checks the fit again before it sends (`siteOfferNoticeIsCurrent`): such a notice is never sent.
+  for (const item of proven) {
+    expect.soft(counts[item.requestId], `${item.requestId}: one notice at most`).toBeLessThanOrEqual(1);
+    if (expected[item.requestId] === 1) expect.soft(counts[item.requestId], `${item.requestId}: its notice`).toBe(1);
+    else expect.soft((await outbox(request, item.requestId)).filter(row => row.kind === "site_offers_fit" && row.status === "sent"),
+      `${item.requestId}: nothing fits now, so nothing was sent`).toEqual([]);
+  }
   // A job with nothing that fits when it is sent: no notice; then a company publishes an offer that fits, and the sweep
   // queues the job's one notice; a second offer and a second sweep send none more.
   const lone = await site(browser, request, MOP, "Anchorage, Alaska", [["size", "under_30cm"]]);

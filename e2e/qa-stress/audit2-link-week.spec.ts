@@ -207,7 +207,11 @@ test("hand-offs round 2: a busy first week for a site with three jobs and compan
     await laptop.page.goto(`${ORIGIN}/capture-upload/${s1.token}`);
     await settle(laptop.page, 2_000);
     const t = Date.now();
-    await laptop.page.getByLabel(/6-digit code/i).first().fill(s1.code ?? "000000");
+    // Since 2026-12-02 (owner) the code is asked for beside a press that needs it: the laptop presses "Ask to meet", which is
+    // refused before anything is recorded, and the field opens there.
+    const codeField = laptop.page.getByLabel(/6-digit code/i).first();
+    if (!await codeField.isVisible().catch(() => false)) await laptop.page.getByRole("button", { name: "Ask to meet" }).first().click();
+    await codeField.fill(s1.code ?? "000000");
     await laptop.page.getByRole("button", { name: "Use code" }).first().click();
     await laptop.page.waitForTimeout(2_500);
     await shot(laptop.page, "x02-laptop-code-accepted-1280.png");
