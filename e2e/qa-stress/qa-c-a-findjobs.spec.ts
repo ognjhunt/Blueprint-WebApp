@@ -117,7 +117,7 @@ test("Find jobs and the job page over listed described jobs of every kind and jo
   const byId = new Map(items.map(item => [item.id, item]));
   expect.soft(byId.has(unproven.requestId), "an unproven described job is listed").toBe(true);
   expect.soft(byId.get(unproven.requestId)?.validated?.emailVerified, "its poster's email not verified yet").toBe(false);
-  const ours = [...jobs.map(job => job.requestId), ...videoJobs.map(job => job.requestId)];
+  const ours = [...jobs.map(job => job.requestId), ...videoJobs.map(job => job.requestId), unproven.requestId];
   expect.soft(items.length, "every listed job of this run, and no other").toBe(ours.length);
   for (const job of jobs) {
     const item = byId.get(job.requestId);

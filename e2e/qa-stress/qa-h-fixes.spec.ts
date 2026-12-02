@@ -36,7 +36,8 @@ const focusedHeading = (page: Page) => page.evaluate(() => {
 test("a described job's steps on its page: focus goes to the new step's heading", async ({ page }) => {
   const missing = await postDescribed(page);
   await page.getByRole("button", { name: "Skip for now", exact: true }).press("Enter");
-  await expect.poll(() => focusedHeading(page)).toBe("Your job is saved.");
+  // Posted at once, its poster proven or not (owner, 2026-12-02: "post and done").
+  await expect.poll(() => focusedHeading(page)).toBe("Your job is posted.");
   await page.getByRole("button", { name: "See my job", exact: true }).press("Enter");
   await expect.poll(() => focusedHeading(page)).toBe("Your job");
   await page.getByTestId("add-video-card").getByRole("button", { name: "Add a video", exact: true }).press("Enter");

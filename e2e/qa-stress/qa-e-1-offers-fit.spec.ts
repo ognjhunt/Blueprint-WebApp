@@ -175,13 +175,14 @@ test("the site's page shows the offers that fit at once after posting, before an
   sites.push(posted);
   posted.context.on("request", req => { const url = new URL(req.url()); if (!/^(127\.0\.0\.1|localhost)$/.test(url.hostname)) outsideRequests.push(url.host); });
   const page = posted.page;
-  // Not listed yet (the poster is not proven): the offers that fit, with no button.
+  // Listed as it is posted (owner, 2026-12-02), before its poster opens the emailed link: the offers that fit, each with
+  // its button; the press itself asks for the emailed link's proof (finding I-2).
   const section = page.locator("section.site-pilot-offers");
   await expect(section).toBeVisible({ timeout: 30_000 });
   await expect(section.getByRole("heading", { name: "Deployment offers that fit your job" })).toBeVisible();
   await expect(section.getByRole("heading", { name: alder.name })).toBeVisible();
   await expect(section.getByRole("heading", { name: birch.name })).toBeVisible();
-  await expect(section.getByRole("button", { name: "Ask to meet" })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Ask to meet" })).toHaveCount(2);
   await page.screenshot({ path: `${EVIDENCE}/screens/fit-before-proof.png`, fullPage: true });
   const waitingText = await section.innerText();
   await log("site-page", { case: "before proof", requestId: posted.requestId, text: waitingText });
@@ -192,7 +193,7 @@ test("the site's page shows the offers that fit at once after posting, before an
   await expect(section).toContainText("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
   // No icon is stored for a company whose website the harness cannot reach: its initials.
   await expect(birchCard.locator("img")).toHaveCount(0);
-  // Once listed, each card has its button.
+  // Once proven, each card keeps its button.
   await proveByEmail(request, posted);
   await page.reload();
   await expect(section.getByRole("button", { name: "Ask to meet" }).first()).toBeVisible({ timeout: 30_000 });

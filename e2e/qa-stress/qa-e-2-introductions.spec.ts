@@ -452,19 +452,16 @@ test("a withdrawn job and an unlisted job cannot ask for an offer or be confirme
   await log("withdrawn", { case: "site press after withdrawal", body: press.body });
   expect(sentNow.filter(mail => mail.to.includes(yew.email.toLowerCase()) && /^A site asked for your (deployment )?offer\b/.test(mail.subject))).toEqual([]);
 
-  // Not listed yet (the poster has not opened the emailed link): offers shown, no request possible.
-  const unproven = await job(browser, request, "unlisted", { unproven: true });
+  // A job whose poster has not opened the emailed link is listed as it is posted (owner, 2026-12-02): companies see it and
+  // may send their offer, but its own browser cannot press until it is proven (finding I-2, owner 2026-11-30).
+  const unproven = await job(browser, request, "unproven", { unproven: true });
   const offers = await siteOffers(unproven);
-  expect(offers?.waitingForListing).toBe(true);
-  const unlistedRef = offers!.offers.find(offer => offer.company.name === yew.name)!.offerRef;
-  const unlistedPress = await sitePress(unproven, unlistedRef);
-  // Its browser never opened the emailed link, so it cannot press at all (finding I-2, owner 2026-11-30), before anything is
-  // read or recorded; once it has, the press is refused as not listed.
-  expect(unlistedPress).toEqual({ status: 403, body: { ok: false, code: "site_proof_required",
+  expect(offers?.waitingForListing).not.toBe(true);
+  const unprovenRef = offers!.offers.find(offer => offer.company.name === yew.name)!.offerRef;
+  const unprovenPress = await sitePress(unproven, unprovenRef);
+  expect(unprovenPress).toEqual({ status: 403, body: { ok: false, code: "site_proof_required",
     error: "Open the link we emailed to you to meet this company." } });
-  expect((await companyJob(request, yew, unproven.requestId)).status).toBe(404);
-  const unlistedSend = await companyPilotPress(request, yew, unproven.requestId, "offer");
-  expect(unlistedSend.status).toBe(409);
+  expect((await companyJob(request, yew, unproven.requestId)).status).toBe(200);
   // A sentence with a contact detail holds the job: offers shown, no request possible.
   const held = await job(browser, request, "held", { unproven: true, task: "Move cartons from the conveyor onto the cart, call 415 555 0177 first." });
   await proveByEmail(request, held).catch(error => log("withdrawn", { case: "held listing", error: String(error).slice(0, 300) }));

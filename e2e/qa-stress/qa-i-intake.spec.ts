@@ -189,7 +189,7 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   expect(stranger.status).toBe(201);
   const strangerToken = stranger.token!;
   expect(payloadOf(strangerToken).via, "the browser's link is not an emailed one").toBeUndefined();
-  // The stranger opens its own job: no proof, never listed, never counted with the victim's.
+  // The stranger opens its own job: no proof, never counted with the victim's.
   await strangerBrowser.get(`${ORIGIN}/api/site-task-brief/${strangerToken}/status`);
   const strangerDoc = await firestoreDoc(request, `inboundRequests/${stranger.requestId}`);
   const strangerAccess = (await jobRecord(request, stranger.requestId)).access;
@@ -247,7 +247,9 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   await dumpOutbox(request, "I-stranger", [victim.requestId, stranger.requestId, nobody.requestId]);
   await strangerBrowser.dispose();
 
-  expect.soft(strangerAccess.listed, "the stranger's job is never listed").toBe(false);
+  // Listed as it is posted (owner, 2026-12-02), read by companies as a poster not verified; it reaches nothing of the
+  // victim's, and its own browser cannot press what shares contact details (I-2 below).
+  expect.soft(strangerAccess.listed, "the stranger's job is listed as it is posted").toBe(true);
   expect.soft(strangerDoc?.poster_email_proof ?? null, "a typed address proves nothing").toBeNull();
   for (const row of yourJobs) expect.soft(row.to, "Your jobs goes only to the job's own address").toBe(victimEmail.toLowerCase());
   expect.soft(enumeration.addressWithJobs.answers, "the same answer whether or not the address has jobs").toEqual(enumeration.addressWithout.answers);
@@ -368,7 +370,9 @@ test("B-1: a proven address's third job of a day gets its first email; an unprov
   const third = thirdStatus.companyStatus?.described;
   expect(third).toMatchObject({ listed: true, unproven: true });
   expect(thirdStatus).toMatchObject({ proofCodeEntry: true, proofCodeHeld: true });
-  expect(JSON.stringify(thirdStatus)).not.toMatch(/limit|reason|suppression/);
+  // Nothing says why the email was held: no limit and no suppression (the page's own "outlook" carries an unrelated
+  // `reason` key, null here).
+  expect(JSON.stringify(thirdStatus)).not.toMatch(/limit|suppress/);
   expect(await statusOf(u[0].token!)).not.toHaveProperty("proofCodeHeld");
   // A fresh link (the expired page's "Email me a new link") still proves the poster when it is opened.
   expect((await request.post(`${ORIGIN}/api/site-task-brief/${u[2].token}/fresh-link`, { data: {} })).status()).toBe(202);

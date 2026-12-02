@@ -30,6 +30,9 @@ test("the name check and the summary line on a described job, both sides, and th
 
   const sentence = "Stack sealed cartons from the conveyor onto the pallet and ask Maria.";
   const site = { email: `site-f-${stamp}@example.test` };
+  // The passes are counted from before the post: a job is listed as it is posted (owner, 2026-12-02), so its one summary
+  // pass may run before any company opens it.
+  const before = await health(page);
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
   await page.locator("#start-task").fill(sentence);
   await page.locator("#start-location").fill("Austin");
@@ -51,7 +54,6 @@ test("the name check and the summary line on a described job, both sides, and th
   await expect.poll(async () => (await jobRecord(request, requestId)).access.listed, { timeout: 30_000 }).toBe(true);
 
   // The company reads the sentence with the name out, and the chips beside it once the summary pass has run.
-  const before = await health(page);
   const saw: string[] = [];
   const { context, page: companyPage } = await companyBrowser(browser, company, missing, requestId, { saw });
   const label = "Summary by Blueprint, from the site's words";
@@ -113,7 +115,7 @@ test("the name check and the summary line on a described job, both sides, and th
   const mailNames = companyMail.filter(row => /Maria/.test(`${row.subject}\n${row.body}`)).map(row => row.kind);
   const newJobTitle = /^New job on Blueprint: (.+)$/.exec(companyMail.find(row => row.kind === "robot_team_new_task")?.subject ?? "")?.[1] ?? null;
   fs.writeFileSync(`${LANE_EVIDENCE}/browser-run.json`, JSON.stringify({ requestId, before, after,
-    summaryPassesAfterCompanyOpened: after.summaryLine.calls - before.summaryLine.calls, confirmationShown, missing,
+    summaryPassesForTheJob: after.summaryLine.calls - before.summaryLine.calls, confirmationShown, missing,
     companyMail: companyMail.map(row => ({ kind: row.kind, subject: row.subject })), heading, newJobTitle, mailNames }, null, 2));
   expect.soft(mailNames, "no email to the company names the person the check took out").toEqual([]);
   expect(after.summaryLine.calls - before.summaryLine.calls).toBe(1);
