@@ -595,3 +595,84 @@ describe("retired pilot notices", () => {
       expect(sendEmailMock).not.toHaveBeenCalled();
     });
 });
+
+describe("a pass sends several rows at once (audit R1, 2026-12-02)", () => {
+  async function enqueueMany(count: number) {
+    for (let i = 0; i < count; i++) await enqueueOutbox(entry({ idempotencyKey: `req-1:fresh_link:${i}`, kind: "fresh_link",
+      to: `site${i}@example.invalid`, body: `link ${i}` }));
+  }
+  const sentTo = () => sendEmailMock.mock.calls.map(([options]) => options.to as string);
+
+  it("keeps at most `concurrency` sends in flight, and sends every row once", async () => {
+    await enqueueMany(12);
+    let inFlight = 0, most = 0;
+    let open!: () => void;
+    const gate = new Promise<void>(resolve => { open = resolve; });
+    sendEmailMock.mockImplementation(async () => {
+      inFlight++; most = Math.max(most, inFlight);
+      await gate;
+      inFlight--;
+      return { sent: true, provider: "resend", messageId: "accepted" };
+    });
+    const pass = deliverOutbox({ concurrency: 4 });
+    await vi.waitFor(() => expect(inFlight).toBe(4), { timeout: 5_000, interval: 5 });
+    // Every lane is held: no fifth send starts.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(sendEmailMock).toHaveBeenCalledTimes(4);
+    open();
+    await expect(pass).resolves.toMatchObject({ examined: 12, sent: 12 });
+    expect(most).toBe(4);
+    expect(new Set(sentTo()).size).toBe(12);
+    expect(sentTo()).toHaveLength(12);
+  });
+
+  it("never sends a row twice when two passes of four lanes overlap, whatever the answers", async () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      sharedFakeFirestoreState.docs.clear();
+      sharedFakeFirestoreState.docs.set("inboundRequests/req-1", { request: { consent_attestation: {
+        granted: true, statement_version: "2026-09-18.v1", recorded_at_iso: "2026-01-01T00:00:00Z",
+      } } });
+      sendEmailMock.mockReset();
+      await enqueueMany(10);
+      let random = seed;
+      const next = () => { random = (Math.imul(random, 1664525) + 1013904223) >>> 0; return random; };
+      sendEmailMock.mockImplementation(async () => {
+        await microtasks(next() % 31);
+        const answer = next() % 4;
+        if (answer === 0) return { sent: false, provider: "resend", messageId: null, outcome: "unknown", failure: "unknown" };
+        if (answer === 1) throw new Error("connection lost");
+        return { sent: true, provider: "resend", messageId: `ack-${seed}` };
+      });
+      await Promise.all([deliverOutbox({ concurrency: 4 }), deliverOutbox({ concurrency: 4 })]);
+      expect(sentTo().length, `seed ${seed}`).toBe(10);
+      expect(new Set(sentTo()).size, `seed ${seed}`).toBe(10);
+    }
+  });
+
+  it("starts no further row once asked to stop, and finishes the ones under way", async () => {
+    await enqueueMany(8);
+    let stop = false;
+    sendEmailMock.mockImplementation(async () => {
+      stop = true;
+      await microtasks(10);
+      return { sent: true, provider: "resend", messageId: "accepted" };
+    });
+    const summary = await deliverOutbox({ concurrency: 2, shouldStop: () => stop });
+    expect(summary.sent).toBe(summary.examined);
+    expect(summary.examined).toBeLessThanOrEqual(2);
+    expect(sendEmailMock.mock.calls.length).toBe(summary.examined);
+    const statuses = [...sharedFakeFirestoreState.docs.entries()].filter(([key]) => /^captureOutbox\/req-1:fresh_link:\d$/.test(key))
+      .map(([, value]) => value.status);
+    expect(statuses.filter(status => status === "pending")).toHaveLength(8 - summary.examined);
+  });
+
+  it("reads its lanes from BLUEPRINT_OUTBOX_SEND_CONCURRENCY: 4 by default, 1 to 8", async () => {
+    const { outboxSendConcurrency, PUMP_DELIVERY_BATCH } = await import("../utils/captureOutbox");
+    expect(PUMP_DELIVERY_BATCH).toBe(50);
+    expect(outboxSendConcurrency()).toBe(4);
+    for (const [value, lanes] of [["1", 1], ["6", 6], ["50", 8], ["0", 4], ["two", 4], ["2.5", 4]] as const) {
+      vi.stubEnv("BLUEPRINT_OUTBOX_SEND_CONCURRENCY", value);
+      expect(outboxSendConcurrency(), value).toBe(lanes);
+    }
+  });
+});

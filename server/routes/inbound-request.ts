@@ -27,6 +27,7 @@ import { PLACEHOLDER_TASK_SUMMARY, TASK_BRIEFS_COLLECTION, briefConfirmedAtSubmi
   projectConfirmationOntoJob, saveBrief, type SiteTaskSuccessCriteria } from "../utils/siteTaskBrief";
 import { deliverIntakeOpsNoticeAtIntake, initialIntakeOpsNotice } from "../utils/intakeOpsNotice";
 import { logger } from "../logger";
+import { trackBackgroundWork } from "../utils/gracefulShutdown";
 import { isValidEmailAddress } from "../utils/validation";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES, type EmailRefusal } from "../../client/src/lib/emailAddress";
 import { getRateLimitRedisClient, isRedisCommandReady, withRedisTimeout } from "../utils/rate-limit-redis";
@@ -2383,7 +2384,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       );
     }
 
-    Promise.all(automationPromises).catch((error) => {
+    // A deploy's shutdown lets these finish within its grace (`gracefulShutdown.ts`).
+    trackBackgroundWork(Promise.all(automationPromises)).catch((error) => {
       logger.error({ error }, "Error in automation promises");
     });
 

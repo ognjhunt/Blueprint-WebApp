@@ -313,6 +313,40 @@ function reportResendQuotaExhausted(reason: string) {
     .catch(() => undefined);
 }
 
+/**
+ * The longest one request to Resend may take (audit R1, 2026-12-02). The SDK sets no limit and Node's fetch waits up
+ * to 300 seconds for an answer, so one hung connection held every customer email behind it. A request cut here may
+ * still have reached Resend, so its outcome is unknown: the outbox sends it again under the same idempotency key,
+ * which Resend answers with its first answer instead of sending twice, and a caller with no key does not send again.
+ */
+export const RESEND_REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * How many requests a second this process makes to Resend. Resend limits a team, across all its API keys, to 10 a
+ * second by default and answers the rest with 429 (https://resend.com/docs/api-reference/rate-limit, read
+ * 2026-12-02); a refused outbox row waits out its backoff, nothing sent. Two a second leaves room for every other
+ * sender on the team. RESEND_MAX_REQUESTS_PER_SECOND changes it, 0 turns it off; tests are not paced unless they set it.
+ */
+export function resendRequestsPerSecond(): number {
+  const raw = process.env.RESEND_MAX_REQUESTS_PER_SECOND?.trim();
+  if (!raw) return process.env.NODE_ENV === "test" ? 0 : 2;
+  const value = Number(raw);
+  if (value === 0) return 0;
+  return Number.isFinite(value) && value > 0 ? Math.min(value, 100) : 2;
+}
+
+let nextResendRequestAtMs = 0;
+
+/** Waits for this process's next turn to call Resend, so requests start at most `resendRequestsPerSecond` a second. */
+async function waitForResendTurn(): Promise<void> {
+  const perSecond = resendRequestsPerSecond();
+  if (perSecond <= 0) return;
+  const nowMs = Date.now();
+  const startAtMs = Math.max(nowMs, nextResendRequestAtMs);
+  nextResendRequestAtMs = startAtMs + 1000 / perSecond;
+  if (startAtMs > nowMs) await new Promise(resolve => setTimeout(resolve, startAtMs - nowMs));
+}
+
 async function sendViaResend({
   to,
   subject,
@@ -333,16 +367,44 @@ async function sendViaResend({
 
   try {
     const resend = new Resend(config.apiKey);
-    const { data, error } = await resend.emails.send({
-      from: `${fromName || config.fromName} <${fromEmail || config.fromEmail}>`,
-      to,
-      replyTo,
-      subject,
-      text,
-      html,
-      attachments,
-      tags: resendTags(sendGridCategories, sendGridCustomArgs),
-    }, idempotencyKey ? { idempotencyKey } : undefined);
+    await waitForResendTurn();
+    // The SDK hands these options to fetch, so the signal closes the connection when time runs out. The race is what
+    // bounds the wait, whatever a later SDK does with the signal; the timer is cleared as soon as either side answers.
+    const controller = new AbortController();
+    const requestOptions = { ...(idempotencyKey ? { idempotencyKey } : {}), signal: controller.signal };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timed_out">(resolve => {
+      timer = setTimeout(() => { resolve("timed_out"); controller.abort(); }, RESEND_REQUEST_TIMEOUT_MS);
+    });
+    let answer: Awaited<ReturnType<typeof resend.emails.send>> | "timed_out";
+    try {
+      answer = await Promise.race([resend.emails.send({
+        from: `${fromName || config.fromName} <${fromEmail || config.fromEmail}>`,
+        to,
+        replyTo,
+        subject,
+        text,
+        html,
+        attachments,
+        tags: resendTags(sendGridCategories, sendGridCustomArgs),
+      }, requestOptions), timedOut]);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (answer === "timed_out") {
+      logger.error({
+        ...buildEmailLogContext({ event: "email_dispatch_failed", provider: "resend",
+          to, subject, text, html, replyTo, attachments, sendGridCategories, sendGridCustomArgs }),
+        failureReason: "provider_timeout",
+        timeoutMs: RESEND_REQUEST_TIMEOUT_MS,
+        outcome: "unknown",
+        failure: "unknown",
+      }, "Resend did not answer in time");
+      return { sent: false, provider: "resend", messageId: null,
+        error: new Error(`Resend did not answer within ${RESEND_REQUEST_TIMEOUT_MS / 1000} seconds`),
+        outcome: "unknown", failure: "unknown" };
+    }
+    const { data, error } = answer;
     if (error || !data?.id) {
       // The SDK converts transport exceptions to error objects with a null
       // statusCode. Only an explicit 4xx rejection proves non-acceptance;

@@ -11,7 +11,6 @@
  */
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { getGoogleMapsApiKey } from "@/lib/client-env";
-import { schedulePostLoadIdleTask } from "@/lib/idleTask";
 import { NEARBY_RADIUS_METERS, US_LOCATION_BIAS, rankLocations, type LocationOrigin } from "@/lib/location-preferences";
 import { googlePlaceParts, photonPlaceParts, type PlaceParts, type SiteLocationParts } from "@/lib/placeParts";
 
@@ -287,14 +286,10 @@ export function LocationAutocomplete(props: {
   const keepOpenUntil = useRef(0);
   const browserKey = getGoogleMapsApiKey();
 
-  // Google's script (about 330 KB) is warmed once the page has loaded and the
-  // browser is idle, or as soon as the field is focused, rather than racing
-  // the form itself for the network on a phone. A lookup still waits for it
-  // briefly (`lookUp`).
-  useEffect(() => {
-    if (!browserKey) return;
-    return schedulePostLoadIdleTask(() => void loadGoogleMaps(browserKey));
-  }, [browserKey]);
+  // Google's script (about 337 KB over 8 requests, measured 2026-12-02) loads when the field is first focused, not on
+  // every view of the form: a site that never reaches the place field never pays for it. Until it is ready the field
+  // is a plain text box; a lookup waits for it briefly, then asks Photon (`lookUp`), and "Use my location" and sending
+  // the form load it themselves.
 
   function cancelQuery() {
     if (debounce.current !== null) window.clearTimeout(debounce.current);
