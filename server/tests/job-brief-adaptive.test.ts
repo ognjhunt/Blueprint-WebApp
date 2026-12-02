@@ -210,6 +210,70 @@ describe("a job's brief at posting, from its description and place", () => {
   });
 });
 
+// Owner, 2026-12-02 ("remove friction"): the same one call names the words of the description that state the facts offer
+// matching reads; plain code keeps a value only from words the description holds that say it plainly, and stores it as
+// the site's answer, marked as read, never over the site's own.
+describe("what the description states, read in the brief's one call", () => {
+  const STATED = `${SENTENCE} Each carton is up to 30 lb, about 12 a minute.`;
+  const READS = [{ fact: "weight", quote: "up to 30 lb" }, { fact: "rate", quote: "about 12 a minute" },
+    // Not in the description: left out. Words with no value in them: left out.
+    { fact: "hours", quote: "two shifts" }, { fact: "size", quote: "wooden pallets" }, { fact: "pickup", quote: "from the packing line" }];
+
+  it("stores what it read as the site's answers with their words, in the same write as the brief, and asks nothing more of the model", async () => {
+    post(ID, STATED);
+    await scripted({ ...PALLET, factsRead: READS });
+    const { ensureJobBrief, siteQuestionsRead } = await import("../utils/jobBrief");
+    expect(await ensureJobBrief(ID)).not.toBeNull();
+    expect(inputs).toHaveLength(1);
+    expect(record().job_facts).toEqual({ maxLoadedWeightKg: "30lb", perHour: "over_300",
+      fromDescription: { maxLoadedWeightKg: "up to 30 lb", perHour: "about 12 a minute" }, updatedAtIso: expect.any(String) });
+    // The site's page reads them with their words; a company reads the values only, like any of the site's answers.
+    expect((await siteQuestionsRead(ID))?.jobFacts?.fromDescription).toEqual({ maxLoadedWeightKg: "up to 30 lb", perHour: "about 12 a minute" });
+    const { jobFactsInWords } = await import("../../client/src/lib/jobFacts");
+    expect(jobFactsInWords(record().job_facts, "Palletizing")).toEqual(["Heaviest loaded item: 30 lb (about 14 kg)", "Times an hour: More than 300"]);
+    const { companyFitSummary } = await import("../utils/companyJobPage");
+    const { screeningsFrom } = await import("../utils/freeTextScreening");
+    const everything = { ...screeningsFrom(new Map()), stateOf: (_writer: string, text: string) => ({ state: "shown" as const, text }) };
+    const known = { names: ["Hollowmere Suites"], organisations: ["Hollowmere Suites"], addresses: [], contacts: [] };
+    const rows = companyFitSummary({ jobBrief: (await ensureJobBrief(ID))!, estimates: null, sentence: STATED, facts: record().job_facts,
+      taskFamily: "Palletizing", reading: null, estimated: new Set() }, known, everything as never);
+    expect(rows.find(row => row.key === "maxLoadedWeightKg")).toMatchObject({ value: "30 lb (about 14 kg)", state: "stated" });
+    expect(JSON.stringify(rows)).not.toMatch(/up to 30 lb|about 12 a minute/);
+  });
+
+  it("never replaces the site's own answer, and the same words never fill one the site removed", async () => {
+    post(ID, STATED);
+    patch({ job_facts: { weight: "15_30kg", updatedAtIso: "2026-12-02T09:00:00.000Z" } });
+    await scripted({ ...PALLET, factsRead: READS });
+    const { ensureJobBrief } = await import("../utils/jobBrief");
+    await ensureJobBrief(ID);
+    // The site said the weight itself (as a range): the typed weight read from the description does not go over it.
+    expect(record().job_facts).toMatchObject({ weight: "15_30kg", perHour: "over_300", fromDescription: { perHour: "about 12 a minute" } });
+    expect(record().job_facts).not.toHaveProperty("maxLoadedWeightKg");
+    const { removeJobFactAnswer } = await import("../utils/jobFacts");
+    await removeJobFactAnswer(ID, "perHour");
+    // A changed description is a new brief: the rate's same words do not come back; a new statement of it would.
+    state.docs.set(`siteTaskBriefs/${ID}`, { summary: `${STATED} Two shifts.` });
+    await ensureJobBrief(ID);
+    expect(inputs).toHaveLength(2);
+    expect(record().job_facts).not.toHaveProperty("perHour");
+    expect(record().job_facts).toMatchObject({ hours: "two_shifts", fromDescription: { hours: "two shifts" },
+      removedFromDescription: { perHour: "about 12 a minute" } });
+  });
+
+  it("takes an answer it read off once the description no longer holds its words", async () => {
+    post(ID, STATED);
+    await scripted({ ...PALLET, factsRead: READS });
+    const { ensureJobBrief } = await import("../utils/jobBrief");
+    await ensureJobBrief(ID);
+    state.docs.set(`siteTaskBriefs/${ID}`, { summary: `${SENTENCE} Each carton is up to 30 lb.` });
+    await scripted({ ...PALLET, factsRead: [{ fact: "weight", quote: "up to 30 lb" }] });
+    await ensureJobBrief(ID);
+    expect(record().job_facts).toEqual({ maxLoadedWeightKg: "30lb", fromDescription: { maxLoadedWeightKg: "up to 30 lb" },
+      updatedAtIso: expect.any(String) });
+  });
+});
+
 describe("a follow-up", () => {
   it("is saved only once the site tapped the choice that asks it, as one of the brief's own questions", async () => {
     await scripted();
@@ -237,8 +301,7 @@ describe("a follow-up", () => {
       facts: { custom, updatedAtIso: "" }, taskFamily: "Palletizing", reading: null, estimated: new Set() }, known, everything as never)
       .map(row => [row.label, row.value]);
     expect(fit({ facing_one_way: 1 })).toEqual([["Heaviest carton", null], ["Which way cartons face", "No, any way"],
-      ["From the packing line", "from the packing line"], ["Hours a day", null], ["Approval", null], ["Who you're talking to", null],
-      ["People on the job", null]]);
+      ["From the packing line", "from the packing line"], ["Hours a day", null]]);
     expect(fit({ facing_one_way: 0, label_sides: 1 }).slice(1, 3)).toEqual([["Which way cartons face", "Yes, labels out"],
       ["Sides with a label", "Two sides"]]);
     // The title, once the screening keeps it whole; never one naming the site; not until the model pass has read it.
