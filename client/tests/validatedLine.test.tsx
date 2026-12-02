@@ -32,6 +32,8 @@ describe("the line's words", () => {
     expect(validatedLineParts({ answered: 1, video: true, decider: "recommend", wanted: "asap" }, "2026-11-30T01:00:00.000Z", NOW))
       .toEqual(["Poster recommends", "Wanted as soon as possible", "Video", "1 question answered", "Posted today"]);
     expect(validatedLineParts({ answered: 0, video: false }, "", NOW)).toEqual([]);
+    // A described job whose poster is not proven yet (owner, 2026-12-02): said as such, never as verified.
+    expect(validatedLineParts({ emailVerified: false, answered: 0, video: false }, "", NOW)).toEqual(["Poster's email not verified yet"]);
     for (const part of validatedLineParts(VALIDATED, "2026-11-28T09:00:00.000Z", NOW)) expect(part).not.toMatch(/verified site|site verified/i);
   });
 

@@ -1,6 +1,7 @@
 import { COMPANY_RESPONSE_LABELS } from "../../client/src/lib/companyResponses";
 import type { IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { INTRODUCTION_COMPANY_SUBJECTS } from "../../client/src/lib/companyJobActivity";
+import { posterEmailWords } from "../../client/src/lib/jobValidated";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, outboxRecipientMatches, type OutboxStatus } from "./captureOutbox";
 import { rowAwaitsDelivery } from "./captureOutboxRetry";
@@ -183,7 +184,7 @@ const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
  * company in on the way when it is not signed in already (`jobEmailUrl`), so the email leads straight to the job.
  */
 export function newJobEmail(params: { to: string; jobUrl: string; kind?: string | null; country?: string | null;
-  title?: string | null; facts?: readonly string[]; scope?: NewJobEmailScope }) {
+  title?: string | null; facts?: readonly string[]; scope?: NewJobEmailScope; posterEmailVerified?: boolean | null }) {
   const { facts, headline } = newJobFacts(params);
   return {
     subject: headline ? `${NEW_JOB_EMAIL_SUBJECT}: ${headline}` : NEW_JOB_EMAIL_SUBJECT,
@@ -192,15 +193,21 @@ export function newJobEmail(params: { to: string; jobUrl: string; kind?: string 
   };
 }
 
-/** One job's lines, as its new-job email says them: its title (else its kind), how often, and the country. */
-function newJobFacts(params: { kind?: string | null; country?: string | null; title?: string | null; facts?: readonly string[] }) {
+/**
+ * One job's lines, as its new-job email says them: its title (else its kind), how often, the country, and, for a job
+ * posted from its description, whether the poster's email is verified as the email is built (owner, 2026-12-02:
+ * `posterEmailWords`, as the job's card and page say it; they flip once it is, the email says it as of its sending).
+ */
+function newJobFacts(params: { kind?: string | null; country?: string | null; title?: string | null; facts?: readonly string[];
+  posterEmailVerified?: boolean | null }) {
   const kind = params.kind?.trim() && params.kind.trim() !== "Other" ? params.kind.trim() : null;
   const title = params.title?.trim() && !GENERIC_TITLES.has(params.title.trim()) ? params.title.trim() : null;
   const country = params.country?.trim() || null;
   const often = (params.facts ?? []).map(fact => fact.trim()).filter(Boolean);
+  const email = posterEmailWords(params.posterEmailVerified);
   // The title says the kind of job too; the kind alone only when there is no title.
   const facts = [...(title ? [`Job: ${title}`] : kind ? [`Kind of job: ${kind}`] : []),
-    ...(often.length ? [`How often: ${often.join(", ")}`] : []), ...(country ? [`Country: ${country}`] : [])];
+    ...(often.length ? [`How often: ${often.join(", ")}`] : []), ...(country ? [`Country: ${country}`] : []), ...(email ? [email] : [])];
   return { facts, headline: title ?? kind };
 }
 
@@ -213,7 +220,8 @@ export const JOB_DIGEST_SUBJECT = "New jobs on Blueprint";
 export const JOB_DIGEST_LINE = "You get one email a day listing the day's new jobs. Change this in Settings or unsubscribe below.";
 export const JOB_DIGEST_FITS_LINE = "You get one email a day listing the day's new jobs that fit your deployment offer. Change this in Settings or unsubscribe below.";
 export function jobDigestEmail(params: { to: string; day: string; jobs: ReadonlyArray<{ jobUrl: string; kind?: string | null;
-  country?: string | null; title?: string | null; facts?: readonly string[] }>; more: number; findJobsUrl: string; fits?: boolean }) {
+  country?: string | null; title?: string | null; facts?: readonly string[]; posterEmailVerified?: boolean | null }>; more: number;
+  findJobsUrl: string; fits?: boolean }) {
   const count = params.jobs.length + params.more;
   const day = new Date(`${params.day}T12:00:00.000Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
   const lead = `Sites posted ${count} new ${count === 1 ? "job" : "jobs"} on Blueprint on ${day}. Open one to see its job packet and respond.`;

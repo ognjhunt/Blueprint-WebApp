@@ -29,6 +29,7 @@ import { loadCompanyJobAccess } from "./teamJobAccess";
 import { companyJobHeadline, countryOf } from "./companyJobPage";
 import { companyJobTitleToSettle, storeSettledCompanyJobTitle } from "./companyJobTitle";
 import { readJobFacts } from "./jobFacts";
+import { posterVerifiedForCompanies } from "./jobValidated";
 import { rateInWords } from "../../client/src/lib/companyJobPage";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
@@ -135,6 +136,8 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     // with them (`rateInWords`); the category title when none could be settled (the site's identity could not be read).
     const title = storeTitle() ?? companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null);
     const often = rateInWords(readJobFacts(record));
+    // Whether the poster's email is verified, as the job's card and page say it (owner, 2026-12-02; `jobValidated.ts`).
+    const posterEmailVerified = posterVerifiedForCompanies(record, "described" in access && access.described === true);
     for (const company of companies) {
       tx.set(jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
         sentAtIso, sentBy: "system", sentByEmail: null });
@@ -148,7 +151,7 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
         continue;
       }
       const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(jobUrl, requestId, company), kind: access.details.taskFamily,
-        country, title, facts: often, scope: company.scope });
+        country, title, facts: often, scope: company.scope, posterEmailVerified });
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(requestId, company.id)), buildOutboxEntry({
         idempotencyKey: newJobAlertKey(requestId, company.id), requestId, kind: "robot_team_new_task", to: company.email,
         subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
@@ -336,9 +339,9 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
- * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the one
- * reminder of an unopened job link (`jobLinkReminder.ts`), the daily digests of new jobs (`jobDigest.ts`), and at most five
- * owed company website icons (`companyMark.ts`).
+ * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the daily
+ * digests of new jobs (`jobDigest.ts`), and at most five owed company website icons (`companyMark.ts`). The reminder of an
+ * unopened job link is gone (owner, 2026-12-02): a job is listed as it is posted, so there is nothing to remind.
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -356,9 +359,6 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
-        // The one reminder a guest's described job is owed 24 hours after posting while its link is unopened (X-1).
-        await import("./jobLinkReminder").then(({ sweepJobLinkReminders }) => sweepJobLinkReminders())
-          .catch(error => logger.warn({ err: error }, "Job link reminder sweep failed; it will retry"));
         // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
         await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
           .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));
