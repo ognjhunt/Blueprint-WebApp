@@ -320,6 +320,11 @@ App bundle uploads through the capture link take optional limits:
   `BLUEPRINT_AGENT_COST_STOP_15M_USD`,
   `BLUEPRINT_AGENT_COST_STOP_HOUR_USD`,
   `BLUEPRINT_AGENT_COST_STOP_DAY_USD`
+  The windows are read from spend counters (`agentSpendWindows`, one small
+  document per UTC hour; `server/agents/spend-windows.ts`), about 25 reads a
+  check whatever the number of runs, and need no index. For the first day and
+  an hour after the counters start (`agentSpendWindows/counting_since`), the
+  recent runs are read as before too and the larger of the two counts.
 - Optional analytics mirror:
   `BLUEPRINT_ANALYTICS_INGEST_ENABLED=1`
 - Optional per-lane model overrides:

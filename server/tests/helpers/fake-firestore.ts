@@ -11,6 +11,17 @@
 export type StoredDoc = Record<string, unknown>;
 
 /**
+ * A real `FieldValue.increment(n)` (from `firebase-admin/firestore`), applied
+ * as Firestore applies it in a merge: added to the number already there, or to
+ * 0. Read by its shape, so a test that reloads its modules still matches it.
+ */
+function incrementOperand(value: unknown): number | null {
+  if (!value || typeof value !== "object") return null;
+  const transform = value as { methodName?: unknown; operand?: unknown };
+  return transform.methodName === "FieldValue.increment" && typeof transform.operand === "number" ? transform.operand : null;
+}
+
+/**
  * What `FieldValue.delete()` resolves to here.
  *
  * A string rather than a symbol because documents are cloned through JSON,
@@ -101,6 +112,11 @@ function deepMerge(
       delete merged[key];
       continue;
     }
+    const operand = incrementOperand(value);
+    if (operand !== null) {
+      merged[key] = (typeof merged[key] === "number" ? merged[key] as number : 0) + operand;
+      continue;
+    }
     if (
       value !== null &&
       typeof value === "object" &&
@@ -114,9 +130,19 @@ function deepMerge(
       merged[key] = deepMerge(existing, value);
       continue;
     }
+    // A new map that carries an increment is merged into nothing, so the increment applies to 0.
+    if (containsIncrement(value)) {
+      merged[key] = deepMerge({}, value as Record<string, unknown>);
+      continue;
+    }
     merged[key] = clone(value);
   }
   return merged;
+}
+
+function containsIncrement(value: unknown): boolean {
+  return Boolean(value) && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype
+    && Object.values(value as Record<string, unknown>).some(entry => incrementOperand(entry) !== null || containsIncrement(entry));
 }
 
 type QueryFilter = { field: string; op: string; value: unknown };
