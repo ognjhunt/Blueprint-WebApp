@@ -123,7 +123,7 @@ grep -n 'NO_TESTED_ANSWER_VERSION =' client/src/lib/legalAcceptance.ts
 grep -n 'SHARING_STATEMENT_VERSIONS:' "$BLUEPRINT_PIPELINE_ROOT/src/blueprint_pipeline/sharing_statement.py"
 grep -n 'per_job_cap_usd' contracts/pipeline/website-job-spend-cap.v1.json "$BLUEPRINT_PIPELINE_ROOT/config/website_job_spend_cap.v1.json"
 grep -n -A2 'monthly_limit' "$BLUEPRINT_PIPELINE_ROOT/config/account_monthly_spend_limit.v1.json"
-grep -n 'global: 5,' server/utils/betaAbuseCaps.ts
+grep -n 'Number(raw) === 0' server/utils/betaAbuseCaps.ts
 ```
 
 **C6, the two withdrawal checks** (gate check P3; from the 2026-11-27 privacy
@@ -196,7 +196,7 @@ python3 scripts/operator_door.py status | python3 -c "import json,sys; w=json.lo
 | M1 | The account's monthly limit is set and not reached | C2 `money`; C5 grep 6 | `admission_allowed True`, `limit_reached False` | **pass.** $350.88 counted of $400 at 00:08Z on 11-27 (87.7%); November's $400 is an override on a $300 limit. Alerts: the 80% page, and a forecast that reaches the limit on 2026-11-30 at $12.67 a day, a lower bound | Hard stop, site wave |
 | M2 | The headroom covers the wave | C2 `money`, `fixed_so_far`; arithmetic in section 4 | Headroom, less fixed spend to the month's end, is at least the wave size times $16.20. Report how many fit at the $40 cap | **fail for a site wave.** $49.12 headroom at 00:08Z on 11-27, about $34 of fixed spend to come, about $15 left: 0 jobs at $16.20 or at $40. Not needed for a company wave | Hard stop on the size of a site wave |
 | M3 | The job cap is $40 in both repos and no job passed it | C5 grep 5; C2 `highest_job_usd` | Both files read `"40"`; every job at or under 40 | **pass.** Both `"40"` (`contracts/pipeline/website-job-spend-cap.v1.json:3`); highest job $26.63 | Hard stop, site wave |
-| M4 | The intake cap is 5 new jobs a day | C5 grep 7; C1 `intake_today` | Code default 5, and the day's counter shows `limit=5` | **pass.** `server/utils/betaAbuseCaps.ts:47`; the last counter written, for 2026-11-23, reads `limit 5` (`durableDailyCaps`) | Hard stop, site wave |
+| M4 | Intake is open: there is no daily cap on new jobs (owner, 2026-12-02; it was 5 a day), and the kill switch is not set | C5 grep 7; C1 `intake_today`; the web service's start-up log | The kill switch reads only `0` (grep 7), and the start-up log has no `intake_closed` line | Not read since the change. On 2026-11-27 the cap was 5 (`limit 5` on the 2026-11-23 counter) | Hard stop, site wave |
 | M5 | The invitee allowlist is in the state the owner chose | The Render web service's Environment page or its start-up log line `invitee_allowlist_unset` (`server/index.ts:58-66`); the owner reads it | Unset by decision, or set and holding every invited site's email or domain (`server/utils/inviteeAllowlist.ts:20-32`) | **unknown.** No public endpoint shows it | Hard stop, site wave |
 | M6 | The spend guard can see every provider | C2 `spend_guard` | `passed`, `provider_zero_verified True` | **fail.** `blocked`, `runpod_inventory_query_failed`: the retired RunPod key is still on the host (tracker:252). The unit exits with status 2 on every run (door journal, 23:20Z). Admission stays allowed and 0 GPU instances are live | Flag |
 | M7 | The month's count is complete | C2 `forecast … gaps`, `unattributed` | No gaps; nothing unattributed | **fail.** World Labs is partial and held at its last count; 345 admissions with no job hold $18.00. The true headroom is unknown | Flag |
@@ -857,16 +857,18 @@ ready for deployment companies, but no approved company can see it yet."
   refuses new paid work at the limit (Pipeline `AGENTS.md:89`), and the job
   keeps its video and what it has. No job has yet gone out that way, so how
   it looks to the site is unknown.
-- Start no more than 5 jobs on one UTC day (gate check M4). The sixth site
-  reads "We have reached today's limit for new jobs."
-  (`server/utils/betaAbuseCaps.ts:110`).
+- There is no daily cap on new jobs any more (owner, 2026-12-02; it was 5 a
+  day, gate check M4). A job posted from its description spends cents; a job
+  with a video spends inside its $40 cap and the account's monthly limit. Only
+  `BLUEPRINT_INTAKE_DAILY_LIMIT=0` stops new jobs, for everyone
+  (`server/utils/betaAbuseCaps.ts`, `intakeClosed`).
 - The host prepares one job at a time (Pipeline
   `deploy/systemd/blueprint-pubsub-handoff-listener.service:51`). The one job
   timed had its sound-free video 48 min 28 s after hand-off (first-run log,
   16:11:19Z row). How long it held the listener is unknown. Ask sites to send
   on different days if you can.
 - Later site waves: size = (limit − counted − fixed spend to the month's end)
-  ÷ $16.20, rounded down, and never more than 5 a day.
+  ÷ $16.20, rounded down, for sites expected to add a video.
 
 ### Go or no-go between waves
 
@@ -975,7 +977,7 @@ decided (`PLATFORM_CONTEXT.md:70-73`).
 | 4 | **The model key for the approval rule** (gate check S4) | (a) Confirm `OPENAI_API_KEY` on the Render web service now. (b) Accept that every applicant waits for your press, within three working days | (a). It makes the published sentence true |
 | 5 | **How you are told an application waits** (gate check S5) | (a) Confirm the Slack webhook is set and watched. (b) The email is built on the branch (57326da1e); confirm `CONTACT_TO` names your inbox. (c) Open the approvals page daily | (b) once the branch is live; (a) optional; (c) until then |
 | 6 | **The invitee allowlist** (`BLUEPRINT_INVITEE_ALLOWLIST`). If set, any other address is refused with a plain line (`server/utils/inviteeAllowlist.ts:38-41`); a malformed value refuses every job (`server/utils/inviteeAllowlist.ts:47-50`) | (a) Set it to the invited sites' addresses for wave 1. (b) Leave intake open | (a) for wave 1. Each job spends Blueprint's money and the month is tight |
-| 7 | **The intake cap of 5 jobs a day** | (a) Keep it. (b) Raise it on Render (`BLUEPRINT_INTAKE_DAILY_LIMIT`) | (a). Money allows far fewer than 5 a day |
+| 7 | **The intake cap of 5 jobs a day** | (a) Keep it. (b) Raise it on Render (`BLUEPRINT_INTAKE_DAILY_LIMIT`) | **Decided by the owner, 2026-12-02: removed.** `BLUEPRINT_INTAKE_DAILY_LIMIT` is now only the kill switch (`0` closes intake); a 5 still set in Render caps nothing |
 | 8 | **The 42 jobs under an older statement**, 21 of them with a video. Writing to them is email to outside people | (a) Email the 21 once, asking each site to open its job page and agree. (b) Leave them. (c) Close them | (b) until a company can see jobs, then (a) |
 | 9 | **WebApp pull request 1424** (open; conflicts with main). It asked that every admission that checks a job's $40 cap also count the job's video readings. Main has done that since commit `a5132d4` of 2026-11-24 (`server/utils/websiteJobCeiling.ts:296-306`), under the owner's decision of 2026-11-20: video readings count on the job's cap, the first look and the brief reading do not (`server/utils/accountSpendOverhead.ts:6-11`). The figures in its test (readings holding $39.40, then a $0.61 preparation let through) were measured on the main of 2026-11-23. Whether its four tests pass on today's main has not been run | (a) Run its four tests on today's main and close it if they pass. (b) Rebase it if one fails | (a) |
 | 10 | **The Terms sentence on fees, and its banned word** (`client/src/pages/Terms.tsx:66`). `VISION.md:75-77` says the sentence stands until you replace it. Agents may not edit the Terms (`client/src/AGENTS.md:36`) | (a) Keep it. (b) Publish a new Terms version that says "the deployment company contracts", and decide the fee sentence then | (b) for the word, in the next Terms version. Keep the fee sentence until how companies pay is decided |

@@ -19,6 +19,7 @@ import {
   admitIntakeMessage,
   admitUploadBytes,
   intakeCapLimits,
+  intakeDailyLimitSetting,
   intakeRefusal,
   mailboxSubject,
   modelReviewHeadroom,
@@ -149,9 +150,35 @@ describe("adjustDailyCap and readDailyCapUsage", () => {
 
 describe("beta abuse caps", () => {
   it("uses observed-scale defaults and env overrides", () => {
-    expect(intakeCapLimits({})).toEqual({ global: 5, perIp: 20, perEmail: 5 });
-    expect(intakeCapLimits({ BLUEPRINT_INTAKE_DAILY_LIMIT: "0", BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT: "junk" })).toMatchObject({ global: 0, perIp: 20 });
+    expect(intakeCapLimits({})).toEqual({ closed: false, perIp: 20, perEmail: 5 });
+    expect(intakeCapLimits({ BLUEPRINT_INTAKE_DAILY_LIMIT: "0", BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT: "junk" })).toMatchObject({ closed: true, perIp: 20 });
     expect(uploadCapLimitsBytes({})).toEqual({ global: 20_480 * 1024 * 1024, perJob: 4_096 * 1024 * 1024 });
+  });
+
+  // Owner, 2026-12-02: there is no platform-wide daily intake cap. BLUEPRINT_INTAKE_DAILY_LIMIT keeps one meaning, 0 closes
+  // intake for everyone; production may still hold the old 5, which caps nothing and is said once at startup.
+  it("reads BLUEPRINT_INTAKE_DAILY_LIMIT only as the kill switch", async () => {
+    expect(intakeDailyLimitSetting({})).toEqual({ state: "unset", value: null });
+    expect(intakeDailyLimitSetting({ BLUEPRINT_INTAKE_DAILY_LIMIT: " 0 " })).toEqual({ state: "closed", value: "0" });
+    for (const value of ["5", "1", "10000", "junk", "-1"]) {
+      expect(intakeDailyLimitSetting({ BLUEPRINT_INTAKE_DAILY_LIMIT: value }).state, value).toBe("ignored");
+      expect(intakeCapLimits({ BLUEPRINT_INTAKE_DAILY_LIMIT: value }).closed, value).toBe(false);
+    }
+    // A 5 still set lets a sixth, seventh... intake through, each from its own network and mailbox, and writes no global counter.
+    const options = { store, env: { ...env, BLUEPRINT_INTAKE_DAILY_LIMIT: "5" }, now: day1 };
+    for (let index = 1; index <= 8; index += 1) {
+      expect((await admitIntake({ requestId: `open-${index}`, clientIp: `203.0.113.${index}`, email: `site-${index}@site.example`,
+        failClosed: true }, options)).allowed, `intake ${index}`).toBe(true);
+    }
+    expect(docs("durableDailyCaps/intake_global")).toEqual([]);
+    // 0 refuses before any counter is touched, with the code the start form reads as definitive, in words that say closed.
+    const closed = await admitIntake({ requestId: "closed-1", clientIp: "203.0.113.99", email: "closed@site.example", failClosed: true },
+      { store, env: { ...env, BLUEPRINT_INTAKE_DAILY_LIMIT: "0" }, now: day1 });
+    expect(closed).toMatchObject({ allowed: false, reason: "limit_reached", cap: "intake_global" });
+    expect(docs("durableDailyCaps/intake_ip").length).toBe(8);
+    const refusal = intakeRefusal(closed as never);
+    expect(refusal).toMatchObject({ status: 429, code: "intake_global_daily_limit" });
+    expect(refusal.message).toBe("We are not taking new jobs just now. Please try again later, or email hello@tryblueprint.io.");
   });
 
   it("groups the addresses one mailbox receives", () => {
@@ -169,9 +196,9 @@ describe("beta abuse caps", () => {
     expect(refused).toMatchObject({ allowed: false, cap: "intake_email" });
     expect(intakeRefusal(refused as never)).toMatchObject({ status: 429, code: "intake_email_daily_limit" });
     // Stress test I-5 (owner-approved, 2026-11-30): the per-address refusal must not tell a stranger the address started
-    // jobs today, so it says what the general daily limit says; its code stays for the client.
-    const general = intakeRefusal({ ...refused, cap: "intake_global" } as never);
-    expect(intakeRefusal(refused as never).message).toBe(general.message);
+    // jobs today, so it says what the general daily limit said; its code stays for the client.
+    expect(intakeRefusal(refused as never).message)
+      .toBe("We have reached today's limit for new jobs. Please try again tomorrow, or email hello@tryblueprint.io.");
     expect(intakeRefusal(refused as never).message).not.toMatch(/email address|started/i);
     expect(intakeRefusal({ allowed: false, day: "x", reason: "store_unavailable", cap: null, retryAfterSeconds: 60 }))
       .toMatchObject({ status: 503, code: "intake_capacity_unavailable", retryAfterSeconds: 60 });

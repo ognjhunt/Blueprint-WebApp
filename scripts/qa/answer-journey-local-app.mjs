@@ -31,7 +31,8 @@ if (/^[1-9][0-9]{0,11}$/.test(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES ?? '')) 
 const internalTestInbox = String(process.env.QA_INTERNAL_TEST_COMPANY_EMAIL ?? '').trim().toLowerCase();
 if (/^[^\s@]+@[^\s@]+\.example\.test$/.test(internalTestInbox)) env.BLUEPRINT_INTERNAL_TEST_COMPANY_EMAIL = internalTestInbox;
 // The stress test of 2026-11-29 (lane B): a run may lower the real intake caps to see what a site meets at them. Unset (the
-// default), every cap keeps the value above or its production default; only a whole number is taken.
+// default), every cap keeps the value above or its production default; only a whole number is taken. QA_INTAKE_DAILY_LIMIT
+// is the kill switch only (owner, 2026-12-02: no daily cap on new jobs): 0 closes intake, any other value caps nothing.
 for (const [name, from] of [['BLUEPRINT_INTAKE_DAILY_LIMIT', 'QA_INTAKE_DAILY_LIMIT'], ['BLUEPRINT_INTAKE_PER_IP_DAILY_LIMIT',
   'QA_INTAKE_PER_IP_DAILY_LIMIT'], ['BLUEPRINT_INTAKE_PER_EMAIL_DAILY_LIMIT', 'QA_INTAKE_PER_EMAIL_DAILY_LIMIT']]) {
   if (/^\d{1,4}$/.test(process.env[from] ?? '')) env[name] = process.env[from];

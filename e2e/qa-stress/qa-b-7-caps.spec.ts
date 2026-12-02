@@ -1,12 +1,12 @@
 /**
  * Lane B, case 7: the daily intake limits as a site meets them in the browser (`betaAbuseCaps.ts`). Run ALONE, with the
  * harness's caps lowered through its default-preserving override (scripts/qa/answer-journey-local-app.mjs):
- *   QA_INTAKE_DAILY_LIMIT=4 QA_INTAKE_PER_IP_DAILY_LIMIT=2 QA_INTAKE_PER_EMAIL_DAILY_LIMIT=1
+ *   QA_INTAKE_PER_IP_DAILY_LIMIT=2 QA_INTAKE_PER_EMAIL_DAILY_LIMIT=1
  * Each refusal: what the site reads, no job, no email, the draft kept. Skipped when the caps are not lowered.
  *
- * Owner-approved, 2026-11-30: the per-email refusal says what the general daily limit says (I-5); an address proven on
- * another of its jobs passes the per-email limits and gets every first email (B-1); the global cap counts only posts whose
- * poster is proven at posting, so unproven guests never close the form (I-6).
+ * Owner-approved, 2026-11-30: the per-email refusal says what the general daily limit said (I-5); an address proven on
+ * another of its jobs passes the per-email limits and gets every first email (B-1). Owner, 2026-12-02: there is no
+ * platform-wide daily cap, so nobody's posts close the form for anyone else (I-6 settled for good).
  */
 import { test, expect, type Page } from "@playwright/test";
 import { outboxTo, outbox, firestoreDoc } from "../helpers/journey";
@@ -16,7 +16,8 @@ import { pickSitePlace } from "../helpers/sitePlace";
 const GENERAL_DAILY_LIMIT = /reached today's limit for new jobs/;
 
 test.describe.configure({ mode: "serial", timeout: 300_000 });
-test.skip(process.env.QA_INTAKE_DAILY_LIMIT !== "4", "run with the lowered caps only (see the header)");
+test.skip(process.env.QA_INTAKE_PER_EMAIL_DAILY_LIMIT !== "1" || process.env.QA_INTAKE_PER_IP_DAILY_LIMIT !== "2",
+  "run with the lowered caps only (see the header)");
 const TASK = "Move each sealed carton from the end of the conveyor onto the pallet by the dock door.";
 
 async function post(page: Page, email: string) {
@@ -48,7 +49,7 @@ async function expectRefused(page: Page, email: string, refused: Awaited<ReturnT
   note("7-caps", `${name}: ${refused.status} ${refused.body?.code} | screen: ${text.slice(0, 400)}`);
 }
 
-test("the global, per-address and per-email daily caps: what the site reads, and nothing made", async ({ browser, request }) => {
+test("the per-network and per-email daily caps, and no global one: what the site reads, and nothing made", async ({ browser, request }) => {
   const missing: string[] = [];
   const ip1 = laneIp(7, 1);
   const a = siteEmail("cap-a");
@@ -90,7 +91,7 @@ test("the global, per-address and per-email daily caps: what the site reads, and
   const fourth = await post(site4.page, d);
   await expectRefused(site4.page, d, fourth, "intake_ip_daily_limit", /Too many jobs have been started from this network today/, "per-address", request);
 
-  // I-6: unproven guests do not use up the day's global cap: more of them than the cap, each from its own network.
+  // No global cap (owner, 2026-12-02): unproven guests, each from its own network, all post.
   let index = 10;
   const guests: string[] = [];
   for (let made = 0; made < 5; made++) {
@@ -105,8 +106,8 @@ test("the global, per-address and per-email daily caps: what the site reads, and
 
   // B-1: the first address opens its emailed link in a browser (proven, and that browser holds the address mark); from
   // that browser it then passes the per-email cap of 1, and each of its jobs gets its first email past the per-recipient
-  // limit of 2. A browser that never opened the link is still held (the address mark, lead's review 2026-11-30). Its
-  // posts count toward the global cap (4), and the fifth is refused by it.
+  // limit of 2. A browser that never opened the link is still held (the address mark, lead's review 2026-11-30). There is
+  // no global cap: a fifth post goes too (owner, 2026-12-02).
   const owner = await siteBrowser(browser, laneIp(7, 40), missing);
   await owner.page.goto(await emailedLink(request, first.requestId), { waitUntil: "networkidle" });
   await expect.poll(async () => Boolean((await firestoreDoc(request, `inboundRequests/${first.requestId}`))?.poster_email_proof),
@@ -128,19 +129,17 @@ test("the global, per-address and per-email daily caps: what the site reads, and
   }
   await owner.context.setExtraHTTPHeaders({ "X-Forwarded-For": laneIp(7, 50) });
   const site5 = owner;
-  const over = await post(site5.page, a);
-  await expectRefused(site5.page, a, over, "intake_global_daily_limit", GENERAL_DAILY_LIMIT, "global", request);
-  // An unproven guest still posts once the proven posts have spent the day's global cap.
+  const fifth = await post(site5.page, a);
+  note("7-caps", `proven 4 (no global cap): ${fifth.status} ${fifth.body?.code ?? ""}`);
+  expect(fifth.status, "a fifth proven post: no global cap").toBe(201);
+  noteJob("7-caps", fifth.requestId, "form:v7:us");
+  // An unproven guest posts too.
   const site6 = await siteBrowser(browser, laneIp(7, 51), missing);
   const lateGuest = await post(site6.page, siteEmail("cap-late-guest"));
   expect(lateGuest.status).toBe(201);
   noteJob("7-caps", lateGuest.requestId, "form:v7:us");
-  // The draft is kept: after a reload the site can send it again (tomorrow).
-  await site5.page.reload({ waitUntil: "networkidle" });
-  await shot(site5.page, "7-cap-global-after-reload");
-  note("7-caps", `after reload: ${(await site5.page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 300)}`);
   const made = (await Promise.all([a, b, c].map(address => jobsFor(request, address)))).flat();
-  await dumpOutbox(request, "7-caps", [...made, ...guests, lateGuest.requestId, fourth.requestId, over.requestId, again.requestId]);
+  await dumpOutbox(request, "7-caps", [...made, ...guests, lateGuest.requestId, fourth.requestId, again.requestId]);
   for (const site of [site1, site2, site3, site4, site5, site6]) await site.context.close();
   expect(missing).toEqual([]);
 });

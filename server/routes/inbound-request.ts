@@ -1511,8 +1511,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // An address already proven on another of its jobs passes the limits kept for one address: the 15-minute and daily
     // posting limits and the daily first-email limit (stress test B-1 and I-5, owner-approved 2026-11-30), so a stranger
     // typing a site's address can neither stop the site posting nor keep its link from it. Read once, by the keyed hash
-    // only (`emailProvenOnAJob`). The day's global limits still apply; the global posting cap counts only a proven
-    // poster's post (I-6, `admitIntake`).
+    // only (`emailProvenOnAJob`). The day's global email limit and the intake's kill switch still apply; there is no
+    // platform-wide posting cap (owner, 2026-12-02; `admitIntake`).
     // Only for a browser that opened a link emailed to this address (`addressProofHolds`, lead's review of B-1): a
     // stranger typing a proven address is held by the per-address limits as before.
     let provenRead: Promise<boolean> | null = null;
@@ -1796,8 +1796,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // 6b. Durable daily caps: global (proven posters only, I-6), per client IP
-    // and per mailbox. The limiter above resets with the process; these hold across restarts. The
+    // 6b. Durable daily caps: per client IP and per mailbox, and the intake's kill switch; there is no platform-wide
+    // daily cap (owner, 2026-12-02). The limiter above resets with the process; these hold across restarts. The
     // request id is the idempotency key, so a retried or racing submission of
     // the same request is charged once. An invited robot team's evaluation
     // request is gated by its invitation instead and is not counted.
@@ -1805,13 +1805,13 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // Production fails closed (503 + Retry-After) when the counter cannot be
     // written: the record below needs the same Firestore a moment later, so
     // the honest answer is "try again shortly", and failing open would make
-    // a degraded or contended store the way to unlimited intake. The site's
+    // a degraded or contended store the way round the per-network and per-mailbox caps. The site's
     // browser keeps its draft and retry identity on a 5xx or 429.
     const capExempt = Boolean(res.locals.workspaceIntake?.workspace_evaluation);
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
       const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
-        failClosed: isProduction(), accountVerified: res.locals.workspaceIntake?.poster_account_verified === true, addressProven });
+        failClosed: isProduction(), addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);
         res.set("Retry-After", String(refusal.retryAfterSeconds));
