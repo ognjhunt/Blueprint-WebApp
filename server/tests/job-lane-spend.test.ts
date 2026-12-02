@@ -118,7 +118,12 @@ describe("the most a lane's call can cost", () => {
     vi.stubEnv("BLUEPRINT_OPENAI_AGENT_MAX_INPUT_TOKENS", "");
     // No own output ceiling and up to five corrections: every adapter it may reach refuses a request past $5 a run.
     expect(await laneRunMaximumUsd("robot_fit_ranking", 3_000)).toBe(5);
-    expect(await laneRunMaximumUsd("site_task_brief_reading", 3_000)).toBe(5);
+    // The brief reading (finding M1): its own ceiling and no correction round, so one call is held, not the $5 cap.
+    const { siteTaskBriefReadingTask } = await import("../agents/tasks/site-task-brief-reading");
+    expect(siteTaskBriefReadingTask).toMatchObject({ max_output_tokens_ceiling: 6_000, max_output_corrections: 0 });
+    expect(await laneRunMaximumUsd("site_task_brief_reading", 3_000)).toBe(laneCallMaximumUsd({ promptBytes: 3_000,
+      outputTokenCeiling: 6_000, inputTokenCeiling: getAgentMaxInputTokens(), models: (await laneModels("site_task_brief_reading"))! }));
+    expect(await laneRunMaximumUsd("site_task_brief_reading", 3_000)).toBeLessThan(0.05);
     vi.stubEnv("BLUEPRINT_OPENAI_AGENT_MAX_INFERENCE_COST_USD", "2.5");
     expect(await laneRunMaximumUsd("robot_fit_ranking", 3_000)).toBe(2.5);
     vi.stubEnv("OPENAI_API_KEY", ""); vi.stubEnv("ANTHROPIC_API_KEY", "");

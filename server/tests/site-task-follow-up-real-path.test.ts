@@ -130,18 +130,29 @@ describe("follow-up picker: one request per picker call", () => {
     expect(created.mock.calls[0][0].max_output_tokens).toBe(300);
   });
 
-  it("leaves every other lane's request at the shared ceiling", async () => {
+  it("leaves a lane without its own ceiling at the shared ceiling", async () => {
     created.mockResolvedValue(answer("{}"));
     const { runAgentTask } = await import("../agents/runtime");
-    const brief = { kind: "site_task_brief_reading" as const, provider: "openai_responses" as const,
-      input: { requestId: "r", taskStatement: "Move totes", whatGoesWrong: null, gates: [] } };
-    await runAgentTask(brief, { dispatchQueuedOnFinish: false });
+    const ranking = { kind: "robot_fit_ranking" as const, provider: "openai_responses" as const,
+      input: { candidates: [], job: { summary: "Move totes", instruction: null, rated: false, notRatedReason: null, needs: [],
+        requirements: [], unknowns: [], forms: [], serviceArea: null } } };
+    await runAgentTask(ranking, { dispatchQueuedOnFinish: false });
     expect(created.mock.calls[0][0].max_output_tokens).toBe(16_000);
     vi.stubEnv("BLUEPRINT_OPENAI_AGENT_MAX_OUTPUT_TOKENS", "9000");
     vi.resetModules();
     created.mockClear();
-    await (await import("../agents/runtime")).runAgentTask(brief, { dispatchQueuedOnFinish: false });
+    await (await import("../agents/runtime")).runAgentTask(ranking, { dispatchQueuedOnFinish: false });
     expect(created.mock.calls[0][0].max_output_tokens).toBe(9000);
+  });
+
+  it("sends the brief reading at its own ceiling, once, with no correction round (finding M1)", async () => {
+    created.mockResolvedValue(answer("{}"));
+    const { runAgentTask } = await import("../agents/runtime");
+    const result = await runAgentTask({ kind: "site_task_brief_reading" as const, provider: "openai_responses" as const,
+      input: { requestId: "r", taskStatement: "Move totes", whatGoesWrong: null, gates: [] } }, { dispatchQueuedOnFinish: false });
+    expect(created).toHaveBeenCalledTimes(1);
+    expect(created.mock.calls[0][0].max_output_tokens).toBe(6_000);
+    expect(result.status).toBe("failed");
   });
 });
 
