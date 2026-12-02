@@ -69,7 +69,16 @@ export function isSharingDescriptionAuthorityVersion(value: unknown): boolean {
   return typeof value === "string" && (SHARING_DESCRIPTION_AUTHORITY_VERSIONS as readonly string[]).includes(value);
 }
 
-/** The one description authority that lists a job with no video (owner, 2026-11-29): v7, matched exactly. */
+/**
+ * The described-job statements in force (owner, 2026-12-02: a press agrees to the words shown): the description
+ * authorities that list a job with no video, with its answers and its city and state (owner, 2026-11-29), and the
+ * versions the start form's "Post my job" and an older job's agreement on its page may record. Today v7 alone. A change
+ * of words that shares and commits the same adds its version here, so a page opened under v7 still posts, and is
+ * recorded under v7.
+ */
+export const DESCRIBED_JOB_AUTHORITY_VERSIONS = [DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION] as const;
+
+/** A description authority that lists a job with no video (`DESCRIBED_JOB_AUTHORITY_VERSIONS`). */
 export function isDescribedJobAuthorityVersion(value: unknown): boolean {
-  return value === DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION;
+  return typeof value === "string" && (DESCRIBED_JOB_AUTHORITY_VERSIONS as readonly string[]).includes(value);
 }

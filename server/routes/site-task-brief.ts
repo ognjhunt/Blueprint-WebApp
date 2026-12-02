@@ -4,6 +4,7 @@ import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
+import { DESCRIBED_JOB_AUTHORITY_VERSIONS } from "../../client/src/lib/siteSubmissionAuthority";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
 import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
@@ -1321,12 +1322,14 @@ router.post("/:token/contact-email", csrfProtection, async (req: Request, res: R
  * job is then listed once its poster is proven. Only the owner's link, only for a site in the United States, never a
  * withdrawn or internal test job. Nothing about a video is agreed by it.
  */
-const describedConsentSchema = z.object({ statementVersion: z.literal("2026-11-29.v7") }).strict();
+// The described-job statements in force (`DESCRIBED_JOB_AUTHORITY_VERSIONS`), recorded as pressed.
+const describedConsentSchema = z.object({ statementVersion: z.enum(DESCRIBED_JOB_AUTHORITY_VERSIONS) }).strict();
 router.post("/:token/description-consent", csrfProtection, async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
   if (payload.scope !== "owner") return res.status(403).json({ error: "This link is for recording only.", code: "capture_token_film_only" });
-  if (!describedConsentSchema.safeParse(req.body ?? {}).success)
+  const consent = describedConsentSchema.safeParse(req.body ?? {});
+  if (!consent.success)
     return res.status(400).json({ error: "The wording on this page has changed. Reload it and press the button again.", code: "statement_not_current" });
   if (!db) return res.status(503).json({ error: "Your job could not be posted just now. Try again." });
   try {
@@ -1339,7 +1342,7 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
       const record = (await tx.get(ref)).data();
       if (!record || isInternalTestJob(record)) return null;
       proven = posterProven(record);
-      const update = describedConsentWrite({ record, atIso: new Date().toISOString(),
+      const update = describedConsentWrite({ record, atIso: new Date().toISOString(), statementVersion: consent.data.statementVersion,
         taskStatement: typeof brief?.summary === "string" ? brief.summary : null });
       if (update) tx.update(ref, update as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
       return update;

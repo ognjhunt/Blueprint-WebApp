@@ -93,9 +93,13 @@ export function jobIsShared(record: unknown): boolean {
  * Policy"). Null when it cannot take v7: not a site's job, outside the United States, withdrawn, an internal test job, or
  * already under v7. Nothing about a video is recorded by it.
  */
-export function describedConsentWrite(params: { record: Record<string, any>; atIso: string; taskStatement: string | null })
+export function describedConsentWrite(params: { record: Record<string, any>; atIso: string; taskStatement: string | null;
+  /** The described-job statement pressed (`DESCRIBED_JOB_AUTHORITY_VERSIONS`), recorded as pressed; v7 when not given. */
+  statementVersion?: string })
   : Record<string, unknown> | null {
   const { record, atIso } = params;
+  const statementVersion = params.statementVersion ?? DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION;
+  if (!isDescribedJobAuthorityVersion(statementVersion)) return null;
   const request = record?.request;
   if (request?.buyerType !== "site_operator" || request.capture_region !== "us" || record.capture_withdrawal
     || record.internal_test || isDescribedJobAuthorityVersion(request.description_authority?.statement_version)) return null;
@@ -105,11 +109,11 @@ export function describedConsentWrite(params: { record: Record<string, any>; atI
   const earlierTerms = Array.isArray(record.terms_acceptance_earlier) ? record.terms_acceptance_earlier : [];
   // The whole stored `request`, read in the same transaction, with the new authority: no other field of it changes.
   return {
-    request: { ...request, description_authority: { granted: true, statement_version: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION,
+    request: { ...request, description_authority: { granted: true, statement_version: statementVersion,
       recorded_at_iso: atIso, recorded_by: "signed_owner_link" },
       ...(request.description_authority ? { description_authority_earlier: [...earlier, request.description_authority] } : {}) },
     ...(isJobSharedListing(record) ? {} : { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso,
-      descriptionStatementVersion: DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION }) }),
+      descriptionStatementVersion: statementVersion }) }),
     terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
     ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}),
   };
