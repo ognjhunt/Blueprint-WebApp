@@ -66,6 +66,9 @@ async function everyEmail(): Promise<Email[]> {
     website: COMPANY.website }, ownerUrl, "Interested"), true);
   site("site_video_asked", siteVideoAskedEmail(JOB, SITE.email));
   site("site_offers_fit", siteOfferNoticeCopy(ownerUrl));
+  // The one email to an older job's site (owner, 2026-12-02; `olderJobAgreementEmail.ts`), in both of its cases.
+  const { olderJobAgreementCopy } = await import("../utils/olderJobAgreementEmail");
+  for (const listedAsCard of [false, true]) site("older_job_agreement", olderJobAgreementCopy(ownerUrl, listedAsCard));
   site("site_reply_reminder", siteReplyReminderCopy(ownerUrl));
   for (const count of [1, 3]) site("site_application_reminder", applicationReminderCopy(ownerUrl, count));
   // X2-8 (owner-approved 2026-11-30): it names no company, as no site email does before an introduction.
@@ -110,7 +113,7 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
 
   it("never says pilot, never states a price or a phone number, and links only to the app's own origin", async () => {
     const emails = await everyEmail();
-    expect(new Set(emails.map(email => email.kind)).size).toBe(21);
+    expect(new Set(emails.map(email => email.kind)).size).toBe(22);
     for (const email of emails) {
       const words = `${email.subject}\n${email.body}`;
       expect(words, `${email.kind}: pilot`).not.toMatch(/\bpilots?\b/i);
@@ -137,7 +140,8 @@ describe("every email of the describe-first workflow (lane G audit)", () => {
     const emails = await everyEmail();
     const linkOf = (kind: string) => emails.find(email => email.kind === kind)!.body.match(URLS)!;
     expect(linkOf("site_video_asked")[0]).toMatch(/\/capture-upload\/[^/?]+\?step=video$/);
-    for (const kind of ["task_received", "company_answered", "site_offers_fit", "site_reply_reminder", "site_application_reminder", "introduction_made_site"])
+    for (const kind of ["task_received", "company_answered", "site_offers_fit", "site_reply_reminder", "site_application_reminder", "introduction_made_site",
+      "older_job_agreement"])
       expect(linkOf(kind).find(url => url.includes("/capture-upload/")), kind).toMatch(/\/capture-upload\/[^/?\s]+$/);
     // The job link email with its code: the code and the link first, the link once, and no phone-shaped code.
     for (const email of emails.filter(item => item.kind === "task_received" && item.body.includes("555 123"))) {

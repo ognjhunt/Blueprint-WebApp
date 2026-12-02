@@ -341,8 +341,9 @@ export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: n
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
  * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the one
- * reminder of an unopened job link (`jobLinkReminder.ts`), the daily digests of new jobs (`jobDigest.ts`), and at most five
- * owed company website icons (`companyMark.ts`).
+ * reminder of an unopened job link (`jobLinkReminder.ts`), the older jobs listed as their card and the one email asking
+ * an older job's site to agree to the current statement (`olderJobCard.ts`, `olderJobAgreementEmail.ts`), the daily
+ * digests of new jobs (`jobDigest.ts`), and at most five owed company website icons (`companyMark.ts`).
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -363,6 +364,13 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
         // The one reminder a guest's described job is owed 24 hours after posting while its link is unopened (X-1).
         await import("./jobLinkReminder").then(({ sweepJobLinkReminders }) => sweepJobLinkReminders())
           .catch(error => logger.warn({ err: error }, "Job link reminder sweep failed; it will retry"));
+        // Older jobs (owner, 2026-12-02): those whose own agreement covered a card are listed as it, once a day at most
+        // (`olderJobCard.ts`); then the sites of the rest, and of the cards with a video, are asked once to agree to the
+        // current statement (`olderJobAgreementEmail.ts`).
+        await import("./olderJobCard").then(({ sweepOlderJobCards }) => sweepOlderJobCards())
+          .catch(error => logger.warn({ err: error }, "Older job card sweep failed; it will retry"));
+        await import("./olderJobAgreementEmail").then(({ sweepOlderJobAgreementEmails }) => sweepOlderJobAgreementEmails())
+          .catch(error => logger.warn({ err: error }, "Older job agreement email sweep failed; it will retry"));
         // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
         await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
           .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));

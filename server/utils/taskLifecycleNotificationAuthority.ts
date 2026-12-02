@@ -30,6 +30,12 @@ export async function taskLifecycleNotificationIsCurrent(
   const {jobLinkReminderIsCurrent}=await import('./jobLinkReminder');
   return jobLinkReminderIsCurrent(entry,transaction);
  }
+ // The one email asking an older job's site to agree to the current statement (`olderJobAgreementEmail.ts`): only while
+ // the job is still owed it as it was queued, to the job's own address.
+ if(entry.kind==='older_job_agreement'){
+  const {olderJobAgreementIsCurrent}=await import('./olderJobAgreementEmail');
+  return olderJobAgreementIsCurrent(entry,transaction);
+ }
  if(entry.kind!=='task_received'&&entry.kind!=='job_sent'&&entry.kind!=='company_answered')return true;
  if(!db)throw new Error('capture_notification_authority_unavailable');
  const ref=db.collection('inboundRequests').doc(entry.requestId);

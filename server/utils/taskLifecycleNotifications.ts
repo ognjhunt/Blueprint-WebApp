@@ -21,6 +21,9 @@
  *   set, naming how many (`siteApplicationReminders.ts`);
  * - `fresh_link`: a fresh private link, only when it asks for one from an expired link;
  * - `site_action_needed`: its job cannot continue without it (a new video, the job's sentence), once per distinct ask;
+ * - `older_job_agreement`: its older job is not fully in front of companies (not at all, or as its card without its
+ *   video), once per job, asking it to agree to the current statement on its page (owner, 2026-12-02;
+ *   `olderJobAgreementEmail.ts`);
  * - `site_offers_fit`: a deployment offer first fits its job, once per job, naming no company (owner, 2026-11-28;
  *   `siteOfferNotice.ts`). After it, a company that sends its offer is an application like any other (`company_answered`).
  * Everything else (its video arrived, the simulation is ready, the first look is ready, a hold, an ending) is on its job
