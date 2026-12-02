@@ -219,6 +219,11 @@
 .bare-screen .site-companies-read .summary-line { margin: 0; }
 .bare-screen .site-companies-read .jp-card > .bare-helper:last-child { padding-top: var(--jp-3); border-top: 1px solid var(--jp-divider); font-size: 13px; }
 
+/* ------------------------------------------------------------------------------------------------ the first look */
+/* A described job's first look (`DescribedFirstLook`): its one sentence at the top of the card, in the card's own size. */
+.bare-screen .site-first-look .jp-card > .bare-group:first-child { margin-top: 0; }
+.bare-screen .site-first-look .jp-card .bare-lead { font-size: 18px; font-weight: 650; line-height: 1.35; letter-spacing: -.01em; }
+
 /* ------------------------------------------------------------------------------------------------ the quick questions */
 /* On the job page: the heading in the section style, the question and its answers in one card. */
 .bare-screen .site-job-facts.jp-section { margin: var(--jp-6) 0 0; padding: 0; border: 0; background: none; box-shadow: none; }

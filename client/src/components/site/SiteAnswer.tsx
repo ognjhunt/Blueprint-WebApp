@@ -41,6 +41,7 @@ import { SummaryLine } from "@/components/site/SummaryLine";
 import { FoldedDescription } from "@/components/site/FoldedDescription";
 import { robotsWantedFact } from "@/lib/robotPreference";
 import { JobSection } from "@/components/site/JobPage";
+import { FIRST_LOOK_WHEN_READY } from "@/lib/publicCopy";
 
 /**
  * Exactly what deployment companies read of the site's own sentence and success rule (2026-11-24), on the site's own
@@ -850,19 +851,89 @@ export function endedBySiteOf(answer: SiteAnswerView, outlook: JobOutlook | null
 }
 
 /**
+ * The first look itself: its one headline sentence, and everything else behind "Why" (owner, 2026-11-28). One rule for
+ * the page of a job with a video (`SiteAnswer`) and of a job posted from its description (`DescribedFirstLook`).
+ */
+function firstLookBody(answer: SiteAnswerView, { reading, quietAction = false, onEditJob, onUpdateVideo }: {
+  reading: boolean; quietAction?: boolean; onEditJob?: () => void; onUpdateVideo?: () => void }): ReactNode {
+  const pick = answer.state === "ready" ? answer.pick : null;
+  const notices = scopeLines(answer);
+  if (reading) return <>
+    <BareGroup>
+      <div className="bare-spinner" aria-hidden="true" />
+      <BareLead>{READING_LINE}</BareLead>
+    </BareGroup>
+    <FirstLookWhy><BareGroup><p className="bare-helper">{READING_HELPER}</p></BareGroup></FirstLookWhy>
+  </>;
+  if (answer.state === "cannot_assess") {
+    // An unread video is not fixed by editing the job: no button is offered for it.
+    const fix = answer.reason === REASON_UNSIZED ? onUpdateVideo && { label: NEW_VIDEO_LABEL, run: onUpdateVideo }
+      : answer.reason === REASON_NOT_READ ? null : onEditJob && { label: EDIT_JOB_LABEL, run: onEditJob };
+    const reason = cannotLine(answer.reason);
+    // The one button stays in view: it is what the site can do, not a reason.
+    return <>
+      <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
+      {(reason || notices.length > 0) && <FirstLookWhy>
+        {reason && <BareGroup><p className="bare-helper">{reason}</p></BareGroup>}
+        {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+      </FirstLookWhy>}
+      {fix && <BareGroup><BareButton onClick={fix.run} quiet={quietAction}>{fix.label}</BareButton></BareGroup>}
+    </>;
+  }
+  if (!pick) return <>
+    <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
+    {(answer.reason || notices.length > 0) && <FirstLookWhy>
+      {answer.reason && <BareGroup><p className="bare-helper">{answer.reason}</p></BareGroup>}
+      {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
+    </FirstLookWhy>}
+  </>;
+  const sure = SURE[answer.confidence.level];
+  return <>
+    <BareGroup><BareLead>{firstLookSentence(pick)}</BareLead></BareGroup>
+    <FirstLookWhy>
+      <BareGroup><p className="bare-helper">{FIRST_LOOK_SOURCE}</p></BareGroup>
+      <BareGroup>
+        <BareTicks label={FIRST_LOOK_CHECKS_LABEL} items={ticksOf(pick.checks, pick.evidence[0])} />
+        {answer.sceneNote && <BareNotice>{answer.sceneNote}</BareNotice>}
+        {notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}
+      </BareGroup>
+      <BareGroup>
+        {/* The reason is the server's own first reason for its sureness (`confidence.reasons`, composed in server/utils/siteAnswer.ts). */}
+        <BareSureness filled={sure.filled} word={sure.word} reason={answer.confidence.reasons[0] ?? sureReason(pick)} />
+      </BareGroup>
+    </FirstLookWhy>
+  </>;
+}
+
+/**
+ * The first look on the page of a job posted from its description, with no video (walk F4, 2026-12-02: the page showed
+ * none and said nothing about one). It is the same first look a job with a video gets, composed on the server by the same
+ * fixed rules (`composeSiteAnswer`): the site's own numbers, here its answer to the weight question, against published
+ * robot specifications and a cited track record. No model reads anything for it and nothing is sent anywhere. Until the
+ * job gives a number to check, the page says so plainly, in the public pages' own words (`FIRST_LOOK_WHEN_READY`); a
+ * reading of a video, which a described job does not have, is said the same way. The first look stays with the site.
+ */
+export function DescribedFirstLook({ answer }: { answer: SiteAnswerView | null }) {
+  const body = answer && answer.state !== "reading" ? firstLookBody(answer, { reading: false }) : null;
+  return <JobSection id="site-job-first-look" title={SECTION_FIRST_LOOK} className="site-first-look" lead={body ? undefined : FIRST_LOOK_WHEN_READY}>
+    {body && <div className="jp-card">{body}</div>}
+    {/* The job page's one limits line, as a job with a video shows it: nothing here is a test at the site. */}
+    {body && <p className="bare-helper jp-section-note">{LIMITS_JOB_PAGE}</p>}
+  </JobSection>;
+}
+
+/**
  * The job page's sections. The first look leads whenever it exists, in every phase; the simulation of the site says
  * where it stands. There is no share step: a job is shared because its site accepted recording statement v4.
  */
 export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, onUpdateVideo, quietAction = false,
   onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers,
   yourJobs, textAlerts, companiesAbove = false }: SiteAnswerProps) {
-  const pick = answer.state === "ready" ? answer.pick : null;
   // The phase is the server's (one decision for the page, sharing and emails). When unsure, the job is still being
   // worked on (review, 2026-11-11): with no outlook the page says the packet is being built and offers no button.
   const phase: JobPhase = answer.state === "reading" || outlook?.phase === "reading" ? "reading" : outlook?.phase ?? "building";
   const links = [onShowDetails && answer.state !== "reading" ? { key: "details", label: "See details", onClick: onShowDetails } : null,
     onShowSettings ? { key: "settings", label: "Job settings", onClick: onShowSettings } : null].filter(Boolean) as Array<{ key: string; label: string; onClick: () => void }>;
-  const notices = scopeLines(answer);
   const reading = answer.state === "reading" || phase === "reading";
   // An answer that cannot be checked stays as it is, unless the job is still being built or its simulation is ready.
   const cannot = answer.state === "cannot_assess" && phase !== "building" && phase !== "simulation_ready";
@@ -871,53 +942,7 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const companies = companiesAbove ? null : <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies} onChanged={onIntroductionRequested} ended={endedBySite} />;
 
   // Section 2: the first look: its one headline sentence, and everything else behind "Why" (owner, 2026-11-28).
-  let firstLook: ReactNode;
-  if (reading) firstLook = <>
-    <BareGroup>
-      <div className="bare-spinner" aria-hidden="true" />
-      <BareLead>{READING_LINE}</BareLead>
-    </BareGroup>
-    <FirstLookWhy><BareGroup><p className="bare-helper">{READING_HELPER}</p></BareGroup></FirstLookWhy>
-  </>;
-  else if (answer.state === "cannot_assess") {
-    // An unread video is not fixed by editing the job: no button is offered for it.
-    const fix = answer.reason === REASON_UNSIZED ? onUpdateVideo && { label: NEW_VIDEO_LABEL, run: onUpdateVideo }
-      : answer.reason === REASON_NOT_READ ? null : onEditJob && { label: EDIT_JOB_LABEL, run: onEditJob };
-    const reason = cannotLine(answer.reason);
-    // The one button stays in view: it is what the site can do, not a reason.
-    firstLook = <>
-      <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
-      {(reason || notices.length > 0) && <FirstLookWhy>
-        {reason && <BareGroup><p className="bare-helper">{reason}</p></BareGroup>}
-        {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
-      </FirstLookWhy>}
-      {fix && <BareGroup><BareButton onClick={fix.run} quiet={quietAction}>{fix.label}</BareButton></BareGroup>}
-    </>;
-  } else if (!pick) firstLook = <>
-    <BareGroup><BareLead>{answer.headline}</BareLead></BareGroup>
-    {(answer.reason || notices.length > 0) && <FirstLookWhy>
-      {answer.reason && <BareGroup><p className="bare-helper">{answer.reason}</p></BareGroup>}
-      {notices.length > 0 && <BareGroup label="Before you rely on this">{notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}</BareGroup>}
-    </FirstLookWhy>}
-  </>;
-  else {
-    const sure = SURE[answer.confidence.level];
-    firstLook = <>
-      <BareGroup><BareLead>{firstLookSentence(pick)}</BareLead></BareGroup>
-      <FirstLookWhy>
-        <BareGroup><p className="bare-helper">{FIRST_LOOK_SOURCE}</p></BareGroup>
-        <BareGroup>
-          <BareTicks label={FIRST_LOOK_CHECKS_LABEL} items={ticksOf(pick.checks, pick.evidence[0])} />
-          {answer.sceneNote && <BareNotice>{answer.sceneNote}</BareNotice>}
-          {notices.map(line => <BareNotice key={line}>{line}</BareNotice>)}
-        </BareGroup>
-        <BareGroup>
-          {/* The reason is the server's own first reason for its sureness (`confidence.reasons`, composed in server/utils/siteAnswer.ts). */}
-          <BareSureness filled={sure.filled} word={sure.word} reason={answer.confidence.reasons[0] ?? sureReason(pick)} />
-        </BareGroup>
-      </FirstLookWhy>
-    </>;
-  }
+  let firstLook = firstLookBody(answer, { reading, quietAction, onEditJob, onUpdateVideo });
 
   // The Pipeline's first-look table, when it exists, replaces the robot rows: each robot, then its sentence.
   const tableRows = !reading && firstLookTable && Array.isArray(firstLookTable.rows) && firstLookTable.rows.length > 0 ? firstLookTable : null;
