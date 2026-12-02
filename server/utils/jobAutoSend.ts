@@ -25,6 +25,7 @@ import { COMPANY_SENDS_COLLECTION, companyJobUrl } from "./jobCompanies";
 import { companyMaySeeJobs } from "./companyTerms";
 import { newJobEmail, openJobsEmail, type NewJobEmailScope } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { approvedCompanyRows, forgetApprovedCompanies } from "./approvedCompanies";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { companyJobHeadline, countryOf } from "./companyJobPage";
 import { companyJobTitleToSettle, storeSettledCompanyJobTitle } from "./companyJobTitle";
@@ -54,26 +55,26 @@ const isPullRequestPreview = () => process.env.IS_PULL_REQUEST?.trim().toLowerCa
 
 
 /** Whether a robotTeamAccess row is one the automatic send would send to: a valid id and `companyMaySeeJobs`. */
-const companyRowMaySeeJobs = (row: { id: string; data: RobotTeamAccessRecord }) =>
+const companyRowMaySeeJobs = (row: { id: string; data: Readonly<RobotTeamAccessRecord> }) =>
   /^[a-f0-9]{64}$/.test(row.id) && companyMaySeeJobs(row.data);
 
-const ANY_COMPANY_CACHE_MS = 60_000;
-let anyCompanyCache: { atMs: number; value: boolean } | null = null;
 /**
  * Whether at least one approved deployment company may see jobs right now, by the same rule the automatic send uses.
- * The site's job page says its job is posted only when this holds. A yes is cached for a minute, since every page view
- * asks; a no is read again each time, so the page says posted as soon as a company accepts the Terms.
+ * The site's job page says its job is posted only when this holds. Every page view asks, so it is answered from the
+ * approved companies as read at most a minute ago (`approvedCompanies.ts`), yes or no; this process reads them again as
+ * soon as it records a decision or a company's Terms, so the page says posted at its next read after a company accepts.
+ * An email's words (`confirmNo`) take a yes so, and read a no again, so an email never says that no company can see the
+ * job once one can (G-9).
  */
-export async function anyCompanyMaySeeJobs(nowMs = Date.now()): Promise<boolean> {
-  if (anyCompanyCache && nowMs - anyCompanyCache.atMs < ANY_COMPANY_CACHE_MS) return anyCompanyCache.value;
+export async function anyCompanyMaySeeJobs(options: { nowMs?: number; confirmNo?: boolean } = {}): Promise<boolean> {
   if (!db) return false;
-  const approved = await db.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved").get();
-  const value = approved.docs.some(doc => companyRowMaySeeJobs({ id: doc.id, data: (doc.data() ?? {}) as RobotTeamAccessRecord }));
-  anyCompanyCache = value ? { atMs: nowMs, value } : null;
-  return value;
+  if ((await approvedCompanyRows(options.nowMs)).some(companyRowMaySeeJobs)) return true;
+  if (!options.confirmNo) return false;
+  forgetApprovedCompanies();
+  return (await approvedCompanyRows(options.nowMs)).some(companyRowMaySeeJobs);
 }
-/** For tests: forget the cached answer. */
-export function resetAnyCompanyMaySeeJobsCache() { anyCompanyCache = null; }
+/** For tests: forget the approved companies as read. */
+export function resetAnyCompanyMaySeeJobsCache() { forgetApprovedCompanies(); }
 
 /** Send one job to every approved deployment company, once. Idempotent: a second call finds the marker and does nothing. */
 export async function sendJobToApprovedCompanies(requestId: string, now: () => Date = () => new Date()): Promise<AutoSendResult> {

@@ -9,7 +9,7 @@ import type { TaskOutcome } from "@/types/taskOutcome";
  * happens on a phone they handed to someone on the floor. Without this the
  * laptop is a dead end: it cannot tell whether the video has landed. So it polls
  * the same signed status the capture page reads and shows the current stage,
- * updating on its own.
+ * updating on its own while the page is visible (`statusPolling.ts`).
  *
  * Two honesty rules, both from the brief that asked for this:
  *
@@ -22,6 +22,7 @@ import type { TaskOutcome } from "@/types/taskOutcome";
  *   laptop changes nothing about the recording in progress.
  */
 import { useEffect, useState } from "react";
+import { pollStatus, statusFingerprint } from "@/lib/statusPolling";
 
 interface LiveStatus {
   scope?: "owner" | "film";
@@ -62,11 +63,11 @@ export function CaptureLiveStatus({
     setLoadError(false);
     if (!token) return;
     let alive = true;
-    let timer: number | undefined;
     let controller: AbortController | undefined;
     let timeout: number | undefined;
 
-    async function poll() {
+    // One read: what it showed, to tell whether anything changed (`pollStatus`), or null when it failed.
+    async function poll(): Promise<string | null> {
       controller = new AbortController();
       timeout = window.setTimeout(() => controller?.abort(), 15000);
       try {
@@ -75,10 +76,12 @@ export function CaptureLiveStatus({
           const data = (await response.json()) as { status?: LiveStatus; captureReceived?: boolean; siteAdvisory?: SiteAdvisory | null; scope?: "owner" | "film" };
           if (alive && data?.captureReceived === true) onCaptureReceived?.();
           if (alive && data?.status?.headline) {
-            setLoadError(false);
-            setStatus({ scope: data.scope, siteAdvisory: data.siteAdvisory ?? null, headline: data.status.headline,
+            const next: LiveStatus = { scope: data.scope, siteAdvisory: data.siteAdvisory ?? null, headline: data.status.headline,
               outcome: data.scope === "film" ? null : data.status.outcome ?? null,
-              stage: data.status.stage ?? null, nextUpdateIso: data.status.nextUpdateIso });
+              stage: data.status.stage ?? null, nextUpdateIso: data.status.nextUpdateIso };
+            setLoadError(false);
+            setStatus(next);
+            return statusFingerprint([data.captureReceived === true, next]);
           } else if (alive) setLoadError(true);
         } else if (alive) { setLoadError(true); setStatus(previous => previous ? { ...previous, siteAdvisory: null } : null); }
       } catch {
@@ -86,13 +89,14 @@ export function CaptureLiveStatus({
       } finally {
         window.clearTimeout(timeout);
       }
-      if (alive) timer = window.setTimeout(poll, 6000);
+      return null;
     }
 
-    void poll();
+    // Read now and while the page is visible, less often while nothing changes (`statusPolling.ts`).
+    const stop = pollStatus(poll);
     return () => {
       alive = false;
-      if (timer) window.clearTimeout(timer);
+      stop();
       window.clearTimeout(timeout);
       controller?.abort();
     };

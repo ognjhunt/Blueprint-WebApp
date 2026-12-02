@@ -32,7 +32,7 @@ import type { PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { sameOrganization, websiteHost } from "./companyCheck";
 import { fetchPinnedPublicBytes, fetchPinnedPublicText, PublicFetchError, type PinnedFetchDeps } from "./publicFetchGuard";
 import { PNG, pngDigest, pngHeaderSize } from "./taskThumbnail";
-import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
+import { companyMayOffer, forgetPublishedOffers, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
 import { anyOfferPublished, offerChosenForJob, publishedOfferRecords } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 
@@ -337,6 +337,8 @@ export async function fetchAndStoreCompanyMark(companyId: string, options: { now
       }
       return true;
     });
+    // The site's pages read the published offers, which hold the icon's state, again (`forgetPublishedOffers`).
+    if (stored) forgetPublishedOffers();
     return result.ok ? { fetched: true, stored } : { fetched: true, stored: false, reason: result.reason };
   } catch (error) {
     logger.warn({ error }, "A company's icon could not be fetched; it keeps its initials and is tried again later");

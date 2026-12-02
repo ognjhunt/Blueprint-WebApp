@@ -66,6 +66,7 @@ import { withCsrfHeader } from "@/lib/csrf";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { readSimulationContents, type SimulationContents } from "@/lib/simulationContents";
 import { receivedVideoResult, retrySelfCaptureProcessing, uploadSelfCaptureVideo, type VideoUploadResult } from "@/lib/selfCaptureVideo";
+import { pollStatus, statusFingerprint } from "@/lib/statusPolling";
 
 /** Mirrors the server's `projectTaskStatus`; the shared truth about where a task stands. */
 /** The button under recording statement v4 for a job started without a video. */
@@ -142,7 +143,8 @@ const RIGHTS_NOTICE = /consent|permission|withdr|rights|not been confirmed/i;
 export const STATUS_POLL_TIMEOUT_MS = 15_000;
 /**
  * After a good status read, how long failed or timed-out reads keep that status on screen, said as of the time it was
- * read: two whole poll cycles (a 15-second timeout and the 6-second wait, twice). Past it the status is unknown again.
+ * read: two whole poll cycles (a 15-second timeout and the 6-second wait, twice), and longer than the longest wait between
+ * reads and a read's timeout together (`statusPolling.ts`). Past it the status is unknown again.
  */
 export const LAST_STATUS_HOLD_MS = 45_000;
 /** Past the hold, when reads keep failing on our side: said, with a retry, instead of "Checking…" for ever. */
@@ -633,7 +635,6 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
   useEffect(() => {
     let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
     let reading: AbortController | null = null;
     // A refused read (any 4xx: the link is not valid, not allowed or gone) makes the status unknown at once, with the
     // simulation link cleared. A read that fails on our side (5xx, the network, a timeout) after a good one keeps
@@ -649,7 +650,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       setStatus(previous => previous ? { ...previous, siteAdvisory: null, outcome: null,
         ...(refused ? { sceneViewUrl: null, companyStatus: null } : {}) } : null);
     };
-    async function poll() {
+    // One read: what it read, to tell whether anything changed (`pollStatus`), or null when it failed or its outlook was late.
+    async function poll(): Promise<string | null> {
       // Every read is bounded by its own timer (AbortSignal.timeout is missing in older Safari).
       const controller = new AbortController();
       reading = controller;
@@ -709,13 +711,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             textAlerts: data.scope === "owner" ? sanitizeTextAlertsView(data.textAlerts) : null,
             proofCodeEntry: data.scope === "owner" && data.proofCodeEntry === true,
           });
+          return outlookLate ? null : statusFingerprint(data);
         } else if (alive) readFailed(false);
       } catch { if (alive) readFailed(false); }
       finally { clearTimeout(abortTimer); if (reading === controller) reading = null; }
-      if (alive) timer = setTimeout(poll, 6000);
+      return null;
     }
-    void poll();
-    return () => { alive = false; clearTimeout(timer); reading?.abort(); };
+    // Read now and while the page is visible, less often while nothing changes (`statusPolling.ts`); the site's own press
+    // (a new `statusRefresh`, an upload, a confirmed brief) starts it again from now.
+    const stop = pollStatus(poll);
+    return () => { alive = false; stop(); reading?.abort(); };
   }, [token, upload.status, briefConfirmed, statusRefresh]);
 
   // The hold ends on time even while a read is still waiting: the status is then unknown, as before any read.

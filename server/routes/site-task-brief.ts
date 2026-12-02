@@ -1687,13 +1687,17 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     if (sharing.state === "not_shared" && jobOutsideApprovedRegion(params.request as Record<string, any>)) sharing.outsideRegion = true;
     else if (sharing.state === "preparing" || (sharing.state === "not_shared" && !sharing.olderStatement && !params.videoReceived))
       sharing.videoReceived = params.videoReceived;
-    // "Posted" only when at least one approved company may see jobs (the automatic send's own rule); for the test job,
-    // the internal test company, read just above.
-    if (sharing.state === "visible" && !internalTestCompany
-      && !await import("../utils/jobAutoSend").then(({ anyCompanyMaySeeJobs }) => anyCompanyMaySeeJobs()))
-      sharing.noCompanyCanSee = true;
-    const [companies, companiesRead] = await Promise.all([sharing.state === "not_shared" ? undefined
-      : import("../utils/jobCompanies").then(({ loadSiteCompanyActivity }) => loadSiteCompanyActivity(params.requestId))
+    // These reads depend only on the job and its listing, not on each other: they are made together.
+    const [noCompanyCanSee, companies, companiesRead, otherListedJobs, described] = await Promise.all([
+      // "Posted" only when at least one approved company may see jobs (the automatic send's own rule); for the test job,
+      // the internal test company, read just above.
+      sharing.state === "visible" && !internalTestCompany
+        && import("../utils/jobAutoSend").then(({ anyCompanyMaySeeJobs }) => anyCompanyMaySeeJobs()).then(any => !any),
+      // The job's record and listing as this read already holds them; an internal test job's listing is read for its
+      // company (`internalTestJobAccessOptions`), so it is read there again.
+      sharing.state === "not_shared" ? undefined
+      : import("../utils/jobCompanies").then(({ loadSiteCompanyActivity }) => loadSiteCompanyActivity(params.requestId,
+        isInternalTestJob(params.request) ? undefined : { record: params.request as Record<string, any>, access }))
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read the job's company activity"); return undefined; }),
       // Exactly what companies read of the site's own words (2026-11-24), shown on the site's page, only while companies
       // can see the job (a review of PR #1437: no paid pass for words no company reads).
@@ -1703,13 +1707,15 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       : access.listed ? import("../utils/companyJobPage").then(({ companiesReadSiteWords }) => companiesReadSiteWords(params.requestId,
         params.request as Record<string, any>, params.brief as never))
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
-        : null]);
-    // The site is told, once, that companies see its other listed jobs beside this one (`SITE_ALSO_SEEN`): only while
-    // this job is listed and the same proven poster has another listed job (`sitePoster.ts`).
-    if (sharing.state === "visible" && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
-      && await import("../utils/sitePoster").then(({ posterHasOtherListedJob }) => posterHasOtherListedJob(params.requestId,
-        params.request as Record<string, any>)).catch(() => false))
-      sharing.otherListedJobs = true;
+        : null,
+      // The site is told, once, that companies see its other listed jobs beside this one (`SITE_ALSO_SEEN`): only while
+      // this job is listed and the same proven poster has another listed job (`sitePoster.ts`).
+      sharing.state === "visible" && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
+        && import("../utils/sitePoster").then(({ posterHasOtherListedJob }) => posterHasOtherListedJob(params.requestId,
+          params.request as Record<string, any>)).catch(() => false),
+      describedJobView(params, access)]);
+    if (noCompanyCanSee) sharing.noCompanyCanSee = true;
+    if (otherListedJobs) sharing.otherListedJobs = true;
     // Keep withdrawal available for old description-only listings, even though companies no longer see them.
     const descriptionOnly = isJobSharedListing(params.request) && descriptionStatementShares(params.request);
     // The pilot offers that fit the job on paper (owner, 2026-11-28), while companies can see the job, as Applicants.
@@ -1719,7 +1725,6 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     const linked = companies && pilotOffers ? await import("../utils/pilotOffers")
       .then(({ linkApplicantsToOffers }) => linkApplicantsToOffers(params.requestId, params.request as Record<string, any>, companies, pilotOffers))
       .catch(() => companies) : companies;
-    const described = await describedJobView(params, access);
     // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
     // words under "What companies read", only while companies can see the job, as they read it on its page.
     const robotsWanted = access.listed ? robotPreferenceOf(params.request as Record<string, any>) : [];
