@@ -49,8 +49,8 @@ export const offerListsRobots = (record: Data, own: Data) =>
 /**
  * The robots one offer is matched on against a site's robot preference (owner, 2026-12-01; `robotPreference.ts`): the
  * robots it uses (`offerRobotKinds`: its own, else its company's as saved), under a statement that lists them, exactly the
- * robots its company's form and public page show. None otherwise: an offer that says no robot fits only a job whose site
- * wants any kind (`pilotOfferFit`).
+ * robots its company's form and public page show. None otherwise: an offer that says no robot is unknown on robots for a
+ * job whose site wants a kind, and still fits it (owner, 2026-12-02; `pilotOfferFit`).
  */
 export function offerRobotsForFit(stored: Data | undefined, offer: StoredOffer): RobotKind[] {
   return stored && offerListsRobots(stored, offer.data) ? offerRobotKinds(offer.data, stored.robots) : [];
