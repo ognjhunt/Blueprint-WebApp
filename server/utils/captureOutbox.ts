@@ -96,6 +96,9 @@ export type OutboxKind =
   | "robot_team_access_declined"
   /** Company: a sign-in link it asked for on the sign-in page; single use, 15 minutes (`companySignInLink.ts`). */
   | "robot_team_sign_in_link"
+  /** Company: its application is saved (or it asked for its link on the sign-in page), with its private 30-day status link
+   * (owner, 2026-12-02; `applicationReceipt.ts`). At most three a day to one address. */
+  | "robot_team_application_status"
   /** Company: a new job, to an approved deployment company that asked for job emails (E4): once per job. */
   | "robot_team_new_task"
   /** Company: the site answered its question on the job page. */
@@ -129,8 +132,8 @@ export type OutboxKind =
   | "site_video_asked"
   /** Company: the site added a video to a job it asked about; once per company and job (`videoAsks.ts`). */
   | "company_video_added"
-  /** Blueprint's ops address only: a deployment company applied, or its application waited three working days; once per
-   * application and notice, link-only (`ownerApplicationNotice.ts`). */
+  /** Blueprint's ops address only: a deployment company applied, or its application still waits on a working day (at most
+   * ten reminders); once per application and notice, link-only, with one-press links (`ownerApplicationNotice.ts`). */
   | "ops_access_application";
 
 /**

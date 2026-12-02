@@ -79,6 +79,29 @@ export interface RobotTeamAccessRecord extends RobotTeamAccessApplication {
   applicationTermsAcceptance?: unknown;
   /** The automatic check on a new application (`companyCheck.ts`): approved by the published rule, or why it needs the owner. */
   companyCheck?: CompanyCheck;
+  /** The decision's note was written for the company, and its application page shows it (owner, 2026-12-02). */
+  noteForCompany?: boolean;
+  /** Earlier decisions on this record, oldest first, kept when a declined company applied again (owner, 2026-12-02). */
+  decisionHistory?: AccessDecisionHistoryEntry[];
+}
+
+/** One earlier decision, as it stood when the company applied again. */
+export interface AccessDecisionHistoryEntry {
+  status: Exclude<RobotTeamAccessStatus, "applied">;
+  appliedAtIso: string;
+  decidedAtIso: string | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
+  noteForCompany?: boolean;
+}
+
+/** `decidedBy` on a decision the owner made from the one-press link in their email (`companyApplicationLinks.ts`). */
+export const OWNER_EMAIL_LINK_DECIDED_BY = "owner via emailed link";
+
+/** The latest earlier decline of a record that applied again, for the owner's "Applied again; declined on <date>". */
+export function lastDecline(record: Pick<RobotTeamAccessRecord, "decisionHistory"> | null | undefined): AccessDecisionHistoryEntry | null {
+  const history = Array.isArray(record?.decisionHistory) ? record!.decisionHistory : [];
+  return [...history].reverse().find(entry => entry?.status === "declined") ?? null;
 }
 
 /** What a viewer of the task library is allowed to see, and why. */
@@ -125,13 +148,15 @@ export async function getAccessRecordForEmail(email: string | null | undefined):
 }
 
 /**
- * Record an application from the unsigned form. A second application from the
- * same address replaces the details only while the first is still pending; a
- * decided record (approved, declined) is left exactly as it is.
+ * Record an application from the unsigned form. A second application from the same address replaces the details while
+ * the first is still pending. A declined company may apply again (owner, 2026-12-02): the record goes back to waiting
+ * with the new details and a new application date, keeps the decline in `decisionHistory`, and is checked again. An
+ * approved record, and any technology partner's, is left exactly as it is: a stranger who types an approved company's
+ * address can never reset it.
  */
 export async function recordAccessApplication(
   application: RobotTeamAccessApplication,
-): Promise<{ record: RobotTeamAccessRecord; created: boolean; unchanged?: true; notification: AccessEmailNotification }> {
+): Promise<{ record: RobotTeamAccessRecord; created: boolean; reapplied?: true; unchanged?: true; notification: AccessEmailNotification }> {
   if (!db) throw new Error("firestore_unavailable");
   const { NO_ACCESS_EMAIL } = await import("./robotTeamAccessEmails");
   const email = normalizeAccessEmail(application.email);
@@ -140,15 +165,21 @@ export async function recordAccessApplication(
   return db.runTransaction(async (tx) => {
     const existing = await tx.get(ref);
     const prior = existing.exists ? (existing.data() as RobotTeamAccessRecord) : null;
-    // The form is unsigned: an application for an email whose record has been decided (approved, declined, a
-    // technology partner, anything but pending) changes NOTHING on it, and sends nothing. The route answers exactly as
-    // for a new application, so it does not reveal that the email is known (planner, 19:50Z, G1).
-    if (prior && prior.status !== "applied") {
+    // The form is unsigned: an application for an approved company's email, or a technology partner's, changes NOTHING
+    // on it. The route answers exactly as for a new application, so it does not reveal that the email is known (planner,
+    // 19:50Z, G1); what differs goes only to the address's own inbox (`applicationReceipt.ts`).
+    if (prior && (prior.partnerRole === "technology" || (prior.status !== "applied" && prior.status !== "declined"))) {
       return { record: prior, created: false, unchanged: true as const, notification: NO_ACCESS_EMAIL };
     }
+    const reapplied = prior?.status === "declined";
     const returnToJob = application.returnToJob ?? prior?.returnToJob;
-    // The automatic check stays with the application it checked: the same email and website.
-    const keptCheck = prior?.companyCheck && (prior.website ?? null) === (application.website ?? null) ? prior.companyCheck : null;
+    // The automatic check stays with the application it checked: the same email and website, while it waits.
+    const keptCheck = !reapplied && prior?.companyCheck && (prior.website ?? null) === (application.website ?? null)
+      ? prior.companyCheck : null;
+    const history: AccessDecisionHistoryEntry[] = [...(Array.isArray(prior?.decisionHistory) ? prior!.decisionHistory : []),
+      ...(reapplied ? [{ status: "declined" as const, appliedAtIso: prior!.appliedAtIso, decidedAtIso: prior!.decidedAtIso ?? null,
+        decidedBy: prior!.decidedBy ?? null, decisionNote: prior!.decisionNote ?? null,
+        ...(prior!.noteForCompany ? { noteForCompany: true } : {}) }] : [])];
     const record: RobotTeamAccessRecord = {
       ...application,
       ...(returnToJob ? { returnToJob } : {}),
@@ -158,18 +189,23 @@ export async function recordAccessApplication(
       newJobAlertsOptIn: prior?.newJobAlertsOptIn ?? true,
       ...(prior?.updatePreferences ? { updatePreferences: prior.updatePreferences } : {}),
       ...(prior?.preferencesAccountUid ? { preferencesAccountUid: prior.preferencesAccountUid } : {}),
+      // A company declined after an approval keeps its bound team and its own signed-in agreement for a later approval.
+      ...(reapplied && prior?.teamIds?.length ? { teamIds: prior.teamIds } : {}),
+      ...(reapplied && prior?.termsAcceptance && prior.termsAcceptedByUid
+        ? { termsAcceptance: prior.termsAcceptance, termsAcceptedByUid: prior.termsAcceptedByUid } : {}),
+      ...(history.length ? { decisionHistory: history } : {}),
       email,
       source: prior?.source ?? "application",
       status: "applied",
-      appliedAtIso: prior?.appliedAtIso ?? now,
+      appliedAtIso: reapplied ? now : prior?.appliedAtIso ?? now,
       updatedAtIso: now,
       decidedAtIso: null,
       decidedBy: null,
       decisionNote: null,
     };
-    // No receipt by email: the form says it was received (owner, 2026-11-19).
+    // The receipt by email (owner, 2026-12-02, reversing 2026-11-19's "no receipt") is queued by the route after its answer.
     tx.set(ref, record);
-    return { record, created: !prior, notification: NO_ACCESS_EMAIL };
+    return { record, created: !prior, ...(reapplied ? { reapplied: true as const } : {}), notification: NO_ACCESS_EMAIL };
   });
 }
 
@@ -182,6 +218,8 @@ export async function decideAccessApplication(params: {
   guard?: (prior: RobotTeamAccessRecord) => boolean;
   /** Fields written with the decision (the automatic check's record). */
   extra?: Partial<Pick<RobotTeamAccessRecord, "companyCheck">>;
+  /** The note was written for the company: its application page shows it. Otherwise the note is internal. */
+  noteForCompany?: boolean;
 }): Promise<{ record: RobotTeamAccessRecord; notification: AccessEmailNotification } | null> {
   if (!db) throw new Error("firestore_unavailable");
   const { prepareAccessEmail, NO_ACCESS_EMAIL } = await import("./robotTeamAccessEmails");
@@ -200,6 +238,7 @@ export async function decideAccessApplication(params: {
       decidedAtIso: unchanged ? prior.decidedAtIso : now,
       decidedBy: unchanged ? prior.decidedBy : params.decidedBy,
       decisionNote: params.note,
+      noteForCompany: Boolean(params.note && params.noteForCompany),
       updatedAtIso: now,
       ...(params.extra ?? {}),
     };

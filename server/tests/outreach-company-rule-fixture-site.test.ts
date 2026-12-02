@@ -20,7 +20,8 @@ const fixture = vi.hoisted(() => ({ port: 0, requests: [] as string[] }));
 vi.mock("node:dns/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:dns/promises")>();
   const lookup = async (hostname: string) => {
-    if (/^(?:www\.)?[a-z0-9-]+\.example\.com$/.test(hostname) && hostname.includes("outreach-fixture"))
+    // Two registrable domains (example.com and example.net), so a parent and its brand are two organizations.
+    if (/^(?:www\.)?[a-z0-9-]+\.example\.(?:com|net)$/.test(hostname) && hostname.includes("outreach-fixture"))
       return [{ address: "93.184.216.34", family: 4 }];
     throw Object.assign(new Error(`ENOTFOUND ${hostname}`), { code: "ENOTFOUND" });
   };
@@ -57,12 +58,15 @@ const page = (body: string) => `<!doctype html><html><head><title>Fixture</title
 /** host -> path -> response */
 const SITES: Record<string, Record<string, { status: number; type?: string; location?: string; body?: string }>> = {
   "outreach-fixture-arm.example.com": { "/": { status: 200, body: page(`<h1>Arm Fixture</h1><p>${ROBOT_SENTENCE}</p>`) } },
-  "outreach-fixture-parent.example.com": { "/": { status: 200, body: page(`<h1>Parent</h1><p>${ROBOT_SENTENCE}</p>`) },
+  "outreach-fixture-parent.example.net": { "/": { status: 200, body: page(`<h1>Parent</h1><p>${ROBOT_SENTENCE}</p>`) },
     "/brands/arm": { status: 200, body: page(`<h1>Our brands</h1><p>${ROBOT_SENTENCE}</p>`) } },
   // A brand that sends visitors to its parent's site.
-  "outreach-fixture-brand.example.com": { "/": { status: 301, location: "https://outreach-fixture-parent.example.com/brands/arm" } },
+  "outreach-fixture-brand.example.com": { "/": { status: 301, location: "https://outreach-fixture-parent.example.net/brands/arm" } },
   // A brand that sends visitors to a parent page that is gone.
-  "outreach-fixture-oldbrand.example.com": { "/": { status: 301, location: "https://outreach-fixture-parent.example.com/brands/gone" } },
+  "outreach-fixture-oldbrand.example.com": { "/": { status: 301, location: "https://outreach-fixture-parent.example.net/brands/gone" } },
+  // A parent whose home page names its brand's domain (owner, 2026-12-02: the website's own word ties the two).
+  "outreach-fixture-group.example.net": { "/": { status: 200, body: page(`<h1>Group</h1><p>${ROBOT_SENTENCE}</p>`
+    + `<p>Our brands: <a href="https://www.outreach-fixture-brand.example.com/">Brand</a></p>`) } },
   // An apex that sends visitors to its own www.
   "outreach-fixture-apex.example.com": { "/": { status: 301, location: "https://www.outreach-fixture-apex.example.com/" } },
   "www.outreach-fixture-apex.example.com": { "/": { status: 200, body: page(`<p>${ROBOT_SENTENCE}</p>`) } },
@@ -151,21 +155,39 @@ describe("the rule on its production fetch and model (fixture website, stubbed m
     expect(fixture.requests).toEqual(["https://outreach-fixture-apex.example.com/", "https://www.outreach-fixture-apex.example.com/"]);
   });
 
-  it("sends a brand-domain email with its parent's website to the owner (domain_mismatch), without reading the site", async () => {
+  // Owner, 2026-12-02: another domain is read for a tie on the website's home page; with none, it waits for the owner.
+  it("sends a brand-domain email with its parent's website that names no brand to the owner (domain_mismatch), before the model", async () => {
     modelSays(YES);
-    const { record, bell } = await applyAndCheck("ops@outreach-fixture-brand.example.com", "https://outreach-fixture-parent.example.com");
+    const { record, bell } = await applyAndCheck("ops@outreach-fixture-brand.example.com", "https://outreach-fixture-parent.example.net/brands/arm");
     expect(record.status).toBe("applied");
     expect(record.companyCheck).toMatchObject({ outcome: "needs_owner", reasons: ["domain_mismatch"] });
-    expect(fixture.requests).toEqual([]);
+    // The home page only, never the deeper page the applicant gave.
+    expect(fixture.requests[0]).toBe("https://outreach-fixture-parent.example.net/");
     expect(model.run).not.toHaveBeenCalled();
     expect(bell).toMatchObject({ autoApproved: false, check: { outcome: "needs_owner", reasons: ["domain_mismatch"] } });
+  });
+
+  it("approves a brand-domain email whose parent's website names the brand's domain on its home page", async () => {
+    modelSays(YES);
+    const { record } = await applyAndCheck("ops@outreach-fixture-brand.example.com", "https://outreach-fixture-group.example.net");
+    expect(record.status).toBe("approved");
+    expect(record.companyCheck).toMatchObject({ outcome: "approved", domainTie: "website_names_email_domain" });
+    expect(fixture.requests).toEqual(["https://outreach-fixture-group.example.net/"]);
+  });
+
+  it("approves a parent's email with a brand site that sends visitors to the parent's domain, reading the page it lands on", async () => {
+    modelSays(YES);
+    const { record } = await applyAndCheck("ops@outreach-fixture-parent.example.net", "https://outreach-fixture-brand.example.com");
+    expect(record.status).toBe("approved");
+    expect(record.companyCheck).toMatchObject({ outcome: "approved", domainTie: "website_redirects_to_email_domain" });
+    expect(model.run.mock.calls[0][0]).toMatchObject({ input: { websiteHost: "outreach-fixture-parent.example.net" } });
   });
 
   it("sends a brand site that redirects to its parent's domain to the owner (redirected_off_domain), before the model", async () => {
     modelSays(YES);
     const { record } = await applyAndCheck("ops@outreach-fixture-brand.example.com", "https://outreach-fixture-brand.example.com");
     expect(record.companyCheck).toMatchObject({ outcome: "needs_owner", reasons: ["redirected_off_domain"] });
-    expect(fixture.requests).toEqual(["https://outreach-fixture-brand.example.com/", "https://outreach-fixture-parent.example.com/brands/arm"]);
+    expect(fixture.requests).toEqual(["https://outreach-fixture-brand.example.com/", "https://outreach-fixture-parent.example.net/brands/arm"]);
     expect(model.run).not.toHaveBeenCalled();
   });
 
@@ -195,11 +217,12 @@ describe("the rule on its production fetch and model (fixture website, stubbed m
     ["JSON instead of a page", "outreach-fixture-json.example.com"],
     ["a redirect from https to http", "outreach-fixture-plain.example.com"],
     ["a host that does not resolve", "outreach-fixture-nxdomain.example.org"],
-  ])("sends %s to the owner as website_unreadable (momentary: tried again the next day)", async (_what, host) => {
+  ])("sends %s to the owner as website_unreadable (momentary: tried again an hour later)", async (_what, host) => {
     modelSays(YES);
     const { record } = await applyAndCheck(`ops@${host}`, `https://${host}`);
     expect(record.companyCheck).toMatchObject({ outcome: "needs_owner", reasons: ["website_unreadable"] });
-    expect(check.applicationCheckDue(record.companyCheck, now.getTime() + check.COMPANY_RECHECK_RETRY_MS)).toBe(true);
+    expect(check.applicationCheckDue(record.companyCheck, now.getTime() + check.COMPANY_APPLICATION_RETRY_MS - 1)).toBe(false);
+    expect(check.applicationCheckDue(record.companyCheck, now.getTime() + check.COMPANY_APPLICATION_RETRY_MS)).toBe(true);
   });
 
   it("sends a yes whose quote is NOT on the page to the owner (quote_not_found)", async () => {
@@ -230,12 +253,12 @@ describe("the rule on its production fetch and model (fixture website, stubbed m
     expect(state.docs.get(`${check.COMPANY_CHECK_COUNTER_COLLECTION}/day-2026-11-27`)).toBeUndefined();
   });
 
-  it("when the model run fails: stores model_unavailable; the sweep tries again only after a day; the retry rings only if it settles", async () => {
+  it("when the model run fails: stores model_unavailable; the sweep tries again only after an hour; the retry rings only if it settles", async () => {
     model.run.mockImplementation(async () => ({ status: "failed", output: null }));
     const { id, record } = await applyAndCheck("ops@outreach-fixture-arm.example.com", "https://outreach-fixture-arm.example.com");
     expect(record.companyCheck).toMatchObject({ outcome: "needs_owner", reasons: ["model_unavailable"] });
     expect(slack).toHaveBeenCalledTimes(1);
-    // Ten minutes later the sweep does not re-check it (it has a check that is less than a day old).
+    // Ten minutes later the sweep does not re-check it (it has a check that is less than an hour old).
     expect(await check.sweepUncheckedCompanyApplications(now.getTime() + 11 * 60_000))
       .toBe(0);
     // A day later, the model still failing: checked again, nothing rung.
@@ -288,7 +311,7 @@ describe("the owner's trial run of the rule", () => {
     const result = await check.tryCompanyRule({ emailDomain: "outreach-fixture-arm.example.com", website: "https://outreach-fixture-arm.example.com" });
     expect(result.check).toMatchObject({ outcome: "approved", reasons: [], evidenceQuote: YES.evidence_quote });
     expect(result.steps.map(step => [step.step, step.ok])).toEqual([["domain", true], ["website", true], ["still_on_domain", true],
-      ["page_text", true], ["day_share", true], ["model", true], ["quote", true]]);
+      ["tie", true], ["page_text", true], ["day_share", true], ["model", true], ["quote", true]]);
     expect(result.steps.find(step => step.step === "website")?.detail).toBe("HTTP 200 at outreach-fixture-arm.example.com");
     // One model call, of the kind the readiness reading counts in agentRuns.
     expect(model.run).toHaveBeenCalledTimes(1);
@@ -355,7 +378,7 @@ describe("the owner's trial run of the rule", () => {
       expect(response.headers.get("cache-control")).toBe("no-store");
       const body = await response.json();
       expect(body.check).toMatchObject({ outcome: "approved" });
-      expect(body.steps).toHaveLength(7);
+      expect(body.steps).toHaveLength(8);
       expect(recordsAndEmails()).toEqual([]);
     } finally { await new Promise(resolve => server.close(resolve)); }
   });

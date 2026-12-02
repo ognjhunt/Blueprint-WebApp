@@ -125,11 +125,13 @@ export function RobotTeamEarlyAccess({ access, email, returnTo = "/contact/robot
   // nothing to apply for (C-7).
   if (access?.notDeploymentCompany) return <div className="ms-task-empty"><p>{DEPLOYMENT_COMPANIES_ONLY_LINE}</p></div>;
 
+  // A declined company may apply again (owner, 2026-12-02): the one application form, filled in afresh.
   if (status === "declined") {
     return (
       <div className="ms-task-empty">
         <h2>Thanks for applying.</h2>
-        <p>We cannot offer access yet. We will email you if that changes, and you can reach us at <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>
+        <p>Your company was not approved. You can apply again at any time, or reach us at <a href="mailto:hello@tryblueprint.io">hello@tryblueprint.io</a>.</p>
+        <p><a className="ms-button" href="/jobs#partner-application">Apply again</a></p>
       </div>
     );
   }

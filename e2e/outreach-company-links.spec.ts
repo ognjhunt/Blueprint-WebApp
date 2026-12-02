@@ -79,7 +79,7 @@ async function apiApply(request: APIRequestContext, who: typeof A) {
   expect(applied.status(), await applied.text()).toBe(202);
 }
 
-test("1. a stranger applies on /jobs; the application is saved with no receipt email; approval queues one email with the invitation", async ({ page, request }) => {
+test("1. a stranger applies on /jobs; the application is saved with one receipt email carrying its status link; approval queues one email with the invitation", async ({ page, request }) => {
   await localOnly(page.context(), missing);
   await page.context().setExtraHTTPHeaders({ "X-Forwarded-For": C.ip });
   await page.goto("/jobs", { waitUntil: "networkidle" });
@@ -100,9 +100,16 @@ test("1. a stranger applies on /jobs; the application is saved with no receipt e
   await expect.poll(async () => (await firestoreDoc(request, `robotTeamAccess/${companyIdOf(C.email)}`))?.companyCheck,
     { timeout: 30_000 }).toBeTruthy();
   observed.ruleInHarness = (await firestoreDoc(request, `robotTeamAccess/${companyIdOf(C.email)}`))?.companyCheck;
-  expect(await outboxTo(request, C.email)).toEqual([]); // no receipt email
+  // The receipt (owner, 2026-12-02): one email to the address, with its private link to follow the application.
+  await expect.poll(async () => (await outboxTo(request, C.email)).map(row => row.kind), { timeout: 15_000 })
+    .toEqual(["robot_team_application_status"]);
+  const receipt = (await outboxTo(request, C.email))[0];
+  const statusLink = urlIn(receipt.body, /\/partners\/application\//);
+  expect(statusLink.startsWith(ORIGIN)).toBe(true);
+  const status = await request.get(`${ORIGIN}/api/company-application/status/${statusLink.split("/partners/application/")[1]}`);
+  expect(["checking", "waiting"]).toContain((await status.json()).state);
   await decide(request, C.email, "approved");
-  const rows = await outboxTo(request, C.email);
+  const rows = (await outboxTo(request, C.email)).filter(row => row.kind !== "robot_team_application_status");
   expect(rows.map(row => row.kind)).toEqual(["robot_team_access_approved"]);
   observed.approvalEmailSubject = rows[0].subject;
 });
@@ -169,7 +176,7 @@ test("3. the sign-in link asked for at /sign-in, in a real browser: it signs in 
   await page.locator("#email").fill(A.email);
   // The sign-in page's one box (S2-4, X2-5): the same answer for any address; an approved company's gets its sign-in link.
   await page.getByRole("button", { name: "Email me a link" }).click();
-  await expect(page.getByRole("status")).toContainText("If that address has a Blueprint account or jobs, we've emailed it a link.", { timeout: 15_000 });
+  await expect(page.getByRole("status")).toContainText("If that address has a Blueprint account, an application or jobs, we've emailed it a link.", { timeout: 15_000 });
   await context.close();
   // The answer goes before the work (the same time for any address), so the row is waited for.
   await expect.poll(async () => (await outboxTo(request, A.email)).some(item => item.kind === "robot_team_sign_in_link"),

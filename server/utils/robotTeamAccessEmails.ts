@@ -8,8 +8,9 @@ import { rowAwaitsDelivery } from "./captureOutboxRetry";
 import { EMAIL_SIGN_OFF, emailGreeting } from "./emailLayout";
 import { appendCommercialEmailFooter } from "./email-suppression";
 import { robotTeamAccountInvitation } from "./accountInvitations";
-import type { RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { accessRecordId, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
 import { appOrigin } from "./appOrigin";
+import { applicationStatusUrl } from "./companyApplicationLinks";
 import { VISIT_WORTH_IT_LINE } from "../../client/src/lib/publicCopy";
 import { SUMMARY_LINE_LABEL, SUMMARY_LINE_SLOTS, type JobSummaryFields } from "../../client/src/lib/jobSummaryLine";
 import { JOB_PAGE_HEADINGS } from "../../client/src/lib/companyJobPage";
@@ -20,19 +21,29 @@ function firstName(name: string): string | null {
 }
 
 /**
- * A company hears once about its application: when it is approved, or, in one fixed email with no reasons, when it is
- * declined (owner, 2026-11-23). The page says when the answer comes.
+ * A company hears of the decision on its application once: when it is approved, or, in one fixed email with no reasons,
+ * when it is declined (owner, 2026-11-23). Its receipt and private status link are a separate email
+ * (`applicationReceipt.ts`, owner 2026-12-02).
  */
 export type AccessEmailKind = "robot_team_access_approved" | "robot_team_access_declined";
 
-/** The one email a declined applicant gets. Fixed: no reasons, nothing from the decision note. */
+/**
+ * The one email a declined applicant gets. Fixed: no reasons, nothing from the decision note. It says the company can
+ * apply again (owner, 2026-12-02), with its private link: its application page shows the decision, the note when the
+ * owner wrote one for the company, and the form to apply again (`/partners/application/:token`).
+ */
 export const ACCESS_DECLINED_EMAIL_SUBJECT = "Your application to Blueprint";
 export const ACCESS_DECLINED_EMAIL_LINE = "Thank you for applying to see jobs on Blueprint. We are not able to approve your company at this time.";
+export const ACCESS_DECLINED_APPLY_AGAIN_LINE = "You can apply again at any time. Your application, and the form to apply again:";
 
 export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
+  const base = appOrigin();
   return {
     subject: ACCESS_DECLINED_EMAIL_SUBJECT,
-    body: [emailGreeting(firstName(record.name)), "", ACCESS_DECLINED_EMAIL_LINE, "", EMAIL_SIGN_OFF].join("\n"),
+    body: [emailGreeting(firstName(record.name)), "", ACCESS_DECLINED_EMAIL_LINE, "", ACCESS_DECLINED_APPLY_AGAIN_LINE,
+      applicationStatusUrl(accessRecordId(record.email)), "",
+      // The link's lifetime (`APPLICATION_STATUS_LINK_TTL_SECONDS`); the public form takes an application any time.
+      `The link works for 30 days. After that, apply again at ${base}/partners.`, "", EMAIL_SIGN_OFF].join("\n"),
   };
 }
 

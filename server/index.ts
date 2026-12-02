@@ -143,6 +143,7 @@ const noIndexPathPatterns = [
   /^\/claim(?:\/|$)/,
   /^\/capture-upload(?:\/|$)/,
   /^\/your-jobs(?:\/|$)/,
+  /^\/partners\/application(?:\/|$)/,
   /^\/readiness-brief(?:\/|$)/,
   /^\/app(?:\/|$)/,
   /^\/ops(?:\/|$)/,

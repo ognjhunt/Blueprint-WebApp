@@ -43,7 +43,7 @@ const { EMAIL_ME_A_LINK_ANSWER } = await import("../../client/src/lib/emailMeALi
 
 // Each test has its own addresses and jobs: a "Your jobs" email starts a delivery pass (`deliverOutbox`, not awaited) that
 // can outlive its test, so no later test reuses an outbox key an earlier one wrote.
-let COMPANY = "", SITE = "", BOTH = "", NEITHER = "", PENDING = "", ONLY_WITHDRAWN = "";
+let COMPANY = "", SITE = "", BOTH = "", NEITHER = "", PENDING = "", DECLINED = "", ONLY_WITHDRAWN = "";
 let testNo = 0;
 
 function company(email: string, status = "approved") {
@@ -83,9 +83,11 @@ beforeEach(async () => {
   const n = ++testNo;
   COMPANY = `ops-${n}@north-robotics.example.test`; SITE = `site.owner.${n}@example.test`; BOTH = `both-${n}@south-robotics.example.test`;
   NEITHER = `nobody.here.${n}@example.test`; PENDING = `pending-${n}@west-robotics.example.test`; ONLY_WITHDRAWN = `withdrew.${n}@example.test`;
+  DECLINED = `declined-${n}@east-robotics.example.test`;
   company(COMPANY);
   company(BOTH);
   company(PENDING, "applied");
+  company(DECLINED, "declined");
   job(`job-older-${n}`, SITE, { createdAt: "2026-11-28T10:00:00.000Z" });
   job(`job-newer-${n}`, SITE);
   job(`job-both-${n}`, BOTH);
@@ -116,7 +118,7 @@ describe("Email me a link: one box for any address", () => {
     const held = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation(async (...args: Parameters<typeof transaction>) => {
       await gate; return transaction(...args);
     });
-    const answers = await Promise.all([COMPANY, ` ${SITE.toUpperCase()} `, BOTH, NEITHER, PENDING, ONLY_WITHDRAWN]
+    const answers = await Promise.all([COMPANY, ` ${SITE.toUpperCase()} `, BOTH, NEITHER, PENDING, DECLINED, ONLY_WITHDRAWN]
       .map(email => ask({ email })));
     expect(rows()).toEqual([]);
     release();
@@ -125,14 +127,20 @@ describe("Email me a link: one box for any address", () => {
     for (const answer of answers) expect(answer).toEqual(answers[0]);
     expect(answers[0].status).toBe(202);
     expect(JSON.parse(answers[0].raw)).toEqual({ ok: true, message: EMAIL_ME_A_LINK_ANSWER });
-    expect(EMAIL_ME_A_LINK_ANSWER).toBe("If that address has a Blueprint account or jobs, we've emailed it a link. Check your inbox.");
+    expect(EMAIL_ME_A_LINK_ANSWER).toBe("If that address has a Blueprint account, an application or jobs, we've emailed it a link. Check your inbox.");
     expect(answers[0].cache).toBe("no-store");
 
     expect(sentTo(COMPANY)).toEqual(["robot_team_sign_in_link"]);
     expect(sentTo(SITE)).toEqual(["your_jobs"]);
     expect(sentTo(BOTH)).toEqual(["robot_team_sign_in_link", "your_jobs"]);
-    for (const nothing of [NEITHER, PENDING, ONLY_WITHDRAWN]) expect(sentTo(nothing)).toEqual([]);
-    expect(rows()).toHaveLength(4);
+    // A waiting or declined application's address gets its private link to follow it (owner, 2026-12-02).
+    expect(sentTo(PENDING)).toEqual(["robot_team_application_status"]);
+    expect(sentTo(DECLINED)).toEqual(["robot_team_application_status"]);
+    for (const nothing of [NEITHER, ONLY_WITHDRAWN]) expect(sentTo(nothing)).toEqual([]);
+    expect(rows()).toHaveLength(6);
+    const status = rows().find(row => row.to === PENDING)!;
+    expect(status.body).toContain("Here is the link to your application to see jobs on Blueprint.");
+    expect(status.body).toMatch(/\/partners\/application\/[\w-]+\.[\w-]+/);
 
     // Each email as it was: the company's one-use sign-in link, and the sealed list of the address's own jobs.
     const signIn = rows().find(row => row.to === COMPANY)!;

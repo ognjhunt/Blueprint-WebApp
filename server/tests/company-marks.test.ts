@@ -286,8 +286,9 @@ describe("fetching and cleaning it", () => {
   it.each([
     ["a private address", () => transport({ "https://www.web.example.com/": html(HOME) }, { "www.web.example.com": "10.0.0.7" }), "dns_private_address"],
     ["a link-local address", () => transport({ "https://www.web.example.com/": html(HOME) }, { "www.web.example.com": "169.254.169.254" }), "dns_private_address"],
+    // Another registrable domain (owner, 2026-12-02: one registrable domain, subdomains on either side, is still the website).
     ["a home page redirected off the website", () => transport({ "https://www.web.example.com/": { status: 302,
-      headers: { location: "https://parked.other.example.com/" } }, "https://parked.other.example.com/": html(HOME) }), "page_off_site"],
+      headers: { location: "https://parked.example.net/" } }, "https://parked.example.net/": html(HOME) }), "page_off_site"],
     ["an icon redirected off the website", () => transport({ "https://www.web.example.com/": html(HOME),
       "https://www.web.example.com/apple.png": { status: 301, headers: { location: "https://cdn.other.example.com/apple.png" } },
       "https://cdn.other.example.com/apple.png": image(GOOD) }), "icon_off_site"],
