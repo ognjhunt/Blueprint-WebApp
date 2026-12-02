@@ -7,9 +7,10 @@
  * owed. A pass reads `where(field <= now).orderBy(field).limit(n)`: one inequality on one field, which Firestore's
  * automatic single-field index serves, so no index is deployed by hand. A record with nothing due costs nothing.
  *
- * Records written before the field existed have none. A lazy backfill gives them one: each pass reads one page of the
- * sweep's old query, in document order, and stamps the records that have no field yet (`null` counts as stamped), until
- * a whole scan has run that began a day after the first. The second scan catches anything an older process wrote while
+ * Records written before the field existed have none. A lazy backfill gives them one: each pass reads a page (or a few)
+ * of the sweep's old query, in document order, before its due read, and stamps the records that have no field yet
+ * (`null` counts as stamped), so a legacy record due now is looked at in the same pass; it ends once a whole scan has run
+ * that began a day after the first. The second scan catches anything an older process wrote while
  * the two were deployed side by side. Its progress is one document in `automationCursors`; deleting it runs the
  * backfill again.
  *
