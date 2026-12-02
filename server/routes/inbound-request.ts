@@ -43,7 +43,6 @@ import {
 import { incrementInboundRequestStats } from "../utils/inboundRequestStats";
 import { isLocalLaunchSmokeProfile } from "../utils/launch-readiness";
 import { admitIntake, admitIntakeMessage, intakeMessageSuppression, intakeRefusal } from "../utils/betaAbuseCaps";
-import { jobLinkReminderFields } from "../utils/jobLinkReminder";
 import { newPosterEmailCode, POSTER_EMAIL_CODES_FIELD, posterEmailCodeEntry } from "../utils/posterEmailCode";
 import { inviteeDecision } from "../utils/inviteeAllowlist";
 import {
@@ -2088,8 +2087,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
         hasCurrentDescriptionAuthority(descriptionAuthority), "email") ?? receiptUrl, captureRegion,
       // Whether any approved company can see jobs, so the email says truly where the job goes (outreach audit D6).
       companiesCanSee: await companiesCanSeeJobs(),
-      // A described job (owner, 2026-11-29): posted when its signed-in poster's email is verified already; else this link posts it.
-      // A sentence that holds a contact detail or a street address is posted by nothing until it is reworded (`describedJob.ts`).
+      // A described job (owner, 2026-11-29) is posted as it is saved (owner, 2026-12-02): the email is its receipt. A
+      // sentence that holds a contact detail or a street address is posted by nothing until it is reworded (`describedJob.ts`).
       described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true,
         held: describedJobSentenceHold(taskStatement) !== null } : null }) : null;
     // Non-PII routing facts for the ops notice; committed with the request so
@@ -2115,10 +2114,6 @@ export async function submitInboundRequest(req: Request, res: Response) {
         [SIMULATION_ON_REQUEST_FIELD]: true,
         ...(messageSuppression ? { intake_message_suppression: messageSuppression } : {}),
         ...(firstCodeEntry ? { [POSTER_EMAIL_CODES_FIELD]: [firstCodeEntry] } : {}),
-        // A guest's described job is listed once its poster opens the emailed link: if it has not 24 hours after posting,
-        // one reminder goes (stress test X-1, owner-approved 2026-11-30; `jobLinkReminder.ts`).
-        ...(describedPost && receiptUrl && res.locals.workspaceIntake?.poster_account_verified !== true
-          ? jobLinkReminderFields(Date.now()) : {}),
         // The contact email as a keyed hash (`sitePoster.ts`), so the poster's "Your jobs" list finds this job. Not a
         // proof that the poster holds the address: that is recorded only when a link sent to it is opened.
         ...(buyerType === "site_operator" && !internalTest && posterEmailKey(emailLower)
@@ -2158,8 +2153,9 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // The first private-link receipt was committed with the request above.
     // Delivery remains the outbox worker's responsibility.
 
-    // A described job posted by a signed-in site is listed now (its poster is proven by its account): it goes to the
-    // approved companies at once, not at the sweep's next turn. Fire and forget; the sweep catches a lost call.
+    // A described job is listed as it is posted (owner, 2026-12-02: its poster's proof is asked for only at the presses that
+    // share contact details): it goes to the approved companies at once, not at the sweep's next turn. Fire and forget;
+    // the sweep catches a lost call.
     if (describedPost) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
       .catch(() => undefined);
 

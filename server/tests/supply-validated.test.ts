@@ -93,6 +93,17 @@ describe("the Validated line's facts on a Find jobs card and the company's job p
     expect(body.validated).toEqual(expected);
   });
 
+  // Owner, 2026-12-02: a described job is listed before its poster is proven; companies read that the email is not verified
+  // yet, and it flips once the poster opens the emailed link or types its code.
+  it("a described job whose poster is not proven yet: its email not verified yet, flipping once it is", async () => {
+    await putDescribedJob(ID, {}, { unproven: true });
+    expect((await list()).items[0].validated).toEqual({ emailVerified: false, answered: 0, video: false });
+    expect((await page()).body.validated).toEqual({ emailVerified: false, answered: 0, video: false });
+    await putDescribedJob(ID);
+    expect((await list()).items[0].validated).toEqual({ emailVerified: true, answered: 0, video: false });
+    expect((await page()).body.validated).toEqual({ emailVerified: true, answered: 0, video: false });
+  });
+
   it("says nothing it cannot back: no answers gives no answer facts, and \"Not yet\", \"Just looking\" or gathering options are left out", async () => {
     await putDescribedJob(ID, { job_facts: { funding: "not_yet", deciderRole: "gathering", timing: "just_looking", updatedAtIso: AT } });
     expect((await list()).items[0].validated).toEqual({ emailVerified: true, answered: 3, video: false });

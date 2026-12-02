@@ -160,7 +160,7 @@ describe("the job link email's sharing words, read again when it goes (G-9)", ()
     expect((sharedFakeFirestoreState.docs.get("captureOutbox/req-1:task_received") as { body: string }).body).toContain(NONE_YET);
     await approvedCompany();
     await deliverOutbox();
-    expect(sentText()).toContain(`Your job is posted. You can add a video any time. ${PRIVATE_LINK}\n\n${HOW_TO_STOP}`);
+    expect(sentText()).toContain(`Your job is posted. We email you when a deployment company applies. You can add a video any time. ${PRIVATE_LINK}\n\n${HOW_TO_STOP}`);
     expect(sentText()).not.toContain("No approved company can see your job yet");
   });
 

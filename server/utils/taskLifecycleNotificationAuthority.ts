@@ -25,11 +25,9 @@ export async function taskLifecycleNotificationIsCurrent(
   const {siteActionNoticeIsCurrent}=await import('./siteActionNeeded');
   return siteActionNoticeIsCurrent(entry,transaction);
  }
- // One reminder while a guest's described job waits for its link (`jobLinkReminder.ts`): only while it still waits.
- if(entry.kind==='job_link_reminder'){
-  const {jobLinkReminderIsCurrent}=await import('./jobLinkReminder');
-  return jobLinkReminderIsCurrent(entry,transaction);
- }
+ // The reminder of an unopened job link is gone (owner, 2026-12-02: a job is listed as it is posted). A row queued before
+ // says the job is not in front of companies, which is no longer true: it is cancelled, never sent.
+ if(entry.kind==='job_link_reminder')return false;
  if(entry.kind!=='task_received'&&entry.kind!=='job_sent'&&entry.kind!=='company_answered')return true;
  if(!db)throw new Error('capture_notification_authority_unavailable');
  const ref=db.collection('inboundRequests').doc(entry.requestId);

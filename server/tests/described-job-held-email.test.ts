@@ -101,14 +101,16 @@ describe("the job link email of a described job whose sentence is held", () => {
     expect(body).toContain(REWORD_LINE);
   });
 
-  it("a sentence that passes keeps the words it had: posted, or the one step left", async () => {
+  // Owner, 2026-12-02 ("post and done"): a sentence that passes is posted as it is saved, proven poster or not.
+  it("a sentence that passes reads posted, proven poster or not", async () => {
     const post = await start();
     expect((await post(described("clean-guest", "clean-guest@site.test", CLEAN))).status).toBe(201);
     expect((await post(described("clean-verified", "clean-verified@site.test", CLEAN), true)).status).toBe(201);
-    expect(firstEmail("clean-guest")?.body).toContain("Your job is not in front of deployment companies until you open the link");
-    expect(firstEmail("clean-guest")?.body).not.toContain("Open your job from this link to put it in front");
-    expect(firstEmail("clean-verified")?.body).toContain("Your job is posted.");
-    for (const id of ["clean-guest", "clean-verified"]) expect(firstEmail(id)?.body).not.toContain(REWORD_LINE);
+    for (const id of ["clean-guest", "clean-verified"]) {
+      expect(firstEmail(id)?.body).toContain("Your job is posted. We email you when a deployment company applies.");
+      expect(firstEmail(id)?.body).not.toMatch(/not in front of|until you open/);
+      expect(firstEmail(id)?.body).not.toContain(REWORD_LINE);
+    }
   });
 
   it("the repaired email (a retried submission) reads the job's own sentence the same way", async () => {

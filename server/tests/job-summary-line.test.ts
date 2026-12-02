@@ -321,7 +321,8 @@ describe("privacy: the pass reads only what a company already reads", () => {
   });
 
   it("no pass for a job no company can see, even when asked for it directly", async () => {
-    state.docs.set(`inboundRequests/${ID}`, describedJob());
+    // Held by Blueprint (a poster's proof no longer holds a listing: owner, 2026-12-02).
+    state.docs.set(`inboundRequests/${ID}`, describedJob({ ...proven(), operator_listing_hold: { held: true, atIso: AT, by: "uid-ops", reason: "check" } }));
     expect((await page()).status).toBe(404);
     expect(await requestSummaryLine(ID, SCREENED)).toBeNull();
     expect(picker.texts).toEqual([]);

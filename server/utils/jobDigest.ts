@@ -31,6 +31,7 @@ import { jobDigestEmail } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 import { companyMaySeeJobs } from "./companyTerms";
 import { loadCompanyJobAccess } from "./teamJobAccess";
+import { posterVerifiedForCompanies } from "./jobValidated";
 import type { OutboxEntry } from "./captureOutbox";
 
 export const JOB_DIGESTS_COLLECTION = "companyJobDigests";
@@ -40,7 +41,14 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DIGEST_READ_LIMIT = 500;
 
 type Tx = FirebaseFirestore.Transaction;
-export type DigestJob = { jobId: string; kind: string | null; country: string | null; title: string | null; facts: string[] };
+export type DigestJob = { jobId: string; kind: string | null; country: string | null; title: string | null; facts: string[];
+  /** Read when the digest is built, never stored with the held job: whether the poster's email is verified then. */
+  posterEmailVerified?: boolean | null };
+
+/** Whether a listed job's poster's email is verified, as its card says it (owner, 2026-12-02; `jobValidated.ts`). */
+function posterEmailOf(record: Record<string, any>, access: { listed: boolean; described?: true }): { posterEmailVerified: boolean | null } {
+  return { posterEmailVerified: posterVerifiedForCompanies(record, access.described === true) };
+}
 export type DigestHold = { ref: FirebaseFirestore.DocumentReference; companyId: string; day: string; held: Record<string, any> | undefined };
 
 /** The company's digest of the day `atIso` falls in, read in the send's transaction before any write. */
@@ -118,7 +126,10 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
         const jobs: DigestJob[] = (Array.isArray(held.jobs) ? held.jobs : []).filter((job: DigestJob) => typeof job?.jobId === "string")
           .slice(0, OPEN_JOBS_ALERT_MAX_JOBS);
         const listed: DigestJob[] = [];
-        for (const job of jobs) if ((await loadCompanyJobAccess(job.jobId, undefined, tx)).access.listed) listed.push(withTitle(job, titles));
+        for (const job of jobs) {
+          const { record, access } = await loadCompanyJobAccess(job.jobId, undefined, tx);
+          if (record && access.listed) listed.push({ ...withTitle(job, titles), ...posterEmailOf(record, access) });
+        }
         const close = (status: "sent_to_outbox" | "closed") => tx.set(doc.ref, { status, closedAtIso: now().toISOString() }, { merge: true });
         if (queuedBefore) { close("sent_to_outbox"); return "skip"; }
         if (!company || !companyMaySeeJobs(company as never) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !listed.length) {
@@ -164,7 +175,10 @@ export async function jobDigestNow(entry: OutboxEntry): Promise<{ subject: strin
   const named = new Set<string>(alert.jobIds.filter((id: unknown): id is string => typeof id === "string"));
   const jobs = (Array.isArray(held.jobs) ? held.jobs as DigestJob[] : []).filter(job => named.has(job?.jobId));
   const listed: DigestJob[] = [];
-  for (const job of jobs) if ((await loadCompanyJobAccess(job.jobId)).access.listed) listed.push(job);
+  for (const job of jobs) {
+    const { record, access } = await loadCompanyJobAccess(job.jobId);
+    if (record && access.listed) listed.push({ ...job, ...posterEmailOf(record, access) });
+  }
   if (!listed.length || listed.length === named.size) return null;
   const [titles, words] = [await titlesNow(listed), await wordsNow(listed)];
   listed.splice(0, listed.length, ...listed.map(job => withTitle(job, titles)));

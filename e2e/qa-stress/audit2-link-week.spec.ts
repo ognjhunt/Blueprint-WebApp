@@ -3,7 +3,8 @@
  * busy first week, each followed on a fresh device. Measures; asserts almost nothing about product behaviour (soft notes).
  *
  * One site with three jobs (posted from a "laptop", email read on a "phone", the 6-digit code typed on the laptop, one job
- * never opened until its 24-hour reminder), seven more sites with one job each (so each company has ten fitting jobs), and
+ * never opened; its 24-hour reminder was retired by the owner on 2026-12-02, since a job is listed as it is posted), seven
+ * more sites with one job each (so each company has ten fitting jobs), and
  * five approved companies: alder (every job email), birch (only jobs that fit its offer, daily digest), cedar (only jobs
  * that fit, no offer), dogwood (every job email, unsubscribes from the first), elm (every job email; never answers the
  * site's request). Timers are driven with the harness's sweeps at a given time (audit-only route `audit-sweep` added in
@@ -192,7 +193,7 @@ test("hand-offs round 2: a busy first week for a site with three jobs and compan
       await shot(page, `x01-laptop-posted-job1-${width}.png`);
       await shot(page, `x01-laptop-posted-job1-full-${width}.png`, true);
       const codeField = page.getByLabel(/6-digit code/i);
-      out[`w${width}`] = { codeField: await position(page, codeField), sendAgain: await position(page, page.getByRole("button", { name: /Send it again/i })),
+      out[`w${width}`] = { codeField: await position(page, codeField), wrongAddress: await position(page, page.getByRole("button", { name: /Wrong address/i })),
         text: (await textOf(page)).slice(0, 700) };
       await context.close();
     }
@@ -233,8 +234,8 @@ test("hand-offs round 2: a busy first week for a site with three jobs and compan
     await harness(request, "auto-send");
     return { listed: (await jobRecord(request, s2.requestId)).access };
   });
-  // Job 3: "Send it again" pressed from its posting tab, then never opened until the 24-hour reminder.
-  await step("job 3: Send it again (posting tab)", async () => {
+  // Job 3: "Email me a code" pressed from its posting tab (the route "Send it again" used), then never opened.
+  await step("job 3: Email me a code (posting tab)", async () => {
     const tab: Record<string, unknown> = {};
     for (const width of [390, 1280] as const) {
       const { context, page } = await device(browser, laptopIp, width);
@@ -243,8 +244,7 @@ test("hand-offs round 2: a busy first week for a site with three jobs and compan
       tab[`w${width}`] = (await textOf(page)).slice(0, 500);
       await context.close();
     }
-    const doc = await firestoreDoc(request, `inboundRequests/${s3.requestId}`);
-    tab.reminderDueInH = doc ? Math.round((Number(doc.job_link_reminder_due_at_ms) - Date.now()) / 3600_000) : null;
+    tab.listed = (await jobRecord(request, s3.requestId)).access;
     tab.firstEmailRows = (await outbox(request, s3.requestId)).map(row => ({ kind: row.kind, status: row.status }));
     note("job 3: posting tab while its first email was held", tab);
     const response = await request.post(`${ORIGIN}/api/site-task-brief/${s3.token}/link-email`, { headers: { ...await csrf(request), "X-Forwarded-For": laptopIp } });
@@ -269,27 +269,15 @@ test("hand-offs round 2: a busy first week for a site with three jobs and compan
   }
   await harness(request, "auto-send");
   await snapshot(request);
-  // The 24-hour reminder for job 3 (its first email and the Send-it-again never opened).
-  await step("job 3: link reminder sweep at +23 h, +24 h 1 min, +49 h", async () => {
-    const posted = T0;
-    const out = { at23h: await sweep(request, "link-reminders", posted + 23 * 3600_000), at24h: await sweep(request, "link-reminders", posted + DAY + 60_000),
-      at49h: await sweep(request, "link-reminders", posted + 49 * 3600_000) };
+  // Job 3 is listed though never opened (owner, 2026-12-02: "post and done"); the 24-hour reminder that existed only to
+  // get it listed is retired, so none is queued.
+  await step("job 3: listed unopened, and no link reminder", async () => {
     await snapshot(request);
     const rows = (await outbox(request, s3.requestId)).map(row => ({ kind: row.kind, status: row.status, subject: row.subject }));
-    const reminder = [...words.values()].find(row => row.requestId === s3.requestId && row.kind === "job_link_reminder");
-    return { ...out, rows, reminder: reminder ? brief(reminder) : null };
+    expect.soft(rows.some(row => row.kind === "job_link_reminder"), "no job link reminder").toBe(false);
+    return { rows, listed: (await jobRecord(request, s3.requestId)).access };
   });
   simDay = 1;
-  await step("job 3: the reminder's link opened on the phone", async () => {
-    const reminder = [...words.values()].find(row => row.requestId === s3.requestId && row.kind === "job_link_reminder");
-    if (!reminder) return { reminder: null };
-    const link = ownerLinkOf(reminder.body)!;
-    const out = await openFresh(browser, "x04-phone-reminder-link-job3", link, laptopIp, 390);
-    expect((await request.get(`${ORIGIN}/api/site-task-brief/${tokenOf(link)}/status`, { headers: { "X-Forwarded-For": laptopIp } })).status()).toBe(200);
-    s3.emailed = tokenOf(link)!;
-    await harness(request, "auto-send");
-    return { ...out, listed: (await jobRecord(request, s3.requestId)).access, sends: (await jobRecord(request, s3.requestId)).sends.length };
-  });
   await snapshot(request);
   const jobs = [s1, s2, s3, ...others];
   note("jobs listed", await Promise.all(jobs.map(async site => ({ label: site.label, ...(await jobRecord(request, site.requestId)).access }))));

@@ -128,6 +128,19 @@ describe("inside Applicants, what waits on the site comes first", () => {
     expect(at(waiting)).toBeLessThan(at(tracker));
   });
 
+  // Owner, 2026-12-02: the email about one company's answer opens the page with that company's card first
+  // (`?company=<letter>`, `withApplicantFirst`), its Accept the first in view; the rest keep their order.
+  it("puts the company an email named first among what waits, when its link says which", () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}?company=F#responses`);
+    try {
+      render(<JobCompanyResponses token={TOKEN} sharing={SHARED as never} activity={activity([met, asking(), notAFit, fir]) as never} />);
+      const section = screen.getByRole("region", { name: "Applicants" });
+      const waiting = within(section).getByRole("list", { name: "Waiting on you" });
+      expect([...waiting.querySelectorAll(":scope > li")].map(item => item.querySelector("h3")?.textContent)).toEqual(["Fir Robotics", "B"]);
+      expect(within(waiting.querySelector(":scope > li")!).getByRole("button", { name: "Accept" })).toBeVisible();
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+
   it("keeps one list, after the stepper, when nothing waits", () => {
     render(<JobCompanyResponses token={TOKEN} sharing={SHARED as never} activity={activity([met, notAFit]) as never} />);
     const section = screen.getByRole("region", { name: "Applicants" });

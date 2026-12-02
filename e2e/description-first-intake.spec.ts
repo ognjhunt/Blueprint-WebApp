@@ -168,10 +168,10 @@ for (const device of ["desktop", "mobile"] as const) {
         if (url.pathname === `/api/self-capture/uploads/${token}/status`) return send({ ok: true, state: recordingGranted ? "ready" : "held",
           recordingConsentAvailable: !recordingGranted, captureReceived: false, uploadState: "not_received", accepts: ["mov", "mp4"],
           detail: "Confirm recording permission before adding footage.", holdReason: "recording_consent_required", blockers: [], openQuestions: [] });
-        // The posted job as its own page reads it: a described job, waiting for the emailed link (spec 12, rule 4).
+        // The posted job as its own page reads it: a described job, posted as it is saved (owner, 2026-12-02).
         if (url.pathname === `/api/site-task-brief/${token}/status`) return send({ ok: true, scope: "owner", captureReceived: false,
           status: { decision: "confirm_brief", headline: "Check your job brief.", operatorAction: "Review your job brief.", missingViews: [], nextUpdateIso: null },
-          companyStatus: { sharing: { state: "not_shared" }, described: { posted: true, listed: false, waiting: "proof", askers: 0 } } });
+          companyStatus: { sharing: { state: "not_shared" }, described: { posted: true, listed: true, unproven: true, askers: 0 } } });
         if (url.pathname.startsWith("/api/")) return send({ ok: true, items: [], questions: [] });
         return route.continue();
       });

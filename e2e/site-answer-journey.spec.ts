@@ -197,11 +197,11 @@ test.describe("desktop", () => {
     // 2. The video is read (scripted model): the page shows where the job stands and the first look, and no answer.
     const ticked = await tick(request, requestId);
     expect(ticked).toMatchObject({ finished: true, videoModelCalls: 1 });
-    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: the job waits on its poster's
-    // proof, and its video does not stand in for it (owner, 2026-11-30; finding D-5).
-    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: listed all the same (owner,
+    // 2026-12-02: "post and done"), before and after its company clip; only the presses below need the poster's proof.
+    expect((await jobRecord(request, requestId)).access).toMatchObject({ listed: true });
     await publishCompanyClip(request, requestId);
-    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    expect((await jobRecord(request, requestId)).access).toMatchObject({ listed: true });
     // The site opens the link we emailed for the job, in this browser: its poster is proven, and this browser presses as
     // the site (owner, 2026-11-30). The presses below come from the original tab, with the link the start form gave it.
     await openEmailedLink(page.context(), request, requestId);

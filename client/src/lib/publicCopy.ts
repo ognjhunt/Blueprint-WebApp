@@ -71,11 +71,11 @@ export const SAMPLE_JOB = {
 } as const;
 
 // Describe and post (owner, 2026-11-29: "remove all outdated rules"): a sentence and a few taps post a job, and approved
-// companies see it once the site opens the link we email (or is signed in with a verified email); a video is optional,
+// companies see it as soon as it is posted (owner, 2026-12-02: no trip to the inbox first); a video is optional,
 // added any time ("Add a video any time", the small aside). "Any offers" because none may fit. No time is claimed.
 export const HOW_STEPS = [
   { key: "describe", title: "Describe the job", line: "Your own words, the place and a few taps." },
-  { key: "companies", title: "Companies look", line: "Open the link we email you, and approved companies see your job. Any offers that fit show on your page." },
+  { key: "companies", title: "Companies look", line: "Post it, and approved companies see your job. Any offers that fit show on your page." },
   { key: "meet", title: "Choose who to meet", line: "Ask for an offer, or wait for responses. When you both agree to meet, we email you each other's details." },
 ] as const;
 /** The small aside under the steps: a video is optional (owner, 2026-11-29). */

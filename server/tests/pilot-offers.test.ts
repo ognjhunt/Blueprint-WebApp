@@ -1150,8 +1150,9 @@ describe("the company's Send my offer", () => {
     const second = await sendOffer(NORTH);
     expect(second.body).toMatchObject({ ok: true, offeredAtIso: first.body.offeredAtIso, already: true });
     expect(siteAnsweredEmails()).toHaveLength(1);
-    // The site's email lands on Applicants, where the application is (owner, 2026-11-30; X-8).
-    expect(siteAnsweredEmails()[0].body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
+    // The site's email lands on Applicants, where the application is (owner, 2026-11-30; X-8), with that company's card
+    // first (owner, 2026-12-02: `?company=` its letter).
+    expect(siteAnsweredEmails()[0].body).toMatch(/\/capture-upload\/[^/?#\s]+\?company=A#responses$/);
     expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toEqual([]);
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
     expect(docsUnder("billableEvents/")).toEqual([]);

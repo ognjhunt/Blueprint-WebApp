@@ -128,8 +128,15 @@ type TaskStatus = {
   textAlerts?: TextAlertsView | null;
   /** The job was withdrawn before it had a video (owner-approved, H-18): the page says only that it was withdrawn. */
   withdrawnWithoutVideo?: boolean;
-  /** This browser has not proven the job's address, and the page can take the 6-digit code from its email (S-2). */
+  /**
+   * This browser has not proven the job's address: the presses that share contact details take the 6-digit code from its
+   * email, with "Email me a code" (S-2; owner, 2026-12-02).
+   */
   proofCodeEntry?: boolean;
+  /** Where the code goes, in full: only on the page the job was posted from. */
+  proofCodeTo?: string | null;
+  /** The job's first email was held back by the daily limits: no code went yet. */
+  proofCodeHeld?: boolean;
 };
 
 /** The sections an email about the job may link to (`toSection`). */
@@ -717,6 +724,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
             } : null,
             textAlerts: data.scope === "owner" ? sanitizeTextAlertsView(data.textAlerts) : null,
             proofCodeEntry: data.scope === "owner" && data.proofCodeEntry === true,
+            proofCodeTo: data.scope === "owner" && data.proofCodeEntry === true && typeof data.proofCodeTo === "string"
+              && data.proofCodeTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.proofCodeTo) ? data.proofCodeTo : null,
+            proofCodeHeld: data.scope === "owner" && data.proofCodeEntry === true && data.proofCodeHeld === true,
           });
         } else if (alive) readFailed(false);
       } catch { if (alive) readFailed(false); }
@@ -1105,8 +1115,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const waitingForStatus = scope === "owner" && !currentStatusKnown && !saved && !withdrawn && link.status === "held"
     && link.holdReason === "recording_consent_required" && describedStep !== "video";
   const refresh = () => setStatusRefresh(value => value + 1);
-  // A press refused for lack of the emailed link's proof offers the 6-digit code beside it while the page can take one (S-2).
-  const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh };
+  // A press refused for lack of the emailed link's proof offers the 6-digit code beside it, with "Email me a code", while
+  // the page can take one (S-2; owner, 2026-12-02), saying where it went where the page may show the address.
+  const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh,
+    to: status?.proofCodeTo ?? null, held: status?.proofCodeHeld === true };
   const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief) : false;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
@@ -1138,7 +1150,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       briefPending={status?.jobBriefPending === true} reading={status?.jobReading ?? null}
       onDone={() => { leaveDescribedStep("posted"); refresh(); }} />
     : describedStep === "posted" ? <PostedState token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
-      onContinue={() => leaveDescribedStep(null)} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} />
+      onContinue={() => leaveDescribedStep(null)} onChanged={refresh} />
     : <div className="dj-page jp-page" data-testid="described-job">
       {/* The job's header card (owner, 2026-12-01): the picture companies see for the job, "Your job" and where it stands,
           the page's one place for its status (a listed job's chip alone: the tracker under Applicants says the rest). The
@@ -1147,7 +1159,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         {/* The sentence once: as companies read it when they can (below), else as the site wrote it, here. */}
         {!companyStatus?.companiesRead && brief?.summary && <p className="bare-job">“{brief.summary.trim()}”</p>}
         <DescribedJobStatus token={token} view={described} noCompanyCanSee={companyStatus?.sharing.noCompanyCanSee === true}
-          sentence={brief?.summary ?? null} onChanged={refresh} codeEntry={status?.proofCodeEntry === true} listedLine={false} />
+          sentence={brief?.summary ?? null} onChanged={refresh} listedLine={false} />
       </JobHeader>
       {describedActFirst && (describedRespondFirst ? <>{describedResponses}{describedOffers}</> : <>{describedOffers}{describedResponses}</>)}
       {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}

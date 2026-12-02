@@ -580,14 +580,14 @@ export function pilotSheetOf(request: Data, words: { sentence: string; done: str
  * is not listed, or an internal test job (no real company may act on one). Reads only.
  *
  * `draft` (owner, 2026-11-28; 2026-11-29): a job not listed yet whose only missing piece is its listing (`teamJobAccess`
- * reasons `video_required`, `poster_not_proven`, `described_words_held`; the caller decides). The same fit, from the
+ * reasons `video_required`, `described_words_held`; the caller decides). The same fit, from the
  * site's own words and answers, marked `waitingForListing`: the page offers no request until the job is listed. Nothing
  * of the site is shared by this read.
  */
 export async function pilotOffersForSite(jobId: string, record: Data, input: { taskFamily: string; listed: boolean;
   draft?: boolean;
   /**
-   * A described job not listed yet (owner, 2026-11-29): its poster's proof or a reworded sentence is the only thing
+   * A described job not listed yet (owner, 2026-11-29): a reworded sentence is the only thing
    * missing, not a video. The same fit, marked `waitingForListing`: no request until the job is listed.
    */
   describedWaiting?: boolean;

@@ -217,37 +217,41 @@ afterEach(async () => {
 });
 
 describe("the listing rule for a described job", () => {
-  it("is not listed before its poster is proven, and is sent to companies once after the emailed link proves it", async () => {
-    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "poster_not_proven" });
-    expect((await page()).status).toBe(404);
-    expect((await list()).body.items).toEqual([]);
-    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "not_listed" });
-    patchJob(proven());
+  // Owner, 2026-12-02 ("post and done"): a described job is listed as it is posted, before its poster opens any email.
+  // Companies are told the poster's email is not verified yet, and it flips once the emailed link or code proves it.
+  it("is listed as soon as it is posted, before its poster is proven, sent to companies once, and says whether the email is verified", async () => {
+    expect(posterProven(jobDoc())).toBe(false);
     expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true, reason: "no_video_yet" });
+    const opened = await page();
+    expect(opened.status).toBe(200);
+    expect(opened.body.item.validated).toMatchObject({ emailVerified: false });
+    expect((await list()).body.items).toHaveLength(1);
+    expect((await list()).body.items[0].validated).toMatchObject({ emailVerified: false });
     const sent = await sendJobToApprovedCompanies(ID);
     expect(sent).toMatchObject({ sent: true, count: 2, emailed: 2 });
     expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "already_sent" });
-    expect(outbox().filter(row => row.kind === "robot_team_new_task")).toHaveLength(2);
+    const emails = outbox().filter(row => row.kind === "robot_team_new_task");
+    expect(emails).toHaveLength(2);
+    for (const email of emails) expect(email.body).toContain("Poster's email not verified yet");
     expect(seams.redactorCalls).toBe(0);
+    // The emailed link (or its code) proves the poster: the same job now says so to companies.
+    patchJob(proven());
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true, reason: "no_video_yet" });
+    expect((await page()).body.item.validated).toMatchObject({ emailVerified: true });
+    expect((await list()).body.items[0].validated).toMatchObject({ emailVerified: true });
   });
 
-  // Owner, 2026-11-30 (finding D-5): a video does not stand in for the poster's proof on a job posted from its description.
-  it("adding a video does not list it while its poster is not proven: it waits for the emailed link, as before the video", async () => {
+  // Owner, 2026-11-30 (finding D-5) and 2026-12-02: a job posted from its description that adds a video is listed by its
+  // video like any other, whether or not its poster is proven; only its sentence's hold (D-12) still keeps it back.
+  it("adding a video lists it by its video before its poster is proven", async () => {
     addVideo();
-    expect((await loadCompanyJobAccess(ID)).access).toEqual({ listed: false, evaluationAvailable: false, reason: "poster_not_proven", details: null });
-    expect((await page()).status).toBe(404);
-    expect((await list()).body.items).toEqual([]);
-    expect(await sendJobToApprovedCompanies(ID)).toEqual({ sent: false, reason: "not_listed" });
-    expect((await askVideo(NORTH)).status).toBe(409);
-    // The site's own page says what it says for an unproven described job: one step left, the emailed link.
-    const { body } = await siteStatus({ received: true });
-    expect(body.companyStatus.described).toMatchObject({ posted: true, listed: false, waiting: "proof", videoReceived: true });
-    // Opening the emailed link lists it, now by its video.
-    patchJob(proven());
     const access = (await loadCompanyJobAccess(ID)).access;
     expect(access).toMatchObject({ listed: true, reason: "simulation_not_ready" });
     expect("described" in access && access.described).toBeFalsy();
     expect((await page()).status).toBe(200);
+    const { body } = await siteStatus({ received: true });
+    expect(body.companyStatus.described).toMatchObject({ posted: true, unproven: true, videoReceived: true });
+    expect(body.companyStatus.described).not.toHaveProperty("waiting");
   });
 
   // Owner, 2026-11-30 (finding D-12): a sentence held for a contact detail stays held, and asks for a reword, after the job
@@ -285,16 +289,18 @@ describe("the listing rule for a described job", () => {
     expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
   });
 
-  it("an account that has not verified its email proves nothing: it opens the emailed link like anyone else", async () => {
+  it("an account that has not verified its email proves nothing: listed all the same, its poster reads as not verified", async () => {
     patchJob({ account_owner_uid: "uid-site-owner" });
-    const closed = (await loadCompanyJobAccess(ID)).access;
-    expect(closed.listed).toBe(false);
-    expect(closed.reason).toBe("poster_not_proven");
+    expect(posterProven(jobDoc())).toBe(false);
+    expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
+    expect((await page()).body.item.validated).toMatchObject({ emailVerified: false });
   });
 
   it("a typed address alone proves nothing: a proof for another address does not count", async () => {
     patchJob({ poster_email_proof: { key: posterEmailKey("someone-else@example.com"), proven_at_iso: AT } });
-    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "poster_not_proven" });
+    expect(posterProven(jobDoc())).toBe(false);
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true });
+    expect((await page()).body.item.validated).toMatchObject({ emailVerified: false });
   });
 
   it.each([
@@ -428,7 +434,7 @@ describe("the listing rule for a described job", () => {
       body: JSON.stringify({ statementVersion: V7 }) })).status).toBe(409);
   });
 
-  it("an older job whose poster is not proven: the press emails the job's own address the link its page says to open", async () => {
+  it("an older job whose poster is not proven: the press lists it, and emails the job's own address a link that proves it", async () => {
     // Started before 2026-11-29: every link it was sent proves nothing (no `via`), so the press must send one that does.
     state.docs.set(`inboundRequests/${ID}`, { ...describedJob({}, { description_authority: { granted: true,
       statement_version: "2026-11-11.v3", recorded_at_iso: AT } }), public_task_listing: undefined });
@@ -437,7 +443,9 @@ describe("the listing rule for a described job", () => {
     const agreed = await realFetch(`${base}/api/site-task-brief/${ownerToken()}/description-consent`, { method: "POST", headers: csrf,
       body: JSON.stringify({ statementVersion: V7 }) });
     expect(agreed.status).toBe(200);
-    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "poster_not_proven" });
+    // Listed at once (owner, 2026-12-02): the link only proves the browser for the presses that share contact details.
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, described: true });
+    expect(posterProven(jobDoc())).toBe(false);
     const sent = await vi.waitFor(() => {
       const calls = vi.mocked(sendEmail).mock.calls.map(([message]) => message as unknown as { to: string | string[]; text?: string });
       const link = calls.filter(message => [message.to].flat().includes(SITE.email))
@@ -445,14 +453,15 @@ describe("the listing rule for a described job", () => {
       if (!link) throw new Error("no link emailed yet");
       return link;
     }, { timeout: 3_000 });
-    // That link proves the poster: the job is listed (its page read as `siteStatus` reads it, no video).
+    // That link proves the poster (its page read as `siteStatus` reads it, no video).
     const { savedWalkthrough } = await import("../utils/siteWalkthrough");
     vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: false, uploadState: "none",
       upload: { captureReceived: false, uploadState: "none" } }) as never);
     expect((await realFetch(`${base}/api/site-task-brief/${sent}/status`)).status).toBe(200);
     vi.mocked(savedWalkthrough).mockImplementation(async () => ({ received: seams.received,
       uploadState: seams.received ? "processing_ready" : "none" }) as never);
-    await vi.waitFor(async () => expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true), { timeout: 3_000 });
+    await vi.waitFor(() => expect(posterProven(jobDoc())).toBe(true), { timeout: 3_000 });
+    expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
   });
 
   it("an older job whose poster is proven already: the press lists it and emails nothing", async () => {
@@ -467,23 +476,31 @@ describe("the listing rule for a described job", () => {
 });
 
 // Stress test B-1 (owner-approved, 2026-11-30): its page said "Open the link we emailed you" though the daily email limits
-// had held the first email back. The status read now tells the page that, as one boolean: never the reason or the limit.
+// had held the first email back. Owner, 2026-12-02: a held first email never holds the listing; the status read tells
+// the page, as one boolean, only that no code went yet (for the code's line at Accept): never the reason or the limit.
 describe("a described job whose first email was held back", () => {
   const held = { intake_message_suppression: { schema_version: "intake_message_suppression.v1", kind: "task_received",
     reason: "recipient_daily_limit", day: "2026-11-29", recorded_at_iso: AT } };
   const rawStatus = async () => JSON.stringify((await siteStatus()).body);
 
-  it("is said to its page as one boolean, only while the job waits for its poster's proof", async () => {
-    // The page the job was posted from also shows the address the link went to (S-1, owner-approved 2026-11-30).
-    expect((await siteStatus()).body.companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", askers: 0,
+  it("is listed all the same, and said to its page as one boolean beside the code it takes at Accept", async () => {
+    // The page the job was posted from shows the job's address while its poster is unproven (S-1, owner-approved 2026-11-30).
+    const before = (await siteStatus()).body;
+    expect(before.companyStatus.described).toEqual({ posted: true, listed: true, unproven: true, askers: 0,
       videoReceived: false, sentTo: SITE.email });
+    expect(before).toMatchObject({ proofCodeEntry: true, proofCodeTo: SITE.email });
+    expect(before).not.toHaveProperty("proofCodeHeld");
     patchJob(held);
     const raw = await rawStatus();
-    expect(JSON.parse(raw).companyStatus.described).toEqual({ posted: true, listed: false, waiting: "proof", emailHeld: true, askers: 0,
+    expect(JSON.parse(raw).companyStatus.described).toEqual({ posted: true, listed: true, unproven: true, askers: 0,
       videoReceived: false, sentTo: SITE.email });
+    expect(JSON.parse(raw)).toMatchObject({ proofCodeEntry: true, proofCodeHeld: true, proofCodeTo: SITE.email });
+    expect((await loadCompanyJobAccess(ID)).access.listed).toBe(true);
     for (const secret of ["recipient_daily_limit", "global_daily_limit", "intake_message_suppression", "suppression"]) expect(raw).not.toContain(secret);
     patchJob(proven());
-    expect((await siteStatus()).body.companyStatus.described).not.toHaveProperty("emailHeld");
+    const after = (await siteStatus()).body;
+    expect(after.companyStatus.described).not.toHaveProperty("unproven");
+    expect(after.companyStatus.described).not.toHaveProperty("sentTo");
   });
 });
 
@@ -638,6 +655,8 @@ describe("Ask for a video from a page opened before the video arrived", () => {
   });
 
   it("is still told the job is not open on a job companies cannot see", async () => {
+    // Blueprint stopped showing it (a poster's proof no longer holds a listing, owner 2026-12-02).
+    patchJob({ operator_listing_hold: { held: true, atIso: AT, by: "uid-ops", reason: "check" } });
     expect(await askVideo(NORTH)).toEqual({ status: 409, body: { error: "This job is not open for that any more." } });
   });
 });
@@ -713,6 +732,8 @@ describe("Ask for a video", () => {
   });
 
   it("is refused before the job is listed", async () => {
+    // Held for a detail in its words (a poster's proof no longer holds a listing, owner 2026-12-02).
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet. Call 512-555-0199.", confirmedAtIso: AT });
     expect((await askVideo(NORTH)).status).toBe(409);
     expect(outbox()).toEqual([]);
   });
@@ -762,23 +783,25 @@ describe("nothing ends or reminds a described job for lacking a video", () => {
 });
 
 describe("the job link email of a described job", () => {
-  it("says the job is posted when its poster is proven, else the one step left, and never that a video is required", () => {
-    const posted = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+  // Owner, 2026-12-02 ("post and done"): the first email is a receipt, proven poster or not: the job is posted, the site is
+  // emailed when a company applies, and nothing says the job waits for this email.
+  it("is a receipt: the job is posted, proven poster or not, and never that a video is required or that it waits on the link", () => {
+    const proven = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
       companiesCanSee: true, described: { proven: true } });
-    expect(posted.body).toContain("Your job is posted. You can add a video any time.");
-    const waiting = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+    const unproven = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
       companiesCanSee: true, described: { proven: false } });
-    // The one step left is in its subject and its first line (stress test X-1, owner-approved 2026-11-30).
-    expect(waiting.subject).toBe("One step left: put your job in front of companies");
-    expect(waiting.body.split("\n")[0]).toBe("Your job is not in front of deployment companies until you open the link below.");
-    // Said once, by the first line (owner, 2026-12-01): no second sentence saying the same.
-    expect(waiting.body).not.toContain("Open your job from this link to put it in front of approved deployment companies.");
-    expect(waiting.body.split("\n")[2]).toMatch(/^You can add a video any time\./);
-    expect(posted.subject).toBe("Your Blueprint job link");
-    for (const message of [posted, waiting]) {
+    for (const message of [proven, unproven]) {
+      expect(message.subject).toBe("Your job is posted");
+      expect(message.body.split("\n")[0]).toBe("Your job is posted. We email you when a deployment company applies. You can add a video any time. "
+        + "This link opens your job without a password, so please don't forward it.");
+      expect(message.body).not.toMatch(/not in front of|One step left|until you open/i);
       expect(message.body).not.toMatch(/video is required|required/i);
       expect(message.body).not.toMatch(/\$|price/i);
     }
+    // While no approved company can see jobs, the receipt says so (read again when it goes, `jobLinkBodyNow`).
+    const noneYet = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+      companiesCanSee: false, described: { proven: false } });
+    expect(noneYet.body).toContain("No approved company can see your job yet; your job page shows when one can.");
     // A sentence that holds the job is listed only once reworded, proven poster or not (stress test 2026-11-29, lane G).
     for (const proven of [true, false]) {
       const held = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
@@ -794,7 +817,7 @@ describe("the job link email of a described job", () => {
 // the email opens with it and the link; the rest follows as before, with neither said again. The subject is unchanged.
 describe("the job link email with its 6-digit code", () => {
   const URL = "https://tryblueprint.io/capture-upload/owner-token.signed";
-  const FIRST = "Your code: 123 456. Enter it where you posted your job, or open your job from this link:";
+  const FIRST = "Your code: 123 456. To accept a company, enter it on your job page, or open your job from this link:";
   const build = (posterCode: string | null, described: { proven: boolean; held?: boolean } | null = { proven: false }) =>
     buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us", captureUrl: URL,
       companiesCanSee: true, described, posterCode });
@@ -807,10 +830,18 @@ describe("the job link email with its 6-digit code", () => {
     expect(withCode.body.match(/123 ?456/g)).toEqual(["123 456"]);
     expect(withCode.body).not.toMatch(/another device|enter this code|Open your job:\n/);
     // The rest, as the email without a code said it, but for its link (now above it).
-    const rest = without.body.replace(`\n\nOpen your job:\n${URL}`, "").replace("the link below", "the link above");
+    const rest = without.body.replace(`\n\nOpen your job:\n${URL}`, "");
     expect(withCode.body).toBe(`${FIRST}\n\n${URL}\n\n${rest}`);
-    expect(withCode.body).toContain("Your job is not in front of deployment companies until you open the link above.");
-    expect(withCode.body).not.toMatch(/link below/);
+    expect(withCode.body).toContain("Your job is posted. We email you when a deployment company applies.");
+    expect(withCode.body).not.toMatch(/link below|not in front of/);
+  });
+
+  // "Email me a code" (owner, 2026-12-02): the same email again with a fresh code, under a subject that says so.
+  it("is sent again by Email me a code under its own subject, with the fresh code first", () => {
+    const again = buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "us",
+      captureUrl: URL, companiesCanSee: true, described: { proven: true }, posterCode: "654321", eventId: "again-2026-12-02T10:00" });
+    expect(again.subject).toBe("Your code for your Blueprint job");
+    expect(again.body.startsWith("Your code: 654 321.")).toBe(true);
   });
 
   it("does the same for a job with or without a video, and leaves an email with no code as it was", () => {
@@ -821,7 +852,7 @@ describe("the job link email with its 6-digit code", () => {
       expect(body).not.toMatch(/link below/);
     }
     expect(build(null).body.endsWith(`\n\nOpen your job:\n${URL}`)).toBe(true);
-    expect(build(null).body.split("\n")[0]).toBe("Your job is not in front of deployment companies until you open the link below.");
+    expect(build(null).body.split("\n")[0]).toMatch(/^Your job is posted\. We email you when a deployment company applies\./);
     // A code is never said for a site outside the approved region (its job is never listed).
     expect(buildTaskLifecycleNotification({ requestId: ID, milestone: "task_received", to: SITE.email, captureRegion: "non_us",
       captureUrl: URL, posterCode: "123456" }).body).not.toMatch(/123 ?456|Your code/);
@@ -1160,12 +1191,9 @@ describe("the name check for a described job, switched on", () => {
     expect(opened.raw.toLowerCase()).not.toContain(LOWER_CASE_NAME);
   });
 
-  it("a job no company can see starts no pass: not proven, or its sentence held", async () => {
+  // A poster's proof no longer holds a listing (owner, 2026-12-02): a held sentence is what keeps a described job unseen.
+  it("a job no company can see starts no pass: its sentence held", async () => {
     withRule();
-    expect((await page()).status).toBe(404);
-    expect((await summaryPdf()).status).toBe(404);
-    expect((await list()).body.items).toEqual([]);
-    await siteStatus();
     // A company's answer stored while the job was listed, then the sentence held for rewording.
     patchJob({ ...proven(), company_aliases: { [NORTH_ID]: "A" } });
     state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${NORTH_ID}`, { state: "needs_something", recordedBy: "company",

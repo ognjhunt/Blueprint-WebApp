@@ -10,11 +10,13 @@
  * - EITHER the video rule: the site accepted recording statement `2026-11-12.v4` or later, the grant stands
  *   (`RECORDING_VERSIONS_THAT_SHARE`), and a verified company video for the current capture is available;
  * - OR the described-job rule (owner, 2026-11-29; `describedJob.ts`): the site posted, or later agreed on its page, under
- *   description authority `2026-11-29.v7`; the site is in the United States; its poster is proven (signed in with a verified email, or it
- *   opened the job from the link we emailed); and the sentence passes the deterministic screening (a contact detail or a
- *   street address holds the job). No video is needed;
- *   A job posted under v7 that adds a video is listed by the video rule only once its poster is proven and its sentence
- *   passes the hold, as the described rule requires (owner, 2026-11-30; findings D-5, D-12);
+ *   description authority `2026-11-29.v7`; the site is in the United States; and the sentence passes the deterministic
+ *   screening (a contact detail or a street address holds the job). No video is needed. Its poster need not be proven
+ *   first (owner, 2026-12-02: "post and done"): before an introduction a company reads only the city, the state and the
+ *   screened words, and every press that shares the site's contact details or records a billable event still needs the
+ *   proven browser (`siteProof.ts`); companies are told whether the poster's email is verified (`jobValidated.ts`);
+ *   A job posted under v7 that adds a video is listed by the video rule only once its sentence passes the hold, as the
+ *   described rule requires (owner, 2026-11-30; finding D-12);
  * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); older cards drop out with no data change;
  * - the job sentence exists (the site's brief holds a real sentence);
  * and none of: the site's withdrawal, Blueprint's operator hold, a rights hold, an authority end (the Pipeline's
@@ -47,7 +49,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob, posterProven } from "./describedJob";
+import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob } from "./describedJob";
 
 /** Why a job is closed to robot teams, in the order the checks run. */
 export type TeamJobClosedReason =
@@ -94,11 +96,6 @@ export type TeamJobClosedReason =
   | "simulation_not_ready"
   /** The required company video is not available for this capture (a job with no v7 agreement: `describedJobShares`). */
   | "video_required"
-  /**
-   * A described job (v7) whose poster is not proven yet: signed in with a verified email, or opened from the link we emailed
-   * (`describedJob.posterProven`). Its own page works in full and says opening the emailed link posts it.
-   */
-  | "poster_not_proven"
   /** A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`): reworded first. */
   | "described_words_held"
   /** Listed as a described job (v7): no video yet, so no simulation and no "Ready". */
@@ -239,18 +236,13 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   // A job whose video rule holds is read exactly as before. A job without it is listed only by the described-job rule.
   if (!byRecording || context.companyVideoReady === false) {
     if (!described) return closed("video_required");
-    if (!posterProven(raw)) return closed("poster_not_proven");
     // The sentence is screened wherever the caller read the brief (every company-facing read does, `loadCompanyJobAccess`).
     if (context.brief !== undefined && describedJobSentenceHold(context.brief?.summary)) return closed("described_words_held");
     return { listed: true, evaluationAvailable: false, reason: "no_video_yet", described: true,
       details: listingDetailsForSentence(listing.details, context.brief?.summary) };
   }
-  // A job posted from its description (owner, 2026-11-29) keeps the described rule's proof once its video would list it
-  // (owner, 2026-11-30; finding D-5): a typed address and a video list nothing. Until the poster opens the emailed link
-  // or signs in with a verified email it is closed for the reason an unproven described job is, so its page says the same.
-  // A video job posted before then (not `postedAsDescribedJob`) is read exactly as before.
-  if (postedAsDescribedJob(raw) && !posterProven(raw)) return closed("poster_not_proven");
-  // And its sentence's hold (finding D-12): a sentence holding a contact detail or a street address keeps the job held,
+  // A job posted from its description (owner, 2026-11-29) keeps its sentence's hold once its video would list it (finding
+  // D-12): a sentence holding a contact detail or a street address keeps the job held,
   // and its page asking for a reword, after a video is added, as it does without one.
   if (postedAsDescribedJob(raw) && context.brief !== undefined && describedJobSentenceHold(context.brief?.summary))
     return closed("described_words_held");

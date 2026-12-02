@@ -72,8 +72,8 @@ export type OutboxKind =
   | "account_notice"
   /** Site: we have its job, with the private link to its job page. */
   | "task_received"
-  /** Site: one reminder, 24 hours after posting, while its described job still waits for its link to be opened
-   * (stress test X-1, owner-approved 2026-11-30; `jobLinkReminder.ts`). */
+  /** Site: the retired reminder of an unopened job link (stress test X-1, 2026-11-30; retired by the owner, 2026-12-02).
+   * Kept so a row queued before is read and cancelled at dispatch (`taskLifecycleNotificationAuthority.ts`). */
   | "job_link_reminder"
   /** Site: a fresh private link to its job page, asked for from an expired one (its way back in, like a password reset). */
   | "fresh_link"

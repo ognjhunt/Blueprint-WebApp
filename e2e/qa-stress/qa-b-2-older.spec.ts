@@ -69,7 +69,7 @@ test("a v5 job already proven: older statement until the one press, then listed 
   expect(missing).toEqual([]);
 });
 
-test("a v3 job not proven yet: the press alone does not list it; its emailed link then does; two presses at once record one agreement", async ({ request }) => {
+test("a v3 job not proven yet: the press lists it (owner, 2026-12-02); its emailed link proves the poster; two presses at once record one agreement", async ({ request }) => {
   const posted = await postDescribed(request, { email: siteEmail("older-v3"), task: TASK, ip: laneIp(2, 2), version: V3 }, "2-older-v3");
   expect(posted.status, JSON.stringify(posted.body)).toBe(201);
   expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: false, reason: "older_statement" });
@@ -79,8 +79,8 @@ test("a v3 job not proven yet: the press alone does not list it; its emailed lin
   const stored = await firestoreDoc(request, `inboundRequests/${posted.requestId}`) as any;
   expect(stored.request.description_authority_earlier.map((row: any) => row.statement_version)).toEqual([V3]);
   await new Promise(resolve => setTimeout(resolve, 1_000));
-  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
-  expect((await siteStatus(request, posted.token!))?.companyStatus?.described).toMatchObject({ posted: true, listed: false, waiting: "proof" });
+  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: true, reason: "no_video_yet" });
+  expect((await siteStatus(request, posted.token!))?.companyStatus?.described).toMatchObject({ posted: true, listed: true, unproven: true });
   await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, posted.requestId)));
   await waitAccess(request, posted.requestId, { listed: true });
   await expect.poll(async () => (await jobRecord(request, posted.requestId)).sends.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
