@@ -460,10 +460,10 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const { sweepWebsiteJobWindow } = await import('../../server/utils/websiteJobWindowSweep');
     res.json({ result: await sweepWebsiteJobWindow(requestId, atMs) });
   });
-  // One pass of the automatic send (the worker's sweep), on demand.
+  // One pass of the automatic send (the worker's sweep), on demand, as it runs once every waiting job's next look has come.
   app.post('/api/reliability/auto-send', loopbackOnly, async (_req, res) => {
-    const { sweepAutomaticSends } = await import('../../server/utils/jobAutoSend');
-    res.json(await sweepAutomaticSends());
+    const { sweepAutomaticSends, AUTO_SEND_CHECK_STEPS_MS } = await import('../../server/utils/jobAutoSend');
+    res.json(await sweepAutomaticSends(100, { asOfMs: Date.now() + Math.max(...AUTO_SEND_CHECK_STEPS_MS) }));
   });
   // One pass of the company icon sweep (`sweepCompanyMarks`, run by the worker after each automatic send), on demand. Its
   // fetches go through the product's own SSRF guard; the harness's base guard below it lets only loopback through.

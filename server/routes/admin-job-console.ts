@@ -394,6 +394,9 @@ router.post("/:requestId/companies/hold", async (req: Request, res: Response) =>
     const actor = operatorOf(res);
     const hold = await setOperatorListingHold(parsed.data, body.data.held, body.data.reason || null, actor);
     logger.info({ requestId: parsed.data, actor: actor.uid, held: hold.held }, "Operator listing hold changed");
+    // Shown again: a job not sent yet goes to the approved companies now, not at the sweep's next look. Fire and forget.
+    if (!hold.held) void import("../utils/jobAutoSend")
+      .then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(parsed.data)).catch(() => undefined);
     res.set("Cache-Control", "no-store");
     return res.json({ hold });
   } catch (error) {

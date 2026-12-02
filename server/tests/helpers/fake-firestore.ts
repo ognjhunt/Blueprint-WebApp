@@ -65,6 +65,13 @@ function applySet(existing: StoredDoc, payload: StoredDoc, options?: SetOptions)
 
 export type FakeFirestoreState = {
   docs: Map<string, StoredDoc>;
+  /**
+   * Billed operations, counted as Firestore bills them: one read per document
+   * read, one per document a query returns (one for an empty query), one write
+   * per document written. Passive; a test resets them to measure a step.
+   */
+  reads?: number;
+  writes?: number;
 };
 
 export function createFakeFirestoreState(): FakeFirestoreState {
@@ -163,6 +170,8 @@ function queryMatches(data: StoredDoc, filter: QueryFilter): boolean {
 export function createFakeFirestore(state: FakeFirestoreState) {
   let transactionTail: Promise<unknown> = Promise.resolve();
   const docKey = (collection: string, id: string) => `${collection}/${id}`;
+  const billReads = (count: number) => { state.reads = (state.reads ?? 0) + count; };
+  const billWrites = (count: number) => { state.writes = (state.writes ?? 0) + count; };
 
   const readDoc = (collection: string, id: string): StoredDoc | undefined => {
     const stored = state.docs.get(docKey(collection, id));
@@ -177,24 +186,28 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       __collection: collectionName,
       // A snapshot carries its own reference, as Firestore's does, so a route
       // that reads a document and then writes through `snap.ref` works here.
-      get: async () => ({
+      get: async () => (billReads(1), {
         id,
         exists: Boolean(readDoc(collectionName, id)),
         data: () => readDoc(collectionName, id),
         ref: makeDocRef(collectionName, id),
       }),
       set: async (payload: StoredDoc, options?: SetOptions) => {
+        billWrites(1);
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), applySet(existing, payload, options));
       },
       update: async (payload: StoredDoc) => {
+        billWrites(1);
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), deepMerge(existing, payload));
       },
       delete: async () => {
+        billWrites(1);
         state.docs.delete(docKey(collectionName, id));
       },
       create: async (payload: StoredDoc) => {
+        billWrites(1);
         const key = docKey(collectionName, id);
         if (state.docs.has(key)) {
           const error = new Error("already exists") as Error & { code?: string };
@@ -244,6 +257,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         if (limitCount !== null) {
           entries = entries.slice(0, limitCount);
         }
+        billReads(Math.max(1, entries.length));
         return {
           docs: entries.map((entry) => ({
             id: entry.id,
@@ -291,6 +305,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             }
             keys.add(key);
           }
+          billWrites(creates.length + sets.length);
           for (const { ref, payload } of [...creates, ...sets]) state.docs.set(docKey(ref.__collection, ref.id), clone(payload));
           return [];
         },
@@ -329,6 +344,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             return (ref as { get: () => Promise<never> }).get();
           }
           const docRef = ref as MockDocRef;
+          billReads(1);
           return {
             id: docRef.id,
             exists: Boolean(readDoc(docRef.__collection, docRef.id)),
@@ -350,6 +366,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         },
       };
       const result = await updateFn(tx);
+      billWrites(writes.length);
       for (const write of writes) {
         write();
       }

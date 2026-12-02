@@ -359,7 +359,10 @@ describe("when the icon is fetched", () => {
     expect(await sweepCompanyMarks({ deps })).toEqual({ due: 2, stored: 2 });
     await putOffer(many[0]);
     expect(offerDoc(many[0]).markFetch).toMatchObject({ owed: false });
+    // Nothing owed: the pass reads one empty query, not the seven published offers (finding E3).
+    state.reads = 0;
     expect(await sweepCompanyMarks({ deps })).toEqual({ due: 0, stored: 0 });
+    expect(state.reads).toBe(1);
   });
 
   // Found in review: five owed offers of companies that may no longer offer came first in every pass and kept every

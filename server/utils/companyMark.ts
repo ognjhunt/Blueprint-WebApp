@@ -33,7 +33,7 @@ import { sameOrganization, websiteHost } from "./companyCheck";
 import { fetchPinnedPublicBytes, fetchPinnedPublicText, PublicFetchError, type PinnedFetchDeps } from "./publicFetchGuard";
 import { PNG, pngDigest, pngHeaderSize } from "./taskThumbnail";
 import { companyMayOffer, offerCompanyShownToSite, PILOT_OFFERS_COLLECTION } from "./pilotOffers";
-import { anyOfferPublished, offerChosenForJob, publishedOfferRecords } from "./companyOffers";
+import { anyOfferPublished, offerChosenForJob } from "./companyOffers";
 import { ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAccess";
 
 export const COMPANY_MARKS_COLLECTION = "companyMarks";
@@ -56,6 +56,7 @@ export const COMPANY_MARK_HEADERS: Readonly<Record<string, string>> = { "Content
 const PAGE_MAX_BYTES = 1024 * 1024;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
+/** The most owed offer records one pass reads: far above the companies waiting for an icon. */
 const OFFER_READ_LIMIT = 2000;
 const COMPANY_ID = /^[a-f0-9]{64}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
@@ -356,8 +357,11 @@ export async function sweepCompanyMarks(options: { now?: () => Date; deps?: Comp
   if (!db || isPullRequestPreview()) return summary;
   try {
     const nowMs = (options.now ?? (() => new Date()))().getTime();
-    const published = await publishedOfferRecords(db, OFFER_READ_LIMIT);
-    const due = published.filter(doc => COMPANY_ID.test(doc.id) && markFetchDue(doc.data(), nowMs))
+    // Only the records whose icon is owed (one single-field query), not every published offer each minute; `markFetchDue`
+    // still asks that one of its offers is published.
+    const owed = (await db.collection(PILOT_OFFERS_COLLECTION).where(`${MARK_FETCH_FIELD}.owed`, "==", true).limit(OFFER_READ_LIMIT)
+      .get()).docs;
+    const due = owed.filter(doc => COMPANY_ID.test(doc.id) && markFetchDue(doc.data(), nowMs))
       .sort((a, b) => String(a.data()[MARK_FETCH_FIELD]?.lastAttemptAtIso ?? "").localeCompare(String(b.data()[MARK_FETCH_FIELD]?.lastAttemptAtIso ?? ""))
         || a.id.localeCompare(b.id))
       .slice(0, COMPANY_MARK_SWEEP_EXAMINED_PER_PASS);
