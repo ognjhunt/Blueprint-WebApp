@@ -375,7 +375,8 @@ test.describe("desktop", () => {
     expect(beforePress.filter(item => item.kind.startsWith("introduction_"))).toEqual([]);
     for (const item of beforePress) {
       if (item.to === company.email) for (const secret of [site.address, site.email]) expect(item.body).not.toContain(secret);
-      if (item.to === site.email) for (const secret of [company.name, company.email]) expect(item.body).not.toContain(secret);
+      // The site's emails may name the company once its poster is proven (owner, 2026-12-02); never its email or its person.
+      if (item.to === site.email) for (const secret of [company.email, company.contact]) expect(item.body).not.toContain(secret);
     }
     expect(await jobRecord(request, requestId)).toMatchObject({ introductions: [], billable: [] });
 

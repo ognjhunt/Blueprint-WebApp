@@ -204,7 +204,7 @@ test("the taps never wait for the brief: the fit questions at once, and one the 
   const missing: string[] = [];
   const context = await browser.newContext({ viewport: PHONE });
   await localOnly(context, missing);
-  const page = await context.newPage();
+  let page = await context.newPage();
   // The scripted brief takes two and a half seconds: the taps open before it lands.
   await harnessBrief(request, true, 2_500);
   try {
@@ -223,7 +223,12 @@ test("the taps never wait for the brief: the fit questions at once, and one the 
     await harnessBrief(request, false);
   }
 
-  // With the brief switched off, the taps ask the kind's fit questions: at most three, at once.
+  // With the brief switched off, the taps ask the kind's fit questions: at most three, at once. A new site, in its own browser:
+  // this one holds the job just posted, and its start form offers to return to it.
+  await context.close();
+  const offContext = await browser.newContext({ viewport: PHONE });
+  await localOnly(offContext, missing);
+  page = await offContext.newPage();
   await post(page, PALLET_TASK, `site-adaptive-off-${stamp}@example.test`, `10.31.3.${(Number(stamp.slice(-2)) % 200) + 1}`);
   await expect(heading(page)).toHaveText("How heavy is the heaviest loaded item?", { timeout: 30_000 });
   await expect(page.locator(".dj-taps-count")).toHaveText("1 of 3");
@@ -232,6 +237,6 @@ test("the taps never wait for the brief: the fit questions at once, and one the 
     await page.setViewportSize(size);
     await page.screenshot({ path: path.join(SCREENS, `adaptive-off-1-${width}.png`), fullPage: true, animations: "disabled" });
   }
-  await context.close();
+  await offContext.close();
   expect(missing).toEqual([]);
 });

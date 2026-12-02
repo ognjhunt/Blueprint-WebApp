@@ -85,7 +85,10 @@ test("one box on Sign in: a site gets its jobs, a company its sign-in link, anyo
   const bySite = await ask(first.page, site.email);
   await first.page.screenshot({ path: path.join(SHOTS, "sign-in-one-box-asked-390.png"), fullPage: false });
   await first.context.close();
-  const siteKinds = await until(() => newKinds(request, site.email, siteBefore), kinds => kinds.length > 0, 60);
+  // The job is listed as it is posted (owner, 2026-12-02), so an offer-fits notice may reach the site meanwhile: the press
+  // itself is judged by what it sends, its jobs.
+  const siteKinds = (await until(() => newKinds(request, site.email, siteBefore), kinds => kinds.includes("your_jobs"), 60))
+    .filter(kind => kind !== "site_offers_fit");
 
   // An approved deployment company.
   const second = await signInPage(browser, missing, "10.5.83.2");
