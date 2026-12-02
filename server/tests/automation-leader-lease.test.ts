@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createAutomationLeaderLease,
+  releaseAutomationLeases,
   type LeaseFirestoreClient,
   type LeaseRedisClient,
 } from "../utils/automationLeaderLease";
@@ -303,5 +304,65 @@ describe("automation leader lease (defaults and overrides)", () => {
 
     expect(await lease.tick()).toBe(true);
     expect(backing.holder()).toBe("instance-a");
+  });
+});
+
+describe("handing back leases at shutdown (audit R2, 2026-12-02)", () => {
+  it("waits for a renewal under way, so a stop never leaves the lease held for its TTL", async () => {
+    const backing = makeFakeFirestore();
+    let letTickFinish!: () => void;
+    const held = new Promise<void>(resolve => { letTickFinish = resolve; });
+    const slow: LeaseFirestoreClient = {
+      collection: backing.firestore.collection,
+      runTransaction: async (update) => { await held; return backing.firestore.runTransaction(update); },
+    };
+    const lease = createAutomationLeaderLease({ instanceId: "instance-a", getRedisClient: () => null,
+      getFirestore: () => slow, isForced: () => false });
+    const renewal = lease.tick();
+    const stopped = lease.stop();
+    // Every caller of stop waits for the same release.
+    expect(lease.stop()).toBe(stopped);
+    letTickFinish();
+    await renewal;
+    await stopped;
+    expect(backing.holder()).toBeNull();
+    // A stopped lease is not taken again by this process.
+    expect(await lease.tick()).toBe(false);
+    expect(backing.holder()).toBeNull();
+  });
+
+  it("hands back every lease this process started, so the next instance can take each at once", async () => {
+    const backing = makeFakeFirestore();
+    const leases = ["ops-automation-leader", "website-job-window-sweep-leader"].map(leaseName => createAutomationLeaderLease({
+      leaseName, instanceId: "old-instance", getRedisClient: () => null, getFirestore: () => backing.firestore, isForced: () => false }));
+    for (const lease of leases) {
+      lease.start();
+      await vi.waitFor(() => expect(lease.isLeader()).toBe(true));
+    }
+    await releaseAutomationLeases();
+    expect(leases.map(lease => lease.isLeader())).toEqual([false, false]);
+    const next = createAutomationLeaderLease({ leaseName: "website-job-window-sweep-leader", instanceId: "new-instance",
+      getRedisClient: () => null, getFirestore: () => backing.firestore, isForced: () => false });
+    expect(await next.tick()).toBe(true);
+  });
+
+  it("does not wait past its bound for a store that never answers", async () => {
+    let calls = 0;
+    const silent: LeaseFirestoreClient = {
+      collection: () => ({ doc: () => ({}) as FirebaseFirestore.DocumentReference }),
+      runTransaction: async <T,>(): Promise<T> => {
+        calls++;
+        // The first transaction takes the lease; the release never answers.
+        if (calls === 1) return true as T;
+        return new Promise<T>(() => undefined);
+      },
+    };
+    const lease = createAutomationLeaderLease({ leaseName: "silent", instanceId: "instance-a", getRedisClient: () => null,
+      getFirestore: () => silent, isForced: () => false });
+    lease.start();
+    await vi.waitFor(() => expect(lease.isLeader()).toBe(true));
+    const started = Date.now();
+    await releaseAutomationLeases(100);
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 });
