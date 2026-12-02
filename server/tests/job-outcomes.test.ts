@@ -37,6 +37,15 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     dbAdmin: { ...sharedFakeFirestore, collectionGroup } };
 });
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+// A key service that does not answer: off unless a test turns it on (review of #1500).
+const keyService = vi.hoisted(() => ({ down: false }));
+vi.mock("../utils/field-encryption", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  return { ...actual, decryptFieldValue: async (value: Parameters<typeof actual.decryptFieldValue>[0]) => {
+    if (keyService.down) throw new Error("key service unavailable");
+    return actual.decryptFieldValue(value);
+  } };
+});
 vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from tests"); }) }));
 vi.mock("../utils/teamJobAccess", () => {
   const teamJobAccess = (record: Record<string, unknown> | null) => ({ listed: Boolean(record) && record!.testListed !== false });
@@ -385,6 +394,24 @@ describe("what a pass reads", () => {
     expect((await sweepOutcomeQuestions({ now: at(90) })).queued).toBe(2);
     expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-1")).toMatchObject({ outcome_questions_due_at_ms: null });
     expect(outbox()).toHaveLength(6);
+  });
+
+  // Review of #1500 (2026-12-02): an address that could not be decrypted read as no recipient, so the pass queued
+  // nothing, set the job's next look to day 45, and the day-14 question was never asked.
+  it("looks again shortly, and skips no round, when an address cannot be decrypted", async () => {
+    backfillDone();
+    seedJob("req-1", { outcome_questions_due_at_ms: at(14).getTime() }); seedIntro("req-1", "co-1");
+    keyService.down = true;
+    try {
+      expect(await sweepOutcomeQuestions({ now: at(14) })).toMatchObject({ queued: 0 });
+    } finally { keyService.down = false; }
+    expect(outbox()).toHaveLength(0);
+    // Not day 45: the job is looked at again in 15 minutes.
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-1")).toMatchObject({ outcome_questions_due_at_ms: at(14, 15 * 60_000).getTime() });
+    expect(await sweepOutcomeQuestions({ now: at(14, 15 * 60_000) })).toMatchObject({ queued: 2 });
+    expect(outbox().map(row => row.id).sort()).toEqual(["job-outcome-question:req-1:co-1:company:d14",
+      "job-outcome-question:req-1:co-1:site:d14"]);
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-1")).toMatchObject({ outcome_questions_due_at_ms: at(45).getTime() });
   });
 
   it("is due on an introduction's first question day, or sooner for an earlier one, and at once on a job never given a time", () => {

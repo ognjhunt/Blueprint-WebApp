@@ -108,12 +108,16 @@ export function buildSiteOutcomeRoundEmail(params: { requestId: string; companie
     body: `Press one answer under each company to tell us what happened with it.\n\n${sections.join("\n\n")}` };
 }
 
+/**
+ * A stored field as text; null when it is empty. A value that cannot be decrypted now (a key service that does not
+ * answer) throws: the sweep then marks the job failed and looks again shortly. Read as null, it dropped the recipient
+ * silently, and since the sweep reads a job again only on its next question day (`OUTCOME_QUESTIONS_DUE_FIELD`), the
+ * round it owed was skipped for good (review of #1500, 2026-12-02).
+ */
 async function plain(value: unknown): Promise<string | null> {
   if (value === null || value === undefined) return null;
-  try {
-    const text = String(await decryptFieldValue(value as never)).trim();
-    return text || null;
-  } catch { return null; }
+  const text = String(await decryptFieldValue(value as never)).trim();
+  return text || null;
 }
 
 const isEmail = (value: string | null): value is string => Boolean(value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
