@@ -25,7 +25,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sharedFakeFirestoreState as state } from "./helpers/fake-firestore";
+import { sharedFakeFirestoreState as state, sharedFakeFirestore } from "./helpers/fake-firestore";
 import { modelPassFindsNothing } from "./helpers/freeTextScreening";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 // The fixture's site holds a name of its own and a person's, so its page shows the sentence of 2026-11-12, true for it
@@ -90,7 +90,8 @@ const { default: mediaRouter } = await import("../routes/company-media");
 const { default: viewsRouter } = await import("../routes/website-atlas-preview-views");
 const { default: accessRouter } = await import("../routes/robot-team-access");
 const { default: briefRouter } = await import("../routes/site-task-brief");
-const { sendJobToApprovedCompanies, sendJobToCompaniesIfListed, sweepAutomaticSends } = await import("../utils/jobAutoSend");
+const { sendJobToApprovedCompanies, sendJobToCompaniesIfListed, sweepAutomaticSends, emailOpenJobsToCompany, AUTO_SEND_CHUNK,
+  AUTO_SEND_CHECK_STEPS_MS } = await import("../utils/jobAutoSend");
 const { requestIntroduction } = await import("../utils/jobIntroductions");
 const { loadSiteCompanyActivity } = await import("../utils/jobCompanies");
 const { deliverOutbox } = await import("../utils/captureOutbox");
@@ -1642,8 +1643,12 @@ describe("the automatic send (E4)", () => {
     patchJob({ operator_listing_hold: { held: true } });
     expect(await sweepAutomaticSends()).toMatchObject({ examined: 1, sent: 0 });
     expect(outbox()).toEqual([]);
+    // Put off a minute (finding E3): the hold lifted behind Blueprint's back is not seen before then; once due, it is sent.
+    expect(jobDoc().company_auto_send_check).toMatchObject({ checks: 0, reason: "not_listed" });
     patchJob({ operator_listing_hold: { held: false } });
-    expect(await sweepAutomaticSends()).toMatchObject({ examined: 1, sent: 1 });
+    expect(await sweepAutomaticSends()).toMatchObject({ examined: 0, sent: 0 });
+    expect(await sweepAutomaticSends(100, { asOfMs: Date.now() + 60_000 })).toMatchObject({ examined: 1, sent: 1 });
+    expect(jobDoc()).toMatchObject({ company_auto_send: { count: 6 }, company_auto_send_check: null, company_auto_send_fanout: null });
   });
 
   it("delivers the email only while the job is listed and the company still wants it, at dispatch", async () => {
@@ -1657,6 +1662,144 @@ describe("the automatic send (E4)", () => {
     const { outboxRecipientMatches } = await import("../utils/captureOutbox");
     const status = (to: string) => outbox().find(row => row.kind === "robot_team_new_task" && outboxRecipientMatches(row, to))?.status;
     expect([status(SOUTH.email), status(EAST.email), status(WEST.email)]).toEqual(["cancelled", "cancelled", "cancelled"]);
+  });
+
+  // Finding E3 (2026-12-02): the send goes in turns of companies, each its own transaction, and a job that cannot be sent
+  // yet is looked at again on a schedule, not every minute.
+  describe("at scale and over time (finding E3)", () => {
+    const BULK = 1_000;
+    const bulk = () => { for (let i = 0; i < BULK; i += 1) { const record = company(`Bulk${i}`); state.docs.set(`robotTeamAccess/${sha(record.email)}`, record); } };
+    const sendRows = () => [...state.docs.keys()].filter(key => key.startsWith(`inboundRequests/${ID}/companySends/`));
+    const newJobAlerts = () => outbox().filter(row => row.kind === "robot_team_new_task");
+    /** Every transaction's own billed writes, and a turn of the send that fails before it commits (a restart, say). */
+    function watchTransactions(options: { cutOffTurn?: number } = {}) {
+      const real = sharedFakeFirestore.runTransaction;
+      const seen = { transactions: 0, turns: 0, maxWrites: 0 };
+      const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementation((async (fn: (tx: unknown) => Promise<unknown>) => {
+        const before = state.writes ?? 0;
+        seen.transactions += 1;
+        const result = await real(async tx => {
+          const value = await fn(tx);
+          const turn = Boolean(value) && typeof value === "object" && ("next" in (value as object) || "done" in (value as object));
+          if (turn && ++seen.turns === options.cutOffTurn) throw new Error("the worker restarted");
+          return value;
+        });
+        seen.maxWrites = Math.max(seen.maxWrites, (state.writes ?? 0) - before);
+        return result;
+      }) as never);
+      return { seen, stop: () => spy.mockRestore() };
+    }
+    const deployment = 6 + BULK, emailed = 4 + BULK;
+
+    it("sends one job to 1,000 companies in turns of at most 200, one row and one email each", async () => {
+      bulk();
+      const watch = watchTransactions();
+      const result = await sendJobToApprovedCompanies(ID);
+      watch.stop();
+      expect(result).toMatchObject({ sent: true, count: deployment, emailed });
+      // 1,008 approved records (the bulk, six deployment companies, a technology partner, an applicant): six turns.
+      expect(watch.seen.turns).toBe(Math.ceil((BULK + 8) / AUTO_SEND_CHUNK));
+      expect(watch.seen.maxWrites).toBeLessThanOrEqual(2 * AUTO_SEND_CHUNK + 1);
+      expect(sendRows()).toHaveLength(deployment);
+      const companies = newJobAlerts().map(row => row.jobAlert.companyId);
+      expect(companies).toHaveLength(emailed);
+      expect(new Set(companies).size).toBe(emailed);
+      expect(jobDoc()).toMatchObject({ company_auto_send: { schemaVersion: 1, count: deployment }, company_auto_send_fanout: null,
+        company_auto_send_check: null });
+      expect((await loadSiteCompanyActivity(ID)).sent).toEqual({ count: deployment, firstAtIso: result.sent ? result.sentAtIso : "" });
+    });
+
+    it("a send cut off between turns goes on from where it stopped, with no company sent or emailed twice", async () => {
+      bulk();
+      const watch = watchTransactions({ cutOffTurn: 3 });
+      expect(await sendJobToCompaniesIfListed(ID)).toBeNull();
+      watch.stop();
+      // Two turns committed (400 companies); the third left nothing behind; the job is not marked sent.
+      const marked = jobDoc().company_auto_send_fanout;
+      expect(jobDoc().company_auto_send).toBeUndefined();
+      expect(marked).toMatchObject({ after: expect.stringMatching(/^[a-f0-9]{64}$/) });
+      expect(marked.count).toBeGreaterThan(2 * AUTO_SEND_CHUNK - 3);
+      expect(marked.count).toBeLessThanOrEqual(2 * AUTO_SEND_CHUNK);
+      expect(sendRows()).toHaveLength(marked.count);
+      expect(newJobAlerts()).toHaveLength(marked.emailed);
+      const first = newJobAlerts()[0];
+      // A second call at the same moment and the sweep's next look both take it on: exactly one of them finishes it.
+      const [again, swept] = await Promise.all([sendJobToApprovedCompanies(ID),
+        sweepAutomaticSends(100, { asOfMs: Date.now() + AUTO_SEND_CHECK_STEPS_MS[0] })]);
+      expect([again.sent, swept.sent]).toEqual(again.sent ? [true, 0] : [false, 1]);
+      expect(jobDoc()).toMatchObject({ company_auto_send: { count: deployment }, company_auto_send_fanout: null });
+      expect(sendRows()).toHaveLength(deployment);
+      const companies = newJobAlerts().map(row => row.jobAlert.companyId);
+      expect(companies).toHaveLength(emailed);
+      expect(new Set(companies).size).toBe(emailed);
+      expect(newJobAlerts().find(row => row.key === first.key)).toEqual(first);
+    });
+
+    it("a job that cannot be sent yet is not read again before its next look: 1, 2, 5 minutes, and an event starts again", async () => {
+      patchJob({ operator_listing_hold: { held: true } });
+      const at = Date.now();
+      expect(await sweepAutomaticSends()).toMatchObject({ examined: 1, sent: 0 });
+      const check = () => jobDoc().company_auto_send_check;
+      expect(check()).toMatchObject({ checks: 0, reason: "not_listed" });
+      // Before it is due, a pass reads the sweep's own state and one empty query: not the job.
+      state.reads = 0;
+      expect(await sweepAutomaticSends()).toMatchObject({ examined: 0 });
+      expect(state.reads).toBe(2);
+      const minutes = (count: number) => count * 60_000;
+      expect(await sweepAutomaticSends(100, { asOfMs: at + minutes(1) + 1_000 })).toMatchObject({ examined: 1 });
+      expect(check()).toMatchObject({ checks: 1 });
+      expect(check().nextAtMs - check().checkedAtMs).toBe(minutes(2));
+      state.reads = 0;
+      expect(await sweepAutomaticSends(100, { asOfMs: check().checkedAtMs + minutes(2) - 1_000 })).toMatchObject({ examined: 0 });
+      expect(state.reads).toBe(2);
+      expect(await sweepAutomaticSends(100, { asOfMs: check().checkedAtMs + minutes(2) })).toMatchObject({ examined: 1 });
+      expect(check().nextAtMs - check().checkedAtMs).toBe(minutes(5));
+      // Something that could change the answer (here, Blueprint showing the job again calls the send): sent at once.
+      patchJob({ operator_listing_hold: { held: false } });
+      expect(await sendJobToCompaniesIfListed(ID)).toMatchObject({ sent: true, count: 6 });
+      expect(check()).toBeNull();
+    });
+
+    it("walks every shared job as before if Firestore refuses the query on the next looks", async () => {
+      patchJob({ operator_listing_hold: { held: true } });
+      expect(await sweepAutomaticSends()).toMatchObject({ examined: 1, sent: 0 });
+      patchJob({ operator_listing_hold: { held: false } });
+      const realCollection = sharedFakeFirestore.collection;
+      const refused = { orderBy: () => ({ limit: () => ({ get: async () => {
+        throw Object.assign(new Error("9 FAILED_PRECONDITION: The query requires an index."), { code: 9 });
+      } }) }) };
+      const spy = vi.spyOn(sharedFakeFirestore, "collection").mockImplementation(((name: string) => {
+        const collection = realCollection(name);
+        return name !== "inboundRequests" ? collection : { ...collection,
+          where: (field: string, op: string, value: unknown) => field.startsWith("company_auto_send_check.") ? refused
+            : collection.where(field, op, value) };
+      }) as never);
+      try {
+        // The walk rests after its round, and the job's look is due in a minute: the scan still finds it then.
+        expect(await sweepAutomaticSends()).toMatchObject({ examined: 0 });
+        expect(await sweepAutomaticSends(100, { asOfMs: Date.now() + AUTO_SEND_CHECK_STEPS_MS[0] })).toMatchObject({ examined: 1, sent: 1 });
+      } finally { spy.mockRestore(); }
+    });
+
+    it("a job waiting for its first company is looked at on the next pass once a company accepts the Terms", async () => {
+      const terms = new Map<string, unknown>();
+      for (const [key, value] of state.docs) if (key.startsWith("robotTeamAccess/")) {
+        terms.set(key, (value as Record<string, unknown>).termsAcceptance);
+        state.docs.set(key, { ...(value as object), termsAcceptance: null });
+      }
+      expect(await sendJobToCompaniesIfListed(ID)).toEqual({ sent: false, reason: "no_companies" });
+      expect(jobDoc()).toMatchObject({ company_auto_send_check: { checks: 0, reason: "no_companies" }, company_auto_send_fanout: null });
+      expect(sendRows()).toEqual([]);
+      expect(await sweepAutomaticSends()).toMatchObject({ examined: 0 });
+      const north = `robotTeamAccess/${sha(NORTH.email)}`;
+      state.docs.set(north, { ...(state.docs.get(north) as object), termsAcceptance: terms.get(north) });
+      await emailOpenJobsToCompany(sha(NORTH.email));
+      expect(await sweepAutomaticSends()).toMatchObject({ examined: 1, sent: 1 });
+      expect(jobDoc().company_auto_send).toMatchObject({ count: 1 });
+      expect(newJobAlerts().map(row => row.to)).toEqual([NORTH.email]);
+      // Answered: the next pass does not look at every waiting job again.
+      expect(await sweepAutomaticSends()).toMatchObject({ examined: 0 });
+    });
   });
 });
 

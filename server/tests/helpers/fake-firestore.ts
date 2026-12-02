@@ -70,6 +70,13 @@ export type FakeFirestoreState = {
    * by its collection path (a document's own id left out), and one for a query that finds nothing. Unset, nothing is kept.
    */
   readLog?: string[];
+  /**
+   * Billed operations, counted as Firestore bills them: one read per document
+   * read, one per document a query returns (one for an empty query), one write
+   * per document written. Passive; a test resets them to measure a step.
+   */
+  reads?: number;
+  writes?: number;
 };
 
 export function createFakeFirestoreState(): FakeFirestoreState {
@@ -173,8 +180,10 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     const stored = state.docs.get(docKey(collection, id));
     return stored ? clone(stored) : undefined;
   };
+  const billWrites = (count: number) => { state.writes = (state.writes ?? 0) + count; };
   /** A billed read of one document (or of a query that found nothing) in `collection`, when the test counts them. */
   const countRead = (collection: string, documents = 1) => {
+    state.reads = (state.reads ?? 0) + Math.max(1, documents);
     for (let index = 0; index < Math.max(1, documents); index += 1) state.readLog?.push(collection.replace(/\/[^/]+\//g, "/*/"));
   };
 
@@ -196,17 +205,21 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         };
       },
       set: async (payload: StoredDoc, options?: SetOptions) => {
+        billWrites(1);
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), applySet(existing, payload, options));
       },
       update: async (payload: StoredDoc) => {
+        billWrites(1);
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), deepMerge(existing, payload));
       },
       delete: async () => {
+        billWrites(1);
         state.docs.delete(docKey(collectionName, id));
       },
       create: async (payload: StoredDoc) => {
+        billWrites(1);
         const key = docKey(collectionName, id);
         if (state.docs.has(key)) {
           const error = new Error("already exists") as Error & { code?: string };
@@ -317,6 +330,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             }
             keys.add(key);
           }
+          billWrites(creates.length + sets.length);
           for (const { ref, payload } of [...creates, ...sets]) state.docs.set(docKey(ref.__collection, ref.id), clone(payload));
           return [];
         },
@@ -377,6 +391,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         },
       };
       const result = await updateFn(tx);
+      billWrites(writes.length);
       for (const write of writes) {
         write();
       }
