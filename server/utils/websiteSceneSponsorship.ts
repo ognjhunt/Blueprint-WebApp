@@ -4,7 +4,7 @@ import { websiteDevelopmentTestEnvironment } from "./websiteDevelopmentTest";
 /** Blueprint funds preparation; capture consent never authorizes a site-owner charge. */
 import { z } from "zod";
 import { assertWebsiteRunOpen } from "./websiteRunClosure";
-import { internalTestRightsMarker, isInternalTestJob } from "./internalTestJob";
+import { internalTestRightsMarker } from "./internalTestJob";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { TASK_BRIEFS_COLLECTION, isPlaceholderSummary, type SiteTaskBriefRecord } from "./siteTaskBrief";
@@ -32,8 +32,7 @@ import { SCENE_EXECUTION_WINDOW_MAX_SECONDS, sponsorshipExecutionWindowUntil,
   sponsorshipWindowIntake } from "./sceneExecutionWindowExtension";
 import { WEBSITE_JOB_WINDOW_DEFAULT_SECONDS, WEBSITE_JOB_WINDOW_MAX_SECONDS, WEBSITE_JOB_WINDOW_MIN_SECONDS,
   issuedWebsiteJobWindowSeconds } from "./websiteJobWindow";
-import { recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding, WEBSITE_JOB_NO_GRANT_ENDING_FIELD,
-  WEBSITE_JOB_WINDOW_ENDING_FIELD } from "./websiteJobWindowEnding";
+import { recordedWebsiteJobNoGrantEnding, recordedWebsiteJobWindowEnding, WEBSITE_JOB_WINDOW_ENDING_FIELD } from "./websiteJobWindowEnding";
 import { SITE_CONSENT_STATEMENTS, websiteJobPrivacyPolicyVersion, websiteSiteConsents } from "./siteConsentStatements";
 
 function continuationAuthority(authority: Record<string, any>, input: {
@@ -558,12 +557,21 @@ function reissueScope(grant: Record<string, any>) {
  * transaction runs it first (`reissueWebsiteSceneSponsorshipForSimulationRequest`), which then also reads the brief,
  * the item inventory and the job's scene intakes. `minRemainingSeconds` is the room a build needs
  * (`SIMULATION_BUILD_MIN_REMAINING_SECONDS`): a grant with that much left is never re-issued.
+ *
+ * Each refusal protects money (one new spending window per job, the grant's own proof, its policy, an owner's extension
+ * or amendment, a reservation), rights (the site's consent and withdrawal), or keeps a build that could not happen from
+ * being asked for (no grant to re-issue, one that still covers a build, a window too short to cover one, a recorded
+ * window ending: the Pipeline ended that preparation on the expired grant, and a request starts only a preparation held
+ * waiting for one). Two that protected none of these were removed (owner, 2026-12-02: remove friction): an internal test
+ * job (Blueprint's own internal test company may ask as any company does; its grant is re-issued by the same issuing
+ * code, with its internal-test marker, and proven unchanged in scope) and a no-grant ending left on a job that holds a
+ * grant (the ending stops speaking for the job once a grant is issued, and the Pipeline reads it only before a capture's
+ * first grant).
  */
 export function simulationRequestReissueRefusal(record: Record<string, any> | null | undefined, requestId: string,
   nowEpoch: number, minRemainingSeconds: number): SimulationRequestReissueRefusal | null {
   const refuse = (reason: string): SimulationRequestReissueRefusal => ({ ok: false, reason });
   if (!record || record[SIMULATION_ON_REQUEST_FIELD] !== true) return refuse("not_on_request");
-  if (isInternalTestJob(record)) return refuse("internal_test_job");
   if (SIMULATION_REQUEST_RECORD_FIELDS.some(field => record[field] !== undefined)) return refuse("request_on_record");
   if (record[WEBSITE_SCENE_SPONSORSHIP_REISSUE_FIELD] !== undefined || record.website_scene_sponsorship_history !== undefined)
     return refuse("grant_already_reissued");
@@ -587,7 +595,6 @@ export function simulationRequestReissueRefusal(record: Record<string, any> | nu
   if (window < minRemainingSeconds) return refuse("grant_window_too_short_for_build");
   if (record.website_scene_sponsorship_execution_window !== undefined) return refuse("execution_window_recorded");
   if (record[WEBSITE_JOB_WINDOW_ENDING_FIELD] !== undefined) return refuse("window_ending_recorded");
-  if (record[WEBSITE_JOB_NO_GRANT_ENDING_FIELD] !== undefined) return refuse("no_grant_ending_recorded");
   const reservations = record.website_preparation_reservations;
   if (reservations !== undefined && (!reservations || typeof reservations !== "object" || Object.keys(reservations).length))
     return refuse("reservation_recorded");

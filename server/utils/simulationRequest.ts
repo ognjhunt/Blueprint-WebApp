@@ -32,8 +32,9 @@
  *   (`reissueWebsiteSceneSponsorshipForSimulationRequest`, `websiteSceneSponsorship.ts`): the same scope, under the policy
  *   it was proven issued under, with a new issue time and a new expiry; the old grant goes to the job's grant history.
  *   Nothing widens a cap, the number of paid attempts or anything the site agreed to. It is refused, and nothing is
- *   written, for a second request, an internal test job, a changed policy or task context, a recorded window or no-grant
- *   ending, a scene intake, a reservation or an owner's amendment under the old grant. No person renews a grant
+ *   written, for a second request, a changed policy or task context, a recorded window ending, a scene intake, a
+ *   reservation or an owner's amendment under the old grant (owner, 2026-12-02: an internal test job and a no-grant ending
+ *   left on a job that holds a grant no longer refuse it; see `simulationRequestReissueRefusal`). No person renews a grant
  *   (`renewExpiredWebsiteSceneSponsorship` was removed on 2026-11-23; `site-assessment-preparation.test.ts` pins its
  *   absence), and the owner's time-only extension is a door step for a scene intake, not a company's press. The pages
  *   offer the button and say a simulation is built if a company asks while the grant covers a build or the job record
