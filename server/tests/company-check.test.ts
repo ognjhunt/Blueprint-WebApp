@@ -323,14 +323,18 @@ describe("the bell", () => {
     expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: true, check: { outcome: "approved", reasons: [] } });
     const other = await apply({ email: "ada@gmail.com" });
     await check.checkNewCompanyApplication(other.record, deps());
-    expect(slack).toHaveBeenLastCalledWith({ email: "ada@gmail.com", autoApproved: false, check: { outcome: "needs_owner", reasons: ["webmail"] } });
+    // Waiting for the owner: the bell carries the one-press links too (owner, 2026-12-02), and still no applicant.
+    const decide = { approve: expect.stringMatching(/\/api\/company-application\/decide\/[\w-]+\.[\w-]+$/),
+      decline: expect.stringMatching(/\/api\/company-application\/decide\/[\w-]+\.[\w-]+$/) };
+    expect(slack).toHaveBeenLastCalledWith({ email: "ada@gmail.com", autoApproved: false, check: { outcome: "needs_owner", reasons: ["webmail"] }, decide });
   });
 
   it("still rings as needing the owner when the check cannot run at all", async () => {
     const { record } = await apply();
     const broken = deps({ now: () => { throw new Error("clock"); } });
     await check.checkNewCompanyApplication(record, broken);
-    expect(slack).toHaveBeenLastCalledWith({ email: "ada@arm.example", autoApproved: false, check: { outcome: "needs_owner", reasons: ["check_failed"] } });
+    expect(slack).toHaveBeenLastCalledWith(expect.objectContaining({ email: "ada@arm.example", autoApproved: false,
+      check: { outcome: "needs_owner", reasons: ["check_failed"] } }));
   });
 });
 

@@ -2,6 +2,7 @@ import companyMediaRouter from "./routes/company-media";
 import jobFactsRouter from "./routes/job-facts";
 import jobOutcomesRouter from "./routes/job-outcomes";
 import robotTeamAccessRouter from "./routes/robot-team-access";
+import companyApplicationRouter from "./routes/company-application";
 import accountInvitationsRouter from "./routes/account-invitations";
 import accountDeletionRouter from "./routes/account-deletion";
 import passwordResetRouter from "./routes/password-reset";
@@ -95,6 +96,9 @@ export function registerRoutes(app: Express) {
   app.use("/api/job-outcomes", jobOutcomesRouter);
   // Robot-team early access: the public application, and the review queue.
   app.use("/api/robot-team-access", csrfProtection, robotTeamAccessRouter);
+  // The owner's one-press decision from email and the applicant's status page (owner, 2026-12-02): the signed link is the
+  // credential, as for the outcome questions, so its plain form posts carry no CSRF header.
+  app.use("/api/company-application", companyApplicationRouter);
   app.use("/api/account-invitations", csrfProtection, accountInvitationsRouter);
   app.use("/api/password-reset", csrfProtection, passwordResetRouter);
   app.use(

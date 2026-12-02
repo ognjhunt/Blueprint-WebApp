@@ -44,3 +44,26 @@ it("opens at the linked application and approves it with one press: no confirm b
   expect(confirm).not.toHaveBeenCalled();
   expect(prompt).not.toHaveBeenCalled();
 });
+
+// Owner, 2026-12-02: "Not yet" actually declined; it says so. Its one question is a note for the company, shown on the
+// company's own application page; the card shows how the work email is tied to the website, and a company that applied
+// again after a decline.
+it("declines with Decline, asking only for an optional note for the company, and shows the tie and an earlier decline", async () => {
+  const prompt = vi.spyOn(window, "prompt").mockReturnValue("Your website does not show robots yet.");
+  const waiting = { ...application, decisionHistory: [{ status: "declined", decidedAtIso: "2026-11-20T12:00:00.000Z", decisionNote: null }],
+    companyCheck: { schemaVersion: "company_check.v1", checkedAtIso: "2026-11-21T00:00:00.000Z", outcome: "needs_owner",
+      reasons: ["email_domain_tie_only"], emailDomain: "example.invalid", website: null, domainTie: "email_domain_redirects_to_website" } };
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => ({ ok: true,
+    json: async () => init?.method === "POST" ? { application: { id, status: "declined" } } : { applications: [waiting], count: 1 } }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<QueryClientProvider client={new QueryClient()}><AdminRobotTeamAccess /></QueryClientProvider>);
+  await screen.findByText("Fixture applicant · Fixture company");
+  expect(screen.queryByRole("button", { name: "Not yet" })).toBeNull();
+  expect(screen.getByText(`Applied again; declined on ${new Date("2026-11-20T12:00:00.000Z").toLocaleDateString()}.`)).toBeVisible();
+  expect(screen.getByText("The work email's domain sends visitors to the website.")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+  await waitFor(() => expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
+  expect(prompt).toHaveBeenCalledWith("Note for the company (optional). It is shown on its application page, never in the email.", "");
+  const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === "POST")!;
+  expect(JSON.parse(String(init!.body))).toEqual({ status: "declined", note: "Your website does not show robots yet." });
+});

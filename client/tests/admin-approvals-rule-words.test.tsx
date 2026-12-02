@@ -21,9 +21,10 @@ it("states the automatic rule as it is, and what an approved company sees", asyn
   await screen.findByRole("heading", { name: "Company applications" });
   expect(await screen.findByText(/^3 site tasks listed\.$/)).toBeVisible();
   const header = screen.getByRole("heading", { name: "Company applications" }).parentElement!;
+  // Owner, 2026-12-02: the tie also holds when the website's home page names the email's domain or sends visitors to it.
   expect(header).toHaveTextContent("The published rule approves a deployment company at once when its work email is at its website's "
-    + "domain and that website shows it deploys robots; those are marked auto-approved. Every other application, and every technology "
-    + "partner, waits for you here.");
+    + "domain (or the website's home page names the email's domain, or sends visitors to it) and that website shows it deploys robots; "
+    + "those are marked auto-approved. Every other application, and every technology partner, waits for you here.");
   expect(header).toHaveTextContent("Approved deployment companies see every listed site job once signed in with a verified email and the current Terms accepted.");
   expect(document.body).not.toHaveTextContent(/No application is approved automatically|shared with their team/);
 });

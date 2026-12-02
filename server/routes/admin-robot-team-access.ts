@@ -2,9 +2,12 @@
  * Early-access review for robot teams. Admin/ops only.
  *
  * Approving grants the library to that verified email and sends one email
- * with the next step. Declining ("not yet") sends one polite email unless the
- * reviewer would rather reply in their own words. Inviting is the outbound
- * path: after a call, a person grants access to that email directly.
+ * with the next step. Declining sends one fixed email saying the company can
+ * apply again; a note written with a decline is shown on the company's own
+ * application page (owner, 2026-12-02), never in the email. Inviting is the
+ * outbound path: after a call, a person grants access to that email directly.
+ * The same decisions can be made with one press from the owner's email
+ * (`routes/company-application.ts`).
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -71,6 +74,8 @@ router.post("/:id/decision", async (req: Request, res: Response) => {
       status: parsed.data.status,
       note: parsed.data.note || null,
       decidedBy: operatorName(res),
+      // The page asks for a decline's note as one for the company (`AdminRobotTeamAccess`); an approval's stays internal.
+      noteForCompany: parsed.data.status === "declined",
     });
     if (!result) return res.status(404).json({ error: "Application not found" });
     return res.json({ application: { id, ...result.record }, emailed: result.notification.status === "sent",

@@ -40,6 +40,7 @@ const { notifyOwnerOfApplication, OWNER_APPLICATION_EMAIL_DAILY_CAP, OWNER_APPLI
   await import("../utils/ownerApplicationNotice");
 const { remindWaitingAccessApplications } = await import("../utils/accessApplicationReminder");
 const { checkNewCompanyApplication } = await import("../utils/companyCheck");
+const { verifyOwnerDecisionToken } = await import("../utils/companyApplicationLinks");
 const { deliverOutbox } = await import("../utils/captureOutbox");
 const { __resetOpsProcessAlertsForTests } = await import("../utils/opsProcessAlerts");
 
@@ -82,25 +83,51 @@ describe("with no Slack webhook set", () => {
     expect(rows[0]).toMatchObject({ kind: "ops_access_application", status: "pending",
       subject: "Blueprint: a deployment company applied and needs you" });
     expectLinkOnly(rows[0], id);
+    // One press from the email (owner, 2026-12-02): Approve and Decline, each a link that decides nothing by itself.
+    const approve = /Approve with one press:\n(\S+)/.exec(rows[0].body)?.[1] ?? "";
+    const decline = /Decline with one press:\n(\S+)/.exec(rows[0].body)?.[1] ?? "";
+    expect(verifyOwnerDecisionToken(approve.split("/decide/")[1] ?? "")).toMatchObject({ recordId: id, decision: "approved" });
+    expect(verifyOwnerDecisionToken(decline.split("/decide/")[1] ?? "")).toMatchObject({ recordId: id, decision: "declined" });
+    expect(approve.startsWith("https://tryblueprint.io/api/company-application/decide/")).toBe(true);
     // A second ring for the same application (a retry that settles it) adds no second email.
     await notifyOwnerOfApplication({ email: APPLICANT, autoApproved: true, check: { outcome: "approved", reasons: [] } });
     expect(ownerRows()).toHaveLength(1);
   });
 
-  it("the three-working-day reminder is emailed once and its marker kept; later passes add nothing", async () => {
+  it("a company that applies again after a decline gets its own notice, saying so", async () => {
+    const { id } = await apply(APPLICANT);
+    await notifyOwnerOfApplication({ email: APPLICANT, check: { outcome: "needs_owner", reasons: ["no_model"] } });
+    await early.decideAccessApplication({ id, status: "declined", note: null, decidedBy: "owner" });
+    await new Promise(resolve => setTimeout(resolve, 2));
+    await apply(APPLICANT);
+    await notifyOwnerOfApplication({ email: APPLICANT, check: { outcome: "needs_owner", reasons: ["no_model"] } });
+    const rows = ownerRows();
+    expect(rows).toHaveLength(2);
+    expect(rows[1].key).toMatch(new RegExp(`new_application:${id}:[a-f0-9]{12}$`));
+    expect(rows[1].body).toMatch(/Applied again; declined on [A-Z][a-z]+ \d{1,2}, \d{4}\./);
+  });
+
+  it("the working-day reminder is emailed once a day with its one-press links and its marker kept; later passes that day add nothing", async () => {
     const { id } = await apply(APPLICANT);
     waitedSinceLastWeek(id);
     expect(await remindWaitingAccessApplications({ now })).toEqual({ waiting: 1, reminded: 1, emailed: 1 });
-    expect(markers()).toEqual([`opsAccessApplicationReminders/${id}`]);
+    expect(markers()).toEqual([expect.stringMatching(new RegExp(`^opsAccessApplicationReminders/${id}\\.[a-f0-9]{12}\\.5$`))]);
     for (let pass = 0; pass < 2; pass++) {
       __resetOpsProcessAlertsForTests();
       expect(await remindWaitingAccessApplications({ now })).toEqual({ waiting: 1, reminded: 0, emailed: 0 });
     }
     expect(fetchSpy).not.toHaveBeenCalled();
     const rows = ownerRows();
-    expect(rows.map(row => row.key)).toEqual([`captureOutbox/ops_access_application:waiting_reminder:${id}`]);
-    expect(rows[0].subject).toBe("Blueprint: a deployment company application waited 3 working days");
+    expect(rows.map(row => row.key)).toEqual([expect.stringMatching(/^captureOutbox\/ops_access_application:waiting_reminder:2026-11-27:[a-f0-9]{16}$/)]);
+    expect(rows[0].subject).toBe("Blueprint: a deployment company application is waiting for you");
+    expect(rows[0].body).toContain("reminder 5 of at most 10");
+    expect(rows[0].body).toMatch(/Approve: https:\/\/tryblueprint\.io\/api\/company-application\/decide\//);
     expectLinkOnly(rows[0], id);
+    // The next working day: the next reminder, in its own email.
+    __resetOpsProcessAlertsForTests();
+    expect(await remindWaitingAccessApplications({ now: () => Date.parse("2026-11-30T02:00:00.000Z") }))
+      .toEqual({ waiting: 1, reminded: 1, emailed: 1 });
+    expect(ownerRows()).toHaveLength(2);
   });
 
   it("the outbox sends the owner's email to the ops address, and to no one else", async () => {
@@ -194,7 +221,7 @@ describe("with a Slack webhook set", () => {
       const { id } = await apply(APPLICANT);
       waitedSinceLastWeek(id);
       expect(await remindWaitingAccessApplications({ now })).toEqual({ waiting: 1, reminded: 1, emailed: 1 });
-      expect(markers()).toEqual([`opsAccessApplicationReminders/${id}`]);
+      expect(markers()).toEqual([expect.stringMatching(new RegExp(`^opsAccessApplicationReminders/${id}\\.`))]);
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(JSON.stringify((fetchSpy.mock.calls[0] as unknown[])[1])).not.toMatch(/outreach-fixture|Fixture Applicant/);
       expect(ownerRows()).toHaveLength(1);
