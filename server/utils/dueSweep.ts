@@ -41,6 +41,16 @@ export function listingSweepDueFields(atMs: number): Record<string, number> {
 }
 
 /**
+ * A writer's stamp of an event due at `atMs`: the earlier of that and the time already stored; `atMs` on a record that
+ * was owed nothing (null); now on a record that never had a time, so the sweep's next look reads all of it.
+ */
+export function earlierDue(stored: unknown, atMs: number, nowMs: number): number {
+  const at = Number.isFinite(atMs) ? atMs : nowMs;
+  if (typeof stored === "number" && Number.isFinite(stored)) return Math.min(stored, at);
+  return stored === null ? at : nowMs;
+}
+
+/**
  * How soon a record that waits on something nobody tells the sweep about is looked at again, by how long it has waited:
  * every five minutes in its first eight days (the site's week, and its reminder a day in), hourly to 45 days, then daily.
  * A job that becomes ready is caught by the next look; an old one costs one look a day.
