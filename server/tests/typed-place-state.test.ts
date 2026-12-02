@@ -51,7 +51,7 @@ describe("the stored place for a US address typed when no provider answered", ()
     expect(typedPlaceMetadata({ source: "typed", city: "Acme Foods", state: "Ohio", country: "US" }, "12 Testfield Road, Austin, TX 78701"))
       .toEqual({ source: "typed", placeId: null, formattedAddress: null, lat: null, lng: null, city: "Austin", state: "Texas",
         country: "US", postalCode: null });
-    expect(typedPlaceMetadata({ source: "typed", city: "Acme Foods" }, "Acme Foods, TX")).toMatchObject({ city: null, state: "Texas" });
+    expect(typedPlaceMetadata({ source: "typed", city: "Acme Foods" }, "Acme Foods, TX 78701")).toMatchObject({ city: null, state: "Texas" });
     expect(typedPlaceMetadata({ source: "typed", state: "Texas", country: "US" }, "12 Testfield Road")).toBeNull();
     expect(typedPlaceMetadata({ source: "typed", country: "US" }, "Via Roma 1, 20121 Milano MI")).toBeNull();
   });

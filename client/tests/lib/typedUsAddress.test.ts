@@ -1,6 +1,6 @@
 /**
- * A typed US address, read only when no address provider could answer for it (owner, 2026-12-02): it ends with a state
- * (code or name) or a 5-digit ZIP code; the state from the ZIP code when none is typed; a city only where a full address
+ * A typed US address, read only when no address provider could answer for it (owner, 2026-12-02): it ends with a 5-digit
+ * ZIP code in a state, and any state typed beside it is that same state; a city only where a full address
  * puts it, after a street part, so a site's own name is never read as its city.
  */
 import { describe, expect, it } from "vitest";
@@ -8,29 +8,21 @@ import { typedUsAddress, zipState } from "@/lib/typedUsAddress";
 
 describe("a typed address read as one in the United States", () => {
   it.each([
-    ["12 Testfield Road, Austin, TX", { city: "Austin", state: "Texas" }],
     ["12 Testfield Road, Austin, TX 78701", { city: "Austin", state: "Texas" }],
     ["12 Testfield Road, Austin TX 78701", { city: "Austin", state: "Texas" }],
-    ["12 Testfield Road, Austin TX", { city: "Austin", state: "Texas" }],
-    ["12 Testfield Road, Austin, Texas, USA", { city: "Austin", state: "Texas" }],
-    ["12 Testfield Road, Austin, tx, United States", { city: "Austin", state: "Texas" }],
+    ["12 Testfield Road, Austin, Texas 78701, USA", { city: "Austin", state: "Texas" }],
+    ["12 Testfield Road, Austin, tx 78701, United States", { city: "Austin", state: "Texas" }],
     ["12 Testfield Road, Austin, TX 78701 USA", { city: "Austin", state: "Texas" }],
-    ["4 Dock St, Charleston, West Virginia", { city: "Charleston", state: "West Virginia" }],
+    ["4 Dock St, Charleston, West Virginia 25301", { city: "Charleston", state: "West Virginia" }],
     ["9 Rock Rd, Little Rock, Arkansas 72201", { city: "Little Rock", state: "Arkansas" }],
     ["350 5th Ave, New York, NY 10118", { city: "New York", state: "New York" }],
     ["1600 Pennsylvania Ave NW, Washington, DC 20500", { city: "Washington", state: "District of Columbia" }],
-    ["1 Main St, Washington, D.C.", { city: "Washington", state: "District of Columbia" }],
-    ["5 Elm St, St. Louis, MO", { city: "St. Louis", state: "Missouri" }],
-    ["Austin, TX", { state: "Texas" }],
-    ["austin, tx", { state: "Texas" }],
-    ["Austin TX", { state: "Texas" }],
-    ["Austin, Texas", { state: "Texas" }],
-    ["Ohio", { state: "Ohio" }],
-    ["Seattle, Washington", { state: "Washington" }],
+    ["5 Elm St, St. Louis, MO 63101", { city: "St. Louis", state: "Missouri" }],
+    ["Austin, TX 78701", { state: "Texas" }],
+    ["Seattle, Washington 98101", { state: "Washington" }],
     ["12 Main St 78701", { state: "Texas" }],
     ["78701", { state: "Texas" }],
     ["12 Main St, 10001", { state: "New York" }],
-    ["12 Main St, Austin, TX 98101", { city: "Austin", state: "Texas" }],
     // A street's own direction, or a street named for a state, is not a state: the ZIP code gives it.
     ["123 Peachtree St NE 30303", { state: "Georgia" }],
     ["1600 Pennsylvania 20500", { state: "District of Columbia" }],
@@ -43,18 +35,22 @@ describe("a typed address read as one in the United States", () => {
     "Hauptstrasse 5, 10115 Berlin", "10 Rue de Rivoli, 75001 Paris", "Toronto, ON M5V 2T6", "Perth WA 6000", "austin tx",
     "12 Oak Ct", "Acme Co", "123 Peachtree St NE", "1600 Pennsylvania", "12 West Virginia", "500 OH", "Austin, Texass", "",
     "   ", ",,,", "12 Main St, 00901",
+    // A state alone also names places outside the United States: a ZIP code is needed.
+    "Austin, TX", "Austin, Texas", "Ohio", "Tbilisi, Georgia", "Perth, WA", "Milano MI", "12 Testfield Road, Austin, TX",
+    // A ZIP code in another state than the one typed.
+    "12 Main St, Austin, TX 98101", "Milano MI 20121",
   ])("%j is not read", (typed) => {
     expect(typedUsAddress(typed)).toBeNull();
   });
 
   // The city a company is shown comes only from where a full address puts it: never the site's own name or a street.
   it.each([
-    ["Acme Foods, TX", { state: "Texas" }],
-    ["12 Main St, Acme Foods, TX", { state: "Texas" }],
+    ["Acme Foods, TX 78701", { state: "Texas" }],
+    ["12 Main St, Acme Foods, TX 78701", { state: "Texas" }],
     ["12 Main St, Suite 400, TX 78701", { state: "Texas" }],
-    ["12 Main St, Oak Street, TX", { state: "Texas" }],
-    ["12 Main St, Smith & Sons, TX", { state: "Texas" }],
-    ["Acme Foods, 12 Main Street, Austin, TX", { city: "Austin", state: "Texas" }],
+    ["12 Main St, Oak Street, TX 78701", { state: "Texas" }],
+    ["12 Main St, Smith & Sons, TX 78701", { state: "Texas" }],
+    ["Acme Foods, 12 Main Street, Austin, TX 78701", { city: "Austin", state: "Texas" }],
   ])("%j reads no name or street as its city", (typed, place) => {
     expect(typedUsAddress(typed)).toEqual({ source: "typed", ...place, country: "US" });
   });

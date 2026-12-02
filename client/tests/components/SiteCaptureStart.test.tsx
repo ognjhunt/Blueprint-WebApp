@@ -410,7 +410,7 @@ describe("the country comes only from the address picked", () => {
       fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road" } });
       answerPlaces(features === null ? null : [...features]);
       fireEvent.submit(screen.getByRole("form"));
-      expect(await screen.findByText(PLACE_NOT_FOUND)).toHaveTextContent("Add its state or ZIP code, or choose it from the list.");
+      expect(await screen.findByText(PLACE_NOT_FOUND)).toHaveTextContent("Add its ZIP code, or choose it from the list.");
       expect(postsTo("/api/inbound-request")).toHaveLength(0);
       expect(document.activeElement?.id).toBe("start-location");
       expect((document.querySelector("#start-location") as HTMLInputElement).value).toBe("12 Testfield Road");

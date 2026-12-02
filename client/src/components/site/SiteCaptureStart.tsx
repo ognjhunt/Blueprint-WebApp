@@ -125,7 +125,7 @@ export const PLACE_CHOOSE_FROM_LIST = "Choose your address from the list.";
  * field, with what would let it through, and the draft stays as typed. A job with no country is saved but never listed,
  * so it is not posted half-way (owner, 2026-12-01).
  */
-export const PLACE_NOT_FOUND = "We couldn't find that address. Add its state or ZIP code, or choose it from the list.";
+export const PLACE_NOT_FOUND = "We couldn't find that address. Add its ZIP code, or choose it from the list.";
 /** Said under the description box when the button is pressed with nothing in it (owner, 2026-11-30: never "one sentence"). */
 const TASK_MISSING = "Say what the robot should do.";
 /**

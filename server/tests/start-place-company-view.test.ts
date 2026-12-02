@@ -117,8 +117,8 @@ describe("the place a company is shown, from the start route's stored record", (
     expect(row.request.siteLocationMetadata).toMatchObject({ source: "typed", city: "Austin", state: "Texas", country: "US",
       placeId: null, formattedAddress: null, lat: null, lng: null, postalCode: null });
     expect(await placeShown(stored)).toBe("Austin, Texas, United States");
-    // "Acme Foods, TX": the part before the state could be the site's own name, so no city is read.
-    const { row: named, stored: namedStored } = await storedJob(startBody(`place-typed-named-${crypto.randomUUID()}`, "Acme Foods, TX",
+    // "Acme Foods, TX 78701": the part before the state could be the site's own name, so no city is read.
+    const { row: named, stored: namedStored } = await storedJob(startBody(`place-typed-named-${crypto.randomUUID()}`, "Acme Foods, TX 78701",
       { source: "typed", city: "Acme Foods", state: "Texas", country: "US" }));
     expect(named.request.siteLocationMetadata).toMatchObject({ source: "typed", city: null, state: "Texas", country: "US" });
     expect(await placeShown(namedStored)).toBe("Texas, United States");

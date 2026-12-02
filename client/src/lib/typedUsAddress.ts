@@ -5,10 +5,12 @@
  * of 2026-12-01 that the country comes only from a picked address, for this fallback only: a typed address with
  * suggestions to choose from is still chosen from the list.
  *
- * The text is taken as a US address only when it ends the way one does: a state's two-letter code or its name, a 5-digit
- * ZIP code, or both ("..., Austin, TX 78701", "..., Ohio", "... 78701"), optionally followed by the country ("USA",
- * "United States"). A state typed wins; with none, the ZIP code's first three digits give it (`zipState`). Anything else
- * is not read, and the form keeps asking the site to choose its address from the list.
+ * The text is taken as a US address only when it ends with a 5-digit ZIP code in one of the 50 states or DC, optionally
+ * after the state's two-letter code or its name and optionally followed by the country ("..., Austin, TX 78701",
+ * "... 78701", "..., Ohio 43215, USA"). The ZIP code's first three digits give the state (`zipState`); a state typed beside
+ * it must be that same state. A state alone is not enough: "Tbilisi, Georgia", "Perth, WA" and "Milano MI" name places
+ * outside the United States, and jobs are listed only from sites inside it, so a typed address without a ZIP code that
+ * agrees is not read, and the form keeps asking the site to choose its address from the list or add its ZIP code.
  *
  * Companies see the city and state only (`companyPlaceOf`), so what this reads is shaped to keep a site's name and street
  * out of them: the state and country always come from a closed list; a city is read only from the place a city takes in
@@ -118,10 +120,12 @@ export function typedUsAddress(typed: unknown): TypedUsPlace | null {
   // A postcode before its city, after the first part ("Via Roma 1, 20121 Milano MI"): not how a US address is written.
   if (parts.slice(1).some((part) => /^\d{4,5}\s+\p{L}/u.test(part))) return null;
   const end = readEnd(last);
-  if (!end) return null;
-  if (parts.length === 1 && !end.lead && !end.zip && /^washington$/i.test(last)) return null;
-  const code = end.state ?? (end.zip ? zipState(end.zip) : null);
-  const state = code ? US_STATE_NAMES[code] : null;
+  // A ZIP code in a state, and any state typed beside it the same one: a state's name or code alone also names places
+  // outside the United States.
+  if (!end?.zip) return null;
+  const code = zipState(end.zip);
+  if (!code || (end.state && end.state !== code)) return null;
+  const state = US_STATE_NAMES[code];
   if (!state) return null;
   // The city, only where a full address puts it, after a street part: in the last part ("12 Main St, Austin TX 78701") or
   // as the part before it ("12 Main St, Austin, TX").
