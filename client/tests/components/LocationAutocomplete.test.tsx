@@ -7,6 +7,14 @@ import { resetClientEnvCacheForTests } from "@/lib/client-env";
 import { LocationAutocomplete } from "@/components/site/LocationAutocomplete";
 
 const fetchMock = vi.fn();
+// Google's loader, as the component imports it on demand: records each load and never finishes unless told to.
+const mapsLoader = vi.hoisted(() => ({ options: [] as unknown[], load: vi.fn(() => new Promise<void>(() => undefined)) }));
+vi.mock("@googlemaps/js-api-loader", () => ({
+  Loader: class {
+    constructor(options: unknown) { mapsLoader.options.push(options); }
+    load() { return mapsLoader.load(); }
+  },
+}));
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -702,5 +710,31 @@ describe("the configured browser Maps key", () => {
     await waitFor(() => expect(fetchAutocompleteSuggestions).toHaveBeenCalled());
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// Audit F1, 2026-12-02: the start form fetched about 337 KB of Google Maps (8 requests) at idle on every view.
+describe("Google's script loads on the field's first focus, not on every view of the form", () => {
+  it("fetches nothing for Maps while the form is only shown, loads on focus, and the field works while it loads", async () => {
+    vi.stubEnv("VITE_GOOGLE_MAPS_API_KEY", "test-key");
+    resetClientEnvCacheForTests();
+    vi.stubGlobal("google", undefined);
+    fetchMock.mockResolvedValue(photon([{ name: "Durham", state: "North Carolina", country: "United States" }]));
+    vi.useFakeTimers();
+    const input = field();
+    act(() => { window.dispatchEvent(new Event("load")); });
+    // Past the idle wait (2.5 s at most) the old preload used.
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    vi.useRealTimers();
+    expect(mapsLoader.load).not.toHaveBeenCalled();
+    expect(mapsLoader.options).toEqual([]);
+
+    fireEvent.focus(input);
+    await waitFor(() => expect(mapsLoader.load).toHaveBeenCalledTimes(1));
+    expect(mapsLoader.options).toEqual([{ apiKey: "test-key", version: "weekly", libraries: ["places"] }]);
+    // Maps still loading: typing gives the keyless provider's suggestions after a short wait.
+    fireEvent.change(input, { target: { value: "durham" } });
+    expect(await screen.findByText("Durham, North Carolina, United States", {}, { timeout: 3_000 })).toBeInTheDocument();
+    expect(mapsLoader.load).toHaveBeenCalledTimes(1);
   });
 });
