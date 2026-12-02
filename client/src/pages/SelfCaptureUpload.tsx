@@ -5,6 +5,7 @@ import { TaskOutcomeNotice } from "@/components/site/TaskOutcomeNotice";
 import type { TaskOutcome } from "@/types/taskOutcome";
 import { isLikelyPhone } from "@/lib/device";
 import { JobFacts } from "@/components/site/JobFacts";
+import { companyApplied } from "@/lib/adaptiveTaps";
 import { PilotOffers } from "@/components/site/PilotOffers";
 import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
 import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
@@ -1034,11 +1035,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // a draft wait for its listing, `waitingForListing`, never a video).
   const draftNeedsVideo = scope === "owner" && !withdrawn && !saved && !answer
     && companyStatus?.sharing.state === "preparing" && companyStatus.sharing.videoReceived === false;
+  // When the site wants the job and the three decision questions are asked once a company has applied (owner, 2026-12-02).
+  const applied = companyApplied(answer?.companies ?? companyStatus?.companies);
   const jobFacts = (draftNeedsVideo || (answer && answer.sharing?.state !== "not_shared")) && scope === "owner" && !withdrawn
-    // Keyed by what chooses the questions: a new reading, a new kind or a new brief starts the walk from its own first question.
-    ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}`}
+    // Keyed by what chooses the questions: a new reading, a new kind, a new brief or a first application starts the walk
+    // from its own first question.
+    ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}|${applied ? "applied" : ""}`}
       token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
-      brief={status?.jobBrief ?? null} /> : null;
+      brief={status?.jobBrief ?? null} applied={applied} /> : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   const pilotOffers = answer && scope === "owner" && !withdrawn && companyStatus?.pilotOffers && answer.sharing?.state === "visible"
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={() => setStatusRefresh(value => value + 1)}
@@ -1098,7 +1102,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const refresh = () => setStatusRefresh(value => value + 1);
   // A press refused for lack of the emailed link's proof offers the 6-digit code beside it while the page can take one (S-2).
   const proofCode = { token, offered: scope === "owner" && status?.proofCodeEntry === true, onProven: refresh };
-  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief) : false;
+  const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief, applied) : false;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
       noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
@@ -1144,10 +1148,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {companyStatus?.companiesRead && <CompaniesReadYourWords view={companyStatus.companiesRead} token={scope === "owner" ? token : undefined} onChanged={refresh} />}
       {!describedActFirst && describedOffers}
       {!describedActFirst && describedResponses}
-      {/* The brief's questions once it lands (owner, 2026-11-30), here and not as a second interruption of the taps. */}
-      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}`} token={token}
+      {/* The rest of the quick questions, optional (owner, 2026-12-02): the fit questions the taps left, when and the three
+          once a company applied, the brief's own once it lands, and what was read from the description, to change. */}
+      {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}|${applied ? "applied" : ""}`} token={token}
         facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
-        onSaved={refresh} />}
+        onSaved={refresh} applied={applied} />}
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
       {textAlerts}
       {(settingsOpen || yourJobs) && <JobLinks>
