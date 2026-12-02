@@ -173,6 +173,27 @@ export const SITE_RESPONSE_LABELS: Readonly<Record<CompanyResponseState, string>
   ...COMPANY_RESPONSE_LABELS,
   interested: "Applied",
 };
+/**
+ * The tag beside a company under Applicants that never pressed Apply itself (walk 2026-12-02, S2: a company that only
+ * sent its offer, or confirmed the site's request, read "Applied"). Its stored answer is `interested` all the same:
+ * sending the offer, or confirming, records its Apply under its response line. Only the page's tag says what it did; the
+ * emails keep reading the stored answer and the way the introduction was made.
+ */
+export const SENT_ITS_OFFER_TAG = "Sent its offer";
+export const CONFIRMED_YOUR_REQUEST_TAG = "Confirmed your request";
+/**
+ * The tag beside one answer on the site's page. `sentOffer`: the company sent its deployment offer to this job (the
+ * offer its card carries came from the company first). Once the introduction is made, its record says how
+ * (`introductionPath`): the site asked and the company confirmed, or its "Agree to meet as soon as a site asks" did.
+ */
+export function siteResponseTag(entry: { state: CompanyResponseState; introductionPath?: "asked" | "sent" | "auto" },
+  sentOffer = false): string {
+  if (INTRODUCIBLE_RESPONSE_STATES.includes(entry.state)) {
+    if (sentOffer || entry.introductionPath === "sent") return SENT_ITS_OFFER_TAG;
+    if (entry.introductionPath === "asked" || entry.introductionPath === "auto") return CONFIRMED_YOUR_REQUEST_TAG;
+  }
+  return SITE_RESPONSE_LABELS[entry.state];
+}
 
 export function isCompanyResponseState(value: unknown): value is CompanyResponseState {
   return typeof value === "string" && (COMPANY_RESPONSE_STATES as readonly string[]).includes(value);

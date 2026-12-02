@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { SITE_ALSO_SEEN } from "@/lib/siteJobs";
 import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
-import { BOOK_A_TIME_LABEL } from "@/lib/pilotOffers";
+import { BOOK_A_TIME_LABEL, type SitePilotOffers } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import { SITE_RESPONSES_SECTION, entryWaitsOnSite } from "@/lib/jobPageSections";
+import { SITE_RESPONSES_SECTION, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
+import { ApplicantOffer } from "@/components/site/PilotOffers";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
@@ -31,7 +32,7 @@ import type { FirstLookWords } from "@/lib/firstLookWords";
 import { simulationContentsLine, youSaidDoneMeans, type SimulationContents } from "@/lib/simulationContents";
 import { PROGRESS_FAILED, PROGRESS_MARK, PROGRESS_UNDO, jobTrackerSteps } from "@/lib/jobTracker";
 import { CHARGE_MODEL_LABELS, ESTIMATES_NOT_CHECKED, SIMILAR_JOBS_LABELS, SITE_ESTIMATE_LABEL, estimateInWords } from "@/lib/companyResponses";
-import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, SITE_RESPONSE_LABELS, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
+import { COMPANY_START_LABELS, REPLY_DATE_PASSED, replyByLine, siteResponseTag, SITE_CLARIFICATION_LIMIT, companyReason, INTRODUCIBLE_RESPONSE_STATES, introductionIfChanged, companyNotApprovedNow, isSiteCompanyActivity, MAY_CHANGE_RESPONSE_STATES,
   NO_REASON_SHOWN, NO_RESPONSES_YET, type SiteCompanyActivity, type SiteCompanyEntry } from "@/lib/companyResponses";
 import { COMPANIES_READ_LIMIT, COMPANIES_READ_LINE, COMPANIES_READ_NOT_CHECKED, COMPANIES_READ_PENDING, COMPANIES_READ_SENTENCE_LABEL, COMPANIES_READ_SUCCESS_LABEL, COMPANIES_READ_TITLE,
   COMPANY_WORDS_BEING_PREPARED, COMPANY_WORDS_LIMIT, isCompaniesReadSummary, replyAsReadLine, replyLimitLine, replyPendingLine, type CompaniesReadSiteWords,
@@ -482,11 +483,17 @@ function IntroductionProgress({ token, entry, onChanged }: { token: string; entr
  * sentence saying what it shares; beside one that would need something, that an introduction follows a change of its
  * answer. After an introduction, that company's name and contact details, and only that company's.
  */
-function AnswerReason({ entry, estimateNote }: { entry: AnsweredEntry; estimateNote?: string | null }) {
+function AnswerReason({ entry, estimateNote, offerShown = false }: { entry: AnsweredEntry; estimateNote?: string | null;
+  /**
+   * The card carries the company's offer (`ApplicantOffer`), whose terms say what the site pays and when it could start:
+   * the application's own "Charges", estimate and earliest start are not shown beside them, so the card has one price
+   * line from one source (walk 2026-12-02, F3: "Charges: Not decided yet" in one card, "Cost to you: Free" in the other).
+   */
+  offerShown?: boolean }) {
   const reason = typeof entry.reason === "string" && entry.reason.trim() ? entry.reason.trim() : null;
   const verified = entry.details?.verified ?? (entry.state.startsWith("tested_") ? reason : null);
-  const start = entry.details?.startWindow && COMPANY_START_LABELS[entry.details.startWindow];
-  const glance = applicationGlance(entry, estimateNote);
+  const start = !offerShown && entry.details?.startWindow && COMPANY_START_LABELS[entry.details.startWindow];
+  const glance = applicationGlance(entry, estimateNote).filter(([label]) => !offerShown || (label !== "Charges" && label !== "Estimate"));
   return <>
     {(verified || start || glance.length > 0) && <dl className="company-response-facts">
       {glance.map(([label, value, hint]) => <div key={label}><dt>{label}</dt><dd>{value}
@@ -571,9 +578,17 @@ function ReplyQuestion({ token, alias, name, question, onChanged }: { token: str
  * friction audit S2-6): an application to Accept (a company that sent its offer applied too) and a question to Reply to,
  * in their own list, above the stepper (`tracker`), the section's line (`lead`), the counts, the comparison table and the
  * rest of the entries (the companies already met, the other answers, the sends), each list in date order.
+ *
+ * One card per company (walk 2026-12-02, F3): a company whose offer the page shows and that sent it, was asked for it, or
+ * applied while it fits (`offerOfApplicant`) has its offer drawn in its own card (`ApplicantOffer`): the offer's terms in
+ * place of the application's price line, and the offer's one press, "Accept this offer", in place of Accept. Its tag says
+ * what it did: "Sent its offer", "Confirmed your request" or "Applied" (`siteResponseTag`, S2). The comparison table is of
+ * the other applications.
  */
-function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = null }: { token: string;
+function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = null, pilot = null }: { token: string;
   activity: SiteCompanyActivity | undefined;
+  /** The offers that fit (`SitePilotOffers`): a company's offer is drawn in its own card (`offerOfApplicant`, F3). */
+  pilot?: SitePilotOffers | null;
   /** Whether companies can see the job now (kept for the callers; the section's counts that read it are gone). */
   posted: boolean;
   onIntroduced?: () => void;
@@ -653,49 +668,62 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
   // A send recorded by hand ("Sent to Company A on …") is the itemised form of the count of companies the job went to:
   // moved out of the site's view with it (owner, 2026-12-01). Every answer stays.
   const rest = activity.entries.filter(entry => entry.kind === "answered" && !entryWaitsOnSite(entry));
-  const entryItem = (entry: SiteCompanyActivity["entries"][number], index: number) => <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
-        {entry.kind === "sent" ? null : <>
-          <div className="site-company-response-title">
-            <CompanyMark name={shownName(entry)} size={32} />
-            {/* Spec 10: a row that shows the company's name, whose offer the page shows, opens the company's page. */}
-            <h3>{entry.offerRef && /^p-[a-f0-9]{32}$/.test(entry.offerRef)
-              ? <button type="button" className="pilot-offer-profile-link" aria-haspopup="dialog"
-                onClick={() => openCompanyProfile(entry.offerRef!)}>{shownName(entry)}</button> : shownName(entry)}</h3>
-            <span className={INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) ? "opportunity-label-ready" : undefined}>
-              {SITE_RESPONSE_LABELS[entry.state]}
-            </span>
-          </div>
-          {entry.applicant?.website && !entry.company && <p className="site-company-website">
-            <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
-          <p className="site-company-reply-date">Answered <time dateTime={entry.atIso}>{dateInWords(entry.atIso)}</time></p>
-          {/* Changed after the introduction was made (the server's own times): said even when this browser holds no
-              earlier estimate to compare. */}
-          {!estimateNotes[entry.alias] && entry.introducedAtIso && entry.atIso > entry.introducedAtIso
-            && <p className="bare-helper site-estimate-changed">{answerUpdatedAfterAccept(dateInWords(entry.atIso))}</p>}
-        </>}
-        {entry.kind === "answered" && <AnswerReason entry={entry} estimateNote={estimateNotes[entry.alias]} />}
-        {entry.kind === "answered" && entry.question && <ReplyQuestion key={entry.question.id} token={token}
-          alias={entry.alias} name={shownName(entry)} question={entry.question} onChanged={onIntroduced} />}
-        {entry.kind === "answered" && entry.company && typeof entry.company.name === "string" && typeof entry.company.email === "string"
-          && <><IntroducedDetails entry={entry} /><IntroductionProgress token={token} entry={entry} onChanged={onIntroduced} /></>}
-        {/* Asked, not made yet: the company's email has not been sent, so the site is told it is in progress (H2). */}
-        {entry.kind === "answered" && !entry.company && entry.introductionPending === true
-          && <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>}
-        {entry.kind === "answered" && !entry.company && entry.introductionCancelled === true
-          && <p className="bare-helper">{INTRODUCTION_CANCELLED}</p>}
-        {/* Applied, and Blueprint's approval of the company was withdrawn since: why there is no Accept, said plainly. */}
-        {entry.kind === "answered" && !entry.company && entry.notApprovedNow === true && entry.canIntroduce !== true
-          && <p className="bare-helper" role="status">{companyNotApprovedNow(shownName(entry))}</p>}
-        {entry.kind === "answered" && !entry.company && entry.canIntroduce === true && (requested.includes(entry.alias)
-          ? <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>
-          : <BareButton onClick={() => void introduce(entry.alias, entry.atIso)} disabled={busy !== null} helper={introduceSentence(shownName(entry), statementVersion)}>
-            {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
-          </BareButton>)}
-        {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
-        {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
-        {entry.kind === "answered" && errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
-          : <p role="alert">{errorFor(entry)}</p>)}
-      </li>;
+  // One card per company (walk 2026-12-02, F3): the offer a company's card carries, drawn in it and nowhere else.
+  const offerOf = (entry: AnsweredEntry) => offerOfApplicant(entry, pilot);
+  const entryItem = (entry: SiteCompanyActivity["entries"][number], index: number) => {
+    // Only answers are listed (a send recorded by hand left the site's view on 2026-12-01).
+    if (entry.kind !== "answered") return null;
+    const offer = offerOf(entry);
+    const answeredOn = <p className="site-company-reply-date">Answered <time dateTime={entry.atIso}>{dateInWords(entry.atIso)}</time></p>;
+    // Changed after the introduction was made (the server's own times): said even when this browser holds no earlier
+    // estimate to compare.
+    const updatedAfter = !estimateNotes[entry.alias] && entry.introducedAtIso && entry.atIso > entry.introducedAtIso
+      ? <p className="bare-helper site-estimate-changed">{answerUpdatedAfterAccept(dateInWords(entry.atIso))}</p> : null;
+    const accept = entry.company || entry.canIntroduce !== true ? null : requested.includes(entry.alias)
+      ? <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>
+      : <BareButton onClick={() => void introduce(entry.alias, entry.atIso)} disabled={busy !== null} helper={introduceSentence(shownName(entry), statementVersion)}>
+        {busy === entry.alias ? "Asking…" : INTRODUCE_LABEL}
+      </BareButton>;
+    const lines = <>
+      <AnswerReason entry={entry} estimateNote={offer ? null : estimateNotes[entry.alias]} offerShown={Boolean(offer)} />
+      {entry.question && <ReplyQuestion key={entry.question.id} token={token}
+        alias={entry.alias} name={shownName(entry)} question={entry.question} onChanged={onIntroduced} />}
+      {entry.company && typeof entry.company.name === "string" && typeof entry.company.email === "string"
+        && <><IntroducedDetails entry={entry} /><IntroductionProgress token={token} entry={entry} onChanged={onIntroduced} /></>}
+      {/* Asked, not made yet: the company's email has not been sent, so the site is told it is in progress (H2). */}
+      {!entry.company && entry.introductionPending === true
+        && <p className="bare-helper" role="status">{introductionRequested(shownName(entry))}</p>}
+      {!entry.company && entry.introductionCancelled === true
+        && <p className="bare-helper">{INTRODUCTION_CANCELLED}</p>}
+      {/* Applied, and Blueprint's approval of the company was withdrawn since: why there is no Accept, said plainly. */}
+      {!entry.company && entry.notApprovedNow === true && entry.canIntroduce !== true
+        && <p className="bare-helper" role="status">{companyNotApprovedNow(shownName(entry))}</p>}
+    </>;
+    return <li key={`${entry.kind}-${entry.alias}-${entry.atIso}-${index}`}>
+      <div className="site-company-response-title">
+        <CompanyMark name={shownName(entry)} size={32} />
+        {/* Spec 10: a row that shows the company's name, whose offer the page shows, opens the company's page. */}
+        <h3>{entry.offerRef && /^p-[a-f0-9]{32}$/.test(entry.offerRef)
+          ? <button type="button" className="pilot-offer-profile-link" aria-haspopup="dialog"
+            onClick={() => openCompanyProfile(entry.offerRef!)}>{shownName(entry)}</button> : shownName(entry)}</h3>
+        {/* What the company did: applied, sent its offer, or confirmed the site's request (S2). */}
+        <span className={INTRODUCIBLE_RESPONSE_STATES.includes(entry.state) ? "opportunity-label-ready" : undefined}>
+          {siteResponseTag(entry, offer?.request?.origin === "company")}
+        </span>
+      </div>
+      {entry.applicant?.website && !entry.company && <p className="site-company-website">
+        <a className="ms-text-link" href={entry.applicant.website} target="_blank" rel="noreferrer noopener">{entry.applicant.website}</a></p>}
+      {/* The company's offer in its own card: its terms and its one press, "Accept this offer" (F3); else the card's Accept. */}
+      {offer ? <ApplicantOffer token={token} pilot={pilot!} offer={offer} onChanged={onIntroduced} answered={answeredOn} fallback={accept}
+        met={Boolean(entry.company || entry.introductionPending || entry.introductionCancelled)} notApprovedNow={entry.notApprovedNow === true}>
+        {updatedAfter}{lines}
+      </ApplicantOffer> : <>{answeredOn}{updatedAfter}{lines}{accept}</>}
+      {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
+      {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+      {errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
+        : <p role="alert">{errorFor(entry)}</p>)}
+    </li>;
+  };
   // No counts of views or responses, and no count of the companies the job went to: the owner moved them out of the
   // site's view on 2026-12-01 ("we don't need to tell them everything — seems like some of the info should be internal
   // only/private"). Every response stays below: who will take the job, who will not, and why.
@@ -704,7 +732,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
       {waiting.map(entryItem)}
     </ul>}
     {(tracker || lead) && <div className="jp-card jp-tracker-card">{lead}{tracker}</div>}
-    <CompareApplicants entries={answered} estimateNotes={estimateNotes} />
+    <CompareApplicants entries={answered.filter(entry => !offerOf(entry))} estimateNotes={estimateNotes} />
     {rest.length > 0 && <ul className="site-job-company-entries" aria-label="Company responses">{rest.map(entryItem)}</ul>}
   </>;
 }
@@ -737,12 +765,18 @@ function Section({ id, title, children }: { id: string; title: string; children:
  * site accepted recording statement v4; there is no share button. A shared job says so, then the send line, the answers
  * and the introductions. An older job says what changed and offers v4 once, as the agreement that shares it.
  */
-export function JobCompanyResponses({ token, sharing = { state: "not_shared", sharedAtIso: null }, activity, onChanged, ended = null }: {
+export function JobCompanyResponses({ token, sharing = { state: "not_shared", sharedAtIso: null }, activity, onChanged, ended = null,
+  pilot = null }: {
   token: string;
   sharing?: JobSharing;
   activity?: SiteCompanyActivity;
   onChanged?: () => void;
   ended?: "withdrawn" | "closed" | null;
+  /**
+   * The offers that fit the job (`SitePilotOffers`), as `PilotOffers` is given them with this same activity: a company's
+   * offer is drawn in its own card here and left out there (one card per company, walk 2026-12-02, F3).
+   */
+  pilot?: SitePilotOffers | null;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -784,14 +818,14 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
       : sharing.videoReceived === false ? "Not posted yet." : PREPARING_TO_SHARE_LINE;
     // A site with another listed job is told, once, that companies see them side by side, without its name.
     const alsoSeen = sharing.state === "visible" && !sharing.noCompanyCanSee && sharing.otherListedJobs;
-    body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"}
+    body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted={sharing.state === "visible"} pilot={pilot}
       tracker={tracker} lead={leadLine || alsoSeen ? <>
         {leadLine && <BareLead>{leadLine}</BareLead>}
         {alsoSeen && <p className="bare-helper">{SITE_ALSO_SEEN}</p>}
       </> : null} />;
   }
   else if (sharing.state === "not_visible") body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged}
-    posted={false} lead={<BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>} />;
+    posted={false} pilot={pilot} lead={<BareNotice role="status">{NOT_VISIBLE_LINE}</BareNotice>} />;
   // A job outside the United States is saved and never listed: said once, here, and never that a video would post it.
   else if (sharing.outsideRegion) body = card(<BareLead>{captureRegionHeldNotice}</BareLead>);
   else if (sharing.olderStatement) body = card(<>
@@ -833,6 +867,8 @@ export interface SiteAnswerProps {
   jobFacts?: ReactNode;
   /** The pilot offers that fit the job on paper (owner, 2026-11-28), above Applicants, once companies can see the job. */
   pilotOffers?: ReactNode;
+  /** The same offers as data, for Applicants: a company's offer is drawn in its own card there (F3, `JobCompanyResponses`). */
+  pilot?: SitePilotOffers | null;
   /** "Your jobs ›", beside the page's links (owner, 2026-11-28): the owner link only. */
   yourJobs?: ReactNode;
   /** The optional text alerts' row (owner, 2026-11-28), below Applicants, only while the feature is on. */
@@ -928,7 +964,7 @@ export function DescribedFirstLook({ answer }: { answer: SiteAnswerView | null }
  */
 export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, onUpdateVideo, quietAction = false,
   onShowDetails, onShowSettings, outlook = null, sceneViewUrl = null, successRule = null, simulationContents = null, firstLookTable = null, jobFacts, pilotOffers,
-  yourJobs, textAlerts, companiesAbove = false }: SiteAnswerProps) {
+  yourJobs, textAlerts, companiesAbove = false, pilot = null }: SiteAnswerProps) {
   // The phase is the server's (one decision for the page, sharing and emails). When unsure, the job is still being
   // worked on (review, 2026-11-11): with no outlook the page says the packet is being built and offers no button.
   const phase: JobPhase = answer.state === "reading" || outlook?.phase === "reading" ? "reading" : outlook?.phase ?? "building";
@@ -939,7 +975,8 @@ export function SiteAnswer({ token, answer, onIntroductionRequested, onEditJob, 
   const cannot = answer.state === "cannot_assess" && phase !== "building" && phase !== "simulation_ready";
 
   const endedBySite = endedBySiteOf(answer, outlook);
-  const companies = companiesAbove ? null : <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies} onChanged={onIntroductionRequested} ended={endedBySite} />;
+  const companies = companiesAbove ? null : <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies}
+    onChanged={onIntroductionRequested} ended={endedBySite} pilot={pilot} />;
 
   // Section 2: the first look: its one headline sentence, and everything else behind "Why" (owner, 2026-11-28).
   let firstLook = firstLookBody(answer, { reading, quietAction, onEditJob, onUpdateVideo });

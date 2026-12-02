@@ -208,6 +208,11 @@
 .bare-screen .site-job-company-entries .company-response-facts dd { margin: 0; font-size: 15px; font-weight: 600; }
 .bare-screen .site-job-company-entries .site-job-company-reason { margin-top: var(--jp-3); color: var(--bare-ink); font-size: 15px; }
 .bare-screen .site-job-company-entries .bare-action, .bare-screen .site-job-company-entries .site-job-introduced { margin-top: var(--jp-4); }
+/* A company's offer in its own card (one card per company, walk 2026-12-02 F3): the terms grid as the offers show it,
+   what the fit could not check and the line that the terms are the company's own, then the card's lines and its press. */
+.bare-screen .site-job-company-entries .site-applicant-offer { display: grid; gap: var(--jp-3); margin-top: var(--jp-4); }
+.bare-screen .site-job-company-entries .site-applicant-offer > .bare-helper { margin: 0; font-size: 13px; }
+.bare-screen .site-job-company-entries > li > .pilot-offer-error { margin-top: var(--jp-3); font-size: 14px; }
 .bare-screen .site-job-company-entries .site-job-introduced .bare-lead { font-size: 16px; font-weight: 600; letter-spacing: 0; }
 
 /* ------------------------------------------------------------------------------------------------ what companies read */
