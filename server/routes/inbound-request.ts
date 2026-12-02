@@ -254,7 +254,7 @@ import type {
 } from "../types/inbound-request";
 import { TASK_CONTEXT_AS_WRITTEN_FIELD, TASK_CONTEXT_IDENTITY_FIELD } from "../utils/websiteTaskContext";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
-import { withTypedUsState } from "../utils/typedPlaceState";
+import { typedPlaceMetadata, withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 import { ROBOT_PREFERENCE_FIELD, parseRobotPreference } from "../../client/src/lib/robotPreference";
@@ -1146,9 +1146,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const siteName = payload.siteName?.trim() || "";
     const siteLocation = payload.siteLocation?.trim() || "";
     // A job in the United States with no structured state (a place typed, not picked) keeps the state its typed place
-    // ends with, and nothing else from the text (`withTypedUsState`).
-    const siteLocationMetadata = withTypedUsState(
-      normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation, payload.captureRegion);
+    // ends with, and nothing else from the text (`withTypedUsState`). A US address the form sent as typed, because no
+    // provider could answer for it (owner, 2026-12-02), keeps only what the server reads from it (`typedPlaceMetadata`).
+    const siteLocationMetadata = withTypedUsState(typedPlaceMetadata(
+      normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation), siteLocation, payload.captureRegion);
     // A sentence with no letter in it ("...!!!???", emoji only) is no sentence, as the start form treats it (A-13).
     const taskStatement = jobDescriptionWords(payload.taskStatement);
     // Sharing is the service (2026-11-12): there is no share box. A `publicTaskListing` sent by a page opened before

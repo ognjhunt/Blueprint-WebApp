@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The start form: the job described, the site's street address and an email (owner, 2026-12-01). The country comes only
- * from the address picked, never from typed text, and no country select is ever shown.
+ * The start form: the job described, the site's street address and an email (owner, 2026-12-01). The country comes from
+ * the address picked, and no country select is ever shown; typed text is read only when no provider can answer for it,
+ * as a US address ending with a state or a ZIP code (owner, 2026-12-02).
  */
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { act, fireEvent, render as renderView, screen, waitFor, within } from "@testing-library/react";
@@ -231,9 +232,10 @@ it("has no statements disclosure while the one-line consent is off: they are quo
 
 /**
  * Owner, 2026-12-01: the form never shows a country select. The country (what a job's listing and a video need) comes
- * only from the address picked, a suggestion or "Use my location"; typed text is never read for one (the privacy gate,
- * review 2026-11-11: "Perth, WA", "Vancouver, WA" and "Washington" read as US from the text alone). An address typed and
- * not picked is to be chosen from the list; only when no provider can answer for it is it sent as typed, with no country.
+ * from the address picked, a suggestion or "Use my location"; typed text with suggestions for it is never read for one
+ * (the privacy gate, review 2026-11-11: "Perth, WA", "Vancouver, WA" and "Washington" read as US from the text alone). An
+ * address typed and not picked is to be chosen from the list. Owner, 2026-12-02: only when no provider can answer for it
+ * is a typed US address, one ending with a state or a ZIP code, posted as typed (`typedUsAddress`); anything else is not.
  */
 describe("the country comes only from the address picked", () => {
   function noCountrySelect() {
@@ -364,20 +366,54 @@ describe("the country comes only from the address picked", () => {
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
   });
 
+  // Owner, 2026-12-02: when the search fails or does not know the place, a typed US address (one ending with a state or a
+  // ZIP code) is posted as typed: the country, the state and, in a full address, the city, source "typed". This overrides
+  // "the country comes only from a picked address" (2026-12-01) for this case alone.
   it.each([["fail", null], ["find nothing", []]] as const)(
-    "does not post a typed address when Google and Photon both %s for it, and says so under the field", async (_how, features) => {
-      // Owner, 2026-12-01: the form never asks for a country, and a job with no country is saved but never listed, so a
-      // typed address no provider can find is not posted half-way: said under the field, the draft kept as typed.
+    "posts a typed US address when Google and Photon both %s for it, on the first press", async (_how, features) => {
       answerPosts();
       await renderReady(<SiteCaptureStart />);
       readyToPost();
-      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX" } });
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road, Austin, TX 78701" } });
       answerPlaces(features === null ? null : [...features]);
       fireEvent.submit(screen.getByRole("form"));
-      await screen.findByText(PLACE_NOT_FOUND);
+      await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+      expect(screen.queryByText(PLACE_NOT_FOUND)).toBeNull();
+      expect(sentBody()).toMatchObject({ siteLocation: "12 Testfield Road, Austin, TX 78701", captureRegion: "us",
+        descriptionAuthority: { granted: true, statementVersion: "2026-11-29.v7" } });
+      // Never the street or the ZIP code: the city of a full address, the state and the country only.
+      expect(sentBody().siteLocationMetadata).toEqual({ source: "typed", city: "Austin", state: "Texas", country: "US" });
+      noCountrySelect();
+    });
+
+  it("posts a typed ZIP code's state when no state is typed, and never a city from a part that could be the site's name", async () => {
+    answerPosts();
+    await renderReady(<SiteCaptureStart />);
+    readyToPost();
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Acme Foods, 43301" } });
+    answerPlaces(null);
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(sentBody()).toMatchObject({ captureRegion: "us", siteLocationMetadata: { source: "typed", state: "Ohio", country: "US" } });
+    expect(sentBody().siteLocationMetadata).not.toHaveProperty("city");
+  });
+
+  it.each([["fail", null], ["find nothing", []]] as const)(
+    "does not post a typed address with no state or ZIP code when Google and Photon both %s for it, and says so under the field",
+    async (_how, features) => {
+      // Owner, 2026-12-01: the form never asks for a country, and a job with no country is saved but never listed, so a
+      // typed address no provider can find, and that does not end as a US address does, is not posted half-way: said
+      // under the field, the draft kept as typed.
+      answerPosts();
+      await renderReady(<SiteCaptureStart />);
+      readyToPost();
+      fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Testfield Road" } });
+      answerPlaces(features === null ? null : [...features]);
+      fireEvent.submit(screen.getByRole("form"));
+      expect(await screen.findByText(PLACE_NOT_FOUND)).toHaveTextContent("Add its state or ZIP code, or choose it from the list.");
       expect(postsTo("/api/inbound-request")).toHaveLength(0);
       expect(document.activeElement?.id).toBe("start-location");
-      expect((document.querySelector("#start-location") as HTMLInputElement).value).toBe("12 Testfield Road, Austin, TX");
+      expect((document.querySelector("#start-location") as HTMLInputElement).value).toBe("12 Testfield Road");
       noCountrySelect();
     });
 
@@ -1831,9 +1867,9 @@ describe("the country a place gave is kept", () => {
     serve(locate(), []);
     const first = await renderReady(<SiteCaptureStart />);
     await useMyLocation();
-    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Perth, WA" } });
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Perth" } });
     const key = siteCaptureDraftKey(null, "default");
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ location: "Perth, WA", region: "" }));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).draft).toMatchObject({ location: "Perth", region: "" }));
     expect(JSON.parse(localStorage.getItem(key)!).draft.placeParts).toBeUndefined();
     first.unmount();
     await renderReady(<SiteCaptureStart />);
@@ -1841,8 +1877,9 @@ describe("the country a place gave is kept", () => {
     fireEvent.submit(screen.getByRole("form"));
     await screen.findByText("Say what the robot should do.");
     expect(postsTo("/api/inbound-request")).toHaveLength(0);
-    // Typed over, the picked place's country and parts are gone. No provider answers for the typed text here, so it is
-    // not posted with the old place's country: the form says it could not find the address (owner, 2026-12-01).
+    // Typed over, the picked place's country and parts are gone. No provider answers for the typed text here, and it does
+    // not end as a US address does (no state, no ZIP code), so it is not posted with the old place's country: the form
+    // says it could not find the address (owner, 2026-12-01 and 2026-12-02).
     describeTask("Move sealed cartons to the dock");
     fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
     fireEvent.submit(screen.getByRole("form"));

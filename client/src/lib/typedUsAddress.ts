@@ -1,0 +1,126 @@
+/**
+ * A site address typed, not picked, read as one in the United States (owner, 2026-12-02: "typed address when the search
+ * fails"). Used only when no address provider could answer for the text (`SettledPlace` "unanswered": Google and Photon
+ * both failed or found nothing), so a site whose address the search does not know can still post. It overrides the rule
+ * of 2026-12-01 that the country comes only from a picked address, for this fallback only: a typed address with
+ * suggestions to choose from is still chosen from the list.
+ *
+ * The text is taken as a US address only when it ends the way one does: a state's two-letter code or its name, a 5-digit
+ * ZIP code, or both ("..., Austin, TX 78701", "..., Ohio", "... 78701"), optionally followed by the country ("USA",
+ * "United States"). A state typed wins; with none, the ZIP code's first three digits give it (`zipState`). Anything else
+ * is not read, and the form keeps asking the site to choose its address from the list.
+ *
+ * Companies see the city and state only (`companyPlaceOf`), so what this reads is shaped to keep a site's name and street
+ * out of them: the state and country always come from a closed list; a city is read only from the place a city takes in
+ * a full address, after a street part ("12 Testfield Road, Austin, TX"), and only when it reads as a city's name (letters
+ * only, a few words, no street or business word). "Austin, TX" alone gives the state and no city: there, the first part
+ * could as well be the site's own name. A postcode written before its city, as much of Europe writes one ("20121
+ * Milano"), is not read as a US address.
+ */
+import { US_STATE_NAMES } from "./pilotOffers";
+import type { SiteLocationParts } from "./placeParts";
+
+/** The parts a typed US address gives: always the state's name and the country, a city when one reads as one. */
+export type TypedUsPlace = SiteLocationParts & { source: "typed"; state: string; country: "US" };
+
+/**
+ * The state of a ZIP code's first three digits, as the USPS assigns them to the 50 states and DC. Territories, military
+ * mail and prefixes in no state's range give none.
+ */
+const ZIP3_RANGES: readonly (readonly [number, number, string])[] = [
+  [5, 5, "NY"], [10, 27, "MA"], [28, 29, "RI"], [30, 38, "NH"], [39, 49, "ME"], [50, 54, "VT"], [55, 55, "MA"],
+  [56, 59, "VT"], [60, 69, "CT"], [70, 89, "NJ"], [100, 149, "NY"], [150, 196, "PA"], [197, 199, "DE"], [200, 200, "DC"],
+  [201, 201, "VA"], [202, 205, "DC"], [206, 219, "MD"], [220, 246, "VA"], [247, 268, "WV"], [270, 289, "NC"],
+  [290, 299, "SC"], [300, 319, "GA"], [320, 339, "FL"], [341, 349, "FL"], [350, 369, "AL"], [370, 385, "TN"],
+  [386, 397, "MS"], [398, 399, "GA"], [400, 427, "KY"], [430, 459, "OH"], [460, 479, "IN"], [480, 499, "MI"],
+  [500, 528, "IA"], [530, 549, "WI"], [550, 567, "MN"], [570, 577, "SD"], [580, 588, "ND"], [590, 599, "MT"],
+  [600, 629, "IL"], [630, 658, "MO"], [660, 679, "KS"], [680, 693, "NE"], [700, 714, "LA"], [716, 729, "AR"],
+  [730, 732, "OK"], [733, 733, "TX"], [734, 749, "OK"], [750, 799, "TX"], [800, 816, "CO"], [820, 831, "WY"],
+  [832, 838, "ID"], [840, 847, "UT"], [850, 865, "AZ"], [870, 884, "NM"], [885, 885, "TX"], [889, 898, "NV"],
+  [900, 961, "CA"], [967, 968, "HI"], [970, 979, "OR"], [980, 994, "WA"], [995, 999, "AK"],
+];
+
+/** The two-letter code of the state a ZIP code is in, from its first three digits; null when none is known. */
+export function zipState(zip: string): string | null {
+  if (!/^\d{5}(?:-\d{4})?$/.test(zip)) return null;
+  const prefix = Number(zip.slice(0, 3));
+  return ZIP3_RANGES.find(([from, to]) => prefix >= from && prefix <= to)?.[2] ?? null;
+}
+
+/** State names in lower case, the longest first, so "West Virginia" is never read as "Virginia". */
+const STATE_NAMES: readonly (readonly [string, string])[] = Object.entries(US_STATE_NAMES)
+  .map(([code, name]) => [name.toLowerCase(), code] as const).sort((a, b) => b[0].length - a[0].length);
+
+/** A part that is the country alone, and the country written after the rest of the last part. */
+const COUNTRY_PART = /^(?:u\.?\s?s\.?(?:\s?a\.?)?|united states(?: of america)?)$/i;
+const COUNTRY_AFTER = /\s+(?:u\.?s\.?a\.?|u\.s\.|united states(?: of america)?)$/i;
+const ZIP_AT_END = /^(?:(.*?)\s+)?(\d{5}(?:-\d{4})?)$/;
+const CODE_AT_END = /^(?:(.*?)\s+)?([A-Za-z]{2})$/;
+
+/** A street's last word: a city's name does not end with one. */
+const STREET_LAST = new Set(["street", "st", "avenue", "ave", "av", "road", "rd", "boulevard", "blvd", "drive", "dr", "lane",
+  "ln", "way", "court", "ct", "place", "pl", "parkway", "pkwy", "highway", "hwy", "terrace", "ter", "circle", "cir", "trail",
+  "trl", "plaza", "square", "sq", "loop", "alley", "pike", "expressway", "freeway", "route", "rte", "ne", "nw", "se", "sw"]);
+/** Words that name a unit, a building or a business: a part holding one is not read as a city. */
+const NOT_A_CITY_WORDS = new Set(["suite", "ste", "unit", "apt", "apartment", "building", "bldg", "floor", "room", "dock",
+  "inc", "llc", "ltd", "corp", "co", "company", "group", "bakery", "restaurant", "cafe", "café", "kitchen", "shop", "store",
+  "warehouse", "factory", "depot", "facility", "lab", "labs", "laboratory", "hotel", "hospital", "clinic", "logistics",
+  "foods", "industries", "manufacturing", "distribution", "office", "campus"]);
+
+/** A part that reads as a city's name: letters only, one to four words, no street or business word. */
+function cityName(part: string | undefined): string | null {
+  const text = (part ?? "").trim();
+  if (!text || text.length > 40 || !/^\p{L}[\p{L}\s.'’-]*$/u.test(text)) return null;
+  const words = text.toLowerCase().replace(/\./g, "").split(/[\s-]+/).filter(Boolean);
+  if (!words.length || words.length > 4 || STREET_LAST.has(words[words.length - 1])) return null;
+  return words.some((word) => NOT_A_CITY_WORDS.has(word)) ? null : text;
+}
+
+/**
+ * How the last part ends: a state's name or code and an optional ZIP code, or a ZIP code alone, with what comes before it
+ * in the same part (`lead`, as "Austin" in "Austin TX 78701"). A code after only a space, with no ZIP code after it,
+ * counts only in capitals ("Austin TX"), so "Oak Ct" and "Acme Co" are not read as states; and a code right after a
+ * street's last word is the street's ("Peachtree St NE"), never a state.
+ */
+function readEnd(part: string): { lead: string; state: string | null; zip: string | null } | null {
+  const zipped = ZIP_AT_END.exec(part);
+  const zip = zipped ? zipped[2] : null;
+  const rest = zipped ? (zipped[1] ?? "").trim() : part;
+  const lower = rest.toLowerCase();
+  for (const [name, code] of STATE_NAMES) {
+    if (lower === name || lower.endsWith(` ${name}`)) return { lead: rest.slice(0, rest.length - name.length).trim(), state: code, zip };
+  }
+  const coded = CODE_AT_END.exec(rest);
+  const leadWords = (coded?.[1] ?? "").toLowerCase().replace(/\./g, "").split(/\s+/);
+  const afterStreet = STREET_LAST.has(leadWords[leadWords.length - 1]);
+  if (coded && US_STATE_NAMES[coded[2].toUpperCase()] && !afterStreet
+    && (!coded[1] || zip || coded[2] === coded[2].toUpperCase())) {
+    return { lead: (coded[1] ?? "").trim(), state: coded[2].toUpperCase(), zip };
+  }
+  return zip ? { lead: rest, state: null, zip } : null;
+}
+
+/**
+ * The typed text as a US address (`TypedUsPlace`, source "typed"), or null when it does not end the way one does.
+ * "Washington" alone gives nothing: it names the state and the capital alike.
+ */
+export function typedUsAddress(typed: unknown): TypedUsPlace | null {
+  if (typeof typed !== "string" || typed.length > 300) return null;
+  const parts = typed.split(",").map((part) => part.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (parts.length > 1 && COUNTRY_PART.test(parts[parts.length - 1])) parts.pop();
+  const last = (parts[parts.length - 1] ?? "").replace(COUNTRY_AFTER, "").replace(/\bD\.\s?C\.?$/i, "DC").replace(/\.+$/, "").trim();
+  if (!last || COUNTRY_PART.test(last)) return null;
+  // A postcode before its city, after the first part ("Via Roma 1, 20121 Milano MI"): not how a US address is written.
+  if (parts.slice(1).some((part) => /^\d{4,5}\s+\p{L}/u.test(part))) return null;
+  const end = readEnd(last);
+  if (!end) return null;
+  if (parts.length === 1 && !end.lead && !end.zip && /^washington$/i.test(last)) return null;
+  const code = end.state ?? (end.zip ? zipState(end.zip) : null);
+  const state = code ? US_STATE_NAMES[code] : null;
+  if (!state) return null;
+  // The city, only where a full address puts it, after a street part: in the last part ("12 Main St, Austin TX 78701") or
+  // as the part before it ("12 Main St, Austin, TX").
+  const city = parts.length >= 2 && end.lead ? cityName(end.lead)
+    : parts.length >= 3 && !end.lead ? cityName(parts[parts.length - 2]) : null;
+  return { source: "typed", ...(city ? { city } : {}), state, country: "US" };
+}
