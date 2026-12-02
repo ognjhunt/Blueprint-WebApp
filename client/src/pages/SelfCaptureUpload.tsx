@@ -1045,9 +1045,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
       brief={status?.jobBrief ?? null} /> : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
+  // One card per company (walk 2026-12-02, F3): the offers and Applicants are given the same offers and the same
+  // activity, so a company's offer is drawn once, in its own card under Applicants when it has one (`offerOfApplicant`).
   const pilotOffers = answer && scope === "owner" && !withdrawn && companyStatus?.pilotOffers && answer.sharing?.state === "visible"
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={() => setStatusRefresh(value => value + 1)}
-      noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
+      noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
   // Optional text alerts, one row below Applicants and offers, while the feature is on and the job is not withdrawn.
   const textAlerts = scope === "owner" && !withdrawn && currentStatusKnown && status?.textAlerts
     ? <SiteTextAlerts token={token} view={status.textAlerts} /> : null;
@@ -1106,25 +1108,26 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedQuestionsLeft = described ? questionsLeft(taskFamily, status?.jobFacts, status?.jobBrief) : false;
   const describedOffers = described && companyStatus?.pilotOffers
     ? <PilotOffers token={token} pilot={companyStatus.pilotOffers} onChanged={refresh}
-      noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} /> : null;
+      noCompanyCanSee={companyStatus.sharing.noCompanyCanSee === true} activity={companyStatus.companies} /> : null;
   const describedResponses = described && companyStatus && companyStatus.sharing.state !== "not_shared" && described.listed
-    ? <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh} /> : null;
+    ? <JobCompanyResponses token={token} sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh}
+      pilot={companyStatus.pilotOffers} /> : null;
   // What waits on the site comes first (owner, 2026-11-30; S-11): an application to accept or a question to answer
   // (Applicants), then the offers it can ask for; or the offers first when only they wait. With nothing waiting, the
   // order stays: the sentence, the status, the offers, Applicants.
   const describedRespondFirst = Boolean(describedResponses) && responsesToActOn(companyStatus?.companies);
-  const describedActFirst = describedRespondFirst || (Boolean(describedOffers) && offersToActOn(companyStatus?.pilotOffers));
+  const describedActFirst = describedRespondFirst || (Boolean(describedOffers) && offersToActOn(companyStatus?.pilotOffers, companyStatus?.companies));
   // The filming step "Add a video" opens: only the job's sentence, how to film and the recording agreement (one action).
   const addingVideo = describedStep === "video" && !saved && Boolean(companyStatus?.described);
   // The same on a job with a video (owner, 2026-11-30; S-11): what waits on the site under Applicants or among the
   // offers comes right under the title, before what companies read, the first look and the quick questions.
   const responsesSection = answer ? <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies}
-      onChanged={refresh} ended={endedBySiteOf(answer, status?.outlook ?? null)} />
+      onChanged={refresh} ended={endedBySiteOf(answer, status?.outlook ?? null)} pilot={companyStatus?.pilotOffers} />
     : !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" ? <JobCompanyResponses token={token}
       sharing={companyStatus.sharing} activity={companyStatus.companies} onChanged={refresh}
-      ended={status?.outlook?.phase === "ended_by_site" ? "closed" : null} /> : null;
+      ended={status?.outlook?.phase === "ended_by_site" ? "closed" : null} pilot={companyStatus.pilotOffers} /> : null;
   const respondFirst = !withdrawn && Boolean(responsesSection) && responsesToActOn(answer ? answer.companies : companyStatus?.companies);
-  const actFirst = respondFirst || (!withdrawn && Boolean(pilotOffers) && offersToActOn(companyStatus?.pilotOffers));
+  const actFirst = respondFirst || (!withdrawn && Boolean(pilotOffers) && offersToActOn(companyStatus?.pilotOffers, companyStatus?.companies));
   const actionsFirst = !actFirst ? null : respondFirst ? <>{responsesSection}{pilotOffers}</> : <>{pilotOffers}{responsesSection}</>;
   // An emailed link to Applicants (`#responses`) or the offers (`#offers`) lands there, its heading focused, once the
   // job's status is read (owner, 2026-11-30; X-8).
@@ -1226,7 +1229,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
         successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
         simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting ? null : jobFacts}
-        pilotOffers={actFirst ? null : pilotOffers} companiesAbove={actFirst} yourJobs={yourJobs} textAlerts={textAlerts} />}
+        pilotOffers={actFirst ? null : pilotOffers} pilot={companyStatus?.pilotOffers} companiesAbove={actFirst} yourJobs={yourJobs} textAlerts={textAlerts} />}
       {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
       {!answer && !actFirst && responsesSection}
       {!answer && !addingVideo && companyStatus && companyStatus.sharing.state !== "not_shared" && textAlerts}
@@ -1243,7 +1246,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {!answer && keptCompanyStatus && <>
         <p className="ms-field-hint">{applicantsAsOf(new Date(statusReadAt!).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}</p>
         <JobCompanyResponses token={token} sharing={keptCompanyStatus.sharing} activity={keptCompanyStatus.companies}
-          onChanged={() => setStatusRefresh(value => value + 1)} />
+          onChanged={() => setStatusRefresh(value => value + 1)} pilot={keptCompanyStatus.pilotOffers} />
       </>}
       {saved && scope === "owner" && currentStatusKnown && status?.targetChoice
         && <TaskTargetChoice key={status.targetChoice.questionDigest} token={token} question={status.targetChoice}
