@@ -35,7 +35,7 @@ async function rawPost(request: APIRequestContext, email: string, ip: string, ta
 
 /* ------------------------------------------------------------------ withdrawal at each stage */
 
-test("withdrawal at each stage: gone from every company surface at once, queued emails not delivered, no billable change", async ({ request }) => {
+test("withdrawal at each stage: gone from every company surface at once, queued emails not delivered, a meeting not yet sent cancelled whole", async ({ request }) => {
   const [reader, applicant] = [await approvedCompany(request, company("wreader", 1) as never), await approvedCompany(request, company("wapply", 2) as never)];
   const stages = ["posted-unproven", "proven-listed", "answered", "met"] as const;
   const results: Array<Record<string, unknown>> = [];
@@ -44,15 +44,18 @@ test("withdrawal at each stage: gone from every company surface at once, queued 
     const token = stage === "posted-unproven" ? site.token : await proveFromEmail(request, site);
     await autoSend(request);
     if (stage === "answered" || stage === "met") expect((await answer(request, applicant, site.requestId, "interested", "Yes, one arm.")).status).toBeLessThan(300);
-    let billableBefore = 0;
+    let billableBefore: string[] = [];
     if (stage === "met") {
       const status = await siteStatus(request, token);
       const entry = (status.body?.companyStatus?.companies?.entries ?? []).find((item: any) => item.state === "interested");
       const met = await introduce(request, token, String(entry?.alias));
       finding(`withdraw-${stage}`, "setup-meeting", met.status < 300, met);
-      billableBefore = (await billableCount(request, site.requestId));
+      billableBefore = await billableStatuses(request, site.requestId);
     }
-    const queuedBefore = (await outbox(request, site.requestId)).filter(row => row.status === "pending").map(row => row.kind);
+    const before = await outbox(request, site.requestId);
+    const queuedBefore = before.filter(row => row.status === "pending").map(row => row.kind);
+    // The site's "Meet {company}" waits, held, until the company's email is sent (H2; `jobIntroductionGate.ts`).
+    const heldBefore = before.filter(row => row.status === "held").map(row => row.kind);
     const out = await withdraw(request, token);
     finding(`withdraw-${stage}`, "withdrawal-accepted", out.status < 300, out);
     const list = await companyCall(request, reader, "GET", "/api/site-worlds/tasks");
@@ -65,26 +68,40 @@ test("withdrawal at each stage: gone from every company surface at once, queued 
     const deliveredAfter = rows.filter(row => queuedBefore.includes(row.kind) && row.status === "sent" && !/withdraw/i.test(row.kind));
     const notices = rows.filter(row => /withdraw/i.test(row.kind));
     const leakToCompanies = notices.some(row => row.to.toLowerCase() !== site.email && row.body.includes(site.email));
-    const billableAfter = await billableCount(request, site.requestId);
+    const billableAfter = await billableStatuses(request, site.requestId);
+    const meetingEmails = rows.filter(row => /introduction_made/.test(row.kind)).map(row => `${row.kind}:${row.status}`);
     const result = { stage, onList, pageStatus: page.status, applicantPageStatus: applicantPage.status, pressAfter: afterPress.status,
-      queuedBefore, deliveredAfter: deliveredAfter.map(row => row.kind), notices: notices.map(row => `${row.kind}:${row.to === site.email ? "site" : "company"}:${row.status}`),
-      billableBefore, billableAfter };
+      queuedBefore, heldBefore, deliveredAfter: deliveredAfter.map(row => row.kind), notices: notices.map(row => `${row.kind}:${row.to === site.email ? "site" : "company"}:${row.status}`),
+      meetingEmails, billableBefore, billableAfter };
     results.push(result);
     finding(`withdraw-${stage}`, "2-gone-from-find-jobs", !onList, result);
     finding(`withdraw-${stage}`, "2-job-page-closed", page.status >= 400 || page.body?.item?.withdrawn === true, { status: page.status });
     finding(`withdraw-${stage}`, "press-after-withdrawal-refused", afterPress.status >= 400, { status: afterPress.status });
     finding(`withdraw-${stage}`, "5-queued-emails-not-delivered", deliveredAfter.length === 0, result);
     finding(`withdraw-${stage}`, "2-withdrawal-notice-carries-no-site-contact", !leakToCompanies, result.notices);
-    finding(`withdraw-${stage}`, "4-billable-record-unchanged", billableAfter === billableBefore, { billableBefore, billableAfter });
+    // Money: a meeting whose company email had not gone when the job was withdrawn is cancelled as a whole (G3,
+    // `introductionEmailCheck`): both its emails cancelled and its billable event void, since the company never had the
+    // site's details. One whose company email went stands. Before a meeting there is no billable event at all.
+    const companyMeetingSent = rows.some(row => row.kind === "introduction_made_company" && row.status === "sent");
+    const meetingCancelled = stage === "met" && !companyMeetingSent;
+    finding(`withdraw-${stage}`, "4-billable-event-as-the-meeting-ended",
+      stage !== "met" ? billableBefore.length === 0 && billableAfter.length === 0
+        : billableBefore.length === 1 && billableBefore[0] !== "void" && billableAfter.length === 1
+          && (meetingCancelled ? billableAfter[0] === "void" : billableAfter[0] !== "void"),
+      { billableBefore, billableAfter, companyMeetingSent });
+    if (meetingCancelled) finding(`withdraw-${stage}`, "2-cancelled-meeting-sends-neither-email",
+      !rows.some(row => /introduction_made/.test(row.kind) && row.status === "sent"), meetingEmails);
   }
   save("_summary", `matrix3-withdraw-${RUN}.json`, results);
 });
 
-async function billableCount(request: APIRequestContext, requestId: string) {
+/** The job's billable events, by status ("void" once its meeting was cancelled as a whole; otherwise as recorded). */
+async function billableStatuses(request: APIRequestContext, requestId: string): Promise<string[]> {
   const response = await request.get(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/billableEvents?pageSize=300`,
     { headers: { Authorization: "Bearer owner" } });
   const body = await response.json().catch(() => ({})) as { documents?: Array<{ fields: Record<string, any> }> };
-  return (body.documents ?? []).filter(doc => doc.fields?.requestId?.stringValue === requestId).length;
+  return (body.documents ?? []).filter(doc => doc.fields?.requestId?.stringValue === requestId)
+    .map(doc => String(doc.fields?.status?.stringValue ?? "recorded"));
 }
 
 /* ------------------------------------------------------------------ concurrency */
@@ -101,7 +118,7 @@ test("double presses at the same moment: one answer email, one introduction, one
   const presses = await Promise.all([1, 2, 3, 4].map(() => introduce(request, token, String(entry?.alias))));
   await harnessPost(request, "deliver-outbox");
   const rows = await outbox(request, site.requestId);
-  const events = await billableCount(request, site.requestId);
+  const events = (await billableStatuses(request, site.requestId)).filter(status => status !== "void").length;
   const answered = rows.filter(row => row.kind === "company_answered");
   const intros = rows.filter(row => /introduction_made/.test(row.kind));
   const result = { answerStatuses: answers.map(a => a.status), pressStatuses: presses.map(p => p.status), answered: answered.length,

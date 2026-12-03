@@ -128,7 +128,19 @@ BUILT_PART1_PLACEHOLDER
 
 ## Part 2: companies (fan-out, answers, the three ways to meet, waits, proof)
 
-PART2_PLACEHOLDER
+`qa-matrix-2-companies.spec.ts`, run `v2a2z` (dev-served client, harness API): **3 of 4 tests pass; one check fails, the
+S-02 rule mismatch.** Every company and site address is `*.example.test`; the companies are the harness's approved test
+companies.
+
+| Test | Result |
+| --- | --- |
+| Fan-out at 0, 1, 5 and 50 approved companies | pass. Each company got the job once by email (50 rows, 50 addresses, 50 keys at 50) and on its Find jobs card (0.10 to 0.13 s); a second pass sent nothing; every company has its send record |
+| Answers and the three ways to meet (Apply then Accept, Send my offer then "Accept this offer", Ask to meet then the company confirms) | pass. Before the second press neither side's contact details or the site's street address reached the other, people's names, a business name and a phone number planted in a company's question and its Not a fit reason did not reach the site's page, and a person's name and an email planted in the site's reply did not reach the company. Each meeting made one introduction and one billable event with no price, none for the companies not met; a second press changed nothing; each side's meeting email went once, and carried the other side's contact details only then. Email words: no "pilot", "introduction", price or promise. The 3-day reminder went once; the 14-, 45- and 90-day outcome questions each once per date |
+| An Ask to meet the company never answers | pass. It ends at 14 days and the site is told once |
+| An unproven poster's Accept (invariant 6) | the press is refused (no introduction, no billable event, no contact sent): pass. **The site's page names the applying company although the poster is unproven**: the check that it must not fails. This is the owner's 2026-12-02 decision (S-02: the page shows the name the company agreed the site sees; only the emails wait for proof), against the brief's invariant 2; it stays red until the owner restates the rule or reverses the decision (owner list 6) |
+
+Matrix part 2's own faults (meeting emails read after delivery, a question read by the wrong field) are in the last
+table; the earlier run `u8xer` passed fan-out and the 14-day wait with them.
 
 ## Part 3: withdrawal, volume and caps, double presses, mail failures
 
