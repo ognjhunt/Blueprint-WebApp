@@ -188,9 +188,14 @@ test("Send my offer, then Accept this offer; the 'a company applied' email cance
   // The site has not accepted yet: the "a company applied" email is owed, and not sent yet.
   const appliedBefore = (await outbox(request, site.requestId)).filter(row => row.kind === "company_answered");
   await log("introductions", { case: "send-accept applied before accept", applied: appliedBefore.map(row => ({ status: row.status, subject: row.subject, body: row.body })) });
-  // The site's browser: "Accept this offer".
+  // The site's browser: "Accept this offer", on the company's one card under Applicants (walk 2026-12-02, F3,
+  // `offerOfApplicant`): a company that sent its offer applied with it, so its offer is drawn in its Applicants card and
+  // left out of the offers that fit.
   await site.page.goto(site.jobUrl);
-  const card = site.page.locator("section.site-pilot-offers").getByRole("listitem").filter({ has: site.page.getByRole("heading", { name: fir.name }) });
+  const card = site.page.getByRole("region", { name: "Applicants" }).getByRole("listitem")
+    .filter({ has: site.page.getByRole("heading", { name: fir.name }) });
+  await expect(site.page.locator("section.site-pilot-offers").getByRole("heading", { name: fir.name }),
+    "one card per company: not among the offers too").toHaveCount(0);
   await expect(card.getByRole("button", { name: "Accept this offer" })).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText("Company's figure, not a quote");
   await site.page.screenshot({ path: `${EVIDENCE}/screens/intro-send-accept-before.png`, fullPage: true });
