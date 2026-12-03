@@ -299,7 +299,10 @@ export async function walkTaps(posted: Posted) {
   for (let step = 0; step < 14; step++) {
     await expect(heading.or(end).first()).toBeVisible({ timeout: 30_000 });
     if (await end.isVisible().catch(() => false)) break;
-    const question = (await heading.innerText()).trim();
+    // The heading can go between the look above and this read: "Choosing questions" on a job with nothing to ask gives
+    // way to the job page (seen on WebKit, 2026-12-03). Gone, it is looked for again with the end, not waited for.
+    const question = (await heading.innerText({ timeout: 1_000 }).catch(() => null))?.trim();
+    if (question === undefined) continue;
     if (/^Choosing questions/.test(question)) { await page.waitForTimeout(300); continue; }
     const count = (await page.locator(".dj-taps-count").innerText().catch(() => "")).trim();
     posted.taps.counts.push(count);
