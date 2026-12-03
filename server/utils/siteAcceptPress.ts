@@ -3,7 +3,8 @@
  * company that sent its deployment offer with its answer is shown, on a card that names it, with the offer's one press,
  * "Accept this offer" (`offerOfApplicant`, F3); every other application with Accept. The answer email, its digest and the
  * 3-day reminder read the words here. A leaf module: `siteApplicationReminders.ts` and `taskLifecycleNotifications.ts`
- * both read it, and an import between those two closes a cycle through `captureOutbox.ts`.
+ * both read it, and an import between those two closes a cycle through `captureOutbox.ts`. The three sentences are
+ * owner-approved (2026-12-03).
  */
 export const ACCEPT_PRESS = "To meet them, press Accept on your job page.";
 export const ACCEPT_OFFER_PRESS = "To meet them, press \"Accept this offer\" on your job page.";
