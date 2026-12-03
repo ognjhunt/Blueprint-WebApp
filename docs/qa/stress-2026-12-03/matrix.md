@@ -144,7 +144,32 @@ table; the earlier run `u8xer` passed fan-out and the 14-day wait with them.
 
 ## Part 3: withdrawal, volume and caps, double presses, mail failures
 
-PART3_PLACEHOLDER
+`qa-matrix-3-load.spec.ts`, run `v00lp`, with the withdrawal and double-press tests rerun as `vufge` on the tightened
+money check (`db39111`). **3 of 4 tests pass; volume fails on time only.**
+
+| Test | Result |
+| --- | --- |
+| Withdrawal at each stage (posted unproven, proven and listed, answered, met) | pass. At once: off every company's Find jobs, the job page answers 404 to the company that read it and to the one that answered, a press after it is refused (409), no queued email is delivered, and no company's withdrawal notice carries the site's email. Money: no billable event before a meeting; at "met" the site's meeting email was held behind the company's (H2), the withdrawal cancelled both, and the meeting's billable event went from recorded (no price) to void. Nothing was sent |
+| Double presses at the same moment (three answers, four Accepts) | pass. One answer email, one introduction (one email to each side), one billable event; the extra presses answered 409, none 5xx |
+| Mail provider failures (422, 429, 500, no answer) | pass. 422 fails the row at once; 429 waits for its backoff; 500 and no answer leave the row "unknown" and the next pass does not send it again; the delivery pass survives each |
+| Volume: 20, 50 and 100 posts at once, then the caps | every post accepted (201), each its own job, no 5xx; the 11th post from one network and the 4th from one address in 15 minutes are refused with "Too many tries in a short time"; the day's first emails stopped at 40 (the whole run's, earlier tests' included). **Time fails**: 20 at once answered in p50 3.2 s, p95 3.6 s; 50 in p50 6.7 s, p95 7.5 s; 100 (after the day's 40 first emails were spent) in p50 1.1 s, p95 1.5 s |
+
+**Why volume is slow (finding S-26).** Every post to an unproven address counts the day's first emails on one document
+(`intake_message_global__<day>`, `betaAbuseCaps.admitIntakeMessage`), in a transaction, on the post's own path. Posts
+at the same moment queue on that document's lock; once the day's 40 are spent the posts only read it, which is why the
+100-post round, the largest, was the fastest. Measured on its own (`consumeDailyCaps`, the emulator, no HTTP):
+
+| Admissions at once | Each with its own counters (p95) | Sharing the one day counter (p95) |
+| --- | --- | --- |
+| 1 | 0.03 s | 0.03 s |
+| 20 | 0.14 s | 12.2 s |
+| 50 | 0.17 s | 12.3 s |
+
+The emulator's lock waits are slower than production Firestore's, so these seconds do not carry over; the shape does:
+one document's writes are serialized, and Firestore's guide puts a single document at about one sustained write a
+second. Every admission was allowed here; whether a contended transaction in production gives up (and the site's first
+email is then withheld, failing closed) was not measured. Flag; the remedy goes with the owner's email-plan decision
+(owner list 3).
 
 ## Part 4: the quick questions while the brief is written
 
