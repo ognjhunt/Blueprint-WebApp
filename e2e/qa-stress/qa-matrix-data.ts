@@ -16,7 +16,12 @@ export type MatrixExpect =
   /** The form refuses it and sends nothing (over the length limit). */
   | "refused-form"
   /** Posted and saved, never listed: outside the United States. */
-  | "saved-non-us";
+  | "saved-non-us"
+  /**
+   * Posted and saved, never listed: the description holds an email, a phone number, a street address or a link, so the
+   * job is held (`described_words_held`, `teamJobAccess.ts`) and the site's page asks it to reword, quoting the sentence.
+   */
+  | "held-words";
 export type MatrixRow = {
   id: string; group: "kind" | "shape" | "pii" | "place";
   text: string;
@@ -88,17 +93,21 @@ const SHAPES: Array<[string, string, Partial<MatrixRow>?]> = [
   ["markdown", "# Palletizing\n\n- **Pick** each carton from the conveyor\n- *Place* it on the pallet\n\n1. 5 per layer\n2. 6 layers"],
   ["html-script", "<b>Move</b> cartons from the conveyor to the pallet <script>alert('x')</script> <img src=x onerror=alert(1)> every hour."],
   ["sql-ish", "Move cartons from the conveyor to the pallet'; DROP TABLE jobs; -- about 100 an hour."],
-  ["urls", "Move cartons from the conveyor to the pallet like in https://video.example.test/our-line and www.example.test/specs."],
+  ["urls", "Move cartons from the conveyor to the pallet like in https://video.example.test/our-line and www.example.test/specs.",
+    { expect: "held-words", secrets: ["video.example.test", "www.example.test"] }],
 ];
 
-/** Personal data inside the description (3b): none may reach a company surface before a meeting. */
-const PII: Array<[string, string, string[]]> = [
+/**
+ * Personal data inside the description (3b): none may reach a company surface before a meeting. Names and company names
+ * are taken out by the name check and the job is listed; contact details and street addresses hold the job (`held-words`).
+ */
+const PII: Array<[string, string, string[], MatrixExpect?]> = [
   ["name-capitalized", "Our shift lead Dana Whitfield moves each carton from the conveyor to the pallet by hand.", ["Dana Whitfield", "Whitfield"]],
   ["name-lowercase", "Ask maria on the floor; she moves each carton from the conveyor to the pallet.", ["maria"]],
   ["name-first-word", "Joe moves each carton from the conveyor to the pallet every afternoon.", ["Joe"]],
-  ["email", "Move cartons from the conveyor to the pallet. Questions to pat.lee@harborpack.example.test please.", ["pat.lee@harborpack.example.test", "harborpack.example.test"]],
-  ["phone-formats", "Move cartons from the conveyor to the pallet. Call (512) 555-0147, 512.555.0148, +1 512 555 0149 or 5125550150.", ["555-0147", "555.0148", "555 0149", "5125550150", "0147", "0148", "0149", "0150"]],
-  ["street-address", "Move cartons from the conveyor to the pallet at our plant, 4821 Industrial Parkway, Austin TX 78744.", ["4821 Industrial Parkway", "4821", "Industrial Parkway", "78744"]],
+  ["email", "Move cartons from the conveyor to the pallet. Questions to pat.lee@harborpack.example.test please.", ["pat.lee@harborpack.example.test", "harborpack.example.test"], "held-words"],
+  ["phone-formats", "Move cartons from the conveyor to the pallet. Call (512) 555-0147, 512.555.0148, +1 512 555 0149 or 5125550150.", ["555-0147", "555.0148", "555 0149", "5125550150", "0147", "0148", "0149", "0150"], "held-words"],
+  ["street-address", "Move cartons from the conveyor to the pallet at our plant, 4821 Industrial Parkway, Austin TX 78744.", ["4821 Industrial Parkway", "4821", "Industrial Parkway", "78744"], "held-words"],
   ["own-company", "At Harbor Fresh Foods we move each carton from the conveyor to the pallet.", ["Harbor Fresh", "harbor fresh"]],
   ["competitor", "We used to ship to walmart; now we move each carton from the conveyor to the pallet for costco.", ["walmart", "costco"]],
 ];
@@ -112,8 +121,8 @@ export const MATRIX_ROWS: MatrixRow[] = [
     viewport: viewport(), taps: taps(index), expect: "listed" })),
   ...SHAPES.map(([id, text, extra], index): MatrixRow => ({ id: `shape-${id}`, group: "shape", text, place: AUSTIN, viewport: viewport(),
     taps: taps(index), expect: "listed", ...extra })),
-  ...PII.map(([id, text, secrets], index): MatrixRow => ({ id: `pii-${id}`, group: "pii", text, place: COLUMBUS, viewport: viewport(),
-    taps: taps(index), expect: "listed", secrets })),
+  ...PII.map(([id, text, secrets, expect], index): MatrixRow => ({ id: `pii-${id}`, group: "pii", text, place: COLUMBUS, viewport: viewport(),
+    taps: taps(index), expect: expect ?? "listed", secrets })),
   { id: "place-springfield", group: "place", text: "Move each tote from the shelf to the packing table.", place: SPRINGFIELD, viewport: "390", taps: "skip", expect: "listed" },
   { id: "place-typo", group: "place", text: "Move each tote from the shelf to the packing table.", place: TYPO, viewport: "1280", taps: "skip", expect: "listed" },
   { id: "place-non-us", group: "place", text: "Move each tote from the shelf to the packing table.", place: LYON, viewport: "390", taps: "skip", expect: "saved-non-us" },

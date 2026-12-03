@@ -163,6 +163,8 @@ export type Posted = {
     pageCommittedMs?: number; statusAnsweredMs?: number | null };
   /** The description answered every question: the step went straight on. */
   noQuestions?: boolean;
+  /** Set when neither a question nor the end of the taps showed in 30 s: what the page showed meanwhile. */
+  firstQuestionMissed?: { seen: string[]; url: string };
   taps: { asked: string[]; counts: string[]; backwards: boolean };
 };
 
@@ -218,13 +220,25 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
   // The first real question (not "Choosing questions…"), or the end of the taps.
   const heading = page.locator("#dj-taps-question");
   const end = tapsEnd(page);
+  let shownAt = 0;
+  const seen: string[] = [];
+  let lastState = "";
   for (let waited = 0; waited < 30_000; waited += 100) {
-    if (await end.isVisible().catch(() => false)) { posted.noQuestions = true; break; }
+    if (await end.isVisible().catch(() => false)) { posted.noQuestions = true; shownAt = Date.now(); break; }
     const text = await heading.innerText().catch(() => "");
-    if (text && !/^Choosing questions/.test(text)) break;
+    if (text && !/^Choosing questions/.test(text)) { shownAt = Date.now(); break; }
+    // What the page showed meanwhile, each new state once (its h1 and the question line).
+    const state = `${await page.locator("h1").first().innerText().catch(() => "-")} | ${text || "-"}`.slice(0, 160);
+    if (state !== lastState) seen.push(`${Date.now() - started - posted.timings.postAnsweredMs} ms: ${state}`.slice(0, 200));
+    lastState = state;
     await page.waitForTimeout(100);
   }
   posted.timings.firstQuestionMs = Date.now() - started - posted.timings.postAnsweredMs;
+  if (!shownAt) {
+    // Neither a question nor the end in 30 s: keep what the page showed, to read the cause.
+    posted.firstQuestionMissed = { seen, url: page.url().replace(/[A-Za-z0-9_-]{40,}[^?]*/, "<token>") };
+    await page.screenshot({ path: path.join(rowDir(row.id), `first-question-missed-${row.viewport}.png`), fullPage: true }).catch(() => undefined);
+  }
   const statusAt = await statusAnswered;
   posted.timings.statusAnsweredMs = statusAt === null ? null : statusAt - started - posted.timings.postAnsweredMs;
   return posted;

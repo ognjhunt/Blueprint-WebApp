@@ -6,7 +6,8 @@
  *
  * The invariants (3i) are checked on every row and recorded as findings (`findings-<run>.jsonl`), failed softly so a
  * row's other checks still run:
- *  1. listed only once its site agreed (description statement recorded) and its words passed the name check;
+ *  1. listed only once its site agreed (description statement recorded) and its words passed the name check; a description
+ *     holding a contact detail, a street address or a link is never listed, and the site's page asks it to reword;
  *  2. no secret of the site's on any company surface (card, page, PDF, new-job email, title, summary line);
  *  3. one title wherever a company reads it; no "pilot", "introduction", price or promised reply;
  *  4. the job's spend within $40, every model hold settled;
@@ -30,6 +31,9 @@ import { RUN, bannedWords, companySurfaces, finding, jobRows, laneHolds, leasedI
 import fs from "node:fs";
 import path from "node:path";
 import { companyIdOf, signIn } from "../helpers/journey";
+
+/** The titles the new-job email leaves out of its subject (`GENERIC_TITLES`, `server/utils/robotTeamAccessEmails.ts`). */
+const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
 
 // Rows run on: a finding in one row (an expect.soft) must not skip the rest. A worker restarted after a failed row runs
 // beforeAll again, which reuses the companies this run made (the run id comes from the config).
@@ -68,13 +72,13 @@ test.afterAll(async ({ request }) => {
 
 async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwright/test").APIRequestContext) {
   const out: Record<string, unknown> = { id: row.id, group: row.group, viewport: row.viewport, taps: row.taps, expect: row.expect,
-    requestId: posted.requestId, timings: posted.timings };
+    requestId: posted.requestId, timings: posted.timings, firstQuestionMissed: posted.firstQuestionMissed };
   if (!posted.requestId || !posted.token) return out;
   const requestId = posted.requestId;
   const page = posted.page;
 
   // The site's page after the taps: what it says, how it reads at this width.
-  if (row.expect === "listed") {
+  if (row.expect === "listed" || row.expect === "held-words") {
     await walkTaps(posted);
     out.taps = posted.taps;
     finding(row.id, "3e-count-never-backwards", !posted.taps.backwards, posted.taps.counts);
@@ -85,6 +89,12 @@ async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwr
     await page.screenshot({ path: path.join(rowDir(row.id), `job-page-${row.viewport}.png`), fullPage: true }).catch(() => undefined);
     const text = await page.locator("body").innerText();
     save(row.id, "site-job-page.txt", text);
+    if (row.expect === "held-words") {
+      // The site is told why companies cannot see its job, and where: the sentence it held.
+      const notice = await page.getByTestId("described-status").innerText().catch(() => "");
+      const heldAt = await page.locator(".dj-held-at-label").count();
+      finding(row.id, "1-site-asked-to-reword", /Reword your job/.test(notice) && heldAt > 0, { notice: notice.slice(0, 200), heldAt });
+    }
     finding(row.id, "3-site-page-words", bannedWords(text, [row.text]).length === 0, bannedWords(text, [row.text]));
     const audit = await screenAudit(page, { axe: ["kind-palletizing", "kind-vague", "shape-rich-paragraph", "pii-name-capitalized", "shape-arabic"].includes(row.id) });
     out.audit = audit;
@@ -104,7 +114,9 @@ async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwr
     finding(row.id, "1-non-us-never-listed", !access.listed, access);
     return out;
   }
-  finding(row.id, "1-listed-when-posted", access.listed, access);
+  const held = row.expect === "held-words";
+  if (held) finding(row.id, "1-held-words-never-listed", !access.listed && access.reason === "described_words_held", access);
+  else finding(row.id, "1-listed-when-posted", access.listed, access);
   finding(row.id, "1-listed-only-with-agreement", !access.listed || out.statement === "2026-11-29.v7", out.statement);
   // The name check's result is stored before anyone reads the words.
   const screened = await firestoreDoc(request, `siteTaskBriefs/${requestId}`) as Record<string, any> | null;
@@ -128,10 +140,19 @@ async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwr
   save(row.id, "company-card.json", surfaces.card);
   save(row.id, "company-page.json", surfaces.item);
   save(row.id, "company-summary.txt", surfaces.pdfText);
-  finding(row.id, "2-company-sees-listed-job", Boolean(surfaces.card) && surfaces.pageStatus === 200, { card: Boolean(surfaces.card), page: surfaces.pageStatus });
+  if (held) {
+    // Proven or not, a held job stays off every company surface until the site rewords it.
+    finding(row.id, "2-company-cannot-see-held-job", !surfaces.card && surfaces.pageStatus === 404, { card: Boolean(surfaces.card), page: surfaces.pageStatus });
+    const after = await waitListed(request, requestId, false, 0);
+    out.accessAfterProof = after;
+    finding(row.id, "1-held-after-proof", !after.listed && after.reason === "described_words_held", after);
+  } else {
+    finding(row.id, "2-company-sees-listed-job", Boolean(surfaces.card) && surfaces.pageStatus === 200, { card: Boolean(surfaces.card), page: surfaces.pageStatus });
+  }
   const rows = await jobRows(request, requestId);
   save(row.id, "outbox.json", rows.map(item => ({ kind: item.kind, status: item.status, to: item.to.replace(/^[^@]+/, "*"), subject: item.subject, key: item.idempotencyKey })));
   const toCompany = rows.filter(item => item.to === reader.email.toLowerCase());
+  if (held) finding(row.id, "2-no-new-job-email-for-held-job", toCompany.length === 0, toCompany.map(item => item.kind));
   const companyText: Record<string, string> = {
     card: JSON.stringify(surfaces.card ?? {}), page: JSON.stringify(surfaces.item ?? {}), pdf: surfaces.pdfText,
     email: toCompany.map(item => `${item.subject}\n${item.body}`).join("\n\n"),
@@ -146,7 +167,9 @@ async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwr
     email: toCompany.find(item => item.kind === "robot_team_new_task")?.subject ?? null, pdf: surfaces.pdfText.split("\n").find(line => line.trim()) ?? null };
   out.titles = titles;
   const pageTitle = String(titles.page ?? "");
-  finding(row.id, "3-one-title", Boolean(pageTitle) && titles.card === pageTitle && (!titles.email || titles.email.includes(pageTitle)), titles);
+  // The new-job email leaves a generic title out of its subject on purpose ("New job on Blueprint").
+  const emailTitleOk = !titles.email || titles.email.includes(pageTitle) || (GENERIC_TITLES.has(pageTitle) && titles.email === "New job on Blueprint");
+  if (!held) finding(row.id, "3-one-title", Boolean(pageTitle) && titles.card === pageTitle && emailTitleOk, titles);
   for (const [surface, text] of Object.entries(companyText)) {
     const words = bannedWords(text, [row.text]);
     finding(row.id, `3-company-words-${surface}`, words.length === 0, words);
