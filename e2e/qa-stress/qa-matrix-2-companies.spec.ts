@@ -14,8 +14,8 @@
  *     "npx playwright test --config playwright.qa-matrix.config.ts e2e/qa-stress/qa-matrix-2-companies.spec.ts --trace off"
  */
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, autoSend, companyIdOf, csrf, firestoreDoc, outbox, type OutboxRow } from "../helpers/journey";
-import { answer, approvedCompany, companyCall, findAll, harnessPost, introduce, offerBody, postJob, proveFromEmail,
+import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, autoSend, companyIdOf, csrf, deliverOutbox, firestoreDoc, outbox, type OutboxRow } from "../helpers/journey";
+import { answer, approvedCompany, companyCall, harnessPost, introduce, offerBody, postJob, proveFromEmail,
   publishOffer, requestOffer, siteStatus, type Approved } from "./qa-g-lib";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
 import { RUN, bannedWords, finding, leasedIp, save } from "./qa-matrix-lib";
@@ -158,7 +158,10 @@ test("answers and the three ways to meet: nothing crosses before the second pres
   const confirmed = await companyCall(request, asked, "POST", `/api/site-worlds/jobs/${encodeURIComponent(site.requestId)}/pilot-request`,
     { decision: "confirm", statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION });
   finding("meet", "3c-company-confirms", confirmed.status < 300, confirmed);
-  await harnessPost(request, "deliver-outbox").catch(() => undefined);
+  // The emails as queued, read before they go: a sent row gives up its address, subject and body (`captureOutbox.ts`), so
+  // what an email says is read here and how often it went is read after delivery, by its kind and key.
+  const queued = await jobOutbox(request, site.requestId);
+  await deliverOutbox(request);
 
   // Invariants: one introduction and one billable event per company met; an email to each side each, once.
   const events = await billable(request, site.requestId);
@@ -171,19 +174,28 @@ test("answers and the three ways to meet: nothing crosses before the second pres
   finding("meet", "4-no-billable-event-for-companies-not-met", events.every(event => [apply, offerer, asked].some(c => c.companyId === event.companyId)), events);
   finding("meet", "5-second-press-changes-nothing", (again.status < 300 || again.status === 409) && events.length === 3, { again, events: events.length });
   const rows = await jobOutbox(request, site.requestId);
-  save("meet", "outbox.json", rows.map(row => ({ kind: row.kind, to: row.to === site.email ? "site" : "company", status: row.status, subject: row.subject })));
+  const siteAddress = site.email.toLowerCase();
+  save("meet", "outbox.json", queued.map(row => ({ kind: row.kind, to: !row.to ? "(sent)" : row.to === siteAddress ? "site" : "company",
+    status: row.status, subject: row.subject })));
   for (const who of [apply, offerer, asked]) {
-    const toCompany = rows.filter(row => row.to.toLowerCase() === who.email.toLowerCase() && /introduc|accepted|meet/i.test(`${row.kind} ${row.subject}`));
-    finding("meet", `5-company-meeting-email-once:${who.name}`, toCompany.length === 1, toCompany.map(row => row.kind));
-    finding("meet", `2-site-contact-reaches-company-after-meeting:${who.name}`, toCompany.some(row => row.body.includes(site.email)), null);
-    const toSite = rows.filter(row => row.to.toLowerCase() === site.email && row.body.includes(who.email));
-    finding("meet", `5-site-meeting-email-once:${who.name}`, toSite.length === 1, toSite.map(row => row.kind));
+    const id = who.companyId;
+    const mine = (list: OutboxRow[], kind: string) => list.filter(row => row.kind === kind && row.idempotencyKey.includes(id));
+    // One email each side, each sent once.
+    const toCompany = mine(rows, "introduction_made_company"), toSite = mine(rows, "introduction_made_site");
+    finding("meet", `5-company-meeting-email-once:${who.name}`, toCompany.length === 1 && toCompany[0].status === "sent", toCompany.map(row => row.status));
+    finding("meet", `5-site-meeting-email-once:${who.name}`, toSite.length === 1 && toSite[0].status === "sent", toSite.map(row => row.status));
+    // What each says, as queued: each side gets the other's address, each at its own.
+    const [companyQueued] = mine(queued, "introduction_made_company"), [siteQueued] = mine(queued, "introduction_made_site");
+    finding("meet", `2-site-contact-reaches-company-after-meeting:${who.name}`, Boolean(companyQueued?.body.includes(site.email))
+      && companyQueued?.to === who.email.toLowerCase(), { status: companyQueued?.status ?? null });
+    finding("meet", `2-company-contact-reaches-site-after-meeting:${who.name}`, Boolean(siteQueued?.body.includes(who.email))
+      && siteQueued?.to === siteAddress, { status: siteQueued?.status ?? null });
   }
-  // Nothing went to the companies not met that carries the site's address.
+  // Nothing queued for the companies not met carries the site's address.
   for (const who of [decline, ask, late])
-    finding("meet", `2-no-site-contact-to-company-not-met:${who.name}`, !rows.some(row => row.to.toLowerCase() === who.email.toLowerCase() && row.body.includes(site.email)), null);
-  // Words in every email of the job.
-  for (const row of rows) {
+    finding("meet", `2-no-site-contact-to-company-not-met:${who.name}`, !queued.some(row => row.to === who.email.toLowerCase() && row.body.includes(site.email)), null);
+  // Words in every email of the job, as queued.
+  for (const row of queued) {
     const words = bannedWords(`${row.subject}\n${row.body}`, [site.task]);
     finding("meet", `3-email-words:${row.kind}`, words.length === 0, words);
   }
@@ -192,7 +204,8 @@ test("answers and the three ways to meet: nothing crosses before the second pres
   // The site answers the question: its reply is name-checked before the company reads it.
   const status = await siteStatus(request, token);
   const askEntry = entriesOf(status.body).find(entry => entry.state === "needs_something");
-  const questionId = findAll(askEntry, "questionId")[0]?.questionId ?? findAll(status.body, "questionId")[0]?.questionId;
+  // The company's question as the site's page carries it: `question.id` on its entry (`jobCompanies.ts`).
+  const questionId = askEntry?.question?.id;
   if (askEntry?.alias && questionId) {
     const reply = await request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/clarifications`,
       { headers: await csrf(request), data: { alias: askEntry.alias, questionId, answer: PLANTED.reply } });
