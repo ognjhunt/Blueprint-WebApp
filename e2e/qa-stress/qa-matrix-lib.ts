@@ -159,6 +159,8 @@ export type Posted = {
   row: MatrixRow; email: string; ip: string; context: BrowserContext; page: Page;
   requestId?: string; token?: string; refusedOnForm?: string | null;
   timings: { postAnsweredMs?: number; firstQuestionMs?: number; statusReadMs?: number;
+    /** The page's status read: sent this long after the post answered; the server's wait; the body's transfer. */
+    statusSentMs?: number; statusServerMs?: number; statusBodyMs?: number;
     /** From the post's answer: the job page's address committed, its status read answered (the first question's parts). */
     pageCommittedMs?: number; statusAnsweredMs?: number | null };
   /** The description answered every question: the step went straight on. */
@@ -213,8 +215,16 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
   }
   // The question shows once the page is drawn and its status read: never the page's whole `load` (its images and fonts),
   // which the default of `waitForURL` waits for.
+  // The status read's own timing too: when the page sent it (its start-up before it) and how long the server took.
+  let statusTiming: { sentAt: number; waitingMs: number; receivingMs: number } | null = null;
   const statusAnswered = page.waitForResponse(answer => /^\/api\/site-task-brief\/[^/]+\/status$/.test(new URL(answer.url()).pathname),
-    { timeout: 30_000 }).then(() => Date.now()).catch(() => null);
+    { timeout: 30_000 }).then(async answer => {
+      await answer.finished().catch(() => undefined);
+      const timing = answer.request().timing();
+      statusTiming = { sentAt: timing.startTime, waitingMs: Math.round(timing.responseStart - timing.requestStart),
+        receivingMs: Math.round(timing.responseEnd - timing.responseStart) };
+      return Date.now();
+    }).catch(() => null);
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000, waitUntil: "commit" });
   posted.timings.pageCommittedMs = Date.now() - started - posted.timings.postAnsweredMs;
   posted.token = new URL(page.url()).pathname.split("/").pop()!;
@@ -247,6 +257,9 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
   }
   const statusAt = await statusAnswered;
   posted.timings.statusAnsweredMs = statusAt === null ? null : statusAt - started - posted.timings.postAnsweredMs;
+  const read = statusTiming as { sentAt: number; waitingMs: number; receivingMs: number } | null;
+  if (read) Object.assign(posted.timings, { statusSentMs: Math.round(read.sentAt - started - posted.timings.postAnsweredMs),
+    statusServerMs: read.waitingMs, statusBodyMs: read.receivingMs });
   return posted;
 }
 
