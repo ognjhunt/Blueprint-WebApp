@@ -86,6 +86,8 @@ export function weightFromWords(words: string): string | null {
   let heaviest: { kg: number; code: string } | null = null;
   for (const match of words.matchAll(WEIGHT)) {
     const before = words.slice(0, match.index);
+    // A figure read from the tail of another ("1/2 lb" as 2, ".5 kg" as 5): the words do not settle the weight.
+    if (/[\d.,/]$/.test(before)) return null;
     // "over 30 lb" says nothing of the heaviest; "under 30 lb" is read as its own figure only when said "up to".
     if (!match[2] && (AT_LEAST_BEFORE.test(before) || MORE_THAN_BEFORE.test(before) || LESS_THAN_BEFORE.test(before))) return null;
     const pounds = /^(?:lb|pound)/i.test(match[3]);
@@ -130,7 +132,8 @@ const SIZE_BANDS = (cm: number) => cm < 30 ? "under_30cm" : cm <= 60 ? "30_60cm"
 export function sizeFromWords(words: string): string | null {
   if (NOT_PLAIN.test(words)) return null;
   const tokens = tokensOf(words);
-  type Piece = { value: number; unit: string | null };
+  /** `partOf`: the larger part of one length said in two parts ("6" of "2 ft 6 in"), added to it in centimetres. */
+  type Piece = { value: number; unit: string | null; partOf?: Piece; extraCm?: number };
   const groups: Array<{ start: number; pieces: Piece[] }> = [];
   let current: { start: number; pieces: Piece[]; open: boolean } | null = null;
   for (let index = 0; index < tokens.length; index += 1) {
@@ -138,13 +141,18 @@ export function sizeFromWords(words: string): string | null {
     const last = current?.pieces[current.pieces.length - 1];
     if (token.kind === "number") {
       if (current?.open) { current.pieces.push({ value: numberOf(token.text), unit: null }); current.open = false; }
+      // A figure right after one with its unit, nothing between them: the same length's smaller part ("2 ft 6 in").
+      else if (current && last?.unit) current.pieces.push({ value: numberOf(token.text), unit: null, partOf: last });
       else { current = { start: token.index, pieces: [{ value: numberOf(token.text), unit: null }], open: false }; groups.push(current); }
       continue;
     }
     if (current && !current.open && last && last.unit === null && Object.hasOwn(LENGTH_CM, token.text)) {
       const next = tokens[index + 1], after = tokens[index + 2];
       const unitHere = !AMBIGUOUS_UNITS.has(token.text) || !next || next.kind === "symbol" || next.text === "x" || DIMENSION_WORDS.has(next.text)
-        || (CONNECTORS.has(next.text) && after?.kind === "number");
+        || (CONNECTORS.has(next.text) && after?.kind === "number")
+        // One length in two parts: "1 m 20 cm" (a smaller part follows) and the "in" of "1 ft 2 in" (the smaller part).
+        || (next.kind === "number" && Boolean(after) && Object.hasOwn(LENGTH_CM, after!.text) && LENGTH_CM[after!.text] < LENGTH_CM[token.text])
+        || (last.partOf?.unit !== undefined && last.partOf.unit !== null && LENGTH_CM[token.text] < LENGTH_CM[last.partOf.unit]);
       if (unitHere) { last.unit = token.text; continue; }
     }
     if (current && !current.open && CONNECTORS.has(token.text)) { current.open = true; continue; }
@@ -152,14 +160,22 @@ export function sizeFromWords(words: string): string | null {
   }
   let longest: { cm: number; start: number } | null = null;
   for (const group of groups) {
+    // A length's smaller part needs its own, smaller unit ("2 ft 6 in", "1 m 20 cm"); anything else ("2 ft 6", "6 in 2 ft")
+    // cannot be read reliably, so the words do not settle the size.
+    for (const piece of group.pieces) if (piece.partOf) {
+      const larger = piece.partOf.unit ? LENGTH_CM[piece.partOf.unit] : 0;
+      if (!piece.unit || !(LENGTH_CM[piece.unit] < larger)) return null;
+      piece.partOf.extraCm = (piece.partOf.extraCm ?? 0) + piece.value * LENGTH_CM[piece.unit];
+    }
+    const lengths = group.pieces.filter(piece => !piece.partOf);
     // A figure with no unit of its own takes the next one in its group ("16 x 12 x 10 in"); with none after it, it is no length.
     let unit: string | null = null;
-    for (let index = group.pieces.length - 1; index >= 0; index -= 1) {
-      const piece = group.pieces[index];
+    for (let index = lengths.length - 1; index >= 0; index -= 1) {
+      const piece = lengths[index];
       if (piece.unit) unit = piece.unit; else piece.unit = unit;
     }
-    for (const piece of group.pieces) if (piece.unit) {
-      const cm = piece.value * LENGTH_CM[piece.unit];
+    for (const piece of lengths) if (piece.unit) {
+      const cm = piece.value * LENGTH_CM[piece.unit] + (piece.extraCm ?? 0);
       if (!longest || cm > longest.cm) longest = { cm, start: group.start };
     }
   }

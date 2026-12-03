@@ -28,6 +28,9 @@ describe("a value, read only from the words that say it", () => {
       .toEqual(["30lb", "30lb", "30lb", "12.5", "1200lb", "14"]);
     expect(["over 30 lb", "at least 30 lb", "under 30 lb", "average 20 lb", "30+ lb", "500 g", "12 oz", "heavy cartons"].map(weightFromWords))
       .toEqual([null, null, null, null, null, null, null, null]);
+    // Never the tail of another figure (PR 1501 review): a fraction or a decimal written without its leading zero.
+    expect(["each weighs 1/2 lb", "each weighs .5 kg", "each weighs 1 1/2 lb"].map(weightFromWords)).toEqual([null, null, null]);
+    expect(weightFromWords("each weighs 0.5 kg")).toBe("0.5");
   });
 
   it("reads the size band from the longest side, inches and feet as the question's own labels say them", () => {
@@ -35,6 +38,11 @@ describe("a value, read only from the words that say it", () => {
       .map(sizeFromWords)).toEqual(["30_60cm", "30_60cm", "30_60cm", "30_60cm", "30_60cm", "under_30cm", "over_60cm", "over_60cm", "under_30cm"]);
     expect(["conveyor 3 in the back", "over 40 cm", "under 50 cm", "16 x 12 x 10", "average 40 cm"].map(sizeFromWords))
       .toEqual([null, null, null, null, null]);
+    // One length in two parts is one length (PR 1501 review): 2 ft 6 in is 75 cm by the labels' feet and inches, 1 m 20 cm is
+    // 120 cm; parts that cannot be combined reliably settle nothing.
+    expect(["boxes are 2 ft 6 in long", "boxes are 1 m 20 cm long", "a 1 ft 2 in box", "2 ft 6 in x 1 ft"].map(sizeFromWords))
+      .toEqual(["over_60cm", "over_60cm", "30_60cm", "over_60cm"]);
+    expect(["boxes are 2 ft 6 long", "boxes are 1 m 20 long"].map(sizeFromWords)).toEqual([null, null]);
   });
 
   it("reads the times-an-hour band only when no length of a shift or a day could move it", () => {

@@ -469,7 +469,9 @@ async function endRun(requestId: string, token: string,
     if (!record || run?.claimToken !== token || run.status !== "running") return false;
     const endedAtMs = Date.now(), endedAtIso = new Date(endedAtMs).toISOString();
     const facts = record[JOB_FACTS_FIELD];
-    const withReads = (value: unknown) => end.read?.reads.length
+    // Whenever the brief read the description, an empty reading included: the merge also takes off an answer read before
+    // whose words the description no longer holds.
+    const withReads = (value: unknown) => end.read
       ? mergeDescriptionReads(value, end.read.reads, end.read.description, endedAtIso) : null;
     if ("failed" in end) {
       const read = withReads(facts);

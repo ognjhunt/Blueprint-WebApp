@@ -272,6 +272,22 @@ describe("what the description states, read in the brief's one call", () => {
     expect(record().job_facts).toEqual({ maxLoadedWeightKg: "30lb", fromDescription: { maxLoadedWeightKg: "up to 30 lb" },
       updatedAtIso: expect.any(String) });
   });
+
+  it("takes every answer it read off when the new description states no fact at all (an empty reading)", async () => {
+    post(ID, STATED);
+    await scripted({ ...PALLET, factsRead: READS });
+    const { ensureJobBrief } = await import("../utils/jobBrief");
+    await ensureJobBrief(ID);
+    expect(record().job_facts).toHaveProperty("fromDescription");
+    state.docs.set(`siteTaskBriefs/${ID}`, { summary: SENTENCE });
+    await scripted({ ...PALLET, factsRead: [] });
+    await ensureJobBrief(ID);
+    const facts = record().job_facts ?? {};
+    expect(facts).not.toHaveProperty("fromDescription");
+    // The two it had read from the earlier description: the heaviest item and the rate.
+    expect(facts).not.toHaveProperty("maxLoadedWeightKg");
+    expect(facts).not.toHaveProperty("perHour");
+  });
 });
 
 describe("a follow-up", () => {
