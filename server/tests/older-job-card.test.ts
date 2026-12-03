@@ -234,7 +234,17 @@ describe("an older job listed as its card", () => {
     // or state (Blueprint's own postal address in the footer aside).
     const [words] = String(alerts[0].body).split("\n--\n");
     expect(words).toMatch(/Country: United States/);
-    expect(words).not.toMatch(/kg|approved to go ahead|Texas|Austin/i);
+    // The words are read without the link: its signed token (a random id and an HMAC, in base64) spells "kG" or "TeXas"
+    // by chance about one run in ten (stress test 2026-12-03, finding M-01). What the link carries is read decoded.
+    const links = words.match(/https?:\/\/\S+/g) ?? [];
+    expect(links.length).toBeGreaterThan(0);
+    expect(words.replace(/https?:\/\/\S+/g, "<link>")).not.toMatch(/kg|approved to go ahead|Texas|Austin/i);
+    for (const link of links) {
+      const url = new URL(link);
+      expect(url.pathname).not.toMatch(/kg|approved|Texas|Austin/i);
+      const token = url.searchParams.get("link");
+      if (token) expect(Buffer.from(token.split(".")[0], "base64url").toString("utf8")).not.toMatch(/kg|approved to go ahead|Texas|Austin/i);
+    }
     // The daily marker: the sweep runs at most once a day.
     expect(await sweepOlderJobCards(Date.parse("2026-12-02T12:00:00.000Z"))).toMatchObject({ listed: 0 });
   });
