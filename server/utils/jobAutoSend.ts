@@ -270,6 +270,25 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
   // description: nothing is waited for (a changed description is settled here again, as the site's change calls the send).
   const before = await loadCompanyJobAccess(requestId).catch(() => null);
   const settling = before?.record && before.access.listed ? await companyJobTitleToSettle(requestId) : null;
+  // No company may see jobs yet (the shared read of the approved companies, `approvedCompanies.ts`): there is nothing to
+  // send, so nothing is claimed. Only the title is stored, as before the send went in turns, and a sweep's look puts the
+  // job off; any other call writes nothing more, since a company that accepts the Terms wakes every waiting job
+  // (`wakeAutomaticSends`). Claiming a send and undoing it wrote the job document twice on every answer the site gave,
+  // while its brief's spend holds were reading that document, and their transactions were retried for seconds (CI on
+  // main, 2026-12-03: the brief landed after the quick questions stopped waiting for it).
+  // A cached "no" is read again (`confirmNo`): a company may have accepted the Terms in another process a moment ago.
+  if (!(await anyCompanyMaySeeJobs({ confirmNo: true }))) {
+    let listed = false;
+    if (settling || sweep) await store.runTransaction(async tx => {
+      const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
+      listed = access.listed;
+      if (!record) return;
+      if (listed && settling && !record[AUTO_SEND_FIELD]?.sentAtIso) storeSettledCompanyJobTitle(tx, jobRef, record, settling);
+      if (sweep) scheduleCheck(tx, jobRef, record, listed ? "no_companies" : "not_listed", now().getTime(), true);
+    });
+    else listed = Boolean(before?.access.listed);
+    return { sent: false, reason: listed ? "no_companies" : "not_listed" };
+  }
   // The site's words as a company reads them on the job's page now, once the title's wait above has let the name check and
   // the summary line land (owner, 2026-12-02): read only, never held for a digest (it reads them again as it goes).
   const words = before?.record && before.access.listed

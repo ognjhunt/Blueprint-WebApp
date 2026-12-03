@@ -1933,9 +1933,17 @@ describe("the automatic send (E4)", () => {
         terms.set(key, (value as Record<string, unknown>).termsAcceptance);
         state.docs.set(key, { ...(value as object), termsAcceptance: null });
       }
+      // The site's own call (its post, an answer) with no company that may see jobs claims nothing and writes nothing:
+      // claiming a send and undoing it wrote the job document twice on every answer, while the job's brief held spend on
+      // it (CI on main, 2026-12-03).
       expect(await sendJobToCompaniesIfListed(ID)).toEqual({ sent: false, reason: "no_companies" });
-      expect(jobDoc()).toMatchObject({ company_auto_send_check: { checks: 0, reason: "no_companies" }, company_auto_send_fanout: null });
+      expect(jobDoc()).not.toHaveProperty("company_auto_send_check");
+      expect(jobDoc()).not.toHaveProperty("company_auto_send_fanout");
       expect(sendRows()).toEqual([]);
+      // The sweep looks at it once, finds no company and puts it off; the next pass does not read it.
+      expect(await sweepAutomaticSends()).toMatchObject({ examined: 1, sent: 0 });
+      expect(jobDoc()).toMatchObject({ company_auto_send_check: { checks: 0, reason: "no_companies" } });
+      expect(jobDoc()).not.toHaveProperty("company_auto_send_fanout");
       expect(await sweepAutomaticSends()).toMatchObject({ examined: 0 });
       const north = `robotTeamAccess/${sha(NORTH.email)}`;
       state.docs.set(north, { ...(state.docs.get(north) as object), termsAcceptance: terms.get(north) });
