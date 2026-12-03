@@ -44,4 +44,22 @@ describe("Blueprint Work request-log privacy", () => {
     }
     expect(privateWorkLogPath("/api/site-task-brief-other/x")).toBe("/api/site-task-brief-other/x");
   });
+
+  // Security audit, 2026-12-02: the 30-day "Your jobs" list link was logged in full, and a 5xx carried it to Slack.
+  it("removes the poster's jobs-list link, and the job and claim links from the pages they open", () => {
+    const link = `v1.${"e".repeat(40)}.${"f".repeat(43)}`;
+    const cases: Array<[string, string]> = [
+      [`/api/your-jobs/${link}`, "/api/your-jobs/[link]"],
+      [`/api/your-jobs/${link}/open`, "/api/your-jobs/[link]/open"],
+      [`/api/your-jobs/${link}/jobs/job-9/thumbnail?w=200`, "/api/your-jobs/[link]/jobs/job-9/thumbnail"],
+      [`/your-jobs/${link}`, "/your-jobs/[link]"],
+      [`/capture-upload/${link}`, "/capture-upload/[link]"],
+      [`/claim/${link}?from=email`, "/claim/[link]"],
+    ];
+    for (const [url, logged] of cases) {
+      expect(privateWorkLogPath(url)).toBe(logged);
+      expect(privateWorkLogPath(url)).not.toContain(link);
+    }
+    expect(privateWorkLogPath("/your-jobs")).toBe("/your-jobs");
+  });
 });

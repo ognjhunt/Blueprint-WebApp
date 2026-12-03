@@ -3,6 +3,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import type { ReactNode } from "react";
 import { clearLiveWebhooks } from "./liveWebhooks";
 import { clearLiveCredentials } from "./liveCredentials";
+import { forgetSharedReads } from "../../server/utils/sharedRead";
 
 // No unit test may start a live Firebase client from a shell that holds credentials: this setup runs before
 // every test file loads, so a test that imports the Firebase Admin module without a mock finds none. A test that
@@ -172,6 +173,10 @@ async function defaultFetch(input: RequestInfo | URL): Promise<Response> {
 
   return new Response("", { status: 200 });
 }
+
+// A server read kept for a minute and shared by every page (`server/utils/sharedRead.ts`) never outlives the test that made
+// it: each test starts from its own store.
+beforeEach(() => forgetSharedReads());
 
 beforeEach(() => {
   if (typeof window === "undefined") {

@@ -1,8 +1,9 @@
 // @vitest-environment node
 /**
- * Failover on "no funds" only: once per run, to a provider the data-class gate
- * permits for the lane's data, that is configured and priced, recorded on the
- * run. Fake adapters stand for each error class; nothing is sent anywhere.
+ * Failover on "no funds" and on an outage (a 5xx, a timeout, a dropped
+ * connection): once per run, to a provider the data-class gate permits for the
+ * lane's data, that is configured and priced, recorded on the run. Fake
+ * adapters stand for each error class; nothing is sent anywhere.
  *
  * The runs use the robot-fit ranking (the site's job text, the job's records and
  * public research notes); the list settings use the follow-up picker. Bound to a
@@ -139,8 +140,8 @@ describe("failover on no funds", () => {
   it.each([
     ["a plain rate limit", openAiError(429, "requests", "rate_limit_exceeded")],
     ["an authentication error", openAiError(401, "invalid_request_error", "invalid_api_key")],
-    ["an overload", openAiError(503, "server_error", "server_is_overloaded")],
-    ["an unknown error", new Error("socket hang up")],
+    ["a request the provider found invalid", openAiError(400, "invalid_request_error", "invalid_value")],
+    ["an error that is not the SDK's own", new Error("socket hang up")],
   ])("does not switch on %s", async (_name, error) => {
     runOpenAIResponsesTask.mockRejectedValue(error);
     const result = await runLane().catch((thrown) => ({ status: "failed", thrown, artifacts: undefined }));
@@ -198,6 +199,155 @@ describe("failover on no funds", () => {
     expect(result.artifacts?.provider_failover).toMatchObject({ from_provider: "openai_responses", to_provider: "anthropic_agent_sdk",
       second_attempt: { threw: true, error_class: "no_funds", http_status: 402, error_type: "billing_error" } });
     expect((await import("../agents/provider-funds")).isProviderCoolingDown("anthropic_agent_sdk")).toBe(true);
+  });
+});
+
+describe("failover on an outage (finding R3, 2026-12-02)", () => {
+  /** A first request that went unanswered, as the OpenAI adapter returns it: counted at its full reservation. */
+  const unanswered = (task: { provider: string; runtime: string; model: string }, outage: string, reservedUsd = 0.0103) => ({
+    status: "failed", provider: task.provider, runtime: task.runtime, model: task.model, tool_mode: "api",
+    error: "openai_provider_request_failed", requires_human_review: true, requires_approval: false,
+    artifacts: { provider_error: { error_class: "other", provider: task.provider, sdk: "openai", status: null, type: null, code: null },
+      provider_outage: outage, provider_responses: [{ response_id: null, request_status: "request_attempted_response_unreceived" }],
+      usage_samples: [{ estimated_total_cost_usd: null }], known_usage_subtotals: {},
+      usage: { calls: 1, estimated_total_cost_usd: null },
+      inference_reservation: { reconciled_cost_usd: reservedUsd, known_reported_cost_usd: null, unknown_usage_reserved_cost_usd: reservedUsd,
+        projected_max_cost_per_call_usd: reservedUsd, reconciled_cost_status: "includes_worst_case_reservations" } },
+  });
+  /** What the Anthropic adapter returns for one request with its usage priced. */
+  const priced = (task: { provider: string; runtime: string; model: string }, costUsd = 0.0004) => ({
+    ...completed(task), artifacts: { usage_samples: [{ response_id: "msg_1", estimated_total_cost_usd: costUsd }],
+      known_usage_subtotals: { estimated_total_cost_usd: costUsd },
+      usage: { prompt_tokens: 900, completion_tokens: 40, total_tokens: 940, prompt_cache_hit_tokens: 0, cache_write_tokens: 0,
+        uncached_input_cost_usd: costUsd, cache_write_cost_usd: 0, cached_read_cost_usd: 0, output_cost_usd: 0,
+        estimated_total_cost_usd: costUsd, estimated_cost_without_caching_usd: costUsd, estimated_savings_usd: 0 },
+      inference_reservation: { reconciled_cost_usd: costUsd, known_reported_cost_usd: costUsd, unknown_usage_reserved_cost_usd: 0,
+        projected_max_cost_per_call_usd: null, reconciled_cost_status: "reported_usage_pricing_estimate" } },
+  });
+
+  it.each([
+    ["a 503 overload", openAiError(503, "server_error", "server_is_overloaded"), 503],
+    ["a 500", openAiError(500, "server_error", undefined), 500],
+    ["a 502", openAiError(502, undefined, undefined), 502],
+  ])("switches once on %s, which charged nothing, and records why", async (_name, error, status) => {
+    runOpenAIResponsesTask.mockRejectedValue(error);
+    runAnthropicAgentSdkTask.mockImplementation(async (task) => priced(task));
+    const { logger } = await import("../logger");
+    const warn = vi.spyOn(logger, "warn");
+    const result = await runLane();
+    expect(result).toMatchObject({ status: "completed", provider: "anthropic_agent_sdk" });
+    expect(runOpenAIResponsesTask).toHaveBeenCalledTimes(1);
+    expect(runAnthropicAgentSdkTask).toHaveBeenCalledTimes(1);
+    expect(runAnthropicAgentSdkTask.mock.calls[0][0]).not.toHaveProperty("prior_attempts_cost_usd");
+    expect(result.artifacts?.provider_failover).toMatchObject({ trigger: "provider_outage", outage: "server_error",
+      first_attempt_cost_usd: 0, from_provider: "openai_responses", to_provider: "anthropic_agent_sdk", error: { http_status: status },
+      second_attempt: { threw: false, status: "completed" } });
+    // Nothing to add: the run costs what Anthropic cost.
+    expect(result.artifacts?.inference_reservation).toMatchObject({ reconciled_cost_usd: 0.0004 });
+    expect(warn.mock.calls.filter((call) => call[1] === "Agent task switched provider after an outage")).toHaveLength(1);
+    // An outage is not "no funds": OpenAI is asked first again on the next run.
+    expect((await import("../agents/provider-funds")).isProviderCoolingDown("openai_responses")).toBe(false);
+  });
+
+  it("switches on a timeout and counts the unanswered request at its reservation, against the same per-run cap", async () => {
+    runOpenAIResponsesTask.mockImplementation(async (task) => unanswered(task, "timeout"));
+    runAnthropicAgentSdkTask.mockImplementation(async (task) => priced(task));
+    const result = await runLane();
+    expect(result).toMatchObject({ status: "completed", provider: "anthropic_agent_sdk" });
+    // The second adapter counts the first request against the per-run cap.
+    expect(runAnthropicAgentSdkTask.mock.calls[0][0]).toMatchObject({ provider: "anthropic_agent_sdk", prior_attempts_cost_usd: 0.0103 });
+    expect(result.artifacts?.provider_failover).toMatchObject({ trigger: "provider_outage", outage: "timeout", first_attempt_cost_usd: 0.0103 });
+    // Both requests, in what the job's hold is settled at and in what the cost record counts.
+    const { runCostUsd } = await import("../utils/jobLaneSpend");
+    expect(runCostUsd(result)).toBeCloseTo(0.0107, 12);
+    const { extractAgentCostTelemetry } = await import("../utils/agentCostTelemetry");
+    const telemetry = extractAgentCostTelemetry({ id: "r", task_kind: "robot_fit_ranking", provider: result.provider,
+      model: result.model, artifacts: result.artifacts as Record<string, unknown>, created_at: new Date().toISOString() });
+    expect(telemetry).toMatchObject({ spend_accounting_status: "reserved_unknown", cost_estimate_usd: null });
+    expect(telemetry.conservative_spend_usd).toBeCloseTo(0.0107, 12);
+    expect(telemetry.spend_reservation).toMatchObject({ known_reported_cost_usd: 0.0004, unknown_calls: 1 });
+  });
+
+  it("switches on a dropped connection the adapter returned, and not on a timeout whose cost cannot be told", async () => {
+    runOpenAIResponsesTask.mockImplementation(async (task) => unanswered(task, "connection"));
+    runAnthropicAgentSdkTask.mockImplementation(async (task) => priced(task));
+    expect((await runLane()).artifacts?.provider_failover).toMatchObject({ outage: "connection" });
+    // Thrown with no HTTP status: the request may have been charged and nothing says how much.
+    runAnthropicAgentSdkTask.mockClear();
+    runOpenAIResponsesTask.mockReset();
+    runOpenAIResponsesTask.mockRejectedValue(new OpenAI.APIConnectionTimeoutError());
+    const result = await runLane();
+    expect(result.status).toBe("failed");
+    expect(runAnthropicAgentSdkTask).not.toHaveBeenCalled();
+    expect(result.artifacts?.provider_failover).toBeUndefined();
+  });
+
+  it.each([
+    ["a 400", { error_class: "bad_request", status: 400 }, null],
+    ["a 429 rate limit", { error_class: "rate_limited", status: 429 }, null],
+    ["a refusal", { error_class: "refused", status: null, type: "refusal" }, null],
+    ["a failure with no outage", { error_class: "other", status: null }, undefined],
+  ])("does not switch on %s returned by the adapter", async (_name, providerError, outage) => {
+    runOpenAIResponsesTask.mockImplementation(async (task) => ({ ...failedNoFunds(task),
+      artifacts: { provider_error: { provider: task.provider, sdk: "openai", type: null, code: null, ...providerError },
+        ...(outage !== undefined ? { provider_outage: outage } : {}), provider_responses: [],
+        inference_reservation: { reconciled_cost_usd: 0 } } }));
+    const result = await runLane();
+    expect(result.status).toBe("failed");
+    expect(runAnthropicAgentSdkTask).not.toHaveBeenCalled();
+    expect(result.artifacts?.provider_failover).toBeUndefined();
+  });
+
+  it("does not switch after the first provider answered or called a tool, outage or not", async () => {
+    runAnthropicAgentSdkTask.mockImplementation(async (task) => priced(task));
+    for (const trace of [{ provider_responses: [{ response_id: "resp_1", request_status: "response_received" }] },
+      { company_history_tool_calls: [{ name: "search" }] }, { mutation_reconciliation_required: true }]) {
+      runOpenAIResponsesTask.mockReset();
+      runOpenAIResponsesTask.mockImplementation(async (task) => { const failed = unanswered(task, "server_error");
+        return { ...failed, artifacts: { ...failed.artifacts, ...trace } }; });
+      const result = await runLane();
+      expect(result.status).toBe("failed");
+      expect(runAnthropicAgentSdkTask).not.toHaveBeenCalled();
+    }
+  });
+
+  it("returns the failure as it was when no other provider may take the lane's data", async () => {
+    runOpenAIResponsesTask.mockRejectedValue(openAiError(503, "server_error", "server_is_overloaded"));
+    await expect(runOpenAiOnly(picker)).resolves.toMatchObject({ status: "failed", provider: "openai_responses" });
+    expect(runAnthropicAgentSdkTask).not.toHaveBeenCalled();
+    const result = await runOpenAiOnly(picker);
+    expect(result.error).not.toContain("no_provider_with_funds");
+    expect(result.artifacts?.provider_failover).toBeUndefined();
+  });
+
+  it("switches at most once: a second provider that is also down ends the run", async () => {
+    runOpenAIResponsesTask.mockRejectedValue(openAiError(503, "server_error", "server_is_overloaded"));
+    runAnthropicAgentSdkTask.mockRejectedValue(Anthropic.APIError.generate(529, { type: "error",
+      error: { type: "overloaded_error", message: "x" } }, undefined, headers()));
+    const result = await runLane();
+    expect(result).toMatchObject({ status: "failed", provider: "anthropic_agent_sdk" });
+    expect(runOpenAIResponsesTask).toHaveBeenCalledTimes(1);
+    expect(runAnthropicAgentSdkTask).toHaveBeenCalledTimes(1);
+    expect(result.artifacts?.provider_failover).toMatchObject({ trigger: "provider_outage",
+      second_attempt: { threw: true, http_status: 529 } });
+  });
+});
+
+describe("providerOutageOf", () => {
+  it("reads 5xx, timeouts and dropped connections from either SDK, and nothing else", async () => {
+    const { providerOutageOf, ProviderRefusalError } = await import("../agents/provider-errors");
+    expect(providerOutageOf(openAiError(503, "server_error", "server_is_overloaded"))).toBe("server_error");
+    expect(providerOutageOf(Anthropic.APIError.generate(529, { type: "error", error: { type: "overloaded_error", message: "x" } },
+      undefined, headers()))).toBe("server_error");
+    expect(providerOutageOf(openAiError(408, undefined, undefined))).toBe("timeout");
+    expect(providerOutageOf(new OpenAI.APIConnectionTimeoutError())).toBe("timeout");
+    expect(providerOutageOf(new Anthropic.APIConnectionTimeoutError())).toBe("timeout");
+    expect(providerOutageOf(new Anthropic.APIConnectionError({ cause: new Error("ECONNRESET") }))).toBe("connection");
+    expect(providerOutageOf(new Error("wrapped", { cause: new OpenAI.APIConnectionError({}) }))).toBe("connection");
+    for (const status of [400, 401, 403, 404, 409, 422, 429]) expect(providerOutageOf(openAiError(status, undefined, undefined))).toBeNull();
+    expect(providerOutageOf(anthropicNoFunds())).toBeNull();
+    expect(providerOutageOf(new ProviderRefusalError("cyber", "msg_1"))).toBeNull();
+    expect(providerOutageOf(new Error("socket hang up"))).toBeNull();
   });
 });
 

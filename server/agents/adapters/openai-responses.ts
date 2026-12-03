@@ -12,8 +12,10 @@ import {
   getOpenAiMaxOutputTokens,
   getOpenAiReasoningEffort,
   getOpenAiTimeoutMs,
+  priorAttemptsCostUsd,
 } from "../provider-config";
 import type { AgentResult, NormalizedAgentTask } from "../types";
+import { classifyProviderError, providerOutageOf } from "../provider-errors";
 import {
   buildExplicitOpenAIRequest,
   cachePolicyEvidence,
@@ -149,6 +151,27 @@ function normalizeReportedOpenAIUsage(response: any, model: string): Record<stri
   return usage;
 }
 
+/** Every request's usage added up, with a field left null when any request's is unknown. */
+function aggregateOpenAIUsage(providerUsages: Array<Record<string, unknown>>) {
+  const knownUsageSubtotals: Record<string, number> = {};
+  const aggregateUsage: Record<string, unknown> = { calls: providerUsages.length };
+  for (const key of usageNumberFields) {
+    const values = providerUsages.map(usage => usage[key]).filter((value): value is number =>
+      typeof value === "number" && Number.isFinite(value));
+    if (values.length) knownUsageSubtotals[key] = values.reduce((sum, value) => sum + value, 0);
+    aggregateUsage[key] = values.length === providerUsages.length ? knownUsageSubtotals[key] : null;
+  }
+  const usageDetailStatus = providerUsages.every(usage => usage.usage_detail_status === "complete")
+    ? "complete" : providerUsages.every(usage => usage.usage_detail_status === "missing") ? "missing" : "partial";
+  const costStatus = typeof aggregateUsage.estimated_total_cost_usd === "number"
+    ? providerUsages[0].cost_status : usageDetailStatus === "complete"
+      ? "model_pricing_unknown" : usageDetailStatus === "missing" ? "usage_missing" : "usage_partial";
+  Object.assign(aggregateUsage, { usage_detail_status: usageDetailStatus, cost_status: costStatus,
+    cache_hit_ratio: typeof aggregateUsage.input_tokens === "number" && typeof aggregateUsage.cached_tokens === "number"
+      ? (aggregateUsage.input_tokens > 0 ? aggregateUsage.cached_tokens / aggregateUsage.input_tokens : 0) : null });
+  return { knownUsageSubtotals, aggregateUsage, usageDetailStatus, costStatus };
+}
+
 export async function runOpenAIResponsesTask<TInput, TOutput>(
   task: NormalizedAgentTask<TInput, TOutput>,
 ): Promise<AgentResult<TOutput>> {
@@ -241,6 +264,9 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
     : cacheInput;
   const { input: _unusedCacheInput, ...baseCacheControls } = cacheRequest;
   const accountingOnly = ACCOUNTING_ONLY_TASK_KINDS.has(task.kind);
+  // A run moved here after another provider's request may have been charged carries that request's reservation
+  // (`executeTask` in runtime.ts), so the per-run cap covers both providers' requests together.
+  const runCapUsd = openAiMaxInferenceCostUsd - priorAttemptsCostUsd(task);
   const initialCacheControls = baseCacheControls;
   const actualInputBytes = conservativeOpenAIInputTokenCeiling(initialInput);
   if (!accountingOnly && actualInputBytes > openAiMaxInputTokens) {
@@ -263,7 +289,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
     maxOutputTokens,
     policy: activeCachePolicy,
   });
-  if (!accountingOnly && projectedMaxCostUsd > openAiMaxInferenceCostUsd) {
+  if (!accountingOnly && projectedMaxCostUsd > runCapUsd) {
     return {
       status: "failed",
       provider: task.provider,
@@ -280,17 +306,71 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
   let conversationInput: any[] = Array.isArray(initialInput)
     ? [...initialInput]
     : [{ role: "user", content: initialInput }];
-  let response = await client.responses.create({
-    model: task.model,
-    previous_response_id: replayInput ? undefined : previousResponseId,
-    reasoning: {
-      effort: reasoningEffort,
-    },
-    parallel_tool_calls: true,
+  const inferenceReservation = (usages: Array<Record<string, unknown>>, reconciledCostUsd: number,
+    knownReportedCostUsd: number | null) => ({
+    input_token_ceiling: openAiMaxInputTokens,
     max_output_tokens: maxOutputTokens,
-    input: initialInput,
-    ...(initialCacheControls as any),
-  } as any);
+    projected_max_cost_per_call_usd: projectedMaxCostUsd,
+    reconciled_cost_usd: reconciledCostUsd,
+    reconciled_cost_status: usages.some(usage => typeof usage.estimated_total_cost_usd !== "number")
+      ? "includes_worst_case_reservations" : "reported_usage_pricing_estimate",
+    known_reported_cost_usd: knownReportedCostUsd,
+    unknown_usage_reserved_cost_usd: usages.filter(usage => typeof usage.estimated_total_cost_usd !== "number").length * projectedMaxCostUsd,
+    hard_cost_cap_usd: accountingOnly ? null : openAiMaxInferenceCostUsd,
+    spending_gated: !accountingOnly,
+    cache_hit_assumed_for_reservation: false,
+  });
+  let response;
+  try {
+    response = await client.responses.create({
+      model: task.model,
+      previous_response_id: replayInput ? undefined : previousResponseId,
+      reasoning: {
+        effort: reasoningEffort,
+      },
+      parallel_tool_calls: true,
+      max_output_tokens: maxOutputTokens,
+      input: initialInput,
+      ...(initialCacheControls as any),
+    } as any);
+  } catch (error) {
+    // The first request failed. Returned with its class, as the Anthropic adapter and a failed correction round here
+    // return theirs, so the runtime can move the run (`executeTask`) and the cost is told rather than lost. With no HTTP
+    // status (a timeout, a dropped connection) it may still have been billed and counts at its full reservation; an
+    // answered error status was not billed.
+    const providerError = classifyProviderError(error, "openai_responses");
+    const outage = providerOutageOf(error);
+    const mayHaveBeenBilled = providerError.status === null;
+    const usages = mayHaveBeenBilled ? [normalizeReportedOpenAIUsage(null, task.model)] : [];
+    const { knownUsageSubtotals, aggregateUsage, usageDetailStatus, costStatus } = aggregateOpenAIUsage(usages);
+    traceLogs.push({ event_type: "provider.request.failed", status: "error", code: "openai_provider_request_failed",
+      error_class: providerError.error_class, http_status: providerError.status, error_type: providerError.type,
+      error_code: providerError.code, provider_outage: outage, may_have_been_billed: mayHaveBeenBilled });
+    return {
+      status: "failed",
+      provider: task.provider,
+      runtime: task.runtime,
+      model: task.model,
+      tool_mode: task.tool_policy.mode,
+      error: "openai_provider_request_failed",
+      requires_human_review: true,
+      requires_approval: false,
+      artifacts: {
+        provider_error: providerError,
+        ...(outage ? { provider_outage: outage } : {}),
+        provider_responses: mayHaveBeenBilled ? [{ response_id: null, output: null, output_text: null, usage: null,
+          request_status: "request_attempted_response_unreceived", request_kind: "initial" }] : [],
+        usage_samples: usages,
+        known_usage_subtotals: knownUsageSubtotals,
+        usage_detail_status: usageDetailStatus,
+        cost_status: costStatus,
+        usage: aggregateUsage,
+        inference_reservation: inferenceReservation(usages, mayHaveBeenBilled ? projectedMaxCostUsd : 0,
+          mayHaveBeenBilled ? null : 0),
+      },
+      logs: traceLogs,
+    };
+  }
   const providerUsages: Array<Record<string, unknown>> = [
     normalizeReportedOpenAIUsage(response, task.model),
   ];
@@ -304,7 +384,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
     : projectedMaxCostUsd;
   if (
     !accountingOnly && (reconciledCostUsd > projectedMaxCostUsd + 1e-12
-    || reconciledCostUsd > openAiMaxInferenceCostUsd)
+    || reconciledCostUsd > runCapUsd)
   ) {
     throw new Error("OpenAI actual cost exceeded the reserved maximum");
   }
@@ -358,7 +438,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
       if (toolIterations >= 5 || outputRepairIterations >= (task.definition.max_output_corrections ?? Infinity)) {
         outputFailure = `OpenAI output repair limit reached: ${detail}`; break;
       }
-      if (!accountingOnly && reconciledCostUsd + projectedMaxCostUsd > openAiMaxInferenceCostUsd) {
+      if (!accountingOnly && reconciledCostUsd + projectedMaxCostUsd > runCapUsd) {
         outputFailure = `OpenAI output repair cost reservation refused: ${detail}`; break;
       }
       conversationInput = [...conversationInput, ...(Array.isArray((response as any).output) ? (response as any).output : []), {
@@ -383,7 +463,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
       toolIterations++; outputRepairIterations++;
       const usage = normalizeReportedOpenAIUsage(response, task.model); providerUsages.push(usage);
       reconciledCostUsd += typeof usage.estimated_total_cost_usd === "number" ? Number(usage.estimated_total_cost_usd) : projectedMaxCostUsd;
-      if (!accountingOnly && reconciledCostUsd > openAiMaxInferenceCostUsd + 1e-12) {
+      if (!accountingOnly && reconciledCostUsd > runCapUsd + 1e-12) {
         outputFailure = `OpenAI cumulative actual cost exceeded the configured cap during output repair: ${detail}`; break;
       }
       traceLogs.push({ event_type: "provider.output.repair", status: "info", summary: "Requested bounded final-output correction",
@@ -420,22 +500,7 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
     summary: outputFailure ?? "Validated OpenAI output against schema",
   });
 
-  const knownUsageSubtotals: Record<string, number> = {};
-  const aggregateUsage: Record<string, unknown> = { calls: providerUsages.length };
-  for (const key of usageNumberFields) {
-    const values = providerUsages.map(usage => usage[key]).filter((value): value is number =>
-      typeof value === "number" && Number.isFinite(value));
-    if (values.length) knownUsageSubtotals[key] = values.reduce((sum, value) => sum + value, 0);
-    aggregateUsage[key] = values.length === providerUsages.length ? knownUsageSubtotals[key] : null;
-  }
-  const usageDetailStatus = providerUsages.every(usage => usage.usage_detail_status === "complete")
-    ? "complete" : providerUsages.every(usage => usage.usage_detail_status === "missing") ? "missing" : "partial";
-  const costStatus = typeof aggregateUsage.estimated_total_cost_usd === "number"
-    ? providerUsages[0].cost_status : usageDetailStatus === "complete"
-      ? "model_pricing_unknown" : usageDetailStatus === "missing" ? "usage_missing" : "usage_partial";
-  Object.assign(aggregateUsage, { usage_detail_status: usageDetailStatus, cost_status: costStatus,
-    cache_hit_ratio: typeof aggregateUsage.input_tokens === "number" && typeof aggregateUsage.cached_tokens === "number"
-      ? (aggregateUsage.input_tokens > 0 ? aggregateUsage.cached_tokens / aggregateUsage.input_tokens : 0) : null });
+  const { knownUsageSubtotals, aggregateUsage, usageDetailStatus, costStatus } = aggregateOpenAIUsage(providerUsages);
   traceLogs.push({ event_type: "provider.telemetry.aggregated", status: "info",
     summary: "Aggregated reported OpenAI usage with explicit unknowns", usage: aggregateUsage });
 
@@ -473,19 +538,8 @@ export async function runOpenAIResponsesTask<TInput, TOutput>(
       cache_decision: activeCachePolicy.status === "enabled" ? "reusable" : "one_off",
       cache_decision_reason: activeCachePolicy.decision_reason,
       reusable_prefix_tokens: activeCachePolicy.economics.stable_prefix_tokens,
-      inference_reservation: {
-        input_token_ceiling: openAiMaxInputTokens,
-        max_output_tokens: maxOutputTokens,
-        projected_max_cost_per_call_usd: projectedMaxCostUsd,
-        reconciled_cost_usd: reconciledCostUsd,
-        reconciled_cost_status: providerUsages.some(usage => typeof usage.estimated_total_cost_usd !== "number")
-          ? "includes_worst_case_reservations" : "reported_usage_pricing_estimate",
-        known_reported_cost_usd: knownUsageSubtotals.estimated_total_cost_usd ?? null,
-        unknown_usage_reserved_cost_usd: providerUsages.filter(usage => typeof usage.estimated_total_cost_usd !== "number").length * projectedMaxCostUsd,
-        hard_cost_cap_usd: accountingOnly ? null : openAiMaxInferenceCostUsd,
-    spending_gated: !accountingOnly,
-        cache_hit_assumed_for_reservation: false,
-      },
+      inference_reservation: inferenceReservation(providerUsages, reconciledCostUsd,
+        knownUsageSubtotals.estimated_total_cost_usd ?? null),
     },
     continuation_state: {
       mutation_reconciliation_required: mutationReconciliationRequired,

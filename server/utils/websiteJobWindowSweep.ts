@@ -35,10 +35,10 @@
 import { LIVE_RUN_GRACE_SECONDS } from "./jobOutlook";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
-import { automationBatch } from "./automationBatch";
+import { backfillDuePage, dueDocs, JOB_WINDOW_SWEEP_DUE_FIELD, recheckAfterMs, setNextDue, stampDueIfMissing } from "./dueSweep";
 import { createAutomationLeaderLease, type AutomationLeaderLease } from "./automationLeaderLease";
 import { CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
-import { notifySiteActionNeeded } from "./siteActionNeeded";
+import { FIRST_VIDEO_REMINDER_AFTER_SECONDS, notifySiteActionNeeded } from "./siteActionNeeded";
 import { sponsorshipExecutionWindowUntil, sponsorshipWindowIntake } from "./sceneExecutionWindowExtension";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { earlyTaskHoldOf, isAwaitingSimulationRequestOutcome } from "./taskPreparationOutcome";
@@ -65,8 +65,8 @@ import { recordWorkerLoopPass } from "./workerHeartbeat";
 
 const JOBS = "inboundRequests";
 const SESSIONS = "captureUploadSessions";
-const CURSOR = "website_job_window_sweep";
-const NO_GRANT_CURSOR = "website_job_no_grant_sweep";
+const SITES_BACKFILL = "website_job_window_due_backfill_sites";
+const GRANTS_BACKFILL = "website_job_window_due_backfill_grants";
 const GRANT_SCHEMA = "website_scene_sponsorship.v1";
 const DEFAULT_BATCH = 25;
 
@@ -402,53 +402,102 @@ export async function sweepWebsiteJobNoGrant(requestId: string, nowMs = Date.now
 
 export type JobWindowSweepSummary = { examined: number; ended: number; failed: number };
 
+/** A look that failed is tried again at the next pass. */
+const FAILED_RETRY_MS = 60_000;
+
+/** When the site last did something on the job, from the job's own record: as `latestSiteActivityEpoch`, and its clock. */
+function lastActivityMs(record: Record<string, any>, requestId: string): number {
+  const clock = websiteJobNoGrantClock(record, requestId);
+  const epochs = [record.createdAt, record.site_task_brief_confirmed_at, record.claimed_at_iso].map(storedEpoch)
+    .filter((epoch): epoch is number => epoch !== null);
+  if (clock) epochs.push(clock.since_epoch);
+  return epochs.length ? Math.max(...epochs) * 1000 : NaN;
+}
+
 /**
- * One pass: a few granted jobs, in turn, then a few site jobs with no grant. The durable rotating cursor (`automationBatch`) is the
- * same one the other reconcilers use, so a job that cannot be read never starves the rest, and
- * every granted job is looked at again each rotation. One equality filter ordered by document
- * id, which the automatic single-field index serves: no composite index.
+ * When the sweep next looks at a site job (`JOB_WINDOW_SWEEP_DUE_FIELD`): never once it is withdrawn, which asks nothing
+ * and ends nothing more; otherwise the earliest of the end of its window (with any verified extension), the end of its
+ * no-grant clock, its first-video reminder, and a look for what nobody tells the sweep about (a recording received, a
+ * sentence still needed, a video too large), every five minutes in the week after the site's last activity and less
+ * often after (`recheckAfterMs`). `reader` reads an extension's scene intake.
+ */
+export async function nextWebsiteJobWindowSweepAtMs(requestId: string, record: Record<string, any> | undefined, nowMs: number,
+  reader: { get: (ref: any) => Promise<any> } = plainReader): Promise<number | null> {
+  if (!record || record.capture_withdrawal || projectWebsiteCaptureRights(record).consent_revoked) return null;
+  const times = [nowMs + recheckAfterMs(nowMs - lastActivityMs(record, requestId))];
+  const grant = record.website_scene_sponsorship;
+  if (grant) {
+    if (grant.request_id === requestId && typeof grant.expires_at_epoch === "number" && Number.isFinite(grant.expires_at_epoch))
+      times.push(grant.expires_at_epoch * 1000 > nowMs ? grant.expires_at_epoch * 1000
+        : await windowEnd(record, reader).then(end => end * 1000, () => NaN));
+  } else {
+    const clock = websiteJobNoGrantClock(record, requestId);
+    if (clock && !recordedWebsiteJobNoGrantEnding(record, requestId))
+      times.push(noGrantClockEndsAtEpoch(clock) * 1000, (clock.since_epoch + FIRST_VIDEO_REMINDER_AFTER_SECONDS) * 1000);
+  }
+  return Math.min(...times.filter(at => Number.isFinite(at) && at > nowMs));
+}
+
+/**
+ * One pass: the site jobs and granted jobs due a look (`JOB_WINDOW_SWEEP_DUE_FIELD`, earliest first, at most `limit`).
+ * Each is looked at as before: the site's ask (`siteActionNeeded.ts`), then its window if it has a grant, else its
+ * no-grant clock. Then its next look is set from the record as the look left it. One inequality on one field, which the
+ * automatic single-field index serves: no composite index, and a job with nothing due costs nothing. A job that cannot
+ * be read is looked at again at the next pass, after the others due before it.
+ *
+ * Jobs from before the due time are given one by a lazy backfill over the two queries this sweep used to rotate through
+ * (every site job, and every granted job), due at once (`dueSweep.ts`).
  */
 export async function sweepWebsiteJobWindows(options: { limit?: number; now?: () => number } = {}): Promise<JobWindowSweepSummary> {
   const summary: JobWindowSweepSummary = { examined: 0, ended: 0, failed: 0 };
   if (!db) return summary;
+  const store = db;
+  const now = options.now ?? Date.now;
   const limit = Math.max(1, Math.min(options.limit ?? DEFAULT_BATCH, 100));
-  const query = db.collection(JOBS).where("website_scene_sponsorship.schema_version", "==", GRANT_SCHEMA);
-  let rows = await automationBatch(db, query, CURSOR, limit);
-  if (!rows.docs.length) rows = await automationBatch(db, query, CURSOR, limit);
-  for (const row of rows.docs) {
-    summary.examined += 1;
-    try {
-      const result = await sweepWebsiteJobWindow(row.id, (options.now ?? Date.now)(), row.data());
-      if (result === "ended_no_notice") {
-        summary.ended += 1;
-        logger.info({ requestId: row.id, result }, "A job's window ended with no outcome; the job was ended");
-      }
-    } catch (error) {
-      summary.failed += 1;
-      logger.warn({ err: error, requestId: row.id }, "A job's window could not be checked; the next rotation reads it again");
-    }
-  }
-  // The same pass, over the site jobs that have no grant: its own rotating cursor over one plaintext
-  // equality filter (automatic index). A job with a grant is the turn above's and is not counted here.
-  const sites = db.collection(JOBS).where("request.buyerType", "==", "site_operator");
-  let waiting = await automationBatch(db, sites, NO_GRANT_CURSOR, limit);
-  if (!waiting.docs.length) waiting = await automationBatch(db, sites, NO_GRANT_CURSOR, limit);
-  for (const row of waiting.docs) {
+  const passMs = now();
+  for (const [name, query] of [[SITES_BACKFILL, store.collection(JOBS).where("request.buyerType", "==", "site_operator")],
+    [GRANTS_BACKFILL, store.collection(JOBS).where("website_scene_sponsorship.schema_version", "==", GRANT_SCHEMA)]] as const)
+    await backfillDuePage({ name, query, field: JOB_WINDOW_SWEEP_DUE_FIELD, pageSize: 100, nowMs: passMs,
+      visit: doc => stampDueIfMissing(doc.ref, JOB_WINDOW_SWEEP_DUE_FIELD, passMs) });
+  for (const row of await dueDocs(JOBS, JOB_WINDOW_SWEEP_DUE_FIELD, passMs, limit)) {
+    const record = row.data();
+    let retry = false;
     // Whatever the clock says: a job that cannot continue without the site is told once per ask (`siteActionNeeded.ts`).
-    await notifySiteActionNeeded(row.id, row.data(), (options.now ?? Date.now)())
-      .catch(error => logger.warn({ err: error, requestId: row.id }, "Could not read a site job's ask; the next rotation tries again"));
-    if (row.data()?.website_scene_sponsorship) continue;
-    summary.examined += 1;
-    try {
-      const result = await sweepWebsiteJobNoGrant(row.id, (options.now ?? Date.now)(), row.data());
-      if (result === "ended_no_notice") {
-        summary.ended += 1;
-        logger.info({ requestId: row.id, result }, "A job that never received a grant waited as long as a window lasts; the job was ended");
+    if (record?.request?.buyerType === "site_operator")
+      await notifySiteActionNeeded(row.id, record, now()).catch(error => {
+        retry = true;
+        logger.warn({ err: error, requestId: row.id }, "Could not read a site job's ask; the next pass tries again");
+      });
+    if (record?.website_scene_sponsorship?.schema_version === GRANT_SCHEMA) {
+      summary.examined += 1;
+      try {
+        const result = await sweepWebsiteJobWindow(row.id, now(), record);
+        if (result === "ended_no_notice") {
+          summary.ended += 1;
+          logger.info({ requestId: row.id, result }, "A job's window ended with no outcome; the job was ended");
+        }
+      } catch (error) {
+        summary.failed += 1; retry = true;
+        logger.warn({ err: error, requestId: row.id }, "A job's window could not be checked; the next pass reads it again");
       }
-    } catch (error) {
-      summary.failed += 1;
-      logger.warn({ err: error, requestId: row.id }, "A job with no grant could not be checked; the next rotation reads it again");
+    } else if (record?.request?.buyerType === "site_operator" && !record.website_scene_sponsorship) {
+      summary.examined += 1;
+      try {
+        const result = await sweepWebsiteJobNoGrant(row.id, now(), record);
+        if (result === "ended_no_notice") {
+          summary.ended += 1;
+          logger.info({ requestId: row.id, result }, "A job that never received a grant waited as long as a window lasts; the job was ended");
+        }
+      } catch (error) {
+        summary.failed += 1; retry = true;
+        logger.warn({ err: error, requestId: row.id }, "A job with no grant could not be checked; the next pass reads it again");
+      }
     }
+    await setNextDue(row.ref, JOB_WINDOW_SWEEP_DUE_FIELD, record?.[JOB_WINDOW_SWEEP_DUE_FIELD], async (current, tx) => {
+      const nowMs = now();
+      const next = await nextWebsiteJobWindowSweepAtMs(row.id, current, nowMs, tx);
+      return retry && next !== null ? Math.min(next, nowMs + FAILED_RETRY_MS) : next;
+    }).catch(error => logger.warn({ err: error, requestId: row.id }, "Could not set when the job is next looked at; it is due as it was"));
   }
   return summary;
 }

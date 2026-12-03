@@ -63,6 +63,11 @@ export const siteTaskBriefReadingTask: StructuredTaskDefinition<
   kind: "site_task_brief_reading",
   default_provider: getStructuredAutomationProvider("site_task_brief_reading"),
   model_by_provider: getTaskModelByProvider("site_task_brief_reading"),
+  // A summary and up to twelve proposals, each with a quote and a one-line reading, and the thinking of the lane's
+  // effort (medium unless set): one request at its own ceiling and no correction round, as the other job lanes, so the
+  // job's cap holds one call rather than the whole $5 per-run cap (finding M1, 2026-12-02; `jobLaneSpend.ts`).
+  max_output_tokens_ceiling: 6_000,
+  max_output_corrections: 0,
   output_schema: siteTaskBriefReadingOutputSchema,
   tool_policy: { mode: "api", prefer_direct_api: true },
   build_outcome_contract() {

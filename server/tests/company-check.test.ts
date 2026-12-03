@@ -344,6 +344,34 @@ describe("the 90-day re-check", () => {
     expect(stored(id)).toMatchObject({ status: "approved" });
   });
 
+  // Efficiency audit (2026-12-02): the step read every approved company every five minutes, for a check due every 90 days.
+  it("reads one document a pass until the earliest approved company is due, and at least every hour reads them all", async () => {
+    const { id, checkedAt } = await approvedCompany();
+    const record = stored(id);
+    const seed = (count: number) => {
+      for (const key of [...state.docs.keys()]) if (key.includes("/copy-")) state.docs.delete(key);
+      for (let i = 0; i < count; i += 1) {
+        const email = `copy-${i}@arm.example`;
+        state.docs.set(`${early.ROBOT_TEAM_ACCESS_COLLECTION}/${early.accessRecordId(email)}`, { ...record, email });
+      }
+    };
+    const readsOfOnePass = async (nowMs: number) => {
+      state.reads = 0;
+      const checked = await check.recheckApprovedCompanies(nowMs, deps({ now: at(nowMs) }));
+      return { reads: state.reads, checked };
+    };
+    for (const count of [10, 500]) {
+      seed(count);
+      state.docs.delete("automationCursors/company_recheck_next");
+      expect((await readsOfOnePass(checkedAt + DAY)).reads).toBeGreaterThan(count);
+      expect(await readsOfOnePass(checkedAt + DAY + 5 * 60_000)).toEqual({ reads: 1, checked: 0 });
+      expect((await readsOfOnePass(checkedAt + DAY + 60 * 60_000)).reads).toBeGreaterThan(count);
+    }
+    // The 90th day still checks them, three a pass, the next pass straight after.
+    expect(await readsOfOnePass(checkedAt + 90 * DAY)).toMatchObject({ checked: 3 });
+    expect(await readsOfOnePass(checkedAt + 90 * DAY + 5 * 60_000)).toMatchObject({ checked: 3 });
+  });
+
   it("tries a website that did not answer again the next day, and tells the owner only on the third failure in a row", async () => {
     const { id, checkedAt } = await approvedCompany();
     const down = (ms: number) => deps({ now: at(ms), fetchPage: vi.fn(async () => { throw new Error("timeout"); }) });

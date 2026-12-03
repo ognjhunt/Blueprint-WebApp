@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Router, Request, Response } from "express";
+import rateLimit from "express-rate-limit";
 import { logger } from "../logger";
 import { getHostedSessionLiveStoreStatus } from "../utils/hosted-session-live-store";
 import { buildLaunchReadinessWithWorkerFacts } from "../utils/launch-readiness";
@@ -9,6 +10,7 @@ import { probeTaskEvaluationLaunchStore } from "../utils/taskEvaluationLaunchSto
 import { adminRoleDocFallbackStatus } from "../utils/access-control";
 import { readWorkerHeartbeat, type WorkerHeartbeatReading } from "../utils/workerHeartbeat";
 import { readOutboxStall, type OutboxStallReading } from "../utils/captureOutboxHealth";
+import { createRateLimitRedisStore } from "../utils/rate-limit-redis";
 
 const router = Router();
 
@@ -119,7 +121,16 @@ router.get("/health/outbox", async (_req: Request, res: Response) => {
  * Returns 200 if server is ready to accept traffic
  * Could include checks for database, cache, etc.
  */
-router.get("/health/ready", async (req: Request, res: Response) => {
+/**
+ * The readiness check reads Firestore and the worker's heartbeat on every call, and anyone may call it. Thirty a
+ * minute from one address is far more than the deploy gate, the smoke test, a rollback or a monitor asks (audit,
+ * 2026-12-02); the global API limit skips /health.
+ */
+const readinessLimiter = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false,
+  store: createRateLimitRedisStore("rl:health-ready:"),
+  handler: (_req, res) => { res.status(429).json({ status: "rate_limited", timestamp: new Date().toISOString() }); } });
+
+router.get("/health/ready", readinessLimiter, async (req: Request, res: Response) => {
   try {
     // With what the worker reported: it sends a site's withdrawal and may hold other settings than this process.
     const baseReadiness = await buildLaunchReadinessWithWorkerFacts();

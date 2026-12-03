@@ -77,9 +77,17 @@ function seedJob(changes: Record<string, unknown> = {}, id = "job-one", brief = 
     contact: { email: "encrypted:owner@example.com" }, ...changes });
   if (brief) docs.set(`siteTaskBriefs/${id}`, { requestId: id, summary: "Move the rigid part to its tray" });
 }
-/** Nothing but the sweep's own rotating cursors was written. */
-const snapshot = () => new Map([...docs.entries()].filter(([key]) => !key.startsWith("automationCursors/"))
-  .map(([key, value]) => [key, structuredClone(value)]));
+/**
+ * Every record but the sweep's own bookkeeping: its backfill cursor, and the time it next looks at a job
+ * (`window_sweep_due_at_ms`). Nothing else may be written.
+ */
+const withoutBookkeeping = (entries: Iterable<[string, unknown]>) => new Map([...entries]
+  .filter(([key]) => !key.startsWith("automationCursors/"))
+  .map(([key, value]) => {
+    const { window_sweep_due_at_ms: _due, ...rest } = structuredClone(value) as Record<string, unknown>;
+    return [key, rest];
+  }));
+const snapshot = () => withoutBookkeeping(docs.entries());
 /** What a job page shows, from the same reader and projection the two job pages use. */
 const page = async (extra: Record<string, unknown> = {}) => projectTaskStatus(taskStatusInputFrom({ briefDrafted: true, stage: null,
   hasStoredCapture: recording.received === true, jobWorkWindow: await websiteJobWorkWindow(job()), ...extra } as never));
@@ -130,10 +138,9 @@ describe.each([
     // The job page says the same sentence, the way a window ending shows.
     expect(await page()).toMatchObject({ decision: "ended", headline: message, operatorAction: null, stage: null });
 
-    // Re-running the sweep sends nothing more.
-    for (const seconds of [WINDOW + 60, WINDOW + 30 * DAY]) {
-      expect(await sweepAt(seconds)).toEqual({ examined: 1, ended: 0, failed: 0 });
-    }
+    // Re-running the sweep sends nothing more. A minute on the job is not due a look; a month on it is, and nothing changes.
+    expect(await sweepAt(WINDOW + 60)).toEqual({ examined: 0, ended: 0, failed: 0 });
+    expect(await sweepAt(WINDOW + 30 * DAY)).toEqual({ examined: 1, ended: 0, failed: 0 });
     expect(job().website_job_no_grant_ending).toEqual(ending);
     // A reminder still queued when the job ended is no longer true, so it is cancelled, never sent.
     await deliverOutbox();
@@ -250,7 +257,7 @@ describe("a job the no-grant clock must leave alone", () => {
     const before = new Map([...docs.entries()].map(([key, value]) => [key, structuredClone(value)]));
     expect(await sweepWebsiteJobNoGrant("job-one", at(0))).toBe(result);
     await sweepAt(WINDOW * 3);
-    const after = new Map([...docs.entries()].filter(([key]) => !key.startsWith("automationCursors/")));
+    const after = withoutBookkeeping(docs.entries());
     expect(after).toEqual(before);
     expect(outbox()).toHaveLength(0);
   });

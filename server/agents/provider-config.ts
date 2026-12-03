@@ -261,6 +261,16 @@ export function getAgentMaxInferenceCostUsd(): number {
   return boundedPositiveNumber(process.env.BLUEPRINT_OPENAI_AGENT_MAX_INFERENCE_COST_USD, 5, 100);
 }
 
+/**
+ * What an earlier provider's requests in the same run may have cost, carried
+ * to the provider the run moved to (`executeTask` in runtime.ts), so the
+ * per-run cap above covers both together. 0 on a first attempt.
+ */
+export function priorAttemptsCostUsd(task: { prior_attempts_cost_usd?: number }): number {
+  const value = task.prior_attempts_cost_usd;
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 export function getAgentMaxInputTokens(): number {
   return Math.floor(boundedPositiveNumber(process.env.BLUEPRINT_OPENAI_AGENT_MAX_INPUT_TOKENS, 100_000, 1_000_000));
 }
@@ -861,7 +871,8 @@ export type FailoverDecision =
 export type FailoverSkipReason = "run_cap_not_enforced" | "cooling_down_no_funds" | "mutation_reconciliation_unsupported";
 
 /**
- * Where a run goes after its provider answered "no funds": the next provider
+ * Where a run goes after its provider answered "no funds" or was down (an
+ * outage, `providerOutageOf`): the next provider
  * in the lane's order that the gate permits for the lane's data, that is
  * configured (for Anthropic, with a priced, supported model), that enforces
  * the per-run cap, and that is not itself cooling down after "no funds".

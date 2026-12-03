@@ -69,6 +69,7 @@ import { accessRecordId, ROBOT_TEAM_ACCESS_COLLECTION } from "./robotTeamEarlyAc
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { readJobFacts } from "./jobFacts";
 import { companyIdentityOf, resetPublicCompaniesCache } from "./companyProfileCache";
+import { sharedRead } from "./sharedRead";
 import { jobReadingOf } from "./siteRobotFit";
 import { profileTextForNameCheck } from "../../client/src/lib/companyProfiles";
 import { companyProfileLineKey, screenCompanyProfileLine } from "./freeTextScreening";
@@ -86,12 +87,26 @@ const COMPANY_ID = /^[a-f0-9]{64}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Far above any real count of published offers; a single-field query, no extra index. */
 const OFFER_READ_LIMIT = 2000;
+/** How long the site's pages keep one read of the published offers: an offer saved in another process shows within it. */
+export const PUBLISHED_OFFERS_KEPT_MS = 60_000;
 type Tx = FirebaseFirestore.Transaction;
 type Data = Record<string, any>;
 
 function requireDb() {
   if (!db) throw new Error("pilot_offer_store_unavailable");
   return db;
+}
+
+/**
+ * The published offers as a site's job page reads them (`pilotOffersForSite`): one read shared by every page for a minute
+ * (`sharedRead.ts`; efficiency audit 2026-12-02, E2), so a page view does not read every company's offer. A save here is
+ * read again at once (`forgetPublishedOffers`). Only what a page shows: the site's press reads the offer, the company and
+ * the request itself, in its own transaction (`requestPilot`), and every email reads them when it goes.
+ */
+const publishedOffersShown = sharedRead(() => publishedOfferRecords(requireDb(), OFFER_READ_LIMIT), PUBLISHED_OFFERS_KEPT_MS);
+/** An offer was saved, or its icon stored, here: the next page reads the published offers again. */
+export function forgetPublishedOffers(): void {
+  publishedOffersShown.forget();
 }
 
 /* ------------------------------------------------------------------ the company's offer */
@@ -367,7 +382,8 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     // A published offer may now fit jobs that no offer fit before: the sweep walks the jobs (`siteOfferNotice.ts`).
     if (input.offer.published) markSiteOfferNoticesDue(tx, atIso);
     return { ok: true, offer: pilotOfferViewOf(stored)!, ...(profile.unchecked ? { pastWorkUnchecked: true as const } : {}) };
-  });
+  // The site's pages read the published offers again at once.
+  }).finally(forgetPublishedOffers);
 }
 
 /**
@@ -595,7 +611,7 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   const jobRef = store.collection(JOBS).doc(jobId);
   const [published, requests, introductions, { introductionStatementVersionOf }, fitJob, { siteSentenceSource, siteSuccessRuleSource },
     { storedAliases, COMPANY_RESPONSES_COLLECTION, answerConsentsToIntroduction }] = await Promise.all([
-    publishedOfferRecords(store, OFFER_READ_LIMIT),
+    publishedOffersShown.get(),
     jobRef.collection(PILOT_REQUESTS_COLLECTION).limit(OFFER_READ_LIMIT).get(),
     jobRef.collection("introductions").limit(OFFER_READ_LIMIT).get(),
     import("./jobIntroductions"), pilotFitJobOf(record, input.taskFamily), import("./companyJobPage"), import("./jobCompanies")]);
@@ -610,18 +626,24 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
   const offers = new Map(published.map(doc => [doc.id, doc.data() as Data]));
   const aliases = storedAliases(record);
   const words = { sentence: siteSentenceSource(input.brief), done: siteSuccessRuleSource(input.brief) || null };
-  const shown: SitePilotOffer[] = [];
-  for (const companyId of ids) {
-    const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get()).data();
-    const name = offerCompanyShownToSite(company);
-    if (!name) continue;
+  // One card per company, in id order, read together. A company with no request on this job is shown only when one of its
+  // published offers fits, which is read from its offer alone: the companies whose offers do not fit are never read
+  // (efficiency audit 2026-12-02, E2). The company's own record is read, fresh, for every card shown.
+  const cardOf = async (companyId: string): Promise<SitePilotOffer | null> => {
     // A request from before the emailed-link rule is read as none: the card offers its button again.
     const request = pressedBeforeEmailedLinkRule(requested.get(companyId), record) ? undefined : requested.get(companyId);
+    // A company the site already accepted is met through its application, not offered again here. The one offer of the
+    // company that fits this job (owner, 2026-11-30; `offerChosenForJob`).
+    const chosen = request || introduced.has(companyId) ? null : offerChosenForJob(offers.get(companyId), fitJob);
+    if (!request && !chosen) return null;
+    const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get()).data();
+    const name = offerCompanyShownToSite(company);
+    if (!name) return null;
     if (request) {
       const offer = sanitizePilotOfferBody(request.offerSnapshot);
       const requestedAtIso = instant(request.requestedAtIso);
       const offeredAtIso = request.origin === "company" ? instant(request.offeredAtIso) : null;
-      if (!offer || (!requestedAtIso && !offeredAtIso)) continue;
+      if (!offer || (!requestedAtIso && !offeredAtIso)) return null;
       const answer = (await jobRef.collection(COMPANY_RESPONSES_COLLECTION).doc(companyId).get()).data();
       const outcome = outcomes.get(companyId) ?? { kind: "none" as const };
       const state = pilotRequestStateOf(request, answer, introduced.has(companyId), cancelReasonOf(outcome));
@@ -638,19 +660,14 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
       const reason = state === "declined" && entry?.kind === "answered" ? entry.reason : undefined;
       const introducedAtIso = state === "confirmed" ? await introductionMadeAtIso(jobId, companyId) : null;
       const sheet = introducedAtIso ? pilotSheetOf(request, words) : null;
-      shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
+      return { offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer),
         // What the fit left open, read from the terms the request holds; the robots never leave a fact open.
         unknown: pilotOfferFit(offer, fitJob, []).unknown, ...await markOf(companyId, company),
         request: { state, ...(requestedAtIso ? { requestedAtIso } : {}), ...(offeredAtIso ? { offeredAtIso, origin: "company" as const } : {}),
           ...(reason ? { reason } : {}), ...(refusal ? { refusal } : {}), ...(retry ? { retry: true as const } : {}),
-          ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) } });
-      continue;
+          ...(introducedAtIso ? { introducedAtIso } : {}), ...(sheet ? { sheet } : {}) } };
     }
-    // A company the site already accepted is met through its application, not offered again here.
-    if (introduced.has(companyId) || !companyMayOffer(companyId, company)) continue;
-    // The one offer of the company that fits this job (owner, 2026-11-30; `offerChosenForJob`).
-    const chosen = offerChosenForJob(offers.get(companyId), fitJob);
-    if (!chosen) continue;
+    if (!chosen || !companyMayOffer(companyId, company)) return null;
     const { offer: { body: offer, data: own }, fit } = chosen;
     // The company said Not a fit on this job (S2-5): the card stays, with no request, and its reason only as Applicants
     // shows it (cleared for the site, `companyWordsForSite`), else none.
@@ -659,12 +676,13 @@ export async function pilotOffersForSite(jobId: string, record: Data, input: { t
     const entry = alias ? input.activity?.entries.find(row => row.kind === "answered" && row.alias === alias) : undefined;
     const reason = entry?.kind === "answered" && entry.state === "declined" ? entry.reason : undefined;
     // Only a boolean of the company's switch for that offer, for the tag: nothing else of it.
-    shown.push({ offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
+    return { offerRef: pilotOfferRef(jobId, companyId), company: name, offer, revision: pilotOfferRevision(offer), unknown: fit.unknown,
       ...(fit.weightPartly ? { weightPartly: true as const } : {}),
       ...(!notAFit && autoIntroduceAgreement(own, offer) ? { introducesAtOnce: true as const } : {}),
       ...(notAFit ? { notAFit: reason ? { reason } : {} } : {}),
-      ...await markOf(companyId, company) });
-  }
+      ...await markOf(companyId, company) };
+  };
+  const shown = (await Promise.all(ids.map(cardOf))).filter((card): card is SitePilotOffer => card !== null);
   return { offers: shown, introductionStatementVersion: await introductionStatementVersionOf(record),
     // A video is optional (owner, 2026-11-29): what a draft waits for is its listing, never a video.
     ...(draft ? { waitingForListing: true as const } : {}) };

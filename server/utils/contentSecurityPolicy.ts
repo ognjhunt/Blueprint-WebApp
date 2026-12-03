@@ -43,8 +43,8 @@ export function buildContentSecurityPolicy({
   isProduction,
   recaptchaEnterprise = false,
 }: ContentSecurityPolicyOptions) {
+  // No cdnjs: nothing the site serves loads a script or worker from it (a full client build, 2026-12-02).
   const cspScriptAllowlist = uniqueNonEmpty([
-    "https://cdnjs.cloudflare.com",
     "https://apis.google.com",
     "https://accounts.google.com",
     "https://maps.googleapis.com",
@@ -76,7 +76,7 @@ export function buildContentSecurityPolicy({
     "font-src 'self' https://fonts.gstatic.com data:",
     `frame-src 'self' https://www.youtube-nocookie.com https://*.firebaseapp.com${
       recaptchaEnterprise ? ` ${RECAPTCHA_FRAME_HOSTS.join(" ")}` : ""}`,
-    "worker-src 'self' blob: https://cdnjs.cloudflare.com",
+    "worker-src 'self' blob:",
     "media-src 'self' blob: https:",
     `connect-src 'self' data: ${
       isProduction ? "" : "http://localhost:5173 ws://localhost:5173"

@@ -25,6 +25,11 @@ vi.mock("../utils/taskEvaluationLaunchForwardWorker", () => ({
   startTaskEvaluationLaunchForwardWorker,
 }));
 vi.mock("../config/env", () => ({ validateEnv }));
+const releaseAutomationLeases = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../utils/automationLeaderLease", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../utils/automationLeaderLease")>()),
+  releaseAutomationLeases,
+}));
 vi.mock("../logger", () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   attachRequestMeta: (meta: Record<string, unknown>) => meta,
@@ -78,6 +83,16 @@ describe("worker entrypoint", () => {
     expect(stopWebsiteDeletions).toHaveBeenCalledTimes(1);
     expect(stopWebsiteJobWindowSweep).toHaveBeenCalledTimes(1);
   });
+
+  it("hands back its leases once every loop has stopped (audit R2, 2026-12-02)", async () => {
+    startTaskEvaluationLaunchForwardWorker.mockReturnValue(vi.fn());
+    const { startWorker } = await import("../worker");
+    const handle = startWorker();
+    stopWebsiteDeletions.mockImplementation(() => expect(releaseAutomationLeases).not.toHaveBeenCalled());
+    await handle.stop();
+    expect(stopWebsiteDeletions).toHaveBeenCalledTimes(1);
+    expect(releaseAutomationLeases).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("web process", () => {
@@ -86,6 +101,14 @@ describe("web process", () => {
   it("runs no automation scheduler and delivers customer email through the outbox pump", () => {
     expect(indexSource).not.toContain("startOpsAutomationScheduler");
     expect(indexSource).toContain("startOutboxPump()");
+  });
+
+  it("stops cleanly on SIGTERM: the pump and monitor, the server's connections, then the leases (audit R2)", () => {
+    expect(indexSource).toContain(
+      'exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopBetaOpsMonitor] }));');
+    // `npm run start` is Render's command; `exec` hands npm's forwarded SIGTERM to node instead of leaving it with `sh`.
+    const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8"));
+    expect(pkg.scripts.start).toBe("NODE_ENV=production exec node dist/index.js");
   });
 });
 

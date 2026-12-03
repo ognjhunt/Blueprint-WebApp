@@ -50,7 +50,9 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.rows.clea
             } }; });
         } return action(); } } }); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-async function ready() { await screen.findByRole('form', { name: 'Start a job' }); await act(async () => { }); }
+// The form is on screen at once (walk finding F1); it has taken up its account's saved copy once it no longer holds a
+// screen's height for the check.
+async function ready() { await screen.findByRole('form', { name: 'Start a job' }); await vi.waitFor(() => expect(document.querySelector('.dj-start-pending')).toBeNull()); await act(async () => { }); }
 it('queued autosave checks mounted account inside the lock before writing', async () => {
     const view = render(<SiteCaptureStart />);
     await ready();
@@ -196,7 +198,10 @@ it('FIFO: a Start a new job queued before switching accounts A to B to A stays d
     expect(screen.getByRole('button',{name:'Starting a new job…'})).toBeDisabled();
     state.user=null;view.rerender(<SiteCaptureStart />);await ready();
     state.user=oldUser;view.rerender(<SiteCaptureStart />);
-    expect(screen.getByText(/^Loading…$/)).toBeVisible();
+    // A fresh form, still checking the account's saved copy behind the queued request: nothing of it is offered yet.
+    expect(document.querySelector('.dj-start-pending')).not.toBeNull();
+    expect(screen.queryByRole('button',{name:'Return to saved job'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Post my job'})).toBeDisabled();
     await act(async()=>{unlock();await blocker;});
     await screen.findByRole('button',{name:'Return to saved job'});
     expect(localStorage.getItem(key)).toBe(before);

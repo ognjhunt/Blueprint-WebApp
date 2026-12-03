@@ -11,6 +11,17 @@
 export type StoredDoc = Record<string, unknown>;
 
 /**
+ * A real `FieldValue.increment(n)` (from `firebase-admin/firestore`), applied
+ * as Firestore applies it in a merge: added to the number already there, or to
+ * 0. Read by its shape, so a test that reloads its modules still matches it.
+ */
+function incrementOperand(value: unknown): number | null {
+  if (!value || typeof value !== "object") return null;
+  const transform = value as { methodName?: unknown; operand?: unknown };
+  return transform.methodName === "FieldValue.increment" && typeof transform.operand === "number" ? transform.operand : null;
+}
+
+/**
  * What `FieldValue.delete()` resolves to here.
  *
  * A string rather than a symbol because documents are cloned through JSON,
@@ -65,10 +76,22 @@ function applySet(existing: StoredDoc, payload: StoredDoc, options?: SetOptions)
 
 export type FakeFirestoreState = {
   docs: Map<string, StoredDoc>;
+  /**
+   * Document reads as Firestore bills them, when a test sets this to an empty array: one entry per document read, named
+   * by its collection path (a document's own id left out), and one for a query that finds nothing. Unset, nothing is kept.
+   */
+  readLog?: string[];
+  /**
+   * Billed operations, counted as Firestore bills them: one read per document
+   * read, one per document a query returns (one for an empty query), one write
+   * per document written. Passive; a test resets them to measure a step.
+   */
+  reads?: number;
+  writes?: number;
 };
 
 export function createFakeFirestoreState(): FakeFirestoreState {
-  return { docs: new Map() };
+  return { docs: new Map(), reads: 0 };
 }
 
 function clone<T>(value: T): T {
@@ -89,6 +112,11 @@ function deepMerge(
       delete merged[key];
       continue;
     }
+    const operand = incrementOperand(value);
+    if (operand !== null) {
+      merged[key] = (typeof merged[key] === "number" ? merged[key] as number : 0) + operand;
+      continue;
+    }
     if (
       value !== null &&
       typeof value === "object" &&
@@ -102,9 +130,19 @@ function deepMerge(
       merged[key] = deepMerge(existing, value);
       continue;
     }
+    // A new map that carries an increment is merged into nothing, so the increment applies to 0.
+    if (containsIncrement(value)) {
+      merged[key] = deepMerge({}, value as Record<string, unknown>);
+      continue;
+    }
     merged[key] = clone(value);
   }
   return merged;
+}
+
+function containsIncrement(value: unknown): boolean {
+  return Boolean(value) && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype
+    && Object.values(value as Record<string, unknown>).some(entry => incrementOperand(entry) !== null || containsIncrement(entry));
 }
 
 type QueryFilter = { field: string; op: string; value: unknown };
@@ -168,6 +206,12 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     const stored = state.docs.get(docKey(collection, id));
     return stored ? clone(stored) : undefined;
   };
+  const billWrites = (count: number) => { state.writes = (state.writes ?? 0) + count; };
+  /** A billed read of one document (or of a query that found nothing) in `collection`, when the test counts them. */
+  const countRead = (collection: string, documents = 1) => {
+    state.reads = (state.reads ?? 0) + Math.max(1, documents);
+    for (let index = 0; index < Math.max(1, documents); index += 1) state.readLog?.push(collection.replace(/\/[^/]+\//g, "/*/"));
+  };
 
   function makeDocRef(collectionName: string, id: string): any {
     return {
@@ -177,24 +221,31 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       __collection: collectionName,
       // A snapshot carries its own reference, as Firestore's does, so a route
       // that reads a document and then writes through `snap.ref` works here.
-      get: async () => ({
-        id,
-        exists: Boolean(readDoc(collectionName, id)),
-        data: () => readDoc(collectionName, id),
-        ref: makeDocRef(collectionName, id),
-      }),
+      get: async () => {
+        countRead(collectionName);
+        return {
+          id,
+          exists: Boolean(readDoc(collectionName, id)),
+          data: () => readDoc(collectionName, id),
+          ref: makeDocRef(collectionName, id),
+        };
+      },
       set: async (payload: StoredDoc, options?: SetOptions) => {
+        billWrites(1);
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), applySet(existing, payload, options));
       },
       update: async (payload: StoredDoc) => {
+        billWrites(1);
         const existing = readDoc(collectionName, id) || {};
         state.docs.set(docKey(collectionName, id), deepMerge(existing, payload));
       },
       delete: async () => {
+        billWrites(1);
         state.docs.delete(docKey(collectionName, id));
       },
       create: async (payload: StoredDoc) => {
+        billWrites(1);
         const key = docKey(collectionName, id);
         if (state.docs.has(key)) {
           const error = new Error("already exists") as Error & { code?: string };
@@ -215,6 +266,30 @@ export function createFakeFirestore(state: FakeFirestoreState) {
     limitCount: number | null = null,
     afterId: string | null = null,
   ): any {
+    function matching(): Array<{ id: string; data: StoredDoc }> {
+      let entries = Array.from(state.docs.entries())
+        .filter(([key, data]) => {
+          if (!key.startsWith(`${collectionName}/`) || key.slice(collectionName.length + 1).includes("/")) {
+            return false;
+          }
+          return filters.every((filter) => queryMatches(data, filter));
+        })
+        .map(([key, data]) => ({
+          id: key.slice(collectionName.length + 1),
+          data: clone(data),
+        }));
+      for (const order of [...orders].reverse()) {
+        entries = entries.sort((a, b) => {
+          const comparison = compareValues(order.field === "__name__" ? a.id : fieldAt(a.data, order.field), order.field === "__name__" ? b.id : fieldAt(b.data, order.field));
+          return order.direction === "desc" ? -comparison : comparison;
+        });
+      }
+      if (afterId) entries = entries.filter(entry => entry.id > afterId);
+      if (limitCount !== null) {
+        entries = entries.slice(0, limitCount);
+      }
+      return entries;
+    }
     return {
       where: (field: string, op: string, value: unknown) =>
         makeQuery(collectionName, [...filters, { field, op, value }], orders, limitCount, afterId),
@@ -223,27 +298,8 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       limit: (count: number) => makeQuery(collectionName, filters, orders, count, afterId),
       startAfter: (id: string) => makeQuery(collectionName, filters, orders, limitCount, id),
       get: async () => {
-        let entries = Array.from(state.docs.entries())
-          .filter(([key, data]) => {
-            if (!key.startsWith(`${collectionName}/`) || key.slice(collectionName.length + 1).includes("/")) {
-              return false;
-            }
-            return filters.every((filter) => queryMatches(data, filter));
-          })
-          .map(([key, data]) => ({
-            id: key.slice(collectionName.length + 1),
-            data: clone(data),
-          }));
-        for (const order of [...orders].reverse()) {
-          entries = entries.sort((a, b) => {
-            const comparison = compareValues(order.field === "__name__" ? a.id : fieldAt(a.data, order.field), order.field === "__name__" ? b.id : fieldAt(b.data, order.field));
-            return order.direction === "desc" ? -comparison : comparison;
-          });
-        }
-        if (afterId) entries = entries.filter(entry => entry.id > afterId);
-        if (limitCount !== null) {
-          entries = entries.slice(0, limitCount);
-        }
+        const entries = matching();
+        countRead(collectionName, entries.length);
         return {
           docs: entries.map((entry) => ({
             id: entry.id,
@@ -257,6 +313,14 @@ export function createFakeFirestore(state: FakeFirestoreState) {
           size: entries.length,
         };
       },
+      /** `Query.count()`: billed as one read per thousand documents counted, and one when there are none. */
+      count: () => ({
+        get: async () => {
+          const count = matching().length;
+          countRead(collectionName, Math.ceil(count / 1000));
+          return { data: () => ({ count }) };
+        },
+      }),
     };
   }
 
@@ -267,6 +331,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
       orderBy: (field: string, direction: "asc" | "desc" = "asc") =>
         makeQuery(collectionName, [], [{ field, direction }]),
       limit: (count: number) => makeQuery(collectionName, [], [], count),
+      count: () => makeQuery(collectionName, []).count(),
     }; }
   return {
     doc: (path: string) => makeDocRef(path.slice(0, path.lastIndexOf("/")), path.slice(path.lastIndexOf("/") + 1)),
@@ -291,6 +356,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             }
             keys.add(key);
           }
+          billWrites(creates.length + sets.length);
           for (const { ref, payload } of [...creates, ...sets]) state.docs.set(docKey(ref.__collection, ref.id), clone(payload));
           return [];
         },
@@ -329,6 +395,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
             return (ref as { get: () => Promise<never> }).get();
           }
           const docRef = ref as MockDocRef;
+          countRead(docRef.__collection);
           return {
             id: docRef.id,
             exists: Boolean(readDoc(docRef.__collection, docRef.id)),
@@ -350,6 +417,7 @@ export function createFakeFirestore(state: FakeFirestoreState) {
         },
       };
       const result = await updateFn(tx);
+      billWrites(writes.length);
       for (const write of writes) {
         write();
       }

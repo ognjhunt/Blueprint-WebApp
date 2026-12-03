@@ -2,21 +2,12 @@ import { Request, Response, Router } from "express";
 import { HTTP_STATUS } from "../constants/http-status";
 import {
   type EmailSuppressionScope,
-  normalizeSuppressionEmail,
   OPTIONAL_UPDATES_EMAILS,
   recordEmailSuppression,
   verifyUnsubscribeToken,
 } from "../utils/email-suppression";
 
 const router = Router();
-
-function normalizeScope(value: unknown): EmailSuppressionScope {
-  const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
-  if (normalized === "all" || normalized === "growth_campaign" || normalized === "lifecycle" || normalized === "optional_updates") {
-    return normalized;
-  }
-  return "lifecycle";
-}
 
 function getParam(req: Request, key: string) {
   const queryValue = req.query[key];
@@ -62,15 +53,19 @@ main{max-width:480px;margin:0 auto}button{font:inherit;padding:12px 20px;min-hei
 const wantsHtml = (req: Request) => req.accepts(["html", "json"]) === "html";
 
 async function unsubscribeHandler(req: Request, res: Response) {
-  // A link carries a sealed token. A link sent before it (address and scope in the query) still works.
+  // Only a link's sealed token names the address and what it stops. A link that carries the address and scope in
+  // plain text (the form before 2026-11-25) no longer changes anything (2026-12-02): anyone could have posted any
+  // address with the scope `all`, which stops a company's "a site asked for your offer" emails and a site's offer
+  // notices, with no way back but a database edit. Such a link gets the incomplete-link page, which names the
+  // latest email's link and hello@tryblueprint.io, so its reader can still stop the emails.
   const token = getParam(req, "token");
   const sealed = token ? verifyUnsubscribeToken(token) : null;
-  const email = token ? sealed?.email ?? "" : normalizeSuppressionEmail(getParam(req, "email"));
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const email = sealed?.email ?? "";
+  if (!sealed || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     if (wantsHtml(req)) return res.status(HTTP_STATUS.BAD_REQUEST).type("html").send(page(`<p>${LINK_INCOMPLETE}</p>`));
-    return res.status(HTTP_STATUS.BAD_REQUEST).json({ ok: false, error: "Valid email is required" });
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ ok: false, error: "A valid unsubscribe link is required" });
   }
-  const scope = sealed ? sealed.scope : normalizeScope(getParam(req, "scope"));
+  const scope = sealed.scope;
   const campaignId = getParam(req, "campaignId") || null;
   const cadenceId = getParam(req, "cadenceId") || null;
   const words = pageWords(scope, email);
@@ -82,15 +77,14 @@ async function unsubscribeHandler(req: Request, res: Response) {
     if (req.accepts(["html", "json"]) === "json") return res.status(HTTP_STATUS.OK).json({
       ok: true, confirmationRequired: true, email, scope,
     });
-    const hidden = Object.entries({ ...(sealed ? { token } : { email, scope }), ...(campaignId ? { campaignId } : {}), ...(cadenceId ? { cadenceId } : {}) })
+    const hidden = Object.entries({ token, ...(campaignId ? { campaignId } : {}), ...(cadenceId ? { cadenceId } : {}) })
       .map(([name, value]) => `<input type="hidden" name="${name}" value="${escapeHtml(value)}">`).join("");
     return res.status(HTTP_STATUS.OK).type("html").send(page(`<h1>${words.heading}</h1><p>${words.text}</p>
       <form method="post" action="/api/growth/email/unsubscribe">${hidden}<button type="submit" name="confirmation" value="unsubscribe">Unsubscribe</button></form>`));
   }
-  // The form carries the exact target shown on GET. Query parameters cannot
-  // substitute another recipient or scope behind a deliberate confirmation.
-  if (req.body?.confirmation !== "unsubscribe" || (sealed ? req.body?.token !== token
-    : normalizeSuppressionEmail(req.body?.email) !== email || normalizeScope(req.body?.scope) !== scope)) {
+  // The form carries the exact token shown on GET. A query cannot substitute another link behind a deliberate
+  // confirmation.
+  if (req.body?.confirmation !== "unsubscribe" || req.body?.token !== token) {
     if (wantsHtml(req)) return res.status(HTTP_STATUS.BAD_REQUEST).type("html").send(page(`<p>${LINK_CHANGED}</p>`));
     return res.status(HTTP_STATUS.BAD_REQUEST).json({
       ok: false, error: "Confirm the matching email preference before submitting", confirmationRequired: true,
