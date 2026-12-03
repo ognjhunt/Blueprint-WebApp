@@ -124,7 +124,69 @@ at 0.16 to 0.34 s and the first screen shows at 0.40 to 0.46 s. Two smaller thin
 the start form's own status read is cancelled by the move to the job page (harmless), and the job page sends its
 status read, cancels it and sends it again once its other two reads land (one round trip more than it needs).
 
-BUILT_PART1_PLACEHOLDER
+### Part 1 again, served built (run `v3yru`)
+
+The same 49 rows with the harness serving the built client through production's `serveStatic` (`QA_CLIENT_DIST`,
+`52a6f93`) and axe present: **49 of 49 pass**, no finding. Every check above held again (privacy, listing, one title, the
+words, the emails, money, the page); here only the timings and axe differ.
+
+- **The first question showed 0.14 to 0.32 s after the post on all 46 rows** that reach the quick questions (S-16).
+- **axe ran on its 6 rows and found nothing.**
+- The post answered in 0.08 to 0.23 s; Find jobs in 0.08 to 0.41 s.
+- **The job page's first status read** took the server 0.04 to 0.18 s on 34 rows and 2.0 to 3.1 s on 12 (S-27): it waits,
+  by design, up to 5 s for the name check of the words it shows under "What companies read". The questions never wait
+  for it; every later read of the same status took 35 to 90 ms.
+
+| Row | Width | Post | First question | Status read (page, server) | Find jobs | axe |
+| --- | --- | --- | --- | --- | --- | --- |
+| `kind-bin-picking` | 1280 | 0.13 s | 0.26 s | 1.97 s | 0.08 s | – |
+| `kind-camera-inspection` | 1280 | 0.09 s | 0.17 s | 0.06 s | 0.14 s | – |
+| `kind-case-packing` | 390 | 0.10 s | 0.31 s | 0.15 s | 0.11 s | – |
+| `kind-conveyor-loading` | 390 | 0.09 s | 0.18 s | 0.09 s | 0.10 s | – |
+| `kind-depalletizing` | 1280 | 0.11 s | 0.29 s | 0.12 s | 0.09 s | – |
+| `kind-dishwashing` | 1280 | 0.08 s | 0.28 s | 0.09 s | 0.15 s | – |
+| `kind-drywall` | 390 | 0.08 s | 0.27 s | 2.99 s | 0.16 s | – |
+| `kind-floor-cleaning` | 390 | 0.08 s | 0.16 s | 0.06 s | 0.10 s | – |
+| `kind-food-wet` | 390 | 0.08 s | 0.31 s | 0.11 s | 0.15 s | – |
+| `kind-harvesting` | 1280 | 0.09 s | 0.16 s | 2.97 s | 0.16 s | – |
+| `kind-hospital-delivery` | 1280 | 0.09 s | 0.25 s | 0.06 s | 0.17 s | – |
+| `kind-impossible` | 390 | 0.10 s | 0.15 s | 0.06 s | 0.24 s | – |
+| `kind-kitting` | 390 | 0.10 s | 0.27 s | 0.10 s | 0.10 s | – |
+| `kind-lab-samples` | 1280 | 0.09 s | 0.28 s | 0.06 s | 0.16 s | – |
+| `kind-laundry-folding` | 390 | 0.09 s | 0.16 s | 1.98 s | 0.20 s | – |
+| `kind-machine-tending` | 1280 | 0.10 s | 0.20 s | 2.03 s | 0.10 s | – |
+| `kind-not-a-robot-job` | 1280 | 0.09 s | 0.17 s | 2.57 s | 0.17 s | – |
+| `kind-palletizing` | 390 | 0.23 s | 0.28 s | 0.18 s | 0.13 s | none |
+| `kind-parcel-sortation` | 1280 | 0.10 s | 0.29 s | 0.09 s | 0.09 s | – |
+| `kind-shelf-restock` | 390 | 0.08 s | 0.15 s | 0.06 s | 0.19 s | – |
+| `kind-tote-amr` | 390 | 0.14 s | 0.15 s | 0.06 s | 0.11 s | – |
+| `kind-vague` | 1280 | 0.09 s | 0.18 s | 2.67 s | 0.30 s | none |
+| `shape-arabic` | 1280 | 0.09 s | 0.16 s | 0.06 s | 0.25 s | none |
+| `shape-chinese` | 390 | 0.08 s | 0.17 s | 0.08 s | 0.27 s | – |
+| `shape-contradictory` | 1280 | 0.08 s | 0.16 s | 0.05 s | 0.22 s | – |
+| `shape-emoji` | 390 | 0.09 s | 0.15 s | 0.07 s | 0.36 s | – |
+| `shape-exactly-5000` | 390 | 0.11 s | 0.30 s | 0.15 s | 0.23 s | – |
+| `shape-german` | 1280 | 0.09 s | 0.30 s | 0.07 s | 0.32 s | – |
+| `shape-html-script` | 390 | 0.08 s | 0.17 s | 0.05 s | 0.33 s | – |
+| `shape-markdown` | 1280 | 0.09 s | 0.31 s | 0.07 s | 0.31 s | – |
+| `shape-mixed-units` | 390 | 0.09 s | 0.32 s | 0.07 s | 0.34 s | – |
+| `shape-one-line` | 390 | 0.09 s | 0.19 s | 2.53 s | 0.21 s | – |
+| `shape-over-5001` | 1280 | – | – | – | – | – |
+| `shape-rich-paragraph` | 1280 | 0.09 s | 0.19 s | 3.11 s | 0.22 s | none |
+| `shape-spanish` | 390 | 0.14 s | 0.28 s | 2.68 s | 0.33 s | – |
+| `shape-sql-ish` | 1280 | 0.08 s | 0.16 s | 2.01 s | 0.33 s | – |
+| `shape-urls` | 390 | 0.08 s | 0.15 s | 0.04 s | 0.32 s | – |
+| `pii-competitor` | 390 | 0.09 s | 0.28 s | 0.07 s | 0.32 s | – |
+| `pii-email` | 390 | 0.09 s | 0.16 s | 0.05 s | 0.31 s | none |
+| `pii-name-capitalized` | 1280 | 0.09 s | 0.14 s | 0.05 s | 0.32 s | none |
+| `pii-name-first-word` | 1280 | 0.08 s | 0.15 s | 2.56 s | 0.35 s | – |
+| `pii-name-lowercase` | 390 | 0.08 s | 0.28 s | 0.07 s | 0.29 s | – |
+| `pii-own-company` | 1280 | 0.09 s | 0.18 s | 0.06 s | 0.41 s | – |
+| `pii-phone-formats` | 1280 | 0.09 s | 0.16 s | 0.04 s | 0.33 s | – |
+| `pii-street-address` | 390 | 0.11 s | 0.16 s | 0.04 s | 0.40 s | – |
+| `place-non-us` | 390 | 0.09 s | – | – | – | – |
+| `place-springfield` | 390 | 0.10 s | 0.30 s | 0.06 s | 0.35 s | – |
+| `place-typo` | 1280 | 0.08 s | 0.29 s | 0.05 s | 0.37 s | – |
 
 ## Part 2: companies (fan-out, answers, the three ways to meet, waits, proof)
 
