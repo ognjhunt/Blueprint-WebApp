@@ -97,8 +97,12 @@ async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwr
       finding(row.id, "1-site-asked-to-reword", /Reword your job/.test(notice) && heldAt > 0, { notice: notice.slice(0, 200), heldAt });
     }
     finding(row.id, "3-site-page-words", bannedWords(text, [row.text]).length === 0, bannedWords(text, [row.text]));
-    const audit = await screenAudit(page, { axe: ["kind-palletizing", "kind-vague", "shape-rich-paragraph", "pii-name-capitalized", "shape-arabic"].includes(row.id) });
+    const axeRow = ["kind-palletizing", "kind-vague", "shape-rich-paragraph", "pii-name-capitalized", "shape-arabic", "pii-email"].includes(row.id);
+    const audit = await screenAudit(page, { axe: axeRow });
     out.audit = audit;
+    // An axe row whose axe did not run is not "clean": it is not tested (its copy, `test-results/qa-matrix/tools/package/
+    // axe.min.js` from the npm package axe-core, was missing in the runs before this check).
+    if (axeRow) finding(row.id, "8-axe-ran", audit.axe !== null, "axe did not run on this page");
     if (row.viewport === "390") finding(row.id, "8-no-sideways-scroll-390", audit.overflow.scroll <= audit.overflow.width + 1, audit.overflow);
     if (audit.axe) finding(row.id, "8-axe-serious", audit.axe.length === 0, audit.axe);
     finding(row.id, "8-primary-tap-targets-44", audit.smallPrimary.length === 0, audit.smallPrimary);
