@@ -54,7 +54,11 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   const searchInput = useRef<HTMLInputElement>(null);
   const auth = useOptionalAuth();
   const currentUser = auth?.currentUser ?? null;
+  // Drawn while the sign-in is checked (`/contact/robot-team`): the list is read once it is known, with the account
+  // when there is one, never first as a signed-out visitor and again signed in.
+  const authLoading = auth?.loading === true;
   useEffect(() => {
+    if (authLoading) return;
     const controller = new AbortController();
     setState("loading");
     const timeout = window.setTimeout(() => {
@@ -80,7 +84,7 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
     }).catch(() => { if (!controller.signal.aborted) setState("error"); })
       .finally(() => window.clearTimeout(timeout));
     return () => { window.clearTimeout(timeout); controller.abort(); };
-  }, [retry, currentUser?.uid]);
+  }, [retry, currentUser?.uid, authLoading]);
   // An emailed link to one job (`#job-…`) scrolls to its card.
   const hash = typeof window === "undefined" ? "" : window.location.hash;
   const linkedItem = items.find(item => hash === `#job-${item.id}`);

@@ -1184,6 +1184,36 @@ describe("the company's Send my offer", () => {
     expect(JSON.stringify(page.pilotRequest)).not.toMatch(/Austin|QUOKKA|owner@/);
   });
 
+  it("tells the site to press \"Accept this offer\", the card's own press, when its email names the company (stress test 2026-12-03, M-02)", async () => {
+    // A proven poster: the email names the company, and the site's card for it carries the offer with "Accept this offer".
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "site-owner-uid", poster_account_verified: true });
+    await putOffer(NORTH);
+    expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
+    const [email] = siteAnsweredEmails();
+    expect(email.subject).toMatch(/applied to your job$/);
+    expect(email.body).toContain("To meet them, press \"Accept this offer\" on your job page.");
+    expect(email.body).not.toContain("press Accept on your job page");
+    // The card the email points at names the company and carries that press, not a plain Accept.
+    const page = (await siteStatus()).body;
+    const applicant = page.companyStatus.companies.entries.find((entry: Record<string, unknown>) => entry.kind === "answered");
+    expect(applicant).toMatchObject({ offerRef: expect.any(String) });
+    expect(page.companyStatus.pilotOffers.offers.find((offer: { offerRef: string }) => offer.offerRef === applicant.offerRef))
+      .toMatchObject({ request: { origin: "company" } });
+  });
+
+  it("tells a site whose email names no company to press Accept, as its card shows, and a plain Apply to press Accept", async () => {
+    await putOffer(NORTH);
+    expect((await sendOffer(NORTH)).body).toMatchObject({ ok: true });
+    const [email] = siteAnsweredEmails();
+    expect(email.body).toMatch(/^A deployment company applied to your job\. To meet them, press Accept on your job page\./);
+    // A plain Apply with no offer sent: Accept, whoever is named.
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), account_owner_uid: "site-owner-uid", poster_account_verified: true });
+    expect((await call("POST", `/api/site-worlds/tasks/${ID}/interest`, { state: "interested", inputs: "",
+      statementVersion: COMPANY_RESPONSE_STATEMENT_VERSION }, signIn(SOUTH))).status).toBe(200);
+    const plain = siteAnsweredEmails().find(row => row !== email)!;
+    expect(`${plain.subject}\n${plain.body}`).toContain("To meet them, press Accept on your job page.");
+  });
+
   it("is refused for a company not approved, an offer not published or not fitting, and a job not listed, withdrawn or for tests", async () => {
     expect((await sendOffer(NORTH)).body.reason).toBe("no_offer");
     await putOffer(NORTH, { ...OFFER, published: false });

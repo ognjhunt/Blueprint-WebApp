@@ -224,6 +224,12 @@ const harness = {
   signedReads: 0,
   /** The scripted model pass over free text: passes run, and how many of the next ones fail (`scriptedRedactor`). */
   redactor: { calls: 0, refuseNext: 0, refused: 0 },
+  /**
+   * The mail provider's next `calls` answers, off unless a run turns them on (`/api/reliability/mail-fails`, stress test
+   * 2026-12-03): an HTTP `status` refusal (422 permanent, 429 transient, 500 unknown), or no answer at all (`status` 0, a
+   * timeout). Nothing is recorded as handed over for a refused or unanswered send.
+   */
+  mailFails: { status: 0, calls: 0, failed: 0 },
   /** The scripted summary-line pass: passes run (`scriptedSummaryPicker`). */
   summaryLine: { calls: 0 },
   /** The scripted summary-line check: reviews run, and chips it said were no label (`scriptedSummaryReview`). */
@@ -297,6 +303,13 @@ function installEdgeFakes(bucketName: string) {
     if (url.hostname === MODEL_HOST) return scriptedVideoModel(url, input instanceof Request ? { method: input.method, headers: input.headers, body: input.body, ...init } : init);
     if (url.hostname === MAIL_PROVIDER_HOST && (harness.mailPayloads || harness.directMail) && url.pathname === '/emails'
       && typeof init?.body === 'string') {
+      if (harness.mailFails.calls > 0) {
+        harness.mailFails.calls -= 1;
+        harness.mailFails.failed += 1;
+        if (harness.mailFails.status === 0) return Promise.reject(Object.assign(new Error('harness: the mail provider did not answer'), { name: 'TimeoutError' }));
+        return Promise.resolve(json({ statusCode: harness.mailFails.status, name: harness.mailFails.status === 429 ? 'rate_limit_exceeded'
+          : harness.mailFails.status === 422 ? 'validation_error' : 'internal_server_error', message: 'harness: refused' }, { status: harness.mailFails.status }));
+      }
       const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string };
       const replyTo = Array.isArray(sent.reply_to) ? sent.reply_to[0] ?? null : sent.reply_to ?? null;
       const idempotencyKey = new Headers(init.headers).get('idempotency-key');
@@ -391,10 +404,13 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     const on = req.query.on === '1';
     const delayMs = req.query.delayMs === undefined ? 0 : Number(req.query.delayMs);
     if (!Number.isSafeInteger(delayMs) || delayMs < 0 || delayMs > 10_000) return res.status(400).json({ error: 'delayMs 0..10000' });
+    // `fail=1` (stress test 2026-12-03): the pass runs and its provider fails, after the delay, every time.
+    const fail = on && req.query.fail === '1';
     harness.jobBrief.on = on;
     harness.jobBrief.delayMs = on ? delayMs : 0;
     useJobBriefWriter(on ? async input => {
       if (harness.jobBrief.delayMs) await new Promise(resolve => setTimeout(resolve, harness.jobBrief.delayMs));
+      if (fail) throw new Error('harness: the job brief provider failed');
       return scriptedJobBrief(input);
     } : null);
     res.json(harness.jobBrief);
@@ -435,6 +451,15 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     if (!Number.isSafeInteger(calls) || calls < 0 || calls > 20) return res.status(400).json({ error: 'calls 0..20 required' });
     harness.videoModel.refuseNext = calls;
     res.json({ refuseNext: calls });
+  });
+  // The mail provider refuses (or leaves unanswered) the next `calls` sends: `status` 422, 429 or 500, or 0 for no answer.
+  app.post('/api/reliability/mail-fails', loopbackOnly, (req, res) => {
+    const calls = Number(req.query.calls);
+    const status = Number(req.query.status ?? 500);
+    if (!Number.isSafeInteger(calls) || calls < 0 || calls > 500 || ![0, 422, 429, 500].includes(status))
+      return res.status(400).json({ error: 'calls 0..500 and status 0, 422, 429 or 500 required' });
+    harness.mailFails = { status, calls, failed: 0 };
+    res.json(harness.mailFails);
   });
   // The scripted pass over free text fails the next `calls` passes, as a provider that does not answer.
   app.post('/api/reliability/redactor-fails', loopbackOnly, (req, res) => {

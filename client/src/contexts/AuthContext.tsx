@@ -85,8 +85,10 @@ const authRequiredPathPatterns = [
  * Pages that draw themselves while the sign-in is checked and read `loading` themselves. The start form is one (walk
  * finding F1, 2026-12-02): every site goes through it, it is prerendered and typed in at once, and waiting for the
  * sign-in here drew nothing over the prerendered page, then a second copy of the page under it once the sign-in came.
+ * `/contact/robot-team` is the other prerendered page that waits for a sign-in: a signed-in company saw two copies of it
+ * (stress test 2026-12-03, known gap). Its job list waits for the sign-in itself (`TaskBrowse`).
  */
-const drawnWhileAuthLoadsPathPatterns = [/^\/contact\/site-operator\/?$/];
+const drawnWhileAuthLoadsPathPatterns = [/^\/contact\/site-operator\/?$/, /^\/contact\/robot-team\/?$/];
 
 function isDrawnWhileAuthLoads(path: string) {
   return drawnWhileAuthLoadsPathPatterns.some((pattern) => pattern.test(path));
@@ -142,6 +144,50 @@ async function mayHoldFirebaseSession(): Promise<boolean> {
     if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return true;
     const databases = await indexedDB.databases();
     return databases.some((database) => database.name === "firebaseLocalStorageDb");
+  } catch {
+    return true;
+  }
+}
+
+/** Firebase's IndexedDB persistence (`indexedDBLocalPersistence`): its database, its store and its user key's prefix. */
+const FIREBASE_IDB_NAME = "firebaseLocalStorageDb";
+const FIREBASE_IDB_STORE = "firebaseLocalStorage";
+const FIREBASE_USER_KEY_PREFIX = "firebase:authUser:";
+
+/**
+ * Whether this browser holds a Firebase user now: in local or session storage, or as a user record in Firebase's
+ * IndexedDB store. Unlike `mayHoldFirebaseSession` it reads the store, so a browser that once loaded Firebase and holds no
+ * user answers no without downloading the SDK. When the browser cannot say, it may: Firebase is asked.
+ */
+async function holdsFirebaseSession(): Promise<boolean> {
+  if (hasPersistedFirebaseAuthSession()) return true;
+  try {
+    if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return true;
+    const databases = await indexedDB.databases();
+    if (!databases.some((database) => database.name === FIREBASE_IDB_NAME)) return false;
+    return await new Promise<boolean>((resolve) => {
+      let created = false;
+      const request = indexedDB.open(FIREBASE_IDB_NAME);
+      // Gone since it was listed: never leave an empty database for Firebase to find.
+      request.onupgradeneeded = () => { created = true; request.transaction?.abort(); };
+      request.onerror = () => resolve(!created);
+      request.onblocked = () => resolve(true);
+      request.onsuccess = () => {
+        const database = request.result;
+        try {
+          if (!database.objectStoreNames.contains(FIREBASE_IDB_STORE)) { database.close(); resolve(false); return; }
+          const keys = database.transaction(FIREBASE_IDB_STORE, "readonly").objectStore(FIREBASE_IDB_STORE).getAllKeys();
+          keys.onsuccess = () => {
+            database.close();
+            resolve(keys.result.some((key) => String(key).startsWith(FIREBASE_USER_KEY_PREFIX)));
+          };
+          keys.onerror = () => { database.close(); resolve(true); };
+        } catch {
+          database.close();
+          resolve(true);
+        }
+      };
+    });
   } catch {
     return true;
   }
@@ -242,9 +288,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [tokenClaims, setTokenClaims] = React.useState<IdTokenResult["claims"] | null>(
     operatorQaAuth.enabled ? operatorQaAuth.tokenClaims : null,
   );
+  // A page drawn while the sign-in loads (the start form) reads `loading` to know which account it is for, so `loading`
+  // holds there until this browser's sign-in is known: a session found only after the form took up the signed-out copy
+  // discarded what was typed (stress test 2026-12-03, known gap; `SiteCaptureStart`).
+  const drawnWhileLoads = typeof window !== "undefined" && isDrawnWhileAuthLoads(location);
   const [loading, setLoading] = React.useState(
-    operatorQaAuth.enabled ? false : initializeAuthImmediately,
+    operatorQaAuth.enabled ? false : initializeAuthImmediately || drawnWhileLoads,
   );
+  /** The auth listener has answered once (a user or none), or this browser was found to hold no session. */
+  const authStateKnown = React.useRef(false);
 
   const normalizeUserData = React.useCallback((data: UserData | null) => {
     if (!data) {
@@ -412,11 +464,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 setUserData(null);
                 setTokenClaims(null);
               }
+              authStateKnown.current = true;
               clearFallbackTimeout();
               setLoading(false);
             },
             (error) => {
               console.error("Auth state change listener error:", error);
+              authStateKnown.current = true;
               clearFallbackTimeout();
               setLoading(false);
             },
@@ -431,11 +485,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })();
     };
 
-    const cancelScheduledAuthListener = initializeAuthImmediately
-      ? (startAuthListener(), () => {})
-      : whenFirebaseMayBeNeeded(startAuthListener);
-
-    if (!initializeAuthImmediately) {
+    let cancelScheduledAuthListener: () => void;
+    if (initializeAuthImmediately) {
+      startAuthListener();
+      cancelScheduledAuthListener = () => {};
+    } else if (drawnWhileLoads && !authStateKnown.current) {
+      // The start form, reached with no session in local storage (loaded directly, or from a page where the listener has
+      // not answered yet): ask now whether Firebase's IndexedDB holds one, rather than after page load, and hold
+      // `loading` until that answer or the listener's.
+      setLoading(true);
+      let started = false;
+      const start = () => {
+        if (started || !isMounted) return;
+        started = true;
+        startAuthListener();
+      };
+      const stopWatching = onFirebaseClientLoaded(start);
+      void holdsFirebaseSession().then((holds) => {
+        if (!isMounted || started) return;
+        if (holds) {
+          start();
+          return;
+        }
+        authStateKnown.current = true;
+        setLoading(false);
+      });
+      cancelScheduledAuthListener = () => {
+        started = true;
+        stopWatching();
+      };
+    } else {
+      cancelScheduledAuthListener = whenFirebaseMayBeNeeded(startAuthListener);
       setLoading(false);
     }
 
@@ -445,7 +525,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearFallbackTimeout();
       unsubscribe();
     };
-  }, [initializeAuthImmediately, normalizeUserData, operatorQaAuth]);
+  }, [initializeAuthImmediately, drawnWhileLoads, normalizeUserData, operatorQaAuth]);
 
   async function signIn(email: string, password: string) {
     try {

@@ -20,7 +20,7 @@ vi.mock("@/lib/firebase", () => ({
   getUserData: vi.fn(async () => null),
 }));
 
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { markFirebaseClientLoaded, resetFirebaseClientLoadedForTests } from "@/lib/firebaseLoadSignal";
 
 const databases = vi.fn(async () => [] as Array<{ name?: string }>);
@@ -98,5 +98,82 @@ describe("AuthProvider while a held session is checked", () => {
     const view = render(<AuthProvider><p>settings</p></AuthProvider>);
     await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
     expect(view.queryByText("settings")).toBeNull();
+  });
+});
+
+// Stress test 2026-12-03 (known gaps). A session Firebase keeps in IndexedDB was found only after page load: the start form
+// had taken up the signed-out copy by then and discarded what was typed. And /contact/robot-team, the other prerendered
+// page that waited for a sign-in, drew a second copy of itself under the first for a signed-in company.
+describe("AuthProvider on a page drawn while the sign-in loads", () => {
+  /** Firebase's IndexedDB store holding these keys (`indexedDBLocalPersistence`). */
+  function firebaseStore(keys: string[]) {
+    const open = vi.fn(() => {
+      const request: Record<string, any> = {};
+      setTimeout(() => {
+        request.result = {
+          objectStoreNames: { contains: (name: string) => name === "firebaseLocalStorage" },
+          transaction: () => ({ objectStore: () => ({ getAllKeys: () => {
+            const read: Record<string, any> = {};
+            setTimeout(() => { read.result = keys; read.onsuccess?.(); }, 0);
+            return read;
+          } }) }),
+          close: () => {},
+        };
+        request.onsuccess?.();
+      }, 0);
+      return request;
+    });
+    databases.mockResolvedValue([{ name: "firebaseLocalStorageDb" }]);
+    vi.stubGlobal("indexedDB", { databases, open });
+    return open;
+  }
+  function Loading() {
+    const { loading, currentUser } = useAuth();
+    return <p>{loading ? "loading" : currentUser ? `signed in ${currentUser.uid}` : "signed out"}</p>;
+  }
+
+  beforeEach(() => {
+    // After page load never comes: the start form must not wait for it to learn its account.
+    vi.stubGlobal("requestIdleCallback", () => 0);
+    route.path = "/contact/site-operator";
+  });
+
+  it("holds loading on the start form until a session kept in IndexedDB answers", async () => {
+    firebaseStore(["firebase:authUser:fixture-key:[DEFAULT]"]);
+    let answer: ((user: unknown) => void) | undefined;
+    firebaseMock.onAuthStateChanged.mockImplementation(((_auth: unknown, next: (user: unknown) => void) => {
+      answer = next;
+      return () => {};
+    }) as never);
+    const view = render(<AuthProvider><Loading /></AuthProvider>);
+    expect(view.getByText("loading")).toBeInTheDocument();
+    await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(view.getByText("loading")).toBeInTheDocument();
+    await act(async () => { await answer?.({ uid: "held", getIdTokenResult: async () => ({ claims: {} }) }); });
+    await waitFor(() => expect(view.getByText("signed in held")).toBeInTheDocument());
+  });
+
+  it("ends loading at once, without Firebase, for a browser whose store holds no user", async () => {
+    const open = firebaseStore([]);
+    const view = render(<AuthProvider><Loading /></AuthProvider>);
+    await waitFor(() => expect(view.getByText("signed out")).toBeInTheDocument());
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(firebaseMock.onAuthStateChanged).not.toHaveBeenCalled();
+  });
+
+  it("ends loading at once for a browser with no Firebase database", async () => {
+    const view = render(<AuthProvider><Loading /></AuthProvider>);
+    await waitFor(() => expect(view.getByText("signed out")).toBeInTheDocument());
+    expect(firebaseMock.onAuthStateChanged).not.toHaveBeenCalled();
+  });
+
+  it("draws /contact/robot-team while a held session is checked", async () => {
+    window.localStorage.setItem("firebase:authUser:fixture-key:[DEFAULT]", JSON.stringify({ uid: "fixture" }));
+    route.path = "/contact/robot-team";
+    const view = render(<AuthProvider><p>robot team</p></AuthProvider>);
+    expect(view.getByText("robot team")).toBeInTheDocument();
+    await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
+    expect(view.getByText("robot team")).toBeInTheDocument();
   });
 });

@@ -55,7 +55,8 @@ function answersOf(row: Data | undefined): DigestAnswer[] {
   }).map((answer: DigestAnswer) => ({ eventId: answer.eventId, state: EVENT.exec(answer.eventId)![2] as CompanyResponseState,
     introductionOffered: answer.introductionOffered === true, questionOnPage: answer.questionOnPage === true,
     letter: EVENT.exec(answer.eventId)![1],
-    ...(typeof answer.name === "string" && answer.name.trim() ? { name: answer.name.trim().slice(0, 120) } : {}) }));
+    ...(typeof answer.name === "string" && answer.name.trim() ? { name: answer.name.trim().slice(0, 120) } : {}),
+    ...(answer.offer === true ? { offer: true } : {}) }));
 }
 
 /**

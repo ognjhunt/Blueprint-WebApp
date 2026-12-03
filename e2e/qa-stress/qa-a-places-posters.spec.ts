@@ -108,9 +108,13 @@ test("posters before any company is approved: a verified account is proven at po
       if (verified) {
         expect.soft(result.postedTitle, `${item.id}: end of the taps`).toBe("Your job is posted.");
         expect.soft(result.postedLine, `${item.id}: no company can see it yet`).not.toMatch(/^Approved companies can see it\./);
-        // The owner-approved words while no company is approved (stress test H-23): no "Live", and where the job goes.
-        expect.soft(result.pageStatus, `${item.id}: the job page's status`).toMatch(/Your job goes to companies as soon as one is approved\./);
+        // The owner-approved words while no company is approved (stress test H-23): where the job goes, at the end of the
+        // taps; on the job page no "Live". Since the owner's 2026-12-01 header (one place for the job's status) the page's
+        // header shows the chip alone ("Posted") and the tracker under Applicants says no approved company can see it yet.
+        expect.soft(result.postedLine, `${item.id}: the end of the taps says where the job goes`).toMatch(/Your job goes to companies as soon as one is approved\./);
+        expect.soft(result.pageStatus, `${item.id}: the job page's chip`).toBe("Posted");
         expect.soft(result.pageStatus, `${item.id}: no Live chip`).not.toMatch(/Live/);
+        expect.soft(result.noCompanyLineShown, `${item.id}: the page says no approved company can see it yet`).toBe(true);
       }
       if (!verified && result.emailLink) {
         const { context: proof, page } = await openEmailedLink(browser, result.emailLink, item.ip, missing);
@@ -147,7 +151,11 @@ test("places: picked, typed, non-US, my location and none; a non-US job is saved
     expect.soft(result.stored?.listingRecord, `${item.id}: listing record`).toBe(!nonUs);
     expect.soft(result.copyProblems, `${item.id}: what the site is told`).toEqual([]);
     if (item.place.kind === "picked" || item.place.kind === "geo") expect.soft(result.body?.siteLocationMetadata, `${item.id}: picked parts sent`).toBeTruthy();
-    else expect.soft(result.body?.siteLocationMetadata, `${item.id}: typed text sends no parts`).toBeUndefined();
+    // Typed text is picked as it reads (owner, 2026-12-01: the country comes only from a picked address), so its parts go too.
+    else if (item.place.kind === "typed") expect.soft((result.body?.siteLocationMetadata as { country?: string } | undefined)?.country,
+      `${item.id}: the picked country sent`)
+      .toBe(item.place.country === "us" ? "US" : "CA");
+    else expect.soft(result.body?.siteLocationMetadata, `${item.id}: no place, no parts`).toBeUndefined();
     // Proven by the emailed link: a US job is listed; a non-US job never is, not even with v7 sent by hand afterwards.
     if (result.emailLink) {
       const { context: proof, page } = await openEmailedLink(browser, result.emailLink, item.ip, missing);

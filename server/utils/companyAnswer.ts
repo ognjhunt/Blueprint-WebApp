@@ -73,6 +73,8 @@ export interface CompanyAnswerInput {
   details?: Record<string, unknown>;
   /** The caller checked that this is Blueprint's internal test company (`isInternalTestCompanyRow`). */
   internalTestCompany: boolean;
+  /** The answer is the company's "Send my offer" (`sendPilotOffer`): the site's email names the offer's own press (M-02). */
+  withOffer?: boolean;
 }
 
 export type CompanyAnswerOutcome = { ok: true } | { ok: false; error: string };
@@ -122,7 +124,7 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
       appliedAtOrBeforeIso: applied.appliedAtOrBeforeIso, updatedAtIso: null })
       === humanDecisionDigest({ ...next, updatedAtIso: null })) return;
     const prepared = await prepareCompanyAnswerInTransaction(tx, ref, taskId, current, companyId, input.state, captureUrl,
-      { answer: next, company });
+      { answer: next, company }, input.withOffer === true);
     prepared.write();
     tx.set(interestRef, next);
     // A new question opens its reply window (`siteReplyReminders.ts`): a date for the site, and one reminder at it.

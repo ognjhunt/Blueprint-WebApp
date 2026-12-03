@@ -1151,7 +1151,7 @@ async function applyFromOffer(input: { taskId: string; companyId: string; compan
   const { recordCompanyAnswer } = await import("./companyAnswer");
   const answered = await recordCompanyAnswer({ taskId: input.taskId, companyId: input.companyId, company: input.company,
     email: input.email, submittedBy: input.uid, state: "interested", inputs: applied && typeof prior.inputs === "string" ? prior.inputs : "",
-    statementVersion: input.statementVersion, details, internalTestCompany: false });
+    statementVersion: input.statementVersion, details, internalTestCompany: false, withOffer: true });
   return answered.ok ? { ok: true } : { ok: false, error: answered.error ?? "" };
 }
 

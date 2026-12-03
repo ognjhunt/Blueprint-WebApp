@@ -36,6 +36,7 @@ import { captureUploadUrlFor } from "./captureUploadToken";
 import { CAPTURE_OUTBOX_COLLECTION, enqueueOutbox, type OutboxKind } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import { finePrintLast, SITE_PRIVATE_LINK_LINE } from "./emailLayout";
+import { pressForOffers } from "./siteAcceptPress";
 import { BOOK_A_TIME_EMAIL_LINE } from "../../client/src/lib/pilotOffers";
 import { proofCodeFirstLine } from "../../client/src/lib/jobLinkEmail";
 import { withApplicantFirst } from "../../client/src/lib/jobPageSections";
@@ -78,7 +79,7 @@ export const SHARING_AND_HOW_TO_STOP = sharingAndHowToStop(undefined);
 
 /** What the email may say about the site's job page, as the caller read it when it queued the email. */
 type CopyContext = { outsideApprovedRegion: boolean; introductionOffered: boolean; questionOnPage: boolean; videoIn: boolean;
-  companiesCanSee: CompaniesCanSee; described: DescribedEmailState | null; companyName: string | null };
+  companiesCanSee: CompaniesCanSee; described: DescribedEmailState | null; companyName: string | null; offerOnCard: boolean };
 
 const PRIVATE_LINK = SITE_PRIVATE_LINK_LINE;
 /**
@@ -147,16 +148,29 @@ export function companyAnsweredSubject(state: CompanyResponseState, name?: strin
  * poster is proven (owner, 2026-12-02); `letter`: its alias letter, so the link opens the page with its card first.
  */
 export type AnsweredCompany = { state: CompanyResponseState; introductionOffered: boolean; questionOnPage: boolean;
-  name?: string | null; letter?: string | null };
+  name?: string | null; letter?: string | null;
+  /**
+   * The answer came with the company's deployment offer ("Send my offer"): the site's card for it, which names it, carries
+   * the offer and its one press, "Accept this offer", in place of Accept (`offerOfApplicant`, F3). Read only with `name`.
+   */
+  offer?: boolean };
+
+/** Its card carries the company's offer: only an offer sent with the answer, on a card that names the company. */
+const offerOnCard = (answer: Pick<AnsweredCompany, "offer" | "name">) => answer.offer === true && Boolean(nameLine(answer.name));
+/** The press for a group of applications: Accept, "Accept this offer", or either when the group holds both. */
+function pressFor(group: readonly AnsweredCompany[]): string {
+  return pressForOffers(group.filter(offerOnCard).length, group.length);
+}
 
 /** The body of the site's email about one company's answer (the `company_answered` email). */
-function companyAnsweredBody(url: string, { state, introductionOffered, questionOnPage, name }: AnsweredCompany): string {
+function companyAnsweredBody(url: string, answer: AnsweredCompany): string {
+  const { state, introductionOffered, questionOnPage, name } = answer;
   const offered = introductionOffered && INTRODUCIBLE_RESPONSE_STATES.includes(state);
   const who = nameLine(name) || "A deployment company";
   return `${state === "needs_something"
     ? `${who} needs more details about your job. ${questionOnPage
       ? "Read their question and answer it on your job page." : "Your job page has the details."}`
-    : `${answered(SITE_RESPONSE_LABELS[state], who)} ${offered ? "To meet them, press Accept on your job page." : "Your job page has the details."}`
+    : `${answered(SITE_RESPONSE_LABELS[state], who)} ${offered ? pressFor([answer]) : "Your job page has the details."}`
   }\n\n${PRIVATE_LINK}\n\nOpen your job:\n${url}`;
 }
 
@@ -177,14 +191,14 @@ export function companyAnswersDigestCopy(url: string, answers: readonly Answered
   const applied = count(["interested"]), asked = count(["needs_something"]), notAFit = count(["declined"]);
   const lines = [
     ...(applied.length ? [`- ${applied.length} applied${namesOf(applied)}.${applied.some(answer => answer.introductionOffered)
-      ? " To meet them, press Accept on your job page." : ""}`] : []),
+      ? ` ${pressFor(applied.filter(answer => answer.introductionOffered))}` : ""}`] : []),
     ...(asked.length ? [`- ${asked.length} asked a question${namesOf(asked)}.${asked.some(answer => answer.questionOnPage)
       ? ` Read ${asked.length === 1 ? "it" : "them"} and answer on your job page.` : ""}`] : []),
     ...(notAFit.length ? [`- ${notAFit.length} said your job is not a fit${namesOf(notAFit)}.`] : []),
     ...(["tested_can_do", "tested_cannot_yet"] as const).flatMap(state => {
       const tested = count([state]);
       return tested.length ? [`- ${tested.length} answered "${SITE_RESPONSE_LABELS[state]}"${namesOf(tested)}.${state === "tested_can_do"
-        && tested.some(answer => answer.introductionOffered) ? " To meet them, press Accept on your job page." : ""}`] : [];
+        && tested.some(answer => answer.introductionOffered) ? ` ${pressFor(tested.filter(answer => answer.introductionOffered))}` : ""}`] : [];
     }),
   ];
   return { subject: `${answers.length} more companies answered your job`,
@@ -211,9 +225,9 @@ const copy: Record<TaskLifecycleMilestone, { subject: string; body: (url: string
   // The subject says what the answer is (`companyAnsweredSubject`); this one is only its fallback.
   company_answered: {
     subject: "A deployment company answered",
-    body: (url, detail, { introductionOffered, questionOnPage, companyName }) => {
+    body: (url, detail, { introductionOffered, questionOnPage, companyName, offerOnCard: offer }) => {
       const state = (Object.keys(SITE_RESPONSE_LABELS) as CompanyResponseState[]).find(key => SITE_RESPONSE_LABELS[key] === detail);
-      return state ? companyAnsweredBody(url, { state, introductionOffered, questionOnPage, name: companyName })
+      return state ? companyAnsweredBody(url, { state, introductionOffered, questionOnPage, name: companyName, offer })
         : `Your job page has the details.\n\n${PRIVATE_LINK}\n\nOpen your job:\n${url}`;
     },
   },
@@ -349,6 +363,8 @@ export function buildTaskLifecycleNotification(params: {
   companyName?: string | null;
   /** `company_answered` only: the company's alias letter on the job, so the link opens the page with its card first. */
   companyLetter?: string | null;
+  /** `company_answered` only: the answer came with the company's deployment offer (`AnsweredCompany.offer`). */
+  companyOffer?: boolean;
   /**
    * `task_received` only: the 6-digit code this email carries (S-2, `posterEmailCode.ts`), whose hash the job holds. Said
    * once, first, with the link (`withPosterCodeFirst`); never for a site outside the approved region (its job is never
@@ -373,6 +389,7 @@ export function buildTaskLifecycleNotification(params: {
     companiesCanSee: params.companiesCanSee,
     described: params.described ?? null,
     companyName: params.milestone === "company_answered" ? nameLine(params.companyName) || null : null,
+    offerOnCard: params.milestone === "company_answered" && params.companyOffer === true,
   };
   const eventId = params.eventId?.trim().replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 120);
   const detail = params.milestone === "company_answered" ? SITE_RESPONSE_LABELS[params.companyAnswerState!]

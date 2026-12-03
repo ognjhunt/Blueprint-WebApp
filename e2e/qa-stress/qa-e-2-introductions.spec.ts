@@ -188,9 +188,14 @@ test("Send my offer, then Accept this offer; the 'a company applied' email cance
   // The site has not accepted yet: the "a company applied" email is owed, and not sent yet.
   const appliedBefore = (await outbox(request, site.requestId)).filter(row => row.kind === "company_answered");
   await log("introductions", { case: "send-accept applied before accept", applied: appliedBefore.map(row => ({ status: row.status, subject: row.subject, body: row.body })) });
-  // The site's browser: "Accept this offer".
+  // The site's browser: "Accept this offer", on the company's one card under Applicants (walk 2026-12-02, F3,
+  // `offerOfApplicant`): a company that sent its offer applied with it, so its offer is drawn in its Applicants card and
+  // left out of the offers that fit.
   await site.page.goto(site.jobUrl);
-  const card = site.page.locator("section.site-pilot-offers").getByRole("listitem").filter({ has: site.page.getByRole("heading", { name: fir.name }) });
+  const card = site.page.getByRole("region", { name: "Applicants" }).getByRole("listitem")
+    .filter({ has: site.page.getByRole("heading", { name: fir.name }) });
+  await expect(site.page.locator("section.site-pilot-offers").getByRole("heading", { name: fir.name }),
+    "one card per company: not among the offers too").toHaveCount(0);
   await expect(card.getByRole("button", { name: "Accept this offer" })).toBeVisible({ timeout: 30_000 });
   await expect(card).toContainText("Company's figure, not a quote");
   await site.page.screenshot({ path: `${EVIDENCE}/screens/intro-send-accept-before.png`, fullPage: true });
@@ -289,7 +294,15 @@ test("a company declines with a reason: what the site sees is its words with its
   const emails = (await outbox(request, contact.requestId)).filter(row => row.to === contact.email.toLowerCase()).map(row => `${row.subject}\n${row.body}`).join("\n");
   for (const secret of [rowan.email, rowan.contact, "415 555 0101", "Dana", "Whitfield"]) expect(emails, secret).not.toContain(secret);
   await contact.page.goto(contact.jobUrl);
-  await expect(contact.page.locator("section.site-pilot-offers")).toContainText("The company said not a fit", { timeout: 30_000 });
+  // One card per company (walk 2026-12-02, F3, `offerOfApplicant`): the offer the site asked for stays in its company's
+  // card under Applicants, whatever stands of the request, and leaves the offers that fit. The card's tag reads the
+  // company's answer, "Not a fit"; none of the company's contact details or people are on it.
+  const declined = contact.page.getByRole("region", { name: "Applicants" }).getByRole("listitem")
+    .filter({ has: contact.page.getByRole("heading", { name: rowan.name }) });
+  await expect(declined).toContainText("Not a fit", { timeout: 30_000 });
+  for (const secret of [rowan.email, rowan.contact, "415 555 0101", "Dana", "Whitfield"]) await expect(declined, secret).not.toContainText(secret);
+  await expect(contact.page.locator("section.site-pilot-offers").getByRole("heading", { name: rowan.name }),
+    "one card per company: not among the offers too").toHaveCount(0);
   await contact.page.screenshot({ path: `${EVIDENCE}/screens/decline-contact.png`, fullPage: true });
   expect((await jobRecord(request, plain.requestId)).billable).toEqual([]);
   // The company can still confirm after its decline ("You said not a fit. You can still confirm.").
