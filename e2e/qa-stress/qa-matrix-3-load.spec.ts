@@ -3,7 +3,7 @@
  * (brief 3f-3h, invariants 4-5 and 8 of 3i). Run alone, with the default intake caps (the email cap is under test):
  *   flock /tmp/blueprint-audit-emulators.lock npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth \
  *     --project demo-blueprint-reliability --config firebase.json \
- *     "npx playwright test --config playwright.qa-stress.config.ts e2e/qa-stress/qa-matrix-3-load.spec.ts --trace off"
+ *     "npx playwright test --config playwright.qa-matrix.config.ts e2e/qa-stress/qa-matrix-3-load.spec.ts --trace off"
  */
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import crypto from "node:crypto";

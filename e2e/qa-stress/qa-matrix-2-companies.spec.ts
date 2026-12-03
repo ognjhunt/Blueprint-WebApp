@@ -11,7 +11,7 @@
  * Run alone under the emulators (a fresh database, so "0 companies" is zero):
  *   flock /tmp/blueprint-audit-emulators.lock npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth \
  *     --project demo-blueprint-reliability --config firebase.json \
- *     "npx playwright test --config playwright.qa-stress.config.ts e2e/qa-stress/qa-matrix-2-companies.spec.ts --trace off"
+ *     "npx playwright test --config playwright.qa-matrix.config.ts e2e/qa-stress/qa-matrix-2-companies.spec.ts --trace off"
  */
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, autoSend, companyIdOf, csrf, firestoreDoc, outbox, type OutboxRow } from "../helpers/journey";

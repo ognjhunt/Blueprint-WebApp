@@ -11,4 +11,6 @@ import journey from "./playwright.answer-journey.config";
 // The matrix's run id (e2e/qa-stress/qa-matrix-lib.ts), set once in the runner so every worker shares it.
 process.env.QA_MATRIX_RUN ||= Date.now().toString(36).slice(-5);
 
-export default defineConfig({ ...journey, testMatch: [/e2e\/qa-stress\/.*\.spec\.ts$/], testIgnore: [], timeout: 600_000 });
+// The matrix (`qa-matrix-*`) runs on its own config, `playwright.qa-matrix.config.ts`, which keeps its evidence.
+export default defineConfig({ ...journey, testMatch: [/e2e\/qa-stress\/.*\.spec\.ts$/], testIgnore: [/e2e\/qa-stress\/qa-matrix-/],
+  timeout: 600_000 });
