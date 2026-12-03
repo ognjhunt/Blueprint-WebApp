@@ -1,0 +1,70 @@
+# Stress test, 2026-12-03
+
+An end-to-end stress test of Blueprint before launch: a site posting any reasonable job, through proof, the quick
+questions, listing, the companies' emails, their answers, a meeting and the follow-ups; what each company sees; and
+how the system holds under volume and failure. Every gap found was traced to its cause; the fixes are one commit each
+on `claude/jolly-albattani-e90733`
+([ognjhunt/Blueprint-WebApp#1505](https://github.com/ognjhunt/Blueprint-WebApp/pull/1505)), each with a test that
+fails before it and passes after. What was not exercised is in `not-covered.md`: it stays "not tested".
+
+| File | What it holds |
+| --- | --- |
+| `findings.md` | Every finding, privacy, rights and money first, with its status |
+| `matrix.md` | The job matrix (brief section 3): rows, results, timings, evidence |
+| `production.md` | The controlled production run through the operator door |
+| `not-covered.md` | What was not tested, why, and what would cover it |
+
+No outside party was contacted. The harness used only `*.example.test` addresses, and its outbox never reaches a mail
+provider. Production was touched only through the operator door's `test-job` and `test-company`. No simulation was
+asked for, so no paid World Labs or GPU work started. Production reads were counts and timestamps only.
+
+## Baseline (main `adaa9e3`, the live WebApp; Pipeline live `9ca8127a`)
+
+`bash scripts/cloud/bootstrap.sh` (8 steps ok) and `bash scripts/cloud/doctor.sh`: every check PASS (node 22.23.5,
+npm 10.9.9, Python 3.13.18 and the Pipeline's 3.12.3 imports, Chromium 143, the site and the host reachable, the
+operator door with deploy/operate/read). The live site serves `adaa9e3` (built 03:15Z); the live Pipeline serves
+`9ca8127a`, commit proven. Door status before the production run: see `production.md`.
+
+Every suite on main, in turn (emulator suites serialized under the shared lock):
+
+| Suite | Result | Time | Notes |
+| --- | --- | --- | --- |
+| `npm run check` | pass | 26 s | |
+| `vitest server/tests scripts` | **1 failed** | 167 s | `older-job-card.test.ts`: finding S-17, fixed |
+| `vitest client/tests` | pass | 78 s | |
+| `npm run test:rules` | pass | 42 s | |
+| Playwright answer-journey | pass | 468 s | |
+| Playwright company-links | pass | 148 s | |
+| Playwright intake-backend | pass | 66 s | |
+| Playwright intake-durability | pass | 52 s | |
+| Playwright privacy | pass | 31 s | |
+| Playwright intake | pass | 20 s | |
+| Playwright site-reliability | pass | 26 s | |
+| Playwright workspace | failed, then pass 7/7 | 121 s | needs the fake-auth build CI makes first (S-20, not a defect) |
+| Playwright invited-beta | pass | 18 s | |
+| Playwright reliability-intake | pass | 40 s | |
+| `npm run build` | pass | 13 s | |
+| Playwright default (static) | pass | 49 s | |
+| Playwright qa-stress (the whole folder in one session) | **57 failed, 38 did not run, 70 passed** | 4162 s | S-18: the lanes share one emulator; run one session each since |
+
+CI on main was green at `adaa9e3`; a high advisory published since (websocket-driver, S-21) failed CI's audit gate
+on this branch's first run, and would have held main's next CI-gated deploy. Fixed.
+
+## Owner list
+
+Each changes money values, legal words, a limit, the email plan or supply; none was changed here.
+
+| # | Item | Why it needs the owner | Recommendation |
+| --- | --- | --- | --- |
+| 1 | **A deletion request 44 days old (S-01, privacy)** | One account deletion request has stood at `requested` for 44 days, past the 30-day line; its overdue alert was delivered and nothing acted on it. | Complete it today, then give the overdue-deletion alert a named owner so it cannot be read and left. |
+| 2 | Spend warnings (S-04, money) | `gcp_spend_unverifiable` (the GCP budget report is stale) and `account_spend_reconciliation_outside_tolerance` (DigitalOcean). Counted spend is $10.39 of the $300 line. | Refresh the GCP budget export and reconcile the DigitalOcean account before launch traffic; while unverifiable, the spend guard reads less than it could. |
+| 3 | The intake email cap (S-10, email plan) | 40 first emails a day to unproven addresses in all. From the 41st unproven poster of a day the site gets no first email, so it cannot prove its address by link; its job is still listed. | Size the cap to the mail plan before launch (a paid Resend tier), or keep 40 and alert at 30 a day; either way the 41st site should be told. |
+| 4 | Supply (S-13) | Only Blueprint's internal test company may see jobs (`companies_that_may_see_jobs` 1): no site gets an answer from an outside company yet. | Approve the first outside deployment companies before launch. |
+| 5 | Withdrawal, host side (S-14, privacy and rights) | Pipeline [ognjhunt/BlueprintCapturePipeline#3774](https://github.com/ognjhunt/BlueprintCapturePipeline/pull/3774) is still open: a withdrawal is acknowledged and confirmed on the WebApp record only. | Review and deploy it in a daily window; then withdraw the internal test job and read the host's receipt. |
+| 6 | The brief's rules against the owner's 2026-12-02 decisions (S-02, S-11, S-12) | Invariant 1 (listed only once proven), invariant 2 (no company detail before the second press) and the "intake cap 5/day" no longer match decisions in force: a job is listed at posting; the site's page names an applying company; there is no platform-wide job cap. | Restate the three in the next brief as the code holds them, or say which decision to reverse. |
+| 7 | Words while the name check reads (S-03) | A company that opens a job in its first minutes sees no word of the site and nothing saying why. | One line on the company page while the description waits for its check, in the owner's words. |
+| 8 | Jobs in other languages (S-15) | Spanish, German, Chinese and Arabic descriptions read as "Other" and are titled "Automation job". | Left for later by the owner (2026-11-30); confirm it stays out of launch. |
+
+## Summary
+
+See the end of `findings.md` and `matrix.md`. (Filled in when the matrix reruns finish.)

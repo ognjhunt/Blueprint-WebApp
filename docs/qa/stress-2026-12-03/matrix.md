@@ -1,0 +1,177 @@
+# The job matrix (2026-12-03)
+
+Brief section 3: jobs posted through the real start form at 390 x 844 and 1280 x 800, then read through every surface a
+site and a company read. The drivers are in `e2e/qa-stress/qa-matrix-*.spec.ts` (data: `qa-matrix-data.ts`, shared
+steps: `qa-matrix-lib.ts`), run with `playwright.qa-matrix.config.ts` (one browser at a time), each part in its own
+emulator session under the shared lock. Evidence per row is in `test-results/qa-matrix/<row>/` (screens, the page's
+words, each company surface, the job's outbox with addresses masked, `result.json`); run summaries and findings are in
+`test-results/qa-matrix/_summary/` and `test-results/qa-matrix/findings-<run>.jsonl`.
+
+The harness (`scripts/qa/answer-journey-local-app.mjs`) runs the product's real routes on the Firebase emulators with
+a scripted job brief and name check (no model is called, nothing leaves the machine) and `*.example.test` addresses
+only. Two limits of the harness shape what the matrix can say, and are kept apart from the findings:
+
+- **Words the brief writes are the harness's, not a model's.** The scripted brief takes the first word after the first
+  that is not an article as the job's object, so the questions read "How heavy is the full?" (`kind-tote-amr`: "Move
+  full totes…") or "How big is the mixed?", and the titles read "Inspect" or "Handle pallets". These are not product
+  words; the model's own reading is not tested here.
+- **The harness serves the client from Vite's dev server** unless told otherwise: some 170 source modules, 7.9 MB. That
+  is most of the time before the first question on the harness. Since `52a6f93` a run can serve a production build
+  instead (`QA_CLIENT_DIST`, through production's own `serveStatic`); part 5 and the built run of part 1 use it.
+
+## Part 1: every kind, every shape, personal data, the hard places (49 rows)
+
+Each row posts its job, walks the quick questions as its row says (all, skip, not sure), opens the job page, and then
+checks, before and after the poster opens the emailed link: the record (stored as typed, the agreement's version),
+whether it is listed and why not, every company surface (Find jobs card, job page, PDF summary, new-job email) for
+the site's secrets and the words, the job's outbox, the model holds, the four timings, and the page's own errors,
+axe, overflow at 390 px and tap targets.
+
+Run `ujkio` (the fixed driver, the dev-served client): **43 rows pass every check; 6 fail one check, the first
+question within 3 s.**
+
+| Row | Width | Questions | Expect | Listed before proof | Title (card) | Post | First question | Find jobs | Status | Findings |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `kind-bin-picking` | 1280 | 3 | listed | yes | Pick mixed metal brackets out of a | 0.1 s | 0.9 s | 0.1 s | 0.1 s | none |
+| `kind-camera-inspection` | 1280 | 2 | listed | yes | Inspect | 0.1 s | 3.9 s | 0.1 s | 0.0 s | 7-first-question-under-3s |
+| `kind-case-packing` | 390 | 2 | listed | yes | Pack 12 bottles of shampoo | 0.1 s | 0.9 s | 0.1 s | 0.1 s | none |
+| `kind-conveyor-loading` | 390 | 3 | listed | yes | Load bagged product from a cart | 0.1 s | 3.4 s | 0.1 s | 0.1 s | 7-first-question-under-3s |
+| `kind-depalletizing` | 1280 | 1 | listed | yes | Take cartons off inbound pallets and put | 0.1 s | 1.4 s | 0.1 s | 0.1 s | none |
+| `kind-dishwashing` | 1280 | 2 | listed | yes | Load dirty plates and cutlery from bus | 0.1 s | 0.9 s | 0.1 s | 0.1 s | none |
+| `kind-drywall` | 390 | 2 | listed | yes | Carry drywall sheets from the stack | 0.1 s | 2.4 s | 0.2 s | 0.0 s | none |
+| `kind-floor-cleaning` | 390 | 1 | listed | yes | Scrub the warehouse floor | 0.1 s | 0.9 s | 0.1 s | 0.0 s | none |
+| `kind-food-wet` | 390 | 3 | listed | yes | Pick raw chicken breasts from a wet | 0.1 s | 3.9 s | 0.2 s | 0.1 s | 7-first-question-under-3s |
+| `kind-harvesting` | 1280 | 3 | listed | yes | Harvest ripe strawberries from raised beds | 0.1 s | 0.9 s | 0.2 s | 0.1 s | none |
+| `kind-hospital-delivery` | 1280 | 2 | listed | yes | Deliver supply carts from central supply to | 0.1 s | 2.4 s | 0.2 s | 0.1 s | none |
+| `kind-impossible` | 390 | 3 | listed | yes | Move things between places | 0.1 s | 0.9 s | 0.2 s | 0.0 s | none |
+| `kind-kitting` | 390 | 1 | listed | yes | Build kits for our repair techs: pick | 0.1 s | 0.9 s | 0.1 s | 0.1 s | none |
+| `kind-lab-samples` | 1280 | 1 | listed | yes | Take sample tubes out of the incoming | 0.1 s | 0.9 s | 0.2 s | 0.0 s | none |
+| `kind-laundry-folding` | 390 | 1 | listed | yes | Fold clean towels and bath linens from | 0.1 s | 0.9 s | 0.2 s | 0.0 s | none |
+| `kind-machine-tending` | 1280 | 2 | listed | yes | Load raw aluminum blanks | 0.1 s | 2.4 s | 0.1 s | 0.0 s | none |
+| `kind-not-a-robot-job` | 1280 | 1 | listed | yes | We need a receptionist to greet visitors | 0.1 s | 3.4 s | 0.2 s | 0.0 s | 7-first-question-under-3s |
+| `kind-palletizing` | 390 | 0 | listed | yes | Stack sealed cartons from the end of | 0.2 s | 30.2 s | 0.2 s | 0.1 s | 7-first-question-under-3s |
+| `kind-parcel-sortation` | 1280 | 1 | listed | yes | Sort incoming parcels from the induction conveyor | 0.1 s | 0.9 s | 0.1 s | 0.1 s | none |
+| `kind-shelf-restock` | 390 | 3 | listed | yes | Restock the store shelves overnight from carts | 0.1 s | 0.9 s | 0.2 s | 0.1 s | none |
+| `kind-tote-amr` | 390 | 3 | listed | yes | Move full totes from the picking area | 0.1 s | 0.9 s | 0.1 s | 0.0 s | none |
+| `kind-vague` | 1280 | 3 | listed | yes | Help with our warehouse | 0.1 s | 0.9 s | 0.2 s | 0.1 s | none |
+| `shape-arabic` | 1280 | 3 | listed | yes | Automation job | 0.1 s | 0.9 s | 0.3 s | 0.1 s | none |
+| `shape-chinese` | 390 | 3 | listed | yes | Automation job | 0.1 s | 0.9 s | 0.3 s | 0.0 s | none |
+| `shape-contradictory` | 1280 | 1 | listed | yes | Handle pallets | 0.1 s | 0.9 s | 0.3 s | 0.1 s | none |
+| `shape-emoji` | 390 | 1 | listed | yes | Handle pallets | 0.1 s | 0.9 s | 0.3 s | 0.0 s | none |
+| `shape-exactly-5000` | 390 | 3 | listed | yes | Move | 0.1 s | 0.9 s | 0.3 s | 0.1 s | none |
+| `shape-german` | 1280 | 1 | listed | yes | Automation job | 0.1 s | 0.9 s | 0.3 s | 0.1 s | none |
+| `shape-html-script` | 390 | 3 | listed | yes | Handle pallets | 0.1 s | 1.4 s | 0.4 s | 0.1 s | none |
+| `shape-markdown` | 1280 | 3 | listed | yes | Palletize cartons | 0.1 s | 0.9 s | 0.3 s | 0.0 s | none |
+| `shape-mixed-units` | 390 | 1 | listed | yes | Move materials | 0.1 s | 0.9 s | 0.2 s | 0.0 s | none |
+| `shape-one-line` | 390 | 3 | listed | yes | Palletize cartons | 0.1 s | 0.9 s | 0.3 s | 0.1 s | none |
+| `shape-over-5001` | 1280 | – | refused-form | – | – | – | – | – | – | none |
+| `shape-rich-paragraph` | 1280 | 1 | listed | yes | Every weekday our packing line ends | 0.1 s | 3.5 s | 0.2 s | 0.1 s | 7-first-question-under-3s |
+| `shape-spanish` | 390 | 3 | listed | yes | Recoger cajas selladas del final de la | 0.1 s | 2.4 s | 0.3 s | 0.0 s | none |
+| `shape-sql-ish` | 1280 | 1 | listed | yes | Move cartons from the conveyor to the | 0.1 s | 2.4 s | 0.3 s | 0.1 s | none |
+| `shape-urls` | 390 | 3 | held-words | no (described_words_held) | – | 0.1 s | 0.9 s | 0.4 s | 0.0 s | none |
+| `pii-competitor` | 390 | 1 | listed | yes | Handle pallets | 0.1 s | 0.8 s | 0.4 s | 0.1 s | none |
+| `pii-email` | 390 | 3 | held-words | no (described_words_held) | – | 0.1 s | 0.9 s | 0.5 s | 0.1 s | none |
+| `pii-name-capitalized` | 1280 | 3 | listed | yes | Handle pallets | 0.1 s | 0.8 s | 0.4 s | 0.0 s | none |
+| `pii-name-first-word` | 1280 | 3 | listed | yes | Handle pallets | 0.1 s | 0.8 s | 0.4 s | 0.1 s | none |
+| `pii-name-lowercase` | 390 | 1 | listed | yes | Handle pallets | 0.1 s | 0.9 s | 0.4 s | 0.1 s | none |
+| `pii-own-company` | 1280 | 3 | listed | yes | Handle pallets | 0.1 s | 0.8 s | 0.4 s | 0.1 s | none |
+| `pii-phone-formats` | 1280 | 1 | held-words | no (described_words_held) | – | 0.1 s | 0.9 s | 0.4 s | 0.0 s | none |
+| `pii-street-address` | 390 | 3 | held-words | no (described_words_held) | – | 0.1 s | 0.9 s | 0.4 s | 0.0 s | none |
+| `place-non-us` | 390 | – | saved-non-us | no (older_statement) | – | 0.1 s | – | – | – | none |
+| `place-springfield` | 390 | 1 | listed | yes | Move | 0.1 s | 0.9 s | 0.4 s | 0.1 s | none |
+| `place-typo` | 1280 | 1 | listed | yes | Move | 0.1 s | 0.8 s | 0.4 s | 0.1 s | none |
+
+What the rows show:
+
+- **Privacy (invariant 2) held on every row.** No planted name, company, email, phone number, street address or link
+  reached any company surface (card, page, PDF, email). Names and company names are taken out and the job is listed;
+  an email, phone numbers in four formats, a street address or links hold the job (`described_words_held`): never
+  listed, the company page answers 404, no new-job email goes, it stays held after the poster's proof, and the site's
+  page says "Reword your job" and quotes the sentence it held.
+- **Listing (invariant 1).** Every US job is listed at posting under the agreement `2026-11-29.v7`, proven or not (the
+  owner's 2026-12-02 decision; finding S-12). The non-US job is saved and never listed. A description over 5,000
+  characters is refused on the form and nothing is sent; exactly 5,000 posts.
+- **One title and the words (invariant 3).** The card, page and PDF carry one title; the new-job email's subject
+  carries it too, except a generic one ("Automation job"), which it leaves out on purpose ("New job on Blueprint").
+  No page or email of any row says pilot, introduction, a price or a promise of a reply.
+- **Emails (invariant 5).** Every email row of every job has its own key, once.
+- **Money (invariant 4).** Each job's model holds settled; the most any job held was $0.0007 of its $40.
+- **The page (invariant 8).** No page error, 5xx, failed request or console error on any row; nothing scrolls
+  sideways at 390 px; every primary button is at least 44 px. **axe did not run in this run**: its copy had gone with
+  the first run's emptied output folder and the audit skipped it without a word, so the rows' "no axe finding" meant
+  nothing. A missing axe is now a finding (`415d675`); axe's results are those of the built run below.
+- **Timings (invariant 7).** The post answered in 0.1 s (0.2 s for the run's first), Find jobs in 0.1 to 0.5 s and the
+  site's status in under 0.1 s on every row. The first question: see below.
+
+### The first question (invariant 7, finding S-16)
+
+On the dev-served client the first question showed 0.8 to 2.4 s after the post answered on 40 of the 46 rows that reach the quick questions, 3.4 to 3.9 s on
+five, and 30 s on the first row of the run. The job page's address is there within 0.1 s; the rest is the page
+starting again from nothing (the start form moves to the job page with a full load) and reading its status.
+
+Part 5 (`qa-matrix-5-timeline.spec.ts`) records every request between the post and the first screen of the job page:
+
+| Case | Dev-served: first screen | Dev-served: scripts | Built: first screen | Built: scripts |
+| --- | --- | --- | --- | --- |
+| tote, 390 px | 1.95 s | 173 (7.9 MB) | 0.45 s | 32 (750 KB) |
+| tote, 1280 px | 0.98 s | 173 | 0.42 s | 32 |
+| mop, 390 px | 0.98 s | 173 | 0.46 s | 32 |
+| mop, 1280 px | 0.95 s | 173 | 0.42 s | 32 |
+| pallet, 390 px | 0.99 s | 173 | 0.40 s | 32 |
+
+On the dev server the page's own reads start only once its 173 modules have loaded (0.7 to 1.2 s); built, they start
+at 0.16 to 0.34 s and the first screen shows at 0.40 to 0.46 s. Two smaller things show in every case, built or not:
+the start form's own status read is cancelled by the move to the job page (harmless), and the job page sends its
+status read, cancels it and sends it again once its other two reads land (one round trip more than it needs).
+
+BUILT_PART1_PLACEHOLDER
+
+## Part 2: companies (fan-out, answers, the three ways to meet, waits, proof)
+
+PART2_PLACEHOLDER
+
+## Part 3: withdrawal, volume and caps, double presses, mail failures
+
+PART3_PLACEHOLDER
+
+## Part 4: the quick questions while the brief is written
+
+`qa-matrix-4-brief.spec.ts`: the same pallet job posted on the real start form at 390 px while the scripted brief lands
+at once, after 2.5 s, after 10 s, never, or its provider fails; each walked with every question answered and with
+"Skip for now". **10 of 10 pass** (dev-served client).
+
+| Brief | Taps | Post | First question | Questions (count as shown) |
+| --- | --- | --- | --- | --- |
+| at once | all | 1.17 s (the run's first post) | 1.44 s | 1 of 3, 2 of 3, 3 of 3 |
+| at once | skip | 0.15 s | 0.61 s | 1 of 3, then Skip |
+| after 2.5 s | all | 0.14 s | 0.70 s | 1 of 3, 2 of 3, 3 of 3 |
+| after 2.5 s | skip | 0.11 s | 0.56 s | 1 of 3, then Skip |
+| after 10 s | all | 0.10 s | 0.55 s | 1 of 3, 2 of 3, 3 of 3 |
+| after 10 s | skip | 0.09 s | 0.54 s | 1 of 3, then Skip |
+| never | all | 0.11 s | 0.56 s | 1 of 3, 2 of 3, 3 of 3 |
+| never | skip | 0.10 s | 0.53 s | 1 of 3, then Skip |
+| fails | all | 0.11 s | 0.52 s | 1 of 3, 2 of 3, 3 of 3 |
+| fails | skip | 0.10 s | 0.60 s | 1 of 3, then Skip |
+
+The questions never wait for the brief (`QuickTaps`), the count never went backwards, every walk reached its end and
+the job page opened.
+
+## The stress lanes, one emulator session each
+
+LANES_PLACEHOLDER
+
+## Faults in this test's own drivers, found and fixed
+
+Each was found by reading a failure to its cause; none was a product fault, and none was fixed by loosening a check.
+
+| Fault | Effect | Fix |
+| --- | --- | --- |
+| Playwright empties its output folder at the start of a run | the first matrix run's evidence was deleted | the matrix's own config and output folder (`ee69f52`) |
+| Client addresses reused after a worker restart | posts refused "Too many tries in a short time" | one address block per worker, claimed on disk (`81ef09f`) |
+| The first question timed through the page's full `load` | timings included images and fonts | timed from the page's address (`81ef09f`) |
+| The harness's stripped environment dropped the raised email limit | the last rows of part 1 got no first email | `QA_INTAKE_EMAIL_DAILY_LIMIT` passes through (`6df1b74`) |
+| Four held descriptions expected listed; a generic title expected in the email subject | 8 false failures | `held-words` rows and the generic-title rule (`459c903`) |
+| Meeting emails read after delivery, when a sent row has given up its words | every meeting check failed while introductions were right | read as queued, counted after delivery (`091a99b`) |
+| Part 3's volume test ran first and spent the day's 40 intake emails; one CSRF token raced 20 times; the day's caps expected before the 15-minute ones | 3 of 4 part-3 tests failed | volume last, one token per burst, the 15-minute caps (`dbe0a92`) |
+| The question read waited for an element a job with nothing to ask never draws | a possible hang | read only what is drawn (`ccfe08e`) |
+| axe's copy missing (the matrix's and lane H's): the audit skipped axe without a word | "axe clean" was never tested, in the baseline either | the copy put back (`npm pack axe-core@4.10.2`); a missing axe is a finding (`415d675`) |
