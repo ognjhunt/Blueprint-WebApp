@@ -72,7 +72,8 @@ test.afterAll(async ({ request }) => {
 
 async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwright/test").APIRequestContext) {
   const out: Record<string, unknown> = { id: row.id, group: row.group, viewport: row.viewport, taps: row.taps, expect: row.expect,
-    requestId: posted.requestId, timings: posted.timings, firstQuestionMissed: posted.firstQuestionMissed };
+    requestId: posted.requestId, timings: posted.timings, firstQuestionMissed: posted.firstQuestionMissed,
+    firstQuestionStates: posted.firstQuestionStates };
   if (!posted.requestId || !posted.token) return out;
   const requestId = posted.requestId;
   const page = posted.page;

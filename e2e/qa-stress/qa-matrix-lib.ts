@@ -165,6 +165,8 @@ export type Posted = {
   noQuestions?: boolean;
   /** Set when neither a question nor the end of the taps showed in 30 s: what the page showed meanwhile. */
   firstQuestionMissed?: { seen: string[]; url: string };
+  /** What the page showed between its address and the first question (or the end of the taps), each state once. */
+  firstQuestionStates?: string[];
   taps: { asked: string[]; counts: string[]; backwards: boolean };
 };
 
@@ -225,15 +227,19 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
   let lastState = "";
   for (let waited = 0; waited < 30_000; waited += 100) {
     if (await end.isVisible().catch(() => false)) { posted.noQuestions = true; shownAt = Date.now(); break; }
-    const text = await heading.innerText().catch(() => "");
+    // Read without waiting: `innerText` waits for its element (no action timeout is set), and a job with nothing to ask
+    // never draws the question.
+    const text = await heading.count() ? await heading.innerText({ timeout: 200 }).catch(() => "") : "";
     if (text && !/^Choosing questions/.test(text)) { shownAt = Date.now(); break; }
     // What the page showed meanwhile, each new state once (its h1 and the question line).
-    const state = `${await page.locator("h1").first().innerText().catch(() => "-")} | ${text || "-"}`.slice(0, 160);
+    const h1 = page.locator("h1").first();
+    const state = `${await h1.count() ? await h1.innerText({ timeout: 200 }).catch(() => "-") : "-"} | ${text || "-"}`.slice(0, 160);
     if (state !== lastState) seen.push(`${Date.now() - started - posted.timings.postAnsweredMs} ms: ${state}`.slice(0, 200));
     lastState = state;
     await page.waitForTimeout(100);
   }
   posted.timings.firstQuestionMs = Date.now() - started - posted.timings.postAnsweredMs;
+  posted.firstQuestionStates = seen;
   if (!shownAt) {
     // Neither a question nor the end in 30 s: keep what the page showed, to read the cause.
     posted.firstQuestionMissed = { seen, url: page.url().replace(/[A-Za-z0-9_-]{40,}[^?]*/, "<token>") };
