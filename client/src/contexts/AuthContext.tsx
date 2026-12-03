@@ -85,8 +85,10 @@ const authRequiredPathPatterns = [
  * Pages that draw themselves while the sign-in is checked and read `loading` themselves. The start form is one (walk
  * finding F1, 2026-12-02): every site goes through it, it is prerendered and typed in at once, and waiting for the
  * sign-in here drew nothing over the prerendered page, then a second copy of the page under it once the sign-in came.
+ * `/contact/robot-team` is the other prerendered page that waits for a sign-in: a signed-in company saw two copies of it
+ * (stress test 2026-12-03, known gap). Its job list waits for the sign-in itself (`TaskBrowse`).
  */
-const drawnWhileAuthLoadsPathPatterns = [/^\/contact\/site-operator\/?$/];
+const drawnWhileAuthLoadsPathPatterns = [/^\/contact\/site-operator\/?$/, /^\/contact\/robot-team\/?$/];
 
 function isDrawnWhileAuthLoads(path: string) {
   return drawnWhileAuthLoadsPathPatterns.some((pattern) => pattern.test(path));

@@ -101,8 +101,9 @@ describe("AuthProvider while a held session is checked", () => {
   });
 });
 
-// Stress test 2026-12-03 (known gap). A session Firebase keeps in IndexedDB was found only after page load: the start form
-// had taken up the signed-out copy by then and discarded what was typed.
+// Stress test 2026-12-03 (known gaps). A session Firebase keeps in IndexedDB was found only after page load: the start form
+// had taken up the signed-out copy by then and discarded what was typed. And /contact/robot-team, the other prerendered
+// page that waited for a sign-in, drew a second copy of itself under the first for a signed-in company.
 describe("AuthProvider on a page drawn while the sign-in loads", () => {
   /** Firebase's IndexedDB store holding these keys (`indexedDBLocalPersistence`). */
   function firebaseStore(keys: string[]) {
@@ -165,5 +166,14 @@ describe("AuthProvider on a page drawn while the sign-in loads", () => {
     const view = render(<AuthProvider><Loading /></AuthProvider>);
     await waitFor(() => expect(view.getByText("signed out")).toBeInTheDocument());
     expect(firebaseMock.onAuthStateChanged).not.toHaveBeenCalled();
+  });
+
+  it("draws /contact/robot-team while a held session is checked", async () => {
+    window.localStorage.setItem("firebase:authUser:fixture-key:[DEFAULT]", JSON.stringify({ uid: "fixture" }));
+    route.path = "/contact/robot-team";
+    const view = render(<AuthProvider><p>robot team</p></AuthProvider>);
+    expect(view.getByText("robot team")).toBeInTheDocument();
+    await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
+    expect(view.getByText("robot team")).toBeInTheDocument();
   });
 });
