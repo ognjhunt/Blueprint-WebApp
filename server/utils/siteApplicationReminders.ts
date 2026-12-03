@@ -22,6 +22,7 @@ import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import type { OutboxEntry } from "./captureOutbox";
 import { SITE_PRIVATE_LINK_LINE } from "./emailLayout";
+import { pressForOffers } from "./siteAcceptPress";
 import { isInternalTestJob } from "./internalTestJob";
 import { RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
 import { loadCompanyJobAccess } from "./teamJobAccess";
@@ -45,17 +46,21 @@ type Data = Record<string, any>;
  * The reminder's words: how many companies wait, never their words, and the private link. `names`: the waiting companies'
  * names, given only when the job's poster is proven and every one of them may be named; else none is.
  */
-export function applicationReminderCopy(url: string, count: number, names: readonly string[] = []): { subject: string; body: string } {
+export function applicationReminderCopy(url: string, count: number, names: readonly string[] = [],
+  /** How many of the named companies' cards carry the offer they sent, whose press is "Accept this offer" (M-02). */
+  offersSent = 0): { subject: string; body: string } {
   const many = count > 1;
   const named = names.length === count ? names.map(name => name.replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim().slice(0, 120))
     .filter(Boolean) : [];
   const all = named.length === count && count > 0;
+  // A card that names its company and carries its sent offer is pressed with "Accept this offer"; any other with Accept.
+  const press = pressForOffers(all ? offersSent : 0, count);
   if (all && !many) return { subject: `${named[0]} is waiting to hear from you`,
-    body: `${named[0]} applied to your job and is waiting to hear from you. To meet them, press Accept on your job page.`
+    body: `${named[0]} applied to your job and is waiting to hear from you. ${press}`
       + `\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
   return { subject: many ? `${count} deployment companies are waiting to hear from you` : "A deployment company is waiting to hear from you",
     body: `${many ? `${count} deployment companies applied to your job and are waiting` : "A deployment company applied to your job and is waiting"} `
-      + `to hear from you${all ? `: ${named.join(", ")}` : ""}. To meet them, press Accept on your job page.`
+      + `to hear from you${all ? `: ${named.join(", ")}` : ""}. ${press}`
       + `\n\n${SITE_PRIVATE_LINK_LINE}\n\nOpen your job:\n${url}` };
 }
 
@@ -64,21 +69,25 @@ export function applicationReminderCopy(url: string, count: number, names: reado
  * company's alias letter, for a job whose poster is proven (owner, 2026-12-02); no names for any other job. Reads only.
  */
 async function waitingNames(tx: Tx, jobId: string, record: Data, companyIds: readonly string[]): Promise<{ names: string[];
-  letter: string | null }> {
-  const [{ posterProven }, { applicantShownToSite, storedAliases }, { ROBOT_TEAM_ACCESS_COLLECTION }] = await Promise.all([
-    import("./describedJob"), import("./jobCompanies"), import("./robotTeamEarlyAccess")]);
+  letter: string | null; offersSent: number }> {
+  const [{ posterProven }, { applicantShownToSite, storedAliases }, { ROBOT_TEAM_ACCESS_COLLECTION }, { PILOT_REQUESTS_COLLECTION, pilotRequestStateOf }] =
+    await Promise.all([import("./describedJob"), import("./jobCompanies"), import("./robotTeamEarlyAccess"), import("./pilotOffers")]);
   const letter = companyIds.length === 1 ? storedAliases(record)[companyIds[0]] ?? null : null;
-  if (!posterProven(record)) return { names: [], letter };
+  if (!posterProven(record)) return { names: [], letter, offersSent: 0 };
   const jobRef = db!.collection(JOBS).doc(jobId);
   const names: string[] = [];
+  let offersSent = 0;
   for (const companyId of companyIds) {
     const answer = (await tx.get(jobRef.collection(RESPONSES).doc(companyId))).data();
     const company = (await tx.get(db!.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId))).data();
     const shown = applicantShownToSite(answer, company);
-    if (!shown) return { names: [], letter };
+    if (!shown) return { names: [], letter, offersSent: 0 };
     names.push(shown.name);
+    // The offer it sent stands and waits on the site (`pilotRequestStateOf`): its card's press is "Accept this offer".
+    const request = (await tx.get(jobRef.collection(PILOT_REQUESTS_COLLECTION).doc(companyId))).data();
+    if (request?.origin === "company" && pilotRequestStateOf(request, answer) === "offered") offersSent += 1;
   }
-  return { names, letter };
+  return { names, letter, offersSent };
 }
 
 /** The wait for an answer that has just become an application: written in the answer's transaction, after its reads. */
@@ -198,14 +207,14 @@ export async function remindWaitingApplications(nowMs = Date.now()): Promise<num
         const already = remind ? (await tx.get(outboxRef)).exists : true;
         const to = remind && !already ? String(await decryptFieldValue(record!.contact?.email ?? "")).trim() : "";
         const shown = remind && !already ? await waitingNames(tx, jobId, record!, members.map(member => member.companyId))
-          : { names: [], letter: null };
+          : { names: [], letter: null, offersSent: 0 };
         // Every read is above; the writes follow.
         for (const ref of ended) tx.set(ref, { state: "closed", closedAtIso: atIso }, { merge: true });
         if (!remind) return false;
         const queue = !already && EMAIL.test(to);
         if (queue) {
           const { subject, body } = applicationReminderCopy(withApplicantFirst(toSection(captureUploadUrlFor(jobId, "owner", { via: "email" }),
-            SITE_RESPONSES_SECTION), shown.letter), members.length, shown.names);
+            SITE_RESPONSES_SECTION), shown.letter), members.length, shown.names, shown.offersSent);
           tx.create(outboxRef, buildOutboxEntry({ idempotencyKey: key, requestId: jobId, kind: SITE_APPLICATION_REMINDER_KIND, to, subject, body }));
         } else if (!already) {
           logger.warn({ requestId: jobId }, "The site has no usable email; its application reminder is not queued");

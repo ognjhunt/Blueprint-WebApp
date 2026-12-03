@@ -162,7 +162,9 @@ export async function prepareCompanyAnswerInTransaction(tx: Tx, jobRef: Firebase
    * The answer as recorded and the company's approved record, as the caller read them: the site's email names the company
    * as the site's page does (`applicantShownToSite`), only when the job's poster is proven (owner, 2026-12-02).
    */
-  shown?: { answer: Data; company: Data | undefined }): Promise<{ alias: string; write: () => void }> {
+  shown?: { answer: Data; company: Data | undefined },
+  /** The answer is the company's "Send my offer": the site's card carries the offer when it names the company (M-02). */
+  withOffer = false): Promise<{ alias: string; write: () => void }> {
   const plan = planAlias(record, companyId);
   const companyName = shown && posterProven(record) ? applicantShownToSite(shown.answer, shown.company)?.name ?? null : null;
   // The company's own answer is given under the current line (the route accepts no other), so it consents to an
@@ -170,7 +172,7 @@ export async function prepareCompanyAnswerInTransaction(tx: Tx, jobRef: Firebase
   const notice = await prepareSiteNotice(tx, requestId, record, { milestone: "company_answered",
     eventId: answerEventId(plan.alias, state), companyAnswerState: state,
     introductionOffered: !(await introductionOnRecord(tx, jobRef, companyId)), questionOnPage: true,
-    companyName, companyLetter: plan.alias }, captureUrl);
+    companyName, companyLetter: plan.alias, ...(withOffer ? { companyOffer: true } : {}) }, captureUrl);
   return { alias: plan.alias, write: () => { writeAlias(tx, jobRef, companyId, plan); notice?.(); } };
 }
 
@@ -203,7 +205,8 @@ export async function setOperatorListingHold(requestId: string, held: boolean, r
  */
 export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data, params: { milestone: "company_answered";
   eventId: string; companyAnswerState?: CompanyResponseState; introductionOffered?: boolean;
-  questionOnPage?: boolean; companyName?: string | null; companyLetter?: string | null }, captureUrl: string): Promise<(() => void) | null> {
+  questionOnPage?: boolean; companyName?: string | null; companyLetter?: string | null; companyOffer?: boolean }, captureUrl: string):
+  Promise<(() => void) | null> {
   const store = requireDb();
   const { buildTaskLifecycleNotification } = await import("./taskLifecycleNotifications");
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
@@ -242,7 +245,7 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
   // The first answer email on the job goes at once; answers in the 15 minutes after it go as one email at its end (X-2).
   const email = params.companyAnswerState ? await planSiteAnswerEmail(tx, { requestId, eventId: params.eventId, notice, rearm,
     answer: { state: params.companyAnswerState, introductionOffered: params.introductionOffered === true, questionOnPage: params.questionOnPage === true,
-      ...(params.companyName ? { name: params.companyName } : {}) },
+      ...(params.companyName ? { name: params.companyName } : {}), ...(params.companyOffer ? { offer: true } : {}) },
     url: captureUrl }) : () => { if (rearm) tx.set(ref, buildOutboxEntry(notice)); else tx.create(ref, buildOutboxEntry(notice)); };
   return () => { email(); text?.(); };
 }
