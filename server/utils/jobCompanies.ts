@@ -42,7 +42,7 @@ import {
   type AcceptedEstimate, type CompanyResponseState, type IntroducedCompany, type SiteCompanyActivity, type SiteCompanyEntry,
 } from "../../client/src/lib/companyResponses";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
-import { teamJobAccess, type TeamJobClosedReason } from "./teamJobAccess";
+import { teamJobAccess, type TeamJobAccess, type TeamJobClosedReason } from "./teamJobAccess";
 import { companyMayActOnJob, companyMaySeeJobs } from "./companyTerms";
 import { internalTestCompanyEmail, internalTestJobAccessOptions, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
@@ -685,49 +685,56 @@ export function projectSiteCompanyActivity(input: { aliases: Record<string, stri
  * send or an answer is recorded), but for one write: a company's email that the site's reply is readable now (G-8). A
  * withdrawn job shows nothing.
  */
-export async function loadSiteCompanyActivity(requestId: string): Promise<SiteCompanyActivity> {
+export async function loadSiteCompanyActivity(requestId: string,
+  /** The job's record and its listing as the caller read them in this same request: not read a second time. */
+  given?: { record: Data; access: TeamJobAccess }): Promise<SiteCompanyActivity> {
   const store = requireDb();
   const jobRef = store.collection(JOBS).doc(requestId);
-  const record = (await jobRef.get()).data();
+  const record = given ? given.record : (await jobRef.get()).data();
   const empty = { entries: [], interested: false, sent: null, introductions: { used: 0 } };
   if (!record || projectWebsiteCaptureRights(record).consent_revoked) return empty;
   // An internal test job: the one company that may see it, answer it and be accepted on it is Blueprint's internal test
   // company (`internalTestCompany.ts`); no other is approved for it, and its access is read for that company.
   const internalTest = isInternalTestJob(record);
-  const [sends, responses, introductions, approved, views, { access }] = await Promise.all([readAll(jobRef.collection(COMPANY_SENDS_COLLECTION)),
+  const [sends, responses, introductions, internalTestCompany, views, { access }] = await Promise.all([
+    readAll(jobRef.collection(COMPANY_SENDS_COLLECTION)),
     readAll(jobRef.collection(COMPANY_RESPONSES_COLLECTION)), readAll(jobRef.collection(INTRODUCTIONS_COLLECTION)),
-    internalTest ? loadInternalTestCompany(store).then(company => company ? [{ id: company.id, data: company.record }] : [])
-      : readAll(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved")),
-    readAll(jobRef.collection(COMPANY_JOB_VIEWS_COLLECTION)).catch(() => null),
-    import("./teamJobAccess").then(({ loadCompanyJobAccess }) => loadCompanyJobAccess(requestId, record, undefined,
-      internalTestJobAccessOptions(record)))]);
+    internalTest ? loadInternalTestCompany(store) : null,
+    // How many companies opened the job: counted, not read one by one (efficiency audit 2026-12-02, E2).
+    jobRef.collection(COMPANY_JOB_VIEWS_COLLECTION).count().get().then(snapshot => snapshot.data().count).catch(() => null),
+    given ? { access: given.access } : import("./teamJobAccess").then(({ loadCompanyJobAccess }) => loadCompanyJobAccess(requestId, record,
+      undefined, internalTestJobAccessOptions(record)))]);
   // The introduced companies' details are decrypted here, only for the site's own page (`introductionShared.ts`).
   // An introduction is made when the company's email of its current attempt is sent (`jobIntroductionGate.ts`, H2):
   // that outbox row is the one fact read. Before then the company's details are not even opened.
-  const { openShared } = await import("./introductionShared");
-  const { CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
-  const opened = await Promise.all(introductions.map(async row => {
-    if (typeof row.data.cancelledAtIso === "string")
-      return { id: row.id, data: { cancelledAtIso: row.data.cancelledAtIso, cancelReason: row.data.cancelReason ?? null } };
-    const companyRow = (await store.collection(CAPTURE_OUTBOX_COLLECTION)
-      .doc(introductionCompanyKey(requestId, row.id, introductionAttemptOf(row.data))).get()).data();
-    const madeAtIso = companyRow?.status === "sent" ? instant(companyRow.sentAtIso) ?? instant(row.data.requestedAtIso) : null;
-    return { id: row.id, data: { ...row.data, madeAtIso,
-      companyShared: madeAtIso ? await openShared(row.data.companyShared) : null } };
-  }));
-  // Every company that answered, approved or not, so its identity is taken out of its words.
-  const answered = await Promise.all(responses.map(row => store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(row.id).get()));
+  const [{ openShared }, { CAPTURE_OUTBOX_COLLECTION }] = await Promise.all([import("./introductionShared"), import("./captureOutbox")]);
+  const [opened, answered, [screenings, siteIdentity, introductionStatementVersion]] = await Promise.all([
+    Promise.all(introductions.map(async row => {
+      if (typeof row.data.cancelledAtIso === "string")
+        return { id: row.id, data: { cancelledAtIso: row.data.cancelledAtIso, cancelReason: row.data.cancelReason ?? null } };
+      const companyRow = (await store.collection(CAPTURE_OUTBOX_COLLECTION)
+        .doc(introductionCompanyKey(requestId, row.id, introductionAttemptOf(row.data))).get()).data();
+      const madeAtIso = companyRow?.status === "sent" ? instant(companyRow.sentAtIso) ?? instant(row.data.requestedAtIso) : null;
+      return { id: row.id, data: { ...row.data, madeAtIso,
+        companyShared: madeAtIso ? await openShared(row.data.companyShared) : null } };
+    })),
+    // Every company that answered, approved or not, so its identity is taken out of its words.
+    Promise.all(responses.map(row => store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(row.id).get())),
+    Promise.all([loadScreenings(requestId),
+      import("./siteIdentity").then(({ knownSiteIdentity }) => knownSiteIdentity(record)).catch(() => null),
+      // Which sentence beside Accept is true for this job: what the company would be given decides it (2026-11-24).
+      import("./jobIntroductions").then(({ introductionStatementVersionOf }) => introductionStatementVersionOf(record))
+        .catch(() => undefined)])]);
   const companies = new Map(answered.filter(snap => snap.exists).map(snap => [snap.id, (snap.data() ?? {}) as Data]));
-  const [screenings, siteIdentity, introductionStatementVersion] = await Promise.all([loadScreenings(requestId),
-    import("./siteIdentity").then(({ knownSiteIdentity }) => knownSiteIdentity(record)).catch(() => null),
-    // Which sentence beside Accept is true for this job: what the company would be given decides it (2026-11-24).
-    import("./jobIntroductions").then(({ introductionStatementVersionOf }) => introductionStatementVersionOf(record))
-      .catch(() => undefined)]);
+  // Which of the companies that answered are approved deployment companies now (`companyMaySeeJobs`, which holds only for
+  // an approved record), from their own records as just read: only a company that answered is ever asked about, so the
+  // other approved companies are not read (efficiency audit 2026-12-02, E2). For an internal test job, Blueprint's
+  // internal test company alone.
+  const approvedDeploymentCompanies = new Set(internalTest ? (internalTestCompany ? [internalTestCompany.id] : [])
+    : [...companies].filter(([, company]) => companyMaySeeJobs(company)).map(([id]) => id));
   const project = (results: Screenings) => projectSiteCompanyActivity({ aliases: storedAliases(record), sends: sends.map(row => row.data),
-    responses, introductions: opened, listed: access.listed, companies,
-    approvedDeploymentCompanies: new Set(internalTest ? approved.map(row => row.id)
-      : approved.filter(row => companyMaySeeJobs(row.data)).map(row => row.id)),
-    startedAtIso: jobStartTime(record.createdAt), views: views?.length ?? null, screenings: results, siteIdentity,
+    responses, introductions: opened, listed: access.listed, companies, approvedDeploymentCompanies,
+    startedAtIso: jobStartTime(record.createdAt), views, screenings: results, siteIdentity,
     introductionStatementVersion });
   // With the name check off, a described job spends nothing: the companies' words reach the site through the deterministic
   // passes alone, with no model pass asked for. That holds too while it is not listed (its sentence held for rewording,

@@ -554,12 +554,25 @@ export function companyRecheckDueAtMs(record: RobotTeamAccessRecord & { companyR
 }
 
 /**
+ * When the re-check next reads every approved company: the earliest one's due time, and at least once an hour, so a
+ * company approved or decided again meanwhile waits at most that long (efficiency audit, 2026-12-02: the step read every
+ * approved company every five minutes, for a check due every 90 days).
+ */
+const RECHECK_NEXT_DOC = "company_recheck_next";
+const RECHECK_READ_ALL_AT_LEAST_MS = 60 * 60 * 1000;
+
+/**
  * The ops monitor's re-check (`betaOpsMonitor.ts`, step 10): at most three due companies a pass, the longest waiting
- * first; the daily cap still applies. Never changes a company's access. Returns how many were checked.
+ * first; the daily cap still applies. Never changes a company's access. Returns how many were checked. Until the
+ * earliest company is due (`RECHECK_NEXT_DOC`), a pass reads one document.
  */
 export async function recheckApprovedCompanies(nowMs = Date.now(), deps: CompanyCheckDeps = defaultDeps): Promise<number> {
   if (!db) return 0;
   const store = db;
+  const nextRef = store.collection("automationCursors").doc(RECHECK_NEXT_DOC);
+  const nextDue = (await nextRef.get()).data()?.next_due_at_ms;
+  if (typeof nextDue === "number" && nextDue > nowMs) return 0;
+  let readAllAgainAtMs = nowMs + RECHECK_READ_ALL_AT_LEAST_MS;
   const found: Array<{ id: string; record: RobotTeamAccessRecord & { companyRecheck?: CompanyRecheck }; due: number }> = [];
   let after: string | null = null;
   for (let page = 0; page < SWEEP_MAX_PAGES; page += 1) {
@@ -569,13 +582,18 @@ export async function recheckApprovedCompanies(nowMs = Date.now(), deps: Company
     for (const doc of docs) {
       const record = doc.data() as RobotTeamAccessRecord & { companyRecheck?: CompanyRecheck };
       const due = companyRecheckDueAtMs(record);
-      if (due !== null && due <= nowMs && typeof record.email === "string" && accessRecordId(record.email) === doc.id)
-        found.push({ id: doc.id, record, due });
+      if (due === null || typeof record.email !== "string" || accessRecordId(record.email) !== doc.id) continue;
+      if (due <= nowMs) found.push({ id: doc.id, record, due });
+      else readAllAgainAtMs = Math.min(readAllAgainAtMs, due);
     }
     if (docs.length < SWEEP_PAGE_SIZE) break;
     after = docs[docs.length - 1].id;
   }
   const due = found.sort((a, b) => a.due - b.due).slice(0, RECHECK_PER_PASS);
+  // More due than one pass checks: the next pass reads them all again. A company checked now is next due a day on at
+  // the soonest, which the hour covers.
+  await nextRef.set({ next_due_at_ms: found.length > due.length ? nowMs : readAllAgainAtMs })
+    .catch(error => logger.warn({ error }, "Could not record when approved companies are next re-checked; the next pass reads them all"));
   for (const { id, record } of due) {
     const checked = { email: record.email, website: record.website ?? null };
     let check: CompanyCheck;

@@ -49,7 +49,9 @@ describe("provider failure semantics",()=>{
   if(afterFirst(outcome)==="failed"){expect(row().status).toBe("failed");expect(sdk).toHaveBeenCalledTimes(1);return;}
   expect(row()).toMatchObject({status:"sent",attempts:attempts+2});expect(sdk).toHaveBeenCalledTimes(2);
   // Every send of the row carries the same provider idempotency key.
-  expect(sdk.mock.calls[0][1].idempotencyKey).toMatch(/^capture-outbox\/[a-f0-9]{64}$/);expect(sdk.mock.calls[1][1]).toEqual(sdk.mock.calls[0][1]);
+  expect(sdk.mock.calls[0][1].idempotencyKey).toMatch(/^capture-outbox\/[a-f0-9]{64}$/);expect(sdk.mock.calls[1][1].idempotencyKey).toBe(sdk.mock.calls[0][1].idempotencyKey);
+  // Each request carries its own abort signal: Resend gets 15 seconds to answer (audit R1, 2026-12-02).
+  for(const [,options] of sdk.mock.calls)expect(options.signal).toBeInstanceOf(AbortSignal);
  });
 });
 
@@ -94,6 +96,6 @@ describe("worker durable boundary replay",()=>{
   // A deferred check and an uncertain effect both wait out a backoff. The uncertain one is then replayed under the same provider key.
   row().nextAttemptAtMs=0;await deliverOutbox();
   expect(row().status).toBe("sent");expect(sdk).toHaveBeenCalledTimes(accepted?2:1);expect(row().attempts).toBe(attempts+(accepted?2:1));
-  if(accepted)expect(sdk.mock.calls[1][1]).toEqual(sdk.mock.calls[0][1]);
+  if(accepted)expect(sdk.mock.calls[1][1].idempotencyKey).toBe(sdk.mock.calls[0][1].idempotencyKey);
  });
 });

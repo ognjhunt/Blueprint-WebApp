@@ -107,7 +107,7 @@ export async function sweepOlderJobAgreementEmails(nowMs = Date.now(), options: 
   if (!db || isPullRequestPreview()) return summary;
   const store = db;
   const { anyCompanyMaySeeJobs } = await import("./jobAutoSend");
-  if (!await anyCompanyMaySeeJobs(nowMs)) return summary;
+  if (!await anyCompanyMaySeeJobs({ nowMs, confirmNo: true })) return summary;
   if (!options.force && !await claimOlderJobsSweep("emails_swept_at_iso", nowMs, OLDER_JOB_AGREEMENT_SWEEP_EVERY_MS)) return summary;
   const [{ buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION, deliverOutbox }, { captureUploadUrlFor }, { emailProvenOnAJob }] = await Promise.all([
     import("./captureOutbox"), import("./captureUploadToken"), import("./sitePoster")]);

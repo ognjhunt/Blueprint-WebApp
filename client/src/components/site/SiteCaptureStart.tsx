@@ -48,7 +48,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { newSiteCaptureRecovery, readSiteCaptureRecovery, hydrateSiteCaptureRecovery, writeSiteCaptureRecoveryDurably,
   replaceSiteCaptureRecoveryDurably, siteCaptureDraftKey, siteCaptureRecoveryFits, withSiteCaptureRecoveryLock, freezeSiteCaptureRecovery,
-  type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
+  type SiteCaptureDraft, type SiteCaptureRecovery } from "@/lib/siteCaptureDraft";
 
 const CONTACT_IDENTITY_STORAGE_KEY = "bp-contact-identity";
 
@@ -216,32 +216,55 @@ export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: bo
   const authoring = typeof window === "undefined" ? "default"
     : new URLSearchParams(window.location.search).get("authoring") || "default";
   const storageKey = loading ? null : siteCaptureDraftKey(currentUser?.uid ?? null, authoring);
-  // The scope whose saved copy has been checked. The check never stops the form (owner, 2026-11-12): a copy it cannot
-  // use starts a fresh draft, and a browser that cannot check at all still gets the form, whose saving and button say
-  // what this browser cannot keep.
-  const [hydrated, setHydrated] = useState<string | null>(null);
+  // Whether this scope's saved copy has been checked since the page last came to it (a scope left and come back to is
+  // checked again). The check never stops the form (owner, 2026-11-12): a copy it cannot use starts a fresh draft, and a
+  // browser that cannot check at all still gets the form, whose saving and button say what this browser cannot keep.
+  const [hydration, setHydration] = useState<{ scope: string | null; done: boolean }>({ scope: storageKey, done: false });
+  if (hydration.scope !== storageKey) setHydration({ scope: storageKey, done: false });
   useEffect(() => {
     let active = true;
-    const checked = () => { if (active) setHydrated(storageKey); };
-    if (storageKey) void hydrateSiteCaptureRecovery(storageKey, () => active).then(checked, checked);
+    const done = () => { if (active) setHydration(current => current.scope === storageKey ? { scope: storageKey, done: true } : current); };
+    if (storageKey) void hydrateSiteCaptureRecovery(storageKey, () => active).then(done, done);
     return () => { active = false; };
   }, [storageKey]);
+  const checked = storageKey !== null && hydration.scope === storageKey && hydration.done ? storageKey : null;
   useEffect(() => {
-    if (loading || hydrated !== storageKey) onSavedChange?.(false);
-  }, [loading, hydrated, storageKey, onSavedChange]);
-  // The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
-  // drawn on screen and then pushed off it (the page's whole layout shift, and what the prerendered page shows first).
-  if (loading || !storageKey || hydrated !== storageKey) {
-    return <BareScreen className="dj-start-pending"><h1>Start a job</h1><p role="status">Loading…</p></BareScreen>;
-  }
-  // Identity changes discard later UI updates and prevent starting another upload.
-  return <SiteCaptureStartForm key={storageKey} storageKey={storageKey} onSavedChange={onSavedChange} />;
+    if (!checked) onSavedChange?.(false);
+  }, [checked, onSavedChange]);
+  // The form is drawn at once, in the prerendered page too, and takes typing while the sign-in and the saved copy are
+  // checked (walk finding F1, 2026-12-02: a phone on a slow network saw only "Loading…" for about 5 s). Until its
+  // account's saved copy is checked it keeps nothing and sends nothing; it then takes that copy up in place
+  // (`takeUpSavedCopy`), so the check finishing never redraws what was typed. The account it took up is its own: a
+  // different one afterwards (signed in or out elsewhere) discards the form, its later updates and any upload it would
+  // start, and a fresh form takes up the new account's copy.
+  const [form, setForm] = useState<{ generation: number; scope: string | null }>({ generation: 0, scope: null });
+  if (form.scope !== null && form.scope !== storageKey) setForm({ generation: form.generation + 1, scope: null });
+  else if (form.scope === null && checked !== null) setForm({ generation: form.generation, scope: checked });
+  return <SiteCaptureStartForm key={form.generation} storageKey={form.scope} onSavedChange={onSavedChange} />;
 }
 
+/** The fields a person types or picks in, read from the form as it stands: whether any holds something. */
+function typedInForm(form: HTMLFormElement | null, robotKinds: readonly RobotKind[]): boolean {
+  if (!form) return false;
+  const data = new FormData(form);
+  return robotKinds.length > 0
+    || ["startTask", "startLocation", "startEmail", "startSuccess"].some(name => String(data.get(name) ?? "").trim() !== "");
+}
+
+/** Whether a saved draft holds anything to put back in the form. */
+function draftHasContent(draft: SiteCaptureDraft): boolean {
+  return [draft.task, draft.location, draft.email, draft.successDefinition ?? ""].some(value => value.trim() !== "")
+    || robotKindsOf(draft.robotKinds).length > 0 || Boolean(restoredRegion(draft));
+}
+
+/**
+ * `storageKey` is the account's saved copy, once it is checked; null before then. The form starts the same either way
+ * in the prerendered page and the browser's first draw (a fresh draft), so it can be typed in before the page's script
+ * runs.
+ */
 function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: string | null; onSavedChange?: (saved: boolean) => void }) {
   const { currentUser, loading } = useAuth();
-  const [stored] = useState(() => readSiteCaptureRecovery(storageKey));
-  const [initial] = useState(() => stored ?? newSiteCaptureRecovery());
+  const [initial] = useState(() => (storageKey ? readSiteCaptureRecovery(storageKey) : null) ?? newSiteCaptureRecovery());
   const recovery = useRef<SiteCaptureRecovery>(initial);
   const [pending, setPending] = useState(initial.pending);
   const [storageAvailable, setStorageAvailable] = useState(true);
@@ -270,9 +293,60 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     } catch { if (active.current) setStorageAvailable(false); }
     return false;
   }
+  // The saved copy this form has taken up (`takeUpSavedCopy`), and what was typed before then when that copy held a saved
+  // job: "Start a new job" starts from it (`startNewJob`).
+  const takenUp = useRef<string | null>(storageKey);
+  // Set in the same update as a restored draft, so the button never comes on over fields about to be redrawn.
+  const [readyScope, setReadyScope] = useState<string | null>(storageKey);
+  const ready = storageKey !== null && readyScope === storageKey;
+  const typedBeforeSavedJob = useRef<SiteCaptureDraft | null>(null);
+  // The field a person was in when a restored draft redrew the form: focus goes back to it.
+  const refocus = useRef<string | null>(null);
   useEffect(() => {
-    if (storageKey) void retain(recovery.current);
+    if (!storageKey) return;
+    if (takenUp.current === storageKey) { void retain(recovery.current); return; }
+    takenUp.current = storageKey;
+    takeUpSavedCopy();
+    setReadyScope(storageKey);
   }, [storageKey]);
+  /**
+   * The account's saved copy, checked, taken up by the form already on screen. A saved draft is put back only when
+   * nothing has been typed or picked yet; what was typed is never overwritten: it is kept and saved under the saved
+   * copy's identity. A saved job is offered as always (it is only ever sent again under its own identity), and what was
+   * typed stays for "Start a new job".
+   */
+  function takeUpSavedCopy() {
+    const saved = readSiteCaptureRecovery(storageKey);
+    if (!typedInForm(formRef.current, robotKindsNow.current)) {
+      if (!saved) { void retain(recovery.current); return; }
+      const restore = Boolean(saved.pending) || draftHasContent(saved.draft);
+      const focused = typeof document === "undefined" ? null : document.activeElement;
+      if (restore && focused instanceof HTMLElement && focused.id && formRef.current?.contains(focused)) refocus.current = focused.id;
+      adoptRecovery(saved, restore);
+      // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
+      const length = saved.draft.task.trim().length;
+      setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null);
+      void retain(saved);
+      return;
+    }
+    if (saved) {
+      recovery.current = saved;
+      requestId.current = saved.requestId; retryToken.current = saved.retryToken;
+    }
+    if (saved?.pending) {
+      typedBeforeSavedJob.current = draftFromForm();
+      adoptRecovery(saved, false);
+      void retain(saved);
+      return;
+    }
+    const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: draftFromForm() };
+    void retain(siteCaptureRecoveryFits(next) ? next : recovery.current);
+  }
+  useEffect(() => {
+    if (!refocus.current) return;
+    document.getElementById(refocus.current)?.focus();
+    refocus.current = null;
+  }, [resetVersion]);
   const [interactive, setInteractive] = useState(false);
   useEffect(() => setInteractive(true), []);
   // A scoped development entry link exposes the optional Claude disclosure, in a development build only: the
@@ -448,9 +522,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   function adoptRecovery(other: SiteCaptureRecovery, resetChanged = true) {
     const changed = recovery.current.requestId !== other.requestId
       || recovery.current.pending?.body !== other.pending?.body;
-    // Another tab's job taken up in place of what this tab typed: that sentence was not sent (B-10).
+    // Another tab's job taken up in place of what this tab typed: that sentence was not sent (B-10). What was typed before
+    // this browser's saved job was found is not another tab's: it waits for "Start a new job" (`takeUpSavedCopy`).
     const typedHere = String(formRef.current?.querySelector<HTMLTextAreaElement>("#start-task")?.value ?? "").trim();
-    if (other.pending && typedHere && typedHere !== String(other.draft.task ?? "").trim()) setUnsentHere(true);
+    if (other.pending && typedHere && typedHere !== String(other.draft.task ?? "").trim() && !typedBeforeSavedJob.current) setUnsentHere(true);
     recovery.current = other;
     requestId.current = other.requestId; retryToken.current = other.retryToken;
     setMethod(other.draft.method === "upload" ? "upload" : "phone"); setRegion(restoredRegion(other.draft));
@@ -463,11 +538,11 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       setFootage(null); setResetVersion(value => value + 1);
     }
   }
-  function retainDraft(place?: ChosenPlace) {
-    if (!interactive || recovery.current.pending || !formRef.current) return;
-    const data = new FormData(formRef.current);
+  /** The draft as the form holds it now (a place picked in this press given as `place`). */
+  function draftFromForm(place?: ChosenPlace): SiteCaptureDraft {
+    const data = new FormData(formRef.current ?? undefined);
     const field = (name: string) => String(data.get(name) ?? "");
-    const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: {
+    return {
       task: field("startTask"), location: place ? place.label : field("startLocation"), email: field("startEmail"),
       ...(field("startSuccess") ? { successDefinition: field("startSuccess") } : {}),
       ...(robotKindsNow.current.length ? { robotKinds: robotKindsNow.current } : {}),
@@ -477,7 +552,12 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       ...((place ? (place.countryCode ? place.label : null) : regionManuallySet ? null : regionPlace) ? {
         regionFromPlace: place ? place.label : regionPlace! } : {}),
       ...((place ? siteLocationParts(place) : placeParts) ? { placeParts: place ? siteLocationParts(place)! : placeParts! } : {}),
-    } };
+    };
+  }
+  function retainDraft(place?: ChosenPlace) {
+    // Nothing is kept before the account's saved copy is checked: taking it up keeps what was typed (`takeUpSavedCopy`).
+    if (!interactive || !ready || recovery.current.pending || !formRef.current) return;
+    const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: draftFromForm(place) };
     // A sentence over the limit is kept as typed (stress test A-7, owner-approved): the limit's own line under the box
     // says what to do and nothing is sent until it is within it. Only a copy past the store's own bound is not saved, and
     // that is not a browser that cannot save: the last copy that fits stays, and nothing blames the browser.
@@ -487,7 +567,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts, robotKinds]);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== storageKey || operationInFlight.current) return;
+      if (!storageKey || event.key !== storageKey || operationInFlight.current) return;
       const other = readSiteCaptureRecovery(storageKey);
       if (other && (other.pending || other.requestId !== requestId.current)) adoptRecovery(other);
     };
@@ -502,18 +582,26 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     operationInFlight.current = true;
     setStartingNew(true);
     const fresh = newSiteCaptureRecovery();
+    // What was typed here before this saved job was found (`takeUpSavedCopy`) starts the new job, never lost.
+    const typed = typedBeforeSavedJob.current;
+    if (typed && siteCaptureRecoveryFits({ ...fresh, draft: typed })) fresh.draft = typed;
     try {
       const saved = await withSiteCaptureRecoveryLock(storageKey,
         () => active.current && replaceSiteCaptureRecoveryDurably(storageKey, recovery.current, fresh));
       if (!active.current) return;
       if (!saved) { setStorageAvailable(false); return; }
       setStorageAvailable(true);
+      typedBeforeSavedJob.current = null;
       recovery.current = fresh;
       requestId.current = fresh.requestId; retryToken.current = fresh.retryToken;
-      setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null); setTaskError(null); setTaskLength(0); setClaudeConsent(false); setSolAgentsConsent(false);
+      const length = fresh.draft.task.trim().length;
+      setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null);
+      setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null); setTaskLength(length);
+      setClaudeConsent(false); setSolAgentsConsent(false);
       setUnsentHere(false);
-      setMethod("phone"); setRegion(""); setRegionManuallySet(false); setRegionPlace(null); setPlaceParts(null); setPlaceError(null);
-      setRobotKinds([]);
+      setMethod("phone"); setRegion(restoredRegion(fresh.draft)); setRegionManuallySet(fresh.draft.regionManuallySet);
+      setRegionPlace(restoredPlace(fresh.draft)); setPlaceParts(restoredPlaceParts(fresh.draft)); setPlaceError(null);
+      setRobotKinds(robotKindsOf(fresh.draft.robotKinds));
       setFootage(null); setFootageError(null); setCaptureReceived(false);
       setResetVersion(value => value + 1);
     } catch {
@@ -531,6 +619,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
   async function submit(event?: React.FormEvent<HTMLFormElement>) {
     event?.preventDefault();
+    // Nothing is sent before the account's saved copy is taken up: a job saved before is only ever sent again as itself.
+    if (!ready) return;
     // A saved submission the server has not acknowledged is resent byte for byte only under the statements the form
     // shows now. One recorded under other statements is not sent: the person reads the current ones and presses again.
     // A submission the server already acknowledged was accepted under the statements shown then: it goes to its saved
@@ -1004,7 +1094,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
   return (
     <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Start a job">
-      <BareScreen>
+      {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
+          drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
+      <BareScreen className={ready ? undefined : "dj-start-pending"}>
         <BareBack href="/" />
         <StartProgress step={0} />
         {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
@@ -1020,7 +1112,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
         </div>}
         {state.status === "failed" && pending && <p role="alert" className="bare-field-error">{state.message}</p>}
         {!storageAvailable && <p role="status" className="bare-helper">This browser can't save your progress. Try another browser, or email hello@tryblueprint.io. If your job is already saved, open the private link we emailed you.</p>}
-        <fieldset disabled={!interactive || Boolean(pending)} className={pending?.acknowledged && state.status !== "working" ? "contents ms-intake-return-fields" : "contents"} style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
+        {/* Typed in from the first paint, before the page's script runs (F1): only the button waits for it (below). */}
+        <fieldset disabled={Boolean(pending)} className={pending?.acknowledged && state.status !== "working" ? "contents ms-intake-return-fields" : "contents"} style={{ margin: 0, padding: 0, border: 0, minWidth: 0 }}>
         {DEVELOPMENT_AUTHORING_ENTRY && claudeAuthoringRequested && (
           <BareCheck id="start-claude-authoring" name="startClaudeAuthoring" checked={claudeConsent} onChange={setClaudeConsent}>
             For this development test, I authorize Blueprint to send selected frames and task evidence
@@ -1086,7 +1179,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                     placeholder="For example, the carton reaches the end of the table upright" />
                 </BareField>
                 {/* The kind of robot, optional (owner, 2026-12-01): "Any kind of robot" unless the site picks one or more. */}
-                <RobotPreferenceTiles id="start-robots" value={robotKinds} onChange={setRobotKinds} />
+                <RobotPreferenceTiles id="start-robots" value={robotKinds} onChange={setRobotKinds} disabled={!interactive} />
               </details>
             </div>
           </div>
@@ -1167,7 +1260,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
 
         <div className="bare-group dj-submit">
           <BareSubmit busy={state.status === "working" || checkingPlace} busyLabel={busyLabel}
-            disabled={!interactive || loading}
+            disabled={!interactive || loading || !ready}
             helper={START_FORM_SHORT_CONSENT ? <>
               <p data-consent-line><ConsentWithLinks line={consentLine} /></p>
               {/* The rest of what pressing agrees to opens in place, under the line it adds to (owner, 2026-11-12).

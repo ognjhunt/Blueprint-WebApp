@@ -497,6 +497,14 @@ export const PILOT_QUESTION_LINE = "The company asked a question. Reply under Ap
 export const PILOT_CONFIRMED_PENDING = "Confirmed. We are emailing you both each other's contact details.";
 export const pilotConfirmedLine = (atIso: string) => `Agreed to meet on ${pilotDate(atIso)}. Contact details are under Applicants.`;
 export const PILOT_REFUSED_LINE = "Confirmed, but this could not go ahead. See Applicants.";
+/**
+ * One card per company (walk 2026-12-02, F3): an offer its company's card under Applicants carries is said there, not
+ * here (`offerOfApplicant`). The same lines, without sending the site to Applicants: it is there.
+ */
+export const PILOT_NOT_MADE_LINE = "This could not go ahead.";
+/** The offers section when every offer that fits is in its company's card under Applicants. */
+export const pilotOffersUnderApplicants = (count: number) => count === 1 ? "The offer that fits your job is shown under Applicants."
+  : "The offers that fit your job are shown under Applicants.";
 
 /** The site's request refusals, each in one plain sentence. */
 export const PILOT_REQUEST_REFUSALS = ["not_listed", "withdrawn", "offer_unavailable", "already_introduced",

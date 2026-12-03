@@ -168,6 +168,24 @@ describe("the simulation-ready notice (owner, 2026-11-25)", () => {
   });
 });
 
+describe("the Pipeline's company clip callback asks for the job's thumbnail (efficiency audit T1)", () => {
+  it("sets the job's thumbnail due now when a new shared clip is stored, and not again for a replay", async () => {
+    const { sharedCompanyClip } = await import("./helpers/sharedJob");
+    seed({ thumbnail_due_at_ms: null });
+    const post = async () => (await realFetch(`${base}/creator-captures/${CAPTURE}/company-clip`, { method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ request_id: "req1", scene_id: "site-req1", clip: sharedCompanyClip(CAPTURE) }) })).status;
+    const before = Date.now();
+    expect(await post()).toBe(200);
+    const due = (state.docs.get(REQUEST) as Record<string, any>).thumbnail_due_at_ms;
+    expect(due).toBeGreaterThanOrEqual(before);
+    // The ops monitor's look clears it; a replay of the same clip asks nothing more.
+    (state.docs.get(REQUEST) as Record<string, any>).thumbnail_due_at_ms = null;
+    expect(await post()).toBe(200);
+    expect((state.docs.get(REQUEST) as Record<string, any>).thumbnail_due_at_ms).toBeNull();
+  });
+});
+
 describe("the Pipeline's company clip callback: a record that fails its schema is a named refusal", () => {
   it("answers 409 website_company_clip_invalid, one of the contract's answers, never a 400 outside it", async () => {
     seed();

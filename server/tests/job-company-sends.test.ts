@@ -449,6 +449,15 @@ describe("Blueprint's hold", () => {
     expect((await siteStatus()).body.answer.sharing.state).toBe("visible");
     expect((await companyAnswers(SOUTH, { state: "interested", inputs: WORDS.south })).status).toBe(200);
   });
+
+  it("sends a job held before it was ever sent as soon as it is shown again, not at the sweep's next look (finding E3)", async () => {
+    expect(await adminPost("/hold", { held: true, reason: "Checking the summary" })).toMatchObject({ status: 200 });
+    expect(await sendToCompanies()).toEqual({ sent: false, reason: "not_listed" });
+    expect(jobDoc().company_auto_send_check).toMatchObject({ reason: "not_listed" });
+    expect(await adminPost("/hold", { held: false })).toMatchObject({ status: 200 });
+    for (let i = 0; i < 200 && !jobDoc().company_auto_send; i += 1) await new Promise(resolve => setTimeout(resolve, 10));
+    expect(jobDoc()).toMatchObject({ company_auto_send: { count: 2 }, company_auto_send_check: null });
+  });
 });
 
 describe("a withdrawn job", () => {

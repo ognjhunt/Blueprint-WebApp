@@ -104,21 +104,36 @@ describe("the most a lane's call can cost", () => {
       .toBeLessThan(getAgentMaxInputTokens());
   });
 
-  it("holds a one-request lane at one request's bound, and a lane with correction rounds at the per-run cap", async () => {
+  it("holds a one-request lane at one request's bound, two when it can switch, and a lane with correction rounds at the per-run cap", async () => {
     const { laneCallMaximumUsd, laneModels, laneRunMaximumUsd } = await import("../utils/jobLaneSpend");
     const { getAgentMaxInputTokens } = await import("../agents/provider-config");
     const models = (await laneModels("site_task_follow_up"))!;
+    const twoRequests = (call: number | null) => Math.ceil(call! * 2 * 1e6) / 1e6;
+    // OpenAI and Anthropic both reachable: an outage may move the run after its first request was charged (a timeout),
+    // so the hold covers that request and the switched one.
+    expect(Object.keys(models)).toEqual(["openai_responses", "anthropic_agent_sdk"]);
     expect(await laneRunMaximumUsd("site_task_follow_up", 3_000))
-      .toBe(laneCallMaximumUsd({ promptBytes: 3_000, outputTokenCeiling: 600, inputTokenCeiling: getAgentMaxInputTokens(), models }));
+      .toBe(twoRequests(laneCallMaximumUsd({ promptBytes: 3_000, outputTokenCeiling: 600, inputTokenCeiling: getAgentMaxInputTokens(), models })));
     expect(await laneRunMaximumUsd("site_task_follow_up", 3_000)).toBeLessThan(0.05);
     // A deployment's own input ceiling moves the hold with it, as it moves the adapters' reservation.
     vi.stubEnv("BLUEPRINT_OPENAI_AGENT_MAX_INPUT_TOKENS", "200000");
     expect(await laneRunMaximumUsd("site_task_follow_up", 3_000))
-      .toBe(laneCallMaximumUsd({ promptBytes: 3_000, outputTokenCeiling: 600, inputTokenCeiling: 200_000, models }));
+      .toBe(twoRequests(laneCallMaximumUsd({ promptBytes: 3_000, outputTokenCeiling: 600, inputTokenCeiling: 200_000, models })));
     vi.stubEnv("BLUEPRINT_OPENAI_AGENT_MAX_INPUT_TOKENS", "");
+    // One provider only: nowhere to switch to, one request.
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    expect(await laneRunMaximumUsd("site_task_follow_up", 3_000)).toBe(laneCallMaximumUsd({ promptBytes: 3_000,
+      outputTokenCeiling: 600, inputTokenCeiling: getAgentMaxInputTokens(), models: { openai_responses: models.openai_responses } }));
+    vi.stubEnv("ANTHROPIC_API_KEY", "offline-fixture");
     // No own output ceiling and up to five corrections: every adapter it may reach refuses a request past $5 a run.
     expect(await laneRunMaximumUsd("robot_fit_ranking", 3_000)).toBe(5);
-    expect(await laneRunMaximumUsd("site_task_brief_reading", 3_000)).toBe(5);
+    // The brief reading (finding M1): its own ceiling and no correction round, so one call is held, not the $5 cap.
+    const { siteTaskBriefReadingTask } = await import("../agents/tasks/site-task-brief-reading");
+    expect(siteTaskBriefReadingTask).toMatchObject({ max_output_tokens_ceiling: 6_000, max_output_corrections: 0 });
+    const briefModels = (await laneModels("site_task_brief_reading"))!;
+    expect(await laneRunMaximumUsd("site_task_brief_reading", 3_000)).toBe(twoRequests(laneCallMaximumUsd({ promptBytes: 3_000,
+      outputTokenCeiling: 6_000, inputTokenCeiling: getAgentMaxInputTokens(), models: briefModels })));
+    expect(await laneRunMaximumUsd("site_task_brief_reading", 3_000)).toBeLessThan(0.1);
     vi.stubEnv("BLUEPRINT_OPENAI_AGENT_MAX_INFERENCE_COST_USD", "2.5");
     expect(await laneRunMaximumUsd("robot_fit_ranking", 3_000)).toBe(2.5);
     vi.stubEnv("OPENAI_API_KEY", ""); vi.stubEnv("ANTHROPIC_API_KEY", "");

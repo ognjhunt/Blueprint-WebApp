@@ -25,6 +25,14 @@ describe("content security policy", () => {
     expect(scriptSrc).toContain("https://maps.gstatic.com");
   });
 
+  it("allows no script or worker host the site never loads from (cdnjs, 2026-12-02)", () => {
+    for (const isProduction of [true, false]) {
+      const policy = buildContentSecurityPolicy({ isProduction });
+      expect(parseDirective(policy, "script-src")).not.toContain("https://cdnjs.cloudflare.com");
+      expect(parseDirective(policy, "worker-src")).toEqual(["'self'", "blob:"]);
+    }
+  });
+
   it("lets the location field query its geocoders", () => {
     const connectSrc = parseDirective(buildContentSecurityPolicy({ isProduction: true }), "connect-src");
     // Google Places when a key is configured, and the keyless free fallback the

@@ -27,6 +27,7 @@
 import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { buildLegalAcceptanceRecord, isCurrentLegalAcceptance, type ShownLegalVersions } from "../../client/src/lib/legalAcceptance";
 import { hasInternalTestCompanyMarker, isInternalTestPair } from "./internalTestCompany";
+import { forgetApprovedCompanies } from "./approvedCompanies";
 
 export const TERMS_ACCEPTANCE_REQUIRED = "terms_acceptance_required";
 
@@ -126,7 +127,8 @@ export async function recordCompanyTermsAcceptance(viewer: { uid: string; email:
       termsAcceptanceSource: { kind: "deployment_company", companyId },
       termsAcceptanceByServer: serverAcceptanceMarker(acceptance, "deployment_company") }, { merge: true });
     return true;
-  });
+  // The pages read the approved companies again at once: the site's page says its job is posted (`approvedCompanies.ts`).
+  }).finally(forgetApprovedCompanies);
 }
 
 /**
@@ -151,6 +153,7 @@ export async function syncCompanyTerms(viewer: { uid: string }, companyId: strin
       termsAcceptanceByServer: serverAcceptanceMarker(acceptance, "deployment_company") }, { merge: true });
   } else if (!onRecord && onAccount) {
     await db.collection("robotTeamAccess").doc(companyId).set({ termsAcceptance: user!.termsAcceptance, termsAcceptedByUid: viewer.uid }, { merge: true });
+    forgetApprovedCompanies();
     return { ...record, termsAcceptance: user!.termsAcceptance, termsAcceptedByUid: viewer.uid } as typeof record;
   }
   return record;

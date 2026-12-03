@@ -533,6 +533,39 @@ describe("what a company reads of a described job", () => {
   });
 });
 
+// Launch walk F4, 2026-12-02: a described job's page showed no first look. The status read already composes one by the
+// same fixed rules as a video job's (`composeSiteAnswer`), from the site's own answers; the page now shows it.
+describe("the first look of a described job", () => {
+  it("is composed for its site from its own weight answer against published specifications: no video, no model pass, and no company reads it", async () => {
+    patchJob(proven());
+    const answer = (await siteStatus()).body.answer;
+    expect(answer).toMatchObject({ state: "ready", facts: [{ label: "Object weight", display: "5 to 15 kg", basis: "site_stated" }] });
+    const pick = answer.pick as { name: string; manufacturer: string; checks: Array<Record<string, unknown>>; specs: Array<{ sourceUrl: string }> };
+    // The weight is the site's; the distance between the spots is not known without a video or a measurement, and is said so.
+    expect(pick.checks.find(check => check.key === "payload")).toMatchObject({ basis: "site_stated" });
+    expect(pick.checks.find(check => check.key === "reach")).toMatchObject({ outcome: "unknown", basis: null });
+    // Every published figure shown carries its source.
+    for (const spec of pick.specs) expect(spec.sourceUrl).toMatch(/^https:\/\//);
+    // What the page shows of it never speaks of a video the job does not have (the kind-of-job line is said in the page's
+    // own plain words, `KIND_UNKNOWN_LINE`).
+    for (const sentence of [answer.headline, ...pick.checks.map(check => String(check.text)), ...answer.confidence.reasons])
+      expect(sentence).not.toMatch(/video/i);
+    // The first look stays with the site: the company's job page and its Find jobs card carry none of it.
+    const opened = await page();
+    const card = await list();
+    for (const raw of [opened.raw, card.raw]) {
+      expect(raw).not.toContain(answer.headline);
+      expect(raw).not.toContain(`${pick.manufacturer} ${pick.name}`);
+    }
+    expect(seams.redactorCalls).toBe(0);
+  });
+
+  it("is none before the job gives a number to check, so the page says it comes when there is enough detail", async () => {
+    patchJob({ ...proven(), job_facts: { funding: "approved", updatedAtIso: AT } });
+    expect((await siteStatus()).body.answer).toBeNull();
+  });
+});
+
 // Stress test lane D (2026-11-29; finding D-8, owner 2026-11-30): while a replacement video is prepared ("Send a new video"),
 // companies keep the earlier sound-free clip, never "No video yet", and the job stays listed by its video.
 describe("a new video while the earlier one is shown", () => {

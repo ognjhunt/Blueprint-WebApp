@@ -157,3 +157,84 @@ describe("email provider receipts", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("a Resend request that does not answer (audit R1, 2026-12-02)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** A connection that never answers: it ends only when its signal aborts it, as Node's fetch does. */
+  function hangingFetch() {
+    return vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")));
+    }));
+  }
+
+  it("gives up after 15 seconds, closes the connection, and reports an unknown outcome under the same key", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const fetchMock = hangingFetch();
+    vi.stubGlobal("fetch", fetchMock);
+    const { sendEmail, RESEND_REQUEST_TIMEOUT_MS } = await import("../utils/email");
+    expect(RESEND_REQUEST_TIMEOUT_MS).toBe(15_000);
+    let settled = false;
+    const result = sendEmail({ to: "site@example.invalid", subject: "PRIVATE_SUBJECT", text: "PRIVATE_BODY",
+      idempotencyKey: "capture-outbox/abc123" }).finally(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(RESEND_REQUEST_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(result).resolves.toMatchObject({ sent: false, provider: "resend", messageId: null, outcome: "unknown", failure: "unknown" });
+    const [, request] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(request.signal?.aborted).toBe(true);
+    expect(new Headers(request.headers).get("Idempotency-Key")).toBe("capture-outbox/abc123");
+    expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ event: "email_dispatch_failed", failureReason: "provider_timeout",
+      outcome: "unknown" }), "Resend did not answer in time");
+    expect(JSON.stringify(logger.error.mock.calls)).not.toMatch(/site@example|PRIVATE_BODY|PRIVATE_SUBJECT/);
+  });
+
+  it("still takes an answer that comes before the limit, and leaves no timer behind", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => {
+      setTimeout(() => resolve(new Response(JSON.stringify({ id: "email-slow" }), { status: 200 })), 14_000);
+    })));
+    const { sendEmail } = await import("../utils/email");
+    const result = sendEmail({ to: "site@example.invalid", subject: "s", text: "b" });
+    await vi.advanceTimersByTimeAsync(14_000);
+    await expect(result).resolves.toEqual({ sent: true, provider: "resend", messageId: "email-slow" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts this process's requests at most RESEND_MAX_REQUESTS_PER_SECOND a second", async () => {
+    process.env.RESEND_API_KEY = "re_test_key";
+    process.env.RESEND_FROM_EMAIL = "noreply@tryblueprint.io";
+    process.env.RESEND_MAX_REQUESTS_PER_SECOND = "2";
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+    const startedAt: number[] = [];
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      startedAt.push(Date.now());
+      return new Response(JSON.stringify({ id: `email-${startedAt.length}` }), { status: 200 });
+    }));
+    const { sendEmail, resendRequestsPerSecond } = await import("../utils/email");
+    expect(resendRequestsPerSecond()).toBe(2);
+    const sends = Array.from({ length: 4 }, (_, index) => sendEmail({ to: `site${index}@example.invalid`, subject: "s", text: "b" }));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await Promise.all(sends)).every(result => result.sent)).toBe(true);
+    const start = Date.parse("2026-12-02T12:00:00Z");
+    expect(startedAt.map(at => at - start)).toEqual([0, 500, 1_000, 1_500]);
+  });
+
+  it("reads the pace from the environment: 2 by default in production, off when 0, capped at 100", async () => {
+    const { resendRequestsPerSecond } = await import("../utils/email");
+    process.env.NODE_ENV = "production";
+    delete process.env.RESEND_MAX_REQUESTS_PER_SECOND;
+    expect(resendRequestsPerSecond()).toBe(2);
+    process.env.RESEND_MAX_REQUESTS_PER_SECOND = "0";
+    expect(resendRequestsPerSecond()).toBe(0);
+    process.env.RESEND_MAX_REQUESTS_PER_SECOND = "not a number";
+    expect(resendRequestsPerSecond()).toBe(2);
+    process.env.RESEND_MAX_REQUESTS_PER_SECOND = "5000";
+    expect(resendRequestsPerSecond()).toBe(100);
+  });
+});

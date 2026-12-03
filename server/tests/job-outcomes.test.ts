@@ -13,11 +13,13 @@ import { sharedFakeFirestoreState } from "./helpers/fake-firestore";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
   const { sharedFakeFirestore, sharedFakeFirestoreState: state, FAKE_FIELD_DELETE } = await import("./helpers/fake-firestore");
-  // The fake has no collection-group read; this one lists every `.../introductions/{id}` in key order.
+  // The fake has no collection-group read; this one lists every `.../introductions/{id}` in key order (its full path, as
+  // Firestore orders a collection group by `__name__`), billed as Firestore bills a query.
   const collectionGroup = (name: string) => {
     const query = (limitCount: number, after: string | null): any => ({
+      orderBy: () => query(limitCount, after),
       limit: (count: number) => query(count, after),
-      startAfter: (snapshot: { ref: { path: string } }) => query(limitCount, snapshot.ref.path),
+      startAfter: (cursor: string | { ref: { path: string } }) => query(limitCount, typeof cursor === "string" ? cursor : cursor.ref.path),
       get: async () => {
         const keys = [...state.docs.keys()].filter(key => {
           const parts = key.split("/");
@@ -25,6 +27,7 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
         }).sort().filter(key => after === null || key > after).slice(0, limitCount);
         const docs = keys.map(key => ({ id: key.split("/").pop(), ref: { path: key },
           data: () => JSON.parse(JSON.stringify(state.docs.get(key))) }));
+        state.reads = (state.reads ?? 0) + Math.max(1, docs.length);
         return { docs, empty: docs.length === 0, size: docs.length };
       },
     });
@@ -34,6 +37,15 @@ vi.mock("../../client/src/lib/firebaseAdmin", async () => {
     dbAdmin: { ...sharedFakeFirestore, collectionGroup } };
 });
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
+// A key service that does not answer: off unless a test turns it on (review of #1500).
+const keyService = vi.hoisted(() => ({ down: false }));
+vi.mock("../utils/field-encryption", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../utils/field-encryption")>();
+  return { ...actual, decryptFieldValue: async (value: Parameters<typeof actual.decryptFieldValue>[0]) => {
+    if (keyService.down) throw new Error("key service unavailable");
+    return actual.decryptFieldValue(value);
+  } };
+});
 vi.mock("../utils/email", () => ({ sendEmail: vi.fn(async () => { throw new Error("No email is sent from tests"); }) }));
 vi.mock("../utils/teamJobAccess", () => {
   const teamJobAccess = (record: Record<string, unknown> | null) => ({ listed: Boolean(record) && record!.testListed !== false });
@@ -42,7 +54,8 @@ vi.mock("../utils/teamJobAccess", () => {
 });
 
 const { sweepOutcomeQuestions, latestOutcome, recordOutcomeAnswer, buildOutcomeQuestionEmail, introductionPath } = await import("../utils/jobOutcomes");
-const { dueOutcomeQuestionDay, outcomeQuestionIsCurrent, outcomeQuestionKey, parseOutcomeQuestionKey } = await import("../utils/jobOutcomeGate");
+const { dueOutcomeQuestionDay, nextOutcomeQuestionDueAtMs, outcomeQuestionIsCurrent, outcomeQuestionKey, outcomeQuestionsDueOnIntroduction,
+  parseOutcomeQuestionKey } = await import("../utils/jobOutcomeGate");
 const { createJobOutcomeToken, verifyJobOutcomeToken } = await import("../utils/jobOutcomeToken");
 const { createCaptureUploadToken } = await import("../utils/captureUploadToken");
 const { createRequestReviewToken, createSiteClaimToken } = await import("../utils/request-review-auth");
@@ -320,6 +333,100 @@ describe("the two emails", () => {
       const decoded = Buffer.from(token.split(".")[0], "base64url").toString();
       for (const value of Object.values(PLANT)) expect(decoded).not.toContain(value);
     }
+  });
+});
+
+// Efficiency audit T3 (2026-12-02): a pass reads the jobs whose introductions are owed a question now, not every
+// introduction ever.
+describe("what a pass reads", () => {
+  const BACKFILL = "automationCursors/job_outcome_questions_due_backfill";
+  const backfillDone = () => sharedFakeFirestoreState.docs.set(BACKFILL, { complete_at_iso: at(0).toISOString() });
+  /** `count` jobs with one introduction each, as the introduction left them: due on its first question day. */
+  function seedIntroducedJobs(count: number) {
+    for (let index = 0; index < count; index += 1) {
+      seedJob(`req-${index}`, { outcome_questions_due_at_ms: at(14).getTime() });
+      seedIntro(`req-${index}`, "co-1");
+    }
+  }
+  const readsOfOnePass = async (now: Date) => {
+    sharedFakeFirestoreState.reads = 0;
+    const summary = await sweepOutcomeQuestions({ now });
+    return { reads: sharedFakeFirestoreState.reads, summary };
+  };
+
+  it("costs the same few reads with 10 or 5,000 introductions when none is owed a question", async () => {
+    backfillDone(); seedIntroducedJobs(10);
+    const small = await readsOfOnePass(at(5));
+    sharedFakeFirestoreState.docs.clear();
+    backfillDone(); seedIntroducedJobs(5_000);
+    const large = await readsOfOnePass(at(5));
+    // The backfill's marker and one empty query of due jobs.
+    expect(small).toEqual({ reads: 2, summary: { examined: 0, queued: 0 } });
+    expect(large).toEqual(small);
+  });
+
+  it("still asks a job that is due among 5,000 that are not, and then reads it again only on its next question day", async () => {
+    backfillDone(); seedIntroducedJobs(5_000);
+    // Introduced ten days before the rest: its day 14 is day 4.
+    seedJob("req-due", { outcome_questions_due_at_ms: at(4).getTime() });
+    seedIntro("req-due", "co-1", { requestedAtIso: at(-10).toISOString() });
+    const { reads, summary } = await readsOfOnePass(at(5));
+    expect(summary).toEqual({ examined: 1, queued: 2 });
+    expect(outbox().map(row => row.id).sort()).toEqual(["job-outcome-question:req-due:co-1:company:d14",
+      "job-outcome-question:req-due:co-1:site:d14"]);
+    expect(reads).toBeLessThan(40);
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-due")).toMatchObject({ outcome_questions_due_at_ms: at(35).getTime() });
+  });
+
+  it("gives a job introduced before the due time existed one, asks it on time, and stops when nothing more is owed", async () => {
+    seedJob(); seedIntro();
+    seedJob("req-2", { capture_withdrawal: { requested_at_iso: at(5).toISOString() } }); seedIntro("req-2");
+    expect(await sweepOutcomeQuestions({ now: at(1) })).toMatchObject({ queued: 0 });
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-1")).toMatchObject({ outcome_questions_due_at_ms: at(14).getTime() });
+    // A withdrawn job is owed nothing: it is not read again.
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-2")).toMatchObject({ outcome_questions_due_at_ms: null });
+    // A day on, a second scan finds every record stamped: the backfill is done and a pass reads only what is due.
+    await sweepOutcomeQuestions({ now: at(2) });
+    expect(sharedFakeFirestoreState.docs.get(BACKFILL)).toHaveProperty("complete_at_iso");
+    expect((await readsOfOnePass(at(3))).reads).toBe(2);
+    expect((await sweepOutcomeQuestions({ now: at(14) })).queued).toBe(2);
+    expect((await sweepOutcomeQuestions({ now: at(45) })).queued).toBe(2);
+    expect((await sweepOutcomeQuestions({ now: at(90) })).queued).toBe(2);
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-1")).toMatchObject({ outcome_questions_due_at_ms: null });
+    expect(outbox()).toHaveLength(6);
+  });
+
+  // Review of #1500 (2026-12-02): an address that could not be decrypted read as no recipient, so the pass queued
+  // nothing, set the job's next look to day 45, and the day-14 question was never asked.
+  it("looks again shortly, and skips no round, when an address cannot be decrypted", async () => {
+    backfillDone();
+    seedJob("req-1", { outcome_questions_due_at_ms: at(14).getTime() }); seedIntro("req-1", "co-1");
+    keyService.down = true;
+    try {
+      expect(await sweepOutcomeQuestions({ now: at(14) })).toMatchObject({ queued: 0 });
+    } finally { keyService.down = false; }
+    expect(outbox()).toHaveLength(0);
+    // Not day 45: the job is looked at again in 15 minutes.
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-1")).toMatchObject({ outcome_questions_due_at_ms: at(14, 15 * 60_000).getTime() });
+    expect(await sweepOutcomeQuestions({ now: at(14, 15 * 60_000) })).toMatchObject({ queued: 2 });
+    expect(outbox().map(row => row.id).sort()).toEqual(["job-outcome-question:req-1:co-1:company:d14",
+      "job-outcome-question:req-1:co-1:site:d14"]);
+    expect(sharedFakeFirestoreState.docs.get("inboundRequests/req-1")).toMatchObject({ outcome_questions_due_at_ms: at(45).getTime() });
+  });
+
+  it("is due on an introduction's first question day, or sooner for an earlier one, and at once on a job never given a time", () => {
+    const made = START;
+    expect(outcomeQuestionsDueOnIntroduction(undefined, made)).toBe(made);
+    expect(outcomeQuestionsDueOnIntroduction(null, made)).toBe(at(14).getTime());
+    expect(outcomeQuestionsDueOnIntroduction(at(3).getTime(), made)).toBe(at(3).getTime());
+    expect(outcomeQuestionsDueOnIntroduction(at(30).getTime(), made)).toBe(at(14).getTime());
+    const base = { requestedAtIso: new Date(START).toISOString(), outcomes: [] };
+    expect(nextOutcomeQuestionDueAtMs([base], at(14).getTime())).toBe(at(45).getTime());
+    expect(nextOutcomeQuestionDueAtMs([base], at(90).getTime())).toBeNull();
+    // One side's final answer leaves the other side's dates; both ended, or a cancelled introduction, leaves none.
+    expect(nextOutcomeQuestionDueAtMs([{ ...base, outcomes: [{ by: "site", state: "not_going_ahead", atIso: at(20).toISOString() }] }],
+      at(20).getTime())).toBe(at(45).getTime());
+    expect(nextOutcomeQuestionDueAtMs([{ ...base, cancelledAtIso: at(1).toISOString() }], at(1).getTime())).toBeNull();
   });
 });
 

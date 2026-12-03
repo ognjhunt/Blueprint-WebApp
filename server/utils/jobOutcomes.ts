@@ -37,8 +37,8 @@ import { createAutomationLeaderLease, type AutomationLeaderLease } from "./autom
 import { enqueueOutbox } from "./captureOutbox";
 import { decryptFieldValue } from "./field-encryption";
 import {
-  INTRODUCTIONS_SUBCOLLECTION, JOB_OUTCOME_QUESTION_KIND, dueOutcomeQuestionDay, introductionTakesOutcomeQuestions, outcomeQuestionKey,
-  outcomeQuestionsEnded, outcomesOf, siteOutcomeRoundKey, type IntroductionLike, type OutcomeQuestionDay, type OutcomeRecord,
+  INTRODUCTIONS_SUBCOLLECTION, JOB_OUTCOME_QUESTION_KIND, dueOutcomeQuestionDay, introductionTakesOutcomeQuestions, nextOutcomeQuestionDueAtMs,
+  outcomeQuestionKey, outcomeQuestionsEnded, outcomesOf, siteOutcomeRoundKey, type IntroductionLike, type OutcomeQuestionDay, type OutcomeRecord,
 } from "./jobOutcomeGate";
 import { isInternalTestInbox, loadInternalTestCompany } from "./internalTestCompany";
 import { isInternalTestJob } from "./internalTestJob";
@@ -46,6 +46,7 @@ import { createJobOutcomeToken, verifyJobOutcomeToken, type OutcomeSide } from "
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { recordWorkerLoopPass } from "./workerHeartbeat";
 import { appOrigin } from "./appOrigin";
+import { backfillDuePage, dueDocs, OUTCOME_QUESTIONS_DUE_FIELD, setNextDue, stampDueIfMissing } from "./dueSweep";
 
 export { outcomeQuestionIsCurrent, OUTCOME_QUESTION_DAYS, type OutcomeRecord } from "./jobOutcomeGate";
 export { OUTCOME_STATE_LABELS, OUTCOME_STATES, outcomeLabel, type OutcomeState } from "../../client/src/lib/jobOutcomeStates";
@@ -107,12 +108,16 @@ export function buildSiteOutcomeRoundEmail(params: { requestId: string; companie
     body: `Press one answer under each company to tell us what happened with it.\n\n${sections.join("\n\n")}` };
 }
 
+/**
+ * A stored field as text; null when it is empty. A value that cannot be decrypted now (a key service that does not
+ * answer) throws: the sweep then marks the job failed and looks again shortly. Read as null, it dropped the recipient
+ * silently, and since the sweep reads a job again only on its next question day (`OUTCOME_QUESTIONS_DUE_FIELD`), the
+ * round it owed was skipped for good (review of #1500, 2026-12-02).
+ */
 async function plain(value: unknown): Promise<string | null> {
   if (value === null || value === undefined) return null;
-  try {
-    const text = String(await decryptFieldValue(value as never)).trim();
-    return text || null;
-  } catch { return null; }
+  const text = String(await decryptFieldValue(value as never)).trim();
+  return text || null;
 }
 
 const isEmail = (value: string | null): value is string => Boolean(value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
@@ -144,22 +149,11 @@ export interface OutcomeSweepSummary { examined: number; queued: number }
 export const SITE_ROUND_GATHER_MS = 7 * 24 * 60 * 60 * 1000;
 
 const SWEEP_PAGE = 200;
-
-type IntroductionDoc = { path: string; data: IntroductionLike };
-
-/** Every introduction, a page at a time (a collection-group read needs no extra index). */
-async function* introductions(): AsyncGenerator<IntroductionDoc> {
-  const store = db!;
-  let after: FirebaseFirestore.QueryDocumentSnapshot | null = null;
-  for (;;) {
-    let query = store.collectionGroup(INTRODUCTIONS_SUBCOLLECTION).limit(SWEEP_PAGE);
-    if (after) query = query.startAfter(after);
-    const page = await query.get();
-    for (const doc of page.docs) yield { path: doc.ref.path, data: doc.data() as IntroductionLike };
-    if (page.docs.length < SWEEP_PAGE) return;
-    after = page.docs[page.docs.length - 1];
-  }
-}
+/** At most this many jobs a pass, the longest due first. */
+const DUE_JOBS_PER_PASS = 50;
+/** A job whose question could not be queued is read again at the next pass. */
+const RETRY_AFTER_MS = 15 * 60_000;
+const BACKFILL = "job_outcome_questions_due_backfill";
 
 /** `inboundRequests/{requestId}/introductions/{companyId}`, or null for any other path. */
 export function introductionPath(path: string): { requestId: string; companyId: string } | null {
@@ -188,46 +182,99 @@ async function queueOwedQuestions(requestId: string, companyId: string, introduc
   return queued;
 }
 
+/** Every introduction on one job, a page at a time. */
+async function jobIntroductions(jobRef: FirebaseFirestore.DocumentReference, tx?: FirebaseFirestore.Transaction) {
+  const out: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  let after: string | null = null;
+  for (;;) {
+    let query = jobRef.collection(INTRODUCTIONS_SUBCOLLECTION).orderBy("__name__").limit(SWEEP_PAGE);
+    if (after) query = query.startAfter(after);
+    const page = tx ? await tx.get(query) : await query.get();
+    out.push(...page.docs);
+    if (page.docs.length < SWEEP_PAGE) return out;
+    after = page.docs[page.docs.length - 1].id;
+  }
+}
+
+/**
+ * The questions owed now on one job: each company's own, and the site's one round (X-3). Returns whether anything could
+ * not be queued, so the job is read again at the next pass.
+ */
+async function queueJobOutcomeQuestions(requestId: string, record: Record<string, unknown> | null, nowMs: number,
+  summary: OutcomeSweepSummary): Promise<boolean> {
+  const store = db!;
+  let failed = false, siteRound = false;
+  for (const doc of await jobIntroductions(store.collection("inboundRequests").doc(requestId))) {
+    summary.examined += 1;
+    const data = doc.data() as IntroductionLike;
+    // Each side's own date: one side's final answer never ends the other's questions.
+    const dueFor = (side: OutcomeSide): OutcomeQuestionDay | null => dueOutcomeQuestionDay(data, nowMs, side);
+    if (dueFor("site") === null && dueFor("company") === null) continue;
+    try {
+      // On an internal test job, only its introduction to the internal test company is asked about (read per introduction).
+      const company = record && isInternalTestJob(record)
+        ? (await store.collection("robotTeamAccess").doc(doc.id).get()).data() as Record<string, unknown> | undefined : undefined;
+      if (!introductionTakesOutcomeQuestions(record, doc.id, company)) continue;
+      // The company's own question here; the site's, one per round per job, below (X-3).
+      summary.queued += await queueOwedQuestions(requestId, doc.id, data, record!, side => side === "company" ? dueFor(side) : null, nowMs);
+      const siteDay = dueFor("site");
+      if (siteDay !== null && typeof (data as { siteOutcomeAsked?: Record<string, unknown> }).siteOutcomeAsked?.[`d${siteDay}`] !== "string")
+        siteRound = true;
+    } catch (error) {
+      failed = true;
+      logger.warn({ error, requestId }, "Could not queue an outcome question; the next sweep tries again");
+    }
+  }
+  if (siteRound) {
+    try { summary.queued += await queueSiteOutcomeRound(requestId, nowMs); }
+    catch (error) { failed = true; logger.warn({ error, requestId }, "Could not queue the site's outcome questions; the next sweep tries again"); }
+  }
+  return failed;
+}
+
+/** When the job is next owed a question, from its introductions as they are now; null once none is left or it is withdrawn. */
+async function nextJobDueAtMs(jobRef: FirebaseFirestore.DocumentReference, record: Record<string, unknown>, nowMs: number,
+  tx: FirebaseFirestore.Transaction): Promise<number | null> {
+  if (projectWebsiteCaptureRights(record).consent_revoked || record.capture_withdrawal) return null;
+  const introductions = (await jobIntroductions(jobRef, tx)).map(doc => doc.data() as IntroductionLike);
+  return nextOutcomeQuestionDueAtMs(introductions, nowMs);
+}
+
 /**
  * Queue every question owed now. Idempotent: each question's outbox document id is fixed, so a second
  * pass (or a second process) queues nothing new. The outbox re-checks the same rules before it sends.
+ *
+ * Only jobs that are due are read (`OUTCOME_QUESTIONS_DUE_FIELD`, set when an introduction is made and after each look to
+ * the next question day of any of its introductions), not every introduction ever. Jobs whose introductions were made
+ * before that field are given it by a lazy backfill over every introduction, a few pages a pass (`dueSweep.ts`).
  */
 export async function sweepOutcomeQuestions(options: { now?: Date } = {}): Promise<OutcomeSweepSummary> {
   const summary: OutcomeSweepSummary = { examined: 0, queued: 0 };
   if (!db) return summary;
+  const store = db;
   const nowMs = (options.now ?? new Date()).getTime();
-  const jobs = new Map<string, Record<string, unknown> | null>();
-  const siteRounds = new Set<string>();
-  for await (const intro of introductions()) {
-    summary.examined += 1;
-    const where = introductionPath(intro.path);
-    if (!where) continue;
-    // Each side's own date: one side's final answer never ends the other's questions.
-    const dueFor = (side: OutcomeSide): OutcomeQuestionDay | null => dueOutcomeQuestionDay(intro.data, nowMs, side);
-    if (dueFor("site") === null && dueFor("company") === null) continue;
+  const stamped = new Set<string>();
+  await backfillDuePage({ name: BACKFILL, query: store.collectionGroup(INTRODUCTIONS_SUBCOLLECTION), pageSize: SWEEP_PAGE, pages: 10,
+    nowMs, cursorOf: doc => doc.ref.path, visit: async doc => {
+      const where = introductionPath(doc.ref.path);
+      if (!where || stamped.has(where.requestId)) return;
+      stamped.add(where.requestId);
+      // Due now: the look reads every introduction on the job and sets the next time from them.
+      await stampDueIfMissing(store.collection("inboundRequests").doc(where.requestId), OUTCOME_QUESTIONS_DUE_FIELD, nowMs);
+    } });
+  for (const job of await dueDocs("inboundRequests", OUTCOME_QUESTIONS_DUE_FIELD, nowMs, DUE_JOBS_PER_PASS)) {
+    const record = (job.data() ?? null) as Record<string, unknown> | null;
+    let failed = true;
+    try { failed = await queueJobOutcomeQuestions(job.id, record, nowMs, summary); }
+    catch (error) { logger.warn({ error, requestId: job.id }, "Could not read a job's introductions; the next sweep tries again"); }
     try {
-      if (!jobs.has(where.requestId)) {
-        const job = await db.collection("inboundRequests").doc(where.requestId).get();
-        jobs.set(where.requestId, job.exists ? job.data() as Record<string, unknown> : null);
-      }
-      const record = jobs.get(where.requestId) ?? null;
-      // On an internal test job, only its introduction to the internal test company is asked about (read per introduction).
-      const company = record && isInternalTestJob(record)
-        ? (await db.collection("robotTeamAccess").doc(where.companyId).get()).data() as Record<string, unknown> | undefined : undefined;
-      if (!introductionTakesOutcomeQuestions(record, where.companyId, company)) continue;
-      // The company's own question here; the site's, one per round per job, below (X-3).
-      summary.queued += await queueOwedQuestions(where.requestId, where.companyId, intro.data, record!,
-        side => side === "company" ? dueFor(side) : null, nowMs);
-      const siteDay = dueFor("site");
-      if (siteDay !== null && typeof (intro.data as { siteOutcomeAsked?: Record<string, unknown> }).siteOutcomeAsked?.[`d${siteDay}`] !== "string")
-        siteRounds.add(where.requestId);
+      await setNextDue(job.ref, OUTCOME_QUESTIONS_DUE_FIELD, record?.[OUTCOME_QUESTIONS_DUE_FIELD], async (current, tx) => {
+        const next = await nextJobDueAtMs(job.ref, current, nowMs, tx);
+        return failed ? Math.min(next ?? Infinity, nowMs + RETRY_AFTER_MS) : next;
+      });
     } catch (error) {
-      logger.warn({ error, requestId: where.requestId }, "Could not queue an outcome question; the next sweep tries again");
+      logger.warn({ error, requestId: job.id }, "Could not set when the job's next outcome question is due; it is read again next pass");
     }
-  }
-  for (const requestId of siteRounds) {
-    try { summary.queued += await queueSiteOutcomeRound(requestId, nowMs); }
-    catch (error) { logger.warn({ error, requestId }, "Could not queue the site's outcome questions; the next sweep tries again"); }
   }
   return summary;
 }

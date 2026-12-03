@@ -1,7 +1,14 @@
 /**
  * The automatic send (package E, E4; owner, 2026-11-12: every step is automatic).
  *
- * When a job first becomes listed (`teamJobAccess(record).listed`, the whole E2 rule), one transaction:
+ * When a job first becomes listed (`teamJobAccess(record).listed`, the whole E2 rule), the send (finding E3, 2026-12-02: in
+ * turns, so it holds at a thousand companies as at six):
+ * - one small transaction marks the job as being sent (`company_auto_send_fanout`) with its title for companies, settled
+ *   as before; then the approved companies go in id order, at most `AUTO_SEND_CHUNK` a turn, each turn its own transaction
+ *   that reads the job again (a job withdrawn or held meanwhile stops the send there) and moves the job's mark past the
+ *   last company it did. A send cut off (a restart, an error) goes on from that mark on the next call or pass, and each
+ *   row and email has its fixed id (the email is created, never overwritten), so no company is sent or emailed twice.
+ *   Each turn:
  * - records one `companySends` row per approved deployment company, `sentBy: "system"`, id `system-<companyId>`;
  * - queues the new-job email (kind `robot_team_new_task`) to each of those companies that has not turned job emails
  *   off and is not suppressed (`companyWantsJobEmails`, owner 2026-11-20); the dispatch gate (`jobAlertIsCurrent`) re-checks listing, approval, preference and suppression;
@@ -10,10 +17,12 @@
  *   for its one email a day instead (`jobDigest.ts`);
  * The site gets no email of its own here: its job link email already said where the job goes (to approved deployment
  *   companies once posted), and how to stop (ledger AL38, 2026-11-23).
- * - writes `company_auto_send = { schemaVersion: 1, sentAtIso, count }` on the job, so it happens once.
+ * - after the last turn, writes `company_auto_send = { schemaVersion: 1, sentAtIso, count }` on the job, so it happens once
+ *   (`sentAtIso`: when the send began; `count`: the companies that could see jobs when their turn came).
  * A job with no approved deployment company yet is left for a later pass. A company that accepts the Terms after a job
  * was sent sees it in its library and gets ONE email about the jobs open to it (`emailOpenJobsToCompany`, audit B-03).
- * A worker sweep catches any moment that was missed.
+ * A worker sweep catches any moment that was missed. A job it cannot send yet is looked at again after 1, 2, 5 and 15
+ * minutes, then hourly (`company_auto_send_check`), not every minute; what could change the answer sends it at once.
  *
  * Nothing identifying the site is written here: the email carries the job's one title for companies (`companyJobTitle.ts`),
  * the kind of job, the country, the job's link and (owner, 2026-12-02) the summary's chips and the description's first
@@ -26,12 +35,14 @@ import { COMPANY_SENDS_COLLECTION, companyJobUrl } from "./jobCompanies";
 import { companyMaySeeJobs } from "./companyTerms";
 import { newJobEmail, openJobsEmail, type NewJobEmailScope } from "./robotTeamAccessEmails";
 import { ROBOT_TEAM_ACCESS_COLLECTION, type RobotTeamAccessRecord } from "./robotTeamEarlyAccess";
+import { approvedCompanyRows, forgetApprovedCompanies } from "./approvedCompanies";
 import { loadCompanyJobAccess } from "./teamJobAccess";
 import { companyJobHeadline, countryOf } from "./companyJobPage";
 import { companyJobTitleToSettle, storeSettledCompanyJobTitle } from "./companyJobTitle";
 import { readJobFacts } from "./jobFacts";
 import { posterVerifiedForCompanies } from "./jobValidated";
 import { jobHeadline, rateInWords } from "../../client/src/lib/companyJobPage";
+import type { JobSummaryFields } from "../../client/src/lib/jobSummaryLine";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS,
@@ -47,6 +58,24 @@ import { COMPANY_RESPONSE_SECTION, toSection } from "../../client/src/lib/jobPag
 import { appOrigin } from "./appOrigin";
 
 export const AUTO_SEND_FIELD = "company_auto_send";
+/**
+ * A send under way: `{ schemaVersion: 1, sentAtIso, after, count, emailed }`, when it began, the last company whose turn
+ * is done (null before the first), and the companies sent to and emailed so far. Cleared when the job is sent.
+ */
+export const AUTO_SEND_FANOUT_FIELD = "company_auto_send_fanout";
+/**
+ * When the sweep looks at a job not sent yet again: `{ schemaVersion: 1, nextAtMs, checkedAtMs, checks, reason }`. A job
+ * the sweep could not send (not listed yet, no company yet) is put off a step further each time (`AUTO_SEND_CHECK_STEPS_MS`);
+ * a call from anything that could change the answer starts the steps again. A job not sent that has none (from before
+ * this field, or never looked at) counts as due now: the sweep's walk finds it. Cleared when the job is sent.
+ */
+export const AUTO_SEND_CHECK_FIELD = "company_auto_send_check";
+/** The most companies one turn of a send takes: two writes each at most, well inside a transaction's limits. */
+export const AUTO_SEND_CHUNK = 200;
+/** How long a job that could not be sent waits before the sweep looks again: 1, 2, 5, 15, then every 60 minutes. */
+export const AUTO_SEND_CHECK_STEPS_MS: readonly number[] = [1, 2, 5, 15, 60].map(minutes => minutes * 60_000);
+/** After the walk has been round every shared job, it rests this long before the next round. */
+export const AUTO_SEND_WALK_REST_MS = 15 * 60_000;
 
 export type AutoSendResult =
   | { sent: true; count: number; emailed: number; sentAtIso: string }
@@ -56,32 +85,184 @@ const isPullRequestPreview = () => process.env.IS_PULL_REQUEST?.trim().toLowerCa
 
 
 /** Whether a robotTeamAccess row is one the automatic send would send to: a valid id and `companyMaySeeJobs`. */
-const companyRowMaySeeJobs = (row: { id: string; data: RobotTeamAccessRecord }) =>
+const companyRowMaySeeJobs = (row: { id: string; data: Readonly<RobotTeamAccessRecord> }) =>
   /^[a-f0-9]{64}$/.test(row.id) && companyMaySeeJobs(row.data);
 
-const ANY_COMPANY_CACHE_MS = 60_000;
-let anyCompanyCache: { atMs: number; value: boolean } | null = null;
 /**
  * Whether at least one approved deployment company may see jobs right now, by the same rule the automatic send uses.
- * The site's job page says its job is posted only when this holds. A yes is cached for a minute, since every page view
- * asks; a no is read again each time, so the page says posted as soon as a company accepts the Terms.
+ * The site's job page says its job is posted only when this holds. Every page view asks, so it is answered from the
+ * approved companies as read at most a minute ago (`approvedCompanies.ts`), yes or no; this process reads them again as
+ * soon as it records a decision or a company's Terms, so the page says posted at its next read after a company accepts.
+ * An email's words (`confirmNo`) take a yes so, and read a no again, so an email never says that no company can see the
+ * job once one can (G-9).
  */
-export async function anyCompanyMaySeeJobs(nowMs = Date.now()): Promise<boolean> {
-  if (anyCompanyCache && nowMs - anyCompanyCache.atMs < ANY_COMPANY_CACHE_MS) return anyCompanyCache.value;
+export async function anyCompanyMaySeeJobs(options: { nowMs?: number; confirmNo?: boolean } = {}): Promise<boolean> {
   if (!db) return false;
-  const approved = await db.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved").get();
-  const value = approved.docs.some(doc => companyRowMaySeeJobs({ id: doc.id, data: (doc.data() ?? {}) as RobotTeamAccessRecord }));
-  anyCompanyCache = value ? { atMs: nowMs, value } : null;
-  return value;
+  if ((await approvedCompanyRows(options.nowMs)).some(companyRowMaySeeJobs)) return true;
+  if (!options.confirmNo) return false;
+  forgetApprovedCompanies();
+  return (await approvedCompanyRows(options.nowMs)).some(companyRowMaySeeJobs);
 }
-/** For tests: forget the cached answer. */
-export function resetAnyCompanyMaySeeJobsCache() { anyCompanyCache = null; }
+/** For tests: forget the approved companies as read. */
+export function resetAnyCompanyMaySeeJobsCache() { forgetApprovedCompanies(); }
 
-/** Send one job to every approved deployment company, once. Idempotent: a second call finds the marker and does nothing. */
-export async function sendJobToApprovedCompanies(requestId: string, now: () => Date = () => new Date()): Promise<AutoSendResult> {
+type Data = Record<string, any>;
+type FanOut = { schemaVersion: 1; sentAtIso: string; after: string | null; count: number; emailed: number };
+type Check = { schemaVersion: 1; nextAtMs: number; checkedAtMs: number; checks: number; reason: string };
+type PlannedEmail = { id: string; email: string; revision: string | null; scope: NewJobEmailScope; digest: DigestHold | null };
+/** What one call of the send carries from its claim to its turns: the job's lines, read once, as one email reads them. */
+type SendRun = { requestId: string; jobRef: FirebaseFirestore.DocumentReference; rowsAtIso: string; title: string;
+  kind: string; country: string | null; often: string[]; fitJob: Awaited<ReturnType<typeof pilotFitJobOf>>;
+  sweep: boolean; now: () => Date; sentence: string | null; summary: JobSummaryFields | null; posterEmailVerified: boolean | null };
+type Turn = { next: string } | { done: { count: number; emailed: number; sentAtIso: string } }
+  | { stopped: "not_listed" | "already_sent" | "no_companies" };
+
+const wholeCount = (value: unknown) => Number.isInteger(value) && Number(value) >= 0 ? Number(value) : 0;
+function fanOutOf(record: Data | null | undefined): FanOut | null {
+  const value = record?.[AUTO_SEND_FANOUT_FIELD];
+  if (!value || typeof value !== "object" || typeof value.sentAtIso !== "string" || !value.sentAtIso) return null;
+  return { schemaVersion: 1, sentAtIso: value.sentAtIso, after: typeof value.after === "string" && value.after ? value.after : null,
+    count: wholeCount(value.count), emailed: wholeCount(value.emailed) };
+}
+function checkOf(record: Data | null | undefined): Check | null {
+  const value = record?.[AUTO_SEND_CHECK_FIELD];
+  if (!value || typeof value !== "object" || !Number.isFinite(value.nextAtMs)) return null;
+  return { schemaVersion: 1, nextAtMs: Number(value.nextAtMs), checkedAtMs: Number(value.checkedAtMs) || 0,
+    checks: Math.min(wholeCount(value.checks), AUTO_SEND_CHECK_STEPS_MS.length - 1), reason: String(value.reason ?? "") };
+}
+/** The further of two companies a send has reached (company ids are plain hex, ordered as Firestore orders them). */
+const furtherOf = (a: string | null, b: string | null) => !a ? b : !b ? a : a > b ? a : b;
+
+/**
+ * In the caller's transaction, after its reads: when the sweep looks at this job again, for a job not sent yet that is
+ * shared under the current listing record (the jobs the sweep walks). From the sweep, one step further than last time;
+ * from anything else (the site's proof, its words, its statement, its video, Blueprint showing it again), the first step.
+ */
+function scheduleCheck(tx: FirebaseFirestore.Transaction, ref: FirebaseFirestore.DocumentReference, record: Data, reason: string,
+  atMs: number, sweep: boolean) {
+  if (record[AUTO_SEND_FIELD]?.sentAtIso || record.public_task_listing?.consentVersion !== JOB_SHARED_LISTING_VERSION) return;
+  const prior = checkOf(record);
+  const checks = sweep && prior ? Math.min(prior.checks + 1, AUTO_SEND_CHECK_STEPS_MS.length - 1) : 0;
+  tx.set(ref, { [AUTO_SEND_CHECK_FIELD]: { schemaVersion: 1, nextAtMs: atMs + AUTO_SEND_CHECK_STEPS_MS[checks], checkedAtMs: atMs,
+    checks, reason } satisfies Check }, { merge: true });
+}
+
+/**
+ * One company's new-job email, read in the turn's transaction: none when its address is unusable, it turned job emails
+ * off, it is suppressed, or it chose only jobs that fit its offer and this one fits none of its published offers (with no
+ * published offer it gets every job, and its email says why); held for its digest of the day when it chose one email a
+ * day (owner-approved, 2026-11-30; finding C-18). Reads only.
+ */
+async function plannedEmail(tx: FirebaseFirestore.Transaction, store: FirebaseFirestore.Firestore,
+  company: { id: string; data: RobotTeamAccessRecord }, fitJob: SendRun["fitJob"], atIso: string): Promise<PlannedEmail | null> {
+  const email = String(company.data.email ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  const user = company.data.preferencesAccountUid
+    ? (await tx.get(store.collection("users").doc(company.data.preferencesAccountUid))).data()?.updatePreferences : undefined;
+  if (!companyWantsJobEmails(company.data, user)) return null;
+  const suppression = (await tx.get(store.collection("email_suppressions").doc(email))).data();
+  if (suppressedForJobAlerts(suppression)) return null;
+  const choice = companyJobEmailChoice(company.data, user);
+  // Only jobs that fit its offer: a job that fits none of its published offers gets no email (it is still in front
+  // of the company on Find jobs); with no published offer it gets every job, and its email says why.
+  let scope: NewJobEmailScope = "every";
+  if (choice.jobs === "fits_offer") {
+    const offers = companyPublishedOffers((await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(company.id))).data(),
+      company.id, company.data as unknown as Record<string, any>);
+    if (offers.length && !anyOfferFits(offers, fitJob)) return null;
+    scope = offers.length ? "fits" : "fits_no_offer";
+  }
+  const digest = choice.digest ? await readDigestHold(tx, company.id, atIso) : null;
+  return { id: company.id, email, revision: typeof company.data.decidedAtIso === "string" ? company.data.decidedAtIso : null,
+    scope, digest };
+}
+
+/**
+ * One turn of a send, in its own transaction: the job read again (still listed, not sent, still being sent), the next
+ * `AUTO_SEND_CHUNK` approved companies after the furthest point any call has reached, and for each that may see jobs its
+ * send row and its email (or its digest line), with the job's mark moved past them in the same commit. The last turn
+ * writes `company_auto_send`; a send that found no company at all is undone (nothing was written) and put off.
+ */
+async function sendTurn(store: FirebaseFirestore.Firestore, run: SendRun, reached: string | null): Promise<Turn> {
+  return store.runTransaction(async (tx): Promise<Turn> => {
+    const { record, access } = await loadCompanyJobAccess(run.requestId, undefined, tx);
+    const at = run.now();
+    if (!record || !access.listed) {
+      if (record) scheduleCheck(tx, run.jobRef, record, "not_listed", at.getTime(), run.sweep);
+      return { stopped: "not_listed" };
+    }
+    if (record[AUTO_SEND_FIELD]?.sentAtIso) return { stopped: "already_sent" };
+    // Gone only when another call found no company to send to and undid the send: nothing was sent.
+    const fanOut = fanOutOf(record);
+    if (!fanOut) return { stopped: "no_companies" };
+    const after = furtherOf(fanOut.after, reached);
+    let query = store.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved").orderBy("__name__")
+      .limit(AUTO_SEND_CHUNK);
+    if (after) query = query.startAfter(after);
+    const page = await tx.get(query);
+    const companies = page.docs
+      .map(doc => ({ id: doc.id, data: (doc.data() ?? {}) as RobotTeamAccessRecord }))
+      // Only companies that may see jobs: approved, deployment, and the current Terms accepted. A company that has not
+      // accepted gets no row, no email and is not counted; once it accepts, the job is in its library like any other.
+      .filter(companyRowMaySeeJobs);
+    // Reads first: each company's saved preference and suppression, its own offer when it chose only jobs that fit it, and
+    // its digest of the day (the day of this turn) when it chose one email a day.
+    const emailed = (await Promise.all(companies.map(company => plannedEmail(tx, store, company, run.fitJob, at.toISOString()))))
+      .filter((company): company is PlannedEmail => company !== null);
+    for (const company of companies) {
+      tx.set(run.jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
+        sentAtIso: run.rowsAtIso, sentBy: "system", sentByEmail: null });
+    }
+    for (const company of emailed) {
+      // One email a day instead: the job joins the company's digest of the day (`jobDigest.ts`), with the lines its own
+      // email would carry; the digest goes once the day is over.
+      if (company.digest) {
+        holdForDigest(tx, company.digest, { jobId: run.requestId, kind: run.kind, country: run.country, title: run.title,
+          facts: run.often }, company.scope === "fits");
+        continue;
+      }
+      const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(companyJobUrl(run.requestId), run.requestId, company),
+        kind: run.kind, country: run.country, title: run.title, facts: run.often, scope: company.scope, sentence: run.sentence,
+        summary: run.summary, posterEmailVerified: run.posterEmailVerified });
+      // Created, never overwritten: a turn done twice would fail here rather than email anyone again.
+      tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(run.requestId, company.id)), buildOutboxEntry({
+        idempotencyKey: newJobAlertKey(run.requestId, company.id), requestId: run.requestId, kind: "robot_team_new_task",
+        to: company.email, subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
+        jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId: run.requestId, companyId: company.id } }));
+    }
+    const sent = fanOut.count + companies.length;
+    const mailed = fanOut.emailed + emailed.filter(company => !company.digest).length;
+    const last = page.docs.length ? page.docs[page.docs.length - 1].id : after;
+    if (page.docs.length < AUTO_SEND_CHUNK) {
+      if (!sent) {
+        tx.set(run.jobRef, { [AUTO_SEND_FANOUT_FIELD]: null }, { merge: true });
+        scheduleCheck(tx, run.jobRef, record, "no_companies", at.getTime(), run.sweep);
+        return { stopped: "no_companies" };
+      }
+      tx.set(run.jobRef, { [AUTO_SEND_FIELD]: { schemaVersion: 1, sentAtIso: fanOut.sentAtIso, count: sent },
+        [AUTO_SEND_FANOUT_FIELD]: null, [AUTO_SEND_CHECK_FIELD]: null }, { merge: true });
+      return { done: { count: sent, emailed: mailed, sentAtIso: fanOut.sentAtIso } };
+    }
+    // A turn with no company that may see jobs writes nothing: done again after a restart, it again writes nothing.
+    if (companies.length) {
+      tx.set(run.jobRef, { [AUTO_SEND_FANOUT_FIELD]: { ...fanOut, after: last, count: sent, emailed: mailed } satisfies FanOut },
+        { merge: true });
+    }
+    return { next: last! };
+  });
+}
+
+/**
+ * Send one job to every approved deployment company, once. Idempotent: a call after the send finds the marker and does
+ * nothing; a call during a send, or after one was cut off, takes the send on from where it stands. `options.sweep`: the
+ * call is the sweep's, so a job it cannot send is put off one step further.
+ */
+export async function sendJobToApprovedCompanies(requestId: string, now: () => Date = () => new Date(),
+  options: { sweep?: boolean } = {}): Promise<AutoSendResult> {
   if (!db) return { sent: false, reason: "store_unavailable" };
   const store = db;
   const jobRef = store.collection("inboundRequests").doc(requestId);
+  const sweep = options.sweep === true;
   // The job's one title for companies (owner-approved 2026-11-30, C2-2, X2-6; `companyJobTitle.ts`): the brief's title once
   // its words are cleared by the name check, else the summary line, else the category title, settled now and stored with
   // the send, so the email, the digest, the card, the page and every later email name the job the same way. A brief
@@ -93,83 +274,53 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
   // the summary line land (owner, 2026-12-02): read only, never held for a digest (it reads them again as it goes).
   const words = before?.record && before.access.listed
     ? await import("./jobSummaryLine").then(({ newJobEmailWords }) => newJobEmailWords(requestId)) : null;
-  const result = await store.runTransaction(async (tx): Promise<AutoSendResult> => {
+  // The claim: a small transaction that marks the job as being sent, with its title, before any company's turn.
+  const claim = await store.runTransaction(async (tx): Promise<{ result: AutoSendResult } | { run: SendRun }> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
-    if (!record || !access.listed) return { sent: false, reason: "not_listed" };
+    const at = now();
+    if (!record || !access.listed) {
+      if (record) scheduleCheck(tx, jobRef, record, "not_listed", at.getTime(), sweep);
+      return { result: { sent: false, reason: "not_listed" } };
+    }
     // Sent before, or no company to send to yet: the title is stored all the same (a changed description's new one).
     const storeTitle = () => settling ? storeSettledCompanyJobTitle(tx, jobRef, record, settling) : null;
-    if (record[AUTO_SEND_FIELD]?.sentAtIso) { storeTitle(); return { sent: false, reason: "already_sent" }; }
-    const approved = await tx.get(store.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved"));
-    const companies = approved.docs
-      .map(doc => ({ id: doc.id, data: (doc.data() ?? {}) as RobotTeamAccessRecord }))
-      // Only companies that may see jobs: approved, deployment, and the current Terms accepted. A company that has not
-      // accepted gets no row, no email and is not counted; once it accepts, the job is in its library like any other.
-      .filter(companyRowMaySeeJobs)
-      .sort((a, b) => a.id.localeCompare(b.id));
-    if (!companies.length) { storeTitle(); return { sent: false, reason: "no_companies" }; }
-    // Reads first: each company's saved preference and suppression, its own offer when it chose only jobs that fit it, and
-    // its digest of the day when it chose one email a day (owner-approved, 2026-11-30; finding C-18).
-    const sentAtIso = now().toISOString();
-    const fitJob = await pilotFitJobOf(record as Record<string, any>, access.details.taskFamily);
-    const emailed: Array<{ id: string; email: string; revision: string | null; scope: NewJobEmailScope;
-      digest: DigestHold | null }> = [];
-    for (const company of companies) {
-      const email = String(company.data.email ?? "").trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
-      const user = company.data.preferencesAccountUid
-        ? (await tx.get(store.collection("users").doc(company.data.preferencesAccountUid))).data()?.updatePreferences : undefined;
-      if (!companyWantsJobEmails(company.data, user)) continue;
-      const suppression = (await tx.get(store.collection("email_suppressions").doc(email))).data();
-      if (suppressedForJobAlerts(suppression)) continue;
-      const choice = companyJobEmailChoice(company.data, user);
-      // Only jobs that fit its offer: a job that fits none of its published offers gets no email (it is still in front
-      // of the company on Find jobs); with no published offer it gets every job, and its email says why.
-      let scope: NewJobEmailScope = "every";
-      if (choice.jobs === "fits_offer") {
-        const offers = companyPublishedOffers((await tx.get(store.collection(PILOT_OFFERS_COLLECTION).doc(company.id))).data(),
-          company.id, company.data as unknown as Record<string, any>);
-        if (offers.length && !anyOfferFits(offers, fitJob)) continue;
-        scope = offers.length ? "fits" : "fits_no_offer";
-      }
-      const digest = choice.digest ? await readDigestHold(tx, company.id, sentAtIso) : null;
-      emailed.push({ id: company.id, email, revision: typeof company.data.decidedAtIso === "string" ? company.data.decidedAtIso : null,
-        scope, digest });
+    if (record[AUTO_SEND_FIELD]?.sentAtIso) {
+      storeTitle();
+      if (record[AUTO_SEND_CHECK_FIELD] || record[AUTO_SEND_FANOUT_FIELD])
+        tx.set(jobRef, { [AUTO_SEND_CHECK_FIELD]: null, [AUTO_SEND_FANOUT_FIELD]: null }, { merge: true });
+      return { result: { sent: false, reason: "already_sent" } };
     }
-    const jobUrl = companyJobUrl(requestId);
+    const fitJob = await pilotFitJobOf(record as Record<string, any>, access.details.taskFamily);
     const country = await countryOf(record);
-    // The job's title as settled above, stored with the send (after every read), and how often it runs, as its page leads
-    // with them (`rateInWords`); the category title when none could be settled (the site's identity could not be read).
-    // An older job listed as its card only (`olderJobCard.ts`): its category title and none of its answers.
+    // The job's title as settled above, stored with the send, and how often it runs, as its page leads with them
+    // (`rateInWords`); the category title when none could be settled (the site's identity could not be read). An older job
+    // listed as its card only (`olderJobCard.ts`): its category title and none of its answers.
     const card = "card" in access && access.card === true;
     const title = storeTitle() ?? (card ? jobHeadline({ kind: null, object: null, actions: [], taskFamily: access.details.taskFamily,
       fallback: jobTitleForDisplay(access.details.title) })
       : companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null));
-    const often = card ? [] : rateInWords(readJobFacts(record));
-    // Whether the poster's email is verified, as the job's card and page say it (owner, 2026-12-02; `jobValidated.ts`).
-    const posterEmailVerified = posterVerifiedForCompanies(record, "described" in access && access.described === true);
-    for (const company of companies) {
-      tx.set(jobRef.collection(COMPANY_SENDS_COLLECTION).doc(`system-${company.id}`), { schemaVersion: 1, companyId: company.id,
-        sentAtIso, sentBy: "system", sentByEmail: null });
-    }
-    for (const company of emailed) {
-      // One email a day instead: the job joins the company's digest of the day (`jobDigest.ts`), with the lines its own
-      // email would carry; the digest goes once the day is over.
-      if (company.digest) {
-        holdForDigest(tx, company.digest, { jobId: requestId, kind: access.details.taskFamily, country, title, facts: often },
-          company.scope === "fits");
-        continue;
-      }
-      const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(jobUrl, requestId, company), kind: access.details.taskFamily,
-        country, title, facts: often, scope: company.scope, sentence: words?.sentence ?? null, summary: words?.summary ?? null,
-        posterEmailVerified });
-      tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(requestId, company.id)), buildOutboxEntry({
-        idempotencyKey: newJobAlertKey(requestId, company.id), requestId, kind: "robot_team_new_task", to: company.email,
-        subject: message.subject, body: message.body, replyTo: "hello@tryblueprint.io",
-        jobAlert: { schema: NEW_JOB_ALERT_SCHEMA, jobId: requestId, companyId: company.id } }));
-    }
-    tx.set(jobRef, { [AUTO_SEND_FIELD]: { schemaVersion: 1, sentAtIso, count: companies.length } }, { merge: true });
-    return { sent: true, count: companies.length, emailed: emailed.filter(company => !company.digest).length, sentAtIso };
+    const atIso = at.toISOString();
+    const fanOut = fanOutOf(record) ?? { schemaVersion: 1, sentAtIso: atIso, after: null, count: 0, emailed: 0 };
+    // Looked at again in a minute if this call is cut off before its last turn.
+    tx.set(jobRef, { [AUTO_SEND_FANOUT_FIELD]: fanOut, [AUTO_SEND_CHECK_FIELD]: { schemaVersion: 1,
+      nextAtMs: at.getTime() + AUTO_SEND_CHECK_STEPS_MS[0], checkedAtMs: at.getTime(), checks: checkOf(record)?.checks ?? 0,
+      reason: "sending" } satisfies Check }, { merge: true });
+    return { run: { requestId, jobRef, rowsAtIso: atIso, title, kind: access.details.taskFamily, country,
+      often: card ? [] : rateInWords(readJobFacts(record)), fitJob, sweep, now,
+      // The job's first lines and chips (the screened words), and whether its poster's email is verified, as the job's card and
+      // page say it (owner, 2026-12-02; `jobValidated.ts`), the same for every company's email of this send.
+      sentence: words?.sentence ?? null, summary: words?.summary ?? null,
+      posterEmailVerified: posterVerifiedForCompanies(record, "described" in access && access.described === true) } };
   });
+  if ("result" in claim) return claim.result;
+  let reached: string | null = null;
+  let result: AutoSendResult;
+  for (;;) {
+    const turn = await sendTurn(store, claim.run, reached);
+    if ("next" in turn) { reached = turn.next; continue; }
+    result = "done" in turn ? { sent: true, ...turn.done } : { sent: false, reason: turn.stopped };
+    break;
+  }
   // The job is now in front of companies: if a deployment offer already fits it, the site is told once
   // (`siteOfferNotice.ts`). Best effort; it never throws into the send, and the sweep catches a lost call.
   if (result.sent) await import("./siteOfferNotice").then(({ queueSiteOfferNoticeSoon }) => queueSiteOfferNoticeSoon(requestId))
@@ -257,14 +408,35 @@ export function findJobsEmailUrl(company: { id: string; email: string; revision:
   return `${findJobs}&link=${encodeURIComponent(token)}`;
 }
 
-/** Best effort, for a caller at the moment a job may have become listed: never throws. */
-export async function sendJobToCompaniesIfListed(requestId: string): Promise<AutoSendResult | null> {
+/**
+ * Best effort, for a caller at the moment a job may have become listed: never throws. `options.sweep`: the sweep's own
+ * call (a job it cannot send is put off one step further; one whose look failed too, so it does not take a place on
+ * every pass).
+ */
+export async function sendJobToCompaniesIfListed(requestId: string, options: { sweep?: boolean } = {}): Promise<AutoSendResult | null> {
   if (isPullRequestPreview()) return null;
-  try { return await sendJobToApprovedCompanies(requestId); }
+  try { return await sendJobToApprovedCompanies(requestId, undefined, options); }
   catch (error) {
     logger.warn({ error, requestId }, "Automatic send did not run; the sweep will try again");
+    if (options.sweep && db) {
+      const store = db, ref = store.collection("inboundRequests").doc(requestId);
+      await store.runTransaction(async tx => {
+        const record = (await tx.get(ref)).data();
+        if (record) scheduleCheck(tx, ref, record, "failed", Date.now(), true);
+      }).catch(() => undefined);
+    }
     return null;
   }
+}
+
+/**
+ * A company may see jobs from now (it accepted the Terms): every job still waiting is looked at on the sweep's next pass,
+ * not at its own next look. One write; never throws.
+ */
+export async function wakeAutomaticSends(atMs = Date.now()): Promise<void> {
+  if (!db || isPullRequestPreview()) return;
+  await db.doc(AUTO_SEND_CURSOR_DOC).set({ wakeAtMs: atMs }, { merge: true })
+    .catch(error => logger.warn({ error }, "Could not ask the sweep to look at the waiting jobs; each is looked at in turn"));
 }
 
 const OPEN_JOBS_PAGE = 200;
@@ -281,6 +453,8 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
   if (!db || isPullRequestPreview() || !/^[a-f0-9]{64}$/.test(companyId)) return false;
   const store = db;
   try {
+    // A job not yet sent waits for the send itself, which now includes this company: the sweep looks at it next pass.
+    await wakeAutomaticSends();
     const ref = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(openJobsKey(companyId));
     if ((await ref.get()).exists) return false;
     const company = (await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(companyId).get()).data() as RobotTeamAccessRecord | undefined;
@@ -320,31 +494,75 @@ export async function emailOpenJobsToCompany(companyId: string): Promise<boolean
   }
 }
 
-/** Where the sweep stopped last time, so every unsent job is examined in turn, whatever is ahead of it. */
+/**
+ * The sweep's state: where its walk stopped last time (`after`), so every shared job is walked in turn whatever is ahead
+ * of it; when the walk may start its next round (`restUntilMs`); and the last time a company newly could see jobs
+ * (`wakeAtMs`, `wakeAutomaticSends`) with how far the sweep has answered it (`wokenThroughMs`).
+ */
 export const AUTO_SEND_CURSOR_DOC = "automationState/companyAutoSendCursor";
+const NEXT_CHECK_PATH = `${AUTO_SEND_CHECK_FIELD}.nextAtMs`;
+const CHECKED_PATH = `${AUTO_SEND_CHECK_FIELD}.checkedAtMs`;
 
 /**
- * One sweep pass over one page of jobs shared under the current listing record, starting after the job the previous
- * pass stopped at and wrapping to the start at the end. Jobs that can never be sent (withdrawn, held, no sentence)
- * no longer fill the head of every pass: the cursor walks past them.
+ * One sweep pass. Each query is on one field, so Firestore's automatic single-field indexes serve it (no composite to
+ * deploy). It sends, at most `pageSize` each:
+ * - the jobs whose next look is due (`company_auto_send_check.nextAtMs`): a job put off is not read at all until then;
+ * - after a company newly could see jobs, every job last looked at before then, once;
+ * - the walk: one page of jobs shared under the current listing record, after the job the previous page stopped at,
+ *   wrapping to the start at the end, looking only at jobs neither sent nor ever looked at (every job from before this
+ *   field, a job whose first call was lost). Jobs that can never be sent (withdrawn, held, no sentence) no longer fill the
+ *   head of every pass: the cursor walks past them. After each round the walk rests `AUTO_SEND_WALK_REST_MS`.
+ * `options.asOfMs`: the pass as if it ran then (the local test harness looks at every waiting job at once).
  */
-export async function sweepAutomaticSends(pageSize = 100): Promise<{ examined: number; sent: number; wrapped: boolean }> {
+export async function sweepAutomaticSends(pageSize = 100, options: { asOfMs?: number } = {}):
+  Promise<{ examined: number; sent: number; wrapped: boolean }> {
   if (!db) return { examined: 0, sent: 0, wrapped: false };
-  const cursorRef = db.doc(AUTO_SEND_CURSOR_DOC);
-  const after = (await cursorRef.get()).data()?.after;
-  let query = db.collection("inboundRequests")
-    .where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).orderBy("__name__").limit(pageSize);
-  if (typeof after === "string" && after) query = query.startAfter(after);
-  const snapshot = await query.get();
-  const wrapped = snapshot.docs.length < pageSize;
-  const due = snapshot.docs.filter(doc => !doc.data()?.[AUTO_SEND_FIELD]?.sentAtIso);
+  const store = db;
+  const asOfMs = options.asOfMs ?? Date.now();
+  const cursorRef = store.doc(AUTO_SEND_CURSOR_DOC);
+  const cursor = (await cursorRef.get()).data() ?? {};
+  const jobs = store.collection("inboundRequests");
+  const ids = new Set<string>();
+  const wakeAtMs = Number(cursor.wakeAtMs) || 0;
+  let wokenThroughMs = Number(cursor.wokenThroughMs) || 0;
+  // Should Firestore ever refuse a query on the stored times, the pass walks as it did before them: every page, every job
+  // not sent whose look is due or was never taken.
+  let scan = false;
+  try {
+    const due = await jobs.where(NEXT_CHECK_PATH, "<=", asOfMs).orderBy(NEXT_CHECK_PATH).limit(pageSize).get();
+    for (const doc of due.docs) ids.add(doc.id);
+    if (wakeAtMs > wokenThroughMs) {
+      const woken = await jobs.where(CHECKED_PATH, "<=", wakeAtMs).orderBy(CHECKED_PATH).limit(pageSize).get();
+      for (const doc of woken.docs) ids.add(doc.id);
+      if (woken.docs.length < pageSize) wokenThroughMs = wakeAtMs;
+    }
+  } catch (error) {
+    logger.warn({ error }, "The automatic send's query on its next looks failed; this pass walks every shared job instead");
+    scan = true;
+  }
+  const after = typeof cursor.after === "string" && cursor.after ? cursor.after : null;
+  const walk = scan || after !== null || !(Number(cursor.restUntilMs) > asOfMs);
+  let wrapped = false, reached = after;
+  if (walk) {
+    let query = jobs.where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).orderBy("__name__").limit(pageSize);
+    if (after) query = query.startAfter(after);
+    const snapshot = await query.get();
+    wrapped = snapshot.docs.length < pageSize;
+    for (const doc of snapshot.docs) {
+      const check = checkOf(doc.data());
+      if (!doc.data()?.[AUTO_SEND_FIELD]?.sentAtIso && (!check || (scan && check.nextAtMs <= asOfMs))) ids.add(doc.id);
+    }
+    reached = wrapped ? null : snapshot.docs[snapshot.docs.length - 1].id;
+  }
   let sent = 0;
-  for (const doc of due) {
-    const result = await sendJobToCompaniesIfListed(doc.id);
+  for (const id of ids) {
+    const result = await sendJobToCompaniesIfListed(id, { sweep: true });
     if (result?.sent) sent += 1;
   }
-  await cursorRef.set({ after: wrapped ? null : snapshot.docs[snapshot.docs.length - 1].id, updatedAtIso: new Date().toISOString() });
-  return { examined: due.length, sent, wrapped };
+  // Merged, so a wake written during the pass stands.
+  await cursorRef.set({ after: reached, wokenThroughMs, ...(walk && wrapped ? { restUntilMs: Date.now() + AUTO_SEND_WALK_REST_MS } : {}),
+    updatedAtIso: new Date().toISOString() }, { merge: true });
+  return { examined: ids.size, sent, wrapped };
 }
 
 /**

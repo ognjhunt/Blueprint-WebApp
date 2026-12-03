@@ -24,12 +24,13 @@ export function nextRobotPreference(current: readonly RobotKind[], pressed: Robo
 
 /**
  * The tiles. `name`: the kinds' checkboxes are sent under it when the tiles sit in a form (the start form reads them from
- * its own form data, as it reads its other fields); "Any" is never sent: no kind is any kind.
+ * its own form data, as it reads its other fields); "Any" is never sent: no kind is any kind. `disabled` holds them
+ * until the page's script runs (the start form is in the prerendered page): a tick made before then would be undone.
  */
-export function RobotPreferenceTiles({ id, value, onChange, name }: { id: string; value: readonly RobotKind[];
-  onChange: (kinds: RobotKind[]) => void; name?: string }) {
+export function RobotPreferenceTiles({ id, value, onChange, name, disabled }: { id: string; value: readonly RobotKind[];
+  onChange: (kinds: RobotKind[]) => void; name?: string; disabled?: boolean }) {
   const any = value.length === 0;
-  return <fieldset className="rp-tiles" id={id} aria-describedby={`${id}-hint`}>
+  return <fieldset className="rp-tiles" id={id} aria-describedby={`${id}-hint`} disabled={disabled}>
     <legend className="rp-legend">{ROBOT_PREFERENCE_LEGEND}</legend>
     <p className="rp-hint" id={`${id}-hint`}>{ROBOT_PREFERENCE_HINT}</p>
     <div className="rp-grid">

@@ -43,6 +43,7 @@ import { posterProven } from "./describedJob";
 import { fetchPinnedPublicText } from "./publicFetchGuard";
 import { SITE_COMPANY_RESEARCH_FIELD } from "./siteIdentity";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
+import { backfillDuePage, dueDocs, recheckAfterMs, setNextDue, SITE_COMPANY_RESEARCH_DUE_FIELD, stampDueIfMissing } from "./dueSweep";
 
 export { SITE_COMPANY_RESEARCH_FIELD };
 export const SITE_COMPANY_RESEARCH_SCHEMA = "site_company_research.v1";
@@ -71,10 +72,12 @@ const MODEL_DEADLINE_MS = 45_000;
 const MIN_PAGE_TEXT = 40;
 const SWEEP_PER_PASS = 5;
 /**
- * At most this many jobs looked at a pass. Unlisted jobs (held, withdrawn) are passed over without counting against
- * the five researched, so old abandoned posts cannot keep later listed jobs waiting (review of PR 1493).
+ * At most this many due jobs looked at a pass. Jobs not listed (held, withdrawn), and listed jobs whose poster is not proven
+ * yet, are passed over without counting against the five researched, and their next look moves back, so old abandoned posts
+ * cannot keep later listed jobs waiting (review of PR 1493).
  */
-const SWEEP_EXAMINED_PER_PASS = 500;
+const SWEEP_EXAMINED_PER_PASS = 50;
+const SWEEP_BACKFILL = "site_company_research_due_backfill";
 const MAX_PLACES = 10;
 
 export type SiteCompanyResearchOutcome =
@@ -311,14 +314,29 @@ export function researchableJob(record: Record<string, any> | null | undefined):
     && !record!.workspace_evaluation && posterProven(record);
 }
 
+/** A site's job that would be researched but for its poster's proof, which may still come (its emailed link or code). */
+export function awaitingPosterProof(record: Record<string, any> | null | undefined): boolean {
+  return Boolean(record) && record!.request?.buyerType === "site_operator" && !isInternalTestJob(record!)
+    && !record!.workspace_evaluation && !posterProven(record);
+}
+
+/**
+ * When the job is next due a research, by its stored research alone: now with none yet, a day after one that failed only
+ * for the moment, within its tries; null when it is done.
+ */
+export function siteCompanyResearchDueAtMs(stored: unknown, nowMs: number): number | null {
+  const prior = stored as Partial<StoredSiteCompanyResearch> | null | undefined;
+  if (!prior || typeof prior !== "object" || prior.schema_version !== SITE_COMPANY_RESEARCH_SCHEMA) return nowMs;
+  if (!prior.outcome || !MOMENTARY.has(prior.outcome)) return null;
+  if (COUNTED_TRIES.has(prior.outcome) && Number(prior.attempts ?? 0) >= SITE_COMPANY_RESEARCH_MAX_ATTEMPTS) return null;
+  const at = Date.parse(String(prior.checked_at_iso ?? ""));
+  return Number.isFinite(at) ? at + SITE_COMPANY_RESEARCH_RETRY_MS : nowMs;
+}
+
 /** Whether the job is due a research: none yet, or one that failed only for the moment a day ago, within its tries. */
 export function siteCompanyResearchDue(stored: unknown, nowMs: number): boolean {
-  const prior = stored as Partial<StoredSiteCompanyResearch> | null | undefined;
-  if (!prior || typeof prior !== "object" || prior.schema_version !== SITE_COMPANY_RESEARCH_SCHEMA) return true;
-  if (!prior.outcome || !MOMENTARY.has(prior.outcome)) return false;
-  if (COUNTED_TRIES.has(prior.outcome) && Number(prior.attempts ?? 0) >= SITE_COMPANY_RESEARCH_MAX_ATTEMPTS) return false;
-  const at = Date.parse(String(prior.checked_at_iso ?? ""));
-  return !Number.isFinite(at) || nowMs - at >= SITE_COMPANY_RESEARCH_RETRY_MS;
+  const at = siteCompanyResearchDueAtMs(stored, nowMs);
+  return at !== null && at <= nowMs;
 }
 
 async function posterEmail(record: Record<string, any>): Promise<string | null> {
@@ -457,30 +475,55 @@ export async function researchSiteCompany(jobId: string, deps: SiteCompanyResear
 
 /**
  * The ops monitor's sweep (`betaOpsMonitor.ts`, step 16): listed site jobs not yet researched, or due again after a
- * momentary failure, at most five researched a pass (never-tried first). The caps still apply. Returns how many were
- * stored.
+ * momentary failure, at most five researched a pass. The caps still apply. Returns how many were stored.
+ *
+ * Only jobs owed a look are read (`SITE_COMPANY_RESEARCH_DUE_FIELD`): the listing record asks for one, and each look sets
+ * the next, a day on after a momentary failure, none once the research is done. A job not listed yet (its poster not
+ * proven, its words held) is passed over and looked at again as `unlistedJobRecheckAtMs` says; it never takes a listed
+ * job's place.
  */
 export async function sweepSiteCompanyResearch(deps: SiteCompanyResearchDeps = defaultDeps): Promise<number> {
   if (!db || !siteCompanyResearchEnabled()) return 0;
-  const { docs } = await db.collection("inboundRequests").where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION).get();
+  const store = db;
   const nowMs = deps.now().getTime();
-  const due = docs.filter(doc => researchableJob(doc.data()) && siteCompanyResearchDue(doc.data()?.[SITE_COMPANY_RESEARCH_FIELD], nowMs))
-    .sort((a, b) => Number(Boolean(a.data()?.[SITE_COMPANY_RESEARCH_FIELD])) - Number(Boolean(b.data()?.[SITE_COMPANY_RESEARCH_FIELD]))
-      || String(a.data()?.public_task_listing?.wentLiveIso ?? "").localeCompare(String(b.data()?.public_task_listing?.wentLiveIso ?? "")));
-  const { loadCompanyJobAccess } = await import("./teamJobAccess");
-  let stored = 0, examined = 0;
-  for (const doc of due) {
-    if (stored >= SWEEP_PER_PASS || examined >= SWEEP_EXAMINED_PER_PASS) break;
-    examined += 1;
+  // Jobs listed before the due time existed: each one researchable and due is given its time.
+  await backfillDuePage({ name: SWEEP_BACKFILL, field: SITE_COMPANY_RESEARCH_DUE_FIELD, pageSize: 100, nowMs,
+    query: store.collection("inboundRequests").where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION),
+    visit: async doc => {
+      // A job waiting only for its poster's proof is given its time too: the pass looks at it again until the proof comes.
+      const due = researchableJob(doc.data()) ? siteCompanyResearchDueAtMs(doc.data()?.[SITE_COMPANY_RESEARCH_FIELD], nowMs)
+        : awaitingPosterProof(doc.data()) ? nowMs : null;
+      if (due !== null) await stampDueIfMissing(doc.ref, SITE_COMPANY_RESEARCH_DUE_FIELD, due);
+    } });
+  const { loadCompanyJobAccess, unlistedJobRecheckAtMs } = await import("./teamJobAccess");
+  let stored = 0;
+  for (const doc of await dueDocs("inboundRequests", SITE_COMPANY_RESEARCH_DUE_FIELD, nowMs, SWEEP_EXAMINED_PER_PASS)) {
+    if (stored >= SWEEP_PER_PASS) break;
+    const record = doc.data() ?? {};
+    // Listed before its poster is proven (owner, 2026-12-02: a job is listed as it is posted): looked at again later, so a
+    // proof made since starts its research; never researched before it.
+    const listed = record.public_task_listing?.consentVersion === JOB_SHARED_LISTING_VERSION;
+    let next = listed && researchableJob(record) ? siteCompanyResearchDueAtMs(record[SITE_COMPANY_RESEARCH_FIELD], nowMs)
+      : listed && awaitingPosterProof(record) ? nowMs : null;
     try {
-      // An unlisted job is passed over here and looked at again next pass; it never takes a listed job's place. An older
-      // job listed as its card only (`olderJobCard.ts`) is never read about: nothing is spent on it but its name check.
-      const { access } = await loadCompanyJobAccess(doc.id, doc.data());
-      if (!access.listed || ("card" in access && access.card === true)) continue;
-      if (await researchSiteCompany(doc.id, deps)) stored += 1;
+      if (next !== null && next <= nowMs) {
+        const { access } = await loadCompanyJobAccess(doc.id, record);
+        // An older job listed as its card only (`olderJobCard.ts`) is never read about: nothing is spent on it but its name check.
+        if ("card" in access && access.card === true) next = null;
+        else if (!access.listed || awaitingPosterProof(record)) next = unlistedJobRecheckAtMs(record, nowMs);
+        else {
+          const result = await researchSiteCompany(doc.id, deps);
+          if (result) stored += 1;
+          // Nothing stored: the job's research changed meanwhile, and the next look reads what it is now.
+          next = result ? siteCompanyResearchDueAtMs(result, nowMs) : nowMs + recheckAfterMs(0);
+        }
+      }
     } catch (error) {
+      next = nowMs + recheckAfterMs(0);
       logger.warn({ error, jobId: doc.id }, "Could not research the site's company");
     }
+    await setNextDue(doc.ref, SITE_COMPANY_RESEARCH_DUE_FIELD, record[SITE_COMPANY_RESEARCH_DUE_FIELD], () => next)
+      .catch(error => logger.warn({ error, jobId: doc.id }, "Could not set when the site's company research is next due"));
   }
   return stored;
 }

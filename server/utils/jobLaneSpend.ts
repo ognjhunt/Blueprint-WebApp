@@ -51,7 +51,7 @@ const UNKNOWN_OPENAI_PRICE = { input: 5, output: 30 };
  * ceiling (thinking included). Priced at the dearest model the lane may be sent to among OpenAI and Anthropic (cache
  * writes at their rate, the dearest input, OpenAI's long-context rates past its threshold as the adapter prices them;
  * on Anthropic, the request's server-side fallback model added, as the adapter reserves it), one request (the lane
- * allows no correction round, and a switch after "no funds" happens only when the first provider charged nothing).
+ * allows no correction round). A switch to another provider is a second request: `laneRunMaximumUsd` holds it.
  * Null when the lane could be sent to a model with no price (it is then not called).
  */
 export function laneCallMaximumUsd(input: { promptBytes: number; outputTokenCeiling: number; inputTokenCeiling: number;
@@ -84,7 +84,7 @@ export function laneCallMaximumUsd(input: { promptBytes: number; outputTokenCeil
 
 /**
  * The models a lane's call may reach now, by provider: the provider it starts on (the first of
- * `getStructuredProviderOrder`), and every provider a switch after "no funds" may go to. A switch goes only to a
+ * `getStructuredProviderOrder`), and every provider a switch (after "no funds" or an outage) may go to. A switch goes only to a
  * provider that enforces the per-run cap (`chooseFailoverProvider`), from the order the Privacy version of the job the
  * run is bound to allows, so each such provider any known version allows is priced: for a job started under 2026-11-13.1
  * or later that adds Anthropic, which the strictest table alone leaves out. Null when the lane may not be called, or
@@ -107,10 +107,12 @@ export async function laneModels(kind: AgentTaskKind): Promise<{ openai_response
  * The most one run of `kind` can cost for a prompt of `promptBytes` UTF-8 bytes, or null when no call is admitted for
  * the lane (`laneModels`). Both adapters a lane may reach refuse, before each request, any request that could take the
  * run past the per-run inference cost cap (`getAgentMaxInferenceCostUsd`, $5 unless set), so no run passes it. A lane
- * of one request (its own output ceiling, no correction round) is bounded tighter by one request (`laneCallMaximumUsd`).
- * A lane that may send correction rounds (up to five more requests, each up to the input ceiling, with the conversation
- * so far) is held at the cap. `scripted` (unit tests, the local harness): the call is held as the lane's default OpenAI
- * model would be.
+ * of one request (its own output ceiling, no correction round) is bounded tighter by one request (`laneCallMaximumUsd`),
+ * or by two when it can reach a second provider: a run moves once when its provider is down, and after a timeout or a
+ * dropped connection the first request may still have been charged (`executeTask` in runtime.ts, 2026-12-02), so the
+ * hold covers both. A lane that may send correction rounds (up to five more requests, each up to the input ceiling, with
+ * the conversation so far) is held at the cap, which the adapters apply to both providers' requests together.
+ * `scripted` (unit tests, the local harness): the call is held as the lane's default OpenAI model would be.
  */
 export async function laneRunMaximumUsd(kind: AgentTaskKind, promptBytes: number, options: { scripted?: boolean } = {}):
   Promise<number | null> {
@@ -122,7 +124,9 @@ export async function laneRunMaximumUsd(kind: AgentTaskKind, promptBytes: number
   if (definition.max_output_corrections !== 0 || definition.max_output_tokens_ceiling === undefined) return cap;
   const call = laneCallMaximumUsd({ promptBytes, outputTokenCeiling: definition.max_output_tokens_ceiling,
     inputTokenCeiling: getAgentMaxInputTokens(), models });
-  return call === null ? null : Math.min(call, cap);
+  const requests = Object.keys(models).length > 1 ? 2 : 1;
+  // Rounded up to the micro-dollar the ledger counts in.
+  return call === null ? null : Math.min(Math.ceil(call * requests * 1_000_000) / 1_000_000, cap);
 }
 
 export type LaneReservation = { lane: AgentTaskKind; reservationId: string; maximumUsd: number };

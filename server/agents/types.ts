@@ -250,6 +250,12 @@ export interface NormalizedAgentTask<TInput = unknown, TOutput = unknown>
   session_policy: SessionPolicy;
   outcome_contract: OutcomeContract;
   definition: StructuredTaskDefinition<TInput, TOutput>;
+  /**
+   * Set by the runtime only, on the second attempt of a run that moved after
+   * the first provider's request may have been charged: that request's
+   * reservation, which the adapters count against the per-run cap.
+   */
+  prior_attempts_cost_usd?: number;
 }
 
 export interface AgentResult<TOutput = unknown> {

@@ -99,6 +99,10 @@ describe("the daily digest instead of one email per job", () => {
     expect(await sweepJobDigests(day("2026-11-29T23:59:00.000Z"))).toEqual({ queued: 0, closed: 0 });
     expect(await sweepJobDigests(day("2026-11-30T00:05:00.000Z"))).toEqual({ queued: 1, closed: 0 });
     expect(await sweepJobDigests(day("2026-11-30T01:05:00.000Z"))).toEqual({ queued: 0, closed: 0 });
+    // Every digest due that day is out: until the next day a pass reads only the sweep's note, not every digest collecting.
+    state.reads = 0;
+    expect(await sweepJobDigests(day("2026-11-30T02:05:00.000Z"))).toEqual({ queued: 0, closed: 0 });
+    expect(state.reads).toBe(1);
     const rows = to(DIGEST);
     expect(rows).toHaveLength(1);
     const [row] = rows;

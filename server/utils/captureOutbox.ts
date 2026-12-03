@@ -399,6 +399,19 @@ export interface OutboxDeliverySummary {
   exhausted: number;
 }
 
+/** Rows of each status the pump reads in one pass (`startOutboxPump`). */
+export const PUMP_DELIVERY_BATCH = 50;
+
+/**
+ * How many rows the pump sends at once. Each row keeps its own transactional claim and lease, so two lanes, two passes
+ * or two processes never send one row twice; `sendEmail` keeps this process to Resend's rate. 4 unless
+ * BLUEPRINT_OUTBOX_SEND_CONCURRENCY says otherwise (1 to 8).
+ */
+export function outboxSendConcurrency(): number {
+  const value = Number(process.env.BLUEPRINT_OUTBOX_SEND_CONCURRENCY);
+  return Number.isInteger(value) && value >= 1 ? Math.min(value, 8) : 4;
+}
+
 /**
  * Send what is due, and retry what was not delivered.
  *
@@ -406,8 +419,12 @@ export interface OutboxDeliverySummary {
  * attempt are persisted before the send, and the send carries the row's
  * provider idempotency key. What each outcome does to the row is the table at
  * the top of this file. One row's failure never stops the rows after it.
+ * Up to `concurrency` rows (1 unless asked) are delivered at once, each under
+ * its own claim; once `shouldStop` says so, no further row is started.
  */
-export async function deliverOutbox(params?: { limit?: number }): Promise<OutboxDeliverySummary> {
+export async function deliverOutbox(params?: {
+  limit?: number; concurrency?: number; shouldStop?: () => boolean;
+}): Promise<OutboxDeliverySummary> {
   const summary: OutboxDeliverySummary = { examined: 0, sent: 0, failed: 0, exhausted: 0 };
   if (isPullRequestPreview()) return summary;
   if (!db) return summary;
@@ -425,16 +442,24 @@ export async function deliverOutbox(params?: { limit?: number }): Promise<Outbox
   // Re-sends come after first sends, and a failure to read them stops neither.
   try { rows.push(...await dueRows("unknown", limit, nowMs)); }
   catch (error) { logger.warn({ error }, "Could not read the outbox rows that await a re-send"); }
-  for (const doc of rows) {
-    summary.examined += 1;
-    try {
-      await deliverRow(doc, runtime, summary);
-    } catch (error) {
-      // Whatever this row durably recorded (a claim, a dispatch marker) is
-      // reconciled on a later pass. The rows after it are still delivered now.
-      logger.warn({ error, key: doc.id }, "Outbox row was not delivered on this pass");
+  // A row read twice (its status changed between the two reads) is still one row; its claim would refuse a second try.
+  const seen = new Set<string>();
+  const queue = rows.filter(doc => !seen.has(doc.id) && Boolean(seen.add(doc.id)));
+  const lanes = Math.max(1, Math.min(params?.concurrency ?? 1, 8, queue.length));
+  let next = 0;
+  await Promise.all(Array.from({ length: lanes }, async () => {
+    while (next < queue.length && !params?.shouldStop?.()) {
+      const doc = queue[next++];
+      summary.examined += 1;
+      try {
+        await deliverRow(doc, runtime, summary);
+      } catch (error) {
+        // Whatever this row durably recorded (a claim, a dispatch marker) is
+        // reconciled on a later pass. The rows after it are still delivered now.
+        logger.warn({ error, key: doc.id }, "Outbox row was not delivered on this pass");
+      }
     }
-  }
+  }));
 
   return summary;
 }
@@ -727,11 +752,12 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
 /** Brief reviews per pump pass. Each claim may call a model, so it stays small. */
 export const PUMP_BRIEF_REVIEW_BATCH = 2;
 
-async function deliverPendingNotifications(): Promise<OutboxDeliverySummary> {
-  const summary = await deliverOutbox({ limit: 25 }).catch(error => {
+async function deliverPendingNotifications(shouldStop?: () => boolean): Promise<OutboxDeliverySummary> {
+  const summary = await deliverOutbox({ limit: PUMP_DELIVERY_BATCH, concurrency: outboxSendConcurrency(), shouldStop }).catch(error => {
     logger.warn({ error }, "Outbox pump pass failed");
     return { examined: 0, sent: 0, failed: 0, exhausted: 0 };
   });
+  if (shouldStop?.()) return summary;
   // The optional text alerts' own outbox (`textOutbox.ts`), after the emails they mirror; nothing while the feature is off.
   const { textAlertsEnabled } = await import("./textAlerts");
   if (textAlertsEnabled()) await import("./textOutbox").then(module => module.deliverTextOutbox({ limit: 25 }))
@@ -775,29 +801,44 @@ export async function runOutboxPumpPass(): Promise<OutboxDeliverySummary> {
  * automation leader lease keeps two processes from delivering at once. For the
  * same reason the pump also drains pending brief reviews and ticks the
  * coverage queue (which applies BLUEPRINT_SITE_VIDEO_EVIDENCE_ENABLED itself).
+ *
+ * The function it returns stops the pump: no new pass or row starts, and its
+ * promise settles once the rows being sent and the review being read are done
+ * (a review's model hold settles with it). The process's shutdown bounds that
+ * wait (`gracefulShutdown.ts`).
  */
-export function startOutboxPump(intervalMs = 60_000): () => void {
+export function startOutboxPump(intervalMs = 60_000): () => Promise<void> {
   if (isPullRequestPreview()) {
     logger.info({ event: "preview_outbox_disabled" }, "Customer outbox pump disabled in pull request preview");
-    return () => undefined;
+    return async () => undefined;
   }
   const lease = getOpsAutomationLeaderLease();
   lease.start();
   let delivering = false;
   let reviewing = false;
+  let stopping = false;
+  const inFlight = new Set<Promise<void>>();
+  const track = (work: Promise<unknown>, done: () => void) => {
+    const settled: Promise<void> = work.then(() => undefined, () => undefined).finally(() => { done(); inFlight.delete(settled); });
+    inFlight.add(settled);
+  };
   const timer = setInterval(() => {
-    if (!lease.isLeader()) return;
+    if (stopping || !lease.isLeader()) return;
     // A slow model review must not hold the next pass of invitation and response emails.
     if (!delivering) {
       delivering = true;
-      void deliverPendingNotifications().finally(() => { delivering = false; });
+      track(deliverPendingNotifications(() => stopping), () => { delivering = false; });
     }
     if (!reviewing) {
-      void import("./captureCoverageQueue").then(module => module.tickCoverageReviews());
+      track(import("./captureCoverageQueue").then(module => module.tickCoverageReviews()), () => undefined);
       reviewing = true;
-      void recoverPendingBriefs().finally(() => { reviewing = false; });
+      track(recoverPendingBriefs(), () => { reviewing = false; });
     }
   }, Math.max(10_000, intervalMs));
   timer.unref?.();
-  return () => clearInterval(timer);
+  return () => {
+    stopping = true;
+    clearInterval(timer);
+    return Promise.all([...inFlight]).then(() => undefined);
+  };
 }

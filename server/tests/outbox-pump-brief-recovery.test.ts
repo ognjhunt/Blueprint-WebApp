@@ -152,3 +152,32 @@ describe("outbox pump drains brief reviews", () => {
     }
   });
 });
+
+describe("stopping the pump (audit R2, 2026-12-02)", () => {
+  it("starts no new pass, and settles only once the email being sent is done", async () => {
+    vi.useFakeTimers();
+    let releaseSend!: () => void;
+    mocks.send.mockImplementation(() => new Promise(resolve => {
+      releaseSend = () => resolve({ sent: true, provider: "resend", messageId: "accepted" });
+    }));
+    pendingBrief("req-stop");
+    const idempotencyKey = "req-stop:task_received";
+    await enqueueOutbox({ idempotencyKey, requestId: "req-stop", kind: "task_received",
+      to: "site@example.invalid", subject: "Your private job link", body: "Open your job." });
+    const stop = startOutboxPump(10_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    let stopped = false;
+    const stopping = stop().then(() => { stopped = true; });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(stopped).toBe(false);
+    releaseSend();
+    await stopping;
+    expect(state.docs.get(`captureOutbox/${idempotencyKey}`)).toMatchObject({ status: "sent" });
+    // No pass after the stop: a row queued now waits for the next process.
+    await enqueueOutbox({ idempotencyKey: "req-stop:fresh_link", requestId: "req-stop", kind: "fresh_link",
+      to: "site@example.invalid", subject: "Your link", body: "Open it." });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+  });
+});

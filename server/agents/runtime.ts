@@ -21,10 +21,11 @@ import {
   requiresApproval,
 } from "./policies";
 import { getTaskDefinition } from "./tasks";
-import { ACCOUNTING_ONLY_TASK_KINDS, chooseFailoverProvider, type FailoverDecision, getDefaultAnthropicModel, isRemovedProviderId,
-  isStructuredProvider } from "./provider-config";
+import { ACCOUNTING_ONLY_TASK_KINDS, chooseFailoverProvider, type FailoverDecision, getAgentMaxInferenceCostUsd,
+  getDefaultAnthropicModel, isRemovedProviderId, isStructuredProvider, RUN_CAP_ENFORCING_PROVIDERS } from "./provider-config";
 import { isProviderCoolingDown, markProviderOutOfFunds } from "./provider-funds";
-import { classifyProviderError, type ProviderErrorClassification } from "./provider-errors";
+import { classifyProviderError, providerOutageOf, type ProviderErrorClassification, type ProviderOutage } from "./provider-errors";
+import { readSpendWindows, recordRunSpend, type CountedSpendWindow, type SpendWindowKey } from "./spend-windows";
 import type {
   AgentResult,
   AgentProvider,
@@ -550,21 +551,102 @@ function attemptLeftNoTrace(result: AgentResult<unknown> | undefined): boolean {
     && artifacts.mutation_reconciliation_required !== true;
 }
 
+const OUTAGES = new Set<ProviderOutage>(["server_error", "timeout", "connection"]);
+
 /**
- * Failover on "no funds" only. When the lane's provider answers that it has
- * no funds (classifyProviderError, the decided rows), or is cooling down after
- * saying so while another provider can take the run, the run moves once to
- * the next provider in the lane's order that the data-class gate permits for
- * the lane's data, that is configured and priced, and that enforces the
- * per-run cap (chooseFailoverProvider). A provider cooling down with nowhere
- * else to go is asked again: asking a provider with no funds costs nothing,
- * and the first run after a top-up must succeed. A run switches at most once,
- * never after its first provider answered, called a tool or may have charged
- * anything, and the switch is recorded in the run's artifacts
- * (`provider_failover`, with how the second attempt ended) and logs, which the
- * cost telemetry, run history and action log read. Any other error is
- * returned as it was. Server log lines carry ids and error codes only, never
- * the task's text.
+ * No answer came back that a second provider would repeat: no response received, no tool call, no fenced mutation.
+ * A request sent without an answer may still have been charged; that is allowed here and counted
+ * (`outageAttemptCostUsd`).
+ */
+function attemptReceivedNoAnswer(result: AgentResult<unknown> | undefined): boolean {
+  if (!result) return true;
+  const artifacts = (result.artifacts ?? {}) as Record<string, unknown>;
+  const responses = artifacts.provider_responses;
+  const historyCalls = artifacts.company_history_tool_calls;
+  const answered = Array.isArray(responses) && responses.some(response => !isRuntimeRecord(response)
+    || response.request_status !== "request_attempted_response_unreceived");
+  return !answered && !(Array.isArray(historyCalls) && historyCalls.length)
+    && artifacts.mutation_reconciliation_required !== true;
+}
+
+/**
+ * What a first attempt that failed on an outage may have cost: 0 when the provider answered with an error status or no
+ * request was sent, its full reservation when a request went unanswered (all of it unknown usage), and null when that
+ * cannot be told (a thrown timeout, or a reservation that is not all unknown): the run then does not move.
+ */
+function outageAttemptCostUsd(result: AgentResult<unknown> | undefined, classification: ProviderErrorClassification | null): number | null {
+  const answeredWithStatus = typeof classification?.status === "number";
+  if (!result) return answeredWithStatus ? 0 : null;
+  const artifacts = (result.artifacts ?? {}) as Record<string, unknown>;
+  if (artifacts.inference_not_invoked === true) return 0;
+  const reservation = isRuntimeRecord(artifacts.inference_reservation) ? artifacts.inference_reservation : null;
+  const reconciled = reservation?.reconciled_cost_usd;
+  if (typeof reconciled !== "number") return answeredWithStatus ? 0 : null;
+  if (!Number.isFinite(reconciled) || reconciled < 0) return null;
+  if (reconciled === 0) return 0;
+  const known = reservation?.known_reported_cost_usd, unknown = reservation?.unknown_usage_reserved_cost_usd;
+  return (known === null || known === undefined || known === 0) && typeof unknown === "number"
+    && Math.abs(unknown - reconciled) <= 1e-9 ? reconciled : null;
+}
+
+/**
+ * The second attempt's cost record with the first attempt's unanswered request added at its full reservation, after a
+ * switch whose first request may have been charged. What the job's hold is settled at (`runCostUsd`) and what the cost
+ * record and the spend windows count (`extractAgentCostTelemetry`) are then both providers' requests together: the
+ * request is one more call of unknown usage, kept at its reservation, as the adapters keep their own.
+ */
+function withFirstAttemptCost(second: Record<string, unknown>, first: { provider: AgentProvider; model: string },
+  firstCostUsd: number): Record<string, unknown> {
+  const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  const round = (value: number) => Number(value.toFixed(12));
+  const reservation = isRuntimeRecord(second.inference_reservation) ? second.inference_reservation : {};
+  const perCall = finite(reservation.projected_max_cost_per_call_usd) ? reservation.projected_max_cost_per_call_usd : 0;
+  const samples = [
+    { attempt: "before_switch", provider: first.provider, model: first.model, request_status: "request_attempted_response_unreceived",
+      usage_complete: false, estimated_total_cost_usd: null, reserved_max_cost_usd: firstCostUsd },
+    ...(Array.isArray(second.usage_samples) ? second.usage_samples : []).map((sample) => {
+      const record = isRuntimeRecord(sample) ? sample : {};
+      return finite(record.estimated_total_cost_usd) || (finite(record.reserved_max_cost_usd) && record.reserved_max_cost_usd > 0)
+        ? record : { ...record, reserved_max_cost_usd: perCall };
+    }),
+  ];
+  const reserved = samples.filter(sample => !finite(sample.estimated_total_cost_usd)).map(sample => Number(sample.reserved_max_cost_usd));
+  const usage = isRuntimeRecord(second.usage) ? second.usage : {};
+  const calls = typeof usage.calls === "number" && Number.isFinite(usage.calls) ? usage.calls : samples.length - 1;
+  return {
+    ...second,
+    usage_samples: samples,
+    usage: { ...usage, calls: calls + 1, estimated_total_cost_usd: null },
+    inference_reservation: {
+      ...reservation,
+      reconciled_cost_usd: round(firstCostUsd + (finite(reservation.reconciled_cost_usd) ? reservation.reconciled_cost_usd : 0)),
+      known_reported_cost_usd: finite(reservation.known_reported_cost_usd) ? reservation.known_reported_cost_usd : null,
+      unknown_usage_reserved_cost_usd: round(firstCostUsd
+        + (finite(reservation.unknown_usage_reserved_cost_usd) ? reservation.unknown_usage_reserved_cost_usd : 0)),
+      projected_max_cost_per_call_usd: Math.max(...reserved),
+      reconciled_cost_status: "includes_worst_case_reservations",
+      prior_attempts_cost_usd: firstCostUsd,
+    },
+  };
+}
+
+/**
+ * Failover, once per run, on "no funds" and on an outage. When the lane's provider answers that it has no funds
+ * (classifyProviderError, the decided rows), or is cooling down after saying so while another provider can take the
+ * run, or is down (providerOutageOf: a 5xx, a timeout or a dropped connection; never a 4xx, a refusal or a bad
+ * answer), the run moves once to the next provider in the lane's order that the data-class gate permits for the lane's
+ * data, that is configured and priced, and that enforces the per-run cap (chooseFailoverProvider). A provider cooling
+ * down with nowhere else to go is asked again: asking a provider with no funds costs nothing, and the first run after a
+ * top-up must succeed. A provider that is down with nowhere else to go returns its failure as it was.
+ *
+ * A run switches at most once, never after its first provider answered, called a tool or recorded a mutation to
+ * reconcile. On "no funds" also never after it may have charged anything. On an outage the first request may have been
+ * charged (a timeout, a dropped connection): it then counts at its full reservation, the second provider's adapter
+ * counts it against the same per-run cap (`prior_attempts_cost_usd`), the run's cost record carries both
+ * (`withFirstAttemptCost`), and a job lane that can switch is held at two requests (`laneRunMaximumUsd`). A first
+ * request whose cost cannot be told does not move. The switch is recorded in the run's artifacts (`provider_failover`,
+ * with how the second attempt ended) and logs, which the cost telemetry, run history and action log read. Any other
+ * error is returned as it was. Server log lines carry ids and error codes only, never the task's text.
  */
 async function executeTask<TInput, TOutput>(
   task: NormalizedAgentTask<TInput, TOutput>,
@@ -586,7 +668,9 @@ async function executeTask<TInput, TOutput>(
   let classification: ProviderErrorClassification | null = null;
   let firstResult: AgentResult<TOutput> | undefined;
   let firstError: unknown;
-  let trigger: "no_funds" | "cooling_down_no_funds" | null = null;
+  let trigger: "no_funds" | "cooling_down_no_funds" | "provider_outage" | null = null;
+  let outage: ProviderOutage | null = null;
+  let firstCostUsd = 0;
   let decision: FailoverDecision | null = null;
 
   if (structured && isProviderCoolingDown(task.provider)) {
@@ -602,14 +686,26 @@ async function executeTask<TInput, TOutput>(
     } catch (error) {
       firstError = error;
     }
+    const firstArtifacts = (firstResult?.artifacts ?? {}) as Record<string, unknown>;
     classification = firstError !== undefined
       ? classifyProviderError(firstError, task.provider)
       : firstResult?.status === "failed"
-        ? ((firstResult.artifacts as Record<string, unknown> | undefined)?.provider_error as ProviderErrorClassification | undefined) ?? null
+        ? (firstArtifacts.provider_error as ProviderErrorClassification | undefined) ?? null
         : null;
     if (classification?.error_class === "no_funds") {
       markProviderOutOfFunds(task.provider, classification);
       if (structured && attemptLeftNoTrace(firstResult as AgentResult<unknown> | undefined)) trigger = "no_funds";
+    } else if (structured) {
+      const reported = firstError !== undefined ? providerOutageOf(firstError)
+        : firstResult?.status === "failed" ? firstArtifacts.provider_outage : null;
+      outage = OUTAGES.has(reported as ProviderOutage) ? reported as ProviderOutage : null;
+      const cost = outage && attemptReceivedNoAnswer(firstResult as AgentResult<unknown> | undefined)
+        ? outageAttemptCostUsd(firstResult as AgentResult<unknown> | undefined, classification) : null;
+      // A charged first request moves the run only where the per-run cap bounds both requests, with room left.
+      if (cost === 0 || (cost !== null && !ACCOUNTING_ONLY_TASK_KINDS.has(task.kind) && cost < getAgentMaxInferenceCostUsd())) {
+        trigger = "provider_outage";
+        firstCostUsd = cost;
+      }
     }
     if (!trigger) {
       if (firstError !== undefined) throw firstError;
@@ -618,22 +714,30 @@ async function executeTask<TInput, TOutput>(
   }
 
   decision ??= await chooseTarget();
+  if (!decision.provider && trigger === "provider_outage") {
+    // Down with nowhere else to go: the failure stands as it was.
+    if (firstError !== undefined) throw firstError;
+    return firstResult!;
+  }
   const errorFields = (value: ProviderErrorClassification | null) => ({ error_class: value?.error_class ?? null,
     http_status: value?.status ?? null, error_type: value?.type ?? null, error_code: value?.code ?? null });
   const record = { from_provider: task.provider, from_model: task.model, trigger,
+    ...(trigger === "provider_outage" ? { outage, first_attempt_cost_usd: firstCostUsd } : {}),
     error: classification ? errorFields(classification) : null,
     to_provider: decision.provider, to_model: decision.provider ? switchTo(decision.provider).model : null,
     skipped: decision.skipped, first_attempt: firstResult ? {
       inference_reservation: (firstResult.artifacts as Record<string, unknown> | undefined)?.inference_reservation ?? null,
       known_usage_subtotals: (firstResult.artifacts as Record<string, unknown> | undefined)?.known_usage_subtotals ?? null,
     } : null };
+  const after = trigger === "provider_outage" ? `an outage (${outage})` : "no funds";
   const log = { event_type: "provider.failover", status: decision.provider ? "info" : "error",
-    summary: decision.provider ? `Switched from ${task.provider} to ${decision.provider} after no funds`
+    summary: decision.provider ? `Switched from ${task.provider} to ${decision.provider} after ${after}`
       : `${task.provider} has no funds and no other permitted, configured, priced provider is left`, ...record };
   // Ids and error codes only.
   const opsFields = { runId: host?.runId ?? null, taskKind: task.kind, fromProvider: task.provider,
     toProvider: decision.provider, trigger, errorClass: record.error?.error_class ?? null,
-    httpStatus: record.error?.http_status ?? null, errorCode: record.error?.error_code ?? null };
+    httpStatus: record.error?.http_status ?? null, errorCode: record.error?.error_code ?? null,
+    ...(trigger === "provider_outage" ? { outage } : {}) };
 
   if (!decision.provider) {
     logger.error(opsFields, "Agent task failed: no provider with funds");
@@ -646,8 +750,10 @@ async function executeTask<TInput, TOutput>(
       logs: [...(firstResult?.logs ?? []), log] };
   }
 
-  logger.warn(opsFields, "Agent task switched provider after no funds");
-  const switched = switchTo(decision.provider);
+  logger.warn(opsFields, trigger === "provider_outage" ? "Agent task switched provider after an outage"
+    : "Agent task switched provider after no funds");
+  const switched: NormalizedAgentTask<TInput, TOutput> = { ...switchTo(decision.provider),
+    ...(firstCostUsd > 0 ? { prior_attempts_cost_usd: firstCostUsd } : {}) };
   let second: AgentResult<TOutput> | undefined;
   let secondError: unknown;
   // The second attempt is the last: whatever it does, no further switch.
@@ -672,7 +778,9 @@ async function executeTask<TInput, TOutput>(
 
   if (threw) {
     // Recorded under the provider that last ran, with the switch, as a failed
-    // run that needs a person, never as a cheaper or healthier run.
+    // run that needs a person, never as a cheaper or healthier run. Its cost
+    // cannot be told: the job's hold stays whole and the spend windows count
+    // the run at the per-run cap (`countedRunSpendUsd`).
     const message = secondError instanceof Error ? secondError.message : "Unknown agent runtime error";
     return { status: "failed", provider: switched.provider, runtime: switched.runtime, model: switched.model,
       tool_mode: switched.tool_policy.mode, requires_approval: false, requires_human_review: true, error: message,
@@ -681,8 +789,10 @@ async function executeTask<TInput, TOutput>(
         summary: `${switched.provider} failed on the second attempt`, provider: switched.provider, threw: true,
         ...errorFields(secondClassification) }] };
   }
+  const secondArtifacts = (second!.artifacts as Record<string, unknown> | undefined) ?? {};
   return { ...second!, provider: switched.provider, runtime: switched.runtime, model: second!.model || switched.model,
-    artifacts: { ...((second!.artifacts as Record<string, unknown> | undefined) ?? {}), provider_failover: failoverRecord },
+    artifacts: { ...(firstCostUsd > 0 ? withFirstAttemptCost(secondArtifacts, task, firstCostUsd) : secondArtifacts),
+      provider_failover: failoverRecord },
     logs: [...(firstResult?.logs ?? []), log, ...(second!.logs ?? [])] };
 }
 
@@ -852,6 +962,10 @@ function hasThresholds(thresholds: AgentSpendThresholds) {
   return Object.values(thresholds).some((value) => typeof value === "number" && value > 0);
 }
 
+/**
+ * The recent runs read whole, as the spend stop read them before the counters (spend-windows.ts). Used only during
+ * the change over, until the counters have covered the longest window: a run that cannot be read still refuses then.
+ */
 async function listRecentRunsForCostTelemetry(limit = 500): Promise<PersistedAgentRun[]> {
   if (!db) return [];
   const count = Math.max(1, Math.min(limit, 1000));
@@ -871,18 +985,50 @@ async function listRecentRunsForCostTelemetry(limit = 500): Promise<PersistedAge
   }));
 }
 
-function compactRollingSpendSummary(params: {
-  summary: ReturnType<typeof summarizeRollingAgentSpend>;
-  agentKey: string;
-}) {
-  return {
-    windows: params.summary.windows,
-    agent_windows: params.summary.by_agent[params.agentKey] ?? null,
-  };
+/** A window that holds a run whose spend cannot be told, while that window has a stop threshold. */
+export class AgentSpendUnknownError extends Error {
+  constructor(readonly windowKey: string, readonly unknownRuns: number) {
+    super(`agent_spend_unknown: ${windowKey} holds ${unknownRuns} run${unknownRuns === 1 ? "" : "s"} whose spend could not be told`);
+    this.name = "AgentSpendUnknownError";
+  }
+}
+
+type GuardrailWindow = CountedSpendWindow & { status: "ok" | "warn" | "stop" };
+
+function spendWindowStatus(costUsd: number, windowKey: SpendWindowKey, warnUsd: AgentSpendThresholds, stopUsd: AgentSpendThresholds) {
+  const stop = stopUsd[windowKey], warn = warnUsd[windowKey];
+  if (typeof stop === "number" && stop > 0 && costUsd >= stop) return "stop" as const;
+  if (typeof warn === "number" && warn > 0 && costUsd >= warn) return "warn" as const;
+  return "ok" as const;
+}
+
+/**
+ * The account's spend in the last 15 minutes, hour and day, each with its status against the WARN and STOP settings.
+ * Read from the spend counters (spend-windows.ts): the same few documents whatever the number of runs, and no run's
+ * record. During the change over each window is the larger of the counters and the recent runs read as before.
+ */
+async function readRollingSpend() {
+  const warnUsd = readCostThresholds("WARN");
+  const stopUsd = readCostThresholds("STOP");
+  const counted = await readSpendWindows();
+  const recent = counted.complete ? null
+    : summarizeRollingAgentSpend(await listRecentRunsForCostTelemetry(), { warnUsd, stopUsd }).windows;
+  const windows = {} as Record<SpendWindowKey, GuardrailWindow>;
+  for (const key of Object.keys(counted.windows) as SpendWindowKey[]) {
+    const fromCounters = counted.windows[key], fromRuns = recent?.[key];
+    const window = fromRuns && fromRuns.cost_usd > fromCounters.cost_usd
+      ? { runs: Math.max(fromRuns.runs, fromCounters.runs), cost_usd: fromRuns.cost_usd, prompt_tokens: fromRuns.prompt_tokens,
+        completion_tokens: fromRuns.completion_tokens, cached_tokens: fromRuns.cached_tokens, unknown_runs: fromCounters.unknown_runs }
+      : { ...fromCounters, runs: Math.max(fromRuns?.runs ?? 0, fromCounters.runs) };
+    windows[key] = { ...window, status: spendWindowStatus(window.cost_usd, key, warnUsd, stopUsd) };
+  }
+  return { warn_usd: warnUsd, stop_usd: stopUsd, windows,
+    counted_from: counted.complete ? "spend_counters" as const : "spend_counters_and_recent_runs" as const,
+    counting_since_ms: counted.counting_since_ms };
 }
 
 function highestSpendGuardrailStatus(
-  metadata: Awaited<ReturnType<typeof buildRollingSpendMetadata>> | null,
+  metadata: Awaited<ReturnType<typeof readRollingSpend>> | null,
 ) {
   if (!metadata) return null;
   const stopped = Object.entries(metadata.windows).find(([, window]) => window.status === "stop");
@@ -892,24 +1038,32 @@ function highestSpendGuardrailStatus(
   return null;
 }
 
-async function buildRollingSpendMetadata(params: {
-  currentRun?: PersistedAgentRun;
-  currentTelemetry?: AgentCostTelemetryRecord;
-}) {
-  const warnUsd = readCostThresholds("WARN");
-  const stopUsd = readCostThresholds("STOP");
-  const recentRuns = await listRecentRunsForCostTelemetry();
-  const runsForSummary =
-    params.currentRun
-      ? [params.currentRun, ...recentRuns.filter((run) => run.id !== params.currentRun?.id)]
-      : recentRuns;
-  const summary = summarizeRollingAgentSpend(runsForSummary, { warnUsd, stopUsd });
-  const agentKey = params.currentTelemetry?.agent_key ?? "unknown";
-  return {
-    warn_usd: warnUsd,
-    stop_usd: stopUsd,
-    ...compactRollingSpendSummary({ summary, agentKey }),
-  };
+/**
+ * What a run adds to the account's spend windows: what its cost record counts (the reported cost, or the known part
+ * and the full reservation of every request whose usage is unknown), as the recent runs were read before the counters.
+ * A run whose cost cannot be told (it threw, its record has no spend, or its second provider threw) counts at the
+ * per-run cap when every provider it reached enforces that cap, for the adapters refuse any request past it; the read
+ * of the recent runs refused every lane for such a run. Otherwise it is unknown (null), and a window holding it refuses.
+ */
+function countedRunSpendUsd(task: NormalizedAgentTask<unknown, unknown>, result: AgentResult<unknown> | null,
+  telemetry: AgentCostTelemetryRecord | null): number | null {
+  const spend = telemetry ? telemetry.conservative_spend_usd ?? telemetry.cost_estimate_usd : null;
+  const known = typeof spend === "number" && Number.isFinite(spend) && spend >= 0;
+  const failover = (result?.artifacts as Record<string, unknown> | undefined)?.provider_failover as
+    { second_attempt?: { threw?: boolean } } | undefined;
+  if (known && failover?.second_attempt?.threw !== true) return spend;
+  const reached = [task.provider, result?.provider].filter((provider): provider is AgentProvider => Boolean(provider));
+  const capped = !ACCOUNTING_ONLY_TASK_KINDS.has(task.kind)
+    && reached.every((provider) => isStructuredProvider(provider) && RUN_CAP_ENFORCING_PROVIDERS.has(provider));
+  if (!capped) return null;
+  return Math.max(known ? spend : 0, getAgentMaxInferenceCostUsd());
+}
+
+async function recordAgentRunSpend(task: NormalizedAgentTask<unknown, unknown>, startedAtMs: number,
+  result: AgentResult<unknown> | null, telemetry: AgentCostTelemetryRecord | null) {
+  await recordRunSpend({ startedAtMs, spendUsd: countedRunSpendUsd(task, result, telemetry),
+    promptTokens: telemetry?.prompt_tokens ?? null, completionTokens: telemetry?.completion_tokens ?? null,
+    cachedTokens: telemetry?.cached_tokens ?? null });
 }
 
 async function evaluatePreRunCostStop(params: {
@@ -921,26 +1075,28 @@ async function evaluatePreRunCostStop(params: {
   if (!hasThresholds(stopUsd)) {
     return null;
   }
-  const warnUsd = readCostThresholds("WARN");
-  const recentRuns = await listRecentRunsForCostTelemetry();
-  const summary = summarizeRollingAgentSpend(recentRuns, { warnUsd, stopUsd });
-  const stoppedWindow = Object.entries(summary.windows).find(([, window]) => window.status === "stop");
+  const spend = await readRollingSpend();
+  // Spend that cannot be told is never taken as zero (money fails closed).
+  const unknown = (Object.entries(spend.windows) as Array<[SpendWindowKey, GuardrailWindow]>)
+    .find(([key, window]) => window.unknown_runs > 0 && typeof stopUsd[key] === "number");
+  if (unknown) throw new AgentSpendUnknownError(unknown[0], unknown[1].unknown_runs);
+  const stoppedWindow = Object.entries(spend.windows).find(([, window]) => window.status === "stop");
   if (!stoppedWindow) {
     return {
       stopped: false as const,
       metadata: {
-        warn_usd: warnUsd,
-        stop_usd: stopUsd,
-        windows: summary.windows,
+        warn_usd: spend.warn_usd,
+        stop_usd: spend.stop_usd,
+        windows: spend.windows,
       },
     };
   }
   const [windowKey, window] = stoppedWindow;
   const error = `Agent runtime cost stop threshold reached for ${windowKey}: $${window.cost_usd.toFixed(4)}.`;
   const metadata = {
-    warn_usd: warnUsd,
-    stop_usd: stopUsd,
-    windows: summary.windows,
+    warn_usd: spend.warn_usd,
+    stop_usd: spend.stop_usd,
+    windows: spend.windows,
     stopped_window: windowKey,
     stopped_cost_usd: window.cost_usd,
   };
@@ -1423,7 +1579,8 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
       sessionId: options?.sessionId || normalizedTask.session_id || null,
     });
   } catch (error) {
-    const message = error instanceof AgentEvidenceError ? error.message : "agent_spend_evidence_unavailable";
+    const message = error instanceof AgentEvidenceError || error instanceof AgentSpendUnknownError ? error.message
+      : "agent_spend_evidence_unavailable";
     await markRunStatus(runId, "failed", { error: message, requires_human_review: true }).catch(() => undefined);
     return { status: "failed", provider: normalizedTask.provider, runtime: normalizedTask.runtime,
       model: normalizedTask.model, tool_mode: normalizedTask.tool_policy.mode,
@@ -1485,8 +1642,9 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
   }
 
   let retainedAdapterResult: AgentResult<TOutput> | undefined;
+  let spendRecorded = false;
+  const startedAtMs = Date.now();
   try {
-    const startedAtMs = Date.now();
     const assertActive = async () => {
       const run = await db?.collection("agentRuns").doc(runId).get();
       const sessionId = options?.sessionId || normalizedTask.session_id;
@@ -1519,10 +1677,10 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
       createdAtIso: new Date(startedAtMs).toISOString(),
     });
     const costTelemetry = extractAgentCostTelemetry(telemetryRun);
-    const costGuardrail = await buildRollingSpendMetadata({
-      currentRun: telemetryRun,
-      currentTelemetry: costTelemetry,
-    }).catch((error) => ({
+    // Counted before the run's record is written, so a record that cannot be written never loses the spend.
+    spendRecorded = true;
+    await recordAgentRunSpend(normalizedTaskForLogs, startedAtMs, result as AgentResult<unknown>, costTelemetry);
+    const costGuardrail = await readRollingSpend().catch((error) => ({
       error: error instanceof Error ? error.message : String(error),
     }));
     const spendAlert =
@@ -1676,6 +1834,8 @@ export async function runAgentTask<TInput = unknown, TOutput = unknown>(
 
     return result;
   } catch (error) {
+    // A run that threw before its cost was told: counted at the per-run cap, or as unknown (`countedRunSpendUsd`).
+    if (!spendRecorded) await recordAgentRunSpend(normalizedTaskForLogs, startedAtMs, null, null);
     const redactedError = storesContentRedacted(normalizedTask.kind) ? redactedFailure(error, normalizedTask.provider) : null;
     const message = redactedError ? redactedError.summary
       : error instanceof Error ? error.message : "Unknown agent runtime error";

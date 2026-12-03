@@ -397,6 +397,76 @@ describe("the ops monitor's sweep", () => {
     expect(stored("job-old-0")).toBeUndefined();
   });
 
+  // Efficiency audit T1 (2026-12-02): a pass reads the jobs owed a look, not every listed job.
+  describe("what a pass reads", () => {
+    const DUE = "site_company_research_due_at_ms";
+    const backfillDone = () => state.docs.set("automationCursors/site_company_research_due_backfill", { complete_at_iso: AT });
+    const done = () => ({ [DUE]: null, [research.SITE_COMPANY_RESEARCH_FIELD]: { schema_version: research.SITE_COMPANY_RESEARCH_SCHEMA,
+      outcome: "researched", checked_at_iso: AT, attempts: 0 } });
+    const readsOfOnePass = async (run: Deps) => {
+      state.reads = 0;
+      const count = await research.sweepSiteCompanyResearch(run);
+      return { reads: state.reads, count };
+    };
+
+    it("costs the same few reads with 10 or 5,000 listed jobs when none is due", async () => {
+      backfillDone();
+      for (let i = 0; i < 10; i += 1) plant(`job-${i}`, done());
+      const small = await readsOfOnePass(deps());
+      state.docs.clear();
+      backfillDone();
+      for (let i = 0; i < 5_000; i += 1) plant(`job-${i}`, done());
+      const large = await readsOfOnePass(deps());
+      // The backfill's marker and one empty query of due jobs.
+      expect(small).toEqual({ reads: 2, count: 0 });
+      expect(large).toEqual(small);
+    });
+
+    it("researches the one job due among 5,000 that are not, and then never looks at it again", async () => {
+      backfillDone();
+      for (let i = 0; i < 5_000; i += 1) plant(`job-${i}`, done());
+      plant("job-new", { [DUE]: Date.parse(AT) });
+      const run = deps();
+      const pass = await readsOfOnePass(run);
+      expect(pass.count).toBe(1);
+      expect(pass.reads).toBeLessThan(40);
+      expect(stored("job-new")).toMatchObject({ outcome: "researched" });
+      expect(state.docs.get("inboundRequests/job-new")).toMatchObject({ [DUE]: null });
+      expect(await readsOfOnePass(run)).toEqual({ reads: 2, count: 0 });
+    });
+
+    it("gives a job listed before the due time existed one, and looks at an unlisted job again until its poster is proven", async () => {
+      plant("job-legacy", {}, "ops@legacy.example.test");
+      plant("job-unproven", { poster_email_proof: null }, "ops@unproven.example.test");
+      plant("job-withdrawn", { poster_email_proof: null, capture_withdrawal: { requested_at_iso: AT } }, "ops@withdrawn.example.test");
+      const run = deps();
+      expect(await research.sweepSiteCompanyResearch(run)).toBe(1);
+      expect(stored("job-legacy")).toMatchObject({ outcome: "researched" });
+      // Its poster not proven yet (listed as it is posted since 2026-12-02, never researched before the proof): looked at again
+      // in five minutes, not at every pass, and never once withdrawn.
+      expect(state.docs.get("inboundRequests/job-unproven")).toMatchObject({ [DUE]: NOW.getTime() + 5 * 60_000 });
+      expect(state.docs.get("inboundRequests/job-withdrawn")).toMatchObject({ [DUE]: null });
+      expect(await research.sweepSiteCompanyResearch(run)).toBe(0);
+      expect(run.fetchPage).toHaveBeenCalledTimes(1);
+      const record = state.docs.get("inboundRequests/job-unproven") as Record<string, any>;
+      state.docs.set("inboundRequests/job-unproven", { ...record,
+        poster_email_proof: { key: posterEmailKey("ops@unproven.example.test"), proven_at_iso: AT } });
+      expect(await research.sweepSiteCompanyResearch(deps({ now: () => new Date(NOW.getTime() + 5 * 60_000) }))).toBe(1);
+      expect(stored("job-unproven")).toMatchObject({ outcome: "researched" });
+      expect(stored("job-withdrawn")).toBeUndefined();
+    });
+
+    it("is due again a day after a momentary failure, within its tries, and never once done", () => {
+      const nowMs = NOW.getTime(), day = research.SITE_COMPANY_RESEARCH_RETRY_MS;
+      const prior = (outcome: string, attempts = 0) => ({ schema_version: research.SITE_COMPANY_RESEARCH_SCHEMA, outcome,
+        checked_at_iso: AT, attempts });
+      expect(research.siteCompanyResearchDueAtMs(undefined, nowMs)).toBe(nowMs);
+      expect(research.siteCompanyResearchDueAtMs(prior("daily_cap"), nowMs)).toBe(Date.parse(AT) + day);
+      expect(research.siteCompanyResearchDueAtMs(prior("model_unavailable", 3), nowMs)).toBeNull();
+      expect(research.siteCompanyResearchDueAtMs(prior("researched"), nowMs)).toBeNull();
+    });
+  });
+
   it("reuses a recent reading of the domain however many older records of it come first (review of PR 1493)", async () => {
     // 25 earlier jobs of the same domain whose reading failed, planted before the one good reading.
     for (let i = 0; i < 25; i += 1) plant(`job-failed-${i}`, { [research.SITE_COMPANY_RESEARCH_FIELD]: {

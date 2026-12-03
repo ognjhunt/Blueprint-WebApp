@@ -208,6 +208,11 @@
 .bare-screen .site-job-company-entries .company-response-facts dd { margin: 0; font-size: 15px; font-weight: 600; }
 .bare-screen .site-job-company-entries .site-job-company-reason { margin-top: var(--jp-3); color: var(--bare-ink); font-size: 15px; }
 .bare-screen .site-job-company-entries .bare-action, .bare-screen .site-job-company-entries .site-job-introduced { margin-top: var(--jp-4); }
+/* A company's offer in its own card (one card per company, walk 2026-12-02 F3): the terms grid as the offers show it,
+   what the fit could not check and the line that the terms are the company's own, then the card's lines and its press. */
+.bare-screen .site-job-company-entries .site-applicant-offer { display: grid; gap: var(--jp-3); margin-top: var(--jp-4); }
+.bare-screen .site-job-company-entries .site-applicant-offer > .bare-helper { margin: 0; font-size: 13px; }
+.bare-screen .site-job-company-entries > li > .pilot-offer-error { margin-top: var(--jp-3); font-size: 14px; }
 .bare-screen .site-job-company-entries .site-job-introduced .bare-lead { font-size: 16px; font-weight: 600; letter-spacing: 0; }
 
 /* ------------------------------------------------------------------------------------------------ what companies read */
@@ -218,6 +223,11 @@
 .bare-screen .site-companies-read .company-response-facts dd { margin-top: var(--jp-1); font-size: 16px; line-height: 1.55; }
 .bare-screen .site-companies-read .summary-line { margin: 0; }
 .bare-screen .site-companies-read .jp-card > .bare-helper:last-child { padding-top: var(--jp-3); border-top: 1px solid var(--jp-divider); font-size: 13px; }
+
+/* ------------------------------------------------------------------------------------------------ the first look */
+/* A described job's first look (`DescribedFirstLook`): its one sentence at the top of the card, in the card's own size. */
+.bare-screen .site-first-look .jp-card > .bare-group:first-child { margin-top: 0; }
+.bare-screen .site-first-look .jp-card .bare-lead { font-size: 18px; font-weight: 650; line-height: 1.35; letter-spacing: -.01em; }
 
 /* ------------------------------------------------------------------------------------------------ the quick questions */
 /* On the job page: the heading in the section style, the question and its answers in one card. */

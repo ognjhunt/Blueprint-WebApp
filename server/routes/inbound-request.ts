@@ -27,6 +27,7 @@ import { PLACEHOLDER_TASK_SUMMARY, TASK_BRIEFS_COLLECTION, briefConfirmedAtSubmi
   projectConfirmationOntoJob, saveBrief, type SiteTaskSuccessCriteria } from "../utils/siteTaskBrief";
 import { deliverIntakeOpsNoticeAtIntake, initialIntakeOpsNotice } from "../utils/intakeOpsNotice";
 import { logger } from "../logger";
+import { trackBackgroundWork } from "../utils/gracefulShutdown";
 import { isValidEmailAddress } from "../utils/validation";
 import { checkEmail, EMAIL_REFUSAL_SENTENCES, type EmailRefusal } from "../../client/src/lib/emailAddress";
 import { getRateLimitRedisClient, isRedisCommandReady, withRedisTimeout } from "../utils/rate-limit-redis";
@@ -257,6 +258,7 @@ import { typedPlaceMetadata, withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 import { ROBOT_PREFERENCE_FIELD, parseRobotPreference } from "../../client/src/lib/robotPreference";
+import { JOB_WINDOW_SWEEP_DUE_FIELD, listingSweepDueFields } from "../utils/dueSweep";
 
 const router = Router();
 
@@ -2128,7 +2130,11 @@ export async function submitInboundRequest(req: Request, res: Response) {
           ? { [POSTER_EMAIL_KEY_FIELD]: posterEmailKey(emailLower) } : {}),
         // Recording statement v4 says the job is shared with approved deployment companies: the listing record is
         // written with it, and the "your job is with deployment companies" email is owed until the job is first visible.
-        ...(initialPublicListing ? { public_task_listing: initialPublicListing, summary_shared_notice: { owed: true } } : {}),
+        ...(initialPublicListing ? { public_task_listing: initialPublicListing, summary_shared_notice: { owed: true },
+          // …and its thumbnail and its site company research are looked at from now (`dueSweep.ts`).
+          ...listingSweepDueFields(Date.now()) } : {}),
+        // A site's job is looked at by the window sweep from now: its clock, its window and what it asks of the site.
+        ...(buyerType === "site_operator" ? { [JOB_WINDOW_SWEEP_DUE_FIELD]: Date.now() } : {}),
         // A confirmed brief takes no later reading of its description, so it
         // queues none; its confirmation is projected onto the job instead,
         // keeping any workspace fields the intake already set.
@@ -2388,7 +2394,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       );
     }
 
-    Promise.all(automationPromises).catch((error) => {
+    // A deploy's shutdown lets these finish within its grace (`gracefulShutdown.ts`).
+    trackBackgroundWork(Promise.all(automationPromises)).catch((error) => {
       logger.error({ error }, "Error in automation promises");
     });
 

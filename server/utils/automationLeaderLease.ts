@@ -61,6 +61,9 @@ export type AutomationLeaderLease = {
   stop: () => Promise<void>;
 };
 
+/** Every lease this process has started and not yet stopped. */
+const startedLeases = new Set<AutomationLeaderLease>();
+
 function envForcedLeader() {
   return ["1", "true", "yes"].includes(
     String(process.env.BLUEPRINT_OPS_AUTOMATION_FORCE_LEADER || "")
@@ -94,6 +97,9 @@ export function createAutomationLeaderLease(
   let leader = false;
   let stopped = false;
   let intervalId: NodeJS.Timeout | null = null;
+  // The renewal under way, which a stop waits for: one that lands after the release would hold the lease for a TTL.
+  let ticking: Promise<boolean> | null = null;
+  let stopping: Promise<void> | null = null;
 
   const acquireOrRenewViaRedis = async (redis: LeaseRedisClient) => {
     const acquired = await redis.set(leaseName, instanceId, {
@@ -140,7 +146,15 @@ export function createAutomationLeaderLease(
     });
   };
 
-  const tick = async (): Promise<boolean> => {
+  const tick = (): Promise<boolean> => {
+    // A stopped lease is never taken again by this process.
+    if (stopped) return Promise.resolve(false);
+    const run = acquireOrRenew().finally(() => { if (ticking === run) ticking = null; });
+    ticking = run;
+    return run;
+  };
+
+  const acquireOrRenew = async (): Promise<boolean> => {
     if (isForced()) {
       leader = true;
       return leader;
@@ -231,7 +245,7 @@ export function createAutomationLeaderLease(
     }
   };
 
-  return {
+  const lease: AutomationLeaderLease = {
     instanceId,
     isLeader: () => (isForced() ? true : leader),
     tick,
@@ -239,21 +253,43 @@ export function createAutomationLeaderLease(
       if (stopped || intervalId) {
         return;
       }
+      startedLeases.add(lease);
       void tick();
       intervalId = setInterval(() => {
         void tick();
       }, Math.max(1_000, Math.floor(ttlMs / 3)));
       intervalId.unref?.();
     },
-    stop: async () => {
-      stopped = true;
-      if (intervalId) {
-        clearInterval(intervalId);
-        intervalId = null;
-      }
-      await release();
+    // Every caller of stop waits for the same release.
+    stop: () => {
+      stopping ??= (async () => {
+        stopped = true;
+        if (intervalId) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+        await ticking?.catch(() => undefined);
+        await release();
+        startedLeases.delete(lease);
+      })();
+      return stopping;
     },
   };
+  return lease;
+}
+
+/**
+ * Hands back every lease this process holds, for a shutdown (`gracefulShutdown.ts`): the next instance then takes each
+ * on its next try (a third of the TTL, 20 seconds) instead of waiting out the TTL (60 seconds). Waits at most
+ * `withinMs`; a release that does not finish in time leaves that lease to expire as before.
+ */
+export async function releaseAutomationLeases(withinMs = 3_000): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([
+    Promise.allSettled([...startedLeases].map(lease => lease.stop())),
+    new Promise<void>(resolve => { timer = setTimeout(resolve, withinMs); timer.unref?.(); }),
+  ]);
+  clearTimeout(timer);
 }
 
 let sharedLease: AutomationLeaderLease | null = null;

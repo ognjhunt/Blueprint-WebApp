@@ -20,7 +20,8 @@ const store = vi.hoisted(() => new Map<string, Map<string, any>>());
 vi.mock("openai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("openai")>();
   class FakeOpenAI { responses = { create: created }; embeddings = { create: vi.fn() }; }
-  Object.assign(FakeOpenAI, { APIError: actual.default.APIError });
+  Object.assign(FakeOpenAI, { APIError: actual.default.APIError, APIConnectionError: actual.default.APIConnectionError,
+    APIConnectionTimeoutError: actual.default.APIConnectionTimeoutError });
   return { ...actual, default: FakeOpenAI };
 });
 vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
@@ -162,14 +163,15 @@ describe("follow-up picker: OpenAI out of funds", () => {
     const [row] = holds();
     const [run] = storedRuns();
     expect(row.lane).toBe("site_task_follow_up");
-    // Priced on both: the lane starts on OpenAI and a "no funds" switch may take it to Anthropic.
+    // Priced on both: the lane starts on OpenAI and a switch may take it to Anthropic. Two requests: after a timeout
+    // the first may have been charged as well as the switched one.
     const { laneCallMaximumUsd } = await import("../utils/jobLaneSpend");
     const { siteTaskFollowUpTask } = await import("../agents/tasks/site-task-follow-up");
     const { requestId: _id, ...sent } = input("job-new");
     const { getAgentMaxInputTokens } = await import("../agents/provider-config");
-    expect(row.admission.maximum_cost_usd).toBe(laneCallMaximumUsd({ outputTokenCeiling: 600, inputTokenCeiling: getAgentMaxInputTokens(),
+    expect(row.admission.maximum_cost_usd).toBe(Math.ceil(laneCallMaximumUsd({ outputTokenCeiling: 600, inputTokenCeiling: getAgentMaxInputTokens(),
       promptBytes: Buffer.byteLength(siteTaskFollowUpTask.build_prompt(sent), "utf8"),
-      models: { openai_responses: "gpt-6-luna", anthropic_agent_sdk: "claude-haiku-5-5" } }));
+      models: { openai_responses: "gpt-6-luna", anthropic_agent_sdk: "claude-haiku-5-5" } })! * 2 * 1e6) / 1e6);
     // What the run reported for its one Anthropic request (OpenAI's "no funds" answer charged nothing).
     expect(row.settlement).toMatchObject({ actual_cost_usd: run.artifacts.inference_reservation.reconciled_cost_usd,
       basis: "reported_usage" });
@@ -199,5 +201,68 @@ describe("follow-up picker: OpenAI out of funds", () => {
     // Other lanes still follow the global settings.
     expect(config.getTaskModelByProvider("site_task_brief_reading").anthropic_agent_sdk).toBe("claude-opus-5-5");
     expect(config.getAnthropicEffort("site_task_brief_reading")).toBe("max");
+  });
+});
+
+describe("follow-up picker: OpenAI down (finding R3, 2026-12-02)", () => {
+  const hold = () => [...(store.get("inboundRequests/job-new/modelLaneReservations")?.values() ?? [])][0];
+
+  it("moves to Anthropic once when OpenAI times out, and the job's hold is settled at both requests", async () => {
+    const OpenAI = (await import("openai")).default as unknown as { APIConnectionTimeoutError: new () => Error };
+    created.mockReset();
+    created.mockRejectedValue(new OpenAI.APIConnectionTimeoutError());
+    anthropic.respond = () => message('{"question_ids":["item_make_model"]}');
+    const { selectFollowUps } = await import("../utils/siteTaskFollowUp");
+    expect(await selectFollowUps(input("job-new"))).toEqual(["success_target", "item_photos", "item_make_model"]);
+    expect(created).toHaveBeenCalledTimes(1);
+    expect(anthropic.requests).toHaveLength(1);
+    const [run] = storedRuns();
+    const reservation = run.artifacts.inference_reservation;
+    const firstRequest = run.artifacts.provider_failover.first_attempt_cost_usd;
+    expect(run.artifacts.provider_failover).toMatchObject({ trigger: "provider_outage", outage: "timeout",
+      to_provider: "anthropic_agent_sdk", second_attempt: { status: "completed" } });
+    // The unanswered OpenAI request counts at its full reservation, with what Anthropic reported.
+    expect(firstRequest).toBeGreaterThan(0);
+    expect(reservation.reconciled_cost_usd).toBeCloseTo(firstRequest + reservation.known_reported_cost_usd, 12);
+    expect(run.metadata.cost_telemetry).toMatchObject({ spend_accounting_status: "reserved_unknown" });
+    expect(run.metadata.cost_telemetry.conservative_spend_usd).toBeCloseTo(reservation.reconciled_cost_usd, 12);
+    await vi.waitFor(() => expect(hold()?.settlement).toBeDefined());
+    expect(hold().settlement.actual_cost_usd).toBe(reservation.reconciled_cost_usd);
+    // Inside what was held: the hold covers both requests.
+    expect(hold().settlement.above_reservation).toBeUndefined();
+    expect(hold().settlement.actual_cost_usd).toBeLessThanOrEqual(hold().admission.maximum_cost_usd);
+    for (const [, docs] of store) for (const [, stored] of docs) expect(JSON.stringify(stored)).not.toContain(SITE_TEXT);
+    expect(logged.filter((line) => line.includes(SITE_TEXT))).toEqual([]);
+  });
+
+  it("moves on a 503, which charged nothing, and the hold is settled at what Anthropic cost", async () => {
+    const OpenAI = (await import("openai")).default as unknown as { APIError: { generate: (...args: unknown[]) => Error } };
+    created.mockReset();
+    created.mockRejectedValue(OpenAI.APIError.generate(503, { error: { type: "server_error", code: "server_is_overloaded",
+      message: "x" } }, undefined, new Headers()));
+    anthropic.respond = () => message('{"question_ids":[]}');
+    const { selectFollowUps } = await import("../utils/siteTaskFollowUp");
+    await selectFollowUps(input("job-new"));
+    const [run] = storedRuns();
+    expect(run.artifacts.provider_failover).toMatchObject({ trigger: "provider_outage", outage: "server_error", first_attempt_cost_usd: 0 });
+    await vi.waitFor(() => expect(hold()?.settlement).toBeDefined());
+    expect(hold().settlement.actual_cost_usd).toBe(run.artifacts.inference_reservation.reconciled_cost_usd);
+    expect(run.artifacts.inference_reservation.reconciled_cost_status).toBe("reported_usage_pricing_estimate");
+  });
+
+  it("does not move on a 400: the fixed list, nothing sent to Anthropic, and nothing charged", async () => {
+    const OpenAI = (await import("openai")).default as unknown as { APIError: { generate: (...args: unknown[]) => Error } };
+    created.mockReset();
+    created.mockRejectedValue(OpenAI.APIError.generate(400, { error: { type: "invalid_request_error", code: "invalid_value",
+      message: "x" } }, undefined, new Headers()));
+    const { selectFollowUps } = await import("../utils/siteTaskFollowUp");
+    expect(await selectFollowUps(input("job-new"))).toEqual(fixedList);
+    expect(anthropic.requests).toHaveLength(0);
+    const [run] = storedRuns();
+    expect(run).toMatchObject({ status: "failed", provider: "openai_responses" });
+    expect(run.artifacts.provider_failover).toBeUndefined();
+    expect(run.artifacts.provider_error).toMatchObject({ error_class: "bad_request", status: 400 });
+    await vi.waitFor(() => expect(hold()?.settlement).toBeDefined());
+    expect(hold().settlement).toMatchObject({ actual_cost_usd: 0, basis: "no_provider_request" });
   });
 });

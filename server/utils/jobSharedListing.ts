@@ -16,6 +16,7 @@ import { DESCRIPTION_AUTHORITY_DESCRIBED_V7_VERSION, DESCRIPTION_AUTHORITY_NO_VI
 import { describedJobShares } from "./describedJob";
 import { hasCurrentDescriptionAuthority } from "./descriptionAuthority";
 import { buildLegalAcceptanceRecord } from "../../client/src/lib/legalAcceptance";
+import { listingSweepDueFields } from "./dueSweep";
 
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 export { JOB_SHARED_LISTING_VERSION };
@@ -135,8 +136,10 @@ export function describedConsentWrite(params: { record: Record<string, any>; atI
     request: { ...request, description_authority: { granted: true, statement_version: statementVersion,
       recorded_at_iso: atIso, recorded_by: "signed_owner_link" },
       ...(request.description_authority ? { description_authority_earlier: [...earlier, request.description_authority] } : {}) },
+    // The listing record, with the time its thumbnail and its site company research are first looked at (`dueSweep.ts`); an
+    // older job's card listing is replaced by the full one once its site agrees (`olderJobCard.ts`).
     ...(isJobSharedListing(record) && !isOlderJobCardListing(record) ? {} : { public_task_listing: buildJobSharedListing({
-      taskStatement: params.taskStatement, atIso, descriptionStatementVersion: statementVersion }) }),
+      taskStatement: params.taskStatement, atIso, descriptionStatementVersion: statementVersion }), ...listingSweepDueFields(Date.parse(atIso)) }),
     terms_acceptance: buildLegalAcceptanceRecord({ acceptedAt: atIso }),
     ...(record.terms_acceptance ? { terms_acceptance_earlier: [...earlierTerms, record.terms_acceptance] } : {}),
   };
@@ -195,7 +198,7 @@ export function recordingConsentWrite(params: {
   // A job listed as its card only (`olderJobCard.ts`) gets the listing record of the statement it now agrees to.
   const listing = sharing && (!isJobSharedListing(record) || isOlderJobCardListing(record))
     ? { public_task_listing: buildJobSharedListing({ taskStatement: params.taskStatement, atIso, recordingStatementVersion: statementVersion }),
-      summary_shared_notice: { owed: true }, ...termsAcceptance } : null;
+      ...listingSweepDueFields(Date.parse(atIso)), summary_shared_notice: { owed: true }, ...termsAcceptance } : null;
   // What a recorded grant writes beside it: the listing record when missing (with the acceptance), else, under v6 and v8,
   // the acceptance alone. Nothing else of the job changes.
   const withGrant = listing ?? (TERMS_WITH_EVERY_GRANT.includes(statementVersion) ? termsAcceptance : null);

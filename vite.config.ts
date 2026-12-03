@@ -60,9 +60,6 @@ export default defineConfig({
             if (id.includes("storage")) return "vendor-firebase-storage";
             return "vendor-firebase";
           }
-          if (packageName.startsWith("@sentry/")) {
-            return "vendor-sentry";
-          }
           // Radix is left to Rollup: one combined chunk put every dialog,
           // select and tab primitive on the first load of every page, when
           // the shell only needs the toaster.

@@ -12,7 +12,7 @@ import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
 import { PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
-import { siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
+import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
 import { SITE_START_CONSENT_SAVED_V9, SITE_START_CONSENT_WITH_VIDEO_V6 as SITE_START_CONSENT_WITH_VIDEO } from "@/lib/siteStartConsent";
 import { TASK_CONFIRMATION_STATEMENTS, TASK_CONFIRMATION_VERSION } from "@/lib/taskConfirmationStatement";
@@ -162,10 +162,34 @@ function expectInferredOutsideUnitedStates() {
   expect(screen.getByText(nonUsNotice)).toBeInTheDocument();
 }
 
-it("keeps the prerendered form inactive until handlers attach and never defaults to a GET of contact details", () => {
+// Walk finding F1 (2026-12-02): a phone on a slow network saw only "Start a job / Loading…" for about 5 s. The form is
+// in the prerendered page, ready to type in, and only its button waits for the page's script: nothing can be sent, and
+// never as a GET of contact details.
+it("prerenders the form ready to type in, with its button held until handlers attach and never a GET of contact details", () => {
   const document = new DOMParser().parseFromString(renderToString(<SiteCaptureStart />), "text/html");
-  expect(document.querySelector("form")).toBeNull();
-  expect(document.querySelector("[role=status]")?.textContent).toContain("Loading");
+  const form = document.querySelector("form")!;
+  expect(form).not.toBeNull();
+  expect(form.getAttribute("method")).toBe("post");
+  expect(document.body.textContent).not.toContain("Loading…");
+  for (const id of ["start-task", "start-location", "start-email"]) {
+    const field = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement;
+    expect(field, id).not.toBeNull();
+    expect(field.disabled, id).toBe(false);
+    expect(field.closest("fieldset[disabled]"), id).toBeNull();
+  }
+  expect(document.querySelector("label[for=start-task]")?.textContent).toBe("Describe the job");
+  const submit = document.querySelector<HTMLButtonElement>("button[type=submit]")!;
+  expect(submit.textContent).toBe("Post my job");
+  // A disabled default button also stops Enter in a field from sending the form.
+  expect(submit.disabled).toBe(true);
+  // Every other button in the form is a plain button, so none can send it either.
+  for (const button of Array.from(form.querySelectorAll("button")).filter(button => button !== submit)) {
+    expect(button.getAttribute("type")).toBe("button");
+  }
+  // A tile ticked before the page's script runs would be undone: the tiles wait for it.
+  expect(document.querySelector("#start-robots")?.hasAttribute("disabled")).toBe(true);
+  // A screen tall while the saved copy is checked, so a restored draft does not push the footer about.
+  expect(document.querySelector(".bare-screen")?.classList.contains("dj-start-pending")).toBe(true);
 });
 
 it.each(["gpt-6.1-sol-agents-api", "gpt-6-sol-agents-api"])(
@@ -1413,17 +1437,108 @@ it("isolates account drafts after an authenticated account switch", async () => 
 });
 
 
-it("waits for auth resolution before reading a private anonymous draft", async () => {
+it("shows the form while auth resolves, and reads no private draft until it has", async () => {
   window.localStorage.setItem("bp-site-capture-draft-v1:anonymous", JSON.stringify({
     version: 1, createdAt: Date.now(), requestId: "capture-1234567890123456", retryToken: "12345678901234567890123456789012ab",
     fields: {}, method: "phone", region: "us", saved: { status: "done", email: "qa@example.invalid", regionApproved: true,
       hasFootage: false, selfRecording: true, uploaded: "none", processingRetryAvailable: false, linkOnlyNote: null, uploadMessage: null, captureUrl: "/capture-upload/private-synthetic", workspaceUrl: null },
   }));
+  seedDraft(null, { task: "Anonymous private draft", email: "private@example.invalid" });
   account.loading = true;
   await renderReady(<SiteCaptureStart />);
-  expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+  expect(screen.queryByText("Loading…")).toBeNull();
+  expect(screen.getByLabelText("Describe the job")).toBeEnabled();
+  expect(screen.getByLabelText("Describe the job")).toHaveValue("");
+  expect(document.querySelector("#start-email")).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Post my job" })).toBeDisabled();
   expect(screen.queryByRole("link", { name: "Open my job" })).not.toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+/** A saved draft for this account (null: signed out) as an earlier visit left it, in both stores. */
+function seedDraft(uid: string | null, draft: { task: string; location?: string; email?: string }) {
+  const key = siteCaptureDraftKey(uid, "default");
+  const value = { ...newSiteCaptureRecovery(), draft: { task: draft.task, location: draft.location ?? "", email: draft.email ?? "",
+    method: "phone" as const, region: "" as const, regionManuallySet: false } };
+  window.localStorage.setItem(key, JSON.stringify(value));
+  durability.rows.set(key, { retired: false, value: JSON.parse(JSON.stringify(value)) });
+  return key;
+}
+
+// F1: the form is typed in while the sign-in is checked. Its answer never redraws the form: what was typed stays, the
+// account's saved draft is not put over it, and the account is applied as before (no email field; saved to the account).
+it("keeps what was typed while auth resolved to a signed-in account, and saves it as that account's draft", async () => {
+  const key = seedDraft("owner-1", { task: "An older draft of this account", location: "Old place" });
+  account.loading = true;
+  const view = await renderReady(<SiteCaptureStart />);
+  describeTask("Stack sealed cartons on the pallet");
+  fireEvent.change(document.querySelector("#start-location")!, { target: { value: "12 Main St, Austin, TX" } });
+  fireEvent.change(document.querySelector("#start-email")!, { target: { value: "typed@example.test" } });
+  const typedBox = document.querySelector("#start-task");
+  signedIn({ workspaceType: "site_operator" }, []);
+  account.loading = false;
+  await act(async () => { view.rerender(<SiteCaptureStart />); });
+  await screen.findByText(/This job will be saved to your account\./);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+  // The same box, never redrawn, still holding what was typed.
+  expect(document.querySelector("#start-task")).toBe(typedBox);
+  expect(document.querySelector("#start-task")).toHaveValue("Stack sealed cartons on the pallet");
+  expect(document.querySelector("#start-location")).toHaveValue("12 Main St, Austin, TX");
+  // The account has its own email: no field for one.
+  expect(document.querySelector("#start-email")).toBeNull();
+  await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft).toMatchObject({
+    task: "Stack sealed cartons on the pallet", location: "12 Main St, Austin, TX" }));
+  // Kept under the account's own saved identity: one job, however often the page is opened.
+  expect(JSON.parse(window.localStorage.getItem(key)!).requestId).toBe(durability.rows.get(key)!.value.requestId);
+});
+
+it("puts a saved draft back when nothing was typed before the check finished", async () => {
+  seedDraft(null, { task: "Move totes to the cart", location: "Austin, TX", email: "draft@example.test" });
+  account.loading = true;
+  const view = await renderReady(<SiteCaptureStart />);
+  expect(document.querySelector("#start-task")).toHaveValue("");
+  account.loading = false;
+  await act(async () => { view.rerender(<SiteCaptureStart />); });
+  await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Move totes to the cart"));
+  expect(document.querySelector("#start-location")).toHaveValue("Austin, TX");
+  expect(document.querySelector("#start-email")).toHaveValue("draft@example.test");
+  expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled();
+});
+
+it("never puts a saved draft over what was typed before the check finished", async () => {
+  const key = seedDraft(null, { task: "An older draft", location: "Old place", email: "old@example.test" });
+  account.loading = true;
+  const view = await renderReady(<SiteCaptureStart />);
+  describeTask("Sort returned parcels onto the shelf");
+  account.loading = false;
+  await act(async () => { view.rerender(<SiteCaptureStart />); });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+  expect(document.querySelector("#start-task")).toHaveValue("Sort returned parcels onto the shelf");
+  expect(document.querySelector("#start-location")).toHaveValue("");
+  expect(document.querySelector("#start-email")).toHaveValue("");
+  await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Sort returned parcels onto the shelf"));
+});
+
+// A job this browser saved before is offered as always, never sent again under another identity; what was typed before
+// it was found is kept for "Start a new job".
+it("offers a saved job found after typing began, and starts the new job from what was typed", async () => {
+  signedIn({ workspaceType: "site_operator" }, [{ ok: true, body: { captureUrl: "/capture-upload/saved-fixture" } }]);
+  const first = await renderReady(<SiteCaptureStart />);
+  await fillAndSubmit();
+  await screen.findByRole("heading", { name: "Your job is saved." });
+  first.unmount();
+  account.loading = true;
+  const view = await renderReady(<SiteCaptureStart />);
+  describeTask("A second job typed before the check");
+  account.loading = false;
+  await act(async () => { view.rerender(<SiteCaptureStart />); });
+  await screen.findByRole("button", { name: "Return to saved job" });
+  expect(screen.queryByText(/was not sent/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Start a new job ›" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Return to saved job" })).toBeNull());
+  expect(document.querySelector("#start-task")).toHaveValue("A second job typed before the check");
+  expect(document.querySelector("#start-task")).toBeEnabled();
+  expect(postsTo("/api/workspace/capture-start")).toHaveLength(1);
 });
 
 

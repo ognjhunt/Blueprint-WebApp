@@ -265,11 +265,14 @@ async function describedJobOf(requestId: string, record: Record<string, unknown>
   return { proven: posterProven(record), held: describedJobSentenceHold(typeof brief?.summary === "string" ? brief.summary : null) !== null };
 }
 
-/** Whether an approved deployment company may see jobs now (`anyCompanyMaySeeJobs`); unknown when that cannot be read. */
+/**
+ * Whether an approved deployment company may see jobs now (`anyCompanyMaySeeJobs`), a no read again for the email's words;
+ * unknown when that cannot be read.
+ */
 export async function companiesCanSeeJobs(): Promise<CompaniesCanSee> {
   try {
     const { anyCompanyMaySeeJobs } = await import("./jobAutoSend");
-    return await anyCompanyMaySeeJobs();
+    return await anyCompanyMaySeeJobs({ confirmNo: true });
   } catch {
     return undefined;
   }

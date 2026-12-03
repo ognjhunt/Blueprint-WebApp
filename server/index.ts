@@ -38,6 +38,7 @@ import { captureOwnerRawBody } from "./utils/captureOwnerRawBody";
 import { websitePreparationRawBody } from "./routes/internal-website-preparation";
 import { createServerErrorRateMonitor, installProcessErrorHandlers } from "./utils/opsProcessAlerts";
 import { startBetaOpsMonitor } from "./utils/betaOpsMonitor";
+import { exitOnShutdownSignal, shutdownProcess } from "./utils/gracefulShutdown";
 import { resolveAllowedOrigins } from "./utils/corsOrigins";
 import { intakeDailyLimitSetting } from "./utils/betaAbuseCaps";
 
@@ -555,9 +556,12 @@ app.use((req, res, next) => {
     ? startBetaOpsMonitor()
     : () => undefined;
   server.on("close", () => {
-    stopOutboxPump();
+    void stopOutboxPump();
     stopBetaOpsMonitor();
   });
+  // A deploy replaces this instance with SIGTERM: new connections and passes stop at once, what is running finishes
+  // within the grace, the ops lease is handed back for the new instance, then the process exits (`gracefulShutdown.ts`).
+  exitOnShutdownSignal("web", () => shutdownProcess({ processName: "web", server, stops: [stopOutboxPump, stopBetaOpsMonitor] }));
   server.listen(PORT, "0.0.0.0", () => {
     logger.info({ port: PORT }, "Server listening");
   });

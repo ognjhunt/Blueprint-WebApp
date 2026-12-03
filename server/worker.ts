@@ -15,6 +15,7 @@ import { startWebsiteCaptureWithdrawalWorker } from "./utils/websiteCaptureWithd
 import { startWebsiteCaptureDeletionWorker } from "./utils/websiteCaptureDeletion";
 import { startWebsiteJobWindowSweepWorker } from "./utils/websiteJobWindowSweep";
 import { installProcessErrorHandlers } from "./utils/opsProcessAlerts";
+import { exitOnShutdownSignal, shutdownProcess } from "./utils/gracefulShutdown";
 import { startWorkerHeartbeat } from "./utils/workerHeartbeat";
 import { startAutomaticSendWorker } from "./utils/jobAutoSend";
 import { startJobOutcomeQuestionWorker } from "./utils/jobOutcomes";
@@ -44,18 +45,18 @@ export function startWorker(): WorkerHandle {
   const stopHeartbeat = startWorkerHeartbeat();
 
   let stopPromise: Promise<void> | undefined;
+  // Each loop stops once; then the leases the loops held are handed back, so the next worker takes them on its next
+  // try instead of waiting out their TTL (`gracefulShutdown.ts`).
   const stop = () => {
-    if (stopPromise) return stopPromise;
-    stopPromise = (async () => {
-    stopHeartbeat();
-    stopTaskEvaluationLaunchForwarder();
-    stopWebsiteWithdrawals();
-    stopWebsiteDeletions();
-    stopWebsiteJobWindowSweep();
-    stopAutomaticSends();
-    stopJobOutcomeQuestions();
-    logger.info(attachRequestMeta({ route: "worker" }), "Blueprint worker stopped");
-    })();
+    stopPromise ??= shutdownProcess({ processName: "worker", stops: [
+      stopHeartbeat,
+      stopTaskEvaluationLaunchForwarder,
+      stopWebsiteWithdrawals,
+      stopWebsiteDeletions,
+      stopWebsiteJobWindowSweep,
+      stopAutomaticSends,
+      stopJobOutcomeQuestions,
+    ] }).then(() => undefined);
     return stopPromise;
   };
 
@@ -75,10 +76,5 @@ const isMainModule = (() => {
 if (isMainModule) {
   installProcessErrorHandlers({ processName: "worker" });
   const handle = startWorker();
-  for (const signal of ["SIGTERM", "SIGINT"] as const) {
-    process.once(signal, () => {
-      logger.info(attachRequestMeta({ route: "worker" }), `Worker received ${signal}, stopping`);
-      void handle.stop().then(() => process.exit(0));
-    });
-  }
+  exitOnShutdownSignal("worker", () => handle.stop());
 }

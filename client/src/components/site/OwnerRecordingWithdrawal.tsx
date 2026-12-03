@@ -112,7 +112,8 @@ export function OwnerRecordingWithdrawal({ token, onWithdrawn, onStatus, descrip
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
     if (!status || status.descriptionOnly || status.pipelineAcknowledged) return;
-    const timer = setInterval(() => { void refresh(); }, POLL_MS);
+    // Not while the page is hidden (efficiency audit 2026-12-02, E2): a background tab reads nothing.
+    const timer = setInterval(() => { if (document.visibilityState !== "hidden") void refresh(); }, POLL_MS);
     return () => clearInterval(timer);
   }, [status, refresh]);
   useEffect(() => { if (open) confirmButton.current?.focus(); }, [open]);

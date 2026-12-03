@@ -18,22 +18,59 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/site-worlds/tasks", route => route.fulfill({ json: { items: [], access: { gated: true, status: "none", signedIn: false, emailVerified: false, allowed: false, staff: false } } }));
 });
 
-test("prerendered intake stays inactive while its scripts are unavailable", async ({ page }) => {
+// Walk finding F1 (2026-12-02): a phone on a slow network saw only "Start a job / Loading…" for about 5 s. The form is in
+// the prerendered page and is typed in at once; without the page's script nothing can be sent, not even by Enter.
+test("prerendered intake can be typed in, and sends nothing while its scripts are unavailable", async ({ page }) => {
   test.skip(process.env.BLUEPRINT_E2E_STATIC !== "1", "Requires the production prerendered HTML.");
   const intakeRequests: string[] = [];
-  page.on("request", request => { if (/\/api\/(?:inbound-request|workspace\/capture-start|self-capture\/uploads)/.test(request.url())) intakeRequests.push(request.method()); });
+  page.on("request", request => {
+    if (/\/api\/(?:inbound-request|workspace\/capture-start|self-capture\/uploads)/.test(request.url()) || request.method() !== "GET") {
+      intakeRequests.push(`${request.method()} ${request.url()}`);
+    }
+  });
   await page.route("**/*", route => route.request().resourceType() === "script"
     ? route.abort()
     : route.continue());
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
-  // Browser-local recovery is unavailable without scripts; preserve inactivity
-  // rather than render a fresh, uncontrolled intake identity.
-  await expect(page.getByRole("status")).toHaveText(/^Loading…$/);
-  await expect(page.getByRole("form", { name: "Start a job" })).toHaveCount(0);
-  await expect(page.locator("#start-email")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /^(Post my job|Save my job)$/ })).toHaveCount(0);
+  await expect(page.getByRole("form", { name: "Start a job" })).toBeVisible();
+  await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
+  await page.locator("#start-task").fill("Stack each sealed carton on the pallet by the dock door");
+  await page.locator("#start-location").fill("12 Main St, Austin, TX");
+  await page.locator("#start-email").fill("site@example.test");
+  const post = page.getByRole("button", { name: "Post my job", exact: true });
+  await expect(post).toBeVisible();
+  await expect(post).toBeDisabled();
+  // The form's default button is held, so Enter in a field cannot send it either.
+  await page.locator("#start-email").press("Enter");
+  await page.waitForTimeout(500);
   expect(intakeRequests).toEqual([]);
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
+  await expect(page.locator("#start-task")).toHaveValue("Stack each sealed carton on the pallet by the dock door");
+});
+
+// What is typed before the page's script runs is the person's own: it is kept when the script takes the form over and
+// checks this browser's saved copy, and it is saved as the draft (walk finding F1).
+test("what is typed before the page's script runs is kept and saved once it runs", async ({ page }) => {
+  test.skip(process.env.BLUEPRINT_E2E_STATIC !== "1", "Requires the production prerendered HTML.");
+  let release!: () => void;
+  const released = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/assets/*.js", async route => { await released; await route.continue(); });
+  // The page's scripts are held, so the document never finishes loading until they are let go.
+  await page.goto("/contact/site-operator", { waitUntil: "commit" });
+  await page.locator("#start-task").fill("Stack each sealed carton on the pallet by the dock door");
+  await page.locator("#start-location").fill("12 Main St, Austin, TX");
+  await page.locator("#start-email").fill("site@example.test");
+  release();
+  await expect(page.getByRole("button", { name: "Post my job", exact: true })).toBeEnabled();
+  await expect(page.locator("#start-task")).toHaveValue("Stack each sealed carton on the pallet by the dock door");
+  await expect(page.locator("#start-location")).toHaveValue("12 Main St, Austin, TX");
+  await expect(page.locator("#start-email")).toHaveValue("site@example.test");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("bp-site-capture:v1:anonymous:default") ?? "null")?.draft))
+    .toMatchObject({ task: "Stack each sealed carton on the pallet by the dock door", location: "12 Main St, Austin, TX", email: "site@example.test" });
+  await page.unroute("**/assets/*.js");
+  await page.reload();
+  await expect(page.locator("#start-task")).toHaveValue("Stack each sealed carton on the pallet by the dock door");
+  await expect(page.locator("#start-email")).toHaveValue("site@example.test");
 });
 
 // Bare bones (owner, 2026-11-11; describe first, 2026-11-29): the job described, where the job is and an email, with no

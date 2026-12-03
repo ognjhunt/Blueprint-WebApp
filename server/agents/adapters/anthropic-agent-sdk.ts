@@ -12,10 +12,12 @@ import {
   getAnthropicEffort,
   getAnthropicMaxOutputTokens,
   getAnthropicTimeoutMs,
+  priorAttemptsCostUsd,
 } from "../provider-config";
 import { anthropicRequestShapeFor } from "../anthropic-models";
 import {
   classifyProviderError,
+  providerOutageOf,
   ProviderOutputTruncatedError,
   ProviderRefusalError,
   ProviderUnexpectedStopError,
@@ -214,6 +216,9 @@ export async function runAnthropicAgentSdkTask<TInput, TOutput>(
   // the same settings, and the same lanes exempt from them.
   const accountingOnly = ACCOUNTING_ONLY_TASK_KINDS.has(task.kind);
   const maxInferenceCostUsd = getAgentMaxInferenceCostUsd();
+  // A run moved here after another provider's request may have been charged carries that request's reservation
+  // (`executeTask` in runtime.ts), so the per-run cap covers both providers' requests together.
+  const runCapUsd = maxInferenceCostUsd - priorAttemptsCostUsd(task);
   const maxInputTokens = getAgentMaxInputTokens();
   const traceLogs: Array<Record<string, unknown>> = [
     {
@@ -235,6 +240,7 @@ export async function runAnthropicAgentSdkTask<TInput, TOutput>(
   const receipts: Array<Record<string, unknown>> = [], usageSamples: Array<Record<string, unknown>> = [], providerResponses: Array<Record<string, unknown>> = [];
   const servedModels: string[] = [];
   let providerError: ProviderErrorClassification | null = null;
+  let providerOutage: ReturnType<typeof providerOutageOf> = null;
   // Each request is costed from its own counters at the rate of the model that
   // served each attempt, and the costs are added: a price tier that depends on
   // one prompt's size never applies to a sum. A request whose cost is not
@@ -262,6 +268,7 @@ export async function runAnthropicAgentSdkTask<TInput, TOutput>(
       artifacts: { output_repairs: receipts, usage_samples: usageSamples, provider_responses: providerResponses,
         served_models: servedModels,
         ...(providerError ? { provider_error: providerError } : {}),
+        ...(providerOutage ? { provider_outage: providerOutage } : {}),
         ...(stopDetails ? { stop_details: stopDetails } : {}),
         known_usage_subtotals: { estimated_total_cost_usd: round(knownCostUsd) },
         inference_reservation: {
@@ -287,6 +294,7 @@ export async function runAnthropicAgentSdkTask<TInput, TOutput>(
   };
   const failWith = (error: unknown, code: string) => {
     providerError = classifyProviderError(error, "anthropic_agent_sdk");
+    providerOutage = providerOutageOf(error);
     traceLogs.push({ event_type: "provider.request.failed", status: "error", code, error_class: providerError.error_class,
       http_status: providerError.status, error_type: providerError.type, error_code: providerError.code });
     return result(undefined, code);
@@ -312,7 +320,7 @@ export async function runAnthropicAgentSdkTask<TInput, TOutput>(
     // A request whose cost is unknown is reserved with the largest input any
     // source reported for it.
     const unknownReservationUsd = (reportedInputTokens: number) => reservationUsd(Math.max(reservedInputTokens, reportedInputTokens));
-    if (!accountingOnly && reconciledCostUsd() + projectedCostUsd > maxInferenceCostUsd) {
+    if (!accountingOnly && reconciledCostUsd() + projectedCostUsd > runCapUsd) {
       traceLogs.push({ event_type: "provider.request.skipped", status: "warning", code: "inference_cost_cap_refused",
         projected_max_cost_usd: projectedCostUsd, reconciled_cost_usd: reconciledCostUsd(), hard_cost_cap_usd: maxInferenceCostUsd });
       return result(undefined, "inference_cost_cap_refused");
@@ -390,7 +398,7 @@ export async function runAnthropicAgentSdkTask<TInput, TOutput>(
     } else {
       reserveUnknown(sample, unknownReservationUsd(reportedInputTokens));
     }
-    if (!accountingOnly && reconciledCostUsd() > maxInferenceCostUsd + 1e-12) {
+    if (!accountingOnly && reconciledCostUsd() > runCapUsd + 1e-12) {
       traceLogs.push({ event_type: "provider.cost.exceeded", status: "error", code: "inference_cost_cap_exceeded",
         reconciled_cost_usd: reconciledCostUsd(), hard_cost_cap_usd: maxInferenceCostUsd });
       return result(undefined, "inference_cost_cap_exceeded");

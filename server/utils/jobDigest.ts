@@ -8,7 +8,8 @@
  *   "collecting", jobs: [{ jobId, kind, country, title, facts }], more, fits }`, the lines its own email would carry, at
  *   most `OPEN_JOBS_ALERT_MAX_JOBS` jobs and a count of the rest. A job that does not fit the offer of a company that chose
  *   only jobs that fit is never held (`jobAutoSend.ts` skips it before).
- * - Once the day is over, the worker's sweep (`sweepJobDigests`) queues one email per company and day, idempotent on
+ * - Once the day is over, the worker's sweep (`sweepJobDigests`) queues one email per company and day (and then, till the
+ *   next day, reads only its note that the day is done, `JOB_DIGEST_SWEEP_DOC`), idempotent on
  *   `robot_team_job_digest:{companyId}:{day}`, naming only the jobs still listed then, through the new-job email's own
  *   dispatch gate (`jobAlertIsCurrent`), which re-checks the company's approval, its job-email choice and suppression,
  *   and, for a digest, that every job it names is still listed.
@@ -39,6 +40,13 @@ export const jobDigestKey = (companyId: string, day: string) => `robot_team_job_
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Far above the companies that choose a digest; one single-field query. */
 const DIGEST_READ_LIMIT = 500;
+/**
+ * The last UTC day on which every digest due was queued or closed (`doneDay`): nothing more falls due until the next day,
+ * so the passes in between read this one document instead of every digest still collecting (finding E3).
+ */
+export const JOB_DIGEST_SWEEP_DOC = "automationState/companyJobDigestSweep";
+/** A day counts as done only this far into it: a send that held a job for the day before has committed by then. */
+const DIGEST_DAY_SETTLED_MS = 10 * 60_000;
 
 type Tx = FirebaseFirestore.Transaction;
 export type DigestJob = { jobId: string; kind: string | null; country: string | null; title: string | null; facts: string[];
@@ -105,10 +113,13 @@ export function holdForDigest(tx: Tx, hold: DigestHold, job: DigestJob, fits: bo
 export async function sweepJobDigests(now: () => Date = () => new Date()): Promise<{ queued: number; closed: number }> {
   if (!db) return { queued: 0, closed: 0 };
   const store = db;
-  const today = now().toISOString().slice(0, 10);
-  const due = (await store.collection(JOB_DIGESTS_COLLECTION).where("status", "==", "collecting").limit(DIGEST_READ_LIMIT).get())
-    .docs.filter(doc => DAY.test(String(doc.data()?.day ?? "")) && String(doc.data()?.day) < today);
-  let queued = 0, closed = 0;
+  const at = now();
+  const today = at.toISOString().slice(0, 10);
+  const sweepRef = store.doc(JOB_DIGEST_SWEEP_DOC);
+  if ((await sweepRef.get()).data()?.doneDay === today) return { queued: 0, closed: 0 };
+  const collecting = (await store.collection(JOB_DIGESTS_COLLECTION).where("status", "==", "collecting").limit(DIGEST_READ_LIMIT).get()).docs;
+  const due = collecting.filter(doc => DAY.test(String(doc.data()?.day ?? "")) && String(doc.data()?.day) < today);
+  let queued = 0, closed = 0, failed = false;
   const [{ jobEmailUrl, findJobsEmailUrl }] = await Promise.all([import("./jobAutoSend")]);
   for (const doc of due) {
     try {
@@ -150,9 +161,13 @@ export async function sweepJobDigests(now: () => Date = () => new Date()): Promi
       if (result === "queued") queued += 1;
       if (result === "closed") closed += 1;
     } catch (error) {
+      failed = true;
       logger.warn({ error }, "A company's daily job digest was not queued; the next pass will try again");
     }
   }
+  if (!failed && collecting.length < DIGEST_READ_LIMIT && at.getTime() - Date.parse(`${today}T00:00:00.000Z`) >= DIGEST_DAY_SETTLED_MS)
+    await sweepRef.set({ doneDay: today, updatedAtIso: at.toISOString() }, { merge: true })
+      .catch(error => logger.warn({ error }, "Could not note the day's digests as done; the next pass reads them again"));
   return { queued, closed };
 }
 

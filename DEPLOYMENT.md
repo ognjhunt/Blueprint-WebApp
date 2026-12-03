@@ -153,7 +153,8 @@ the only proxy we operate. `tryblueprint.io` DNS is served by Namecheap
 (`docs/runbooks/resend-email.md`, setup evidence 2026-09-23), not by a
 Cloudflare zone; `render.yaml` and this file configure no CDN or proxy; and
 nothing in the server read a Cloudflare header before this change. Cloudflare
-appears only for the Paperclip tunnel and the `cdnjs` script host. That is
+appears only for the Paperclip tunnel (the CSP's `cdnjs` script host, which nothing
+loaded, was removed on 2026-12-02). That is
 repo evidence, not a production observation, and Render's own edge is not
 visible from here, so confirm it once after deploy:
 
@@ -322,6 +323,11 @@ file against the same default before sending it) and
   `BLUEPRINT_AGENT_COST_STOP_15M_USD`,
   `BLUEPRINT_AGENT_COST_STOP_HOUR_USD`,
   `BLUEPRINT_AGENT_COST_STOP_DAY_USD`
+  The windows are read from spend counters (`agentSpendWindows`, one small
+  document per UTC hour; `server/agents/spend-windows.ts`), about 25 reads a
+  check whatever the number of runs, and need no index. For the first day and
+  an hour after the counters start (`agentSpendWindows/counting_since`), the
+  recent runs are read as before too and the larger of the two counts.
 - Optional analytics mirror:
   `BLUEPRINT_ANALYTICS_INGEST_ENABLED=1`
 - Optional per-lane model overrides:

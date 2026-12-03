@@ -124,15 +124,17 @@ describe("a job past its window with no outcome", () => {
     const ending = job().website_job_window_ending;
     expect(ending).toMatchObject({ schema_version: "website_job_window_ending.v1", request_id: "job-one", authority_digest: GRANT,
       window_ended_at_epoch: AFTER, recorded_at_iso: new Date(NOW).toISOString(), notice: "none_emails_retired" });
-    // Nothing else on the job changed: the grant and its reservations are as they were.
-    expect({ ...job(), website_job_window_ending: undefined }).toEqual({ ...before, website_job_window_ending: undefined });
+    // Nothing else on the job changed: the grant and its reservations are as they were (the sweep's next look aside).
+    expect({ ...job(), website_job_window_ending: undefined, window_sweep_due_at_ms: undefined })
+      .toEqual({ ...before, website_job_window_ending: undefined });
     expect(outbox()).toEqual([]);
     expect(JOB_WINDOW_ENDING_MESSAGE).toBe("The simulation of your site has stopped because the time for this job ran out. "
       + "It was not finished, and no more work will run on this job. Your first look stays on your job page.");
     expect(await page()).toMatchObject({ decision: "ended", headline: JOB_WINDOW_ENDING_MESSAGE, operatorAction: null, stage: null });
 
-    // Twice more: still one ending, and nothing sent.
-    for (let pass = 0; pass < 2; pass++) expect(await sweep()).toEqual({ examined: 1, ended: 0, failed: 0 });
+    // Twice more: still one ending, and nothing sent. At the same moment the job is not due a look; a day on it is.
+    expect(await sweep()).toEqual({ examined: 0, ended: 0, failed: 0 });
+    expect(await sweepWebsiteJobWindows({ now: () => NOW + DAY * 1000 })).toEqual({ examined: 1, ended: 0, failed: 0 });
     expect(job().website_job_window_ending).toEqual(ending);
     await deliverOutbox();
     expect(send).not.toHaveBeenCalled();
@@ -188,8 +190,12 @@ describe("a job the sweep must leave alone", () => {
     const before = new Map([...docs.entries()].map(([key, value]) => [key, structuredClone(value)]));
     expect(await sweep()).toEqual({ examined: 1, ended: 0, failed: 0 });
     await sweep();
-    // Nothing but the sweep's own rotating cursor was written: not the job, not an intake, not the outbox.
-    const after = new Map([...docs.entries()].filter(([key]) => !key.startsWith("automationCursors/")));
+    // Nothing but the sweep's own bookkeeping was written (its backfill cursor, the job's next look): not the job's
+    // state, not an intake, not the outbox.
+    const after = new Map([...docs.entries()].filter(([key]) => !key.startsWith("automationCursors/")).map(([key, value]) => {
+      const { window_sweep_due_at_ms: _due, ...rest } = value as Record<string, unknown>;
+      return [key, rest];
+    }));
     expect(after).toEqual(before);
     expect(job()).not.toHaveProperty("website_job_window_ending");
     expect(outbox()).toHaveLength(0);
@@ -273,6 +279,80 @@ describe("the ending and what comes after it", () => {
     expect(await sweepWebsiteJobWindows({ now: () => NOW, limit: 1 })).toEqual({ examined: 1, ended: 0, failed: 1 });
     expect(await sweepWebsiteJobWindows({ now: () => NOW, limit: 1 })).toEqual({ examined: 1, ended: 1, failed: 0 });
     expect(docs.get("inboundRequests/job-a")).not.toHaveProperty("website_job_window_ending");
+  });
+});
+
+// Efficiency audit T2 (2026-12-02): a pass reads the site jobs due a look, not every site job ever, 25 a minute.
+describe("what a pass reads", () => {
+  const DUE = "window_sweep_due_at_ms";
+  const backfillDone = () => {
+    for (const name of ["website_job_window_due_backfill_sites", "website_job_window_due_backfill_grants"])
+      docs.set(`automationCursors/${name}`, { complete_at_iso: new Date(NOW).toISOString() });
+  };
+  /** `count` site jobs, each with its grant's window open for another week and its next look an hour on. */
+  const seedOpenJobs = (count: number) => {
+    for (const key of [...docs.keys()]) if (key.startsWith("inboundRequests/open-")) docs.delete(key);
+    for (let i = 0; i < count; i += 1) {
+      seedJob(NOW / 1000 + 7 * DAY, { [DUE]: NOW + 60 * 60_000 }, `open-${i}`);
+    }
+  };
+  const readsOfOnePass = async (now = NOW) => {
+    state.reads = 0;
+    const summary = await sweepWebsiteJobWindows({ now: () => now });
+    return { reads: state.reads, summary };
+  };
+
+  it("costs the same few reads with 10 or 5,000 site jobs when none is due", async () => {
+    backfillDone();
+    seedOpenJobs(10);
+    const small = await readsOfOnePass();
+    seedOpenJobs(5_000);
+    const large = await readsOfOnePass();
+    // The two backfill markers and one empty query of due jobs.
+    expect(small).toEqual({ reads: 3, summary: { examined: 0, ended: 0, failed: 0 } });
+    expect(large).toEqual(small);
+  });
+
+  it("ends the one job whose window passed among 5,000 that are open, and does not read it again for a day", async () => {
+    backfillDone();
+    seedOpenJobs(5_000);
+    seedJob(AFTER, { [DUE]: AFTER * 1000 });
+    const pass = await readsOfOnePass();
+    expect(pass.summary).toEqual({ examined: 1, ended: 1, failed: 0 });
+    expect(pass.reads).toBeLessThan(60);
+    expect(job().website_job_window_ending).toMatchObject({ window_ended_at_epoch: AFTER });
+    expect(job()[DUE]).toBeGreaterThan(NOW);
+    expect((await readsOfOnePass()).summary).toEqual({ examined: 0, ended: 0, failed: 0 });
+  });
+
+  it("looks at a job before the due time existed at once, then exactly when its window ends, and ends it then", async () => {
+    const ends = NOW / 1000 + 2 * DAY;
+    seedJob(ends);
+    expect(await sweep()).toEqual({ examined: 1, ended: 0, failed: 0 });
+    // Its next look is no later than its window's end; every look until then leaves it open.
+    expect(job()[DUE]).toBeLessThanOrEqual(ends * 1000);
+    for (let at = job()[DUE]; at < ends * 1000; at = job()[DUE])
+      expect(await sweepWebsiteJobWindows({ now: () => at })).toMatchObject({ ended: 0 });
+    expect(job()[DUE]).toBe(ends * 1000);
+    expect(await sweepWebsiteJobWindows({ now: () => ends * 1000 })).toMatchObject({ examined: 1, ended: 1 });
+    expect(job().website_job_window_ending).toMatchObject({ window_ended_at_epoch: ends });
+  });
+
+  it("never looks at a withdrawn job again", async () => {
+    seedJob(AFTER, { consent_revoked: true, capture_withdrawal: { state: "uploads_stopped_cleanup_pending" } });
+    await sweep();
+    expect(job()[DUE]).toBeNull();
+    expect(job()).not.toHaveProperty("website_job_window_ending");
+    expect(await sweepWebsiteJobWindows({ now: () => NOW + 30 * DAY * 1000 })).toEqual({ examined: 0, ended: 0, failed: 0 });
+  });
+
+  it("is due at a new grant's window end, or sooner when a look was due first", async () => {
+    const { earlierDue } = await import("../utils/dueSweep");
+    expect(earlierDue(NOW + 60_000, NOW + DAY * 1000, NOW)).toBe(NOW + 60_000);
+    expect(earlierDue(NOW + 2 * DAY * 1000, NOW + DAY * 1000, NOW)).toBe(NOW + DAY * 1000);
+    expect(earlierDue(null, NOW + DAY * 1000, NOW)).toBe(NOW + DAY * 1000);
+    // A job that never had a time: looked at now, so the look reads all of it.
+    expect(earlierDue(undefined, NOW + DAY * 1000, NOW)).toBe(NOW);
   });
 });
 

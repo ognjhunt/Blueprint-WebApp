@@ -330,13 +330,17 @@ describe("build output", () => {
     for (const file of ["index.html", "contact/robot-team/index.html", "contact/site-operator/index.html"]) {
       expect(fs.readFileSync(distPath(file), "utf8")).not.toMatch(/two (?:compatible|frozen|candidates|policies)/i);
     }
-    // Device recovery must hydrate before an editable site form exists. The
-    // dedicated browser intake lane checks its task/consent/required fields.
-    // Static HTML must expose loading and cannot submit a fresh identity.
+    // The start form is in the prerendered page, ready to type in (walk finding F1, 2026-12-02: a slow phone saw only
+    // "Loading…" for about 5 s). Static HTML still cannot submit anything: its button is held until the page's script
+    // runs, and the device's saved copy is taken up before anything is sent (SiteCaptureStart.tsx).
     expect(siteHtml).toContain("Start a job");
-    expect(siteHtml).toContain('role="status">Loading…');
-    expect(siteHtml).not.toContain('aria-label="Start a job"');
-    expect(siteHtml).not.toContain('id="start-task"');
+    expect(siteHtml).not.toContain("Loading…");
+    expect(siteHtml).toContain('aria-label="Start a job"');
+    expect(siteHtml).toMatch(/<form [^>]*method="post"[^>]*aria-label="Start a job"/);
+    expect(siteHtml).toContain('id="start-task"');
+    expect(siteHtml).toContain(">Describe the job</label>");
+    expect(siteHtml).toMatch(/<button type="submit" class="bare-button" disabled=""[^>]*>Post my job<\/button>/);
+    expect(siteHtml).not.toMatch(/<fieldset class="contents"[^>]*disabled/);
     expect(siteHtml).not.toContain("How this works");
     // The country comes from the address; its select opens only to correct it.
     expect(siteHtml).not.toContain('id="start-region"');
@@ -405,6 +409,14 @@ describe("build output", () => {
     expect(fs.readFileSync(distPath("index.html"), "utf8")).toContain("Browse deployment companies");
     const { patterns } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-route-patterns.json"), "utf8")) as { patterns: string[] };
     expect(patterns).toEqual(expect.arrayContaining(["/companies", "/companies/:slug"]));
+  });
+
+  // The start form needs no Firebase to be drawn or typed in: the sign-in is checked only for a browser holding a session.
+  it("keeps Firebase out of what the start form preloads", () => {
+    const html = fs.readFileSync(distPath("contact/site-operator/index.html"), "utf8");
+    const preloaded = [...html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((match) => match[1]);
+    expect(preloaded.length).toBeGreaterThan(0);
+    for (const file of preloaded) expect(file).not.toMatch(/firebase/);
   });
 
   it("keeps charting, Firebase and Sentry out of what a marketing page preloads", () => {
