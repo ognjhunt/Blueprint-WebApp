@@ -97,11 +97,19 @@ export const BANNED_COPY: ReadonlyArray<[string, RegExp]> = [
   ["video required", /video (?:is )?required|requires? a video|need(?:s)? a video to|must (?:add|send|upload) a video|a video is needed/i],
   ["pilot", /\bpilots?\b/i],
   ["price", PRICE_PATTERN],
-  ["promise of a response", /\bwill (?:respond|reply|answer|contact you|get back|be in touch)|you(?:'|’)ll hear|guarantee/i],
+  ["promise of a response", /\bwill (?:respond|reply|answer|contact you|get back|be in touch)|you(?:'|’)ll hear|\bguarantee(?:s|d)?\b/i],
   ["simulation promised", /simulation (?:of your site )?(?:is|will be) (?:built|ready|made)/i],
 ];
+/**
+ * The disclaimer AGENTS.md asks for beside every company's own figure ("Blueprint does not check or guarantee it") says
+ * that nothing is guaranteed: its own words are taken out before the rules read the text, as the words guard does
+ * (`client/tests/publicClaims.guard.test.ts`). Any other "guarantee" is still a promise.
+ */
+const withoutDisclaimer = (text: string) => text.replace(/\b(?:does|do)\s+not\s+(?:check\s+or\s+)?guarantee\b/gi, "")
+  .replace(/\bnever\s+guarantees?\b/gi, "");
 export function bannedCopy(text: string): string[] {
-  return BANNED_COPY.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+  const read = withoutDisclaimer(text);
+  return BANNED_COPY.filter(([, pattern]) => pattern.test(read)).map(([name]) => name);
 }
 
 /**
