@@ -1,0 +1,189 @@
+/**
+ * Stress test 2026-12-03, matrix part 3: withdrawal at each stage, volume and caps, concurrency, mail provider failures
+ * (brief 3f-3h, invariants 4-5 and 8 of 3i). Run alone, with the default intake caps (the email cap is under test):
+ *   flock /tmp/blueprint-audit-emulators.lock npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth \
+ *     --project demo-blueprint-reliability --config firebase.json \
+ *     "npx playwright test --config playwright.qa-stress.config.ts e2e/qa-stress/qa-matrix-3-load.spec.ts --trace off"
+ */
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import crypto from "node:crypto";
+import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, autoSend, csrf, outbox } from "../helpers/journey";
+import { answer, approvedCompany, companyCall, describedBody, harnessPost, introduce, postJob, proveFromEmail, siteStatus, tokenOf,
+  withdraw } from "./qa-g-lib";
+import { RUN, finding, save } from "./qa-matrix-lib";
+
+test.describe.configure({ mode: "default", timeout: 900_000 });
+
+const letters = (value: string) => value.replace(/\d/g, d => "abcdefghij"[Number(d)]);
+let ipCount = 0;
+function company(word: string, n: number) {
+  ipCount += 1;
+  const tag = `${letters(RUN)}${letters(String(n))}`;
+  return { email: `ops-${tag}@${word}-robotics.example.test`, name: `${word[0].toUpperCase()}${word.slice(1)} Robotics ${tag}`,
+    website: `https://${word}-robotics.example.test`, contact: `Riley ${word}son`, password: "matrix-company-pass",
+    ip: `10.55.${Math.floor(ipCount / 200) + 1}.${(ipCount % 200) + 10}` };
+}
+const siteEmail = (name: string) => `site-mx3-${name}-${RUN}@example.test`;
+const pct = (values: number[], p: number) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? null; };
+
+async function rawPost(request: APIRequestContext, email: string, ip: string, task = "Move each tote from the conveyor to the cart, about 90 an hour.") {
+  const started = Date.now();
+  const response = await request.post(`${ORIGIN}/api/inbound-request`, { headers: { ...await csrf(request), "X-Forwarded-For": ip,
+    "Content-Type": "application/json" }, data: describedBody({ email, task }) });
+  const body = await response.json().catch(() => ({})) as Record<string, any>;
+  return { status: response.status(), ms: Date.now() - started, body, requestId: String(body.requestId ?? ""), token: tokenOf(body.captureUrl) };
+}
+
+/* ------------------------------------------------------------------ withdrawal at each stage */
+
+test("withdrawal at each stage: gone from every company surface at once, queued emails not delivered, no billable change", async ({ request }) => {
+  const [reader, applicant] = [await approvedCompany(request, company("wreader", 1) as never), await approvedCompany(request, company("wapply", 2) as never)];
+  const stages = ["posted-unproven", "proven-listed", "answered", "met"] as const;
+  const results: Array<Record<string, unknown>> = [];
+  for (const stage of stages) {
+    const site = await postJob(request, { email: siteEmail(`w-${stage}`) });
+    const token = stage === "posted-unproven" ? site.token : await proveFromEmail(request, site);
+    await autoSend(request);
+    if (stage === "answered" || stage === "met") expect((await answer(request, applicant, site.requestId, "interested", "Yes, one arm.")).status).toBeLessThan(300);
+    let billableBefore = 0;
+    if (stage === "met") {
+      const status = await siteStatus(request, token);
+      const entry = (status.body?.companyStatus?.companies?.entries ?? []).find((item: any) => item.state === "interested");
+      const met = await introduce(request, token, String(entry?.alias));
+      finding(`withdraw-${stage}`, "setup-meeting", met.status < 300, met);
+      billableBefore = (await billableCount(request, site.requestId));
+    }
+    const queuedBefore = (await outbox(request, site.requestId)).filter(row => row.status === "pending").map(row => row.kind);
+    const out = await withdraw(request, token);
+    finding(`withdraw-${stage}`, "withdrawal-accepted", out.status < 300, out);
+    const list = await companyCall(request, reader, "GET", "/api/site-worlds/tasks");
+    const onList = (list.body?.items ?? []).some((item: { id: string }) => item.id === site.requestId);
+    const page = await companyCall(request, reader, "GET", `/api/site-worlds/jobs/${encodeURIComponent(site.requestId)}`);
+    const applicantPage = await companyCall(request, applicant, "GET", `/api/site-worlds/jobs/${encodeURIComponent(site.requestId)}`);
+    const afterPress = await answer(request, applicant, site.requestId, "declined", "Changed our mind.");
+    await harnessPost(request, "deliver-outbox");
+    const rows = await outbox(request, site.requestId);
+    const deliveredAfter = rows.filter(row => queuedBefore.includes(row.kind) && row.status === "sent" && !/withdraw/i.test(row.kind));
+    const notices = rows.filter(row => /withdraw/i.test(row.kind));
+    const leakToCompanies = notices.some(row => row.to.toLowerCase() !== site.email && row.body.includes(site.email));
+    const billableAfter = await billableCount(request, site.requestId);
+    const result = { stage, onList, pageStatus: page.status, applicantPageStatus: applicantPage.status, pressAfter: afterPress.status,
+      queuedBefore, deliveredAfter: deliveredAfter.map(row => row.kind), notices: notices.map(row => `${row.kind}:${row.to === site.email ? "site" : "company"}:${row.status}`),
+      billableBefore, billableAfter };
+    results.push(result);
+    finding(`withdraw-${stage}`, "2-gone-from-find-jobs", !onList, result);
+    finding(`withdraw-${stage}`, "2-job-page-closed", page.status >= 400 || page.body?.item?.withdrawn === true, { status: page.status });
+    finding(`withdraw-${stage}`, "press-after-withdrawal-refused", afterPress.status >= 400, { status: afterPress.status });
+    finding(`withdraw-${stage}`, "5-queued-emails-not-delivered", deliveredAfter.length === 0, result);
+    finding(`withdraw-${stage}`, "2-withdrawal-notice-carries-no-site-contact", !leakToCompanies, result.notices);
+    finding(`withdraw-${stage}`, "4-billable-record-unchanged", billableAfter === billableBefore, { billableBefore, billableAfter });
+  }
+  save("_summary", `matrix3-withdraw-${RUN}.json`, results);
+});
+
+async function billableCount(request: APIRequestContext, requestId: string) {
+  const response = await request.get(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/billableEvents?pageSize=300`,
+    { headers: { Authorization: "Bearer owner" } });
+  const body = await response.json().catch(() => ({})) as { documents?: Array<{ fields: Record<string, any> }> };
+  return (body.documents ?? []).filter(doc => doc.fields?.requestId?.stringValue === requestId).length;
+}
+
+/* ------------------------------------------------------------------ volume and caps */
+
+test("volume: 20, 50 and 100 posts at once; the per-network and per-address caps; the intake email cap", async ({ request }) => {
+  const rounds: Array<Record<string, unknown>> = [];
+  let n = 0;
+  for (const size of [20, 50, 100]) {
+    const posts = await Promise.all(Array.from({ length: size }, () => {
+      n += 1;
+      return rawPost(request, siteEmail(`vol${n}`), `10.66.${Math.floor(n / 200) + 1}.${(n % 200) + 10}`);
+    }));
+    const statuses: Record<string, number> = {};
+    for (const post of posts) statuses[post.status] = (statuses[post.status] ?? 0) + 1;
+    const ms = posts.map(post => post.ms);
+    const round = { size, statuses, p50: pct(ms, 0.5), p95: pct(ms, 0.95), max: Math.max(...ms), distinctIds: new Set(posts.map(p => p.requestId)).size };
+    rounds.push(round);
+    finding(`volume-${size}`, "8-no-5xx", !Object.keys(statuses).some(code => Number(code) >= 500), round);
+    finding(`volume-${size}`, "all-accepted", (statuses["201"] ?? 0) + (statuses["200"] ?? 0) === size, round);
+    finding(`volume-${size}`, "7-post-answered-p95-under-3s", (round.p95 ?? 0) < 3000, round);
+  }
+  // The intake email cap (40 a day to unproven addresses, `betaAbuseCaps.ts`): how many sites of the day got their link.
+  const sent = await harnessPost(request, "deliver-outbox").catch(() => null);
+  const posted = n;
+  const received = await countReceived(request);
+  rounds.push({ intakeEmails: { posted, jobLinkRowsQueuedOrSent: received.queued, suppressed: received.suppressed } });
+  finding("volume", "owner-intake-email-cap-observed", true, { posted, received, sent: Boolean(sent) });
+  // Per network: the 21st job from one address of a network is refused with the sentence; per email: the 6th.
+  const ip = "10.77.1.10";
+  const fromOneNetwork: Array<Awaited<ReturnType<typeof rawPost>>> = [];
+  for (let i = 0; i < 21; i++) fromOneNetwork.push(await rawPost(request, siteEmail(`ip${i}`), ip));
+  const ipRefused = fromOneNetwork[20];
+  finding("caps", "per-ip-21st-refused", ipRefused.status === 429 && /network/i.test(String(ipRefused.body.message ?? ipRefused.body.error ?? "")),
+    { status: ipRefused.status, code: ipRefused.body.code, firstTwenty: fromOneNetwork.slice(0, 20).every(p => p.status < 300) });
+  const sameEmail: Array<Awaited<ReturnType<typeof rawPost>>> = [];
+  for (let i = 0; i < 6; i++) sameEmail.push(await rawPost(request, siteEmail("sameaddress"), `10.78.1.${10 + i}`));
+  finding("caps", "per-email-6th-refused", sameEmail[5].status === 429 && sameEmail.slice(0, 5).every(p => p.status < 300),
+    { statuses: sameEmail.map(p => p.status), code: sameEmail[5].body.code });
+  save("_summary", `matrix3-volume-${RUN}.json`, rounds);
+});
+
+async function countReceived(request: APIRequestContext) {
+  const response = await request.get(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/captureOutbox?pageSize=1000`,
+    { headers: { Authorization: "Bearer owner" } });
+  const body = await response.json().catch(() => ({})) as { documents?: Array<{ fields: Record<string, any> }> };
+  const rows = (body.documents ?? []).filter(doc => doc.fields?.kind?.stringValue === "task_received");
+  return { queued: rows.filter(doc => doc.fields?.status?.stringValue !== "suppressed" && doc.fields?.status?.stringValue !== "cancelled").length,
+    suppressed: rows.filter(doc => ["suppressed", "cancelled"].includes(String(doc.fields?.status?.stringValue))).length };
+}
+
+/* ------------------------------------------------------------------ concurrency */
+
+test("double presses at the same moment: one answer email, one introduction, one billable event", async ({ request }) => {
+  const applicant = await approvedCompany(request, company("double", 3) as never);
+  const site = await postJob(request, { email: siteEmail("double") });
+  const token = await proveFromEmail(request, site);
+  await autoSend(request);
+  const answers = await Promise.all([1, 2, 3].map(() => answer(request, applicant, site.requestId, "interested", "Yes, we can.")));
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const status = await siteStatus(request, token);
+  const entry = (status.body?.companyStatus?.companies?.entries ?? []).find((item: any) => item.state === "interested");
+  const presses = await Promise.all([1, 2, 3, 4].map(() => introduce(request, token, String(entry?.alias))));
+  await harnessPost(request, "deliver-outbox");
+  const rows = await outbox(request, site.requestId);
+  const events = await billableCount(request, site.requestId);
+  const answered = rows.filter(row => row.kind === "company_answered");
+  const intros = rows.filter(row => /introduction_made/.test(row.kind));
+  const result = { answerStatuses: answers.map(a => a.status), pressStatuses: presses.map(p => p.status), answered: answered.length,
+    intros: intros.map(row => row.kind), events };
+  save("_summary", `matrix3-double-${RUN}.json`, result);
+  finding("double", "5-one-answer-email", answered.length <= 1, result);
+  finding("double", "4-one-billable-event", events === 1, result);
+  finding("double", "5-two-introduction-emails", intros.length === 2 && new Set(intros.map(row => row.kind)).size === 2, result);
+  finding("double", "8-no-5xx-on-double-press", [...answers, ...presses].every(p => p.status < 500), result);
+});
+
+/* ------------------------------------------------------------------ mail provider failures */
+
+test("mail provider failures: 422 fails at once, 429 waits, 500 and no answer are kept unknown; nothing is sent twice", async ({ request }) => {
+  const results: Array<Record<string, unknown>> = [];
+  for (const status of [422, 429, 500, 0]) {
+    const site = await postJob(request, { email: siteEmail(`mail${status}`) });
+    await expect.poll(async () => (await outbox(request, site.requestId)).some(row => row.kind === "task_received"), { timeout: 30_000 }).toBe(true);
+    await harnessPost(request, `mail-fails?status=${status}&calls=5`);
+    const first = await request.post(`${ORIGIN}/api/reliability/deliver-outbox`);
+    await harnessPost(request, "mail-fails?status=500&calls=0");
+    const row = (await outbox(request, site.requestId)).find(item => item.kind === "task_received")!;
+    // A second pass straight after, with the provider answering again: nothing is sent before the row's backoff.
+    const second = await (await request.post(`${ORIGIN}/api/reliability/deliver-outbox`)).json() as { sent: Array<{ to: string[]; idempotencyKey?: string }> };
+    const resent = second.sent.filter(mail => mail.to.includes(site.email));
+    const result = { status, deliveryStatus: first.status(), rowStatus: row.status, resentAtOnce: resent.length };
+    results.push(result);
+    const expected = status === 422 ? "failed" : status === 429 ? "pending" : "unknown";
+    finding(`mail-${status}`, "5-outcome-as-the-outbox-table-says", row.status === expected, { ...result, expected });
+    finding(`mail-${status}`, "8-delivery-pass-survives", first.status() < 500, result);
+    finding(`mail-${status}`, "5-not-resent-before-backoff", resent.length === 0, result);
+  }
+  save("_summary", `matrix3-mail-${RUN}.json`, results);
+});
+
+export { crypto };

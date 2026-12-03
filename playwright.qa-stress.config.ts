@@ -8,4 +8,7 @@ import journey from "./playwright.answer-journey.config";
  *   npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth --project demo-blueprint-reliability \
  *     --config firebase.json "npx playwright test --config playwright.qa-stress.config.ts --trace off"
  */
+// The matrix's run id (e2e/qa-stress/qa-matrix-lib.ts), set once in the runner so every worker shares it.
+process.env.QA_MATRIX_RUN ||= Date.now().toString(36).slice(-5);
+
 export default defineConfig({ ...journey, testMatch: [/e2e\/qa-stress\/.*\.spec\.ts$/], testIgnore: [], timeout: 600_000 });
