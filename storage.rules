@@ -57,6 +57,19 @@ service firebase.storage {
       return request.resource != null && request.resource.size <= maxBytes;
     }
 
+    // users/{uid}/** and accounts/{uid}/** were reserved for small owner
+    // files (profile and onboarding images, account documents). No client
+    // writes there today: the WebApp client has no Storage upload call, the
+    // iOS app no longer links Firebase (it uploads through server-signed
+    // URLs), and the Android app writes only scenes/.../raw/**. So the bound
+    // is the shape the prefixes were reserved for: 20 MiB of image or PDF. A
+    // new writer that needs more must widen this on purpose rather than
+    // inherit an unbounded bucket.
+    function ownerFileUpload() {
+      return boundedUpload(20 * 1024 * 1024)
+        && request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)|application/pdf');
+    }
+
     function rawCaptureMetadataMatches(sceneId, captureId) {
       return request.resource != null
         && request.resource.metadata.creatorId == request.auth.uid
@@ -100,36 +113,31 @@ service firebase.storage {
 
     // Owner-scoped app artifact buckets for capture, onboarding, and account
     // uploads. Unknown users cannot read or write another user's subtree.
-    //
-    // No client writes to these four prefixes (2026-12-02): the WebApp client
-    // has no Storage upload call, and the server writes through the Admin SDK
-    // and signed URLs, which these rules do not govern. Sign-up is open, so a
-    // write grant here let any new account store files billed to Blueprint
-    // (500 MiB each under captures/ and capture-artifacts/, any type) or host
-    // images and PDFs on the project. Writes are closed; an owner can still
-    // read and delete what is already there. A new writer must open its own
-    // prefix on purpose, with a bound sized to it.
     match /users/{userId}/{filePath=**} {
       allow read: if isAdmin() || ownsUserPath(userId);
-      allow create, update: if false;
+      allow create, update: if (isAdmin() || ownsUserPath(userId))
+        && ownerFileUpload();
       allow delete: if isAdmin() || ownsUserPath(userId);
     }
 
     match /accounts/{userId}/{filePath=**} {
       allow read: if isAdmin() || ownsUserPath(userId);
-      allow create, update: if false;
+      allow create, update: if (isAdmin() || ownsUserPath(userId))
+        && ownerFileUpload();
       allow delete: if isAdmin() || ownsUserPath(userId);
     }
 
     match /captures/{userId}/{filePath=**} {
       allow read: if isAdmin() || ownsUserPath(userId);
-      allow create, update: if false;
+      allow create, update: if (isAdmin() || ownsUserPath(userId))
+        && boundedUpload(500 * 1024 * 1024);
       allow delete: if isAdmin() || ownsUserPath(userId);
     }
 
     match /capture-artifacts/{userId}/{filePath=**} {
       allow read: if isAdmin() || ownsUserPath(userId);
-      allow create, update: if false;
+      allow create, update: if (isAdmin() || ownsUserPath(userId))
+        && boundedUpload(500 * 1024 * 1024);
       allow delete: if isAdmin() || ownsUserPath(userId);
     }
 
@@ -166,13 +174,16 @@ service firebase.storage {
     // segment, so ownership is enforced via the `owner` custom metadata (stamped by
     // the server signed-URL upload). Legacy objects without `owner` metadata are no
     // longer readable/updatable by non-admins — fail closed.
-    // Uploads come only through the server's signed URL, which these rules do
-    // not govern, so no client may create or overwrite a menu (2026-12-02): the
-    // grant let any account host 10 MiB files of any type, HTML included.
     match /menus/{fileName} {
       allow read: if isAdmin()
         || (isSignedIn() && resource.metadata.owner == request.auth.uid);
-      allow create, update: if false;
+      allow create: if isSignedIn()
+        && request.resource.metadata.owner == request.auth.uid
+        && boundedUpload(10 * 1024 * 1024);
+      allow update: if isAdmin()
+        || (isSignedIn()
+            && resource.metadata.owner == request.auth.uid
+            && request.resource.metadata.owner == request.auth.uid);
       allow delete: if isAdmin()
         || (isSignedIn() && resource.metadata.owner == request.auth.uid);
     }
