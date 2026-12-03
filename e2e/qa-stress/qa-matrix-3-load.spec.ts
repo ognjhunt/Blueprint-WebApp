@@ -10,18 +10,16 @@ import crypto from "node:crypto";
 import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, autoSend, csrf, outbox } from "../helpers/journey";
 import { answer, approvedCompany, companyCall, describedBody, harnessPost, introduce, postJob, proveFromEmail, siteStatus, tokenOf,
   withdraw } from "./qa-g-lib";
-import { RUN, finding, save } from "./qa-matrix-lib";
+import { RUN, finding, leasedIp, save } from "./qa-matrix-lib";
 
 test.describe.configure({ mode: "default", timeout: 900_000 });
 
 const letters = (value: string) => value.replace(/\d/g, d => "abcdefghij"[Number(d)]);
-let ipCount = 0;
 function company(word: string, n: number) {
-  ipCount += 1;
   const tag = `${letters(RUN)}${letters(String(n))}`;
   return { email: `ops-${tag}@${word}-robotics.example.test`, name: `${word[0].toUpperCase()}${word.slice(1)} Robotics ${tag}`,
     website: `https://${word}-robotics.example.test`, contact: `Riley ${word}son`, password: "matrix-company-pass",
-    ip: `10.55.${Math.floor(ipCount / 200) + 1}.${(ipCount % 200) + 10}` };
+    ip: leasedIp(55) };
 }
 const siteEmail = (name: string) => `site-mx3-${name}-${RUN}@example.test`;
 const pct = (values: number[], p: number) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? null; };
@@ -96,7 +94,7 @@ test("volume: 20, 50 and 100 posts at once; the per-network and per-address caps
   for (const size of [20, 50, 100]) {
     const posts = await Promise.all(Array.from({ length: size }, () => {
       n += 1;
-      return rawPost(request, siteEmail(`vol${n}`), `10.66.${Math.floor(n / 200) + 1}.${(n % 200) + 10}`);
+      return rawPost(request, siteEmail(`vol${n}`), leasedIp(66));
     }));
     const statuses: Record<string, number> = {};
     for (const post of posts) statuses[post.status] = (statuses[post.status] ?? 0) + 1;

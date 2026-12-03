@@ -22,10 +22,34 @@ fs.mkdirSync(MATRIX_DIR, { recursive: true });
 const AXE = path.join(MATRIX_DIR, "tools/package/axe.min.js");
 /** One id per run, set by the config in the runner so a worker restarted after a failed row keeps it. */
 export const RUN = process.env.QA_MATRIX_RUN || Date.now().toString(36).slice(-5);
-const runByte = (parseInt(RUN.slice(-2), 36) % 200) + 20;
-let ipCounter = 0;
-/** A fresh client address per simulated site, in the matrix's block (10.33.x.y). */
-export const nextIp = () => { ipCounter += 1; return `10.33.${(runByte + Math.floor(ipCounter / 250)) % 250}.${(ipCounter % 250) + 1}`; };
+/**
+ * This worker's own number in the run, claimed once by creating a file no other worker has (`wx` fails when it exists).
+ * Playwright starts a new worker after every failed row; a counter that started again at zero in each worker gave a
+ * later worker the addresses an earlier one had used, and the intake's limit of 10 posts an address in 15 minutes
+ * refused the matrix's own posts (stress run 2026-12-03).
+ */
+let workerSlot: number | null = null;
+function slot(): number {
+  if (workerSlot !== null) return workerSlot;
+  const dir = path.join(MATRIX_DIR, "_summary", `ip-slots-${RUN}`);
+  fs.mkdirSync(dir, { recursive: true });
+  for (let k = 0; k < 250; k++) {
+    try { fs.closeSync(fs.openSync(path.join(dir, String(k)), "wx")); workerSlot = k; return k; } catch { /* taken */ }
+  }
+  throw new Error("more than 250 workers in one matrix run");
+}
+const ipCounters = new Map<number, number>();
+/**
+ * A client address no other worker of this run uses: 10.<block + n / 250>.<worker>.<n % 250 + 1>, n counting this
+ * worker's addresses in the block. Sites take block 33 (`nextIp`); each part's companies take their own.
+ */
+export function leasedIp(block: number): string {
+  const n = ipCounters.get(block) ?? 0;
+  ipCounters.set(block, n + 1);
+  return `10.${block + Math.floor(n / 250)}.${slot()}.${(n % 250) + 1}`;
+}
+/** A fresh client address per simulated site, in the matrix's block (10.33.x.y and up). */
+export const nextIp = () => leasedIp(33);
 export const siteEmailFor = (row: string, n = 0) => `site-mx-${row.replace(/[^a-z0-9-]/gi, "").slice(0, 30)}-${RUN}${n ? `-${n}` : ""}@example.test`;
 
 export function rowDir(row: string) {
@@ -56,12 +80,14 @@ export const WORD_RULES: ReadonlyArray<[string, RegExp]> = [
   ["pilot", /\bpilots?\b/i],
   ["introduction", /\bintroduc(?:e|es|ed|ing|tion|tions)\b/i],
   ["price", PRICE_PATTERN],
-  // A promise of a reply (brief 3i.3). "Blueprint does not check or guarantee it" (an offer's disclaimer) promises nothing.
-  ["promise", /\b(?:will|shall) (?:respond|reply|answer|contact you|get back|be in touch|hear)|you(?:'|’)ll hear|you will hear|guaranteed? (?:a |an )?(?:reply|response|answer|meeting|deployment)|\bwe guarantee/i],
+  // A promise of a reply (brief 3i.3), or any guarantee but the disclaimer's own words, which `bannedWords` takes out first
+  // as the words guard does (`client/tests/publicClaims.guard.test.ts`): "Blueprint does not check or guarantee it".
+  ["promise", /\b(?:will|shall) (?:respond|reply|answer|contact you|get back|be in touch|hear)|you(?:'|’)ll hear|you will hear|\bguarantee(?:s|d)?\b/i],
 ];
 /** The rules broken by these words, links and the site's own words left out (a site may write "pilot"). */
 export function bannedWords(text: string, siteWords: readonly string[] = []): string[] {
-  let words = text.replace(/https?:\/\/\S+/g, " ");
+  let words = text.replace(/https?:\/\/\S+/g, " ").replace(/\b(?:does|do)\s+not\s+(?:check\s+or\s+)?guarantee\b/gi, " ")
+    .replace(/\bnever\s+guarantees?\b/gi, " ");
   for (const own of siteWords) if (own.trim()) words = words.split(own).join(" ");
   return WORD_RULES.filter(([, pattern]) => pattern.test(words)).map(([name]) => name);
 }
@@ -132,7 +158,9 @@ export async function screenAudit(page: Page, options: { axe?: boolean } = {}) {
 export type Posted = {
   row: MatrixRow; email: string; ip: string; context: BrowserContext; page: Page;
   requestId?: string; token?: string; refusedOnForm?: string | null;
-  timings: { postAnsweredMs?: number; firstQuestionMs?: number; statusReadMs?: number };
+  timings: { postAnsweredMs?: number; firstQuestionMs?: number; statusReadMs?: number;
+    /** From the post's answer: the job page's address committed, its status read answered (the first question's parts). */
+    pageCommittedMs?: number; statusAnsweredMs?: number | null };
   /** The description answered every question: the step went straight on. */
   noQuestions?: boolean;
   taps: { asked: string[]; counts: string[]; backwards: boolean };
@@ -179,7 +207,12 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
     posted.requestId = posted.token ? String(payloadOf(posted.token).requestId) : body.requestId;
     return posted;
   }
-  await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
+  // The question shows once the page is drawn and its status read: never the page's whole `load` (its images and fonts),
+  // which the default of `waitForURL` waits for.
+  const statusAnswered = page.waitForResponse(answer => /^\/api\/site-task-brief\/[^/]+\/status$/.test(new URL(answer.url()).pathname),
+    { timeout: 30_000 }).then(() => Date.now()).catch(() => null);
+  await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000, waitUntil: "commit" });
+  posted.timings.pageCommittedMs = Date.now() - started - posted.timings.postAnsweredMs;
   posted.token = new URL(page.url()).pathname.split("/").pop()!;
   posted.requestId = String(payloadOf(posted.token).requestId);
   // The first real question (not "Choosing questions…"), or the end of the taps.
@@ -192,6 +225,8 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
     await page.waitForTimeout(100);
   }
   posted.timings.firstQuestionMs = Date.now() - started - posted.timings.postAnsweredMs;
+  const statusAt = await statusAnswered;
+  posted.timings.statusAnsweredMs = statusAt === null ? null : statusAt - started - posted.timings.postAnsweredMs;
   return posted;
 }
 

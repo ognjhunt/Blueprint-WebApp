@@ -18,20 +18,18 @@ import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, autoSend, companyIdOf, csrf, fires
 import { answer, approvedCompany, companyCall, findAll, harnessPost, introduce, offerBody, postJob, proveFromEmail,
   publishOffer, requestOffer, siteStatus, type Approved } from "./qa-g-lib";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { RUN, bannedWords, finding, save } from "./qa-matrix-lib";
+import { RUN, bannedWords, finding, leasedIp, save } from "./qa-matrix-lib";
 
 test.describe.configure({ mode: "default", timeout: 600_000 });
 
 const DAY = 86_400_000;
 const letters = (value: string) => value.replace(/\d/g, d => "abcdefghij"[Number(d)]);
-let ipCount = 0;
 /** A company of this run, on its own address and IP (`companyG` runs out of IP octets past 55). */
 function company(word: string, n: number) {
-  ipCount += 1;
   const tag = `${letters(RUN)}${letters(String(n))}`;
   return { email: `ops-${tag}@${word}-robotics.example.test`, name: `${word[0].toUpperCase()}${word.slice(1)} Robotics ${tag}`,
     website: `https://${word}-robotics.example.test`, contact: `Riley ${word[0].toUpperCase()}${word.slice(1)}son`,
-    password: "matrix-company-pass", ip: `10.44.${Math.floor(ipCount / 200) + 1}.${(ipCount % 200) + 10}` };
+    password: "matrix-company-pass", ip: leasedIp(44) };
 }
 const siteEmail = (name: string) => `site-mx2-${name}-${RUN}@example.test`;
 

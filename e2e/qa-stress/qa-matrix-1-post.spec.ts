@@ -25,7 +25,7 @@ import { ORIGIN, autoSend, deliverOutbox, firestoreDoc, outboxTo } from "../help
 import { decryptField } from "./qa-a-lib";
 import { approvedCompany, companyG, publishOffer, offerBody, type Approved } from "./qa-g-lib";
 import { MATRIX_ROWS, DUPLICATE_TEXT, type MatrixRow } from "./qa-matrix-data";
-import { RUN, bannedWords, companySurfaces, finding, jobRows, laneHolds, leaks, newWatch, postRow, proveByEmailedLink, rowDir, save,
+import { RUN, bannedWords, companySurfaces, finding, jobRows, laneHolds, leasedIp, leaks, newWatch, postRow, proveByEmailedLink, rowDir, save,
   screenAudit, siteEmailFor, spendOf, timedSiteStatus, waitListed, walkTaps, type Posted } from "./qa-matrix-lib";
 import fs from "node:fs";
 import path from "node:path";
@@ -46,14 +46,15 @@ test.beforeAll(async ({ request }) => {
   const made = path.join("test-results", "qa-matrix", "_summary", `companies-${RUN}.json`);
   if (fs.existsSync(made)) {
     for (const [n, word] of [[1, "mxreader"], [2, "mxoffer"]] as const) {
-      const company = companyG(word, stamp, n);
+      const company = { ...companyG(word, stamp, n), ip: leasedIp(34) };
       const approved = { ...company, idToken: await signIn(request, company.email, company.password), companyId: companyIdOf(company.email) };
       if (word === "mxreader") reader = approved; else offerer = approved;
     }
     return;
   }
-  reader = await approvedCompany(request, companyG("mxreader", stamp, 1));
-  offerer = await approvedCompany(request, companyG("mxoffer", stamp, 2));
+  // The shared factory takes an address from digits in its stamp, and the matrix's stamp has none (10.7.201.NaN).
+  reader = await approvedCompany(request, { ...companyG("mxreader", stamp, 1), ip: leasedIp(34) });
+  offerer = await approvedCompany(request, { ...companyG("mxoffer", stamp, 2), ip: leasedIp(34) });
   // An offer for pick-and-place and palletizing anywhere in the US, so the site's "offers that fit" has something to show.
   const offer = await publishOffer(request, offerer, { ...offerBody(), kinds: ["pick_and_place", "palletizing"] } as never);
   expect(offer.status, JSON.stringify(offer.body)).toBe(200);
