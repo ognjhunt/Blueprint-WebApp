@@ -40,7 +40,8 @@ for file in "${lanes[@]}"; do
     "npx playwright test --config playwright.qa-stress.config.ts $file --trace off --reporter=line --output $OUT/_playwright/$lane" \
     > "$log" 2>&1
   code=$?
-  clean=$(sed 's/\x1b\[[0-9;]*m//g' "$log")
+  # Every escape sequence out, not only colours: the line reporter's cursor moves ("ESC[1A ESC[2K") sit before its totals.
+  clean=$(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$log")
   passed=$(grep -oE '^ +[0-9]+ passed' <<<"$clean" | grep -oE '[0-9]+' | tail -1)
   failed=$(grep -oE '^ +[0-9]+ failed' <<<"$clean" | grep -oE '[0-9]+' | tail -1)
   printf '%s\t%s\t%s\t%s\t%s\n' "$lane" "$code" "$(( $(date +%s) - start ))" "${passed:-0}" "${failed:-0}" | tee -a "$summary"
