@@ -573,6 +573,24 @@ export function LocationAutocomplete(props: {
     return () => window.removeEventListener("scroll", close, { capture: true });
   }, [open, props.id]);
 
+  // Because any scroll closes the list, a list that opened below what the screen shows (a long description above the
+  // field, a phone's keyboard over the page) closed as it was scrolled to (stress test 2026-12-03). It is brought into
+  // view as it opens, as the field's own scroll, never so far that the field itself leaves the screen.
+  useLayoutEffect(() => {
+    if (!open || suggestions.length === 0) return;
+    const list = document.getElementById(`${props.id}-options`);
+    const field = inputRef.current;
+    if (!list || !field) return;
+    const view = window.visualViewport;
+    const top = view?.offsetTop ?? 0;
+    const below = list.getBoundingClientRect().bottom - (top + (view?.height ?? window.innerHeight));
+    if (below <= 0) return;
+    const by = Math.ceil(Math.min(below + 8, field.getBoundingClientRect().top - top - 8));
+    if (by <= 0) return;
+    keepOpenUntil.current = Date.now() + 800;
+    window.scrollBy({ top: by, behavior: "instant" });
+  }, [open, suggestions, props.id]);
+
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       locationFillGeneration.current += 1;
