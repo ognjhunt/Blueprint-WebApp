@@ -251,19 +251,23 @@ const siteBrowser = (jobId: string) => siteCookies(`csrf_token=${CSRF}`, jobId, 
 /* ------------------------------------------------------------ the journey */
 
 describe("a site's answer, from an email and a video to a deployment company", () => {
-  it("keeps a description-only draft private and refuses introductions", async () => {
+  // Owner, 2026-12-02: v5's words share the job ("We share your job with robot deployment companies we've approved."), naming
+  // neither its answers nor its city and state: a page opened before 2026-11-29 that posts under it lists the job as its
+  // card only (`olderJobCard.ts`). No company applied, so no introduction can be made.
+  it("lists a v5 description-only post as its card only, and refuses an introduction no company applied for", async () => {
     const { loadCompanyJobAccess } = await import("../utils/teamJobAccess");
     const { jobId, token } = await startJob("Move sealed cartons from a conveyor onto a pallet.", true);
     const ref = `inboundRequests/${jobId}`;
-    expect(doc(ref).public_task_listing).toBeUndefined();
+    expect(doc(ref).public_task_listing).toMatchObject({ consentVersion: "job-shared-2026-11-12", approvedBy: "description_statement",
+      descriptionStatementVersion: "2026-11-12.v5", recordingStatementVersion: null });
     expect(doc(ref).request.consent_attestation).toBeNull();
     expect(await status(token)).toMatchObject({ captureReceived: false, answer: null, companyStatus: {
-      sharing: { state: "not_shared" }, descriptionOnly: false,
+      sharing: { state: "visible", card: true }, descriptionOnly: true,
     } });
     const introduction = await post(`/api/site-task-brief/${token}/introductions`,
       { alias: "A", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION }, await siteBrowser(jobId));
     expect(introduction.status).toBe(409);
-    expect((await loadCompanyJobAccess(jobId)).access).toMatchObject({ listed: false });
+    expect((await loadCompanyJobAccess(jobId)).access).toMatchObject({ listed: true, reason: "job_card_only", card: true });
   });
 
   it("is null before the video, reads, settles once, follows the site's weight, shares on request and goes on withdrawal", async () => {

@@ -5,10 +5,10 @@
  * is delivered.
  *
  * What this pins:
- * - a job whose site wants a kind fits only an offer that uses one (the offer's own robots, else its company's), in every
- *   place the fit is read: the site's offers that fit, the company's "Fits your offer" tag and filter and its home's counts,
- *   its "Send my offer" banner, and its new-job email when it chose only jobs that fit;
- * - an older offer that names no robot fits no job with a preference, and still fits every job without one;
+ * - a job whose site wants a kind does not fit an offer that lists only other kinds (the offer's own robots, else its
+ *   company's), in every place the fit is read: the site's offers that fit, the company's "Fits your offer" tag and filter
+ *   and its home's counts, its "Send my offer" banner, and its new-job email when it chose only jobs that fit;
+ * - an offer that lists no robot is unknown on robots (owner, 2026-12-02): it fits, flagged "Robots not listed.";
  * - nothing changes for a job without a preference;
  * - companies read it beside the site's other answers ("Robot wanted: Humanoid on wheels") on the job's page and its card,
  *   only when the site chose; the site sees the same row under "What companies read".
@@ -121,7 +121,7 @@ afterEach(async () => {
   await new Promise<void>((resolve, reject) => server.close(error => (error ? reject(error) : resolve())));
 });
 
-describe("an offer fits a job with a robot preference only when it uses one of the kinds", () => {
+describe("an offer that lists other kinds of robot does not fit a job with a robot preference; one that lists none is unknown", () => {
   it("reads each offer's robots: its own, else its company's, only under a statement that lists them; none for an offer that says none", () => {
     const robotsOf = (record: { email: string }) => {
       const stored = state.docs.get(`pilotOffers/${sha(record.email)}`) as Record<string, any>;
@@ -135,17 +135,26 @@ describe("an offer fits a job with a robot preference only when it uses one of t
     const stored = (record: { email: string }) => state.docs.get(`pilotOffers/${sha(record.email)}`) as Record<string, any>;
     // No preference: every offer fits, as before.
     for (const record of [WHEELS, ARM, QUIET, FIRST]) expect(offerChosenForJob(stored(record), job)).not.toBeNull();
-    // A preference: only an offer that uses one of the kinds.
+    // A preference: an offer that uses one of the kinds fits; one that lists only other kinds does not; one that lists
+    // none is unknown on robots and still fits (owner, 2026-12-02).
     const wants = (robotKinds: string[]) => ({ ...job, robotKinds: robotKinds as never });
-    expect(offerChosenForJob(stored(WHEELS), wants(["humanoid_wheeled"]))?.fit).toMatchObject({ fits: true, why: null });
-    for (const record of [ARM, QUIET, FIRST]) expect(offerChosenForJob(stored(record), wants(["humanoid_wheeled"]))).toBeNull();
+    expect(offerChosenForJob(stored(WHEELS), wants(["humanoid_wheeled"]))?.fit).toMatchObject({ fits: true, why: null, unknown: [] });
+    expect(offerChosenForJob(stored(ARM), wants(["humanoid_wheeled"]))).toBeNull();
+    for (const record of [QUIET, FIRST])
+      expect(offerChosenForJob(stored(record), wants(["humanoid_wheeled"]))?.fit).toMatchObject({ fits: true, why: null, unknown: ["robot"] });
     expect(offerChosenForJob(stored(ARM), wants(["cobot", "arm"]))).not.toBeNull();
     expect(offerChosenForJob(stored(WHEELS), wants(["cobot", "arm"]))).toBeNull();
   });
 
-  it("the site sees only the offers that fit its preference; a job without one sees every offer", async () => {
-    expect(await siteOfferNames("req-wheels")).toEqual(["Wheels"]);
-    expect(await siteOfferNames("req-arms")).toEqual(["Arm"]);
+  it("the site sees the offers that fit its preference and those that list no robots; a job without one sees every offer", async () => {
+    expect(await siteOfferNames("req-wheels")).toEqual(["First", "Quiet", "Wheels"]);
+    expect(await siteOfferNames("req-arms")).toEqual(["Arm", "First", "Quiet"]);
+    // The card of an offer that lists no robots says so ("Robots not listed."): the fact the fit could not check.
+    const { record, access } = await loadCompanyJobAccess("req-wheels");
+    const read = await pilotOffersForSite("req-wheels", record as Record<string, any>, { taskFamily: access.details!.taskFamily, listed: true });
+    const unknownOf = (name: string) => read!.offers.find(entry => entry.company.name.startsWith(name))!.unknown;
+    expect(unknownOf("Quiet")).toEqual(["robot"]);
+    expect(unknownOf("Wheels")).toEqual([]);
     expect(await siteOfferNames("req-any")).toEqual(["Arm", "First", "Quiet", "Wheels"]);
   });
 
@@ -158,28 +167,28 @@ describe("an offer fits a job with a robot preference only when it uses one of t
     expect(wheels.fits).toEqual({ "req-wheels": "fits", "req-arms": null, "req-any": "fits" });
     expect(wheels.home).toMatchObject({ fits: 2, newFits: 2 });
     expect((await fits(ARM)).fits).toEqual({ "req-wheels": null, "req-arms": "fits", "req-any": "fits" });
-    expect((await fits(QUIET)).fits).toEqual({ "req-wheels": null, "req-arms": null, "req-any": "fits" });
-    expect((await fits(QUIET)).home).toMatchObject({ fits: 1, newFits: 1 });
-    expect((await fits(FIRST)).fits).toEqual({ "req-wheels": null, "req-arms": null, "req-any": "fits" });
+    expect((await fits(QUIET)).fits).toEqual({ "req-wheels": "fits", "req-arms": "fits", "req-any": "fits" });
+    expect((await fits(QUIET)).home).toMatchObject({ fits: 3, newFits: 3 });
+    expect((await fits(FIRST)).fits).toEqual({ "req-wheels": "fits", "req-arms": "fits", "req-any": "fits" });
   });
 
   it("the company's job page offers \"Send my offer\" only where its offer fits the preference", async () => {
     expect((await page(WHEELS, "req-wheels")).item.pilotOfferFit).toBeTruthy();
     expect((await page(ARM, "req-wheels")).item.pilotOfferFit).toBeUndefined();
-    expect((await page(QUIET, "req-wheels")).item.pilotOfferFit).toBeUndefined();
+    expect((await page(QUIET, "req-wheels")).item.pilotOfferFit).toBeTruthy();
     expect((await page(QUIET, "req-any")).item.pilotOfferFit).toBeTruthy();
   });
 
-  it("a company that chose only jobs that fit is emailed a job with a preference only when its offer uses one of the kinds", async () => {
+  it("a company that chose only jobs that fit is not emailed a job with a preference its offer's robots rule out", async () => {
     await sendJobToApprovedCompanies("req-wheels", () => new Date("2026-11-29T15:00:00.000Z"));
-    expect(outboxTo(WHEELS)).toHaveLength(1);
-    for (const record of [ARM, QUIET, FIRST]) expect(outboxTo(record)).toEqual([]);
+    for (const record of [WHEELS, QUIET, FIRST]) expect(outboxTo(record)).toHaveLength(1);
+    expect(outboxTo(ARM)).toEqual([]);
     // Every company still has the job in front of it on Find jobs.
     for (const record of [WHEELS, ARM, QUIET, FIRST])
       expect(state.docs.has(`inboundRequests/req-wheels/companySends/system-${sha(record.email)}`)).toBe(true);
     await sendJobToApprovedCompanies("req-any", () => new Date("2026-11-29T16:00:00.000Z"));
     for (const record of [WHEELS, ARM, QUIET, FIRST]) expect(outboxTo(record).length).toBeGreaterThanOrEqual(1);
-    expect(outboxTo(QUIET)).toHaveLength(1);
+    expect(outboxTo(ARM)).toHaveLength(1);
   });
 });
 

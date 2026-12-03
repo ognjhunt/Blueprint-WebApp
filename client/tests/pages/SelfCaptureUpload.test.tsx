@@ -818,6 +818,31 @@ describe("retained video processing recovery", () => {
     expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
   });
 
+  // Owner, 2026-12-02: frame extraction reads 1,000,000,000 bytes inline, and the site took up to 2 GiB, so a larger video
+  // read "Got it. Your video is saved." and its job was later ended. The file's size is checked in the browser the moment
+  // it is chosen: said plainly, nothing sent, the page not moved to an upload, and the same file not offered again.
+  it("refuses a video over 1 GB in the browser the moment it is chosen, before any upload", async () => {
+    const { MAX_CAPTURE_VIDEO_BYTES } = await import("@/lib/captureVideoLimit");
+    expect(MAX_CAPTURE_VIDEO_BYTES).toBe(1_000_000_000);
+    render(<SelfCaptureUpload />);
+    await screen.findByRole("button", { name: "Upload a video file" });
+    const big = new File(["x"], "long-4k.mov", { type: "video/quicktime" });
+    Object.defineProperty(big, "size", { value: MAX_CAPTURE_VIDEO_BYTES + 1 });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [big] } });
+    expect(await screen.findByText("This video is over 1 GB. Trim it or record at 1080p, then add it again.")).toBeVisible();
+    expect(videoUpload.send).not.toHaveBeenCalled();
+    expect(window.location.search).not.toContain("video=existing");
+    expect(screen.queryByRole("button", { name: "Try the selected video again" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload a video file" })).toBeEnabled();
+    // A file at the limit goes.
+    videoUpload.send.mockResolvedValueOnce({ status: "done" });
+    const atLimit = new File(["x"], "short.mov", { type: "video/quicktime" });
+    Object.defineProperty(atLimit, "size", { value: MAX_CAPTURE_VIDEO_BYTES });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [atLimit] } });
+    await waitFor(() => expect(videoUpload.send).toHaveBeenCalledTimes(1));
+    expect(videoUpload.send.mock.calls[0][1]).toBe(atLimit);
+  });
+
   // Stress test 2026-11-29 (H-22): a button disabled while it saves dropped the keyboard to the page's body, and so did
   // the result that replaced it. The upload button keeps focus while it uploads; "Video received." then takes it.
   it("keeps focus on the upload button while it uploads, then puts it on Video received.", async () => {
@@ -1966,16 +1991,19 @@ describe("a described job's page", () => {
     expect(page).not.toHaveTextContent("cartons.");
   });
 
+  // Owner, 2026-12-02 ("post and done"): an unproven guest's job is posted as it is saved; nothing sends it to its inbox.
   it("opens straight after posting on the quick questions alone, and ends in the posted state", async () => {
     window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
     const posts: Array<{ url: string; body: unknown }> = [];
-    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: false, waiting: "proof", askers: 0 }, posts));
+    vi.stubGlobal("fetch", describedFetch({ posted: true, listed: true, unproven: true, askers: 0, sentTo: "site@example.test" }, posts));
     render(<SelfCaptureUpload />);
     expect(await screen.findByRole("progressbar")).toBeVisible();
     expect(screen.queryByTestId("add-video-card")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
-    expect(await screen.findByRole("heading", { name: "Your job is saved." })).toBeVisible();
-    expect(screen.getByText("Open the link we emailed you to put your job in front of companies.")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Your job is posted." })).toBeVisible();
+    expect(screen.queryByText(/Open the link we emailed you|in front of companies/)).toBeNull();
+    expect(screen.getByText("We email site@example.test when a company applies.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Wrong address? Change it" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "See my job" }));
     expect(await screen.findByTestId("described-job")).toBeVisible();
     expect(window.location.search).not.toContain("step=");

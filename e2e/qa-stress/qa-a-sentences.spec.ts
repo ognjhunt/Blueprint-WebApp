@@ -87,9 +87,10 @@ for (const [index, group] of groups.entries()) {
       expect.soft(result.tapsOk, `${job.id}: the questions asked are the kind's (${result.tapsAsked?.join(",")})`).toBe(true);
       if (result.answered) expect.soft(result.answersStoredAsChosen, `${job.id}: answers stored as chosen`).toBe(true);
       expect.soft(result.copyProblems, `${job.id}: what the site is told`).toEqual([]);
-      // A guest is not proven until it opens the emailed link: saved, not listed, and told to open the link.
-      expect.soft(result.access, `${job.id}: listing`).toEqual({ listed: false, reason: "poster_not_proven" });
-      expect.soft(result.postedTitle, `${job.id}: end of the taps`).toBe("Your job is saved.");
+      // A guest is not proven until it opens the emailed link, and its job is listed all the same (owner, 2026-12-02:
+      // "post and done"): posted at the end of the taps.
+      expect.soft(result.access, `${job.id}: listing`).toEqual({ listed: true, reason: "no_video_yet" });
+      expect.soft(result.postedTitle, `${job.id}: end of the taps`).toBe("Your job is posted.");
       expect.soft(result.outboxKinds, `${job.id}: emails queued`).toContain("task_received");
       expect.soft(result.emailLink, `${job.id}: the emailed link`).toBeTruthy();
       expect.soft(result.pageErrors, `${job.id}: page errors`).toEqual([]);

@@ -169,7 +169,7 @@ describe("Minimal sign in", () => {
   // S2-4, X2-5 (owner-approved, 2026-11-30): one box for any address. The server sends an approved company's address its
   // sign-in link and an address with jobs its "Your jobs" email (both when both); the page shows the server's one answer.
   it("emails a link for any address through one ask, and shows the server's one answer", async () => {
-    const message = "If that address has a Blueprint account or jobs, we've emailed it a link. Check your inbox.";
+    const message = "If that address has a Blueprint account, an application or jobs, we've emailed it a link. Check your inbox.";
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message }), { status: 202 }));
     render(<Login />);
     fireEvent.click(screen.getByRole("button", { name: "Email me a link" }));
@@ -304,7 +304,7 @@ describe("Minimal sign in", () => {
     expect(screen.queryByText("Deployment company? Enter your email above.")).toBeNull();
   });
   it("after a refused password, points to the emailed link in the same words for any address, and sends it in one press", async () => {
-    const message = "If that address has a Blueprint account or jobs, we've emailed it a link. Check your inbox.";
+    const message = "If that address has a Blueprint account, an application or jobs, we've emailed it a link. Check your inbox.";
     signIn.mockRejectedValue(new Error("That email and password do not match an account."));
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ ok: true, message }), { status: 202 }));
     render(<Login />); fillCredentials();

@@ -65,10 +65,11 @@ test("a described job's success rule: before the name check has read it, a compa
   test.setTimeout(300_000);
   const stamp = String(Date.now());
   const missing: string[] = [];
-  const job = await postDescribed(browser, missing, { n: 601, stamp, task: "Move sealed cartons from the conveyor to the cart.", success: RULE, taps: 1 });
-  // Every pass fails from here (a provider that does not answer), until the end of this test.
+  // Every pass fails from here (a provider that does not answer), until the end of this test. Switched on before posting: a
+  // job is listed as it is posted (owner, 2026-12-02), so its words are read at once.
   expect((await request.post(`${ORIGIN}/api/reliability/redactor-fails?calls=50`)).ok()).toBe(true);
   try {
+    const job = await postDescribed(browser, missing, { n: 601, stamp, task: "Move sealed cartons from the conveyor to the cart.", success: RULE, taps: 1 });
     await proveByEmail(request, job);
     const company = companyC("mica", stamp, 18);
     const token = await makeCompany(request, company, "approved");

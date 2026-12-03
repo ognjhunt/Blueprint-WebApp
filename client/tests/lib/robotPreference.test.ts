@@ -9,7 +9,7 @@ import { ROBOT_KIND_LABELS } from "@/lib/robotKinds";
 import { offerMeetsRobotPreference, parseRobotPreference, robotPreferenceOf, robotsWantedFact } from "@/lib/robotPreference";
 import { pilotOfferFit, type PilotFitJob } from "@/lib/pilotOfferFit";
 import { cardKeyFacts, fitSummary, robotsWantedRow, type FitSummaryRow } from "@/lib/companyJobPage";
-import type { PilotOfferBody } from "@/lib/pilotOffers";
+import { pilotUnknownLine, type PilotOfferBody } from "@/lib/pilotOffers";
 
 const OFFER: PilotOfferBody = {
   kinds: ["palletizing"],
@@ -51,7 +51,7 @@ describe("the preference a site may send", () => {
   });
 });
 
-describe("an offer fits a job with a preference only when it uses one of the kinds", () => {
+describe("an offer fits a job with a preference unless it lists only other kinds", () => {
   const fit = (robotKinds: PilotFitJob["robotKinds"], offerRobots: Parameters<typeof pilotOfferFit>[2]) =>
     pilotOfferFit(OFFER, { ...JOB, ...(robotKinds ? { robotKinds } : {}) }, offerRobots);
 
@@ -70,10 +70,18 @@ describe("an offer fits a job with a preference only when it uses one of the kin
     expect(fit(["arm"], ["mobile_arm", "cobot"])).toMatchObject({ fits: false, why: "robot" });
   });
 
-  it("an older offer that names no robot fits no job with a preference: it said nothing", () => {
-    expect(fit(["humanoid_wheeled"], [])).toMatchObject({ fits: false, why: "robot" });
-    expect(offerMeetsRobotPreference(undefined, ["arm"])).toBe(false);
-    expect(offerMeetsRobotPreference(undefined, [])).toBe(true);
+  it("an offer that names no robot is unknown on robots: it still fits, flagged (owner, 2026-12-02)", () => {
+    expect(fit(["humanoid_wheeled"], [])).toEqual({ fits: true, unknown: ["robot"], why: null });
+    expect(offerMeetsRobotPreference(undefined, ["arm"])).toBe("unknown");
+    expect(offerMeetsRobotPreference([], ["arm"])).toBe("unknown");
+    expect(offerMeetsRobotPreference(undefined, [])).toBe("yes");
+    expect(offerMeetsRobotPreference(["arm"], ["arm"])).toBe("yes");
+    expect(offerMeetsRobotPreference(["cobot"], ["arm"])).toBe("no");
+    expect(pilotUnknownLine("robot", OFFER)).toBe("Robots not listed.");
+  });
+  it("an offer that names no robot is still ruled out by a stated fact that cannot fit", () => {
+    expect(pilotOfferFit(OFFER, { ...JOB, usState: "TX", robotKinds: ["arm"], kind: "transport", taskFamily: "Transport" }, []))
+      .toMatchObject({ fits: false, why: "job_type", unknown: ["robot"] });
   });
 
   it("is never left open: a preference adds nothing to what the fit could not check", () => {

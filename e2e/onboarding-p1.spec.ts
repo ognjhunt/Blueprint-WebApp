@@ -176,7 +176,8 @@ test("a robot team outside early access applies, on the one application form, in
   await form.getByLabel("Company website").fill("https://arm.example");
   await form.getByRole("button", { name: "Apply" }).click();
   await expect(page.getByRole("heading", { name: "Your application is saved." })).toBeVisible();
-  await expect(page.getByText("We'll email you if your company is approved.", { exact: false })).toBeVisible();
+  // Owner, 2026-12-02: one line, the same for every address; the inbox gets the link to follow it.
+  await expect(page.getByText("We've emailed you a link to follow it.", { exact: false })).toBeVisible();
   // Four fields, and nothing agreed on the form (owner, 2026-11-23).
   expect(mutations.at(-1)).toEqual({ path: "/api/robot-team-access/apply", body: { name: "Ada Lovelace", email: "ada@arm.example",
     company: "Arm Co", website: "https://arm.example", partnerRole: "deployment" } });
@@ -230,11 +231,11 @@ test("phone owner opens the recorder and keeps progress visible", async ({ brows
 for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intake takes the typed task, posts the job, then records from the job page's Add a video`, async ({ browser }) => {
   const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }, ...(mobile ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", isMobile: true, hasTouch: true } : {}) });
   const page = await context.newPage(); const mutations = await fixtures(page);
-  // The posted job as its own page reads it: a described job, waiting for the emailed link (spec 12, rule 4).
+  // The posted job as its own page reads it: a described job, posted as it is saved (owner, 2026-12-02).
   let recordingGranted = false;
   await page.route("**/api/site-task-brief/owner-fixture/status", route => route.fulfill({ json: { ok: true, scope: "owner",
     status: { decision: "received", headline: "We have your task and are checking your footage.", operatorAction: null, missingViews: [], nextUpdateIso: null },
-    companyStatus: { sharing: { state: "not_shared" }, described: { posted: true, listed: false, waiting: "proof", askers: 0 } } } }));
+    companyStatus: { sharing: { state: "not_shared" }, described: { posted: true, listed: true, unproven: true, askers: 0 } } } }));
   await page.route("**/api/self-capture/uploads/owner-fixture/status", route => route.fulfill({ json: recordingGranted
     ? { ok: true, state: "ready", uploadState: "not_received", captureReceived: false, accepts: ["mov", "mp4"], expiresAt: "2099-01-01T00:00:00Z" }
     : { ok: true, state: "held", holdReason: "recording_consent_required", recordingConsentAvailable: true, detail: "Confirm recording permission before adding footage.",

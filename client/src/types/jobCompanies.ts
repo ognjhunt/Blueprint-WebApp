@@ -18,9 +18,10 @@ export type TeamAccessReason =
   | "closed_by_site"
   | "job_ended"
   | "consent_withdrawn"
-  | "poster_not_proven"
   | "described_words_held"
   | "no_video_yet"
+  /** Listed as an older job's anonymized job card only (owner, 2026-12-02; `server/utils/olderJobCard.ts`). */
+  | "job_card_only"
   | "blueprint_hold"
   | "development_only"
   | "rights_blocked"

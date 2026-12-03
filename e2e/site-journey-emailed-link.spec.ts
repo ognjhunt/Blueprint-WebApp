@@ -1,16 +1,16 @@
 /**
  * The press that shares the site's details needs the browser that opened the emailed link (owner, 2026-11-30; finding
- * I-2), end to end in a real browser: a site posts from its desktop and opens the job's email on its phone, which proves
- * the poster and puts the job in front of companies. A company applies. On the desktop tab the start form opened (its link
- * was handed to the browser, never emailed), Accept is refused with one sentence beside that company, next to the field for
- * the 6-digit code from the email (S-2), and nothing is recorded. The desktop browser then opens the emailed link in another tab, and Accept works from the original tab, with no
+ * I-2), end to end in a real browser: a site posts from its desktop (listed at once, owner 2026-12-02) and opens the job's
+ * email on its phone, which proves the poster. A company applies. On the desktop tab the start form opened (its link was
+ * handed to the browser, never emailed), Accept is refused with one sentence beside that company, next to the field for
+ * the 6-digit code from the email and "Email me a code" (S-2), and nothing is recorded. The desktop browser then opens the emailed link in another tab, and Accept works from the original tab, with no
  * reload: the browser, not the link, holds the proof (an HttpOnly cookie, `server/utils/siteProof.ts`).
  */
 import { test, expect } from "@playwright/test";
 import { ORIGIN, applicants, applyAndApprove, autoSend, companyBrowser, companyFor, jobRecord, localOnly, openEmailedLink, outbox,
   publishCompanyClip, respond, startWithVideo, tick } from "./helpers/journey";
 import { SITE_PROOF_REQUIRED } from "../client/src/lib/siteIntroductions";
-import { PROOF_CODE_ASK, PROOF_CODE_FIELD } from "../client/src/lib/jobLinkEmail";
+import { EMAIL_ME_A_CODE, PROOF_CODE_ASK, PROOF_CODE_FIELD } from "../client/src/lib/jobLinkEmail";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -48,9 +48,11 @@ test("a browser that never opened the emailed link reads why Accept is refused; 
     && response.request().method() === "POST");
   await accept.click();
   expect((await refused).status()).toBe(403);
-  // The tab can take the 6-digit code from the email (S-2, owner-approved 2026-11-30): the refusal sits next to its field.
+  // The tab can take the 6-digit code from the email (S-2, owner-approved 2026-11-30): the refusal sits next to its field,
+  // with "Email me a code" beside it (owner, 2026-12-02).
   await expect(item.getByRole("alert")).toHaveText(PROOF_CODE_ASK);
   await expect(item.getByLabel(PROOF_CODE_FIELD)).toBeVisible();
+  await expect(item.getByRole("button", { name: EMAIL_ME_A_CODE })).toBeVisible();
   expect(PROOF_CODE_ASK).not.toBe(SITE_PROOF_REQUIRED);
   await expect(accept).toBeEnabled();
   await expect(item).not.toContainText("We are emailing you");

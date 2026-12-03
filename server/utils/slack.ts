@@ -86,13 +86,18 @@ export async function notifySlackCapturePrivacyEscalation(options: {
 /**
  * The bell for a new company application, and one link to its card on the approvals page. With the automatic check's
  * result (`companyCheck.ts`): "approved automatically", or "needs you" with the reasons in words. No applicant name or
- * email goes to Slack; the page is behind the admin role and approving there is one press.
+ * email goes to Slack; the page is behind the admin role and approving there is one press. While the application waits,
+ * the bell also carries its one-press "Approve" and "Decline" links (`companyApplicationLinks.ts`, owner 2026-12-02):
+ * each opens a page that shows the application and decides only when its button is pressed.
  */
 export async function notifySlackRobotTeamAccessApplication(options: {
   email: string;
   fit?: unknown;
   autoApproved?: boolean;
-  check?: { outcome: "approved" | "needs_owner"; reasons: string[] };
+  check?: { outcome: "approved" | "needs_owner"; reasons: string[]; domainTie?: string };
+  decide?: { approve: string; decline: string };
+  /** "Applied again; declined on <date>.", for a company declined before. */
+  appliedAgain?: string;
 }): Promise<{ sent: boolean; error?: unknown }> {
   const webhookUrl =
     process.env.SLACK_INBOUND_WEBHOOK_URL || process.env.SLACK_WEBHOOK_URL;
@@ -103,13 +108,15 @@ export async function notifySlackRobotTeamAccessApplication(options: {
   // The same id as accessRecordId(): the application's record id, not the email.
   const id = createHash("sha256").update(options.email.trim().toLowerCase()).digest("hex");
   const pageUrl = `${appOrigin()}/admin/robot-team-access?application=${id}`;
-  const { companyCheckReasonWords } = await import("../../client/src/lib/companyCheck");
+  const { companyCheckApprovedWhy, companyCheckReasonWords } = await import("../../client/src/lib/companyCheck");
   const why = options.check?.reasons.length ? ` ${options.check.reasons.map(companyCheckReasonWords).join(" ")}` : "";
+  const again = options.appliedAgain ? ` ${options.appliedAgain}` : "";
+  const decide = options.decide ? ` · Approve now: ${options.decide.approve} · Decline now: ${options.decide.decline}` : "";
   const text = options.check?.outcome === "approved"
-    ? `:white_check_mark: *A deployment company was approved automatically* (work email at its website's domain, and the website shows it deploys robots). See it: ${pageUrl}`
+    ? `:white_check_mark: *A deployment company was approved automatically* (${companyCheckApprovedWhy(options.check.domainTie)}). See it: ${pageUrl}`
     : options.check
-      ? `:robot_face: *A deployment company applied and needs you.*${why} Approve or not yet: ${pageUrl}`
-      : `:robot_face: *A deployment company applied.* Approve or not yet: ${pageUrl}`;
+      ? `:robot_face: *A deployment company applied and needs you.*${again}${why} Approve or decline: ${pageUrl}${decide}`
+      : `:robot_face: *A deployment company applied.*${again} Approve or decline: ${pageUrl}${decide}`;
   return sendSlackMessage(text, webhookUrl);
 }
 

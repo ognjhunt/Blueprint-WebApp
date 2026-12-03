@@ -15,8 +15,8 @@ import { AUTH_EMULATOR, FIRESTORE_EMULATOR, ORIGIN, PRICE_PATTERN, PROJECT, fire
 import { anonymizedOpportunityDraft } from "../../client/src/types/taskBrowse";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionTooLong } from "../../client/src/lib/jobDescriptionLimit";
 import { SITE_PLACE_REQUIRED } from "../../client/src/lib/intakeFieldLimits";
-import { JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, NOT_SURE_LABEL, jobFactKeysFor, siteAskOrder,
-  withDecisionJobFactKeys, type JobFactKey } from "../../client/src/lib/jobFacts";
+import { JOB_FACT_CHOICES, JOB_FACT_NUMBERS, JOB_FACT_QUESTIONS, NOT_SURE_LABEL, type JobFactKey } from "../../client/src/lib/jobFacts";
+import { postingTapKeys } from "../../client/src/lib/adaptiveTaps";
 import { pickSitePlace } from "../helpers/sitePlace";
 
 /** Lane A's evidence folder; another lane re-running these drivers points QA_EVIDENCE_DIR at its own. */
@@ -105,11 +105,12 @@ export function bannedCopy(text: string): string[] {
 }
 
 /**
- * The quick taps the job page should ask for a keyword type, as the code chooses them (`quickTapQuestions`): the job page's
- * own list, a typed-number question included (J-25), at most eight.
+ * The quick taps after posting for a keyword type, as the code chooses them (`postingTapKeys`, owner 2026-12-02): the
+ * facts offer matching reads that the kind asks, a typed-number question included (J-25), at most three. (The stress
+ * harness runs with the job brief off, so nothing is read from the description.)
  */
 export function expectedTaps(family: string): JobFactKey[] {
-  return siteAskOrder(withDecisionJobFactKeys(jobFactKeysFor(family, null)), key => key).slice(0, 8);
+  return postingTapKeys({ taskFamily: family, answers: {} });
 }
 const KEY_OF_QUESTION = new Map(Object.entries(JOB_FACT_QUESTIONS).map(([key, question]) => [question, key as JobFactKey]));
 

@@ -1,12 +1,14 @@
 /**
  * A wrong or ignored email no longer strands a job (stress test S-1, owner-approved 2026-11-30).
  *
- * A job posted by a site without an account is listed only once its poster opens a link we emailed to the address it
- * typed (`describedJob.posterProven`). A mistyped address stranded the job for good, and nothing showed the address. Now,
- * while the poster is unproven, the site's own page (the link the start form handed to the posting browser) shows the
- * address in full, with two presses:
+ * A job is listed as soon as it is posted (owner, 2026-12-02: "post and done"); what needs a proven browser is the press
+ * that shares the site's contact details or records a billable event (`siteProof.ts`): opening a link we emailed to the
+ * job's address, or typing the 6-digit code that email carries (`posterEmailCode.ts`). Two presses keep a wrong or
+ * ignored email from stranding those presses:
  *
- * - "Send it again" (`sendJobLinkAgain`): the same link email the job got first (`task_received`), queued again;
+ * - "Email me a code" (`sendJobLinkAgain`): the job's link email (`task_received`) with a fresh code, queued again, from
+ *   any browser without the job's proof, whether or not the poster is proven (owner, 2026-12-02: how Accept works on a
+ *   second device);
  * - "Wrong address? Change it" (`changeJobContactEmail`): only while the poster is unproven and only from that page,
  *   never from an emailed link and never on an account's job. It sets the job's contact email (encrypted, as the intake
  *   stores it) and its keyed hash, records when it changed (`CONTACT_EMAIL_CHANGED_AT_FIELD`), and sends the link email
@@ -20,7 +22,8 @@
  * 6-digit code (`releaseHeldFirstEmails`; stress test X2-2, owner-approved 2026-11-30): a proven address passes that
  * limit per recipient, so the email that limit held is queued then, as the job's first email with its code, and the job
  * no longer reads as held. Each job still needs its own proof. Until a link email with a code has gone, the job's page
- * offers no 6-digit code (`firstEmailHeld`).
+ * says no code was sent yet (`firstEmailHeld`), and "Email me a code" sends one within the limits; a held email never
+ * holds the job's listing.
  *
  * Every email here is bounded by the limits one address has: three an hour across every job and kind
  * (`siteLinkEmailLimit.ts`) and the daily first-touch limit for an address nobody has proven (`admitIntakeMessage`,
@@ -31,10 +34,9 @@ import admin, { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import { admitIntakeMessage } from "./betaAbuseCaps";
 import { deliverOutbox } from "./captureOutbox";
-import { posterProven } from "./describedJob";
+import { posterProven, posterProvenByAccount } from "./describedJob";
 import { decryptFieldValue, encryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
-import { JOB_LINK_REMINDER_FIELD, jobLinkReminderFields } from "./jobLinkReminder";
 import { POSTER_EMAIL_CODES_FIELD } from "./posterEmailCode";
 import { takeSiteLinkEmail } from "./siteLinkEmailLimit";
 import { POSTER_EMAIL_KEY_FIELD, POSTER_EMAIL_PROOF_FIELD, emailProvenOnAJob, posterEmailKey } from "./sitePoster";
@@ -109,8 +111,8 @@ export function firstEmailHeld(record: Data | null | undefined): boolean {
  * `email` was just proven on one of its jobs (its emailed link opened, or its 6-digit code typed): the held first emails of
  * its other unproven jobs are queued now (X2-2), since a proven address passes the daily first-touch limit per recipient.
  * Each goes as the job's first email, with its code, within every limit one address has (`queueLinkEmail`: three an hour,
- * and the day's limit across addresses, which nothing passes); one still held stays as it was, for "Email me a new link" or
- * the reminder. A released job no longer reads as held. Each job still needs its own proof. Every job of the address is
+ * and the day's limit across addresses, which nothing passes); one still held stays as it was, for "Email me a code". A
+ * released job no longer reads as held. Each job still needs its own proof. Every job of the address is
  * read, page by page. Read by the address's keyed hash only; the email goes only to that address, the job's own; nothing is logged with an address. Returns how many went.
  */
 export async function releaseHeldFirstEmails(email: string): Promise<number> {
@@ -134,23 +136,27 @@ export async function releaseHeldFirstEmails(email: string): Promise<number> {
       await doc.ref.set({ intake_message_suppression: admin.firestore.FieldValue.delete() }, { merge: true });
       released += 1;
     } catch (error) {
-      logger.warn({ error, requestId: doc.id }, "Could not release a job's held first email; it waits for its new-link press or reminder");
+      logger.warn({ error, requestId: doc.id }, "Could not release a job's held first email; it waits for its \"Email me a code\" press");
     }
   }
   return released;
 }
 
 /**
- * "Send it again": the job's link email to its own address again, while its poster is unproven. Nothing for a job that
- * is proven, withdrawn, an internal test job or has no address. The caller answers the same whatever happens.
+ * "Email me a code": the job's link email, with a fresh 6-digit code, to its own address again, whether or not its poster
+ * is proven (owner, 2026-12-02), within the limits one address has. Nothing for a job proven by its signed-in account (it
+ * needs no code), withdrawn, an internal test job or with no address. A first email held back by the daily limits counts
+ * as gone once this one is queued (`firstEmailHeld`). The caller answers the same whatever happens.
  */
 export async function sendJobLinkAgain(requestId: string): Promise<void> {
   if (!db) return;
-  const record = (await db.collection("inboundRequests").doc(requestId).get()).data();
-  if (!guestSiteJob(record) || posterProven(record)) return;
+  const ref = db.collection("inboundRequests").doc(requestId);
+  const record = (await ref.get()).data();
+  if (!guestSiteJob(record) || posterProvenByAccount(record)) return;
   const to = String(await decryptFieldValue(record.contact?.email ?? "") ?? "").trim().toLowerCase();
   if (!EMAIL.test(to)) return;
-  await queueLinkEmail(requestId, to, `again-${minuteSlot()}`);
+  if (await queueLinkEmail(requestId, to, `again-${minuteSlot()}`) && firstEmailHeld(record))
+    await ref.set({ intake_message_suppression: admin.firestore.FieldValue.delete() }, { merge: true });
 }
 
 export type ContactEmailChange = { ok: true } | { ok: false; reason: "proven" | "not_here" | "too_many" };
@@ -187,8 +193,6 @@ export async function changeJobContactEmail(requestId: string, email: string): P
       intake_message_suppression: remove,
       // Codes went to the old address with its links: none counts for the new one (each is bound to its address anyway).
       [POSTER_EMAIL_CODES_FIELD]: remove,
-      // The one reminder of an unopened link counts from the new address's first email (`jobLinkReminder.ts`).
-      ...(record[JOB_LINK_REMINDER_FIELD] ? {} : jobLinkReminderFields(Date.now())),
     }, { merge: true });
     return "changed" as const;
   });

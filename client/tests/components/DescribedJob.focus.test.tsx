@@ -27,7 +27,7 @@ describe("a described job's focused steps keep the keyboard's place", () => {
   });
 
   it("puts focus on the end state's heading", async () => {
-    render(<PostedState view={{ posted: true, listed: false, waiting: "proof", askers: 0 }} onContinue={() => undefined} />);
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your job is saved." })));
+    render(<PostedState view={{ posted: true, listed: true, unproven: true, askers: 0 }} onContinue={() => undefined} />);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your job is posted." })));
   });
 });

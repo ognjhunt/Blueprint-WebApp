@@ -11,8 +11,8 @@
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
 import { robotsWantedFact } from "./robotPreference";
 import type { JobSummaryFields } from "./jobSummaryLine";
-import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, jobFactKeysFor, jobFactLabel, sanitizeJobFacts, withDecisionJobFactKeys, type JobFactKey, type JobReading,
-  type ReaderJobKind } from "./jobFacts";
+import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, isAfterApplicationJobFactKey, jobFactKeysFor, jobFactLabel, sameFactKeys, sanitizeJobFacts,
+  withDecisionJobFactKeys, type JobFactKey, type JobReading, type ReaderJobKind } from "./jobFacts";
 
 /** The words for what the reading saw done to the object (`OTHER_ACTIONS` in `site-video-evidence.ts`), as a verb. */
 const ACTION_VERBS: Readonly<Record<string, string>> = {
@@ -233,14 +233,20 @@ export function fitObjectRow(reading: Pick<JobReading, "object" | "others"> | nu
  * The facts a company decides "worth a conversation" on, in a fixed order it can scan like a load post: the object
  * from the video, then each question the site's page asked (chosen the same way, `jobFactKeysFor`), with any other
  * answer the site gave after them. A question the site skipped says "Not stated" rather than disappearing, since rate
- * and hours are also the baseline a success rule needs. These are the catalog's rows: a job whose brief can be shown
+ * and hours are also the baseline a success rule needs; when and the three decision questions, asked only once a company
+ * applied, show only once answered. These are the catalog's rows: a job whose brief can be shown
  * gets its brief's rows instead (`jobBriefFitSummary`), and this is its fallback.
  */
 export function fitSummary(facts: unknown, taskFamily: string, reading: Pick<JobReading, "kind" | "object" | "others"> | null,
   estimated: ReadonlySet<JobFactKey> = new Set()): FitSummaryRow[] {
   const answers = sanitizeJobFacts(facts);
-  // The three every job is asked (`DECISION_JOB_FACT_KEYS`) after the kind's own, so a skipped one is named too.
-  const asked = withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading));
+  // A fact asked in two ways is read in the way the site answered it (a heaviest item typed, or read from its description,
+  // for "Weight"), so it is never also named as not stated. When the site wants the job and the three decision questions
+  // (`AFTER_APPLICATION_JOB_FACT_KEYS`) are asked only once a company applied (owner, 2026-12-02): a company reads each
+  // only once the site gave it, never as not stated.
+  const asked = withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading))
+    .map(key => answers?.[key] ? key : sameFactKeys(key).find(other => answers?.[other]) ?? key)
+    .filter((key, index, list) => list.indexOf(key) === index && (!isAfterApplicationJobFactKey(key) || Boolean(answers?.[key])));
   const extra = JOB_FACT_KEYS.filter(key => !asked.includes(key) && answers?.[key] && answers[key] !== "unsure");
   const object = fitObjectRow(reading);
   const rows: FitSummaryRow[] = object ? [object] : [];
@@ -384,6 +390,16 @@ export const SITE_DESCRIPTION_CANT_BE_SHOWN = "The site's description can't be s
 export const SITE_ANSWERS_HINT = "The site's own answers. Blueprint has not checked them.";
 /** Said while the sound-free copy of the site's video is not ready. */
 export const VIDEO_PREPARING = "The video is being prepared.";
+/**
+ * Said instead, for good, when the server knows the copy will not come (owner, 2026-12-02): the video was too large to be
+ * read, or the job's window ended without it (`companyVideoNotPrepared`), with what the company can do next.
+ */
+export const VIDEO_NOT_PREPARED = "The site's video could not be prepared.";
+export const VIDEO_NOT_PREPARED_NEXT = "You can still answer from the site's description.";
+/** How often the company's page reads the job again while its video is being prepared. */
+export const VIDEO_PREPARING_REFRESH_MS = 60_000;
+/** Under the simulation's buttons when its package has no success rule (`success_rule.json`): what it is missing. */
+export const SIMULATION_WITHOUT_RULE = "This simulation has no rule for what counts as done.";
 export const SIMULATION_NOT_FINISHED = "The simulation of the site is not finished yet.";
 /** Under the simulation's buttons once its download is ready. */
 export const SIMULATION_DOWNLOAD_HINT = "A 3D simulation of the site, to test in your own tools. Open scene.usda first; the README inside explains each file.";

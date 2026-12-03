@@ -197,11 +197,11 @@ test.describe("desktop", () => {
     // 2. The video is read (scripted model): the page shows where the job stands and the first look, and no answer.
     const ticked = await tick(request, requestId);
     expect(ticked).toMatchObject({ finished: true, videoModelCalls: 1 });
-    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: the job waits on its poster's
-    // proof, and its video does not stand in for it (owner, 2026-11-30; finding D-5).
-    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    // Posted under v7 (owner, 2026-11-29) and opened from the browser, not the emailed link: listed all the same (owner,
+    // 2026-12-02: "post and done"), before and after its company clip; only the presses below need the poster's proof.
+    expect((await jobRecord(request, requestId)).access).toMatchObject({ listed: true });
     await publishCompanyClip(request, requestId);
-    expect((await jobRecord(request, requestId)).access).toEqual({ listed: false, reason: "poster_not_proven" });
+    expect((await jobRecord(request, requestId)).access).toMatchObject({ listed: true });
     // The site opens the link we emailed for the job, in this browser: its poster is proven, and this browser presses as
     // the site (owner, 2026-11-30). The presses below come from the original tab, with the link the start form gave it.
     await openEmailedLink(page.context(), request, requestId);
@@ -213,13 +213,19 @@ test.describe("desktop", () => {
     // No counts of views or responses (owner, 2026-12-01): one short line while nobody has answered.
     await expect(companies(page)).toContainText("No responses yet.");
     await expect(companies(page)).not.toContainText(/Viewed by|0 responses/);
+    // The facts offer matching reads come first (owner, 2026-12-02: weight, rate, hours), then the kind's others; each is
+    // optional. When and the three decision questions wait for a company's application.
     const facts = page.getByRole("region", { name: "A few quick questions help companies answer" });
-    await expect(facts.getByText("Where does the robot pick up the load?")).toBeVisible();
-    await facts.getByRole("button", { name: "Moving conveyor" }).click();
     await expect(facts.getByText("How heavy is the heaviest loaded item?")).toBeVisible();
     await facts.getByRole("spinbutton", { name: "Weight" }).fill("20");
     await facts.getByRole("button", { name: "Save", exact: true }).click();
     await expect(facts.getByText("How many items arrive per minute at the busiest time?")).toBeVisible();
+    await facts.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(facts.getByText("How many hours a day does this job run?")).toBeVisible();
+    await facts.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(facts.getByText("Where does the robot pick up the load?")).toBeVisible();
+    await facts.getByRole("button", { name: "Moving conveyor" }).click();
+    await expect(facts.getByText("When would you want this?")).toHaveCount(0);
 
     // 3. A deployment company applies, staff approve it, and it accepts the current Terms (signed in, in the browser).
     const applicationContext = await browser.newContext();
@@ -369,7 +375,8 @@ test.describe("desktop", () => {
     expect(beforePress.filter(item => item.kind.startsWith("introduction_"))).toEqual([]);
     for (const item of beforePress) {
       if (item.to === company.email) for (const secret of [site.address, site.email]) expect(item.body).not.toContain(secret);
-      if (item.to === site.email) for (const secret of [company.name, company.email]) expect(item.body).not.toContain(secret);
+      // The site's emails may name the company once its poster is proven (owner, 2026-12-02); never its email or its person.
+      if (item.to === site.email) for (const secret of [company.email, company.contact]) expect(item.body).not.toContain(secret);
     }
     expect(await jobRecord(request, requestId)).toMatchObject({ introductions: [], billable: [] });
 

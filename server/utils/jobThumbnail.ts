@@ -126,7 +126,8 @@ export async function makeJobThumbnail(jobId: string, deps: JobThumbnailDeps = d
   const clip = storedCompanyClip(session, captureId);
   // With no clip there is nothing to make, listed or not; a clip, when it comes, asks again (`recordWebsiteCompanyClip`).
   if (!clip) return "no_clip";
-  if (!access.listed) return "not_listed";
+  // An older job listed as its card only (`olderJobCard.ts`): a frame of its footage is never shown.
+  if (!access.listed || ("card" in access && access.card === true)) return "not_listed";
   const imageRef = store.collection(JOB_THUMBNAIL_COLLECTION).doc(jobId);
   const existing = (await imageRef.get()).data() as StoredJobThumbnail | undefined;
   const listedDigest = (record as Record<string, any>).public_task_listing?.thumbnailDigest;

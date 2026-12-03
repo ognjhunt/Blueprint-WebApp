@@ -194,5 +194,7 @@ test("I-release: a held first email goes once the address is proven elsewhere, t
   expect.soft(out.releasedWithCode, "it carries its code").toEqual([true]);
   expect.soft(out.strangerStillHeld, "the released job no longer reads as held").toBe(false);
   expect.soft(out.proven, "the address's proof proves no other job").toEqual({ u2: false, stranger: false });
-  expect.soft(out.listed, "only the proven job is listed").toEqual({ u1: true, u2: false, stranger: false });
+  // Every job is listed as it is posted (owner, 2026-12-02), proven or not; the proof stays the job's own (above), and
+  // only a proven browser may press what shares contact details.
+  expect.soft(out.listed, "every job is listed as it is posted").toEqual({ u1: true, u2: true, stranger: true });
 });

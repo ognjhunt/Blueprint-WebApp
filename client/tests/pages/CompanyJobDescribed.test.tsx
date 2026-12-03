@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
@@ -66,6 +66,28 @@ describe("a described job on the company's page", () => {
       expect(screen.queryByTestId("no-video-yet")).toBeNull();
       expect(screen.queryByText("This job is not open for that any more.")).toBeNull();
     });
+
+  // Owner, 2026-12-02: while the video is being prepared the page reads the job again on its own, so the video (or the line
+  // saying it could not be prepared) appears without a reload; the copy that will not come is said for good, with what next.
+  it("reads the job again while the video is being prepared, and says when it could not be prepared, with what the company can do", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ video: { state: "preparing" }, videoAsk: undefined }) }) })
+        .mockResolvedValue({ ok: true, status: 200, json: async () => ({ item: item({ video: { state: "not_prepared" }, videoAsk: undefined }) }) });
+      render(<CompanyJob />);
+      await vi.waitFor(() => expect(screen.getByText("The video is being prepared.")).toBeVisible());
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      await vi.waitFor(() => expect(screen.getByText("The site's video could not be prepared.")).toBeVisible());
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("You can still answer from the site's description.")).toBeVisible();
+      expect(screen.queryByText("The video is being prepared.")).toBeNull();
+      expect(screen.queryByTestId("no-video-yet")).toBeNull();
+      // Settled: it is not read again for the video.
+      await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
 
   // Stress test, 2026-11-29 (finding C-1): a job opened from Find jobs with "Has a video" on went back to the whole list.
   it("keeps Find jobs' filters, Has a video among them, on Back to jobs", async () => {

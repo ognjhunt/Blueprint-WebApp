@@ -222,11 +222,15 @@ describe("one listed site job", () => {
     expect(after.access.listed).toBe(true);
   });
 
-  it("waits until the job is listed: an unproven poster's job costs nothing", async () => {
+  // Owner, 2026-12-02: a job is listed before its poster is proven, so listed is not enough. An unproven address may not be
+  // the site's: its domain is never read for it, and nothing is spent, however the sweep finds it.
+  it("waits until the job's poster is proven, though the job is listed: an unproven poster's job costs nothing", async () => {
     plant("job-unproven", { poster_email_proof: null });
-    expect((await loadCompanyJobAccess("job-unproven")).access.listed).toBe(false);
+    expect((await loadCompanyJobAccess("job-unproven")).access.listed).toBe(true);
+    expect(research.researchableJob(state.docs.get("inboundRequests/job-unproven") as Record<string, any>)).toBe(false);
     const run = deps();
     expect(await research.researchSiteCompany("job-unproven", run)).toBeNull();
+    expect(await research.sweepSiteCompanyResearch(run)).toBe(0);
     expect(stored("job-unproven")).toBeUndefined();
     expect(run.fetchPage).not.toHaveBeenCalled();
     expect(run.askModel).not.toHaveBeenCalled();
@@ -438,7 +442,8 @@ describe("the ops monitor's sweep", () => {
       const run = deps();
       expect(await research.sweepSiteCompanyResearch(run)).toBe(1);
       expect(stored("job-legacy")).toMatchObject({ outcome: "researched" });
-      // Not listed: looked at again in five minutes, not at every pass, and never once withdrawn.
+      // Its poster not proven yet (listed as it is posted since 2026-12-02, never researched before the proof): looked at again
+      // in five minutes, not at every pass, and never once withdrawn.
       expect(state.docs.get("inboundRequests/job-unproven")).toMatchObject({ [DUE]: NOW.getTime() + 5 * 60_000 });
       expect(state.docs.get("inboundRequests/job-withdrawn")).toMatchObject({ [DUE]: null });
       expect(await research.sweepSiteCompanyResearch(run)).toBe(0);

@@ -14,11 +14,12 @@
  */
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
-  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SITE_ANSWERS_HINT,
-  SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_IDENTITY_RULE, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown,
+  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE, SITE_ANSWERS_HINT,
+  SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_IDENTITY_RULE, VIDEO_NOT_PREPARED, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown,
   sharedOnInWords } from "../../client/src/lib/companyJobPage";
 import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
 import { NO_VIDEO_YET_SUMMARY } from "../../client/src/lib/videoAsk";
+import { JOB_CARD_ONLY_LINE } from "../../client/src/lib/olderJobCard";
 import { SUMMARY_LINE_LABEL, jobSummaryPlainText } from "../../client/src/lib/jobSummaryLine";
 import { pdfCanShow, renderPdf, type PdfBlock } from "./simplePdf";
 
@@ -59,11 +60,15 @@ export function companyJobSummaryBlocks(page: CompanyJobPage, jobUrl: string): P
   const simulation = page.simulation.state === "ready" || Boolean(download);
   if (video || simulation) paragraph(video && simulation ? JOB_SUMMARY_ON_PAGE.both : video ? JOB_SUMMARY_ON_PAGE.video : JOB_SUMMARY_ON_PAGE.simulation);
   // A described job (owner, 2026-11-29) has no video and no simulation: neither is "being prepared".
-  if (page.described) paragraph(NO_VIDEO_YET_SUMMARY);
+  // An older job listed as its card only (owner, 2026-12-02): said so, with no "ask for a video".
+  if (page.card) paragraph(JOB_CARD_ONLY_LINE);
+  else if (page.video.state === "not_prepared") paragraph(VIDEO_NOT_PREPARED);
+  else if (page.described) paragraph(NO_VIDEO_YET_SUMMARY);
   else if (!video) paragraph(VIDEO_PREPARING);
   if (!simulation && !page.described) paragraph(page.simulationStatus ?? SIMULATION_NOT_FINISHED);
   if (download) paragraph(SIMULATION_DOWNLOAD_HINT, "hint");
   if (download?.objectIncluded === false) paragraph(SIMULATION_WITHOUT_OBJECT, "hint");
+  if (download?.successRuleIncluded === false) paragraph(SIMULATION_WITHOUT_RULE, "hint");
   paragraph(JOB_SUMMARY_PAGE_OPENS_FOR);
   blocks.push({ kind: "link", text: jobUrl, url: jobUrl });
 

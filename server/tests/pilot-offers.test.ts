@@ -358,11 +358,17 @@ describe("the site's request", () => {
     expect((await sitePilot())!.offers[0].request).toMatchObject({ state: "requested", requestedAtIso: first.body.requestedAtIso });
   });
 
-  it("refuses a sentence that is not this job's, an unknown offer, and a withdrawn job", async () => {
+  it("refuses a sentence that says less than this job gives, an unknown offer, and a withdrawn job", async () => {
     await putOffer(NORTH);
     const [offer] = (await sitePilot())!.offers;
-    const stale = await requestPilot(offer.offerRef, { statementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
-    expect(stale.body).toMatchObject({ reason: "statement_not_current", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    // A job that also gives a name: the 2026-11-24 sentence (email and place) says less, so a press under it is refused
+    // with the true sentence (owner, 2026-12-02; `INTRODUCTION_STATEMENTS_IN_FORCE`).
+    const unnamed = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, { ...unnamed, request: { ...unnamed.request, siteName: "encrypted:Quokka Bakery" } });
+    const stale = await requestPilot(offer.offerRef, { statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
+    expect(stale.body).toMatchObject({ reason: "statement_not_current", statementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
+    expect(docsUnder(`inboundRequests/${ID}/pilotRequests/`)).toEqual([]);
+    state.docs.set(`inboundRequests/${ID}`, unnamed);
     expect((await requestPilot(`p-${"0".repeat(32)}`)).body.reason).toBe("offer_unavailable");
     state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), request: { ...jobDoc().request,
       consent_attestation: { ...V6, withdrawn_at_iso: "2026-11-28T01:00:00.000Z" } } });
@@ -370,6 +376,21 @@ describe("the site's request", () => {
     expect(withdrawn.status).toBe(409);
     expect(docsUnder(`inboundRequests/${ID}/pilotRequests/`)).toEqual([]);
     expect(docsUnder("captureOutbox/")).toEqual([]);
+  });
+
+  // Owner, 2026-12-02 (versions in force): a page under the 2026-11-12 sentence ("your name, address and contact
+  // details") covers a job that gives its email and the place it gave: the press goes ahead, recorded as pressed.
+  it("takes a press under an earlier sentence that covers what the job gives, and records the version pressed", async () => {
+    await putOffer(NORTH);
+    const [offer] = (await sitePilot())!.offers;
+    expect((await sitePilot())!.introductionStatementVersion).toBe(INTRODUCTION_REQUEST_STATEMENT_VERSION);
+    const pressed = await requestPilot(offer.offerRef, { statementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
+    expect(pressed.status, pressed.raw).toBe(200);
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`))
+      .toMatchObject({ state: "requested", introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
+    expect((await confirm(NORTH)).body).toMatchObject({ ok: true, introduced: true });
+    expect(state.docs.get(`inboundRequests/${ID}/introductions/${sha(NORTH.email)}`))
+      .toMatchObject({ statementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
   });
 
   // Stress test lane E (2026-11-29; finding E-7): a stale press on a withdrawn job was refused by the job link's guard in
@@ -626,6 +647,29 @@ describe("Agree to meet as soon as a site asks (\"Introduce me as soon as a site
     expect(off).toMatchObject({ autoIntroduce: false, autoIntroduceStatementVersion: on.autoIntroduceStatementVersion,
       autoIntroduceAtIso: on.autoIntroduceAtIso, autoIntroduceByUid: on.autoIntroduceByUid });
     expect((await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH))).body.offer.autoIntroduce).toBe(false);
+  });
+
+  // Owner, 2026-12-02 (remove friction): the form asks "Keep agreeing" when the offer changes while the switch is on, and
+  // the same save records the switch again for the changed offer, under the same version: nothing stops silently.
+  it("a changed offer saved with the switch kept on still meets at once; the form reads whether the agreement on record acts", async () => {
+    await putOffer(NORTH, AUTO);
+    const read = async () => (await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH))).body.offer;
+    expect(await read()).toMatchObject({ autoIntroduce: true, autoIntroduceActs: true });
+    const changed = { ...AUTO, terms: { ...AUTO.terms, weeks: 8 } };
+    expect((await putOffer(NORTH, changed)).status).toBe(200);
+    const stored = state.docs.get(offerKey(NORTH)) as Record<string, any>;
+    expect(stored).toMatchObject({ autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION,
+      autoIntroduceRevision: stored.revision });
+    expect(await read()).toMatchObject({ autoIntroduce: true, autoIntroduceActs: true });
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.introducesAtOnce).toBe(true);
+    expect((await requestPilot(offer.offerRef)).body).toMatchObject({ ok: true, introduced: true });
+    // An agreement on record for another revision of the offer (saved without the switch's choice) reads as not acting.
+    state.docs.set(offerKey(NORTH), { ...stored, autoIntroduceRevision: "0".repeat(64) });
+    expect(await read()).toMatchObject({ autoIntroduce: true, autoIntroduceActs: false });
+    // Off: nothing to say.
+    expect((await putOffer(NORTH, { ...changed, autoIntroduce: false, autoIntroduceStatementVersion: undefined })).status).toBe(200);
+    expect(await read()).not.toHaveProperty("autoIntroduceActs");
   });
 
   it("shows the site only a boolean for the tag, and only for an offer whose company introduces at once", async () => {
@@ -1033,9 +1077,10 @@ describe("the company's Confirm", () => {
   it("leaves an ordinary application the site can accept when the introduction is refused", async () => {
     await putOffer(NORTH);
     await requestPilot((await sitePilot())!.offers[0].offerRef);
-    // The site's details changed after its press: the sentence it agreed to is no longer the one true for the job.
+    // The site's details changed after its press: the job now also gives a name, which the sentence it agreed to (its
+    // email and the place it gave) does not cover.
     const key = `inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`;
-    state.docs.set(key, { ...(state.docs.get(key) as Record<string, unknown>), introductionStatementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
+    state.docs.set(`inboundRequests/${ID}`, { ...jobDoc(), request: { ...jobDoc().request, siteName: "encrypted:Quokka Bakery" } });
     const result = await confirm(NORTH);
     expect(result.body).toMatchObject({ ok: true, introduced: false, refusal: "statement_not_current" });
     expect(state.docs.get(key)).toMatchObject({ state: "refused", refusal: "statement_not_current" });
@@ -1127,8 +1172,9 @@ describe("the company's Send my offer", () => {
     const second = await sendOffer(NORTH);
     expect(second.body).toMatchObject({ ok: true, offeredAtIso: first.body.offeredAtIso, already: true });
     expect(siteAnsweredEmails()).toHaveLength(1);
-    // The site's email lands on Applicants, where the application is (owner, 2026-11-30; X-8).
-    expect(siteAnsweredEmails()[0].body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
+    // The site's email lands on Applicants, where the application is (owner, 2026-11-30; X-8), with that company's card
+    // first (owner, 2026-12-02: `?company=` its letter).
+    expect(siteAnsweredEmails()[0].body).toMatch(/\/capture-upload\/[^/?#\s]+\?company=A#responses$/);
     expect(docsUnder("captureOutbox/").filter(row => row.kind === "pilot_requested_company")).toEqual([]);
     expect(docsUnder(`inboundRequests/${ID}/introductions/`)).toEqual([]);
     expect(docsUnder("billableEvents/")).toEqual([]);
@@ -1207,9 +1253,13 @@ describe("the site's Accept on a sent offer", () => {
     await putOffer(NORTH);
     await sendOffer(NORTH);
     const [offer] = (await sitePilot())!.offers;
-    const stale = await requestPilot(offer.offerRef, { statementVersion: INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION });
+    // A job that also gives a name: a press under the sentence that names only the email and place is refused.
+    const unnamed = jobDoc();
+    state.docs.set(`inboundRequests/${ID}`, { ...unnamed, request: { ...unnamed.request, siteName: "encrypted:Quokka Bakery" } });
+    const stale = await requestPilot(offer.offerRef, { statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION });
     expect(stale.body).toMatchObject({ reason: "statement_not_current" });
     expect(state.docs.get(requestKey(NORTH))).toMatchObject({ state: "offered" });
+    state.docs.set(`inboundRequests/${ID}`, unnamed);
     // The company loses its Terms after it sent the offer: the introduction is refused, its application stays.
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, { ...NORTH, termsAcceptance: null });
     const refused = await requestPilot(offer.offerRef);
@@ -1369,11 +1419,14 @@ async function companyEmailFailed(record: { email: string }) {
     end!.failed(tx as never);
   });
 }
-/** The company is not approved when its email is checked: the gate cancels, `company_not_approved` (not retryable). */
+/**
+ * The company is not approved when its email is checked: the gate cancels, `company_not_approved` (not retryable). Its
+ * approval ended (a Terms version that stopped counting no longer cancels a pressed introduction: owner, 2026-12-02).
+ */
 async function companyNotApprovedAtDispatch(record: { email: string }) {
   const key = `robotTeamAccess/${sha(record.email)}`;
   const before = state.docs.get(key) as Record<string, unknown>;
-  state.docs.set(key, { ...before, termsAcceptance: null });
+  state.docs.set(key, { ...before, status: "declined" });
   await sharedFakeFirestore.runTransaction(async tx => {
     const check = await gate.introductionEmailCheck(companyRow(record), tx as never);
     expect(check.current).toBe(false);

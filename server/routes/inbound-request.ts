@@ -1,7 +1,7 @@
 import { newWebsiteCaptureOwnerBinding } from "../utils/websiteCaptureOwner";
 import { SCENE_SCREEN_GATE_ENDED_FIELD, sceneScreenGateEndedMarker } from "../utils/sceneScreenGate";
 import { buildJobSharedListing } from "../utils/jobSharedListing";
-import { isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
+import { DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION, isDescribedJobAuthorityVersion } from "../../client/src/lib/siteSubmissionAuthority";
 import { describedJobSentenceHold } from "../utils/describedJob";
 import { isSharingRecordingStatementVersion } from "../../client/src/lib/recordingRightsStatement";
 import { hasCurrentRecordingConsent } from "../utils/recordingConsent";
@@ -44,7 +44,6 @@ import {
 import { incrementInboundRequestStats } from "../utils/inboundRequestStats";
 import { isLocalLaunchSmokeProfile } from "../utils/launch-readiness";
 import { admitIntake, admitIntakeMessage, intakeMessageSuppression, intakeRefusal } from "../utils/betaAbuseCaps";
-import { jobLinkReminderFields } from "../utils/jobLinkReminder";
 import { newPosterEmailCode, POSTER_EMAIL_CODES_FIELD, posterEmailCodeEntry } from "../utils/posterEmailCode";
 import { inviteeDecision } from "../utils/inviteeAllowlist";
 import {
@@ -255,7 +254,7 @@ import type {
 } from "../types/inbound-request";
 import { TASK_CONTEXT_AS_WRITTEN_FIELD, TASK_CONTEXT_IDENTITY_FIELD } from "../utils/websiteTaskContext";
 import { SIMULATION_ON_REQUEST_FIELD } from "../../client/src/lib/simulationRequest";
-import { withTypedUsState } from "../utils/typedPlaceState";
+import { typedPlaceMetadata, withTypedUsState } from "../utils/typedPlaceState";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG, jobDescriptionWords } from "../../client/src/lib/jobDescriptionLimit";
 import { COMPANY_NAME_MAX_LENGTH, COMPANY_NAME_TOO_LONG, SITE_PLACE_MAX_LENGTH, SITE_PLACE_REQUIRED, SITE_PLACE_TOO_LONG } from "../../client/src/lib/intakeFieldLimits";
 import { ROBOT_PREFERENCE_FIELD, parseRobotPreference } from "../../client/src/lib/robotPreference";
@@ -1148,9 +1147,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const siteName = payload.siteName?.trim() || "";
     const siteLocation = payload.siteLocation?.trim() || "";
     // A job in the United States with no structured state (a place typed, not picked) keeps the state its typed place
-    // ends with, and nothing else from the text (`withTypedUsState`).
-    const siteLocationMetadata = withTypedUsState(
-      normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation, payload.captureRegion);
+    // ends with, and nothing else from the text (`withTypedUsState`). A US address the form sent as typed, because no
+    // provider could answer for it (owner, 2026-12-02), keeps only what the server reads from it (`typedPlaceMetadata`).
+    const siteLocationMetadata = withTypedUsState(typedPlaceMetadata(
+      normalizePlaceLocationMetadata(payload.siteLocationMetadata), siteLocation), siteLocation, payload.captureRegion);
     // A sentence with no letter in it ("...!!!???", emoji only) is no sentence, as the start form treats it (A-13).
     const taskStatement = jobDescriptionWords(payload.taskStatement);
     // Sharing is the service (2026-11-12): there is no share box. A `publicTaskListing` sent by a page opened before
@@ -1454,6 +1454,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
     const describedPost = buyerType === "site_operator" && !internalTest && descriptionOnly && consentAttestation == null
       && Boolean(descriptionAuthority) && captureRegion === "us"
       && isDescribedJobAuthorityVersion((descriptionAuthority as { statement_version?: unknown } | null)?.statement_version);
+    const cardPost = buyerType === "site_operator" && !internalTest && descriptionOnly && consentAttestation == null
+      && (descriptionAuthority as { statement_version?: unknown } | null)?.statement_version === DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION;
     const initialPublicListing = buyerType === "site_operator" && consentAttestation
       && isSharingRecordingStatementVersion(consentAttestation.statement_version)
       ? buildJobSharedListing({ taskStatement, atIso: consentAttestation.recorded_at_iso,
@@ -1461,7 +1463,13 @@ export async function submitInboundRequest(req: Request, res: Response) {
       : describedPost && descriptionAuthority
         ? buildJobSharedListing({ taskStatement, atIso: descriptionAuthority.recorded_at_iso,
           descriptionStatementVersion: descriptionAuthority.statement_version ?? undefined })
-        : null;
+        // A page opened before 2026-11-29 posts with no video under description statement v5 ("We share your job with robot
+        // deployment companies we've approved."): its own words share the job, which is listed as its card only (owner,
+        // 2026-12-02; `olderJobCard.ts`), as the jobs posted under it before.
+        : cardPost && descriptionAuthority
+          ? buildJobSharedListing({ taskStatement, atIso: descriptionAuthority.recorded_at_iso,
+            descriptionStatementVersion: DESCRIPTION_AUTHORITY_NO_VIDEO_V5_VERSION })
+          : null;
     // The two development authoring consents: the start form shows their boxes only in a development build, so
     // production ignores them from a hand-made request (finding A-04). Development builds keep them.
     const developmentAuthoring = !isProduction();
@@ -1513,8 +1521,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // An address already proven on another of its jobs passes the limits kept for one address: the 15-minute and daily
     // posting limits and the daily first-email limit (stress test B-1 and I-5, owner-approved 2026-11-30), so a stranger
     // typing a site's address can neither stop the site posting nor keep its link from it. Read once, by the keyed hash
-    // only (`emailProvenOnAJob`). The day's global limits still apply; the global posting cap counts only a proven
-    // poster's post (I-6, `admitIntake`).
+    // only (`emailProvenOnAJob`). The day's global email limit and the intake's kill switch still apply; there is no
+    // platform-wide posting cap (owner, 2026-12-02; `admitIntake`).
     // Only for a browser that opened a link emailed to this address (`addressProofHolds`, lead's review of B-1): a
     // stranger typing a proven address is held by the per-address limits as before.
     let provenRead: Promise<boolean> | null = null;
@@ -1798,8 +1806,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
       } satisfies SubmitInboundRequestResponse);
     }
 
-    // 6b. Durable daily caps: global (proven posters only, I-6), per client IP
-    // and per mailbox. The limiter above resets with the process; these hold across restarts. The
+    // 6b. Durable daily caps: per client IP and per mailbox, and the intake's kill switch; there is no platform-wide
+    // daily cap (owner, 2026-12-02). The limiter above resets with the process; these hold across restarts. The
     // request id is the idempotency key, so a retried or racing submission of
     // the same request is charged once. An invited robot team's evaluation
     // request is gated by its invitation instead and is not counted.
@@ -1807,13 +1815,13 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // Production fails closed (503 + Retry-After) when the counter cannot be
     // written: the record below needs the same Firestore a moment later, so
     // the honest answer is "try again shortly", and failing open would make
-    // a degraded or contended store the way to unlimited intake. The site's
+    // a degraded or contended store the way round the per-network and per-mailbox caps. The site's
     // browser keeps its draft and retry identity on a 5xx or 429.
     const capExempt = Boolean(res.locals.workspaceIntake?.workspace_evaluation);
     // A test job does not use the public intake caps: it is not open intake.
     if (!capExempt && !internalTest) {
       const intakeAdmission = await admitIntake({ requestId: payload.requestId, clientIp, email: emailLower,
-        failClosed: isProduction(), accountVerified: res.locals.workspaceIntake?.poster_account_verified === true, addressProven });
+        failClosed: isProduction(), addressProven });
       if (!intakeAdmission.allowed) {
         const refusal = intakeRefusal(intakeAdmission);
         res.set("Retry-After", String(refusal.retryAfterSeconds));
@@ -2089,8 +2097,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
         hasCurrentDescriptionAuthority(descriptionAuthority), "email") ?? receiptUrl, captureRegion,
       // Whether any approved company can see jobs, so the email says truly where the job goes (outreach audit D6).
       companiesCanSee: await companiesCanSeeJobs(),
-      // A described job (owner, 2026-11-29): posted when its signed-in poster's email is verified already; else this link posts it.
-      // A sentence that holds a contact detail or a street address is posted by nothing until it is reworded (`describedJob.ts`).
+      // A described job (owner, 2026-11-29) is posted as it is saved (owner, 2026-12-02): the email is its receipt. A
+      // sentence that holds a contact detail or a street address is posted by nothing until it is reworded (`describedJob.ts`).
       described: describedPost ? { proven: res.locals.workspaceIntake?.poster_account_verified === true,
         held: describedJobSentenceHold(taskStatement) !== null } : null }) : null;
     // Non-PII routing facts for the ops notice; committed with the request so
@@ -2116,10 +2124,6 @@ export async function submitInboundRequest(req: Request, res: Response) {
         [SIMULATION_ON_REQUEST_FIELD]: true,
         ...(messageSuppression ? { intake_message_suppression: messageSuppression } : {}),
         ...(firstCodeEntry ? { [POSTER_EMAIL_CODES_FIELD]: [firstCodeEntry] } : {}),
-        // A guest's described job is listed once its poster opens the emailed link: if it has not 24 hours after posting,
-        // one reminder goes (stress test X-1, owner-approved 2026-11-30; `jobLinkReminder.ts`).
-        ...(describedPost && receiptUrl && res.locals.workspaceIntake?.poster_account_verified !== true
-          ? jobLinkReminderFields(Date.now()) : {}),
         // The contact email as a keyed hash (`sitePoster.ts`), so the poster's "Your jobs" list finds this job. Not a
         // proof that the poster holds the address: that is recorded only when a link sent to it is opened.
         ...(buyerType === "site_operator" && !internalTest && posterEmailKey(emailLower)
@@ -2163,9 +2167,10 @@ export async function submitInboundRequest(req: Request, res: Response) {
     // The first private-link receipt was committed with the request above.
     // Delivery remains the outbox worker's responsibility.
 
-    // A described job posted by a signed-in site is listed now (its poster is proven by its account): it goes to the
+    // A described job is listed as it is posted (owner, 2026-12-02: its poster's proof is asked for only at the presses that
+    // share contact details), and so is an older job's card posted from an old page (`olderJobCard.ts`): it goes to the
     // approved companies at once, not at the sweep's next turn. Fire and forget; the sweep catches a lost call.
-    if (describedPost) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
+    if (describedPost || cardPost) void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
       .catch(() => undefined);
 
     // 8a. Draft the task brief, so there is something for the operator to

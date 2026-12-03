@@ -78,21 +78,24 @@ test("each answer's words reach the site with names, a lower-case business and c
     log("answers", { step: "site-view", state: answer.state, requestId: answer.job.requestId, shown: after.shown, leaks });
     expect.soft(leaks, `${answer.state}: nothing named or a contact detail reaches the site`).toEqual([]);
     await answer.job.page.screenshot({ path: `${SCREENS}/answers-site-${answer.state.replace(/ /g, "-").toLowerCase()}.png`, fullPage: true });
-    // What is emailed to the site: the answer's label and the link, never the words or the company's name.
+    // What is emailed to the site: the answer's label, the company's name once the job's poster is proven (owner, 2026-12-02:
+    // the company agreed the site sees its name), and the link; never the answer's words or a contact detail.
     const rows = (await outbox(request, answer.job.requestId)).filter(row => row.to === answer.job.email);
     const answered = rows.filter(row => row.kind === "company_answered");
     expect.soft(answered.length, `${answer.state}: one email to the site`).toBe(1);
     // The link's signed token is random letters and digits, read without it ("giBmH" in one read as "IBM", 2026-11-30).
     const mail = answered.map(row => `${row.subject}\n${row.body}`).join("\n").replace(/\/capture-upload\/[^\s?#]+/g, "/capture-upload/<token>");
-    expect.soft(leaksOf(mail, [...secrets, company.name, answer.keep]), `${answer.state}: the email names nothing`).toEqual([]);
+    expect.soft(leaksOf(mail, [...secrets, answer.keep]), `${answer.state}: the email carries no words or contact detail`).toEqual([]);
+    expect.soft(mail, `${answer.state}: the proven site's email names the company`).toContain(company.name);
     log("answers", { step: "site-email", state: answer.state, subject: answered[0]?.subject, body: answered[0]?.body });
   }
   // One delivery pass: what the mail provider would have been handed (to and subject only).
   const delivered = await deliverOutbox(request);
   log("answers", { step: "delivered", delivered });
-  // The subject says what the answer is (X-2, owner-approved 2026-11-30).
+  // The subject says what the answer is (X-2, owner-approved 2026-11-30), and which company once the poster is proven
+  // (owner, 2026-12-02). A test company's name is letters and spaces only.
   for (const answer of cases) expect.soft(delivered.filter(mail => mail.to.includes(answer.job.email)).map(mail => mail.subject))
-    .toContainEqual(expect.stringMatching(/^A deployment company (applied to|asked a question about|said|answered)/));
+    .toContainEqual(expect.stringMatching(new RegExp(`^${company.name} (applied to|asked a question about|said|answered)`)));
   // The company's page shows its own answer back, words as it typed them (they are its own).
   await page.goto(`/jobs/${jobs[0].requestId}`);
   await expect(page.getByRole("form", { name: "Your response" })).toBeVisible({ timeout: 60_000 });

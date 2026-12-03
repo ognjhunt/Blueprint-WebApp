@@ -4,6 +4,7 @@ import { placeKindOf } from "../utils/taskTargetChoiceContract";
 import { readJobFacts } from "../utils/jobFacts";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { JOB_DESCRIPTION_MAX_LENGTH, JOB_DESCRIPTION_TOO_LONG } from "../../client/src/lib/jobDescriptionLimit";
+import { DESCRIBED_JOB_AUTHORITY_VERSIONS } from "../../client/src/lib/siteSubmissionAuthority";
 import { SITE_REPLY_ONLY_CONTACT_DETAILS } from "../../client/src/lib/companiesRead";
 import { jobReadingOf } from "../utils/siteRobotFit";
 import { jobBriefOfRecord, jobBriefPending, jobDrawingOfRecord, requestJobBrief, siteJobBriefOf } from "../utils/jobBrief";
@@ -1230,9 +1231,10 @@ router.post("/:token/your-jobs", async (req: Request, res: Response) => {
 });
 
 /**
- * "Send it again" (stress test S-1, owner-approved 2026-11-30): the job's link email to its own address again, while its
- * poster is unproven, within the limits one address has (`siteLinkEmail.ts`). Any owner link of the job; the answer is the
- * same whatever happens, so it says nothing about the address or whether an email went.
+ * "Email me a code" (stress test S-1, owner-approved 2026-11-30; owner, 2026-12-02: any time): the job's link email, with a
+ * fresh 6-digit code, to its own address again, proven or not, within the limits one address has (`siteLinkEmail.ts`).
+ * The code proves the browser that types it (`posterEmailCode.ts`): how Accept works on a second device. Any owner link
+ * of the job; the answer is the same whatever happens, so it says nothing about the address or whether an email went.
  */
 router.post("/:token/link-email", csrfProtection, async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
@@ -1321,12 +1323,14 @@ router.post("/:token/contact-email", csrfProtection, async (req: Request, res: R
  * job is then listed once its poster is proven. Only the owner's link, only for a site in the United States, never a
  * withdrawn or internal test job. Nothing about a video is agreed by it.
  */
-const describedConsentSchema = z.object({ statementVersion: z.literal("2026-11-29.v7") }).strict();
+// The described-job statements in force (`DESCRIBED_JOB_AUTHORITY_VERSIONS`), recorded as pressed.
+const describedConsentSchema = z.object({ statementVersion: z.enum(DESCRIBED_JOB_AUTHORITY_VERSIONS) }).strict();
 router.post("/:token/description-consent", csrfProtection, async (req: Request, res: Response) => {
   const payload = verifyCaptureUploadToken(String(req.params.token || ""));
   if (!payload) return res.status(404).json({ error: "That link is not valid any more.", code: "capture_token_invalid" });
   if (payload.scope !== "owner") return res.status(403).json({ error: "This link is for recording only.", code: "capture_token_film_only" });
-  if (!describedConsentSchema.safeParse(req.body ?? {}).success)
+  const consent = describedConsentSchema.safeParse(req.body ?? {});
+  if (!consent.success)
     return res.status(400).json({ error: "The wording on this page has changed. Reload it and press the button again.", code: "statement_not_current" });
   if (!db) return res.status(503).json({ error: "Your job could not be posted just now. Try again." });
   try {
@@ -1339,7 +1343,7 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
       const record = (await tx.get(ref)).data();
       if (!record || isInternalTestJob(record)) return null;
       proven = posterProven(record);
-      const update = describedConsentWrite({ record, atIso: new Date().toISOString(),
+      const update = describedConsentWrite({ record, atIso: new Date().toISOString(), statementVersion: consent.data.statementVersion,
         taskStatement: typeof brief?.summary === "string" ? brief.summary : null });
       if (update) tx.update(ref, update as FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData>);
       return update;
@@ -1347,8 +1351,8 @@ router.post("/:token/description-consent", csrfProtection, async (req: Request, 
     if (!written) return res.status(409).json({ error: "This job cannot be posted this way.", code: "description_consent_unavailable" });
     void import("../utils/jobAutoSend").then(({ sendJobToCompaniesIfListed }) => sendJobToCompaniesIfListed(payload.requestId))
       .catch(() => undefined);
-    // Not proven yet, the job now waits on the emailed link and its page says to open it; a job started before
-    // 2026-11-29 holds only links that prove nothing (no `via`), so the press emails one that does (lane B, B-01).
+    // Not proven yet: a job started before 2026-11-29 holds only links that prove nothing (no `via`), so the press emails
+    // one that does (lane B, B-01), for the presses that share contact details. The job is listed without it.
     if (!proven) await emailFreshOwnerLink(payload.requestId)
       .catch(error => logger.warn({ error, requestId: payload.requestId }, "Could not email the job's link after the agreement"));
     return res.json({ ok: true });
@@ -1591,11 +1595,10 @@ async function siteOfferScope(params: StatusAnswerParams) {
   // A draft whose only missing piece is its video (owner, 2026-11-28): the site sees the offers that fit from its own
   // words and answers, with no request until the video is in. Every other closed job (withdrawn, held, older statement,
   // internal test) has another reason and sees none. No company sees the job or is told.
-  // A described job not listed yet (owner, 2026-11-29): its poster is not proven, or its sentence must be reworded. Its
-  // page works in full meanwhile: the offers that fit, with their buttons once the job is listed.
-  const describedWaiting = !access.listed && (access.reason === "poster_not_proven" || access.reason === "described_words_held");
-  // A described job that added a video while its poster is not proven waits on the proof as it did before the video
-  // (finding D-5): the same offers, waiting for the listing.
+  // A described job not listed yet (owner, 2026-11-29): its sentence must be reworded. Its page works in full meanwhile:
+  // the offers that fit, with their buttons once the job is listed. Its poster's proof never holds the listing (owner,
+  // 2026-12-02); it is asked for at the presses that share contact details (`siteProof.ts`).
+  const describedWaiting = !access.listed && access.reason === "described_words_held";
   const draft = !access.listed && ((access.reason === "video_required" && !params.videoReceived) || describedWaiting) && !internalTestCompany
     && !isInternalTestJob(params.request);
   const draftTaskFamily = draft ? await import("../utils/taskListingDetails").then(({ listingDetailsForSentence, sharedJobListing }) => {
@@ -1624,14 +1627,17 @@ async function siteOffersFor(params: StatusAnswerParams, scope: Awaited<ReturnTy
  * positions exactly what a described job's company page shows (`loadDescribedCompanyJobPage`), the success rule
  * included since companies read it (owner, 2026-11-29, C-2; stress test lane F's F-7: never more than they read).
  */
-async function describedCompaniesRead(params: StatusAnswerParams) {
+async function describedCompaniesRead(params: StatusAnswerParams,
+  /** An older job listed as its card only (`olderJobCard.ts`): its sentence alone, as its company page shows. */
+  card = false) {
   const [{ describedJobModelScreening, describedJobWordsForCompany }, { companiesReadSiteWords, knownSiteIdentity, siteSentenceSource,
     siteSuccessRuleSource, withSummaryLine }] = await Promise.all([import("../utils/describedJob"), import("../utils/companyJobPage")]);
   if (describedJobModelScreening())
-    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never);
+    return companiesReadSiteWords(params.requestId, params.request as Record<string, any>, params.brief as never, undefined, card);
   const known = await knownSiteIdentity(params.request as Record<string, any>).catch(() => null);
   if (!known) return null;
   const text = describedJobWordsForCompany(siteSentenceSource(params.brief as never), known);
+  if (card) return text ? { sentence: { text } } : {};
   const rule = describedJobWordsForCompany(siteSuccessRuleSource(params.brief as never), known);
   const view = { ...(text ? { sentence: { text } } : {}), ...(rule ? { successRule: { text: rule } } : {}) };
   // The job's summary line beside the words, as a company's page shows it (`jobSummaryLine.ts`).
@@ -1640,35 +1646,36 @@ async function describedCompaniesRead(params: StatusAnswerParams) {
 
 /**
  * Where a described job stands, for its own page (owner, 2026-11-29; spec 12): posted under v7 and listed, or waiting
- * for its poster's proof (the emailed link), or for its sentence to be reworded; how many companies asked for a video;
- * and, for a job started without a video under an older statement, that the one-press v7 agreement is offered. Null for
- * every other job.
+ * for its sentence to be reworded; how many companies asked for a video; and, for a job started without a video under an
+ * older statement, that the one-press v7 agreement is offered. Null for every other job. A job is listed whether or not
+ * its poster is proven (owner, 2026-12-02: "post and done"); `unproven` says the poster is not, so the page it was posted
+ * from may still correct its address (the status read adds `sentTo` there).
  */
-async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true }) {
-  const { describedJobHeldExcerpts, describedJobShares, postedAsDescribedJob } = await import("../utils/describedJob");
+async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true;
+  card?: true }) {
+  const { describedJobHeldExcerpts, describedJobShares, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
   const { videoAskSummaryOf } = await import("../utils/videoAsks");
   const record = params.request as Record<string, any>;
   if (isInternalTestJob(record) || record.request?.buyerType !== "site_operator" || record.capture_withdrawal) return null;
   const askers = videoAskSummaryOf(record).askers;
   if (describedJobShares(record)) {
     const listed = access.listed && access.described === true;
-    const waiting = access.reason === "poster_not_proven" ? "proof" as const : access.reason === "described_words_held" ? "words" as const : null;
-    // Waiting for the emailed link, and that email was held back by the daily email limits (its typed suppression record
-    // is on the job): the page says so and offers a new link instead of "Open the link we emailed you" (stress test B-1,
-    // owner-approved 2026-11-30). One boolean: never the reason or the limit.
-    const emailHeld = waiting === "proof" && Boolean(record.intake_message_suppression) && typeof record.intake_message_suppression === "object";
+    const waiting = access.reason === "described_words_held" ? "words" as const : null;
     // Held for a detail in its words: the parts that hold it, quoted from the site's own description for its own page (the
     // describe box's probes, 2026-11-30); the same words the page already shows the site, never sent to a company.
     const summary = (params.brief as { summary?: unknown } | null)?.summary;
     const heldAt = waiting === "words" ? describedJobHeldExcerpts(typeof summary === "string" ? summary : null) : [];
-    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(emailHeld ? { emailHeld: true as const } : {}),
-      ...(heldAt.length ? { heldAt } : {}), askers,
+    return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(heldAt.length ? { heldAt } : {}),
+      ...(posterProven(record) ? {} : { unproven: true as const }), askers,
       videoReceived: params.videoReceived };
   }
-  // A job started without a video under an older statement, in the United States: the page offers v7, once.
+  // A job started without a video under an older statement, in the United States: the page offers v7, once; also while
+  // it is listed as its card only (owner, 2026-12-02; `olderJobCard.ts`), which v7 shares in full.
+  const card = access.listed && access.card === true;
   if (!postedAsDescribedJob(record) && !params.videoReceived && record.request?.capture_region === "us"
-    && !projectWebsiteCaptureRights(record).consent_revoked && !access.listed)
-    return { posted: false as const, listed: false, agreementAvailable: true as const, askers, videoReceived: false };
+    && !projectWebsiteCaptureRights(record).consent_revoked && (!access.listed || card))
+    return { posted: false as const, listed: false, agreementAvailable: true as const, askers, videoReceived: false,
+      ...(card ? { card: true as const } : {}) };
   return null;
 }
 
@@ -1702,7 +1709,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       // Exactly what companies read of the site's own words (2026-11-24), shown on the site's page, only while companies
       // can see the job (a review of PR #1437: no paid pass for words no company reads).
       // A described job's words, exactly as its company page reads them (`describedJob.ts`).
-      access.listed && "described" in access && access.described ? describedCompaniesRead(params)
+      access.listed && "described" in access && access.described ? describedCompaniesRead(params, "card" in access && access.card === true)
         .catch(error => { logger.warn({ error, requestId: params.requestId }, "Could not read what companies read of the site's words"); return null; })
       : access.listed ? import("../utils/companyJobPage").then(({ companiesReadSiteWords }) => companiesReadSiteWords(params.requestId,
         params.request as Record<string, any>, params.brief as never))
@@ -1710,7 +1717,7 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
         : null,
       // The site is told, once, that companies see its other listed jobs beside this one (`SITE_ALSO_SEEN`): only while
       // this job is listed and the same proven poster has another listed job (`sitePoster.ts`).
-      sharing.state === "visible" && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
+      sharing.state === "visible" && !sharing.card && access.listed && !internalTestCompany && !isInternalTestJob(params.request)
         && import("../utils/sitePoster").then(({ posterHasOtherListedJob }) => posterHasOtherListedJob(params.requestId,
           params.request as Record<string, any>)).catch(() => false),
       describedJobView(params, access)]);
@@ -1727,7 +1734,8 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
       .catch(() => companies) : companies;
     // The kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`) are one of its answers: shown with its
     // words under "What companies read", only while companies can see the job, as they read it on its page.
-    const robotsWanted = access.listed ? robotPreferenceOf(params.request as Record<string, any>) : [];
+    // Not on a card: companies read none of its answers (`olderJobCard.ts`).
+    const robotsWanted = access.listed && !("card" in access && access.card) ? robotPreferenceOf(params.request as Record<string, any>) : [];
     const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
     return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
       ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
@@ -1738,10 +1746,11 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
 }
 
 /**
- * The page the job was posted from, while its poster is unproven (stress test S-1, owner-approved 2026-11-30): an owner link
- * that was handed to the browser, never emailed, of a guest site's job with an address. Only there is the address shown in
- * full (the site typed it in this browser), with "Send it again" and "Wrong address? Change it". An emailed link proves
- * the poster as it opens, or went to an address the job no longer holds, so it is never shown the address.
+ * The page the job was posted from (stress test S-1, owner-approved 2026-11-30): an owner link that was handed to the
+ * browser, never emailed, of a guest site's job with an address. Only there is the address shown in full (the site typed
+ * it in this browser): with "Wrong address? Change it" while its poster is unproven, and in the line that asks for the
+ * 6-digit code at Accept (owner, 2026-12-02). An emailed link proves the poster as it opens, or went to an address the job
+ * no longer holds, so it is never shown the address.
  */
 function postingPageOf(payload: { scope?: string; via?: "email" }, request: Awaited<ReturnType<typeof readRequestForStatus>>):
   request is NonNullable<typeof request> & { contactEmail: string } {
@@ -1750,18 +1759,22 @@ function postingPageOf(payload: { scope?: string; via?: "email" }, request: Awai
 }
 
 /**
- * Whether the job page offers "Got the email on another device? Enter the 6-digit code" (stress test S-2, owner-approved
- * 2026-11-30): an owner link that was handed to the browser (an emailed one marks the browser as it opens), of a site's
- * job with an address that needs the browser's mark (not proven by its signed-in account, not a test), from a browser that
- * does not hold it.
+ * Whether the job page takes the 6-digit code at Accept, "Ask to meet" and "Accept this offer", with "Email me a code"
+ * beside it (stress test S-2, owner-approved 2026-11-30; owner, 2026-12-02: any browser without the job's proof, proven
+ * poster or not): an owner link of a site's job with an address that needs the browser's mark (not proven by its signed-in
+ * account, not a test, not withdrawn), from a browser that does not hold it. Not on an emailed link that proves as it
+ * opens (this very read marks its browser). `held`: the job's first email was held back by the daily email limits, so no
+ * code has gone yet (X2-2; `firstEmailHeld`); "Email me a code" sends one, within the limits one address has.
+ * `unproven`: the job's poster is not proven yet, so the page it was posted from may show the address (S-1: never after).
  */
-async function codeEntryOffered(req: Request, payload: { scope?: string; via?: "email"; requestId: string },
-  request: Awaited<ReturnType<typeof readRequestForStatus>>): Promise<boolean> {
-  // Not while the job's first email is held back: no code was sent (X2-2; `firstEmailHeld`).
-  if (payload.scope !== "owner" || payload.via === "email" || !request?.contactEmail || request.captureRights.consent_revoked
-    || isInternalTestJob(request.answerSource) || request.answerSource.capture_withdrawal || firstEmailHeld(request.answerSource)) return false;
-  const { posterProvenByAccount } = await import("../utils/describedJob");
-  return !posterProvenByAccount(request.answerSource) && !browserHoldsSiteProof(req, payload.requestId, request.contactEmail);
+async function codeEntryOffered(req: Request, payload: { scope?: string; via?: "email"; iat?: number; requestId: string },
+  request: Awaited<ReturnType<typeof readRequestForStatus>>): Promise<{ held: boolean; unproven: boolean } | null> {
+  if (payload.scope !== "owner" || !request?.contactEmail || request.captureRights.consent_revoked
+    || isInternalTestJob(request.answerSource) || request.answerSource.capture_withdrawal
+    || emailedLinkProves(payload, request.answerSource)) return null;
+  const { posterProven, posterProvenByAccount } = await import("../utils/describedJob");
+  if (posterProvenByAccount(request.answerSource) || browserHoldsSiteProof(req, payload.requestId, request.contactEmail)) return null;
+  return { held: firstEmailHeld(request.answerSource), unproven: !posterProven(request.answerSource) };
 }
 
 /**
@@ -2068,11 +2081,15 @@ router.get("/:token/status", async (req: Request, res: Response) => {
       successThresholds: payload.scope === "owner" && !request?.captureRights.consent_revoked ? successThresholds : null,
       // Which robot most likely fits the job, for the owner only: a fit check against published specifications.
       answer: ownerAnswer && companyStatus ? { ...ownerAnswer, sharing: companyStatus.sharing, companies: companyStatus.companies } : ownerAnswer,
-      // This browser does not hold the job's mark, and the job needs one: the page offers the 6-digit code (S-2). Not on an
-      // emailed link, whose own open marks the browser (or which went to an address the job no longer holds).
-      ...(await codeEntryOffered(req, verifiedPayload, request) ? { proofCodeEntry: true } : {}),
-      // While its poster is unproven, the page it was posted from shows the address the link went to (S-1).
-      companyStatus: companyStatus?.described && "waiting" in companyStatus.described && companyStatus.described.waiting === "proof"
+      // This browser does not hold the job's mark, and the job needs one: the page takes the 6-digit code at the presses
+      // that need it, with "Email me a code" (S-2; owner, 2026-12-02). Not on an emailed link whose own open marks the
+      // browser. The address the code goes to, in full, only on the page the job was posted from while its poster is
+      // unproven (S-1).
+      ...await codeEntryOffered(req, verifiedPayload, request).then(entry => entry ? { proofCodeEntry: true,
+        ...(entry.held ? { proofCodeHeld: true } : {}),
+        ...(entry.unproven && postingPageOf(verifiedPayload, request) ? { proofCodeTo: request.contactEmail } : {}) } : {}),
+      // While its poster is unproven, the page it was posted from shows the job's address, to correct it (S-1).
+      companyStatus: companyStatus?.described && "unproven" in companyStatus.described && companyStatus.described.unproven === true
         && postingPageOf(verifiedPayload, request)
         ? { ...companyStatus, described: { ...companyStatus.described, sentTo: request.contactEmail } } : companyStatus,
       // The site's tap answers to the few quick questions (PACKAGE_E E1), for the owner only.

@@ -12,7 +12,9 @@
  * ONE predicate decides who may see jobs: `companyMaySeeJobs(record)` = approved, a deployment company (never a
  * technology partner), and a current acceptance. The viewer gate (`resolveViewerAccess`: library, job page, answer
  * route), every media request and introduction (`companyStillApproved`), the answer route's transaction, the automatic
- * send, and the dispatch gates of the new-job email and both introduction emails (`introductionMayProceed`) call it.
+ * send, and the dispatch gate of the new-job email call it. The dispatch gate of both introduction emails
+ * (`introductionMayProceed`) asks only that the company is still an approved deployment company
+ * (`companyMayCompleteIntroduction`, owner 2026-12-02): the press it follows needed the current Terms.
  * An outcome question to a company is NOT gated on Terms: it goes while the company is still an approved deployment
  * company (`isApprovedDeploymentCompanyRecord`, in `jobOutcomeGate.ts`), since it asks about an introduction already made.
  *
@@ -90,6 +92,17 @@ export function isApprovedDeploymentCompanyRecord(record: AccessLike): boolean {
  */
 export function companyMayActOnJob(job: unknown, companyId: unknown, company: AccessLike): boolean {
   return isInternalTestPair(companyId, company, job) || companyMaySeeJobs(company);
+}
+
+/**
+ * Who an introduction ALREADY PRESSED may still go to when its emails go (owner, 2026-12-02): the pair, as
+ * `companyMayActOnJob` reads it, or a company still approved as a deployment company (`isApprovedDeploymentCompanyRecord`),
+ * whatever its Terms state now. The press itself (`requestIntroduction`) needed the current Terms, as every new press and
+ * every view of a job does; a Terms version that stops counting between the press and the email does not cancel the
+ * introduction both sides agreed to. The email's other checks stand (`introductionMayProceed`).
+ */
+export function companyMayCompleteIntroduction(job: unknown, companyId: unknown, company: AccessLike): boolean {
+  return isInternalTestPair(companyId, company, job) || isApprovedDeploymentCompanyRecord(company);
 }
 
 /**

@@ -43,7 +43,7 @@ import { captureUploadUrlFor } from "./captureUploadToken";
 import { decryptFieldValue } from "./field-encryption";
 import { sealShared } from "./introductionShared";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION,
-  isIntroductionPath, isIntroductionStatementVersion, type IntroductionPath } from "../../client/src/lib/siteIntroductions";
+  introductionPressInForce, isIntroductionPath, isIntroductionStatementVersion, type IntroductionPath } from "../../client/src/lib/siteIntroductions";
 import { acceptedBookingUrl, type PilotOfferTerms } from "../../client/src/lib/pilotOffers";
 
 export type IntroductionRefusal = "statement_not_current" | "not_listed" | "not_interested" | "consent_missing"
@@ -146,7 +146,7 @@ export function estimateAtAccept(answer: Record<string, any> | undefined): Accep
 const INTRODUCTION_READ_LIMIT = 1000;
 
 export async function requestIntroduction(input: { requestId: string; alias: string; actor: "site";
-  /** The recorded statement beside "Introduce us" the site agreed to: it must be the current one. */
+  /** The recorded statement beside Accept the site agreed to: one in force for this job (`INTRODUCTION_STATEMENTS_IN_FORCE`). */
   statementVersion?: string | null;
   /**
    * The time of the company's answer the site read beside Accept (its `updatedAtIso`, as the page showed it). An answer
@@ -169,7 +169,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
   deps: IntroductionDeps = {}): Promise<IntroductionResult> {
   if (!db) throw new Error("introduction_store_unavailable");
   // Pressing the button is the site's agreement to give the company its details, under the sentence it was shown: one
-  // of the recorded versions here, and below, inside the transaction, the one that is true for this job.
+  // of the recorded versions here, and below, inside the transaction, one whose words cover what this job gives.
   if (!isIntroductionStatementVersion(input.statementVersion)) return { ok: false, reason: "statement_not_current" };
   const store = db;
   const now = deps.now ?? (() => new Date());
@@ -232,12 +232,15 @@ export async function requestIntroduction(input: { requestId: string; alias: str
     // The job's one title for companies, as its new-job email and its page name it (`companyJobTitle.ts`; C2-2, C-17):
     // read once the site's details are, so a press whose details cannot be read fails as before.
     const title = await companyJobTitleFor(input.requestId);
-    // The sentence the site agreed to must be the one true for what this job gives (`introductionStatementVersionFor`):
-    // a page showing another (an old tab, or a record that changed) is refused before anything is recorded.
-    const statementVersion = introductionStatementVersionFor(site);
-    // The true sentence goes back with the refusal, so a page that could not tell which is true (its read of the job
-    // failed) shows that one next, rather than ask the site to reload into the same refusal.
-    if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
+    // The sentence the site agreed to must cover what this job gives (`introductionStatementVersionFor`, owner 2026-12-02:
+    // `INTRODUCTION_STATEMENTS_IN_FORCE`): a page showing one that says less (an old tab, or a record that changed) is
+    // refused before anything is recorded. The true sentence goes back with the refusal, so a page that could not tell
+    // which is true (its read of the job failed) shows that one next, rather than ask the site to reload into the same refusal.
+    const trueVersion = introductionStatementVersionFor(site);
+    if (!introductionPressInForce(input.statementVersion, trueVersion))
+      return { ok: false, reason: "statement_not_current", statementVersion: trueVersion };
+    // Recorded as the version the site pressed beside, never rewritten to the true one.
+    const statementVersion = input.statementVersion;
     const companyRowRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(introductionCompanyKey(input.requestId, companyId, attempt));
     const siteRowRef = store.collection(CAPTURE_OUTBOX_COLLECTION).doc(introductionSiteKey(input.requestId, companyId, attempt));
     const [companyRow, siteRow] = [await tx.get(companyRowRef), await tx.get(siteRowRef)];
@@ -272,7 +275,7 @@ export async function requestIntroduction(input: { requestId: string; alias: str
         revision: typeof company.decidedAtIso === "string" ? company.decidedAtIso : null });
       const message = introductionCompanyEmail({ site, jobUrl, contactName: companyShared.contactName,
         answerLabel: COMPANY_RESPONSE_LABELS[answer!.state as CompanyResponseState],
-        // The word of the sentence the site agreed to: "the place you gave us", or the older "address".
+        // The word of the sentence the site pressed beside: "the place you gave us", or the older "address".
         placeLabel: statementVersion === INTRODUCTION_REQUEST_STATEMENT_VERSION ? "Place" : "Address", path, title });
       tx.create(companyRowRef, buildOutboxEntry({ idempotencyKey: companyRowRef.id, requestId: input.requestId,
         kind: INTRODUCTION_COMPANY_KIND, to: companyEmail, subject: message.subject, body: message.body,

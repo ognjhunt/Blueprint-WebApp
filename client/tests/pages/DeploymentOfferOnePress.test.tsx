@@ -69,7 +69,7 @@ describe("a company's home", () => {
 });
 
 describe("the offer form", () => {
-  it("shows Jobs you take first, then the robots, the rest folded under More about your offer (optional), and Publish before the folded fields", async () => {
+  it("shows Jobs you take first, then the switch and the robots, the rest folded under More about your offer (optional), and Publish before the folded fields", async () => {
     fetchMock.mockResolvedValueOnce(read(null));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
@@ -80,11 +80,16 @@ describe("the offer form", () => {
     expect(within(more).getByText("More about your offer (optional)", { selector: "summary > span" })).toBeVisible();
     for (const label of [/Heaviest item/, "Booking link (optional)"]) expect(within(more).getByRole("textbox", { name: label })).not.toBeVisible();
     expect(within(more).getByRole("spinbutton", { name: "First stage, in weeks" })).not.toBeVisible();
-    // Outside the fold: the required kinds of job and, under the statement that lists them, the robots, both chosen by
-    // picture (owner, 2026-12-01); Publish is not inside it.
+    // Outside the fold: the required kinds of job, "Agree to meet as soon as a site asks" right under them (owner,
+    // 2026-12-02) and, under the statement that lists them, the robots, both chosen by picture (owner, 2026-12-01); Publish
+    // is not inside it.
     const robots = within(form).queryByRole("group", { name: "Which robots do this job?" });
+    const agree = within(form).getByRole("switch", { name: "Agree to meet as soon as a site asks" });
+    expect(more.contains(agree)).toBe(false);
+    expect(kinds.compareDocumentPosition(agree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    if (robots) expect(agree.compareDocumentPosition(robots) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...form.querySelectorAll("input, select, textarea")].filter(field => !more.contains(field))
-      .every(field => kinds.contains(field) || Boolean(robots?.contains(field)))).toBe(true);
+      .every(field => kinds.contains(field) || field === agree || Boolean(robots?.contains(field)))).toBe(true);
     const publish = within(form).getByRole("button", { name: "Publish" });
     expect(more.contains(publish)).toBe(false);
     expect(publish).toBeVisible();

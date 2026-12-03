@@ -248,6 +248,8 @@ const URLS = /https?:\/\/[^\s<>"]+/g;
  * - to a site, where the product names no company: none of a company's secrets (name, email, website).
  */
 export function audit(rows: Row[], context: { siteSecrets: Record<string, string[]>; companySecrets: string[];
+  /** Company names a proven site's answer emails may carry (owner, 2026-12-02: the company agreed the site sees its name). */
+  companyNamesForProvenSite?: string[];
   companyEmails: string[]; allowedHosts?: string[] }): Issue[] {
   const issues: Issue[] = [];
   const origin = new URL(ORIGIN).origin;
@@ -271,11 +273,15 @@ export function audit(rows: Row[], context: { siteSecrets: Record<string, string
         for (const secret of secrets) if (secret && words.toLowerCase().includes(secret.toLowerCase()))
           add("site_secret_to_company", `${requestId}: ${secret}`);
     }
-    // Stress test 3 (2026-12-01): the site emails that came since, which name no company either (AGENTS.md: "naming no
-    // company, as no site email does before an introduction").
+    // Stress test 3 (2026-12-01): the site emails that came since, which name no company either, but for the answers a
+    // proven site is emailed (above).
     if (!toCompany && ["site_video_asked", "site_offers_fit", "company_answered", "site_reply_reminder", "task_received",
+      // `job_link_reminder` was retired by the owner on 2026-12-02; kept here so a row queued before is still read.
       "site_application_reminder", "pilot_request_ended_site", "job_link_reminder", "your_jobs", "fresh_link"].includes(row.kind)) {
-      for (const secret of context.companySecrets) if (secret && words.toLowerCase().includes(secret.toLowerCase()))
+      // Since 2026-12-02 (owner) a proven site's emails about a company's answer, and the reminder that one waits, name the
+      // company: the name it agreed the site sees. Never its email or website, and no other site email names one.
+      const named = ["company_answered", "site_application_reminder"].includes(row.kind) ? new Set(context.companyNamesForProvenSite ?? []) : new Set<string>();
+      for (const secret of context.companySecrets) if (secret && !named.has(secret) && words.toLowerCase().includes(secret.toLowerCase()))
         add("company_secret_to_site", secret);
     }
   }

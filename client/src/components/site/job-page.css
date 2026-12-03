@@ -234,6 +234,7 @@
 .bare-screen .site-job-facts.jp-section { margin: var(--jp-6) 0 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .bare-screen .site-job-facts .site-job-facts-heading.jp-section-title { margin: 0; color: var(--bare-ink); font-size: 18px; }
 .bare-screen .site-job-facts .jp-facts-card { margin-top: var(--jp-3); }
+.bare-screen .jp-facts-card .dj-we-read { margin: 0 0 var(--jp-4); }
 .bare-screen .jp-facts-card .site-job-fact-question { margin: 0; color: var(--bare-ink); font-size: 18px; font-weight: 650; line-height: 1.35;
   letter-spacing: -.01em; }
 .bare-screen .jp-facts-card .site-job-fact-question:focus { outline: none; }

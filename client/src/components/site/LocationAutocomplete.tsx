@@ -7,7 +7,8 @@
  * streets as well as its places, each labelled with its house number and street; "Use my location" fills the nearest
  * street address. The address stays with the site: companies see the city and state only. A picked place reports its
  * city, state and country from the provider's own structured parts (`placeParts.ts`), never its street, postal code,
- * place id or coordinates, and the country comes only from a picked place, never from typed text.
+ * place id or coordinates. This field reads no country from typed text: the form does that only when `settle` finds no
+ * provider can answer for it (owner, 2026-12-02; `typedUsAddress.ts`).
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { getGoogleMapsApiKey } from "@/lib/client-env";

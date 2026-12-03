@@ -589,9 +589,11 @@ router.post(
     const input = z.object({
       requestId: id,
       siteLocation: z.string().trim().max(300).default(""),
-      // The picked place's structured parts, as the start form sends them (`siteLocationParts`); any other key is dropped.
+      // The picked place's structured parts, as the start form sends them (`siteLocationParts`), or a US address typed when
+      // no provider could answer for it ("typed", owner 2026-12-02; read again by the intake, `typedPlaceMetadata`); any
+      // other key is dropped.
       siteLocationMetadata: z.object({
-        source: z.enum(["google_places", "photon"]),
+        source: z.enum(["google_places", "photon", "typed"]),
         city: z.string().trim().max(100).optional(),
         state: z.string().trim().max(100).optional(),
         country: z.string().trim().regex(/^[A-Za-z]{2}$/).optional(),

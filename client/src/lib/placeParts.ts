@@ -6,9 +6,12 @@
  * read here.
  */
 
-/** What the start form sends as `siteLocationMetadata`: these four keys and nothing else. */
+/**
+ * What the start form sends as `siteLocationMetadata`: these four keys and nothing else. "typed" is a US address typed
+ * when no provider could answer for it (owner, 2026-12-02; `typedUsAddress.ts`), never kept in a draft.
+ */
 export interface SiteLocationParts {
-  source: "google_places" | "photon";
+  source: "google_places" | "photon" | "typed";
   city?: string;
   state?: string;
   country?: string;

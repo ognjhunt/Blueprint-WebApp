@@ -12,7 +12,9 @@
  * is taken OUT of what companies read (`siteIdentity.ts`), never to the Pipeline's digest-bound task context.
  *
  * Mirrors the deployment company check (`companyCheck.ts`). Plain code decides: the job is a listed site job whose
- * poster's email is a work address (never a personal or throwaway provider, never an internal test job); the company's
+ * poster is proven (`describedJob.posterProven`: a verified account, or the emailed link or code; owner, 2026-12-02: a job
+ * is listed before its poster is proven, and an unproven address may not be the site's, so its domain is never read for
+ * it), and whose poster's email is a work address (never a personal or throwaway provider, never an internal test job); the company's
  * website is `https://{email domain}` (then the `www.` host), fetched through the SSRF guard (`fetchPinnedPublicText`)
  * and still on that domain after redirects; nothing usable is recorded plainly, with no model call; a recent research of
  * the same domain (30 days) is reused instead of paying again; the job's one cap, a daily cap and a per-domain daily cap
@@ -37,6 +39,7 @@ import { emailDomain, isPersonalEmailDomain, pageText, quoteOnPage } from "./com
 import { dailyCapSubjectKey } from "./durableDailyCaps";
 import { decryptFieldValue, encryptFieldValue } from "./field-encryption";
 import { isInternalTestJob } from "./internalTestJob";
+import { posterProven } from "./describedJob";
 import { fetchPinnedPublicText } from "./publicFetchGuard";
 import { SITE_COMPANY_RESEARCH_FIELD } from "./siteIdentity";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
@@ -69,9 +72,9 @@ const MODEL_DEADLINE_MS = 45_000;
 const MIN_PAGE_TEXT = 40;
 const SWEEP_PER_PASS = 5;
 /**
- * At most this many due jobs looked at a pass. Unlisted jobs (unproven, withdrawn) are passed over without counting
- * against the five researched, and their next look moves back, so old abandoned posts cannot keep later listed jobs
- * waiting (review of PR 1493).
+ * At most this many due jobs looked at a pass. Jobs not listed (held, withdrawn), and listed jobs whose poster is not proven
+ * yet, are passed over without counting against the five researched, and their next look moves back, so old abandoned posts
+ * cannot keep later listed jobs waiting (review of PR 1493).
  */
 const SWEEP_EXAMINED_PER_PASS = 50;
 const SWEEP_BACKFILL = "site_company_research_due_backfill";
@@ -302,10 +305,19 @@ async function takeDailyShares(domain: string, now: Date): Promise<"ok" | "daily
 
 /* ------------------------------------------------------------------------------------------- one job */
 
-/** A site's job, not an internal test job: the only jobs researched. */
+/**
+ * A site's job, not an internal test job, whose poster is proven: the only jobs researched. Listed is not enough (owner,
+ * 2026-12-02): a job is listed before its poster is proven, and a typed address may not be the site's.
+ */
 export function researchableJob(record: Record<string, any> | null | undefined): boolean {
   return Boolean(record) && record!.request?.buyerType === "site_operator" && !isInternalTestJob(record!)
-    && !record!.workspace_evaluation;
+    && !record!.workspace_evaluation && posterProven(record);
+}
+
+/** A site's job that would be researched but for its poster's proof, which may still come (its emailed link or code). */
+export function awaitingPosterProof(record: Record<string, any> | null | undefined): boolean {
+  return Boolean(record) && record!.request?.buyerType === "site_operator" && !isInternalTestJob(record!)
+    && !record!.workspace_evaluation && !posterProven(record);
 }
 
 /**
@@ -391,7 +403,7 @@ export async function researchSiteCompany(jobId: string, deps: SiteCompanyResear
   const now = deps.now();
   const { loadCompanyJobAccess } = await import("./teamJobAccess");
   const { record, access } = await loadCompanyJobAccess(jobId);
-  // Only once the job is listed (its poster proven): a junk post costs nothing.
+  // Only once the job is listed and its poster proven (`researchableJob`): a junk post costs nothing.
   if (!record || !researchableJob(record) || !access.listed) return null;
   const prior = record[SITE_COMPANY_RESEARCH_FIELD] ?? null;
   if (!siteCompanyResearchDue(prior, now.getTime())) return null;
@@ -478,7 +490,9 @@ export async function sweepSiteCompanyResearch(deps: SiteCompanyResearchDeps = d
   await backfillDuePage({ name: SWEEP_BACKFILL, field: SITE_COMPANY_RESEARCH_DUE_FIELD, pageSize: 100, nowMs,
     query: store.collection("inboundRequests").where("public_task_listing.consentVersion", "==", JOB_SHARED_LISTING_VERSION),
     visit: async doc => {
-      const due = researchableJob(doc.data()) ? siteCompanyResearchDueAtMs(doc.data()?.[SITE_COMPANY_RESEARCH_FIELD], nowMs) : null;
+      // A job waiting only for its poster's proof is given its time too: the pass looks at it again until the proof comes.
+      const due = researchableJob(doc.data()) ? siteCompanyResearchDueAtMs(doc.data()?.[SITE_COMPANY_RESEARCH_FIELD], nowMs)
+        : awaitingPosterProof(doc.data()) ? nowMs : null;
       if (due !== null) await stampDueIfMissing(doc.ref, SITE_COMPANY_RESEARCH_DUE_FIELD, due);
     } });
   const { loadCompanyJobAccess, unlistedJobRecheckAtMs } = await import("./teamJobAccess");
@@ -486,11 +500,17 @@ export async function sweepSiteCompanyResearch(deps: SiteCompanyResearchDeps = d
   for (const doc of await dueDocs("inboundRequests", SITE_COMPANY_RESEARCH_DUE_FIELD, nowMs, SWEEP_EXAMINED_PER_PASS)) {
     if (stored >= SWEEP_PER_PASS) break;
     const record = doc.data() ?? {};
-    let next = researchableJob(record) && record.public_task_listing?.consentVersion === JOB_SHARED_LISTING_VERSION
-      ? siteCompanyResearchDueAtMs(record[SITE_COMPANY_RESEARCH_FIELD], nowMs) : null;
+    // Listed before its poster is proven (owner, 2026-12-02: a job is listed as it is posted): looked at again later, so a
+    // proof made since starts its research; never researched before it.
+    const listed = record.public_task_listing?.consentVersion === JOB_SHARED_LISTING_VERSION;
+    let next = listed && researchableJob(record) ? siteCompanyResearchDueAtMs(record[SITE_COMPANY_RESEARCH_FIELD], nowMs)
+      : listed && awaitingPosterProof(record) ? nowMs : null;
     try {
       if (next !== null && next <= nowMs) {
-        if (!(await loadCompanyJobAccess(doc.id, record)).access.listed) next = unlistedJobRecheckAtMs(record, nowMs);
+        const { access } = await loadCompanyJobAccess(doc.id, record);
+        // An older job listed as its card only (`olderJobCard.ts`) is never read about: nothing is spent on it but its name check.
+        if ("card" in access && access.card === true) next = null;
+        else if (!access.listed || awaitingPosterProof(record)) next = unlistedJobRecheckAtMs(record, nowMs);
         else {
           const result = await researchSiteCompany(doc.id, deps);
           if (result) stored += 1;

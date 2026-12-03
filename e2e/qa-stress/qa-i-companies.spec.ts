@@ -135,8 +135,10 @@ test("I-accounts: an unverified, spoofed, self-promoted or cross-role account re
     offer: await as(unverifiedToken, "GET", `/api/site-worlds/pilot-offer`),
     acceptTerms: await as(unverifiedToken, "POST", `/api/robot-team-access/accept-terms`, { acceptedTerms: true, termsVersion: "x", privacyVersion: "x" }),
   };
-  // An approved company on a job that is not listed (its poster never proven): the page and the PDF stay closed.
-  const unlisted = await postJob(request, { email: `site-i-71-${stamp}@example.test` });
+  // An approved company on a job that is not listed (its words hold a phone number; a job whose poster is not proven is
+  // listed since 2026-12-02): the page and the PDF stay closed.
+  const unlisted = await postJob(request, { email: `site-i-71-${stamp}@example.test`,
+    task: "Pick up each sealed carton from the end of the conveyor and place it on the cart. Call 614-555-0142 first." });
   const notListed = { page: await as(real.idToken, "GET", `/api/site-worlds/jobs/${unlisted.requestId}`),
     pdf: await as(real.idToken, "GET", `/api/site-worlds/jobs/${unlisted.requestId}/summary.pdf`),
     videoAsk: await as(real.idToken, "POST", `/api/site-worlds/jobs/${unlisted.requestId}/video-ask`, {}) };

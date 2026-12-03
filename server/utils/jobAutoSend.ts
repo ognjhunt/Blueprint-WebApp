@@ -25,7 +25,8 @@
  * minutes, then hourly (`company_auto_send_check`), not every minute; what could change the answer sends it at once.
  *
  * Nothing identifying the site is written here: the email carries the job's one title for companies (`companyJobTitle.ts`),
- * the kind of job, the country and the job's link.
+ * the kind of job, the country, the job's link and (owner, 2026-12-02) the summary's chips and the description's first
+ * lines exactly as a company reads them on the job's page after the name check (`newJobEmailWords`), none until then.
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
@@ -39,7 +40,9 @@ import { loadCompanyJobAccess } from "./teamJobAccess";
 import { companyJobHeadline, countryOf } from "./companyJobPage";
 import { companyJobTitleToSettle, storeSettledCompanyJobTitle } from "./companyJobTitle";
 import { readJobFacts } from "./jobFacts";
-import { rateInWords } from "../../client/src/lib/companyJobPage";
+import { posterVerifiedForCompanies } from "./jobValidated";
+import { jobHeadline, rateInWords } from "../../client/src/lib/companyJobPage";
+import type { JobSummaryFields } from "../../client/src/lib/jobSummaryLine";
 import { jobTitleForDisplay } from "../../client/src/types/taskBrowse";
 import { JOB_SHARED_LISTING_VERSION } from "./taskListingDetails";
 import { companyJobEmailChoice, companyWantsJobEmails, NEW_JOB_ALERT_SCHEMA, newJobAlertKey, OPEN_JOBS_ALERT_MAX_JOBS,
@@ -110,7 +113,7 @@ type PlannedEmail = { id: string; email: string; revision: string | null; scope:
 /** What one call of the send carries from its claim to its turns: the job's lines, read once, as one email reads them. */
 type SendRun = { requestId: string; jobRef: FirebaseFirestore.DocumentReference; rowsAtIso: string; title: string;
   kind: string; country: string | null; often: string[]; fitJob: Awaited<ReturnType<typeof pilotFitJobOf>>;
-  sweep: boolean; now: () => Date };
+  sweep: boolean; now: () => Date; sentence: string | null; summary: JobSummaryFields | null; posterEmailVerified: boolean | null };
 type Turn = { next: string } | { done: { count: number; emailed: number; sentAtIso: string } }
   | { stopped: "not_listed" | "already_sent" | "no_companies" };
 
@@ -219,7 +222,8 @@ async function sendTurn(store: FirebaseFirestore.Firestore, run: SendRun, reache
         continue;
       }
       const message = newJobEmail({ to: company.email, jobUrl: jobEmailUrl(companyJobUrl(run.requestId), run.requestId, company),
-        kind: run.kind, country: run.country, title: run.title, facts: run.often, scope: company.scope });
+        kind: run.kind, country: run.country, title: run.title, facts: run.often, scope: company.scope, sentence: run.sentence,
+        summary: run.summary, posterEmailVerified: run.posterEmailVerified });
       // Created, never overwritten: a turn done twice would fail here rather than email anyone again.
       tx.create(store.collection(CAPTURE_OUTBOX_COLLECTION).doc(newJobAlertKey(run.requestId, company.id)), buildOutboxEntry({
         idempotencyKey: newJobAlertKey(run.requestId, company.id), requestId: run.requestId, kind: "robot_team_new_task",
@@ -285,6 +289,10 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     else listed = Boolean(before?.access.listed);
     return { sent: false, reason: listed ? "no_companies" : "not_listed" };
   }
+  // The site's words as a company reads them on the job's page now, once the title's wait above has let the name check and
+  // the summary line land (owner, 2026-12-02): read only, never held for a digest (it reads them again as it goes).
+  const words = before?.record && before.access.listed
+    ? await import("./jobSummaryLine").then(({ newJobEmailWords }) => newJobEmailWords(requestId)) : null;
   // The claim: a small transaction that marks the job as being sent, with its title, before any company's turn.
   const claim = await store.runTransaction(async (tx): Promise<{ result: AutoSendResult } | { run: SendRun }> => {
     const { record, access } = await loadCompanyJobAccess(requestId, undefined, tx);
@@ -304,8 +312,12 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
     const fitJob = await pilotFitJobOf(record as Record<string, any>, access.details.taskFamily);
     const country = await countryOf(record);
     // The job's title as settled above, stored with the send, and how often it runs, as its page leads with them
-    // (`rateInWords`); the category title when none could be settled (the site's identity could not be read).
-    const title = storeTitle() ?? companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null);
+    // (`rateInWords`); the category title when none could be settled (the site's identity could not be read). An older job
+    // listed as its card only (`olderJobCard.ts`): its category title and none of its answers.
+    const card = "card" in access && access.card === true;
+    const title = storeTitle() ?? (card ? jobHeadline({ kind: null, object: null, actions: [], taskFamily: access.details.taskFamily,
+      fallback: jobTitleForDisplay(access.details.title) })
+      : companyJobHeadline(record, access.details.taskFamily, jobTitleForDisplay(access.details.title), null));
     const atIso = at.toISOString();
     const fanOut = fanOutOf(record) ?? { schemaVersion: 1, sentAtIso: atIso, after: null, count: 0, emailed: 0 };
     // Looked at again in a minute if this call is cut off before its last turn.
@@ -313,7 +325,11 @@ export async function sendJobToApprovedCompanies(requestId: string, now: () => D
       nextAtMs: at.getTime() + AUTO_SEND_CHECK_STEPS_MS[0], checkedAtMs: at.getTime(), checks: checkOf(record)?.checks ?? 0,
       reason: "sending" } satisfies Check }, { merge: true });
     return { run: { requestId, jobRef, rowsAtIso: atIso, title, kind: access.details.taskFamily, country,
-      often: rateInWords(readJobFacts(record)), fitJob, sweep, now } };
+      often: card ? [] : rateInWords(readJobFacts(record)), fitJob, sweep, now,
+      // The job's first lines and chips (the screened words), and whether its poster's email is verified, as the job's card and
+      // page say it (owner, 2026-12-02; `jobValidated.ts`), the same for every company's email of this send.
+      sentence: words?.sentence ?? null, summary: words?.summary ?? null,
+      posterEmailVerified: posterVerifiedForCompanies(record, "described" in access && access.described === true) } };
   });
   if ("result" in claim) return claim.result;
   let reached: string | null = null;
@@ -570,9 +586,11 @@ export async function sweepAutomaticSends(pageSize = 100, options: { asOfMs?: nu
 
 /**
  * The worker's sweep, on the automation leader lease, once a minute. The same pass queues any simulation-ready notice a
- * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the one
- * reminder of an unopened job link (`jobLinkReminder.ts`), the daily digests of new jobs (`jobDigest.ts`), and at most five
- * owed company website icons (`companyMark.ts`).
+ * lost call left owed (`simulationReadyNotice.ts`), the site's one offer-fits notice (`siteOfferNotice.ts`), the older
+ * jobs listed as their card and the one email asking an older job's site to agree to the current statement
+ * (`olderJobCard.ts`, `olderJobAgreementEmail.ts`), the daily digests of new jobs (`jobDigest.ts`), and at most five owed
+ * company website icons (`companyMark.ts`). The reminder of an unopened job link is gone (owner, 2026-12-02): a job is
+ * listed as it is posted, so there is nothing to remind.
  */
 export function startAutomaticSendWorker(options: { intervalMs?: number; lease?: AutomationLeaderLease } = {}) {
   // A pull request preview shares the production store and must never send anything.
@@ -588,11 +606,18 @@ export function startAutomaticSendWorker(options: { intervalMs?: number; lease?:
         await sweepAutomaticSends();
         await import("./simulationReadyNotice").then(({ sweepSimulationReadyNotices }) => sweepSimulationReadyNotices())
           .catch(error => logger.warn({ err: error }, "Simulation-ready notice sweep failed; it will retry"));
+        // A simulation a company asked for that can no longer be built: each company that asked is told once (owner, 2026-12-02).
+        await import("./simulationReadyNotice").then(({ sweepSimulationNotBuiltNotices }) => sweepSimulationNotBuiltNotices())
+          .catch(error => logger.warn({ err: error }, "Simulation-not-built notice sweep failed; it will retry"));
         await import("./siteOfferNotice").then(({ sweepSiteOfferNotices }) => sweepSiteOfferNotices())
           .catch(error => logger.warn({ err: error }, "Offer-fits notice sweep failed; it will retry"));
-        // The one reminder a guest's described job is owed 24 hours after posting while its link is unopened (X-1).
-        await import("./jobLinkReminder").then(({ sweepJobLinkReminders }) => sweepJobLinkReminders())
-          .catch(error => logger.warn({ err: error }, "Job link reminder sweep failed; it will retry"));
+        // Older jobs (owner, 2026-12-02): those whose own agreement covered a card are listed as it, once a day at most
+        // (`olderJobCard.ts`); then the sites of the rest, and of the cards with a video, are asked once to agree to the
+        // current statement (`olderJobAgreementEmail.ts`).
+        await import("./olderJobCard").then(({ sweepOlderJobCards }) => sweepOlderJobCards())
+          .catch(error => logger.warn({ err: error }, "Older job card sweep failed; it will retry"));
+        await import("./olderJobAgreementEmail").then(({ sweepOlderJobAgreementEmails }) => sweepOlderJobAgreementEmails())
+          .catch(error => logger.warn({ err: error }, "Older job agreement email sweep failed; it will retry"));
         // The "video added" emails a described job still owes the companies that asked for one (`videoAsks.ts`).
         await import("./videoAsks").then(({ sweepVideoAddedNotices }) => sweepVideoAddedNotices())
           .catch(error => logger.warn({ err: error }, "Video-added notice sweep failed; it will retry"));

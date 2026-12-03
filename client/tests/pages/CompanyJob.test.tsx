@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { JOB_CARD_ONLY_LINE } from "@/lib/olderJobCard";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MEET_WORDS_VERSION, NO_CHARGE_TERMS_VERSION } from "@/lib/legalAcceptance";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -547,6 +548,18 @@ describe("the company's page for one job", () => {
     expect(page).not.toHaveTextContent(/first look|Universal Robots|Fits if the item|And 27 more|Most likely to fit/i);
   });
 
+  // Owner, 2026-12-02: a package that stopped short (at the job's cap it ships what it has, flagged) says what it is missing.
+  it("says plainly what a package is missing: the job's object, the rule for what counts as done", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ simulation: { state: "not_finished" },
+      simulationDownload: { state: "ready", url: "/api/company-media/jobs/job-1/simulation.zip?x=1", sizeBytes: 170_400_000,
+        fileName: "simulation-1a2b3c4d.zip", objectIncluded: false, successRuleIncluded: false } }) }) });
+    render(<CompanyJob />);
+    await screen.findByRole("link", { name: "Download the simulation (170 MB)" });
+    const section = screen.getByRole("region", { name: "Simulation of the site" });
+    expect(within(section).getByText("This simulation is the site's room. Nothing in it is set up as a separate object a robot can move.")).toBeVisible();
+    expect(within(section).getByText("This simulation has no rule for what counts as done.")).toBeVisible();
+  });
+
   it("offers only Apply, Not a fit and Need more details, even once the job has a simulation package", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ simulation: { state: "not_finished" },
       simulationDownload: { state: "ready", url: "/api/company-media/jobs/job-1/simulation.zip?x=1", sizeBytes: 170_400_000,
@@ -562,6 +575,7 @@ describe("the company's page for one job", () => {
     expect(screen.getByText("A 3D simulation of the site, to test in your own tools. Open scene.usda first; the README inside explains each file.")).toBeInTheDocument();
     expect(screen.queryByText(/Gaussian splat/)).toBeNull();
     expect(screen.queryByText("The simulation of the site is not finished yet.")).toBeNull();
+    expect(screen.queryByText("This simulation has no rule for what counts as done.")).toBeNull();
     expect(screen.queryByRole("link", { name: "Report simulation result" })).toBeNull();
     expect(screen.getAllByRole("form")).toHaveLength(1);
     const form = screen.getByRole("form", { name: "Your response" });
@@ -723,6 +737,19 @@ function emailedLink(expMs: number) {
     kind: "account_sign_in", jti: "b".repeat(32), exp: Math.floor(expMs / 1000) };
   return `${btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.signature-fixture`;
 }
+
+// Owner, 2026-12-02: an older job listed as its card only says plainly that it is a job card without a video, where the video
+// would be, and offers no "Ask for a video" (`olderJobCard.ts`).
+describe("an older job listed as its card only", () => {
+  it("says it is a job card without a video and offers no video ask", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ described: true, card: true,
+      video: { state: "none" } }) }) });
+    render(<CompanyJob />);
+    expect(await screen.findByTestId("job-card-only")).toHaveTextContent(JOB_CARD_ONLY_LINE);
+    expect(screen.queryByRole("button", { name: "Ask for a video" })).toBeNull();
+    expect(screen.queryByTestId("no-video-yet")).toBeNull();
+  });
+});
 
 // C-2 (owner-approved, 2026-11-30): once introduced, the page says so at the top of the company's response, in the
 // introduction email's words, and shows what it sent instead of the Apply form. The site's details go by email only.

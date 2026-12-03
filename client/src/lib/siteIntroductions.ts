@@ -37,6 +37,26 @@ export const INTRODUCTION_REQUEST_STATEMENTS: Readonly<Record<string, string>> =
 export const INTRODUCTION_REQUEST_STATEMENT_VERSIONS: readonly string[] = Object.keys(INTRODUCTION_REQUEST_STATEMENTS);
 export const isIntroductionStatementVersion = (value: unknown): value is string =>
   typeof value === "string" && INTRODUCTION_REQUEST_STATEMENT_VERSIONS.includes(value);
+/**
+ * The versions in force (owner, 2026-12-02: a press agrees to the words shown beside it). Keyed by the sentence true for
+ * a job (`introductionStatementVersionFor`, server side): every sentence whose words cover what that job's introduction
+ * gives, so a press under any of them goes ahead, and is recorded under the version pressed, never rewritten to the true
+ * one. A press is refused only when the job would give more than the words it was pressed beside said.
+ * - The 2026-11-24 sentence is true for a job that gives the company its email and the place it gave. The 2026-11-12
+ *   sentence ("your name, address and contact details") covers that, and both say "and give you theirs": a page opened
+ *   under it may still press.
+ * - The 2026-11-12 sentence is true for a job that also gives a name. The 2026-11-24 sentence names no name, so a press
+ *   under it on such a job is refused, and the page is given the true sentence to show.
+ * A change of words that gives and commits the same adds its version to each entry it covers, so open pages keep working.
+ */
+export const INTRODUCTION_STATEMENTS_IN_FORCE: Readonly<Record<string, readonly string[]>> = {
+  [INTRODUCTION_REQUEST_STATEMENT_VERSION]: [INTRODUCTION_REQUEST_STATEMENT_VERSION, INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION],
+  [INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION]: [INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION],
+};
+/** Whether a press under `pressed` agrees to what a job whose true sentence is `trueVersion` gives (`INTRODUCTION_STATEMENTS_IN_FORCE`). */
+export function introductionPressInForce(pressed: unknown, trueVersion: string): pressed is string {
+  return isIntroductionStatementVersion(pressed) && (INTRODUCTION_STATEMENTS_IN_FORCE[trueVersion] ?? []).includes(pressed);
+}
 /** The sentence beside Accept for one company, in the version the job's page was given (the current one by default). */
 export const introduceSentence = (alias: string, version: string = INTRODUCTION_REQUEST_STATEMENT_VERSION) =>
   (INTRODUCTION_REQUEST_STATEMENTS[version] ?? INTRODUCTION_REQUEST_STATEMENT).replace("{alias}", alias);

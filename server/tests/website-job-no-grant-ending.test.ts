@@ -359,23 +359,25 @@ describe("a job the site sent with its description only", () => {
       descriptionStatementVersion: "2026-11-12.v5" }), ...changes });
   }
 
-  it("keeps an earlier description-only job private without automatically deleting its draft", async () => {
+  // Owner, 2026-12-02: an earlier description-only job under v5 is listed as its card only (`olderJobCard.ts`), and the
+  // clock still never ends it or deletes its draft.
+  it("lists an earlier description-only job as its card only, without ending it or automatically deleting its draft", async () => {
     seedDescriptionOnly();
-    expect(teamJobAccess(job())).toMatchObject({ listed: false });
+    expect(teamJobAccess(job())).toMatchObject({ listed: true, reason: "job_card_only" });
     const before = snapshot();
     expect(await sweepWebsiteJobNoGrant("job-one", at(0))).toBe("description_only");
     expect(await sweepWebsiteJobNoGrant("job-one", at(WINDOW * 3))).toBe("description_only");
     await sweepAt(WINDOW * 4);
     expect(snapshot()).toEqual(before);
     expect((await page()).decision).not.toBe("ended");
-    expect(teamJobAccess(job())).toMatchObject({ listed: false });
+    expect(teamJobAccess(job())).toMatchObject({ listed: true, reason: "job_card_only" });
   });
 
   it("reads an ending the clock recorded for it before as no ending, and leaves the stored record as it is", async () => {
     seedDescriptionOnly({ website_job_no_grant_ending: wrongEnding() });
     expect(recordedWebsiteJobNoGrantEnding(job(), "job-one")).toBeNull();
     expect((await page()).decision).not.toBe("ended");
-    expect(teamJobAccess(job())).toMatchObject({ listed: false });
+    expect(teamJobAccess(job())).toMatchObject({ listed: true, reason: "job_card_only" });
     expect(await sweepWebsiteJobNoGrant("job-one", at(WINDOW))).toBe("description_only");
     expect(job().website_job_no_grant_ending).toEqual(wrongEnding());
   });

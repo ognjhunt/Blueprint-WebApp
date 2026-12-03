@@ -452,7 +452,8 @@ describe("what each pass reads", () => {
   });
 
   it.each([
-    ["not proven", () => patchJob({ poster_email_proof: null })],
+    // A poster's proof no longer holds a listing (owner, 2026-12-02: "post and done"); Blueprint's own hold does.
+    ["held by Blueprint", () => patchJob({ operator_listing_hold: { held: true, atIso: AT, by: "uid-ops", reason: "check" } })],
     ["outside the United States", () => patchJob({ request: { ...jobDoc().request, capture_region: "eu" } })],
     ["withdrawn", () => patchJob({ capture_withdrawal: { withdrawn_at_iso: AT } })],
     ["consent revoked", () => patchJob({ request: { ...jobDoc().request, consent_attestation: { granted: true, revoked_at_iso: AT } } })],

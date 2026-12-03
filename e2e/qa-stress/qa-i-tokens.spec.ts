@@ -75,7 +75,10 @@ test("I-xjob: job A's link, altered every way, never reads or changes job B", as
   const b = await postJob(request, { email: `site-i-31-${stamp}@example.test`, task: sentenceB });
   expect([a.status, b.status]).toEqual([201, 201]);
   await proveFromEmail(request, b.requestId);
-  // The first proof lists the job and sends it on in the background (companies, offer notices): let that land first.
+  // A job is listed as it is posted (owner, 2026-12-02), and sent on to the approved companies in the background once its
+  // words are screened, whatever this test presses: let that send land first, then let the record settle.
+  for (let round = 0; round < 60 && !(await stableJob(request, b.requestId))?.company_auto_send; round++)
+    await new Promise(resolve => setTimeout(resolve, 500));
   const bBefore = await settledJob(request, b.requestId);
   const bKeysBefore = new Set((await outbox(request, b.requestId)).map(row => row.idempotencyKey));
   const forged = forgedTokensFor(a.token!, b.requestId, b.token!);

@@ -15,7 +15,9 @@
  * 2026-11-26, except that `jobClarifications` (a collection no code writes, so
  * always 0) is replaced by `need_more_details`: the answers in state
  * `needs_something`, and of those how many have the site's reply
- * (`siteClarification`). The lines after it are readings added since:
+ * (`siteClarification`), and that `intake_today` counts the site jobs created
+ * today: the daily intake cap it read was removed on 2026-12-02 (owner). The
+ * lines after it are readings added since:
  * - `owner_application_emails`: the owner's email about a waiting deployment
  *   company application (outbox kind `ops_access_application`,
  *   `server/utils/ownerApplicationNotice.ts`), by status;
@@ -93,8 +95,10 @@ console.log("outbox", tally((await db.collection("captureOutbox").select("status
 console.log("account_deletion_requests", tally((await db.collection("accountDeletionRequests").get()).docs.map((d: any) => `status=${d.data().status}|age_days=${days(d.data().requestedAtIso)}`)));
 console.log("ops_alerts", tally((await db.collection("opsAlerts").get()).docs.map((d: any) => `status=${d.data().status}`)));
 const today = new Date().toISOString().slice(0, 10);
-const cap: any = (await db.collection("durableDailyCaps").doc(`intake_global__${today}`).get()).data();
-console.log("intake_today", today, cap ? `used=${cap.used} limit=${cap.limit}` : "no job started today (no counter yet)");
+// No daily cap on new jobs since 2026-12-02 (owner), so no counter: the site jobs (not test jobs) created today, UTC.
+const createdOn = (r: any) => typeof r?.createdAt?.toDate === "function" ? r.createdAt.toDate().toISOString().slice(0, 10) : null;
+console.log("intake_today", today, "site_jobs_started", jobs.filter((d: any) => { const r: any = d.data();
+  return !isInternalTestJob(r) && r?.request?.buyerType === "site_operator" && createdOn(r) === today; }).length);
 
 /* ------------------------------------------------- readings added since */
 console.log("owner_application_emails", tally((await db.collection("captureOutbox").where("kind", "==", "ops_access_application").select("status").get())

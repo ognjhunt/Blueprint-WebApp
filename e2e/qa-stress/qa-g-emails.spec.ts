@@ -219,8 +219,11 @@ test("G-journey: every email of one described job, both sides: true, once, a wor
     row.to.toLowerCase() === company.email.toLowerCase()) || row.kind === "ops_access_application");
   // A company may hold the site's details once introduced: its introduction email and its outcome questions carry them.
   const issues = audit(rows.filter(row => !(row.kind === "job_outcome_question" && row.id.includes(":company:"))), {
-    siteSecrets: { [site.requestId]: [site.email, "Testfield", site.task] },
+    // The job's own sentence is not among them: since 2026-12-02 (owner) the new-job email carries the words companies read,
+    // after the name check (this sentence names nobody, so they are the site's words as typed).
+    siteSecrets: { [site.requestId]: [site.email, "Testfield"] },
     companySecrets: companies.flatMap(company => [company.name, company.email, company.website.replace(/^https:\/\//, "")]),
+    companyNamesForProvenSite: companies.map(company => company.name),
     companyEmails: companies.map(company => company.email), allowedHosts: companies.map(company => company.website) });
   const everySend = uniqueMail([sent1, sent2, sent3, sent4, sent5].flat());
   const sentRows = after.filter(row => row.status === "sent").length;

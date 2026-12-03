@@ -140,7 +140,7 @@ function useOfferPress(token: string, pilot: SitePilotOffers, onChanged?: () => 
   /** The refusal of a press, beside its button: next to the 6-digit code field where the page can take one (S-2). */
   function errorOf(offer: SitePilotOffer): ReactNode {
     const error = errors[offer.offerRef];
-    return error ? (error === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" />
+    return error ? (error === SITE_PROOF_REQUIRED ? <ProofRefusal className="pilot-offer-error" action={cardOf(offer).accepts ? "accept" : "meet"} />
       : <p className="pilot-offer-error" role="alert">{error}</p>) : null;
   }
   return { waiting, busy, errors, accepted, requested, takeFocus, request, cardOf, actionOf, errorOf };
@@ -289,7 +289,7 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
                 <StateIcon size={15} aria-hidden="true" />{line}</p>}
               {button && actionOf(offer)}
-              {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+              {/* Refused for lack of the emailed link's proof: the 6-digit code field and "Email me a code" where the page can take one (S-2). */}
               {errorOf(offer)}
             </div>}
             {sheet && <PilotSheet sheet={sheet} />}

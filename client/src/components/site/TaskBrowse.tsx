@@ -14,6 +14,7 @@ import { JOB_CARD_TAG_LABELS, NO_SITE_ANSWER_YET, type JobCardTag } from "@/lib/
 import { SITE_FILTER_LABEL, SITE_FILTER_PARAM, SITE_REF_PATTERN, siteJobsChip } from "@/lib/siteJobs";
 import { isStandingFilter, STANDING_FILTER_LABELS, STANDING_FILTER_PARAM, standingMatches, type StandingFilter } from "@/lib/companyHome";
 import { HAS_VIDEO_FILTER, HAS_VIDEO_LABEL, NO_VIDEO_YET } from "@/lib/videoAsk";
+import { JOB_CARD_TAG } from "@/lib/olderJobCard";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
 import { SummaryLine } from "./SummaryLine";
 import { ValidatedLine } from "./ValidatedLine";
@@ -188,7 +189,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
         // A described job's card says "No video yet" by its video label, so no stage label repeats it.
         const simulationStatus = ready ? "Simulation ready" : item.simulationStage && item.simulationStage !== "simulation_built"
           && item.simulationStage !== "no_video" ? libraryStageLabels[item.simulationStage] : null;
-        const videoTag = item.hasVideo === false ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{NO_VIDEO_YET}</span>
+        const videoTag = item.card ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{JOB_CARD_TAG}</span>
+          : item.hasVideo === false ? <span className="dj-video-tag dj-video-tag-none"><VideoOff size={13} aria-hidden="true" />{NO_VIDEO_YET}</span>
           : item.hasVideo === true ? <span className="dj-video-tag"><Video size={13} aria-hidden="true" />{HAS_VIDEO_LABEL}</span> : null;
         const offerTag = jobTagOf(item);
         const OfferIcon = offerTag ? JOB_TAG_ICONS[offerTag] : null;

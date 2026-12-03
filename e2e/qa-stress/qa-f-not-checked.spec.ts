@@ -44,9 +44,10 @@ test("F-10: after three failed name checks on the same words the site is told re
   const stamp = String(Date.now());
   const missing: string[] = [];
   const sentence = "Move sealed cartons from the conveyor to the cart.";
-  const job = await postDescribed(browser, missing, { n: 700, stamp, task: sentence });
+  // Failing from before the post: a job is listed as it is posted (owner, 2026-12-02), so its words are read at once.
   await failNext(request, 50);
   try {
+    const job = await postDescribed(browser, missing, { n: 700, stamp, task: sentence });
     await proveByEmail(request, job);
     const read = job.page.getByRole("region", { name: COMPANIES_READ_TITLE });
     // Each load of the site's page reads its status, which starts the pass the back-off allows and waits for it.

@@ -400,31 +400,25 @@ describe("the door (W4)", () => {
     expect([...state.docs.keys()].filter(key => key.startsWith("stats/")).length).toBeGreaterThan(0);
   });
 
-  it("does not count against the public intake caps", async () => {
-    vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "1");
+  it("does not count against the public intake caps, and is not held by the intake's kill switch", async () => {
+    // Intake closed for everyone (`BLUEPRINT_INTAKE_DAILY_LIMIT=0`, the one meaning it keeps since 2026-12-02)...
+    vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "0");
     try {
-      // Three test jobs under a global cap of one job a day...
+      // ...three test jobs are still made...
       const ids = [(await createTestJob()).job_id, (await createTestJob()).job_id, (await createTestJob()).job_id];
       expect(new Set(ids).size).toBe(3);
       for (const id of ids) {
         expect(doc(`inboundRequests/${id}`).intake_message_suppression).toBeUndefined();
       }
-      // ...and the day's one site job is still admitted; the next is refused by the cap, as today. The global cap counts
-      // only a proven poster's post (stress test I-6), so the site here has opened an emailed link on an earlier job.
-      const { posterEmailKey } = await import("../utils/sitePoster");
-      const key = posterEmailKey("capped@example.test");
-      state.docs.set("inboundRequests/capped-earlier", { requestId: "capped-earlier", request: { buyerType: "site_operator" },
-        poster_email_key: key, poster_email_proof: { key, proven_at_iso: "2026-11-29T10:00:00.000Z" } });
-      // ...from the browser that opened it (the address mark, `siteProof.addressProofCookieFor`).
-      const { addressProofCookieFor } = await import("../utils/siteProof");
-      const mark = addressProofCookieFor("capped@example.test")!;
+      // ...and a site's job is refused, as the switch says.
       const post = (ip: string) => fetch(`${base}/api/inbound-request`, { method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": ip, cookie: `${mark.name}=${mark.value}` },
+        headers: { "content-type": "application/json", "x-forwarded-for": ip },
         body: JSON.stringify(siteCaptureStartSubmission({ requestId: `site-capped-${++sequence}`, retryToken: "c".repeat(64),
           sourcePageUrl: "https://tryblueprint.io/contact/site-operator", email: "capped@example.test" })) });
-      expect((await post("198.51.100.201")).status).toBe(201);
-      const refused = await post("198.51.100.202");
+      const refused = await post("198.51.100.201");
       expect(refused.status).toBe(429);
+      expect((await refused.json()).code).toBe("intake_global_daily_limit");
+      expect([...state.docs.keys()].filter(key => /^durableDailyCaps\/intake_(global|ip|email)__/.test(key))).toEqual([]);
     } finally {
       vi.stubEnv("BLUEPRINT_INTAKE_DAILY_LIMIT", "10000");
     }

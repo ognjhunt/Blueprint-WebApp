@@ -1,21 +1,29 @@
 /**
- * The 6-digit code from the job's link email (stress test S-2, owner-approved 2026-11-30): one field on the job page, and
- * beside a press refused for lack of proof. A correct code proves the poster exactly as opening the emailed link does and
- * marks this browser for the job's presses (`server/utils/posterEmailCode.ts`), so the tab a job was posted from can press
- * Accept, "Request this deployment" and "Accept this offer" once the site has the email on any device.
+ * The 6-digit code from the job's link email (stress test S-2, owner-approved 2026-11-30; owner, 2026-12-02): asked for
+ * where it is needed, beside a press refused for lack of proof (Accept, "Ask to meet", "Accept this offer"), with "Email me
+ * a code" beside it. A correct code proves the poster exactly as opening the emailed link does and marks this browser for
+ * the job's presses (`server/utils/posterEmailCode.ts`), so the tab a job was posted from, or any other device, can press
+ * once the site has the email.
  *
  * - `ProofCodeForm`: the field and its press.
- * - `SiteProofCodeContext`: whether this page can take a code (the status read says so, `proofCodeEntry`), for the presses.
- * - `ProofRefusal`: what a refused press says: next to the code field on a page that can take one, else the old sentence.
+ * - `EmailMeACode`: "Email me a code" (`POST /:token/link-email`): a fresh code and the job's link to the job's own address.
+ * - `SiteProofCodeContext`: whether this page can take a code (the status read says so, `proofCodeEntry`), where the code
+ *   went (`proofCodeTo`, only on the page the job was posted from) and whether none went yet (`proofCodeHeld`).
+ * - `ProofRefusal`: what a refused press says: the code field and "Email me a code" on a page that can take one, else the
+ *   old sentence.
  */
 import { createContext, useContext, useId, useState, type FormEvent } from "react";
 import { withCsrfHeader } from "@/lib/csrf";
 import { busyButton } from "@/lib/keepFocus";
-import { PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_DONE, PROOF_CODE_FAILED, PROOF_CODE_FIELD, PROOF_CODE_PRESS_AGAIN,
-  PROOF_CODE_PROMPT, PROOF_CODE_WRONG } from "@/lib/jobLinkEmail";
+import { CODE_SEND_FAILED, EMAIL_ME_A_CODE, PROOF_CODE_BUTTON, PROOF_CODE_DONE, PROOF_CODE_FAILED, PROOF_CODE_FIELD,
+  PROOF_CODE_PRESS_AGAIN, PROOF_CODE_PROMPT, PROOF_CODE_WRONG, codeAsked, proofCodeAsk, type ProofCodeAction } from "@/lib/jobLinkEmail";
 import { SITE_PROOF_REQUIRED } from "@/lib/siteIntroductions";
 
-export type SiteProofCode = { token: string; offered: boolean; onProven: () => void };
+export type SiteProofCode = { token: string; offered: boolean; onProven: () => void;
+  /** Where the code goes, in full: only on the page the job was posted from (the site typed it there). */
+  to?: string | null;
+  /** The job's first email was held back by the daily limits: no code went yet. */
+  held?: boolean };
 export const SiteProofCodeContext = createContext<SiteProofCode | null>(null);
 
 /** One field for the code; `onProven` once it was right. */
@@ -57,17 +65,44 @@ export function ProofCodeForm({ token, onProven, label = PROOF_CODE_PROMPT, done
 }
 
 /**
- * A press refused because this browser has not proven the job's address. On a page that can take a code, the sentence
- * sits next to the code field; else the sentence it always said. `onProven` clears the refusal.
+ * "Email me a code" (owner, 2026-12-02): the job's link email, with a fresh 6-digit code, to the job's own address, from any
+ * browser without the job's proof, within the limits one address has (`server/utils/siteLinkEmail.ts`). The answer is the
+ * same whether an email went or not. A quiet link: the code field is the one solid press beside it.
  */
-export function ProofRefusal({ className }: { className?: string }) {
+export function EmailMeACode({ token, to }: { token: string; to?: string | null }) {
+  const [state, setState] = useState<"idle" | "sending" | "asked" | "failed">("idle");
+  async function send() {
+    if (state === "sending") return;
+    setState("sending");
+    try {
+      const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/link-email`, {
+        method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }), referrerPolicy: "no-referrer", body: "{}",
+      });
+      setState(response.ok ? "asked" : "failed");
+    } catch { setState("failed"); }
+  }
+  if (state === "asked") return <p className="dj-status-line" role="status">{codeAsked(to)}</p>;
+  return <>
+    <button type="button" className="dj-skip" disabled={state === "sending"} onClick={() => void send()}>
+      {state === "sending" ? "Sending…" : EMAIL_ME_A_CODE}</button>
+    {state === "failed" && <p className="dj-error" role="alert">{CODE_SEND_FAILED}</p>}
+  </>;
+}
+
+/**
+ * A press refused because this browser has not proven the job's address. On a page that can take a code (any browser
+ * without the job's proof, owner 2026-12-02): what the code is for and where it went, the field, and "Email me a code";
+ * else the sentence it always said. `onProven` clears the refusal.
+ */
+export function ProofRefusal({ className, action = "accept" }: { className?: string; action?: ProofCodeAction }) {
   const proof = useContext(SiteProofCodeContext);
   // Once the code was right the page is read again and stops offering it: the refusal then says to press again.
   const [accepted, setAccepted] = useState(false);
   if (accepted) return <p className={className} role="status">{PROOF_CODE_PRESS_AGAIN}</p>;
   if (!proof?.offered) return <p className={className} role="alert">{SITE_PROOF_REQUIRED}</p>;
   return <div className="proof-refusal">
-    <p className={className} role="alert">{PROOF_CODE_ASK}</p>
+    <p className={className} role="alert">{proofCodeAsk(action, proof.to, proof.held === true)}</p>
     <ProofCodeForm token={proof.token} label={PROOF_CODE_FIELD} onProven={() => { setAccepted(true); proof.onProven(); }} />
+    <EmailMeACode token={proof.token} to={proof.to} />
   </div>;
 }

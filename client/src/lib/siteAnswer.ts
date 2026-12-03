@@ -282,6 +282,11 @@ export interface JobSharing {
   sharedAtIso: string | null;
   /** Not shared, and the site agreed to an older statement: its page offers the current one (recording v4) once. */
   olderStatement?: boolean;
+  /**
+   * `visible` as its anonymized job card only (owner, 2026-12-02; `server/utils/olderJobCard.ts`): companies see its
+   * description, kind and country. With `olderStatement`, its page still offers the current statement, which shares it in full.
+   */
+  card?: boolean;
   /** Listed, but no approved deployment company may see jobs yet (`anyCompanyMaySeeJobs`): the page does not say posted. */
   noCompanyCanSee?: boolean;
   /** Listed, and the same proven poster has another listed job: companies see them side by side (`SITE_ALSO_SEEN`). */

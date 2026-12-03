@@ -132,12 +132,14 @@ async function passMaximumUsd(text: string): Promise<number | null> {
  * What a deployment company reads of the job's sentence now, read afresh, or null when no company reads it: the job is
  * not listed, its site's identity cannot be read, or the name check has not succeeded for it. The text a pass may read.
  */
-async function companyReadSentenceNow(jobId: string): Promise<{ text: string; known: KnownSiteIdentity; siteSentence: string } | null> {
+export async function companyReadSentenceNow(jobId: string): Promise<{ text: string; known: KnownSiteIdentity; siteSentence: string } | null> {
   const [{ loadCompanyJobAccess }, { knownSiteIdentity, siteSentenceForCompany, siteSentenceSource },
     { describedJobModelScreening, describedJobWordsForCompany }, { loadScreenings }] = await Promise.all([
     import("./teamJobAccess"), import("./companyJobPage"), import("./describedJob"), import("./freeTextScreening")]);
   const { record, access, brief } = await loadCompanyJobAccess(jobId);
   if (!record || !access.listed || projectWebsiteCaptureRights(record).consent_revoked) return null;
+  // An older job listed as its card only (`olderJobCard.ts`) has no summary line: none is picked, nothing is spent.
+  if ("card" in access && access.card === true) return null;
   const known = await knownSiteIdentity(record).catch(() => null);
   if (!known) return null;
   const described = "described" in access && access.described === true;
@@ -311,6 +313,28 @@ export async function readSummaryLine(jobId: string, text: string,
  * name check over the sentence has not succeeded, the feature is off, the site removed it, the pass refused or did not
  * answer in time). Never throws.
  */
+/**
+ * The site's words a new-job email and the daily digest carry (owner, 2026-12-02: "remove friction"): the description
+ * exactly as a company reads it on the job's page now (`companyReadSentenceNow`: after the name check succeeded for that
+ * exact text; none until it has, none for a job no company can see), and its summary line's chips when there are some,
+ * read only (no pass is started here). Nothing else of the site. Never throws: any failure, and the email goes without them.
+ */
+export type NewJobEmailWords = { sentence: string | null; summary: JobSummaryFields | null };
+export async function newJobEmailWords(jobId: string): Promise<NewJobEmailWords> {
+  const none: NewJobEmailWords = { sentence: null, summary: null };
+  if (!db || !JOB_ID.test(jobId)) return none;
+  try {
+    const now = await companyReadSentenceNow(jobId);
+    if (!now) return none;
+    const summary = jobSummaryLineOn()
+      ? (await readSummaryLine(jobId, now.text, { start: false, known: now.known, siteSentence: now.siteSentence }))?.fields ?? null : null;
+    return { sentence: now.text, summary };
+  } catch (error) {
+    logger.warn({ err: error, requestId: jobId }, "Could not read the job's words for its new-job email; it goes without them");
+    return none;
+  }
+}
+
 export async function summaryLineForNewJob(jobId: string, waitMs = 5_000): Promise<JobSummaryFields | null> {
   if (!db || !jobSummaryLineOn() || !JOB_ID.test(jobId)) return null;
   try {

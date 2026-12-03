@@ -4,7 +4,10 @@
  * Public and CSRF-protected. It records the application, checks a new deployment
  * company against the published rule (`utils/companyCheck.ts`: approved at once
  * when the rule settles it) and rings the team's Slack with the result. A person
- * decides everything else in `/admin/robot-team-access`, with one press.
+ * decides everything else with one press: in `/admin/robot-team-access`, or from
+ * the owner's email (`routes/company-application.ts`). The applicant follows its
+ * application through a private link emailed to its own address
+ * (`utils/applicationReceipt.ts`); the form's answer is the same for every address.
  */
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
@@ -20,6 +23,7 @@ import { recordCompanyTermsAcceptance } from "../utils/companyTerms";
 import { CompanySignInLinkError, redeemCompanySignInLink, requestCompanySignInLink, requestCompanySignInLinkAgain, signInLinkJobOf }
   from "../utils/companySignInLink";
 import { emailMeALinkSoon } from "../utils/emailMeALink";
+import { emailApplicationLinkSoon } from "../utils/applicationReceipt";
 import { EMAIL_ME_A_LINK_ANSWER } from "../../client/src/lib/emailMeALink";
 import { shownVersionsCount } from "../../client/src/lib/legalAcceptance";
 import verifyFirebaseToken from "../middleware/verifyFirebaseToken";
@@ -124,22 +128,25 @@ router.post("/apply", applyLimiter, async (req: Request, res: Response) => {
   try {
     // Nothing is agreed on this unsigned form (owner, 2026-11-23): every company agrees once, signed in, on its first
     // visit, before it sees any job (G1).
-    const { record, created, unchanged, notification } = await recordAccessApplication(application);
-    // A decided record is left as it is, and the answer is the same as for a new application (G1).
-    if (unchanged) return res.status(202).json({ status: "applied", notificationStatus: "not_requested" });
-    // No receipt by email: the page says the application was saved and that the company is emailed if approved
-    // (owner, 2026-11-23; no timing since 2026-12-01).
-    // A new deployment company is checked against the published rule once, after this answer (owner direction
-    // 2026-11-23: approval in minutes, not days); the check rings Slack with what it found. A technology partner is
-    // never approved by the rule and gets the plain bell.
-    if (created) {
+    const { record, created, reapplied, unchanged, notification } = await recordAccessApplication(application);
+    // An approved company's record, or a technology partner's, is left as it is, and the answer is the same as for a new
+    // application (G1). A declined company's applies again (owner, 2026-12-02).
+    res.status(202).json(unchanged ? { status: "applied", notificationStatus: "not_requested" }
+      : { status: record.status, notificationStatus: notification.status });
+    // After the answer, the same for every address: the receipt goes to the address's own inbox, a private link to follow
+    // the application, or an approved company's sign-in link (owner, 2026-12-02; `applicationReceipt.ts`).
+    emailApplicationLinkSoon({ email: parsed.data.email, reason: "applied" });
+    // A new deployment company, or a declined one applying again, is checked against the published rule once, after this
+    // answer (owner direction 2026-11-23: approval in minutes, not days); the check rings Slack with what it found. A
+    // technology partner is never approved by the rule and gets the plain bell.
+    if (!unchanged && (created || reapplied)) {
       if (record.partnerRole === "technology") {
         void notifyOwnerOfApplication({ email: record.email, autoApproved: false }).catch(() => undefined);
       } else {
         void checkNewCompanyApplication(record).catch(() => undefined);
       }
     }
-    return res.status(202).json({ status: record.status, notificationStatus: notification.status });
+    return;
   } catch (error) {
     logger.error({ error }, "Could not record a robot-team application");
     return res.status(503).json({ error: "The application could not be saved. Try again shortly.", code: "application_unavailable" });
@@ -204,7 +211,7 @@ router.post("/sign-in-link", applyLimiter, async (req: Request, res: Response) =
  * "Email me a link", the one email box at the top of the sign-in page (owner-approved 2026-11-30; friction audit S2-4,
  * X2-5): for any address. The answer goes first, the same for every address, and the work after it
  * (`utils/emailMeALink.ts`): an approved deployment company's address gets its sign-in link (as `/sign-in-link` sends it,
- * opening the job `next` names), an address with jobs its "Your jobs" email, both when both, any other nothing. The same
+ * opening the job `next` names), an address with jobs its "Your jobs" email, an address with a waiting or declined application its link to follow it, each when several, any other nothing. The same
  * client limit as the company link (`applyLimiter`); each email keeps its own per-address and per-network limits.
  * `/sign-in-link` stays for a company's own pages (a job page's "Email me a new sign-in link").
  */

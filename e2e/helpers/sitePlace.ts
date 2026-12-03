@@ -2,7 +2,8 @@ import { expect, type Page, type Route } from "@playwright/test";
 
 /**
  * The site's address, picked from the start form's suggestions (owner, 2026-12-01: the form has no country select; the
- * country comes only from a picked place, never from typed text). Google's suggestions and its details for the pick are
+ * country comes from a picked place; owner, 2026-12-02: typed text is read only when no provider answers for it,
+ * `typedUsAddress`). Google's suggestions and its details for the pick are
  * answered in the browser with one synthetic place that reads exactly as typed, so a spec's address is the one posted.
  * By default the place reports its country alone, the United States, as a pick with no structured city or state: the
  * server then keeps the state a US address ends with, as it did for a typed place (`withTypedUsState`). Give `city` and

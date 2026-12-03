@@ -264,11 +264,22 @@ export const COMPANY_NAME_STATEMENT_VERSIONS: readonly string[] = [COMPANY_RESPO
 export const COMPANY_ESTIMATE_STATEMENT_VERSIONS: readonly string[] = [COMPANY_RESPONSE_STATEMENT_VERSION,
   COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION];
 /**
- * The lines a company's answer form may send: the current one, and the ones a form opened before 2026-12-01 or before
- * 2026-11-25 shows, which share the same and are recorded as what that company read.
+ * The lines in force: the ones a company's answer form, "Send my offer" and "Confirm" may send (owner, 2026-12-02: a press
+ * agrees to the words shown beside it, and an earlier line goes ahead when what happens now is what it said). Each is
+ * recorded as the line pressed, and an answer is read by its own line: the site sees the company's name and website only
+ * under a line that says so (`COMPANY_NAME_STATEMENT_VERSIONS`), the estimate only under one that names it
+ * (`COMPANY_ESTIMATE_STATEMENT_VERSIONS`), and under every one an Apply and the site's press give each side the other's
+ * contact details, as each line says. So none commits the company to more than it read:
+ * - the current line, and the 2026-11-25 and 2026-11-23.2 lines a form opened before 2026-12-01 or 2026-11-25 shows, which
+ *   share the same;
+ * - the 2026-11-23 line, which names no estimate: an answer under it is shown with the name and website and never with an
+ *   estimate;
+ * - the 2026-11-12 line, which names neither: an answer under it is shown under its alias, with no estimate.
+ * A change of words that shares and commits the same adds its version here.
  */
 export const COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS = [COMPANY_RESPONSE_STATEMENT_VERSION,
-  COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION] as const;
+  COMPANY_RESPONSE_STATEMENT_2026_11_25_1_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_23_2_VERSION,
+  COMPANY_RESPONSE_STATEMENT_2026_11_23_VERSION, COMPANY_RESPONSE_STATEMENT_2026_11_12_VERSION] as const;
 
 /** What a company sees before it has accepted the current Terms and Privacy Policy: nothing of any job, only this. */
 export const TERMS_PROMPT = "Before you see jobs, read and agree to our Terms and Privacy Policy.";

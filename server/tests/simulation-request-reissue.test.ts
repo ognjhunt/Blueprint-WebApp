@@ -210,9 +210,6 @@ describe("each guard refuses with the existing sentence and writes nothing", () 
     ["a recorded window ending", old => { jobDoc().website_job_window_ending = sealWebsiteJobWindowEnding({ request_id: ID,
       authority_digest: old.authority_digest, window_ended_at_epoch: old.expires_at_epoch, recorded_at_iso: "2026-11-27T13:00:00.000Z",
       notice: "none_emails_retired" }); }, "cannot_ask"],
-    ["a recorded no-grant ending", () => { jobDoc().website_job_no_grant_ending = sealWebsiteJobNoGrantEnding({ request_id: ID,
-      waiting_on: "blueprint", waiting_since_epoch: 1_790_000_000, ended_at_epoch: 1_790_600_000,
-      recorded_at_iso: "2026-11-20T00:00:00.000Z", notice: "none_emails_retired" }); }, "cannot_ask"],
     ["a scene intake", () => { state.docs.set("taskEvaluationSceneIntakes/intake-1", { website_request_id: ID }); }, "can_ask"],
     ["a reservation", () => { jobDoc().website_preparation_reservations = { ["d".repeat(64)]: { command_digest: "x",
       admission: { maximum_cost_usd: 0.1, request_count: 1 } } }; }, "cannot_ask"],
@@ -250,13 +247,32 @@ describe("each guard refuses with the existing sentence and writes nothing", () 
     expect(snapshot()).toEqual(before);
   });
 
-  it("an internal test job: Blueprint's internal test company's press is refused, and nothing is written", async () => {
+  // Owner, 2026-12-02 (remove friction): a refusal that protects no money, rights or privacy goes. Blueprint's internal
+  // test company asks on an internal test job as any company does, and the same issuing code re-issues its grant.
+  it("an internal test job: Blueprint's internal test company's press re-issues its grant as any company's does", async () => {
     const tester = seedCompany("tester", { fixture_internal_test_company: true });
-    await seedJob(8, { internal_test: { label: "fixture" } });
-    expect(S.simulationRequestState(jobDoc(), ID, NOW / 1000)).toBe("cannot_ask");
-    const before = snapshot();
-    expect(await pressAtNow(tester.email)).toEqual({ status: 409, body: { error: W.SIMULATION_CANNOT_BE_ASKED } });
-    expect(snapshot()).toEqual(before);
+    const old = await seedJob(8, { internal_test: { label: "fixture" } });
+    expect(S.simulationRequestState(jobDoc(), ID, NOW / 1000)).toBe("can_ask");
+    expect((await pressAtNow(tester.email)).status).toBe(200);
+    const grant = jobDoc().website_scene_sponsorship;
+    expect(scopeOf(grant)).toEqual(scopeOf(old));
+    expect(grant.expires_at_epoch).toBe(NOW / 1000 + 7 * DAY);
+    expect(jobDoc().website_scene_sponsorship_history).toEqual([old]);
+  });
+
+  // A no-grant ending recorded while the job waited for its first grant stops speaking for it once a grant is issued
+  // (`recordedWebsiteJobNoGrantEnding`), and the Pipeline reads it only before a capture's first grant: it no longer
+  // refuses the re-issue (owner, 2026-12-02).
+  it("a no-grant ending left from before the job's grant: the press re-issues the grant", async () => {
+    const north = seedCompany("north");
+    const old = await seedJob(8);
+    jobDoc().website_job_no_grant_ending = sealWebsiteJobNoGrantEnding({ request_id: ID, waiting_on: "blueprint",
+      waiting_since_epoch: 1_790_000_000, ended_at_epoch: 1_790_600_000, recorded_at_iso: "2026-11-20T00:00:00.000Z",
+      notice: "none_emails_retired" });
+    expect(S.simulationRequestState(jobDoc(), ID, NOW / 1000)).toBe("can_ask");
+    expect((await pressAtNow(north.email)).status).toBe(200);
+    expect(jobDoc().website_scene_sponsorship_history).toEqual([old]);
+    expect(jobDoc().website_scene_sponsorship.expires_at_epoch).toBe(NOW / 1000 + 7 * DAY);
   });
 
   it.each([["withdrawn", () => { jobDoc().capture_withdrawal = { requested_at_iso: "2026-11-28T00:00:00.000Z" }; }],

@@ -21,8 +21,9 @@ import { TaskThumbnail } from "@/components/site/TaskThumbnail";
 import { MORE_FROM_SITE_LABEL, SITE_FILTER_PARAM, seeAllSiteJobs, siteHereElsewhereLine, siteOtherJobsLine } from "@/lib/siteJobs";
 import { STANDING_FILTER_PARAM } from "@/lib/companyHome";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
-  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT,
-  SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
+  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE,
+  SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, VIDEO_NOT_PREPARED, VIDEO_NOT_PREPARED_NEXT, VIDEO_PREPARING,
+  VIDEO_PREPARING_REFRESH_MS, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
   postedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
@@ -45,6 +46,7 @@ import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { ASK_FOR_SIMULATION_LABEL, SIMULATION_ASK_FAILED, SIMULATION_ON_REQUEST_COMPANY } from "@/lib/simulationRequest";
 import { ASK_FOR_VIDEO_LABEL, ASK_FOR_VIDEO_LINE, NO_VIDEO_YET, VIDEO_ASK_FAILED, VIDEO_ASK_VIDEO_CODES, videoAskedLine } from "@/lib/videoAsk";
+import { JOB_CARD_ONLY_LINE } from "@/lib/olderJobCard";
 import { busyButton } from "@/lib/keepFocus";
 import { SEO } from "@/components/SEO";
 import { COMPANY_RESPONSE_SECTION } from "@/lib/jobPageSections";
@@ -144,7 +146,7 @@ export const JOB_LIBRARY_URL = BROWSE_JOBS_PATH;
  * (`jobCompanies.companyWordsForSite`). */
 export const WORDS_REACH_SITE = "The site reads these words, with your company's name, people's names and contact details taken out.";
 /** The page's words the job summary repeats live in `@/lib/companyJobPage`, so the two say the same thing. */
-export { SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SITE_ANSWERS_HINT, VIDEO_PREPARING };
+export { SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SITE_ANSWERS_HINT, VIDEO_NOT_PREPARED, VIDEO_PREPARING };
 
 /**
  * The video's and the download's addresses carry a short ticket (`expires`, in seconds; `server/utils/
@@ -309,6 +311,14 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
     const timer = setTimeout(() => { void refreshTickets(); }, delay);
     return () => clearTimeout(timer);
   }, [state, videoUrl, downloadUrl, viewerContentUrl, refreshTickets, refreshFailures]);
+  // While the site's video is being prepared the page reads the job again now and then (owner, 2026-12-02), so the video,
+  // or the line saying it could not be prepared, appears without a reload.
+  const videoPreparing = page?.video.state === "preparing";
+  useEffect(() => {
+    if (state !== "ready" || !videoPreparing) return;
+    const timer = setTimeout(() => { void refreshTickets(); }, VIDEO_PREPARING_REFRESH_MS);
+    return () => clearTimeout(timer);
+  }, [state, videoPreparing, page, refreshTickets]);
 
   // An emailed link (`#your-response`, owner 2026-11-30; X-8) lands on the company's response once the job is on the page:
   // on Confirm when the site asked for its offer and waits on it, else on the response form.
@@ -418,6 +428,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
         // Where a company can ask, the button above says it: the line is kept for a screen reader, not shown twice.
         : <p className={canAskForSimulation ? "sr-only" : "ms-field-hint"} role="status">{page.simulationStatus ?? SIMULATION_NOT_FINISHED}</p>}
       {page.simulationDownload?.state === "ready" && page.simulationDownload.objectIncluded === false ? <p className="ms-field-hint" role="note">{SIMULATION_WITHOUT_OBJECT}</p> : null}
+      {/* What a package that stopped short is missing, plainly (owner, 2026-12-02). */}
+      {page.simulationDownload?.state === "ready" && page.simulationDownload.successRuleIncluded === false ? <p className="ms-field-hint" role="note">{SIMULATION_WITHOUT_RULE}</p> : null}
     </section>}
 
     {user && (page.pilotRequest || page.pilotOfferFit) && <PilotRequestBanner user={user} page={page} onChanged={refreshTickets} />}
@@ -457,8 +469,12 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
           {page.video.state === "ready"
             ? <CompanyJobVideo url={page.video.url} poster={page.thumbnailUrl ?? undefined} width={page.video.width}
                 height={page.video.height} onTicketEnded={refreshTickets} />
+            // An older job listed as its card only (owner, 2026-12-02): said plainly, with no "Ask for a video".
+            : page.card ? <p className="dj-novideo" data-testid="job-card-only">{JOB_CARD_ONLY_LINE}</p>
             : page.video.state === "none" ? <NoVideoYet user={user} jobId={page.id} askedAtIso={page.videoAsk?.askedAtIso ?? null}
               onChanged={refreshTickets} />
+            // The server knows the copy will not come (owner, 2026-12-02): said for good, with what the company can do next.
+            : page.video.state === "not_prepared" ? <><p>{VIDEO_NOT_PREPARED}</p><p className="ms-field-hint">{VIDEO_NOT_PREPARED_NEXT}</p></>
             : <p>{VIDEO_PREPARING}</p>}
         </section>
 

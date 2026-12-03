@@ -29,6 +29,11 @@ export interface TaskBrowseCard extends TaskListingDetails {
   simulationStage?: LibraryJobStage | null;
   /** A described job (owner, 2026-11-29): listed with no video yet. */
   described?: true;
+  /**
+   * An older job listed as its anonymized job card only (owner, 2026-12-02; `server/utils/olderJobCard.ts`): its
+   * description, its kind and the country; no video, simulation or answers. Always with `described`.
+   */
+  card?: true;
   /** The job has a video a company can watch now or soon (false for a described job): the card's label and the filter. */
   hasVideo?: boolean;
   /** A verified simulation package for the job's current capture is stored. */
@@ -440,15 +445,22 @@ export interface CompanyJobPage {
   country: string | null;
   /**
    * The sound-free company clip behind a short ticket, "The video is being prepared.", or `none`: the site sent the job
-   * with its description only, so there is no video yet.
+   * with its description only, so there is no video yet. `not_prepared` (owner, 2026-12-02): the site's video is saved
+   * and its copy will not come (`companyVideoNotPrepared`): "The site's video could not be prepared."
    */
   video: { state: "ready"; url: string; width: number; height: number; durationSeconds: number | null } | { state: "preparing" }
-    | { state: "none" };
+    | { state: "none" } | { state: "not_prepared" };
   /**
    * A described job (owner, 2026-11-29): listed with no video yet. The page shows the site's words, answers, kind and
    * place only, and offers "Ask for a video" (`videoAsk`); no simulation is offered until a video exists.
    */
   described?: true;
+  /**
+   * An older job listed as its anonymized job card only (owner, 2026-12-02; `server/utils/olderJobCard.ts`): the page
+   * shows its description, its kind and the country, and says it is a job card without a video (`JOB_CARD_ONLY_LINE`).
+   * No "Ask for a video", no simulation, no answers. Always with `described`.
+   */
+  card?: true;
   /** This company's "Ask for a video" on a described job: when it asked, or null when it has not. */
   videoAsk?: { askedAtIso: string | null };
   /** The job's thumbnail (`server/utils/jobThumbnail.ts`), shown before the video plays; null until made. */
@@ -461,9 +473,11 @@ export interface CompanyJobPage {
    * "Download the simulation" (E9): the job's simulation package behind a short ticket, or "not finished yet".
    * `sizeBytes` is the stored package's size, said on the button in whole megabytes; `fileName` the name it is saved
    * under, by the package's version (`companySimulationFileName`). `objectIncluded: false` when the Pipeline says the
-   * package is the site's room with no object of the job's as a separate part.
+   * package is the site's room with no object of the job's as a separate part; `successRuleIncluded: false` when it has no
+   * `success_rule.json` (owner, 2026-12-02: what a package that stopped short is missing, said plainly).
    */
-  simulationDownload: { state: "ready"; url: string; sizeBytes: number; fileName: string; objectIncluded?: false } | { state: "not_finished" };
+  simulationDownload: { state: "ready"; url: string; sizeBytes: number; fileName: string; objectIncluded?: false; successRuleIncluded?: false }
+    | { state: "not_finished" };
   /** The simulation of the site in the viewer, behind a short ticket, or "not finished yet". */
   simulation: { state: "ready"; viewerUrl: string } | { state: "not_finished" };
   /**

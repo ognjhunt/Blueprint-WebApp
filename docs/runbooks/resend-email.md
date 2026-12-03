@@ -38,9 +38,17 @@ Ops alerts go to `CONTACT_TO` (default `ops@tryblueprint.io`; read by
 `opsNoticeRecipient()` in `server/utils/intakeOpsNotice.ts`). Since 2026-11-27
 that includes the owner's email about a deployment company application
 (`server/utils/ownerApplicationNotice.ts`, outbox kind `ops_access_application`):
-one when it applies, and one when it has waited three working days, each once
-per application, link-only, beside the Slack bell. Set `CONTACT_TO` to an inbox
-the owner reads.
+one when it applies (again when a declined company applies again), and, from
+2026-12-02, one reminder email each working day listing every application still
+waiting, at most ten reminders per application, each with one-press "Approve"
+and "Decline" links (`server/utils/companyApplicationLinks.ts`), link-only,
+beside the Slack bell, at most ten of these emails a UTC day. Set `CONTACT_TO`
+to an inbox the owner reads.
+
+Each company application also emails its own address once (owner, 2026-12-02;
+`server/utils/applicationReceipt.ts`, outbox kind `robot_team_application_status`):
+a private 30-day link to follow it, or an approved company's sign-in link; at
+most three a UTC day to one address and thirty in all.
 
 Create one Resend webhook endpoint at
 `https://<production-host>/api/growth/webhooks/resend`, selecting at least

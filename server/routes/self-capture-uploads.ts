@@ -20,7 +20,7 @@ import os from "node:os";
 import { open, unlink } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import multer from "multer";
-import { MAX_CAPTURE_VIDEO_BYTES, VIDEO_TOO_LARGE } from "../../client/src/lib/captureVideoLimit";
+import { MAX_CAPTURE_VIDEO_BYTES, videoTooLargeMessage } from "../../client/src/lib/captureVideoLimit";
 import {
   composeParts,
   discardParts,
@@ -127,13 +127,19 @@ export function storedVideoContentType(extension: string, declared: string | und
   return VIDEO_CONTENT_TYPES[extension] ?? "video/quicktime";
 }
 
+/**
+ * 1,000,000,000 bytes by default (owner, 2026-12-02): what frame extraction reads inline, and what the browser checks a
+ * file against before sending it (`captureVideoLimit.ts`). `SELF_CAPTURE_MAX_UPLOAD_BYTES` still overrides it; the
+ * refusal then names the limit set (`videoTooLargeMessage`).
+ */
 const DEFAULT_MAX_BYTES = MAX_CAPTURE_VIDEO_BYTES;
+const configuredMaxUploadBytes = () => Number(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES ?? DEFAULT_MAX_BYTES);
 
 /**
  * Whole-file uploads land on disk, not in memory.
  *
  * `memoryStorage` held the entire video in the process — up to the 2 GiB
- * limit — so one warehouse Wi-Fi drop retrying a big file could take the
+ * limit of the time — so one warehouse Wi-Fi drop retrying a big file could take the
  * whole service with it. The parts route exists precisely because that
  * connection is unreliable, but the single-POST path was the memory spike it
  * was supposed to prevent. Disk-backed multer keeps the byte limit while
@@ -146,7 +152,7 @@ const upload = multer({
     filename: (_req, _file, callback) => callback(null, `self-capture-${randomUUID()}`),
   }),
   limits: {
-    fileSize: Number(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES ?? DEFAULT_MAX_BYTES),
+    fileSize: configuredMaxUploadBytes(),
   },
 });
 
@@ -833,7 +839,7 @@ router.post("/:token/self-capture", async (req: Request, res: Response) => {
 async function admitUploadRequest(req: Request, res: Response, kind: "walkthrough" | "part" | "item_image",
   payload: { requestId: string; captureId: string }): Promise<boolean> {
   const ceiling = kind === "part" ? Number(process.env.SELF_CAPTURE_MAX_PART_BYTES ?? DEFAULT_MAX_PART_BYTES)
-    : Number(process.env.SELF_CAPTURE_MAX_UPLOAD_BYTES ?? DEFAULT_MAX_BYTES);
+    : configuredMaxUploadBytes();
   const declared = Number(req.headers["content-length"]);
   const bytes = Number.isSafeInteger(declared) && declared > 0 ? Math.min(declared, ceiling + 1024 * 1024) : ceiling;
   const index = kind === "part" ? Number(req.params.index) : NaN;
@@ -869,7 +875,8 @@ function authorizeBeforeCaptureBody(kind: "walkthrough" | "part" | "item_image")
 
 /**
  * The walkthrough's file, with a video over the limit refused in words the site can act on (413, `video_too_large`)
- * rather than the app's generic 500: multer's own size error carries no status.
+ * rather than the app's generic 500: multer's own size error carries no status. The words name the limit the route
+ * runs with (`videoTooLargeMessage`): 1 GB unless `SELF_CAPTURE_MAX_UPLOAD_BYTES` sets another.
  */
 const sizeLimitedField = (uploader: Pick<multer.Multer, "single">, field: string, refusal: { error: string; code: string }) =>
   (req: Request, res: Response, next: NextFunction) => uploader.single(field)(req, res, (error?: unknown) => {
@@ -880,7 +887,7 @@ const sizeLimitedField = (uploader: Pick<multer.Multer, "single">, field: string
     next(error as never);
   });
 export const walkthroughVideoField = (uploader: Pick<multer.Multer, "single">) =>
-  sizeLimitedField(uploader, "video", { error: VIDEO_TOO_LARGE, code: "video_too_large" });
+  sizeLimitedField(uploader, "video", { error: videoTooLargeMessage(configuredMaxUploadBytes()), code: "video_too_large" });
 const walkthroughVideo = walkthroughVideoField(upload);
 
 /**

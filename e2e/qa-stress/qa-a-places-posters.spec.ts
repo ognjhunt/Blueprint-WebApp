@@ -102,8 +102,8 @@ test("posters before any company is approved: a verified account is proven at po
       expect.soft(result.copyProblems, `${item.id}: what the site is told`).toEqual([]);
       const verified = item.poster.kind === "account" && item.poster.verified;
       expect.soft(result.stored?.posterAccountVerified, `${item.id}: poster_account_verified`).toBe(verified ? true : null);
-      expect.soft(result.access, `${item.id}: listed at posting`).toEqual(verified ? { listed: true, reason: "no_video_yet" }
-        : { listed: false, reason: "poster_not_proven" });
+      // Listed at posting, verified or not (owner, 2026-12-02: "post and done").
+      expect.soft(result.access, `${item.id}: listed at posting`).toEqual({ listed: true, reason: "no_video_yet" });
       // A proven poster with no approved company: the end of the taps says what is true now (finding A-5 if not).
       if (verified) {
         expect.soft(result.postedTitle, `${item.id}: end of the taps`).toBe("Your job is posted.");

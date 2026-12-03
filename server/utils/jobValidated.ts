@@ -9,12 +9,13 @@ import { postedAsDescribedJob, posterProven } from "./describedJob";
 import { readJobFacts } from "./jobFacts";
 
 /**
- * Whether a company may be told the poster's email is verified: only when the job is listed by the rule that requires a
- * proven poster (a described job, or a job posted from its description that now has a video), so its listing already
- * says it, and the poster is proven. A video job listed before that rule is told nothing (never wider than is shared).
+ * What a company is told of the poster's email (owner, 2026-12-02): for a job posted from its description (a described
+ * job, or one that now has a video), whether its poster is proven, true or false, so an unproven poster's job reads
+ * "Poster's email not verified yet" and flips once it is proven; null (nothing said) for a video job posted before that
+ * rule (never wider than is shared).
  */
-export function posterVerifiedForCompanies(record: Record<string, any>, described: boolean): boolean {
-  return (described || postedAsDescribedJob(record)) && posterProven(record);
+export function posterVerifiedForCompanies(record: Record<string, any>, described: boolean): boolean | null {
+  return described || postedAsDescribedJob(record) ? posterProven(record) : null;
 }
 
 export function companyValidatedFacts(record: Record<string, any>, input: { described: boolean; taskFamily: string;

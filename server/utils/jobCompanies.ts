@@ -48,7 +48,7 @@ import { internalTestCompanyEmail, internalTestJobAccessOptions, loadInternalTes
 import { isInternalTestJob } from "./internalTestJob";
 import { introductionAttemptOf, introductionCompanyKey, RETRYABLE_CANCEL_REASONS } from "./jobIntroductionGate";
 import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
-import { describedJobModelScreening, postedAsDescribedJob } from "./describedJob";
+import { describedJobModelScreening, postedAsDescribedJob, posterProven } from "./describedJob";
 import { recordingStatementShares } from "./jobSharedListing";
 import type { AdminJobCompanies } from "../../client/src/types/jobCompanies";
 export type { AdminJobCompanies };
@@ -157,13 +157,20 @@ async function introductionOnRecord(tx: Tx, jobRef: FirebaseFirestore.DocumentRe
  * email, written atomically with the answer. Returns the alias and a function that performs both writes.
  */
 export async function prepareCompanyAnswerInTransaction(tx: Tx, jobRef: FirebaseFirestore.DocumentReference, requestId: string,
-  record: Data, companyId: string, state: CompanyResponseState, captureUrl: string): Promise<{ alias: string; write: () => void }> {
+  record: Data, companyId: string, state: CompanyResponseState, captureUrl: string,
+  /**
+   * The answer as recorded and the company's approved record, as the caller read them: the site's email names the company
+   * as the site's page does (`applicantShownToSite`), only when the job's poster is proven (owner, 2026-12-02).
+   */
+  shown?: { answer: Data; company: Data | undefined }): Promise<{ alias: string; write: () => void }> {
   const plan = planAlias(record, companyId);
+  const companyName = shown && posterProven(record) ? applicantShownToSite(shown.answer, shown.company)?.name ?? null : null;
   // The company's own answer is given under the current line (the route accepts no other), so it consents to an
   // introduction; its "Need more details" note is the question the site answers on its job page.
   const notice = await prepareSiteNotice(tx, requestId, record, { milestone: "company_answered",
     eventId: answerEventId(plan.alias, state), companyAnswerState: state,
-    introductionOffered: !(await introductionOnRecord(tx, jobRef, companyId)), questionOnPage: true }, captureUrl);
+    introductionOffered: !(await introductionOnRecord(tx, jobRef, companyId)), questionOnPage: true,
+    companyName, companyLetter: plan.alias }, captureUrl);
   return { alias: plan.alias, write: () => { writeAlias(tx, jobRef, companyId, plan); notice?.(); } };
 }
 
@@ -196,7 +203,7 @@ export async function setOperatorListingHold(requestId: string, held: boolean, r
  */
 export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data, params: { milestone: "company_answered";
   eventId: string; companyAnswerState?: CompanyResponseState; introductionOffered?: boolean;
-  questionOnPage?: boolean }, captureUrl: string): Promise<(() => void) | null> {
+  questionOnPage?: boolean; companyName?: string | null; companyLetter?: string | null }, captureUrl: string): Promise<(() => void) | null> {
   const store = requireDb();
   const { buildTaskLifecycleNotification } = await import("./taskLifecycleNotifications");
   const { buildOutboxEntry, CAPTURE_OUTBOX_COLLECTION } = await import("./captureOutbox");
@@ -234,7 +241,8 @@ export async function prepareSiteNotice(tx: Tx, requestId: string, record: Data,
     : null;
   // The first answer email on the job goes at once; answers in the 15 minutes after it go as one email at its end (X-2).
   const email = params.companyAnswerState ? await planSiteAnswerEmail(tx, { requestId, eventId: params.eventId, notice, rearm,
-    answer: { state: params.companyAnswerState, introductionOffered: params.introductionOffered === true, questionOnPage: params.questionOnPage === true },
+    answer: { state: params.companyAnswerState, introductionOffered: params.introductionOffered === true, questionOnPage: params.questionOnPage === true,
+      ...(params.companyName ? { name: params.companyName } : {}) },
     url: captureUrl }) : () => { if (rearm) tx.set(ref, buildOutboxEntry(notice)); else tx.create(ref, buildOutboxEntry(notice)); };
   return () => { email(); text?.(); };
 }
@@ -764,7 +772,6 @@ const CLOSED_WORDS: Partial<Record<TeamJobClosedReason, string>> = {
   older_statement: "the job was sent under an older statement",
   no_job_sentence: "the site has not said what the job is yet",
   video_required: "the job's video is not available to companies yet",
-  poster_not_proven: "the site has not opened the job from the link we emailed, or signed in",
   described_words_held: "the job's description holds a contact detail or an address, and the site was asked to reword it",
   authority_ended: "Blueprint's authority to work on it ended",
   closed_by_site: "the site closed the job",
@@ -781,6 +788,9 @@ const consoleReason = (reason: TeamJobClosedReason): AdminJobCompanies["sharing"
 /** The job's sharing state in words, as `teamJobAccess` decides it. */
 export function sharingInWords(record: Data, access = teamJobAccess(record)): AdminJobCompanies["sharing"] {
   const shared = isRecord(record.public_task_listing) && record.public_task_listing.enabled === true;
+  // An older job listed as its card only (owner, 2026-12-02; `olderJobCard.ts`): said so for staff.
+  if (access.listed && access.reason === "job_card_only") return { state: "shared_visible",
+    words: "Visible to approved companies as its job card only: its description, kind and country.", reason: null };
   if (access.listed) return { state: "shared_visible", words: "Shared and visible to approved companies.", reason: null };
   if (!shared) return { state: "not_shared", words: "Not shared: the site has not accepted the current statement.", reason: consoleReason(access.reason) };
   const why = CLOSED_WORDS[access.reason] ?? "it is not under the current sharing record";

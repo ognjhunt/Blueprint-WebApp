@@ -700,11 +700,8 @@ describe("the company's page for one job (E3)", () => {
       ["Peak incoming rate", null, "not_stated"],
       ["Pallet pattern", null, "not_stated"],
       ["Hours a day", "Two shifts", "stated"],
-      ["When", null, "not_stated"],
-      // The three every job is asked (owner, 2026-11-28), named when skipped.
-      ["Approval", null, "not_stated"],
-      ["Who you're talking to", null, "not_stated"],
-      ["People on the job", null, "not_stated"],
+      // When and the three decision questions are asked only once a company applied (owner, 2026-12-02): a company reads
+      // each only once the site gave it.
     ]);
     expect(item.visitMustConfirm).toEqual([...VISIT_MUST_CONFIRM.palletizing]);
     // Its Find jobs card (owner, 2026-12-01): the answered rows of exactly this At a glance as key facts, never the object.
@@ -739,9 +736,7 @@ describe("the company's page for one job (E3)", () => {
     const rows = (item: Record<string, any>) => item.fitSummary.map((row: Record<string, unknown>) => [row.label, row.value, row.state]);
     // No brief yet (none can be written here): the reading's own questions for one lamp, not a flow of loads.
     expect(rows((await page()).body.item)).toEqual([["Object", "bedside lamp", "from_video"], ["Weight", null, "not_stated"],
-      ["Size, longest side", null, "not_stated"], ["Times an hour", null, "not_stated"], ["Hours a day", "Two shifts", "stated"],
-      ["When", null, "not_stated"], ["Approval", null, "not_stated"], ["Who you're talking to", null, "not_stated"],
-      ["People on the job", null, "not_stated"]]);
+      ["Size, longest side", null, "not_stated"], ["Times an hour", null, "not_stated"], ["Hours a day", "Two shifts", "stated"]]);
     try {
       useJobBriefWriter(async () => [
         { id: "lamp_size_weight", label: "Lamp size and weight", evidence: "video_estimate",
@@ -764,10 +759,7 @@ describe("the company's page for one job (E3)", () => {
           state: "stated", source: "site_sentence" },
         { key: "brief:how_often_moved", label: "How often it is moved", value: "A few times a day", state: "stated", source: "site" },
         { key: "hours", label: "Hours a day", value: "Two shifts", state: "stated", source: "site" },
-        // The three every job is asked (owner, 2026-11-28), named when skipped.
-        { key: "funding", label: "Approval", value: null, state: "not_stated", source: "site" },
-        { key: "deciderRole", label: "Who you're talking to", value: null, state: "not_stated", source: "site" },
-        { key: "peopleOnJob", label: "People on the job", value: null, state: "not_stated", source: "site" },
+        // The three decision questions are asked only once a company applied (owner, 2026-12-02): none named unanswered.
       ]);
       expectNoSiteIn("the job page payload with a brief", raw);
       // Its Find jobs card (owner, 2026-12-01): three of the rows the site answered, the rate and the hours first, the
@@ -1056,6 +1048,37 @@ describe("the company's page for one job (E3)", () => {
       expect(sentSubjects()).toEqual(["A deployment company applied to your job"]);
     });
 
+    // Owner, 2026-12-02: a proven poster's emails name the company (the name it agreed the site sees with its answer, as the
+    // site's page shows it), and the email about one company opens the page with its card first. An unproven address keeps
+    // "A deployment company" (the test above): it may not be the site's.
+    it("names the company when the job's poster is proven, and links to that company's card first", async () => {
+      const { posterEmailKey } = await import("../utils/sitePoster");
+      patchJob({ poster_email_key: posterEmailKey(SITE.email),
+        poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: "2026-11-12T12:00:00.000Z" } });
+      expect((await answer(NORTH)).status).toBe(200);
+      const [first] = answerRows();
+      expect(first).toMatchObject({ key: `${ID}:company_answered:A-interested`, subject: "North Robotics applied to your job" });
+      expect(first.body).toContain("North Robotics applied to your job. To meet them, press Accept on your job page.");
+      expect(first.body).toMatch(/Open your job:\nhttps?:\/\/\S+\/capture-upload\/[^/?#\s]+\?company=A#responses$/);
+      expect(first.body).not.toMatch(/contact@|Person North/);
+      expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
+      expect((await answer(EAST, { state: "declined", inputs: "Too heavy for us." })).status).toBe(200);
+      const digest = answerRows().find(row => /:digest-\d+$/.test(row.key))!;
+      expect(digest).toMatchObject({ subject: "2 more companies answered your job" });
+      expect(digest.body).toContain("- 1 asked a question: South Robotics. Read it and answer on your job page.");
+      expect(digest.body).toContain("- 1 said your job is not a fit: East Robotics.");
+      // A digest of several companies lands on Applicants, with no one company first.
+      expect(digest.body).toMatch(/Open your job:\nhttps?:\/\/\S+\/capture-upload\/[^/?#\s]+#responses$/);
+      // East changes to an application: one company left in the window reads as its own email, its card first.
+      expect((await answer(SOUTH, { state: "declined", inputs: "No." })).status).toBe(200);
+      state.docs.set(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`, { ...(state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as object),
+        state: "needs_something" });
+      const { answersDigestNow } = await import("../utils/siteAnswerDigest");
+      const rebuilt = await answersDigestNow(answerRows().find(row => /:digest-\d+$/.test(row.key)) as never);
+      expect(rebuilt).toMatchObject({ subject: "East Robotics said your job is not a fit" });
+      expect(rebuilt!.body).toMatch(/\?company=C#responses$/);
+    });
+
     it("carries a company's latest answer when it goes back to an earlier one in the window", async () => {
       expect((await answer(NORTH)).status).toBe(200);
       expect((await answer(SOUTH, { state: "needs_something", inputs: "How many cartons arrive per minute?" })).status).toBe(200);
@@ -1127,6 +1150,28 @@ describe("the company's page for one job (E3)", () => {
       expect(await requestIntroduction({ requestId: ID, alias: "A", actor: "site", statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION },
         { siteEmail: () => ({ subject: "s", body: "b" }) })).toMatchObject({ ok: true });
       expect(await current()).toBe(false);
+    });
+
+    // Owner, 2026-12-02: a proven poster's reminder names the companies waiting, and one company's opens its card first.
+    it("names the waiting companies when the job's poster is proven", async () => {
+      const { remindWaitingApplications } = await import("../utils/siteApplicationReminders");
+      const { posterEmailKey } = await import("../utils/sitePoster");
+      patchJob({ poster_email_key: posterEmailKey(SITE.email),
+        poster_email_proof: { key: posterEmailKey(SITE.email), proven_at_iso: "2026-11-12T12:00:00.000Z" } });
+      expect((await answer(NORTH)).status).toBe(200);
+      const due = Date.parse((state.docs.get(waitKey(NORTH)) as Record<string, any>).remindAtIso);
+      expect(await remindWaitingApplications(due)).toBe(1);
+      expect(reminders()[0]).toMatchObject({ subject: "North Robotics is waiting to hear from you" });
+      expect(reminders()[0].body).toContain("North Robotics applied to your job and is waiting to hear from you. To meet them, press Accept on your job page.");
+      expect(reminders()[0].body).toMatch(/\/capture-upload\/[^/?#\s]+\?company=A#responses$/);
+      // Two more apply: their one reminder names both, and lands on Applicants with no one company first.
+      expect((await answer(SOUTH)).status).toBe(200);
+      expect((await answer(EAST)).status).toBe(200);
+      const laterDue = Math.max(...[SOUTH, EAST].map(record => Date.parse((state.docs.get(waitKey(record)) as Record<string, any>).remindAtIso)));
+      expect(await remindWaitingApplications(laterDue)).toBe(1);
+      const both = reminders().find(row => row.subject === "2 deployment companies are waiting to hear from you")!;
+      expect(both.body).toMatch(/applied to your job and are waiting to hear from you: (South Robotics, East Robotics|East Robotics, South Robotics)\./);
+      expect(both.body).toMatch(/\/capture-upload\/[^/?#\s]+#responses$/);
     });
 
     it("says one company, and sends nothing for a job held, withdrawn or an internal test job, or an answer that changed", async () => {
@@ -1238,9 +1283,8 @@ describe("the company's page for one job (E3)", () => {
     expect(await refusal({ state: "interested", details: { similarJobs: "lots" } })).toBe("Choose how many similar jobs you have done from the list.");
     expect(await refusal({ state: "interested", inputs: "x".repeat(2001) })).toBe("Keep your note to 2,000 characters or fewer.");
     expect(await refusal({ state: "maybe" })).toBe("Choose a response.");
-    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-12" }))
-      .toBe("The wording on this page has changed. Reload the page, read it, then send your response again.");
-    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-23" }))
+    // A line no form showed (or one not in force) is refused; every line in force is taken (below).
+    expect(await refusal({ state: "interested", statementVersion: "company-response-2026-11-01" }))
       .toBe("The wording on this page has changed. Reload the page, read it, then send your response again.");
     expect(await refusal({ state: "interested", details: { nickname: "x" } })).toBe("Your response could not be read. Reload the page and send it again.");
   });
@@ -1252,6 +1296,24 @@ describe("the company's page for one job (E3)", () => {
     expect(response.status).toBe(200);
     expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as Record<string, any>).statementVersion)
       .toBe("company-response-2026-11-23.2");
+  });
+
+  // Owner, 2026-12-02 (versions in force: a press agrees to the words shown): a form that showed the 2026-11-23 line (no
+  // estimate named) or the 2026-11-12 line (no name named) still answers, recorded under the line it showed, and the site
+  // is shown what that line said and no more: no estimate under either, and the alias under the 2026-11-12 line.
+  it("accepts an answer under the 2026-11-23 and 2026-11-12 lines and shows the site only what each line said", async () => {
+    const details = { chargeModel: "per_task", estimate: { lowUsd: 2, highUsd: 3 } };
+    expect((await answer(SOUTH, { state: "interested", details, statementVersion: "company-response-2026-11-23" })).status).toBe(200);
+    expect((await answer(NORTH, { state: "interested", details, statementVersion: "company-response-2026-11-12" })).status).toBe(200);
+    expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(SOUTH.email)}`) as Record<string, any>).statementVersion)
+      .toBe("company-response-2026-11-23");
+    expect((state.docs.get(`inboundRequests/${ID}/robotTeamInterest/${sha(NORTH.email)}`) as Record<string, any>).statementVersion)
+      .toBe("company-response-2026-11-12");
+    const entries = (await loadSiteCompanyActivity(ID)).entries.filter(row => row.kind === "answered") as Array<Record<string, any>>;
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) expect(entry.details?.estimate).toBeUndefined();
+    const named = entries.filter(entry => entry.applicant);
+    expect(named.map(entry => entry.applicant.name)).toEqual([SOUTH.company]);
   });
 
   // Owner, 2026-12-01 ("i approve": the line, shorter): a form opened before the release shows the 2026-11-25 line, which
@@ -1650,7 +1712,9 @@ describe("the automatic send (E4)", () => {
     expect(alerts[0]).toMatchObject({ subject: "New job on Blueprint: Palletize cartons" });
     // The job's link is one labelled button, the company's own ("Open the job"), not the site's default.
     expect(alerts[0].subject).toBe("New job on Blueprint: Palletize cartons");
-    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=[^\s#]+#your-response\n\nYou get an email like this for each new job\. Turn them off in Settings /);
+    // Owner, 2026-12-02: the description's first lines as a company reads them on the job's page, after the name check.
+    expect(alerts[0].body).toMatch(/^A site has posted a new job\. Open it to see the job packet and respond\.\n\nJob: Palletize cartons\nCountry: United States\nThe job, in the site's words: Stack 12 kg cartons onto the pallet, 2 shifts, 24\/7\. Call \[removed\] or email \[removed\], see \[removed\]\n\nOpen the job:\nhttps:\/\/\S+\/jobs\/req-e2\?link=[^\s#]+#your-response\n\nYou get an email like this for each new job\. Turn them off in Settings /);
+    expect(alerts[0].body).not.toMatch(/415 555|owner@site-plant|www\.site-plant/);
     // Owner, 2026-11-23: the job's link signs that company in on the way, once, for a week, and opens this job.
     const { verifyAccountSignInToken } = await import("../utils/request-review-auth");
     for (const alert of alerts) {
@@ -2986,8 +3050,8 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     expect(result).toMatchObject({ sent: true, count: 5 });
     expect(state.docs.has(`inboundRequests/${ID}/companySends/system-${sha(NORTH.email)}`)).toBe(false);
     expect(outbox().filter(row => row.kind === "robot_team_new_task").map(row => row.to)).not.toContain(NORTH.email);
-    // A new-job email queued while it had accepted, and an introduction to it, are cancelled at dispatch once its
-    // acceptance is no longer current.
+    // A new-job email queued while it had accepted is cancelled at dispatch once its acceptance is no longer current. An
+    // introduction already pressed is not (owner, 2026-12-02): the press needed the current Terms, and both sides agreed.
     state.docs.set(`robotTeamAccess/${sha(NORTH.email)}`, NORTH);
     state.docs.set(`captureOutbox/robot_team_new_task:${ID}:${sha(NORTH.email)}`, { idempotencyKey: `robot_team_new_task:${ID}:${sha(NORTH.email)}`,
       requestId: ID, kind: "robot_team_new_task", to: NORTH.email, subject: "New job on Blueprint", body: "x", status: "pending", attempts: 0,
@@ -2999,8 +3063,9 @@ describe("a company must accept the current Terms and Privacy Policy before it s
     await deliverOutbox({ limit: 50 });
     const { outboxRecipientMatches } = await import("../utils/captureOutbox");
     expect(outbox().find(row => row.kind === "robot_team_new_task" && outboxRecipientMatches(row, NORTH.email))).toMatchObject({ status: "cancelled", to: "", body: "" });
-    expect(outbox().find(row => row.kind === "introduction_made_company")).toMatchObject({ status: "cancelled" });
-    expect(seams.sendEmail.mock.calls.map(([message]) => message.to)).not.toContain(NORTH.email);
+    expect(outbox().find(row => row.kind === "introduction_made_company")).toMatchObject({ status: "sent" });
+    expect(seams.sendEmail.mock.calls.filter(([message]) => message.to === NORTH.email).map(([message]) => String(message.subject)))
+      .not.toContainEqual(expect.stringMatching(/^New job/));
     // And no new introduction can be asked for it.
     expect((await loadSiteCompanyActivity(ID)).entries.find(entry => entry.alias === "Company A")).toMatchObject({ canIntroduce: false });
   });

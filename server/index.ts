@@ -40,6 +40,7 @@ import { createServerErrorRateMonitor, installProcessErrorHandlers } from "./uti
 import { startBetaOpsMonitor } from "./utils/betaOpsMonitor";
 import { exitOnShutdownSignal, shutdownProcess } from "./utils/gracefulShutdown";
 import { resolveAllowedOrigins } from "./utils/corsOrigins";
+import { intakeDailyLimitSetting } from "./utils/betaAbuseCaps";
 
 // Before anything else can fail: a stray rejection or uncaught exception is
 // logged at fatal and alerted (rate-limited) instead of vanishing.
@@ -65,6 +66,17 @@ if (process.env.NODE_ENV === "production" && inviteeAllowlistState !== "set") {
       ? "BLUEPRINT_INVITEE_ALLOWLIST is not set: any email can start a job."
       : "BLUEPRINT_INVITEE_ALLOWLIST is malformed: every new job is refused until it is fixed.",
   );
+}
+
+// The intake's kill switch is its only daily setting (owner, 2026-12-02): 0 closes intake; any other value caps nothing.
+const intakeDailyLimit = intakeDailyLimitSetting();
+if (intakeDailyLimit.state === "ignored") {
+  logger.warn(
+    { event: "intake_daily_limit_ignored", value: intakeDailyLimit.value },
+    "BLUEPRINT_INTAKE_DAILY_LIMIT is ignored: there is no daily cap on new jobs. Only 0 is read, and it closes intake for everyone.",
+  );
+} else if (intakeDailyLimit.state === "closed") {
+  logger.warn({ event: "intake_closed" }, "BLUEPRINT_INTAKE_DAILY_LIMIT is 0: intake is closed, every new job is refused.");
 }
 
 const app = express();
@@ -132,6 +144,7 @@ const noIndexPathPatterns = [
   /^\/claim(?:\/|$)/,
   /^\/capture-upload(?:\/|$)/,
   /^\/your-jobs(?:\/|$)/,
+  /^\/partners\/application(?:\/|$)/,
   /^\/readiness-brief(?:\/|$)/,
   /^\/app(?:\/|$)/,
   /^\/ops(?:\/|$)/,

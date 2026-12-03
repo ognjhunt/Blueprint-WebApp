@@ -48,8 +48,16 @@ describe("the walkthrough upload's size limit", () => {
   it("under the limit: the route goes on as before", async () => {
     expect(await post(512)).toEqual({ status: 200, body: { ok: true } });
   });
-  it("the route's default limit is the one the form and the job page check (2 GiB)", () => {
-    expect(MAX_CAPTURE_VIDEO_BYTES).toBe(2 * 1024 * 1024 * 1024);
+  // Owner, 2026-12-02: the limit is what frame extraction reads inline, 1,000,000,000 bytes, at both ends.
+  it("the route's default limit is the one the form and the job page check (1,000,000,000 bytes)", () => {
+    expect(MAX_CAPTURE_VIDEO_BYTES).toBe(1_000_000_000);
+    expect(VIDEO_TOO_LARGE).toBe("This video is over 1 GB. Trim it or record at 1080p, then add it again.");
+  });
+  it("names the limit the route runs with when SELF_CAPTURE_MAX_UPLOAD_BYTES sets another", async () => {
+    const { videoTooLargeMessage } = await import("../../client/src/lib/captureVideoLimit");
+    expect(videoTooLargeMessage(5 * 1024 * 1024)).toBe("This video is over 5.2 MB. Trim it or record at 1080p, then add it again.");
+    expect(videoTooLargeMessage(2_000_000_000)).toBe("This video is over 2 GB. Trim it or record at 1080p, then add it again.");
+    expect(videoTooLargeMessage(Number.NaN)).toBe(VIDEO_TOO_LARGE);
   });
 });
 

@@ -1,16 +1,17 @@
 /**
- * The proof follows the site across devices (stress test S-2, owner-approved 2026-11-30), end to end in a real browser:
- * a site posts its job from its laptop. Straight after posting, the laptop tab shows the address the link went to, with
- * "Send it again" and "Wrong address? Change it" (S-1). The site reads the email on its phone and opens its link there,
- * which proves the poster and lists the job; a company applies. On the laptop tab (its link was handed to the browser,
- * never emailed) Accept is refused, and the refusal sits next to the 6-digit code field. The site types the code from the
- * same email: the laptop tab then presses Accept and the introduction is made, once, with its billable event.
+ * The proof follows the site across devices (stress test S-2, owner-approved 2026-11-30; owner, 2026-12-02: "post and
+ * done"), end to end in a real browser: a site posts its job from its laptop, and it is posted at once. Straight after
+ * posting, the laptop tab shows the job's address with "Wrong address? Change it" (S-1), and no code field. The site
+ * reads the email on its phone and opens its link there, which proves the poster; a company applies. On the laptop tab
+ * (its link was handed to the browser, never emailed) Accept is refused, and the refusal asks for the 6-digit code with
+ * "Email me a code" beside it. The site types the code from the same email: the laptop tab then presses Accept and the
+ * introduction is made, once, with its billable event.
  */
 import { test, expect } from "@playwright/test";
 import { ORIGIN, applicants, applyAndApprove, autoSend, companyBrowser, companyFor, jobOf, jobRecord, localOnly, openEmailedLink, outbox,
   respond } from "./helpers/journey";
-import { PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_FIELD, PROOF_CODE_PRESS_AGAIN, PROOF_CODE_PROMPT, mailSentTo, CHANGE_EMAIL_BUTTON,
-  SEND_AGAIN_BUTTON } from "../client/src/lib/jobLinkEmail";
+import { EMAIL_ME_A_CODE, PROOF_CODE_ASK, PROOF_CODE_BUTTON, PROOF_CODE_FIELD, PROOF_CODE_PRESS_AGAIN, jobEmailsTo, CHANGE_EMAIL_BUTTON }
+  from "../client/src/lib/jobLinkEmail";
 import { pickSitePlace } from "./helpers/sitePlace";
 
 test.use({ viewport: { width: 1280, height: 900 } });
@@ -35,26 +36,24 @@ test("the laptop the job was posted from presses Accept after typing the code fr
   const { requestId, token } = jobOf(jobUrl);
   await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
 
-  // S-1: the posted state shows the address the link went to, in full, with its two presses. S2-1 (owner, 2026-11-30):
-  // under it the code field, "Use code" its one solid press; the presses after it are quiet links.
-  await expect(page.getByText(mailSentTo(email), { exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByLabel(PROOF_CODE_PROMPT)).toBeVisible();
-  await expect(page.getByRole("button", { name: PROOF_CODE_BUTTON })).toHaveClass(/bare-button/);
-  await expect(page.getByRole("button", { name: SEND_AGAIN_BUTTON })).toBeVisible();
-  await expect(page.getByRole("button", { name: CHANGE_EMAIL_BUTTON })).toBeVisible();
-  for (const quiet of [SEND_AGAIN_BUTTON, CHANGE_EMAIL_BUTTON, "See my job"])
-    await expect(page.getByRole("button", { name: quiet, exact: true })).toHaveClass(/dj-skip/);
+  // Posted at once (owner, 2026-12-02): the posted state says so, shows the job's address with "Wrong address? Change it"
+  // (S-1) as a quiet link, and asks for no code; "See my job" is its one solid press.
+  await expect(page.getByRole("heading", { name: "Your job is posted." })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(jobEmailsTo(email), { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: CHANGE_EMAIL_BUTTON })).toHaveClass(/dj-skip/);
+  await expect(page.getByRole("button", { name: "See my job", exact: true })).toHaveClass(/bare-button/);
+  await expect(page.getByLabel(/6-digit code/)).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("posted-state-address.png") });
   await page.getByRole("button", { name: "See my job", exact: true }).click();
-  // S-2: while the job waits for its proof, the job page takes the code in one field.
-  await expect(page.getByLabel(PROOF_CODE_PROMPT)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("described-status")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel(/6-digit code/)).toHaveCount(0);
+  expect((await jobRecord(request, requestId)).access.listed).toBe(true);
 
-  // The site opens the email on its phone: another browser. That proves the poster and lists the job.
+  // The site opens the email on its phone: another browser. That proves the poster.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await localOnly(phone, missing);
   await openEmailedLink(phone, request, requestId);
   await phone.close();
-  await expect.poll(async () => (await jobRecord(request, requestId)).access.listed, { timeout: 30_000 }).toBe(true);
 
   const company = companyFor(stamp, "Q", 92);
   await applyAndApprove(request, company);
@@ -73,17 +72,18 @@ test("the laptop the job was posted from presses Accept after typing the code fr
   let reply = pressed();
   await accept.click();
   expect((await reply).status()).toBe(403);
-  // The refusal sits next to the code field.
+  // The refusal asks for the code, with "Email me a code" beside it (the poster is proven, so no address is shown).
   await expect(item.getByRole("alert")).toHaveText(PROOF_CODE_ASK);
   const field = item.getByLabel(PROOF_CODE_FIELD);
   await expect(field).toBeVisible();
+  await expect(item.getByRole("button", { name: EMAIL_ME_A_CODE })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("refused-press-code-field.png") });
   expect(await jobRecord(request, requestId)).toMatchObject({ introductions: [], billable: [] });
 
   // The code from the job's first email, as the site reads it on its phone.
   const first = (await outbox(request, requestId)).find(row => row.kind === "task_received");
   // The code leads the email, with the link (owner, 2026-11-30; S2-2, X2-9).
-  const code = (/^Your code: (\d{3}) (\d{3})\. Enter it where you posted your job/.exec(first?.body ?? "") ?? []).slice(1).join("");
+  const code = (/^Your code: (\d{3}) (\d{3})\. To accept a company, enter it on your job page/.exec(first?.body ?? "") ?? []).slice(1).join("");
   expect(code, first?.body).toMatch(/^\d{6}$/);
   await field.fill(code!);
   const typed = page.waitForResponse(response => response.url().endsWith(`/api/site-task-brief/${encodeURIComponent(token)}/email-code`));

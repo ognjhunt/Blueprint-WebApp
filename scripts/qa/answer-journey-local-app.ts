@@ -41,7 +41,8 @@
  *  - THE JOB BRIEF'S PASS (`server/utils/jobBrief.ts`), OFF BY DEFAULT: with it off no brief is written (no model is
  *    configured), so every spec keeps today's quick questions. `POST /api/reliability/job-brief?on=1` turns on a
  *    SCRIPTED, SYNTHETIC pass (`scriptedJobBrief` below) that reads the description's words by rule: a kind and an
- *    object, two to four questions (at least one from the catalog and one of its own, with a follow-up) and a title.
+ *    object, two to four questions (at least one from the catalog and one of its own, with a follow-up), a title, and the
+ *    words that state the heaviest item, the size, the rate, the hours and the pickup (`scriptedFactsRead`).
  *    No model reads the words; the claim, the per-job cap, the daily limit, the code checks and the stored brief around
  *    it are real. `?on=0` turns it off; `&delayMs=` (up to 10 s) makes each pass take that long.
  */
@@ -165,6 +166,25 @@ function scriptedDrawing(sentence: string): string {
 }
 const ARTICLES = new Set(['the', 'a', 'an', 'each', 'all', 'every', 'our', 'some']);
 const TITLE_STOPS = new Set(['onto', 'into', 'in', 'on', 'at', 'after', 'before', 'every', 'each', 'when']);
+/**
+ * SYNTHETIC. What the description states, by rule (owner, 2026-12-02: the brief reads these from the description, in its
+ * one call): the first words that look like each fact, copied from the description as they are. The code check around it
+ * (`readDescriptionFacts`: the words in the description, the value parsed from them) is real, so words it cannot read a
+ * value from ("about 400 cartons a shift") are left out there, as a model's would be.
+ */
+const SCRIPTED_FACTS: ReadonlyArray<[string, RegExp]> = [
+  ['weight', /\b(?:(?:each|up to|about)\s+)*\d+(?:\.\d+)?\s?(?:lbs?|pounds?|kg)\b/i],
+  ['size', /\b\d+(?:\.\d+)?\s?(?:x|×)\s?\d+(?:\.\d+)?(?:\s?(?:x|×)\s?\d+(?:\.\d+)?)?\s?(?:in|cm|mm|ft)\b/i],
+  ['rate', /\b(?:(?:about|around)\s+)?\d[\d,]*\s+(?:[a-z]+\s+){0,2}?(?:an?|per)\s+(?:hour|minute|shift|day)\b/i],
+  ['hours', /\b(?:one|two|three|1|2|3)\s+shifts?\b|\b24\/7\b|\baround the clock\b/i],
+  ['pickup', /\bfrom (?:the )?(?:[a-z]+ ){0,3}?(?:conveyor|cart)\b(?: \d+)?/i],
+];
+function scriptedFactsRead(sentence: string) {
+  return SCRIPTED_FACTS.flatMap(([fact, pattern]) => {
+    const found = pattern.exec(sentence);
+    return found ? [{ fact, quote: found[0] }] : [];
+  });
+}
 function scriptedJobBrief(input: { sentence: string; reading: { kind: string | null; object: string | null } }) {
   harness.jobBrief.calls++;
   const text = input.sentence.toLowerCase();
@@ -194,7 +214,7 @@ function scriptedJobBrief(input: { sentence: string; reading: { kind: string | n
   const stop = head.findIndex((word, index) => index > 0 && TITLE_STOPS.has(word.toLowerCase()));
   const title = head.slice(0, Math.min(stop > 0 ? stop : head.length, 7)).join(' ');
   return { rows, kind, object, title: title ? title[0].toUpperCase() + title.slice(1) : null, drawing: scriptedDrawing(input.sentence),
-    costUsd: 0.0004 };
+    factsRead: scriptedFactsRead(input.sentence), costUsd: 0.0004 };
 }
 
 const harness = {
@@ -398,6 +418,10 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   app.use('/api/your-jobs', yourJobs);
   app.use('/api/public/companies', publicCompanies);
   app.use('/api/site-claim', siteClaim);
+  // A company application's status link and the owner's emailed Approve/Decline links (owner, 2026-12-02), mounted as
+  // server/routes.ts mounts them: the signed token is the credential.
+  const { default: companyApplication } = await import('../../server/routes/company-application');
+  app.use('/api/company-application', companyApplication);
   // The unsubscribe page's form posts form-encoded, which the app's own parser reads in production (`server/index.ts`).
   const { default: express } = await import('express');
   app.use('/api/growth/email', express.urlencoded({ extended: false }), emailPreferences);
@@ -491,13 +515,13 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     res.json(await sweepOutcomeQuestions({ now: new Date(atMs) }));
   });
   // AUDIT ONLY (friction audit round 2, hand-offs, 2026-11-30; not in any default path): one pass of a timer the
-  // production schedulers run, at a given time: `link-reminders` (worker, `sweepJobLinkReminders`), `job-digests` (worker,
-  // `sweepJobDigests`), `reply-reminders`, `application-reminders` and `pilot-waits` (beta ops monitor, steps 11, 14, 15).
+  // production schedulers run, at a given time: `job-digests` (worker, `sweepJobDigests`), `reply-reminders`,
+  // `application-reminders` and `pilot-waits` (beta ops monitor, steps 11, 14, 15). The job link reminder was retired
+  // (owner, 2026-12-02).
   app.post('/api/reliability/audit-sweep', loopbackOnly, async (req, res) => {
     const atMs = Number(req.query.atMs);
     const name = String(req.query.name || '');
     if (!Number.isFinite(atMs)) return res.status(400).json({ error: 'atMs required' });
-    if (name === 'link-reminders') return res.json(await (await import('../../server/utils/jobLinkReminder')).sweepJobLinkReminders(atMs));
     if (name === 'job-digests') return res.json(await (await import('../../server/utils/jobDigest')).sweepJobDigests(() => new Date(atMs)));
     if (name === 'reply-reminders') return res.json({ queued: await (await import('../../server/utils/siteReplyReminders')).remindUnansweredQuestions(atMs) });
     if (name === 'application-reminders') return res.json({ queued: await (await import('../../server/utils/siteApplicationReminders')).remindWaitingApplications(atMs) });

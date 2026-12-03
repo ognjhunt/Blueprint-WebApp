@@ -41,14 +41,15 @@ import { logger } from "../logger";
 import { CHARGE_MODELS, COMPANY_RESPONSE_FORM_STATEMENT_VERSIONS, COMPANY_START_WINDOWS, INTRODUCIBLE_RESPONSE_STATES }
   from "../../client/src/lib/companyResponses";
 import {
-  PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION,
-  PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4_VERSION, autoIntroduceResponseVersion, pilotOfferStatementLists,
+  PILOT_HOURS_LIMITS, PILOT_MAX_KG_MAX, PILOT_MAX_KG_MIN, PILOT_OFFER_JOB_TYPES, PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE,
+  autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
   pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
 import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
   publishedOffersForFit, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
@@ -136,11 +137,11 @@ export const pilotOfferInputSchema = z.object({
     // "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): optional.
     paysOnceAtRate: z.boolean().optional(),
   }).strict(),
-  // The statement the company read under the form: the current one (`.4`, the shorter one, which lists the company
-  // publicly as `.3` does), `.3` (the same listing, in "meet" words) or `.2` (the same listing) from a form loaded before
-  // it, or `.1` from one loaded before that, which shows nothing more than `.1` says and carries no robots or past work.
-  statementVersion: z.enum([PILOT_OFFER_STATEMENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION,
-    PILOT_OFFER_STATEMENT_4_VERSION]),
+  // The statement the company read under the form: one in force (`PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE`): the current
+  // one (`.4`, the shorter one, which lists the company publicly as `.3` does), `.3` (the same listing, in "meet" words) or
+  // `.2` (the same listing) from a form loaded before it, or `.1` from one loaded before that, which shows nothing more
+  // than `.1` says and carries no robots or past work. Recorded as pressed.
+  statementVersion: z.enum(PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE),
   // Spec 10: the robots the company uses and its own past work, only under a statement that lists them (`.2` to `.4`). Each
   // word is screened at save (`savePilotOffer`). Absent: left as they were.
   robots: z.object({
@@ -231,6 +232,9 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
   return { ...body, offerIndex: index, published: own.published === true, revision: String(own.revision ?? ""),
     statementVersion: String(own.statementVersion ?? ""), updatedAtIso: String(own.updatedAtIso ?? ""),
     autoIntroduce: own.autoIntroduce === true, bookingUrl: typeof stored.bookingUrl === "string" ? stored.bookingUrl : null,
+    // While on: whether the agreement on record acts for this offer as it stands (paused or not), so the form asks to keep
+    // agreeing when it does not (owner, 2026-12-02).
+    ...(own.autoIntroduce === true ? { autoIntroduceActs: autoIntroduceAgreement({ ...own, published: true }, body) !== null } : {}),
     // Spec 10: only under a statement that lists them; the company's own form reads them back, with its page's address.
     ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
       ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}),
@@ -490,7 +494,10 @@ export function offerCompanyShownToSite(company: Data | undefined): { name: stri
  * kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), none for any kind.
  */
 export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<PilotFitJob> {
-  const { companyStateOf } = await import("./companyJobPage");
+  const [{ companyStateOf }, { olderJobCardBasis }] = await Promise.all([import("./companyJobPage"), import("./olderJobCard")]);
+  // An older job listed as its card only (`olderJobCard.ts`) is matched on its kind alone: its answers, its video's
+  // reading and its place below the country are not shared, so no fit is read from them.
+  if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily, facts: null, usState: null };
   const robotKinds = robotPreferenceOf(record);
   return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, facts: readJobFacts(record),
     usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}) };
@@ -593,14 +600,14 @@ export function pilotSheetOf(request: Data, words: { sentence: string; done: str
  * is not listed, or an internal test job (no real company may act on one). Reads only.
  *
  * `draft` (owner, 2026-11-28; 2026-11-29): a job not listed yet whose only missing piece is its listing (`teamJobAccess`
- * reasons `video_required`, `poster_not_proven`, `described_words_held`; the caller decides). The same fit, from the
+ * reasons `video_required`, `described_words_held`; the caller decides). The same fit, from the
  * site's own words and answers, marked `waitingForListing`: the page offers no request until the job is listed. Nothing
  * of the site is shared by this read.
  */
 export async function pilotOffersForSite(jobId: string, record: Data, input: { taskFamily: string; listed: boolean;
   draft?: boolean;
   /**
-   * A described job not listed yet (owner, 2026-11-29): its poster's proof or a reworded sentence is the only thing
+   * A described job not listed yet (owner, 2026-11-29): a reworded sentence is the only thing
    * missing, not a video. The same fit, marked `waitingForListing`: no request until the job is listed.
    */
   describedWaiting?: boolean;
@@ -819,9 +826,12 @@ export async function requestPilot(input: { requestId: string; offerRef: string;
     const offer = chosen.offer.body;
     // The terms beside the button must be the offer's terms now: a page read before the company changed them is refused.
     if (input.offerRevision !== pilotOfferRevision(offer)) return { ok: false, reason: "offer_changed" };
-    // The sentence beside the button must be the one true for this job (`introductionStatementVersionFor`).
-    const statementVersion = await introductionStatementVersionOf(record);
-    if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
+    // The sentence beside the button must cover what this job gives (`introductionStatementVersionFor`, in force:
+    // `introductionPressInForce`), and is recorded as pressed, for the introduction made on confirm.
+    const trueVersion = await introductionStatementVersionOf(record);
+    if (!introductionPressInForce(input.statementVersion, trueVersion))
+      return { ok: false, reason: "statement_not_current", statementVersion: trueVersion };
+    const statementVersion = input.statementVersion;
     // A company that already applied (owner, 2026-11-30; finding E-9): its Apply under its response line is its
     // agreement, so this press, the second, is the introduction, made as Accept makes it (`introduceApplied`).
     const applied = answerConsentsToIntroduction(answer);
@@ -1009,8 +1019,11 @@ async function acceptSentOffer(input: { requestId: string; companyId: string; se
   // On a retry the company's application on record is checked by `requestIntroduction` itself, as for Accept.
   if (!input.retry && (!answer || !INTRODUCIBLE_RESPONSE_STATES.includes(answer.state) || pilotRequestStateOf(input.sent, answer) !== "offered"))
     return { ok: false, reason: "offer_unavailable" };
-  const statementVersion = await introductionStatementVersionOf(record);
-  if (input.statementVersion !== statementVersion) return { ok: false, reason: "statement_not_current", statementVersion };
+  // In force as for `requestPilot`, and recorded as pressed.
+  const trueVersion = await introductionStatementVersionOf(record);
+  if (!introductionPressInForce(input.statementVersion, trueVersion))
+    return { ok: false, reason: "statement_not_current", statementVersion: trueVersion };
+  const statementVersion = input.statementVersion;
   // The terms the page showed beside the button are the ones this request holds (finding E-6): else nothing is written.
   if (input.offerRevision !== snapshotRevisionOf(input.sent)) return { ok: false, reason: "offer_changed" };
   const letter = storedAliases(record)[input.companyId];

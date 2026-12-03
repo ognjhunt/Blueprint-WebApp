@@ -6,9 +6,10 @@
  * Stored on the job's record as a closed list of robot kinds (`robot_kinds_wanted`), each once, in the form's order;
  * empty or absent is any kind. It is one of the site's answers: companies read it on the job's page and its Find jobs card
  * ("Robot wanted: Humanoid on wheels"), beside the site's other answers, and the site sees it under "What companies read".
- * When it is set, only an offer that uses one of those kinds fits the job on paper (`pilotOfferFit.ts`), wherever the fit
+ * When it is set, an offer that lists only other kinds does not fit the job on paper (`pilotOfferFit.ts`), wherever the fit
  * is read: the site's offers that fit, the company's "Fits your offer" tag and filter, its home's new jobs that fit and its
- * job emails.
+ * job emails. An offer that lists no robots is unknown on robots, as an answer the site has not given is: it still fits,
+ * and the site's card says "Robots not listed." (owner, 2026-12-02: remove friction).
  */
 import { ROBOT_KINDS, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, type RobotKind } from "./robotKinds";
 
@@ -17,7 +18,7 @@ export const ROBOT_PREFERENCE_FIELD = "robot_kinds_wanted";
 
 export const ROBOT_PREFERENCE_LEGEND = "Kind of robot (optional)";
 export const ROBOT_PREFERENCE_ANY = "Any kind of robot";
-export const ROBOT_PREFERENCE_HINT = "Pick one or more and only deployment offers that use one of them fit your job. "
+export const ROBOT_PREFERENCE_HINT = "Pick one or more and offers that use only other kinds of robot do not fit your job. "
   + "Companies see your choice with your other answers.";
 /** Job settings: the row that opens the tiles, its button and what it says after. */
 export const ROBOT_PREFERENCE_SETTINGS_LABEL = "Kind of robot";
@@ -42,14 +43,17 @@ export function robotPreferenceOf(record: Record<string, unknown> | null | undef
 }
 
 /**
- * Whether an offer meets the site's preference: always, when the site wants any kind; else only when the robots the offer
- * uses (`offerRobotKinds`) include one of the kinds it wants. An offer that names no robot, at the offer or its company,
- * meets no preference: it said nothing, so nothing shows it uses a kind the site asked for (owner's brief, 2026-12-01).
+ * Whether an offer meets the site's preference: `yes` when the site wants any kind, or the robots the offer uses
+ * (`offerRobotKinds`) include one of the kinds it wants; `unknown` when the offer names no robot, at the offer or its
+ * company (owner, 2026-12-02: unknown never rules an offer out, as an answer the site has not given never does; it was
+ * `no` from 2026-12-01); else `no`.
  */
+export type RobotPreferenceMatch = "yes" | "no" | "unknown";
 export function offerMeetsRobotPreference(offerRobots: readonly RobotKind[] | null | undefined,
-  wanted: readonly RobotKind[] | null | undefined): boolean {
-  if (!wanted?.length) return true;
-  return (offerRobots ?? []).some(kind => wanted.includes(kind));
+  wanted: readonly RobotKind[] | null | undefined): RobotPreferenceMatch {
+  if (!wanted?.length) return "yes";
+  if (!offerRobots?.length) return "unknown";
+  return offerRobots.some(kind => wanted.includes(kind)) ? "yes" : "no";
 }
 
 /** A kind as the site's answer reads to a company: its label, "Other" said in full. */

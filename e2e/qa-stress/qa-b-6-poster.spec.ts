@@ -2,7 +2,8 @@
  * Lane B, case 6: several jobs from one poster (owner, 2026-11-28; `server/utils/sitePoster.ts`). "Your jobs" emails a
  * sealed list link to the poster's own address only; the list shows all and only that poster's jobs; one job's link
  * never opens it; each "Open" makes a fresh link to that one job. A company's "This site has N other jobs" and "1 of N
- * from one site" count only jobs that company could open: never an unproven, held, withdrawn or test job.
+ * from one site" count only jobs that company could open, from the same proven poster: never an unproven poster's job
+ * (listed all the same since 2026-12-02, owner), a held, withdrawn or test job.
  */
 import { test, expect } from "@playwright/test";
 import { ORIGIN, jobRecord, outbox, outboxTo, account, firestoreDoc, companyBrowser } from "../helpers/journey";
@@ -10,7 +11,7 @@ import { approvedCompany, companyView, dumpOutbox, emailedLink, fsMap, fsString,
   postDescribed, postSignedIn, pressYourJobs, shot, siteBrowser, siteEmail, siteStatus, tokenOfUrl, tokenPayload, waitAccess,
   type LaneCompany } from "./qa-b-helpers";
 import { YOUR_JOBS_SENT, YOUR_JOBS_LINK_ENDED, SITE_ALSO_SEEN } from "../../client/src/lib/siteJobs";
-import { EMAIL_HELD_LINE, FRESH_LINK_BUTTON, MAIL_LINE } from "../../client/src/components/site/DescribedJob";
+import { STATUS_LIVE, STATUS_POSTED } from "../../client/src/components/site/DescribedJob";
 
 test.describe.configure({ mode: "serial", timeout: 420_000 });
 let companies: LaneCompany[] = [];
@@ -27,9 +28,10 @@ test.beforeAll(async ({ request }) => {
   companies = [await approvedCompany(request, "ivybridge", 61), await approvedCompany(request, "juniperdale", 62)];
 });
 
-// B-1 (owner-approved, 2026-11-30): the third job's page said "Open the link we emailed you" though no email was sent. It
-// now says the link was not emailed and offers "Email me a new link"; proving the address on another job sends it (X2-2).
-test("a guest's three jobs: the third gets no first email (daily cap), its page says so, and proving the address sends it", async ({ browser, request }) => {
+// B-1 (owner-approved, 2026-11-30): the third job's page said "Open the link we emailed you" though no email was sent.
+// Owner, 2026-12-02: a held first email never holds the listing, and no page says the job is not in front of companies;
+// proving the address on another job sends the held email (X2-2).
+test("a guest's three jobs: the third gets no first email (daily cap), is listed all the same, and proving the address sends it", async ({ browser, request }) => {
   const missing: string[] = [];
   for (const [index, task] of TASKS.entries()) {
     const posted = await postDescribed(request, { email: P1, task, ip: laneIp(6, index + 1) }, "6-poster-guest");
@@ -43,21 +45,18 @@ test("a guest's three jobs: the third gets no first email (daily cap), its page 
   note("6-poster", `J3 rows: ${JSON.stringify(third.map(row => row.kind))}; suppression: ${JSON.stringify(record3?.intake_message_suppression ?? null)}`);
   expect(third.filter(row => row.kind === "task_received")).toEqual([]);
   expect(record3?.intake_message_suppression).toMatchObject({ kind: "task_received", reason: "recipient_daily_limit" });
-  expect((await jobRecord(request, ids.J3)).access).toEqual({ listed: false, reason: "poster_not_proven" });
-  // What the site sees: that the link was not emailed, once, and the press that emails one; never "Check your email".
+  expect((await jobRecord(request, ids.J3)).access).toEqual({ listed: true, reason: "no_video_yet" });
+  // What the site sees: its job, posted; nothing about the held email or the job not being in front of companies.
   const { context, page } = await siteBrowser(browser, laneIp(6, 9), missing);
   await page.goto(`/capture-upload/${tokens.J3}`);
-  await expect(page.getByTestId("described-status")).toContainText(EMAIL_HELD_LINE, { timeout: 30_000 });
-  await expect(page.getByText(EMAIL_HELD_LINE)).toHaveCount(1);
-  await expect(page.getByTestId("described-status")).not.toContainText("Check your email");
-  await expect(page.getByTestId("described-status")).not.toContainText(MAIL_LINE);
-  await expect(page.getByTestId("described-status").getByRole("button", { name: FRESH_LINK_BUTTON })).toBeVisible();
-  await shot(page, "6-third-job-no-email-says-so");
+  await expect(page.getByTestId("described-status")).toContainText(new RegExp(`${STATUS_LIVE}|${STATUS_POSTED}`), { timeout: 30_000 });
+  await expect(page.getByTestId("described-status")).not.toContainText(/Check your email|did not email|in front of companies/);
+  await shot(page, "6-third-job-held-email-posted");
 
   // The first two are proven by their own emailed links. Since 2026-11-30 (X2-2, owner-approved; `releaseHeldFirstEmails`)
   // proving the address releases J3's held first email at once: one, to the address, as J3's first email with its code; J3
-  // itself is still proven on its own, so it stays unlisted. Until then this driver read J3 after the proofs and expected
-  // it still held (stress3 site, 2026-12-01).
+  // itself is still proven on its own (listed all the same since 2026-12-02). Until then this driver read J3 after the
+  // proofs and expected it still held (stress3 site, 2026-12-01).
   for (const job of ["J1", "J2"]) {
     await openOwnerLinkApi(request, tokenOfUrl(await emailedLink(request, ids[job])));
     await waitAccess(request, ids[job], { listed: true });
@@ -68,25 +67,20 @@ test("a guest's three jobs: the third gets no first email (daily cap), its page 
   expect(released.body).toMatch(/code:\s*\d{3} ?\d{3}/);
   note("6-poster", `J3 after J1 and J2 proven: rows ${JSON.stringify((await outbox(request, ids.J3)).map(row => row.kind))}`);
   expect(((await firestoreDoc(request, `inboundRequests/${ids.J3}`)) as any)?.intake_message_suppression).toBeUndefined();
-  expect((await jobRecord(request, ids.J3)).access).toEqual({ listed: false, reason: "poster_not_proven" });
-  // Its page no longer says the link was not emailed.
+  expect((await jobRecord(request, ids.J3)).access).toEqual({ listed: true, reason: "no_video_yet" });
   await page.goto(`/capture-upload/${tokens.J3}`);
   await expect(page.getByTestId("described-status")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(EMAIL_HELD_LINE)).toHaveCount(0);
   await shot(page, "6-third-job-first-email-released");
-  // The first two jobs, whose emails went, keep the mail line.
-  await page.goto(`/capture-upload/${tokens.J2}`);
-  await expect(page.getByTestId("described-status")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(EMAIL_HELD_LINE)).toHaveCount(0);
   await context.close();
 
-  // A company sees J1 and J2 together, never J3.
+  // A company sees J1 and J2 together; J3 is listed on its own (its poster not proven on it), never counted with them.
   for (const company of companies) {
     const one = await companyView(request, company, ids.J1);
     expect(one.job?.moreFromSite?.others, company.word).toBe(1);
     expect(one.card?.siteJobs, company.word).toBe(2);
     expect((one.job?.moreFromSite?.jobs ?? []).map((job: { id: string }) => job.id)).toEqual([ids.J2]);
-    expect(one.items.some(item => item.id === ids.J3)).toBe(false);
+    const three = one.items.find(item => item.id === ids.J3);
+    expect(three?.validated?.emailVerified, company.word).toBe(false);
   }
   expect(missing).toEqual([]);
 });

@@ -4,8 +4,9 @@
  *
  * Three made-up approved companies publish a deployment offer for every kind of job: one uses a humanoid on wheels, one a
  * fixed arm, one names no robot. A synthetic site posts a described job from the start form with "Humanoid on wheels"
- * picked under "Add details", and proves it by the link we emailed. Then: only the humanoid company's offer is among the
- * site's offers that fit; Find jobs marks the job "Fits your offer" for that company only; the company's job page says
+ * picked under "Add details", and proves it by the link we emailed. Then: the humanoid company's offer and the one that
+ * names no robot (unknown on robots, its card saying "Robots not listed.", owner 2026-12-02) are the site's offers that
+ * fit, never the arm's; Find jobs marks the job "Fits your offer" by the same rule; the company's job page says
  * "Robot wanted: Humanoid on wheels" with the site's other answers, and its card says it among its key facts. A second job
  * with no preference still fits every offer. The site changes its choice in Job settings and the offers follow.
  *
@@ -92,16 +93,19 @@ test("a site posts a job wanting a humanoid on wheels, and another wanting any k
   expect(missing).toEqual([]);
 });
 
-test("only the offer that uses a kind the site wants fits its job; a job without a preference fits every offer", async () => {
+test("an offer that lists other kinds does not fit a job with a preference; one that lists none does, flagged", async () => {
   const names = async (site: Site) => ((await siteOffers(site))?.offers ?? []).map(offer => offer.company.name).sort();
-  expect(await names(sites.wants)).toEqual([companies.wheels.name]);
+  expect(await names(sites.wants)).toEqual([companies.quiet.name, companies.wheels.name].sort());
+  expect(((await siteOffers(sites.wants))?.offers ?? []).find(offer => offer.company.name === companies.quiet.name)?.unknown)
+    .toEqual(["robot"]);
   expect(await names(sites.any)).toEqual([companies.arm.name, companies.quiet.name, companies.wheels.name].sort());
-  // The site's own page shows the offer that fits, and not the others.
+  // The site's own page shows the offers that fit, the one that names no robot saying so, and not the arm's.
   const page = sites.wants.page;
   await page.goto(sites.wants.jobUrl, { waitUntil: "networkidle" });
   await expect(page.getByText(companies.wheels.name).first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(companies.quiet.name).first()).toBeVisible();
+  await expect(page.getByText("Robots not listed.").first()).toBeVisible();
   await expect(page.getByText(companies.arm.name)).toHaveCount(0);
-  await expect(page.getByText(companies.quiet.name)).toHaveCount(0);
   // "What companies read" shows the preference with the site's words.
   const read = page.getByRole("region", { name: "What companies read" });
   await expect(read.getByText("Robot wanted", { exact: true })).toBeVisible();
@@ -118,7 +122,7 @@ test("Find jobs marks the job \"Fits your offer\" by the same rule", async ({ re
   };
   expect(await fits(companies.wheels)).toEqual({ wants: "fits", any: "fits" });
   expect(await fits(companies.arm)).toEqual({ wants: null, any: "fits" });
-  expect(await fits(companies.quiet)).toEqual({ wants: null, any: "fits" });
+  expect(await fits(companies.quiet)).toEqual({ wants: "fits", any: "fits" });
 });
 
 test("the company reads \"Robot wanted: Humanoid on wheels\" on the job's page and its card, only where the site chose", async ({ browser }) => {
@@ -173,7 +177,7 @@ test("the site changes its choice in Job settings, and the offers that fit follo
   await robots.getByRole("button", { name: "Save" }).click();
   await expect(robots.getByRole("status")).toContainText("Saved.");
   const names = async () => ((await siteOffers(site))?.offers ?? []).map(offer => offer.company.name).sort();
-  expect(await names()).toEqual([companies.arm.name]);
+  expect(await names()).toEqual([companies.arm.name, companies.quiet.name].sort());
   // Back to any kind: every offer fits again.
   expect((await save([])).status).toBe(200);
   expect(await names()).toEqual([companies.arm.name, companies.quiet.name, companies.wheels.name].sort());

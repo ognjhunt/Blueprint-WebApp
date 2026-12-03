@@ -283,7 +283,10 @@ App bundle uploads through the capture link take optional limits:
 `SELF_CAPTURE_MAX_BUNDLE_FILES` (20000), `SELF_CAPTURE_MAX_BUNDLE_BYTES`
 (2 GiB), `SELF_CAPTURE_MAX_BUNDLE_SIDECAR_BYTES` (256 MiB) and
 `SELF_CAPTURE_BUNDLE_PLAN_BODY_LIMIT` (`8mb`). The browser recorder keeps
-`SELF_CAPTURE_MAX_UPLOAD_BYTES` and `SELF_CAPTURE_MAX_PART_BYTES`.
+`SELF_CAPTURE_MAX_UPLOAD_BYTES` (1,000,000,000 bytes by default since
+2026-12-02, what frame extraction reads inline; the browser checks a chosen
+file against the same default before sending it) and
+`SELF_CAPTURE_MAX_PART_BYTES`.
 
 ### Agent Runtime (server)
 - one of:

@@ -121,7 +121,8 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     if (prior && humanDecisionDigest({ ...prior, firstAnsweredAtIso: next.firstAnsweredAtIso, firstAppliedAtIso: applied.firstAppliedAtIso,
       appliedAtOrBeforeIso: applied.appliedAtOrBeforeIso, updatedAtIso: null })
       === humanDecisionDigest({ ...next, updatedAtIso: null })) return;
-    const prepared = await prepareCompanyAnswerInTransaction(tx, ref, taskId, current, companyId, input.state, captureUrl);
+    const prepared = await prepareCompanyAnswerInTransaction(tx, ref, taskId, current, companyId, input.state, captureUrl,
+      { answer: next, company });
     prepared.write();
     tx.set(interestRef, next);
     // A new question opens its reply window (`siteReplyReminders.ts`): a date for the site, and one reminder at it.
@@ -145,7 +146,10 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
     screenCompanyWordsInBackground(taskId, companyId, row, input.company, row)).catch(() => undefined);
   // A "Need more details" question or a "Not a fit" reason is a lesson for the next job of this kind
   // (`jobBriefLessons.ts`), learnt from the answer as stored, without waiting. Never from the internal test company.
-  if ((input.state === "needs_something" || input.state === "declined") && !input.internalTestCompany && (!described || describedJobModelScreening()))
+  // Never from an older job listed as its card only (`olderJobCard.ts`): nothing is spent on a card but its name check.
+  const card = "card" in before.access && before.access.card === true;
+  if ((input.state === "needs_something" || input.state === "declined") && !input.internalTestCompany && !card
+    && (!described || describedJobModelScreening()))
     void import("./jobBriefLessons").then(({ requestJobBriefLesson }) => requestJobBriefLesson(taskId, companyId)).catch(() => undefined);
   return { ok: true };
 }

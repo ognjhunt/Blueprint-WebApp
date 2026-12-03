@@ -93,9 +93,10 @@ test("Find jobs and the job page over listed described jobs of every kind and jo
     jobs.push({ ...job, row });
     log("findjobs", { step: "posted", key: row.key, requestId: job.requestId });
   }
-  // A described job whose poster never opened the emailed link: not listed, so on no company's list.
+  // A described job whose poster never opened the emailed link: listed all the same (owner, 2026-12-02: "post and done"),
+  // its card saying the poster's email is not verified yet.
   const unproven = await postDescribed(browser, missing, { n: n++, stamp, task: "Pick lemons from the crate and place them in the tray." });
-  expect((await jobRecord(request, unproven.requestId)).access).toMatchObject({ listed: false, reason: "poster_not_proven" });
+  expect((await jobRecord(request, unproven.requestId)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
   const videoJobs: SiteJob[] = [];
   for (const [index, task] of ["Pick up the sealed carton from the end of the conveyor and place it on the cart.",
     "Pick the boxed kettle from the shelf and place it in the tote.", "Move the sealed carton from the table to the cart."].entries()) {
@@ -114,8 +115,9 @@ test("Find jobs and the job page over listed described jobs of every kind and jo
   const items = list.json.items as Array<Record<string, any>>;
   fs.writeFileSync(`${EVIDENCE}/findjobs-list.json`, JSON.stringify(items, null, 2));
   const byId = new Map(items.map(item => [item.id, item]));
-  expect.soft(byId.has(unproven.requestId), "an unproven described job is on no list").toBe(false);
-  const ours = [...jobs.map(job => job.requestId), ...videoJobs.map(job => job.requestId)];
+  expect.soft(byId.has(unproven.requestId), "an unproven described job is listed").toBe(true);
+  expect.soft(byId.get(unproven.requestId)?.validated?.emailVerified, "its poster's email not verified yet").toBe(false);
+  const ours = [...jobs.map(job => job.requestId), ...videoJobs.map(job => job.requestId), unproven.requestId];
   expect.soft(items.length, "every listed job of this run, and no other").toBe(ours.length);
   for (const job of jobs) {
     const item = byId.get(job.requestId);
@@ -184,7 +186,9 @@ test("Find jobs and the job page over listed described jobs of every kind and jo
   // Search by kind and by place.
   const search = browse.getByRole("searchbox", { name: "Search jobs" });
   for (const [term, expected] of [["Machine tending", jobs.filter(job => job.row.family === "Machine tending").length],
-    ["Texas", jobs.filter(job => job.row.region.includes("Texas")).length + videoJobs.filter(job => job.place.includes("TX")).length],
+    // The unproven job (posted in Austin, TX, listed as it is posted since 2026-12-02) is found by its state too.
+    ["Texas", jobs.filter(job => job.row.region.includes("Texas")).length + videoJobs.filter(job => job.place.includes("TX")).length
+      + (unproven.place.includes("TX") ? 1 : 0)],
     ["Columbus", jobs.filter(job => job.row.region.includes("Columbus")).length],
     ["Cleaning", jobs.filter(job => job.row.family === "Cleaning").length]] as const) {
     await search.fill(term);

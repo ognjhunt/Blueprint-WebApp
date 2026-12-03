@@ -111,9 +111,13 @@ describe("the daily digest instead of one email per job", () => {
     expect(row.body).toContain("Sites posted 2 new jobs on Blueprint on November 29.");
     expect(row.body).toContain("You get one email a day listing the day's new jobs.");
     expect(row.body).toMatch(/Unsubscribe from .*: http/);
-    // Each job with its own one-use link to that job, never the site's name, place or words.
+    // Each job with its own one-use link to that job, never the site's name or place.
     for (const id of ["req-one", "req-two"]) expect(row.body).toMatch(new RegExp(`/jobs/${id}\\?link=[^\\s#]+#your-response`));
     expect(row.body).not.toMatch(/ZEBRAPLANT|QUOKKA|owner@site-plant|Texas/);
+    // Owner, 2026-12-02: each job's first lines as a company reads them on its page, read as the digest goes, never held.
+    expect(row.body).toContain("The job, in the site's words: Move the totes from receiving to the stockroom.\nOpen the job:");
+    const held = state.docs.get(`companyJobDigests/${sha(DIGEST.email)}:2026-11-29`) as Record<string, any>;
+    expect(JSON.stringify(held.jobs)).not.toMatch(/Move the totes|sentence|summary/);
     expect(row.jobAlert).toMatchObject({ companyId: sha(DIGEST.email), jobIds: ["req-one", "req-two"], digest: true });
     // The new-job email's own dispatch gate: it stands while every job it names is listed.
     const gate = () => sharedFakeFirestore.runTransaction(tx => jobAlertIsCurrent(row as never, tx));

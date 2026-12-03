@@ -6,7 +6,8 @@ import {
   type JobFactKey, type JobFacts as JobFactsValue, type JobReading,
 } from "@/lib/jobFacts";
 import type { SiteJobBrief } from "@/lib/jobBrief";
-import { adaptiveTapSequence, slotAnswersOf, tapQuestionText, type TapQuestion, type TapSlot } from "@/lib/adaptiveTaps";
+import { jobPageQuestions, slotAnswersOf, tapQuestionText, type TapQuestion, type TapSlot } from "@/lib/adaptiveTaps";
+import { WeRead } from "@/components/site/WeRead";
 
 export const JOB_FACTS_SAVED = "Saved";
 export const JOB_FACTS_NOT_SAVED = "Your answer could not be saved. Try again shortly.";
@@ -61,15 +62,21 @@ const answersOf = (facts: unknown): Answers => slotAnswersOf(facts) as Answers;
  * (`client/src/lib/jobBrief.ts`), its questions are asked instead, in its order: the catalog questions it reads answers
  * from and its own, each of its own with "Not sure" added. The choices wrap at phone width. Saves through its
  * own route with the site's signed link. Blocks of different kinds sit at least 8 px apart (the job page's phone
- * layout check). The order is the focused taps' own (`adaptiveTapSequence`, owner 2026-11-30): with a brief, when the site
- * wants it, the brief's questions (a follow-up straight after the choice that asks it), then the three decision
- * questions; each question with one short line saying why companies ask it.
+ * layout check). The order (`jobPageQuestions`, owner 2026-12-02: remove friction): the facts deployment-offer matching
+ * reads first, then, only once a company has applied (`applied`), when the site wants it and the three decision
+ * questions, then the brief's questions (a follow-up straight after the choice that asks it) or the kind's others; each
+ * question with one short line saying why companies ask it. Every one is optional. Above them, what the job's brief read
+ * from the site's description ("We read", `WeRead`), to change or remove.
  */
-export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: {
+export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief, applied = false }: {
   token: string; facts?: Partial<JobFactsValue> | null; onSaved?: (facts: JobFactsValue) => void; taskFamily?: string;
   reading?: JobReading | null; brief?: SiteJobBrief | null;
+  /** At least one company has applied to the job (`companyApplied`): when and the three decision questions are asked. */
+  applied?: boolean;
 }) {
   const [answers, setAnswers] = useState<Answers>(() => answersOf(facts));
+  // The answers as stored, with what was read from the description (for "We read").
+  const [stored, setStored] = useState<JobFactsValue | null>(() => sanitizeJobFacts(facts));
   const [skipped, setSkipped] = useState<Set<Slot>>(() => readSkipped(token));
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState("");
@@ -80,10 +87,12 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
   // A fresh read of the job (the page polls) replaces the answers only when the stored value changed.
   const factsKey = JSON.stringify(answersOf(facts));
   useEffect(() => { setAnswers(JSON.parse(factsKey) as Answers); }, [factsKey]);
+  const readKey = JSON.stringify(sanitizeJobFacts(facts)?.fromDescription ?? null);
+  useEffect(() => { setStored(sanitizeJobFacts(facts)); }, [factsKey, readKey]);
 
   // A job with no video reading names its object as its brief read it from the description.
   const named = reading ?? brief?.reading ?? null;
-  const questions = adaptiveTapSequence({ taskFamily, reading: named, brief, answers });
+  const questions = jobPageQuestions({ taskFamily, reading: named, brief, answers, applied });
   const total = questions.length;
   const currentQuestion: Question | null = changing !== null ? questions[changing] ?? null
     : questions.find(question => !answers[question.slot] && !skipped.has(question.slot)) ?? null;
@@ -133,7 +142,7 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
       if (!response.ok || result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : JOB_FACTS_NOT_SAVED);
       const stored = sanitizeJobFacts(result.jobFacts);
       setAnswers(stored ? answersOf(stored) : { ...answers, [key]: code });
-      if (stored) onSaved?.(stored);
+      if (stored) { setStored(stored); onSaved?.(stored); }
       setStatus("saved");
       advance();
     } catch (cause) {
@@ -173,6 +182,10 @@ export function JobFacts({ token, facts, onSaved, taskFamily, reading, brief }: 
   return <section aria-labelledby={`${groupId}-heading`} className="site-job-facts jp-section" data-testid="job-facts">
     <h2 id={`${groupId}-heading`} className="site-job-facts-heading jp-section-title">{JOB_FACTS_HEADING}</h2>
     <div className="jp-card jp-facts-card">
+    {/* What the job's brief read from the site's description: the site's answers, to change or remove in place. */}
+    <WeRead token={token} facts={stored} reading={named} onStored={next => {
+      setStored(next); setAnswers(answersOf(next)); onSaved?.(next);
+    }} />
     {current ? <div role="group" aria-labelledby={`${groupId}-question`} aria-describedby={described} key={current}>
       {/* Buttons, not radios: arrow keys never save; Enter or Space on a choice does (review S5). */}
       <p id={`${groupId}-question`} className="site-job-fact-question" ref={node => { stepRef.current = node; }} tabIndex={-1}>

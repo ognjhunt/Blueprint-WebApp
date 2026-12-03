@@ -35,8 +35,9 @@ Public copy:
 - A job is posted from its description (owner, 2026-11-29). A video is
   optional: copy never says one is required, and never that a simulation is
   built for every job. There is no share button,
-  no share setting and no pause. A job under an older statement is not shown to
-  any company until its site accepts the current one. A site's name, street
+  no share setting and no pause. A job under an older statement is shown only
+  as far as its own agreement went: where that covered an anonymized job card,
+  as that card alone, with no video or simulation (owner, 2026-12-02). A site's name, street
   address and contact details are never shared without asking the site first.
 - A simulation never certifies physical performance or safety. It is built
   when a deployment company asks for one on a job with a video (owner,

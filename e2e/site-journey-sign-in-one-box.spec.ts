@@ -50,8 +50,11 @@ async function ask(page: Page, email: string) {
   }
 }
 
-const newKinds = async (request: Parameters<typeof outboxTo>[0], email: string, before: number) =>
-  (await outboxTo(request, email)).slice(before).map(row => row.kind).sort();
+/** The emails to `email` queued since `before` (the ids it held then): the outbox is not listed in the order it was queued. */
+const newKinds = async (request: Parameters<typeof outboxTo>[0], email: string, before: ReadonlySet<string>) =>
+  (await outboxTo(request, email)).filter(row => !before.has(row.idempotencyKey)).map(row => row.kind).sort();
+const idsTo = async (request: Parameters<typeof outboxTo>[0], email: string) =>
+  new Set((await outboxTo(request, email)).map(row => row.idempotencyKey));
 
 test.use({ viewport: PHONE });
 
@@ -81,15 +84,18 @@ test("one box on Sign in: a site gets its jobs, a company its sign-in link, anyo
   await first.page.screenshot({ path: path.join(SHOTS, "sign-in-one-box-390.png"), fullPage: false });
 
   // The site that lost its link: the address it posted with.
-  const siteBefore = (await outboxTo(request, site.email)).length;
+  const siteBefore = await idsTo(request, site.email);
   const bySite = await ask(first.page, site.email);
   await first.page.screenshot({ path: path.join(SHOTS, "sign-in-one-box-asked-390.png"), fullPage: false });
   await first.context.close();
-  const siteKinds = await until(() => newKinds(request, site.email, siteBefore), kinds => kinds.length > 0, 60);
+  // The job is listed as it is posted (owner, 2026-12-02), so an offer-fits notice may reach the site meanwhile: the press
+  // itself is judged by what it sends, its jobs.
+  const siteKinds = (await until(() => newKinds(request, site.email, siteBefore), kinds => kinds.includes("your_jobs"), 60))
+    .filter(kind => kind !== "site_offers_fit");
 
   // An approved deployment company.
   const second = await signInPage(browser, missing, "10.5.83.2");
-  const companyBefore = (await outboxTo(request, company.email)).length;
+  const companyBefore = await idsTo(request, company.email);
   const byCompany = await ask(second.page, company.email);
   await second.context.close();
   const companyKinds = await until(() => newKinds(request, company.email, companyBefore), kinds => kinds.length > 0, 60);

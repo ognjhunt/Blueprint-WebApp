@@ -123,7 +123,9 @@ afterEach(async () => {
 describe("the page the job was posted from shows the address the link went to", () => {
   it("in full, while the poster is unproven; never to an emailed link, a film link or a proven job", async () => {
     const posting = await statusRead(postingToken());
-    expect(posting.body.companyStatus.described).toMatchObject({ waiting: "proof", sentTo: TYPO });
+    // Listed all the same (owner, 2026-12-02); the address shows with "Wrong address? Change it" and in the code's line.
+    expect(posting.body.companyStatus.described).toMatchObject({ listed: true, unproven: true, sentTo: TYPO });
+    expect(posting.body).toMatchObject({ proofCodeEntry: true, proofCodeTo: TYPO });
     // An emailed link proves the poster as it opens: it is shown no address (and the read proves the job).
     const emailed = await call("GET", `/api/site-task-brief/${emailedToken()}/status`);
     expect(emailed.body.companyStatus.described).not.toHaveProperty("sentTo");
@@ -142,7 +144,7 @@ describe("the page the job was posted from shows the address the link went to", 
   });
 });
 
-describe("Send it again", () => {
+describe("Email me a code", () => {
   it("queues the job's link email to its own address again, answers the same, and stops at the address's daily limit", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
@@ -177,12 +179,24 @@ describe("Send it again", () => {
     expect(linkRows()).toHaveLength(3);
   });
 
-  it("sends nothing once the poster is proven, and nothing for a film link", async () => {
+  // Owner, 2026-12-02: any browser without the job's proof may ask for a code, proven poster or not (Accept on a second
+  // device). Nothing for a film link, nor for a job proven by its signed-in account (it needs no code).
+  it("sends a fresh code once the poster is proven too; nothing for a film link or an account's proven job", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-30T10:00:00.000Z"));
     expect((await sendAgain(postingToken("film"))).status).toBe(403);
     await statusRead(emailedToken());
     expect(jobDoc().poster_email_proof).toBeTruthy();
     expect((await sendAgain()).status).toBe(202);
-    expect(linkRows()).toEqual([]);
+    expect(linkRows()).toHaveLength(1);
+    expect(linkRows()[0]).toMatchObject({ to: TYPO, kind: "task_received", subject: "Your code for your Blueprint job" });
+    expect(linkRows()[0].body).toMatch(/^Your code: \d{3} \d{3}\./);
+    // The address still cannot change once proven.
+    expect((await changeTo(RIGHT)).body).toMatchObject({ code: "contact_email_proven" });
+    state.docs.set(`inboundRequests/${ID}`, describedJob({ account_owner_uid: "uid-verified", poster_account_verified: true }));
+    vi.setSystemTime(new Date("2026-11-30T10:05:00.000Z"));
+    expect((await sendAgain()).status).toBe(202);
+    expect(linkRows()).toHaveLength(1);
   });
 });
 
@@ -227,7 +241,7 @@ describe("Wrong address? Change it", () => {
     expect(jobDoc().poster_email_proof).toBeUndefined();
     expect(opened.raw).not.toContain(RIGHT);
     // The posting page shows the new address.
-    expect((await statusRead(postingToken())).body.companyStatus.described).toMatchObject({ waiting: "proof", sentTo: RIGHT });
+    expect((await statusRead(postingToken())).body.companyStatus.described).toMatchObject({ unproven: true, sentTo: RIGHT });
 
     // The new address's link proves the poster and marks its browser; from then on the address cannot change here.
     const proved = await statusRead(tokenIn(fresh!.body));
@@ -297,23 +311,25 @@ describe("proving an address releases the held first emails of its other jobs", 
     expect(docOf(LATE)).not.toHaveProperty("intake_message_suppression");
   });
 
-  it("by the emailed link: the other job's first email goes at once with its code, and its tab offers the code only then", async () => {
-    // Held: the other job's tab says so, and offers no 6-digit code, since none was sent.
+  it("by the emailed link: the other job's first email goes at once with its code, and its tab says a code went only then", async () => {
+    // Held: the other job's tab is listed all the same (owner, 2026-12-02), and says no code went yet (it offers "Email me
+    // a code" beside the field).
     const held = await statusRead(tokenFor(OTHER));
-    expect(held.body.companyStatus.described).toMatchObject({ waiting: "proof", emailHeld: true });
-    expect(held.body).not.toHaveProperty("proofCodeEntry");
+    expect(held.body.companyStatus.described).toMatchObject({ listed: true, unproven: true });
+    expect(held.body.companyStatus.described).not.toHaveProperty("emailHeld");
+    expect(held.body).toMatchObject({ proofCodeEntry: true, proofCodeHeld: true });
     await statusRead(emailedToken());
     await vi.waitFor(() => expect(rowsFor(OTHER)).toHaveLength(1));
     expect(rowsFor(OTHER)[0]).toMatchObject({ key: `${OTHER}:task_received`, to: TYPO, kind: "task_received" });
-    expect(rowsFor(OTHER)[0].body).toMatch(/^Your code: \d{3} \d{3}\. Enter it where you posted your job/);
+    expect(rowsFor(OTHER)[0].body).toMatch(/^Your code: \d{3} \d{3}\. To accept a company, enter it on your job page/);
     expect(tokenIn(rowsFor(OTHER)[0].body)).toBeTruthy();
     expect(docOf(OTHER).poster_email_codes).toHaveLength(1);
     expect(docOf(OTHER)).not.toHaveProperty("intake_message_suppression");
     // Each job still needs its own proof (X2-3 is not approved).
     expect(docOf(OTHER)).not.toHaveProperty("poster_email_proof");
     const released = await statusRead(tokenFor(OTHER));
-    expect(released.body.companyStatus.described).toMatchObject({ waiting: "proof" });
-    expect(released.body.companyStatus.described).not.toHaveProperty("emailHeld");
+    expect(released.body.companyStatus.described).toMatchObject({ listed: true, unproven: true });
+    expect(released.body).not.toHaveProperty("proofCodeHeld");
     expect(released.body.proofCodeEntry).toBe(true);
     // Nothing for another address's job, nor for a withdrawn job; nothing logs an address.
     expect(rowsFor(ELSEWHERE)).toEqual([]);

@@ -96,6 +96,9 @@ export async function askForVideo(input: { taskId: string; companyId: string; no
     const { record, access } = await loadCompanyJobAccess(taskId, undefined, tx);
     const company = (await tx.get(store.collection("robotTeamAccess").doc(companyId))).data();
     if (!record || !access.listed || !companyMaySeeJobs(company as never)) return { ok: false, status: 409, error: VIDEO_ASK_NOT_SHARED };
+    // An older job listed as its card only (owner, 2026-12-02; `olderJobCard.ts`): its site never agreed to share footage,
+    // so no company asks it for a video.
+    if ("card" in access && access.card === true) return { ok: false, status: 409, error: VIDEO_ASK_NOT_SHARED };
     // A page opened before the site's video arrived (finding D-10): the video is in, or being prepared; nothing is written.
     if (!("described" in access && access.described)) return { ok: false, status: 409, error: VIDEO_ASK_VIDEO_IN, code: "video_in" };
     if (await describedVideoSaved(taskId, record)) return { ok: false, status: 409, error: VIDEO_PREPARING, code: "video_preparing" };
@@ -210,7 +213,7 @@ export async function videoAskNoticeIsCurrent(entry: { kind: string; requestId: 
   const { loadCompanyJobAccess } = await import("./teamJobAccess");
   const { access } = await loadCompanyJobAccess(entry.requestId, undefined, tx);
   const described = access.listed && "described" in access && access.described === true;
-  if (entry.kind === SITE_VIDEO_ASKED_KIND) return described;
+  if (entry.kind === SITE_VIDEO_ASKED_KIND) return described && !("card" in access && access.card === true);
   if (!access.listed || described) return false;
   const companyId = String(entry.idempotencyKey ?? "").split(":").pop() ?? "";
   if (!COMPANY_ID.test(companyId)) return false;

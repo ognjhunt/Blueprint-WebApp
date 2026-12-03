@@ -6,7 +6,7 @@ import { Button, Card, Eyebrow, StatusChip } from "@/components/blueprint";
 import { useAuth } from "@/contexts/AuthContext";
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
-import { APPROVED_COMPANIES_SEE, COMPANY_CHECK_OWNER_LINE, companyCheckReasonWords, type CompanyCheck } from "@/lib/companyCheck";
+import { APPROVED_COMPANIES_SEE, COMPANY_CHECK_OWNER_LINE, companyCheckReasonWords, domainTieWords, type CompanyCheck } from "@/lib/companyCheck";
 
 type Application = {
   id: string;
@@ -33,6 +33,10 @@ type Application = {
   decidedAtIso: string | null;
   decidedBy: string | null;
   decisionNote: string | null;
+  /** A decline's note written for the company: its application page shows it (owner, 2026-12-02). */
+  noteForCompany?: boolean;
+  /** Earlier decisions, kept when a declined company applied again (owner, 2026-12-02). */
+  decisionHistory?: Array<{ status: "approved" | "declined"; decidedAtIso: string | null; decisionNote?: string | null }> | null;
   /** The automatic check on a new application (owner direction 2026-11-23). */
   companyCheck?: CompanyCheck | null;
   /** The latest 90-day re-check of a company the rule approved (`recheckApprovedCompanies`). */
@@ -54,6 +58,8 @@ function CompanyCheckSummary({ check }: { check: CompanyCheck }) {
   return <div className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body" aria-label="Automatic check">
     <p className="runway-meta">Automatic check · {new Date(check.checkedAtIso).toLocaleString()}</p>
     <p className="mt-1 text-runway-text">{check.outcome === "approved" ? "Approved by the published rule." : "Needs you."}</p>
+    {/* How the work email is tied to the website (owner, 2026-12-02): the same domain, the website naming it, or a redirect. */}
+    {domainTieWords(check.domainTie) ? <p className="mt-1"><span className="runway-meta">Tie: </span>{domainTieWords(check.domainTie)}</p> : null}
     {check.reasons.length ? <ul className="mt-1 grid gap-1">{check.reasons.map(reason => <li key={reason}>✗ {companyCheckReasonWords(reason)}</li>)}</ul> : null}
     {check.modelReason ? <p className="mt-1"><span className="runway-meta">Model ({check.modelAnswer ?? "no answer"}): </span>{check.modelReason}</p> : null}
     {check.evidenceQuote ? <p className="mt-1"><span className="runway-meta">On the website: </span>“{check.evidenceQuote}”</p> : null}
@@ -152,8 +158,8 @@ function InviteTeam({ onInvited, send }: {
 
 type RuleTrialStep = { step: string; ok: boolean; detail: string };
 const RULE_TRIAL_STEP_NAMES: Record<string, string> = {
-  domain: "Work email at the website's domain", website: "Website read", still_on_domain: "Still on that domain after redirects",
-  page_text: "Text on the home page", day_share: "Today's trial runs", model: "Model: does it deploy robots?", quote: "Model's quote on the page",
+  domain: "Work email at the website's domain", website: "Website read", still_on_domain: "Still the company's own after redirects",
+  tie: "Work email tied to the website", email_domain: "The work email's domain read", page_text: "Text on the home page", day_share: "Today's trial runs", model: "Model: does it deploy robots?", quote: "Model's quote on the page",
 };
 
 /**
@@ -202,10 +208,23 @@ export function TryCompanyRule({ send }: { send: (body: Record<string, unknown>)
   );
 }
 
+/** "Applied again; declined on <date>.", for an application whose company was declined before (owner, 2026-12-02). */
+function appliedAgainLine(application: Pick<Application, "decisionHistory" | "status">): string | null {
+  if (application.status !== "applied") return null;
+  const declined = [...(application.decisionHistory ?? [])].reverse().find(entry => entry?.status === "declined");
+  if (!declined) return null;
+  const at = Date.parse(String(declined.decidedAtIso ?? ""));
+  return `Applied again; declined on ${Number.isFinite(at) ? new Date(at).toLocaleDateString() : "an earlier date"}.`;
+}
+
+/** The decline's one question: a note for the company, shown on its own application page and never in the email. */
+const DECLINE_NOTE_PROMPT = "Note for the company (optional). It is shown on its application page, never in the email.";
+
 /**
  * Robot-team early access. Approving grants the task library to that verified
- * email and sends one email with the next step; "not yet" sends one polite
- * email unless you would rather reply yourself.
+ * email and sends one email with the next step; declining sends one fixed email
+ * saying the company can apply again. The same two presses come in the owner's
+ * email as one-press links.
  */
 export default function AdminRobotTeamAccess() {
   const { currentUser } = useAuth();
@@ -261,8 +280,8 @@ export default function AdminRobotTeamAccess() {
   }
 
   async function decide(application: Application, status: "approved" | "declined") {
-    // Approve is one press. "Not yet" still asks for an internal reason (never sent).
-    const note = status === "approved" ? "" : window.prompt("Reason (internal, never sent).", application.decisionNote ?? "");
+    // Approve is one press. Decline asks for an optional note for the company (its application page shows it).
+    const note = status === "approved" ? "" : window.prompt(DECLINE_NOTE_PROMPT, "");
     if (note === null) return;
     setUpdating(application.id);
     setError(null);
@@ -333,6 +352,7 @@ export default function AdminRobotTeamAccess() {
                 {application.workWanted ? <div><dt className="runway-meta">{application.partnerRole === "deployment" ? "Jobs they can deliver" : "Work to assess"}</dt><dd className="mt-1 text-runway-text">{application.workWanted}</dd></div> : null}
                 {application.region ? <div><dt className="runway-meta">Region</dt><dd className="mt-1 text-runway-text">{application.region}</dd></div> : null}
                 <div><dt className="runway-meta">Applied</dt><dd className="mt-1 text-runway-text">{new Date(application.appliedAtIso).toLocaleDateString()}</dd></div>
+                {appliedAgainLine(application) ? <div><dt className="runway-meta">Before</dt><dd className="mt-1 text-runway-text">{appliedAgainLine(application)}</dd></div> : null}
               </dl>
               {application.supportedSystems ? <p className="text-sm text-runway-mute"><span className="runway-meta">Supported systems: </span>{application.supportedSystems}</p> : null}
               {application.pilotPackage ? (
@@ -352,11 +372,11 @@ export default function AdminRobotTeamAccess() {
               ) : null}
               {application.companyCheck ? <CompanyCheckSummary check={application.companyCheck} /> : null}
               {application.companyRecheck ? <CompanyRecheckSummary check={application.companyRecheck} /> : null}
-              {application.decisionNote ? <p className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body">{application.decisionNote}{application.decidedBy ? ` — ${application.decidedBy}` : ""}</p> : null}
+              {application.decisionNote ? <p className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body">{application.noteForCompany ? <span className="runway-meta">Shown to the company: </span> : null}{application.decisionNote}{application.decidedBy ? ` — ${application.decidedBy}` : ""}</p> : null}
               <div className="flex flex-wrap gap-3 border-t border-line pt-4">
                 {application.status === "approved" && <Button variant="secondary" onClick={() => void refreshInvitation(application)}>Get invitation link</Button>}
                 <Button variant="secondary" iconLeft={<Check />} disabled={updating === application.id || application.status === "approved"} onClick={() => decide(application, "approved")}>Approve</Button>
-                <Button variant="danger" iconLeft={<X />} disabled={updating === application.id || application.status === "declined"} onClick={() => decide(application, "declined")}>Not yet</Button>
+                <Button variant="danger" iconLeft={<X />} disabled={updating === application.id || application.status === "declined"} onClick={() => decide(application, "declined")}>Decline</Button>
                 {updating === application.id ? <span className="inline-flex items-center gap-2 text-sm text-runway-mute"><Clock3 className="h-4 w-4" />Saving…</span> : null}
               </div>
             </Card>

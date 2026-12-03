@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { usStateFromTypedPlace, withTypedUsState } from "../utils/typedPlaceState";
+import { typedPlaceMetadata, usStateFromTypedPlace, withTypedUsState } from "../utils/typedPlaceState";
 
 describe("the state a typed United States place ends with", () => {
   it.each([
@@ -41,5 +41,24 @@ describe("the stored place for a typed United States place", () => {
     expect(withTypedUsState(null, "Georgia", null)).toBeNull();
     expect(withTypedUsState({ source: "photon", country: "GE" }, "Georgia", "us")).toEqual({ source: "photon", country: "GE" });
     expect(withTypedUsState(null, "123 Main St", "us")).toBeNull();
+  });
+});
+
+// Owner, 2026-12-02: a US address typed when no provider could answer for it (source "typed"). The server keeps only what
+// it reads from the typed text itself (`typedUsAddress`), never what the browser sent with it.
+describe("the stored place for a US address typed when no provider answered", () => {
+  it("is what the server reads from the typed text, whatever the browser sent", () => {
+    expect(typedPlaceMetadata({ source: "typed", city: "Acme Foods", state: "Ohio", country: "US" }, "12 Testfield Road, Austin, TX 78701"))
+      .toEqual({ source: "typed", placeId: null, formattedAddress: null, lat: null, lng: null, city: "Austin", state: "Texas",
+        country: "US", postalCode: null });
+    expect(typedPlaceMetadata({ source: "typed", city: "Acme Foods" }, "Acme Foods, TX 78701")).toMatchObject({ city: null, state: "Texas" });
+    expect(typedPlaceMetadata({ source: "typed", state: "Texas", country: "US" }, "12 Testfield Road")).toBeNull();
+    expect(typedPlaceMetadata({ source: "typed", country: "US" }, "Via Roma 1, 20121 Milano MI")).toBeNull();
+  });
+
+  it("leaves a picked place, and no place, as they are", () => {
+    const picked = { source: "google_places", city: "Austin", state: "Texas", country: "US" };
+    expect(typedPlaceMetadata(picked, "anything, OH")).toBe(picked);
+    expect(typedPlaceMetadata(null, "12 Testfield Road, Austin, TX")).toBeNull();
   });
 });

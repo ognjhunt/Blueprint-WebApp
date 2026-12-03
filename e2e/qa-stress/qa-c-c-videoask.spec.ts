@@ -126,7 +126,10 @@ test("asking for a video is refused on a job with a video, a job not listed, a w
   const company = companyC("flint", stamp, 10);
   const token = await makeCompany(request, company, "approved");
   const video = await postWithVideo(browser, request, missing, { n: 420, stamp, task: "Pick up the sealed carton from the end of the conveyor and place it on the cart." });
-  const unproven = await postDescribed(browser, missing, { n: 421, stamp, task: "Pick lemons from the crate and place them in the tray." });
+  // Not listed: its words hold a phone number (a job whose poster has not opened its emailed link is listed since
+  // 2026-12-02, so it is no longer the job that is not listed).
+  const held = await postDescribed(browser, missing, { n: 421, stamp,
+    task: "Pick lemons from the crate and place them in the tray. Call 614-555-0142 before the shift." });
   const withdrawn = await postDescribed(browser, missing, { n: 422, stamp, task: "Stack the cartons from the conveyor onto the pallet." });
   await proveByEmail(request, withdrawn);
   // Listed, then withdrawn by its site.
@@ -136,7 +139,7 @@ test("asking for a video is refused on a job with a video, a job not listed, a w
     { headers: await csrf(withdrawn.page.request), data: { confirm: "withdraw_recording_permission" } });
   expect(out.status(), await out.text()).toBe(202);
   const results: Record<string, unknown> = {};
-  for (const [name, id] of [["video", video.requestId], ["unproven", unproven.requestId], ["withdrawn", withdrawn.requestId],
+  for (const [name, id] of [["video", video.requestId], ["held", held.requestId], ["withdrawn", withdrawn.requestId],
     ["missing", `capture-${"0".repeat(8)}-0000-4000-8000-${"0".repeat(12)}`], ["bad-id", "..%2F..%2Fx"]] as const) {
     const press = await companyCall(request, token, company, "POST", `/api/site-worlds/jobs/${id}/video-ask`, {});
     results[name] = { status: press.status, body: press.json };
@@ -157,9 +160,9 @@ test("asking for a video is refused on a job with a video, a job not listed, a w
   const { context, page } = await companyBrowser(browser, company, missing, video.requestId, { acceptTerms: false });
   await expect(page.getByRole("region", { name: "Job", exact: true })).toBeVisible({ timeout: 60_000 });
   await expect.soft(page.getByRole("button", { name: "Ask for a video" })).toHaveCount(0);
-  await dumpOutbox(request, "videoask-refusals", [video, unproven, withdrawn]);
+  await dumpOutbox(request, "videoask-refusals", [video, held, withdrawn]);
   await context.close();
-  for (const job of [video, unproven, withdrawn]) await job.context.close();
+  for (const job of [video, held, withdrawn]) await job.context.close();
   expect(missing).toEqual([]);
 });
 

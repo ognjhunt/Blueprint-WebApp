@@ -189,7 +189,7 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   expect(stranger.status).toBe(201);
   const strangerToken = stranger.token!;
   expect(payloadOf(strangerToken).via, "the browser's link is not an emailed one").toBeUndefined();
-  // The stranger opens its own job: no proof, never listed, never counted with the victim's.
+  // The stranger opens its own job: no proof, never counted with the victim's.
   await strangerBrowser.get(`${ORIGIN}/api/site-task-brief/${strangerToken}/status`);
   const strangerDoc = await firestoreDoc(request, `inboundRequests/${stranger.requestId}`);
   const strangerAccess = (await jobRecord(request, stranger.requestId)).access;
@@ -247,7 +247,9 @@ test("I-stranger: a stranger posting with someone else's email reaches nothing o
   await dumpOutbox(request, "I-stranger", [victim.requestId, stranger.requestId, nobody.requestId]);
   await strangerBrowser.dispose();
 
-  expect.soft(strangerAccess.listed, "the stranger's job is never listed").toBe(false);
+  // Listed as it is posted (owner, 2026-12-02), read by companies as a poster not verified; it reaches nothing of the
+  // victim's, and its own browser cannot press what shares contact details (I-2 below).
+  expect.soft(strangerAccess.listed, "the stranger's job is listed as it is posted").toBe(true);
   expect.soft(strangerDoc?.poster_email_proof ?? null, "a typed address proves nothing").toBeNull();
   for (const row of yourJobs) expect.soft(row.to, "Your jobs goes only to the job's own address").toBe(victimEmail.toLowerCase());
   expect.soft(enumeration.addressWithJobs.answers, "the same answer whether or not the address has jobs").toEqual(enumeration.addressWithout.answers);
@@ -346,7 +348,7 @@ test("I-lockout: a stranger typing a site's address cannot stop that site postin
 
 // Finding B-1 (with C-3 and E-10), fixed (owner-approved, 2026-11-30): a guest's third job of a day got no first email, so
 // it could never be listed through an emailed link, and its page said "Open the link we emailed you".
-test("B-1: a proven address's third job of a day gets its first email; an unproven one's page says it was not emailed", async ({ request }) => {
+test("B-1: a proven address's third job of a day gets its first email; an unproven one's is listed, its page told no code went yet", async ({ request }) => {
   test.setTimeout(300_000);
   const kinds = async (id: string) => (await outbox(request, id)).map(row => row.kind);
   // Proven: two jobs, the first opened from its emailed link, then a third.
@@ -357,24 +359,31 @@ test("B-1: a proven address's third job of a day gets its first email; an unprov
   expect([p1.status, p2.status, p3.status]).toEqual([201, 201, 201]);
   expect(await kinds(p3.requestId)).toContain("task_received");
   expect((await firestoreDoc(request, `inboundRequests/${p3.requestId}`))?.intake_message_suppression ?? null).toBeNull();
-  // Unproven: three jobs, none opened; the third's first email is held back, and its page says so, as one boolean.
+  // Unproven: three jobs, none opened; the third's first email is held back. Listed all the same (owner, 2026-12-02); its
+  // page is told, as one boolean, only that no code went yet (for the code's line at Accept, with "Email me a code").
   const unproven = `site-i-61-${stamp}@example.test`;
   const u = [await postJob(request, { email: unproven }), await postJob(request, { email: unproven }), await postJob(request, { email: unproven })];
   expect(u.map(job => job.status)).toEqual([201, 201, 201]);
   expect(await kinds(u[2].requestId)).not.toContain("task_received");
-  const described = async (token: string) => (await (await request.get(`${ORIGIN}/api/site-task-brief/${token}/status`)).json()).companyStatus?.described;
-  const third = await described(u[2].token!);
-  expect(third).toMatchObject({ listed: false, waiting: "proof", emailHeld: true });
-  expect(JSON.stringify(third)).not.toMatch(/limit|reason|suppression/);
-  expect(await described(u[0].token!)).not.toHaveProperty("emailHeld");
-  // The page's way to the link: "Email me a new link". Opening it posts the job.
+  const statusOf = async (token: string) => (await (await request.get(`${ORIGIN}/api/site-task-brief/${token}/status`)).json());
+  const thirdStatus = await statusOf(u[2].token!);
+  const third = thirdStatus.companyStatus?.described;
+  expect(third).toMatchObject({ listed: true, unproven: true });
+  expect(thirdStatus).toMatchObject({ proofCodeEntry: true, proofCodeHeld: true });
+  // Nothing says why the email was held: no limit and no suppression (the page's own "outlook" carries an unrelated
+  // `reason` key, null here).
+  expect(JSON.stringify(thirdStatus)).not.toMatch(/limit|suppress/);
+  expect(await statusOf(u[0].token!)).not.toHaveProperty("proofCodeHeld");
+  // A fresh link (the expired page's "Email me a new link") still proves the poster when it is opened.
   expect((await request.post(`${ORIGIN}/api/site-task-brief/${u[2].token}/fresh-link`, { data: {} })).status()).toBe(202);
   const fresh = (await outbox(request, u[2].requestId)).find(row => row.kind === "fresh_link");
   expect(fresh, "the new link was queued").toBeTruthy();
   const freshToken = tokenOf(/https?:\/\/\S+\/capture-upload\/\S+/.exec(fresh!.body)?.[0]);
   expect(payloadOf(freshToken!).via).toBe("email");
   expect((await request.get(`${ORIGIN}/api/site-task-brief/${freshToken}/status`)).status()).toBe(200);
-  await expect.poll(async () => (await jobRecord(request, u[2].requestId)).access.listed, { timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => Boolean((await firestoreDoc(request, `inboundRequests/${u[2].requestId}`))?.poster_email_proof), { timeout: 30_000 })
+    .toBe(true);
+  expect((await jobRecord(request, u[2].requestId)).access.listed).toBe(true);
   record("B-1", { proven: [p1, p2, p3].map(job => job.requestId), unproven: u.map(job => job.requestId), third });
   await dumpOutbox(request, "B-1", [p1, p2, p3, ...u].map(job => job.requestId));
 });

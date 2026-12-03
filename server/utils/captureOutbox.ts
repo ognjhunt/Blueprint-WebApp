@@ -72,11 +72,14 @@ export type OutboxKind =
   | "account_notice"
   /** Site: we have its job, with the private link to its job page. */
   | "task_received"
-  /** Site: one reminder, 24 hours after posting, while its described job still waits for its link to be opened
-   * (stress test X-1, owner-approved 2026-11-30; `jobLinkReminder.ts`). */
+  /** Site: the retired reminder of an unopened job link (stress test X-1, 2026-11-30; retired by the owner, 2026-12-02).
+   * Kept so a row queued before is read and cancelled at dispatch (`taskLifecycleNotificationAuthority.ts`). */
   | "job_link_reminder"
   /** Site: a fresh private link to its job page, asked for from an expired one (its way back in, like a password reset). */
   | "fresh_link"
+  /** Site: its older job is not fully in front of companies; once, asking it to agree to the current statement on its page
+   * (owner, 2026-12-02; `olderJobAgreementEmail.ts`). */
+  | "older_job_agreement"
   /** Site: the link to its list of all its jobs, asked for from one job's page; to the job's own email, no job detail
    * (owner, 2026-11-28; `posterJobsToken.ts`). */
   | "your_jobs"
@@ -96,6 +99,9 @@ export type OutboxKind =
   | "robot_team_access_declined"
   /** Company: a sign-in link it asked for on the sign-in page; single use, 15 minutes (`companySignInLink.ts`). */
   | "robot_team_sign_in_link"
+  /** Company: its application is saved (or it asked for its link on the sign-in page), with its private 30-day status link
+   * (owner, 2026-12-02; `applicationReceipt.ts`). At most three a day to one address. */
+  | "robot_team_application_status"
   /** Company: a new job, to an approved deployment company that asked for job emails (E4): once per job. */
   | "robot_team_new_task"
   /** Company: the site answered its question on the job page. */
@@ -113,6 +119,8 @@ export type OutboxKind =
   | "job_withdrawn_company"
   /** Company: the simulation of a job it answered or opened is ready; once per job (owner, 2026-11-25; `simulationReadyNotice.ts`). */
   | "company_simulation_ready"
+  /** Company: the simulation it asked for cannot be built; once per job (owner, 2026-12-02; `simulationReadyNotice.ts`). */
+  | "company_simulation_not_built"
   /** Company: a site asked for the pilot its standing offer describes; once per job (owner, 2026-11-28; `pilotOffers.ts`). */
   | "pilot_requested_company"
   /** Company: the site's request still unanswered after 3 days; once per request (owner-approved 2026-11-30; `pilotRequestWaits.ts`). */
@@ -127,8 +135,8 @@ export type OutboxKind =
   | "site_video_asked"
   /** Company: the site added a video to a job it asked about; once per company and job (`videoAsks.ts`). */
   | "company_video_added"
-  /** Blueprint's ops address only: a deployment company applied, or its application waited three working days; once per
-   * application and notice, link-only (`ownerApplicationNotice.ts`). */
+  /** Blueprint's ops address only: a deployment company applied, or its application still waits on a working day (at most
+   * ten reminders); once per application and notice, link-only, with one-press links (`ownerApplicationNotice.ts`). */
   | "ops_access_application";
 
 /**

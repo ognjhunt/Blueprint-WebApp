@@ -11,7 +11,8 @@
  *   (`{job}:company_answered:digest-{windowStartMs}`, kind `company_answered`), due at the end of the window, whose
  *   `answerEvents` lists the answers it carries, one per company (a company's later answer takes the place of its earlier
  *   one). One answer reads as its own email; more read "3 more companies answered your job" with how many applied, asked a
- *   question or said not a fit (`companyAnswersDigestCopy`), never a name;
+ *   question or said not a fit (`companyAnswersDigestCopy`), naming them only when the job's poster is proven (owner,
+ *   2026-12-02: the name each answer's own email carries, `name`);
  * - at the end of the window the outbox builds the digest again from the answers still true then, as each answer's own
  *   email is read again at dispatch (`companyNoticeStillTrue`): an answer changed or introduced since is left out, and a
  *   digest with nothing left is cancelled (`answersDigestCheck`). An answer the digest did not carry is told again if it
@@ -52,7 +53,9 @@ function answersOf(row: Data | undefined): DigestAnswer[] {
     seen.add(answer.eventId);
     return true;
   }).map((answer: DigestAnswer) => ({ eventId: answer.eventId, state: EVENT.exec(answer.eventId)![2] as CompanyResponseState,
-    introductionOffered: answer.introductionOffered === true, questionOnPage: answer.questionOnPage === true }));
+    introductionOffered: answer.introductionOffered === true, questionOnPage: answer.questionOnPage === true,
+    letter: EVENT.exec(answer.eventId)![1],
+    ...(typeof answer.name === "string" && answer.name.trim() ? { name: answer.name.trim().slice(0, 120) } : {}) }));
 }
 
 /**
@@ -100,7 +103,8 @@ export async function planSiteAnswerEmail(tx: Tx, input: { requestId: string; ev
   }
   // One line per company: its latest answer takes the place of an earlier one in the same window.
   const letter = EVENT.exec(input.eventId)?.[1];
-  const answers = [...answersOf(digest).filter(answer => EVENT.exec(answer.eventId)?.[1] !== letter), { eventId: input.eventId, ...input.answer }];
+  const answers = [...answersOf(digest).filter(answer => EVENT.exec(answer.eventId)?.[1] !== letter),
+    { eventId: input.eventId, ...input.answer, letter: letter ?? null }];
   const { subject, body } = companyAnswersDigestCopy(input.url, answers);
   const atIso = new Date(nowMs).toISOString();
   return () => {
@@ -199,7 +203,7 @@ export async function answersDigestCheck(entry: Pick<OutboxEntry, "kind" | "requ
     for (const { answer, ref, own } of questions) {
       const notice = buildTaskLifecycleNotification({ requestId: entry.requestId, milestone: "company_answered", to: row.to,
         eventId: answer.eventId, captureUrl: url, companyAnswerState: answer.state, introductionOffered: answer.introductionOffered,
-        questionOnPage: answer.questionOnPage });
+        questionOnPage: answer.questionOnPage, companyName: answer.name ?? null, companyLetter: answer.letter ?? null });
       const queued = buildOutboxEntry(notice);
       // Its wait runs from when the question was asked, as its own email's did before X-2.
       tx.set(ref, { ...queued, createdAtIso: typeof own.createdAtIso === "string" ? own.createdAtIso : queued.createdAtIso,

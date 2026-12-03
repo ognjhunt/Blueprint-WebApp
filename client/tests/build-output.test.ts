@@ -91,7 +91,7 @@ describe("build output", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
     expect(html).toContain("Your own words, the place and a few taps.");
-    expect(html).toContain("Open the link we email you, and approved companies see your job. Any offers that fit show on your page.");
+    expect(html).toContain("Post it, and approved companies see your job. Any offers that fit show on your page.");
     expect(html).toContain("Add a video any time.");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");

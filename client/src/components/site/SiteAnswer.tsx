@@ -4,11 +4,12 @@ import { captureRegionHeldNotice } from "@/data/captureResidency";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { BOOK_A_TIME_LABEL, type SitePilotOffers } from "@/lib/pilotOffers";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import { SITE_RESPONSES_SECTION, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
+import { SITE_RESPONSES_SECTION, applicantFirstOf, entryWaitsOnSite, offerOfApplicant } from "@/lib/jobPageSections";
 import { ApplicantOffer } from "@/components/site/PilotOffers";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { withCsrfHeader } from "@/lib/csrf";
 import { addVideoRecordingStatement } from "@/lib/recordingRightsStatement";
+import { SITE_CARD_AGREE_LINE, SITE_CARD_LINE, SITE_CARD_STATUS } from "@/lib/olderJobCard";
 import { READING_LINE, SIMULATION_BUILDING, SIMULATION_READY, type JobOutlook, type JobPhase } from "@/lib/jobOutlook";
 
 /** The job page's lines for the phase, kept in `@/lib/jobOutlook` so staff see the same words; re-exported here. */
@@ -663,8 +664,12 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
   }
   // "Introduce us" is offered beside each answer the server says can be introduced (`interested`, or a stored
   // `tested_can_do`, E9), with no limit per job (owner, 2026-11-12).
-  // What waits on the site, then the rest, each in date order (S2-6).
-  const waiting = activity.entries.filter(entryWaitsOnSite);
+  // What waits on the site, then the rest, each in date order (S2-6). An email about one company's answer opens the page
+  // with that company's card first, its Accept the first in view (owner, 2026-12-02; `withApplicantFirst`).
+  const first = typeof window === "undefined" ? null : applicantFirstOf(window.location.search);
+  const isFirst = (entry: SiteCompanyActivity["entries"][number]) => first !== null
+    && (entry.alias === `Company ${first}` || entry.alias === first);
+  const waiting = activity.entries.filter(entryWaitsOnSite).sort((a, b) => Number(isFirst(b)) - Number(isFirst(a)));
   // A send recorded by hand ("Sent to Company A on …") is the itemised form of the count of companies the job went to:
   // moved out of the site's view with it (owner, 2026-12-01). Every answer stays.
   const rest = activity.entries.filter(entry => entry.kind === "answered" && !entryWaitsOnSite(entry));
@@ -719,7 +724,7 @@ function CompanyEntries({ token, activity, onIntroduced, tracker = null, lead = 
         {updatedAfter}{lines}
       </ApplicantOffer> : <>{answeredOn}{updatedAfter}{lines}{accept}</>}
       {/* Kept after the page reads the job again, beside the company's answer as it is now. */}
-      {/* Refused for lack of the emailed link's proof: next to the 6-digit code field where the page can take one (S-2). */}
+      {/* Refused for lack of the emailed link's proof: the 6-digit code field and "Email me a code" where the page can take one (S-2). */}
       {errorFor(entry) && (errorFor(entry) === SITE_PROOF_REQUIRED ? <ProofRefusal />
         : <p role="alert">{errorFor(entry)}</p>)}
     </li>;
@@ -810,6 +815,18 @@ export function JobCompanyResponses({ token, sharing = { state: "not_shared", sh
   // Every state's lines sit in the job page's one card (owner, 2026-12-01).
   const card = (children: ReactNode) => <div className="jp-card jp-tracker-card">{children}</div>;
   if (ends) body = card(<BareLead>{NOTHING_IS_SHARED}</BareLead>);
+  // An older job listed as its card only (owner, 2026-12-02): in front of companies as that card, said plainly; with an
+  // older recording statement, the current one is offered under it, word for word, as it is below.
+  else if (sharing.state === "visible" && sharing.card && !agreed)
+    body = <CompanyEntries key={token} token={token} activity={activity} onIntroduced={onChanged} posted tracker={tracker} lead={<>
+      <BareLead>{SITE_CARD_STATUS}</BareLead>
+      <p className="bare-helper" data-testid="site-card-line">{SITE_CARD_LINE}</p>
+      {sharing.olderStatement && <>
+        <p className="bare-helper">{SITE_CARD_AGREE_LINE}</p>
+        <BareButton onClick={() => void agree()} disabled={busy} helper={agreement.text}>{busy ? "Saving…" : OLDER_JOB_AGREE}</BareButton>
+        {error && <p role="alert">{error}</p>}
+      </>}
+    </>} />;
   else if (sharing.state === "visible" || sharing.state === "preparing" || agreed) {
     // A posted job opens with the tracker alone: "Posted for approved deployment companies" was moved out of the site's
     // view with the counts (owner, 2026-12-01); the tracker's first step says it was posted, and when.

@@ -10,12 +10,17 @@
  * - EITHER the video rule: the site accepted recording statement `2026-11-12.v4` or later, the grant stands
  *   (`RECORDING_VERSIONS_THAT_SHARE`), and a verified company video for the current capture is available;
  * - OR the described-job rule (owner, 2026-11-29; `describedJob.ts`): the site posted, or later agreed on its page, under
- *   description authority `2026-11-29.v7`; the site is in the United States; its poster is proven (signed in with a verified email, or it
- *   opened the job from the link we emailed); and the sentence passes the deterministic screening (a contact detail or a
- *   street address holds the job). No video is needed;
- *   A job posted under v7 that adds a video is listed by the video rule only once its poster is proven and its sentence
- *   passes the hold, as the described rule requires (owner, 2026-11-30; findings D-5, D-12);
- * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); older cards drop out with no data change;
+ *   description authority `2026-11-29.v7`; the site is in the United States; and the sentence passes the deterministic
+ *   screening (a contact detail or a street address holds the job). No video is needed. Its poster need not be proven
+ *   first (owner, 2026-12-02: "post and done"): before an introduction a company reads only the city, the state and the
+ *   screened words, and every press that shares the site's contact details or records a billable event still needs the
+ *   proven browser (`siteProof.ts`); companies are told whether the poster's email is verified (`jobValidated.ts`);
+ *   A job posted under v7 that adds a video is listed by the video rule only once its sentence passes the hold, as the
+ *   described rule requires (owner, 2026-11-30; finding D-12);
+ * - OR the older job's card (owner, 2026-12-02; `olderJobCard.ts`): its own agreement covered an anonymized job card
+ *   (the Terms' card clause with its card authorized and not hidden, or description statement v5). Listed as that card
+ *   only (`job_card_only`): its name-screened description, its kind and the country; no video, simulation or answers;
+ * - the listing record is `job-shared-2026-11-12` (`sharedJobListing`); an older card gets it from `sweepOlderJobCards`;
  * - the job sentence exists (the site's brief holds a real sentence);
  * and none of: the site's withdrawal, Blueprint's operator hold, a rights hold, an authority end (the Pipeline's
  * preparation `authority_ended`), the site closing its job (`website_run_closures`, or `workspace_task` paused/closed),
@@ -47,7 +52,8 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob, posterProven } from "./describedJob";
+import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob } from "./describedJob";
+import { olderJobCardBasis } from "./olderJobCard";
 import { recheckAfterMs } from "./dueSweep";
 
 /** Why a job is closed to robot teams, in the order the checks run. */
@@ -95,15 +101,16 @@ export type TeamJobClosedReason =
   | "simulation_not_ready"
   /** The required company video is not available for this capture (a job with no v7 agreement: `describedJobShares`). */
   | "video_required"
-  /**
-   * A described job (v7) whose poster is not proven yet: signed in with a verified email, or opened from the link we emailed
-   * (`describedJob.posterProven`). Its own page works in full and says opening the emailed link posts it.
-   */
-  | "poster_not_proven"
   /** A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`): reworded first. */
   | "described_words_held"
   /** Listed as a described job (v7): no video yet, so no simulation and no "Ready". */
   | "no_video_yet"
+  /**
+   * Listed as its anonymized job card only (owner, 2026-12-02; `olderJobCard.ts`): an older job whose own agreement (the
+   * Terms' card clause, or description statement v5) covered the card and nothing more: its name-screened description,
+   * its kind and the country. No video, no simulation, no answers.
+   */
+  | "job_card_only"
   /**
    * The job ended because what was needed from the site never came (`websiteJobWindowSweep`'s no-grant ending, a wait
    * on the site): its page says so and asks for a new job, so no company sees it either.
@@ -112,8 +119,12 @@ export type TeamJobClosedReason =
 
 export type TeamJobAccess =
   | { listed: false; evaluationAvailable: false; reason: TeamJobClosedReason; details: null }
-  /** `described`: listed by the described-job rule, not the video rule; a company then reads it as `describedJob.ts` says. */
-  | { listed: true; evaluationAvailable: false; reason: TeamJobClosedReason; details: TaskListingDetails; described?: true }
+  /**
+   * `described`: listed by the described-job rule, not the video rule; a company then reads it as `describedJob.ts` says.
+   * `card` (always with `described`): listed as an older job's card only (`olderJobCard.ts`): read as a described job,
+   * narrowed to the card (no answers, no "Ask for a video", no media).
+   */
+  | { listed: true; evaluationAvailable: false; reason: TeamJobClosedReason; details: TaskListingDetails; described?: true; card?: true }
   | { listed: true; evaluationAvailable: true; reason: null; details: TaskListingDetails };
 
 type RecordLike = InboundRequest | Record<string, unknown> | null | undefined;
@@ -233,25 +244,23 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   // The video rule's statement, or the described-job rule's (v7, US). A test job is never a described job.
   const byRecording = internalTestCompany ? internalTestGrantStands(raw) : recordingStatementShares(raw);
   const described = !internalTestCompany && describedJobShares(raw);
-  if (!byRecording && !described) return closed("older_statement");
+  // An older job whose own agreement covered its anonymized job card only (owner, 2026-12-02; `olderJobCard.ts`).
+  const card = !internalTestCompany && !byRecording && !described && olderJobCardBasis(raw) !== null;
+  if (!byRecording && !described && !card) return closed("older_statement");
   const listing = internalTestCompany ? { details: storedAnonymizedOpportunityDraft(undefined) } : sharedJobListing(raw);
   if (!listing) return closed("not_listed");
   if (context.brief !== undefined && !briefHasSentence(context.brief)) return closed("no_job_sentence");
   // A job whose video rule holds is read exactly as before. A job without it is listed only by the described-job rule.
   if (!byRecording || context.companyVideoReady === false) {
+    if (card) return olderJobCardAccess(listing.details, context);
     if (!described) return closed("video_required");
-    if (!posterProven(raw)) return closed("poster_not_proven");
     // The sentence is screened wherever the caller read the brief (every company-facing read does, `loadCompanyJobAccess`).
     if (context.brief !== undefined && describedJobSentenceHold(context.brief?.summary)) return closed("described_words_held");
     return { listed: true, evaluationAvailable: false, reason: "no_video_yet", described: true,
       details: listingDetailsForSentence(listing.details, context.brief?.summary) };
   }
-  // A job posted from its description (owner, 2026-11-29) keeps the described rule's proof once its video would list it
-  // (owner, 2026-11-30; finding D-5): a typed address and a video list nothing. Until the poster opens the emailed link
-  // or signs in with a verified email it is closed for the reason an unproven described job is, so its page says the same.
-  // A video job posted before then (not `postedAsDescribedJob`) is read exactly as before.
-  if (postedAsDescribedJob(raw) && !posterProven(raw)) return closed("poster_not_proven");
-  // And its sentence's hold (finding D-12): a sentence holding a contact detail or a street address keeps the job held,
+  // A job posted from its description (owner, 2026-11-29) keeps its sentence's hold once its video would list it (finding
+  // D-12): a sentence holding a contact detail or a street address keeps the job held,
   // and its page asking for a reword, after a video is added, as it does without one.
   if (postedAsDescribedJob(raw) && context.brief !== undefined && describedJobSentenceHold(context.brief?.summary))
     return closed("described_words_held");
@@ -279,6 +288,22 @@ export function unlistedJobRecheckAtMs(record: RecordLike, nowMs: number): numbe
   const listing = (record as { public_task_listing?: { wentLiveIso?: unknown; approvedAtIso?: unknown } } | null)?.public_task_listing;
   const listedAtMs = Date.parse(String(listing?.wentLiveIso ?? listing?.approvedAtIso ?? ""));
   return nowMs + recheckAfterMs(Number.isFinite(listedAtMs) ? nowMs - listedAtMs : 0);
+}
+
+/**
+ * An older job listed as its card (`olderJobCard.ts`): read as a described job with no video, its sentence held for a
+ * contact detail or a street address as a described job's is (`describedJobSentenceHold`).
+ */
+function olderJobCardAccess(details: TaskListingDetails, context: TeamJobAccessContext): TeamJobAccess {
+  if (context.brief !== undefined && describedJobSentenceHold(context.brief?.summary))
+    return { listed: false, evaluationAvailable: false, reason: "described_words_held", details: null };
+  return { listed: true, evaluationAvailable: false, reason: "job_card_only", described: true, card: true,
+    details: listingDetailsForSentence(details, context.brief?.summary) };
+}
+
+/** Whether a job's access lists it as an older job's card only (`olderJobCard.ts`). */
+export function listedAsCardOnly(access: TeamJobAccess): boolean {
+  return access.listed && "card" in access && access.card === true;
 }
 
 /**

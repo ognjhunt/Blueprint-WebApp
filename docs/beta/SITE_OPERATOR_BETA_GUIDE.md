@@ -33,9 +33,9 @@ deployment company. Blueprint charges sites nothing.
 
 ## What to film
 
-- Use a phone. Send a .mov or .mp4 file. Keep it under 1 GB if you can: files
-  up to 2 GB are accepted, but a larger file may not be read, and your job
-  page then asks for a smaller one.
+- Use a phone. Send a .mov or .mp4 file of 1 GB or less. A larger file is
+  refused as soon as you choose it: trim it, or record at 1080p, then add it
+  again.
 - Film one full round of the job, from start to finish, in one shot.
 - Hold the phone sideways if you can.
 - Walk slowly in a half circle around where the job happens, and keep it in
