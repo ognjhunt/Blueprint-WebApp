@@ -24,9 +24,10 @@ function company(word: string, n: number) {
 const siteEmail = (name: string) => `site-mx3-${name}-${RUN}@example.test`;
 const pct = (values: number[], p: number) => { const sorted = [...values].sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? null; };
 
-async function rawPost(request: APIRequestContext, email: string, ip: string, task = "Move each tote from the conveyor to the cart, about 90 an hour.") {
+async function rawPost(request: APIRequestContext, email: string, ip: string, task = "Move each tote from the conveyor to the cart, about 90 an hour.",
+  token?: Record<string, string>) {
   const started = Date.now();
-  const response = await request.post(`${ORIGIN}/api/inbound-request`, { headers: { ...await csrf(request), "X-Forwarded-For": ip,
+  const response = await request.post(`${ORIGIN}/api/inbound-request`, { headers: { ...(token ?? await csrf(request)), "X-Forwarded-For": ip,
     "Content-Type": "application/json" }, data: describedBody({ email, task }) });
   const body = await response.json().catch(() => ({})) as Record<string, any>;
   return { status: response.status(), ms: Date.now() - started, body, requestId: String(body.requestId ?? ""), token: tokenOf(body.captureUrl) };
@@ -86,54 +87,6 @@ async function billableCount(request: APIRequestContext, requestId: string) {
   return (body.documents ?? []).filter(doc => doc.fields?.requestId?.stringValue === requestId).length;
 }
 
-/* ------------------------------------------------------------------ volume and caps */
-
-test("volume: 20, 50 and 100 posts at once; the per-network and per-address caps; the intake email cap", async ({ request }) => {
-  const rounds: Array<Record<string, unknown>> = [];
-  let n = 0;
-  for (const size of [20, 50, 100]) {
-    const posts = await Promise.all(Array.from({ length: size }, () => {
-      n += 1;
-      return rawPost(request, siteEmail(`vol${n}`), leasedIp(66));
-    }));
-    const statuses: Record<string, number> = {};
-    for (const post of posts) statuses[post.status] = (statuses[post.status] ?? 0) + 1;
-    const ms = posts.map(post => post.ms);
-    const round = { size, statuses, p50: pct(ms, 0.5), p95: pct(ms, 0.95), max: Math.max(...ms), distinctIds: new Set(posts.map(p => p.requestId)).size };
-    rounds.push(round);
-    finding(`volume-${size}`, "8-no-5xx", !Object.keys(statuses).some(code => Number(code) >= 500), round);
-    finding(`volume-${size}`, "all-accepted", (statuses["201"] ?? 0) + (statuses["200"] ?? 0) === size, round);
-    finding(`volume-${size}`, "7-post-answered-p95-under-3s", (round.p95 ?? 0) < 3000, round);
-  }
-  // The intake email cap (40 a day to unproven addresses, `betaAbuseCaps.ts`): how many sites of the day got their link.
-  const sent = await harnessPost(request, "deliver-outbox").catch(() => null);
-  const posted = n;
-  const received = await countReceived(request);
-  rounds.push({ intakeEmails: { posted, jobLinkRowsQueuedOrSent: received.queued, suppressed: received.suppressed } });
-  finding("volume", "owner-intake-email-cap-observed", true, { posted, received, sent: Boolean(sent) });
-  // Per network: the 21st job from one address of a network is refused with the sentence; per email: the 6th.
-  const ip = "10.77.1.10";
-  const fromOneNetwork: Array<Awaited<ReturnType<typeof rawPost>>> = [];
-  for (let i = 0; i < 21; i++) fromOneNetwork.push(await rawPost(request, siteEmail(`ip${i}`), ip));
-  const ipRefused = fromOneNetwork[20];
-  finding("caps", "per-ip-21st-refused", ipRefused.status === 429 && /network/i.test(String(ipRefused.body.message ?? ipRefused.body.error ?? "")),
-    { status: ipRefused.status, code: ipRefused.body.code, firstTwenty: fromOneNetwork.slice(0, 20).every(p => p.status < 300) });
-  const sameEmail: Array<Awaited<ReturnType<typeof rawPost>>> = [];
-  for (let i = 0; i < 6; i++) sameEmail.push(await rawPost(request, siteEmail("sameaddress"), `10.78.1.${10 + i}`));
-  finding("caps", "per-email-6th-refused", sameEmail[5].status === 429 && sameEmail.slice(0, 5).every(p => p.status < 300),
-    { statuses: sameEmail.map(p => p.status), code: sameEmail[5].body.code });
-  save("_summary", `matrix3-volume-${RUN}.json`, rounds);
-});
-
-async function countReceived(request: APIRequestContext) {
-  const response = await request.get(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/captureOutbox?pageSize=1000`,
-    { headers: { Authorization: "Bearer owner" } });
-  const body = await response.json().catch(() => ({})) as { documents?: Array<{ fields: Record<string, any> }> };
-  const rows = (body.documents ?? []).filter(doc => doc.fields?.kind?.stringValue === "task_received");
-  return { queued: rows.filter(doc => doc.fields?.status?.stringValue !== "suppressed" && doc.fields?.status?.stringValue !== "cancelled").length,
-    suppressed: rows.filter(doc => ["suppressed", "cancelled"].includes(String(doc.fields?.status?.stringValue))).length };
-}
-
 /* ------------------------------------------------------------------ concurrency */
 
 test("double presses at the same moment: one answer email, one introduction, one billable event", async ({ request }) => {
@@ -183,5 +136,64 @@ test("mail provider failures: 422 fails at once, 429 waits, 500 and no answer ar
   }
   save("_summary", `matrix3-mail-${RUN}.json`, results);
 });
+
+/* ------------------------------------------------------------------ volume and caps */
+
+// Last in the file: it spends the day's intake emails (40 to unproven addresses) and the caps of its networks, which the
+// tests above need for their own sites' first emails.
+test("volume: 20, 50 and 100 posts at once; the per-network and per-address caps; the intake email cap", async ({ request }) => {
+  const rounds: Array<Record<string, unknown>> = [];
+  let n = 0;
+  // One CSRF token for the bursts: fetched at once on one cookie jar, each fetch would set a new secret and leave all but
+  // the last token stale (a refusal of the harness's own making, not a site's: each browser has its own cookie).
+  const token = await csrf(request);
+  // The harness's first post loads the intake's code on demand (tsx, not the deployed bundle): timed apart, not in a round.
+  const warm = await rawPost(request, siteEmail("warm"), leasedIp(66), undefined, token);
+  rounds.push({ warmUp: { status: warm.status, ms: warm.ms } });
+  for (const size of [20, 50, 100]) {
+    const posts = await Promise.all(Array.from({ length: size }, () => {
+      n += 1;
+      return rawPost(request, siteEmail(`vol${n}`), leasedIp(66), undefined, token);
+    }));
+    const statuses: Record<string, number> = {};
+    for (const post of posts) statuses[post.status] = (statuses[post.status] ?? 0) + 1;
+    const ms = posts.map(post => post.ms);
+    const round = { size, statuses, p50: pct(ms, 0.5), p95: pct(ms, 0.95), max: Math.max(...ms), distinctIds: new Set(posts.map(p => p.requestId)).size };
+    rounds.push(round);
+    finding(`volume-${size}`, "8-no-5xx", !Object.keys(statuses).some(code => Number(code) >= 500), round);
+    finding(`volume-${size}`, "all-accepted", (statuses["201"] ?? 0) + (statuses["200"] ?? 0) === size, round);
+    finding(`volume-${size}`, "7-post-answered-p95-under-3s", (round.p95 ?? 0) < 3000, round);
+  }
+  // The intake email cap (40 a day to unproven addresses, `betaAbuseCaps.ts`): how many sites of the day got their link.
+  const sent = await harnessPost(request, "deliver-outbox").catch(() => null);
+  const posted = n;
+  const received = await countReceived(request);
+  rounds.push({ intakeEmails: { posted, jobLinkRowsQueuedOrSent: received.queued, suppressed: received.suppressed } });
+  finding("volume", "owner-intake-email-cap-observed", true, { posted, received, sent: Boolean(sent) });
+  // The caps a burst meets first (`inbound-request.ts`): 10 jobs from one network and 3 from one address in 15 minutes, then
+  // the sentence to wait. The day's caps behind them (20 a network, 5 an address, `betaAbuseCaps.ts`) cannot be reached
+  // inside one 15-minute window, and the harness has no clock to move: not covered here.
+  const shortTerm = /Too many tries in a short time/;
+  const ip = "10.77.1.10";
+  const fromOneNetwork: Array<Awaited<ReturnType<typeof rawPost>>> = [];
+  for (let i = 0; i < 11; i++) fromOneNetwork.push(await rawPost(request, siteEmail(`ip${i}`), ip, undefined, token));
+  const ipRefused = fromOneNetwork[10];
+  finding("caps", "per-network-11th-in-15-min-refused", ipRefused.status === 429 && shortTerm.test(String(ipRefused.body.error ?? ipRefused.body.message ?? ""))
+    && fromOneNetwork.slice(0, 10).every(p => p.status < 300), { statuses: fromOneNetwork.map(p => p.status), code: ipRefused.body.code });
+  const sameEmail: Array<Awaited<ReturnType<typeof rawPost>>> = [];
+  for (let i = 0; i < 4; i++) sameEmail.push(await rawPost(request, siteEmail("sameaddress"), `10.78.1.${10 + i}`, undefined, token));
+  finding("caps", "per-address-4th-in-15-min-refused", sameEmail[3].status === 429 && shortTerm.test(String(sameEmail[3].body.error ?? sameEmail[3].body.message ?? ""))
+    && sameEmail.slice(0, 3).every(p => p.status < 300), { statuses: sameEmail.map(p => p.status), code: sameEmail[3].body.code });
+  save("_summary", `matrix3-volume-${RUN}.json`, rounds);
+});
+
+async function countReceived(request: APIRequestContext) {
+  const response = await request.get(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/captureOutbox?pageSize=1000`,
+    { headers: { Authorization: "Bearer owner" } });
+  const body = await response.json().catch(() => ({})) as { documents?: Array<{ fields: Record<string, any> }> };
+  const rows = (body.documents ?? []).filter(doc => doc.fields?.kind?.stringValue === "task_received");
+  return { queued: rows.filter(doc => doc.fields?.status?.stringValue !== "suppressed" && doc.fields?.status?.stringValue !== "cancelled").length,
+    suppressed: rows.filter(doc => ["suppressed", "cancelled"].includes(String(doc.fields?.status?.stringValue))).length };
+}
 
 export { crypto };
