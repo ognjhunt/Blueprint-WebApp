@@ -40,4 +40,8 @@ for (const [name, from] of [['BLUEPRINT_INTAKE_DAILY_LIMIT', 'QA_INTAKE_DAILY_LI
   ['BLUEPRINT_INTAKE_EMAIL_DAILY_LIMIT', 'QA_INTAKE_EMAIL_DAILY_LIMIT']]) {
   if (/^\d{1,4}$/.test(process.env[from] ?? '')) env[name] = process.env[from];
 }
+// Opt-in (stress test 2026-12-03): a built client folder inside the checkout's ignored output/ (or dist/), served as
+// production serves it, so a run times pages as a site loads them; unset, Vite serves the source as before.
+if (/^(?:output|dist)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(process.env.QA_CLIENT_DIST ?? '') && !process.env.QA_CLIENT_DIST.includes('..'))
+  env.QA_CLIENT_DIST = process.env.QA_CLIENT_DIST;
 launchReliabilityHarness('scripts/qa/answer-journey-local-app.ts', env);

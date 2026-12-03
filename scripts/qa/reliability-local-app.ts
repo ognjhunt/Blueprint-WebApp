@@ -55,7 +55,11 @@ const output = await (async () => {
 // Concurrent scoped runners share no Vite cache or default HMR listener.
 // Reuse this app's loopback server; source changes are tested by an explicit relaunch.
 const server = http.createServer(app);
-const vite = await createVite({ configFile: false, root: path.resolve('client'), envDir: path.join(output, 'no-env'), cacheDir: path.join(output, `vite-cache-${port}`), plugins: [react()], resolve: { alias: { '@': path.resolve('client/src') } }, server: { middlewareMode: true, hmr: { server }, watch: null, fs: { allow: [path.resolve('.'), path.resolve('node_modules')] } }, appType: 'spa' });
-app.use(vite.middlewares);
-server.listen(port, '127.0.0.1', () => console.log(`Disposable reliability UI listening on http://127.0.0.1:${port}`));
-for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { server.closeAllConnections(); await vite.close(); server.close(() => process.exit(0)); });
+// Opt-in (stress test 2026-12-03): a built client, served by production's own `serveStatic`, in place of Vite's dev
+// server, to time pages as a site loads them (a few bundles, not some 170 source modules). Unset, Vite serves the source.
+const builtClient = process.env.QA_CLIENT_DIST ? path.resolve(process.env.QA_CLIENT_DIST) : null;
+const vite = builtClient ? null : await createVite({ configFile: false, root: path.resolve('client'), envDir: path.join(output, 'no-env'), cacheDir: path.join(output, `vite-cache-${port}`), plugins: [react()], resolve: { alias: { '@': path.resolve('client/src') } }, server: { middlewareMode: true, hmr: { server }, watch: null, fs: { allow: [path.resolve('.'), path.resolve('node_modules')] } }, appType: 'spa' });
+if (vite) app.use(vite.middlewares);
+else (await import('../../server/vite')).serveStatic(app, builtClient!);
+server.listen(port, '127.0.0.1', () => console.log(`Disposable reliability UI listening on http://127.0.0.1:${port}${builtClient ? ' (built client)' : ''}`));
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, async () => { server.closeAllConnections(); await vite?.close(); server.close(() => process.exit(0)); });
