@@ -167,7 +167,7 @@ export type JobResult = {
     posterEmailProof: boolean; siteLocation: string | null; siteLocationMetadata: unknown; termsVersion: unknown };
   sentenceStoredAsTyped?: boolean; answersStoredAsChosen?: boolean;
   access?: { listed: boolean; reason: string | null }; described?: unknown; noCompanyCanSee?: boolean;
-  postedTitle?: string; postedLine?: string; pageStatus?: string; consentLine?: string; buttonLabel?: string;
+  postedTitle?: string; postedLine?: string; pageStatus?: string; noCompanyLineShown?: boolean; consentLine?: string; buttonLabel?: string;
   copyProblems: Array<{ screen: string; problems: string[] }>;
   outboxKinds?: string[]; emailLink?: string | null; pageErrors: string[]; screenshots: string[];
 };
@@ -381,6 +381,8 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
     await page.getByRole("button", { name: "See my job", exact: true }).click();
     await expect(page.getByTestId("described-job")).toBeVisible({ timeout: 30_000 });
     result.pageStatus = (await page.getByTestId("described-status").innerText().catch(() => "")).trim();
+    // Where the page says no approved company can see the job yet (`NO_COMPANY_CAN_SEE_LINE`, under Applicants).
+    result.noCompanyLineShown = await page.getByText("no approved company can see it yet", { exact: false }).first().isVisible().catch(() => false);
     // The number, when the taps did not already take it (the case skipped them, or its kind asks no weight there).
     if (job.numberAnswer && chose.maxLoadedWeightKg === undefined) {
       const facts = page.getByTestId("job-facts");
