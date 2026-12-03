@@ -45,7 +45,7 @@ Every suite on main, in turn (emulator suites serialized under the shared lock):
 | Playwright reliability-intake | pass | 40 s | |
 | `npm run build` | pass | 13 s | |
 | Playwright default (static) | pass | 49 s | |
-| Playwright qa-stress (the whole folder in one session) | **57 failed, 38 did not run, 70 passed** | 4162 s | S-18: the lanes share one emulator; run one session each since |
+| Playwright qa-stress (the whole folder in one session) | **57 failed, 38 did not run, 2 skipped, 70 passed** | 4162 s | S-18: the lanes share one emulator. One session each, all 167 pass (`matrix.md`) |
 
 CI on main was green at `adaa9e3`; a high advisory published since (websocket-driver, S-21) failed CI's audit gate
 on this branch's first run, and would have held main's next CI-gated deploy. Fixed.
@@ -67,4 +67,61 @@ Each changes money values, legal words, a limit, the email plan or supply; none 
 
 ## Summary
 
-See the end of `findings.md` and `matrix.md`. (Filled in when the matrix reruns finish.)
+**The hard stops held where they were tested.**
+
+- **Privacy.** On 49 job shapes posted through the real start form at 390 and 1280 px, no planted name, company,
+  email, phone number, street address or link reached any company surface (Find jobs card, job page, PDF, email).
+  Words that cannot be cleaned hold the job, and the site is told to reword it. Before the second press neither side's
+  contact details reached the other, through the three ways to meet, 50 companies and withdrawal at every stage.
+- **Money.** One billable event per meeting and none without one. No price on any. Double presses made one event. A
+  meeting withdrawn before the company's email went was voided. The most any job's model hold reached was $0.0007 of
+  its $40. No simulation was asked for, so nothing paid started.
+- **Rights.** The agreement's version is recorded with every listed job. A non-US job is saved and never listed.
+
+The one privacy item is outside the code: an account deletion request is 44 days old, past the 30-day line (S-01,
+owner list 1).
+
+**Fixed here** (one commit each, with a test that fails before and passes after):
+
+- The site's emails named the wrong button when a company sent its offer (S-06). The wording is owner-approved.
+- A signed-in site could lose what it typed on the start form (S-08).
+- `/contact/robot-team` drew itself twice for a signed-in company (S-09).
+- A new high advisory would have held main's next CI-gated deploy (S-21).
+- Nine faults in the test suites themselves: S-17, S-19, S-23, S-24, S-28, S-29, the lanes' shared
+  session (S-18), axe never running (S-22) and two lanes that skipped without a word (S-30).
+
+**Flagged, not changed:**
+
+- Posts arriving together queue on one daily email counter: 50 at once answered in p95 7.5 s on the harness (S-26).
+  It goes with the email plan.
+- The job page's first status read waits up to 5 s for the name check (S-27). The first question does not wait.
+- One case of the email-button mismatch remains (S-07), with a recommendation.
+- The brief's invariants 1 and 2 and its intake cap no longer match the owner's 2026-12-02 decisions (S-02, S-11,
+  S-12). Matrix part 2's one red check is S-02, and it stays red until the owner restates the rule or reverses the
+  decision.
+
+**Results:**
+
+- Matrix part 1 served built: 49 of 49. Parts 2 and 3: 3 of 4 each, with the S-02 check and volume time as the two
+  failures. Part 4: 10 of 10. Part 5: 5 of 5 dev-served and 5 of 5 built.
+- The stress lanes, each in its own emulator session: 167 of 167 (45 lanes). In the baseline's one shared session, 57
+  failed and 38 did not run. No lane found a product fault.
+- Production through the operator door's test job and test company: every email went once, and the introduction and
+  outcome questions worked.
+
+**Before launch the owner decides:**
+
+1. The deletion request (S-01).
+2. The spend warnings (S-04).
+3. The intake email cap, and with it the burst queue (S-10, S-26).
+4. Supply: no outside company can see a job yet (S-13).
+5. The host side of withdrawal (S-14).
+6. The brief's rules (S-02, S-11, S-12).
+
+What was not tested is in `not-covered.md`. The main gaps are:
+
+- the public start form in production
+- the paid simulation path
+- 500 companies and a stop mid fan-out
+- browsers other than Chromium
+- the model's own words

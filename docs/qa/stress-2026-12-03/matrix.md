@@ -257,7 +257,72 @@ the job page opened.
 
 ## The stress lanes, one emulator session each
 
-LANES_PLACEHOLDER
+Every lane file (`e2e/qa-stress/*.spec.ts`, the matrix aside: 45 files, 167 tests), each in its own emulator session
+(`scripts/qa/run-qa-stress-lanes.sh`, S-18), set against the baseline: the whole folder in one session on main, as the
+config's note said (57 failed, 38 did not run, 2 skipped, 70 passed). **All 167 pass, each lane alone.**
+
+- **No lane found a product fault.** Three lanes also failed alone: their checks looked for things where the owner's
+  decisions of 2026-12-01 and 2026-12-02 no longer put them (S-23, S-28, S-29). Each was fixed in its own commit, with
+  the reason, and passes. No check was loosened: each reads the same thing where the page now shows it, and the two
+  E-2 checks also check the company is not drawn twice.
+- **Every other baseline failure came from the shared session.** Later lanes read earlier lanes' companies, offers and
+  jobs, and the day's intake email limits those lanes had spent. Alone, each passes unchanged.
+- **The two skips tested nothing.** `qa-b-7-caps` and `qa-c-d-gates` skip themselves unless the harness is set for
+  them, and the runner reported each as "0 passed, 0 failed" with exit 0. The runner now gives them their settings and
+  counts skips (S-30, `71195da`); both pass.
+- **axe ran this time** (S-22): lane H's 200 screens at three widths found no violation.
+- `qa-d-simulation` runs on the harness only, where any outside dispatch is blocked, so nothing paid started.
+
+The seconds in each lane's summary row include its wait for the shared emulator lock. The logs are in
+`test-results/qa-stress-lanes/`: `<lane>.log`, and `.after.log` or `.after2.log` for a rerun after a fix.
+
+| Lane | Baseline: the whole folder in one session | One session each | Notes |
+| --- | --- | --- | --- |
+| `audit2-co-walk` | 1 passed | 1 passed |  |
+| `audit2-co-words` | 1 passed | 1 passed |  |
+| `audit2-link-digest-wait` | 2 passed | 2 passed |  |
+| `audit2-link-week` | 1 passed | 1 passed |  |
+| `audit2-site-extra` | 1 passed | 1 passed |  |
+| `audit2-site-walk` | 5 passed | 5 passed |  |
+| `co-gallery` | **1 failed** | 1 passed |  |
+| `jobui-gallery` | 1 passed | 1 passed |  |
+| `qa-a-places-posters` | 1 passed, **3 failed** | 2 passed, 2 failed, then 4 passed | 2 failed alone: stale checks (S-23), fixed `5d395ff`; then 4 of 4 |
+| `qa-a-sentences` | **4 failed** | 4 passed |  |
+| `qa-a-text-edges` | 2 passed, **5 failed** | 7 passed |  |
+| `qa-b-1-proof` | **1 failed**, 4 did not run | 5 passed |  |
+| `qa-b-2-older` | **1 failed**, 2 did not run | 3 passed |  |
+| `qa-b-3-held` | **1 failed**, 1 did not run | 2 passed |  |
+| `qa-b-4-withdraw` | **1 failed**, 1 did not run | 2 passed |  |
+| `qa-b-5-double` | **1 failed**, 4 did not run | 5 passed |  |
+| `qa-b-6-poster` | **1 failed**, 4 did not run | 5 passed |  |
+| `qa-b-7-caps` | 1 skipped | 1 passed | skips itself unless the harness's caps are lowered (one of the baseline's 2 skipped); the runner now lowers them (S-30, `71195da`) |
+| `qa-c-a-findjobs` | **1 failed** | 1 passed |  |
+| `qa-c-b-answers` | **3 failed** | 3 passed |  |
+| `qa-c-c-videoask` | **4 failed** | 4 passed |  |
+| `qa-c-d-gates` | 1 skipped | 1 passed | skips itself unless the harness names an internal test inbox (the other skip); the runner now names one at `example.test` (S-30, `71195da`) |
+| `qa-c-e-success-rule` | **2 failed** | 2 passed |  |
+| `qa-d-agreement` | 2 passed | 2 passed |  |
+| `qa-d-notices` | 3 passed | 3 passed |  |
+| `qa-d-simulation` | 4 passed | 4 passed | harness only: outside dispatch is blocked, nothing paid starts |
+| `qa-d-upload` | 11 passed | 11 passed |  |
+| `qa-d-video-rule` | 4 passed, **1 failed** | 5 passed |  |
+| `qa-e-1-offers-fit` | 2 passed, **1 failed**, 5 did not run | 8 passed |  |
+| `qa-e-2-introductions` | 2 passed, **1 failed**, 14 did not run | 2 passed, 1 failed, 14 did not run, then 17 passed | 1 failed and 14 did not run alone: stale since F3 (S-28), fixed `e914016`, `76e3fec`; then 17 of 17 |
+| `qa-f-not-checked` | **1 failed** | 1 failed, then 1 passed | failed alone: stale since the name check moved to posting (S-29), fixed `8aa8427`; then 1 of 1 |
+| `qa-f-summary` | 1 passed | 1 passed |  |
+| `qa-g-emails` | **7 failed** | 7 passed |  |
+| `qa-g-yourjobs` | **1 failed** | 1 passed |  |
+| `qa-h-fixes` | 10 passed | 10 passed | axe present (S-22) |
+| `qa-h-screens` | 3 passed | 3 passed | axe present this time (S-22): 200 screens at 3 widths, no violation |
+| `qa-i-codes` | **3 failed** | 3 passed |  |
+| `qa-i-companies` | 2 passed, **2 failed** | 4 passed |  |
+| `qa-i-csrf` | **1 failed** | 1 passed |  |
+| `qa-i-intake` | **7 failed** | 7 passed |  |
+| `qa-i-tokens` | **3 failed** | 3 passed |  |
+| `qa-j-words` | 4 passed | 4 passed |  |
+| `qa-ui-targets` | 3 passed | 3 passed |  |
+| `qa-ui-titles` | 1 passed | 1 passed |  |
+| `robotpref` | 2 passed, **1 failed**, 3 did not run | 6 passed |  |
 
 ## Faults in this test's own drivers, found and fixed
 
