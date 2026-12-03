@@ -9,6 +9,7 @@
  * `test-results/qa-matrix/<row>/`.
  */
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { collectPageErrors, WEBKIT_CANCELLED } from "../helpers/pageErrors";
 import fs from "node:fs";
 import path from "node:path";
 import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, PRICE_PATTERN, firestoreDoc, jobRecord, localOnly, outbox } from "../helpers/journey";
@@ -99,27 +100,8 @@ export type Watch = { pageErrors: string[]; consoleErrors: string[]; failedReque
 export function newWatch(): Watch { return { pageErrors: [], consoleErrors: [], failedRequests: [], serverErrors: [], missing: [], aborted: [] }; }
 /** Errors a page must not have (invariant 8); the harness's own blocked outbound requests are recorded in `missing`. */
 export function watchPage(page: Page, watch: Watch) {
-  // WebKit (Safari's engine) names a read the page cancelled "Load request cancelled" where Chromium says ERR_ABORTED,
-  // and also logs it as "Fetch API cannot load <url> due to access control checks.", which Playwright's WebKit reports as
-  // a page error although the page's own code caught it (seen 2026-12-03: the start form's status read, cancelled by the
-  // move to the job page; no unhandled rejection, nothing sent to /api/errors). Such a message counts as the cancelled
-  // read only once that same request is seen cancelled; any other page error stays an error.
-  const cancelled = new Set<string>();
-  const heldMessages = new Map<string, string>();
-  const unheld = (url: string) => {
-    const message = heldMessages.get(url);
-    if (message === undefined) return;
-    heldMessages.delete(url);
-    const at = watch.pageErrors.indexOf(message);
-    if (at >= 0) watch.pageErrors.splice(at, 1);
-  };
-  page.on("pageerror", error => {
-    const message = error.message.slice(0, 300);
-    const fetchUrl = /Fetch API cannot load (\S+) due to access control checks\./.exec(error.stack ?? "")?.[1];
-    if (fetchUrl && cancelled.has(fetchUrl)) return;
-    watch.pageErrors.push(message);
-    if (fetchUrl) heldMessages.set(fetchUrl, message);
-  });
+  // Page errors, without WebKit's console line for a read the page itself cancelled (`collectPageErrors`).
+  collectPageErrors(page, watch.pageErrors);
   // The harness aborts outbound requests (`localOnly`, recorded in `missing`); Chromium logs each as ERR_BLOCKED_BY_CLIENT.
   page.on("console", message => { if (message.type() === "error" && !/net::ERR_BLOCKED_BY_CLIENT/.test(message.text()))
     watch.consoleErrors.push(message.text().slice(0, 300)); });
@@ -129,11 +111,9 @@ export function watchPage(page: Page, watch: Watch) {
     // ERR_ABORTED (WebKit: "Load request cancelled") is the page cancelling its own read (a poll replaced, a navigation):
     // counted apart, not a failure.
     if (url.origin !== ORIGIN) return;
-    if (/ERR_ABORTED|^Load request cancelled$/.test(error)) {
+    if (/ERR_ABORTED/.test(error) || WEBKIT_CANCELLED.test(error))
       watch.aborted.push(`${request.method()} ${url.pathname.replace(/[A-Za-z0-9_-]{40,}(?:\.[A-Za-z0-9_-]+)?/g, "<token>")}`);
-      cancelled.add(request.url());
-      unheld(request.url());
-    } else watch.failedRequests.push(`${request.method()} ${url.pathname} ${error}`);
+    else watch.failedRequests.push(`${request.method()} ${url.pathname} ${error}`);
   });
   page.on("response", response => {
     const url = new URL(response.url());

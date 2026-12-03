@@ -7,6 +7,7 @@
  * leaves the machine (`localOnly`).
  */
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { collectPageErrors } from "../helpers/pageErrors";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -184,7 +185,8 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
   const result: JobResult = { id: job.id, task: job.task, note: job.note, poster: job.poster.kind === "guest" ? "guest"
     : job.poster.verified ? "account-verified" : "account-unverified", place: job.place, taps: job.taps, posted: false,
     expectFamily: job.expectFamily, copyProblems: [], pageErrors: [], screenshots: [] };
-  page.on("pageerror", error => result.pageErrors.push(error.message.slice(0, 300)));
+  // Without WebKit's console line for a read the page itself cancelled (`collectPageErrors`).
+  collectPageErrors(page, result.pageErrors);
   const shotDir = path.join(EVIDENCE, "screens", run);
   await fs.mkdir(shotDir, { recursive: true });
   const shot = async (name: string) => {
