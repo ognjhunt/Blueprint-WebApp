@@ -53,7 +53,10 @@ test("F-10: after three failed name checks on the same words the site is told re
     // Each load of the site's page reads its status, which starts the pass the back-off allows and waits for it.
     const seen: Array<{ failed: number; line: string }> = [];
     for (let load = 0; load < 6 && !seen.some(item => item.failed >= 3); load += 1) {
-      await forgetBackOff(request, job.requestId);
+      // The first pass ran as the job was posted (owner, 2026-12-02: the name check starts at posting). The first load
+      // keeps its back-off, so the page shows the words after that one failed pass, as a site opening its job then would;
+      // each later load stands in for the back-off, so the load's own read starts the next pass.
+      if (load > 0) await forgetBackOff(request, job.requestId);
       await job.page.goto(job.jobUrl);
       await expect(read).toBeVisible({ timeout: 60_000 });
       const failed = Math.max(0, ...(await screeningRows(request, job.requestId)).map(row => row.status === "failed" ? row.attempts : 0));
