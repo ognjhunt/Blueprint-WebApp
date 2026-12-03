@@ -26,8 +26,8 @@ import { ORIGIN, autoSend, deliverOutbox, firestoreDoc, outboxTo } from "../help
 import { decryptField } from "./qa-a-lib";
 import { approvedCompany, companyG, publishOffer, offerBody, type Approved } from "./qa-g-lib";
 import { MATRIX_ROWS, DUPLICATE_TEXT, type MatrixRow } from "./qa-matrix-data";
-import { RUN, bannedWords, companySurfaces, finding, jobRows, laneHolds, leasedIp, leaks, newWatch, postRow, proveByEmailedLink, rowDir, save,
-  screenAudit, siteEmailFor, spendOf, timedSiteStatus, waitListed, walkTaps, type Posted } from "./qa-matrix-lib";
+import { MATRIX_DIR, RUN, bannedWords, companySurfaces, finding, jobRows, laneHolds, leasedIp, leaks, newWatch, postRow,
+  proveByEmailedLink, rowDir, save, screenAudit, siteEmailFor, spendOf, timedSiteStatus, waitListed, walkTaps, type Posted } from "./qa-matrix-lib";
 import fs from "node:fs";
 import path from "node:path";
 import { companyIdOf, signIn } from "../helpers/journey";
@@ -47,7 +47,8 @@ test.beforeAll(async ({ request }) => {
   const brief = await request.post(`${ORIGIN}/api/reliability/job-brief?on=1`);
   expect(brief.ok()).toBe(true);
   const stamp = RUN.replace(/\d/g, d => "abcdefghij"[Number(d)]);
-  const made = path.join("test-results", "qa-matrix", "_summary", `companies-${RUN}.json`);
+  // Where `save` wrote it: the matrix's evidence folder (QA_MATRIX_DIR), not always the default one.
+  const made = path.join(MATRIX_DIR, "_summary", `companies-${RUN}.json`);
   if (fs.existsSync(made)) {
     for (const [n, word] of [[1, "mxreader"], [2, "mxoffer"]] as const) {
       const company = { ...companyG(word, stamp, n), ip: leasedIp(34) };
