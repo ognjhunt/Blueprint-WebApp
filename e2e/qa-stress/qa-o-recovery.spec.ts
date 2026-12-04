@@ -7,6 +7,7 @@
  *  - O-back: the site presses Post, and Back while the post is in flight; then returns to the form and presses again.
  *  - O-two-tabs: the start form open in two tabs of one browser, typed in one; each posts. What each tab shows, how many
  *    jobs result.
+ *  - O-slow-name: a name only the check finds, the check 15 s late: no word of the sentence reaches a company before it.
  *  - O-slow-check: the name check answers 8 s late (`/api/reliability/redactor-delay`): how long the post takes, what the
  *    site's page and a company's page say while it reads, and both once it has read.
  * Each case records what it measured to QA_RECOVERY_DIR (default output/qa-recovery): every screen's words, the posts the
@@ -18,7 +19,7 @@ import { test, expect, type Page, type APIRequestContext } from "@playwright/tes
 import { ORIGIN, outbox, outboxTo } from "../helpers/journey";
 import { jobsFor, laneIp, siteBrowser, siteEmail } from "./qa-b-helpers";
 import { pickSitePlace } from "../helpers/sitePlace";
-import { approvedCompany, companyCall, companyG, proveFromEmail, type Site } from "./qa-g-lib";
+import { approvedCompany, companyCall, companyG, postJob, proveFromEmail, type Site } from "./qa-g-lib";
 
 const DIR = path.resolve(process.env.QA_RECOVERY_DIR || "output/qa-recovery");
 fs.mkdirSync(DIR, { recursive: true });
@@ -28,9 +29,9 @@ const save = () => fs.writeFileSync(path.join(DIR, `recovery-${stamp}.json`), JS
 const TASK = "Pick up each sealed carton from the end of the conveyor and place it on the cart by the dock door.";
 const words = async (page: Page) => (await page.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 700);
 
-async function fill(page: Page, email: string) {
+async function fill(page: Page, email: string, task = TASK) {
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  await page.locator("#start-task").fill(TASK);
+  await page.locator("#start-task").fill(task);
   await page.locator("#start-location").fill("Toledo, Ohio");
   await page.locator("#start-email").fill(email);
   await pickSitePlace(page);
@@ -236,5 +237,69 @@ test("O-slow-check: the name check answers 8 s late; the post, the site's page a
     save();
   }
   expect(out.jobFound).toBe(true);
+  expect(missing).toEqual([]);
+});
+
+/** A company's reads of a job every half second until `untilMs` after `started`: when, its answer, and the sentence. */
+async function readsEveryHalfSecond(request: APIRequestContext, company: Awaited<ReturnType<typeof approvedCompany>>, requestId: string,
+  started: number, untilMs: number) {
+  const reads: Array<{ ms: number; status: number; sentence: string | null }> = [];
+  while (Date.now() - started < untilMs) {
+    const read = await companyCall(request, company, "GET", `/api/site-worlds/jobs/${encodeURIComponent(requestId)}`);
+    reads.push({ ms: Date.now() - started, status: read.status, sentence: sentenceOf(read.body) });
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  return reads;
+}
+
+test("O-slow-name: a name only the check can find, the check 15 s late; what a company reads every half second", async ({ browser, request }) => {
+  // "dave" in lower case: no pattern reads it as a name, so only the name check (the harness's scripted pass, which points
+  // at the names the lanes plant) takes it out. A company must read no word of the sentence until the check has answered,
+  // whether the job is posted by its API alone or through the form with the site's own page open on it (O-slow-check's
+  // company, asking 6.7 s after an 8 s check was started with the site's page open, was answered with the sentence).
+  const DELAY_MS = 15_000;
+  const NAMED = "Hand each sealed carton to dave at the end of the conveyor and place it on the cart by the dock door.";
+  const company = await approvedCompany(request, companyG("slowname", stamp, 91));
+  const out: Record<string, any> = { delayMs: DELAY_MS };
+  results.slowName = out;
+  const missing: string[] = [];
+  expect((await request.post(`${ORIGIN}/api/reliability/redactor-delay?ms=${DELAY_MS}`)).ok()).toBe(true);
+  try {
+    // By the API alone.
+    let started = Date.now();
+    const site = await postJob(request, { email: siteEmail("oname"), task: NAMED });
+    out.api = { postedAfterMs: Date.now() - started };
+    await proveFromEmail(request, site);
+    await request.post(`${ORIGIN}/api/reliability/auto-send`);
+    out.api.listedAfterMs = Date.now() - started;
+    out.api.reads = await readsEveryHalfSecond(request, company, site.requestId, started, DELAY_MS + 10_000);
+    // Through the form, the site's page open on its job meanwhile.
+    const email = siteEmail("onameform");
+    const { context, page } = await siteBrowser(browser, laneIp(15, 6), missing);
+    await fill(page, email, NAMED);
+    started = Date.now();
+    await page.getByRole("button", { name: "Post my job", exact: true }).click();
+    await page.waitForURL(/\/capture-upload\//, { timeout: 30_000 });
+    out.form = { landedAfterMs: Date.now() - started };
+    const [id] = await jobsFor(request, email);
+    await proveFromEmail(request, { requestId: id } as Site);
+    await request.post(`${ORIGIN}/api/reliability/auto-send`);
+    out.form.listedAfterMs = Date.now() - started;
+    out.form.reads = await readsEveryHalfSecond(request, company, id, started, DELAY_MS + 10_000);
+    out.form.siteAfter = await words(page);
+    await context.close();
+  } finally {
+    await request.post(`${ORIGIN}/api/reliability/redactor-delay?ms=0`);
+    save();
+  }
+  for (const way of ["api", "form"] as const) {
+    const reads = (out[way]?.reads ?? []) as Array<{ ms: number; sentence: string | null }>;
+    const firstWords = reads.find(read => read.sentence);
+    out[way].firstWordsAfterMs = firstWords?.ms ?? null;
+    expect(reads.filter(read => /\bdave\b/i.test(read.sentence ?? "")), `${way}: the name reached a company`).toEqual([]);
+    expect(firstWords, `${way}: the sentence reaches a company once the check has read it`).toBeTruthy();
+    expect(firstWords!.ms, `${way}: no word of the sentence before the check answers`).toBeGreaterThanOrEqual(DELAY_MS);
+  }
+  save();
   expect(missing).toEqual([]);
 });
