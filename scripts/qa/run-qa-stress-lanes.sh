@@ -59,6 +59,10 @@ for file in "${lanes[@]}"; do
   # A matrix part keeps its evidence beside the logs; on the default config it runs on the matrix's own.
   config=$CONFIG
   case "$lane" in
+    # Parts 1 and 6 post more jobs than the day's 40 first emails (`betaAbuseCaps.ts`); each row proves its poster by the
+    # emailed link, so the harness's limit is raised for them (`example.test` addresses only). Part 3 tests the 40 itself.
+    qa-matrix-1-post|qa-matrix-6-more) lane_env+=(QA_MATRIX_DIR="$OUT/matrix" QA_INTAKE_EMAIL_DAILY_LIMIT=500)
+      [ "$CONFIG" = playwright.qa-stress.config.ts ] && config=playwright.qa-matrix.config.ts ;;
     qa-matrix-*) lane_env+=(QA_MATRIX_DIR="$OUT/matrix")
       [ "$CONFIG" = playwright.qa-stress.config.ts ] && config=playwright.qa-matrix.config.ts ;;
   esac
