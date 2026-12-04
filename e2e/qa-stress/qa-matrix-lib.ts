@@ -89,9 +89,12 @@ export const WORD_RULES: ReadonlyArray<[string, RegExp]> = [
 ];
 /** The rules broken by these words, links and the site's own words left out (a site may write "pilot"). */
 export function bannedWords(text: string, siteWords: readonly string[] = []): string[] {
-  let words = text.replace(/https?:\/\/\S+/g, " ").replace(/\b(?:does|do)\s+not\s+(?:check\s+or\s+)?guarantee\b/gi, " ")
+  // Read with runs of white space as one space, the site's words too: the PDF wraps a long description over lines, and
+  // its own "Pay $18-22/hr" split at a line end read as Blueprint's price (stress test 2026-12-04, sh6-job-advert-salary).
+  const plain = (value: string) => value.replace(/\s+/g, " ");
+  let words = plain(text).replace(/https?:\/\/\S+/g, " ").replace(/\b(?:does|do)\s+not\s+(?:check\s+or\s+)?guarantee\b/gi, " ")
     .replace(/\bnever\s+guarantees?\b/gi, " ");
-  for (const own of siteWords) if (own.trim()) words = words.split(own).join(" ");
+  for (const own of siteWords) if (own.trim()) words = words.split(plain(own).trim()).join(" ");
   return WORD_RULES.filter(([, pattern]) => pattern.test(words)).map(([name]) => name);
 }
 
