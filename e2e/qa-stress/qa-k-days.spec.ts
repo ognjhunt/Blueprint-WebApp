@@ -114,7 +114,8 @@ test("over days: every timed email, once, at its time, to the right address, wit
     J1: "Pick up each sealed carton from the end of the conveyor and place it on the cart.",
     J2: "Pick up each tote from the shelf and place it on the conveyor.",
     J3: "Pick up each bag from the bin and place it in the box.",
-    J4: "Pick up each case from the conveyor and place it on the pallet.",
+    // Pick and place (a pallet in the words reads as palletizing, which no day-0 offer fits).
+    J4: "Pick up each sealed carton from the table and place it on the cart by the door.",
     J5: "Pick up each tray from the cart and place it on the shelf.",
     J6: "Pick up each kit from the shelf and place it on the cart.",
     J7: "Stack the full cases from the end of the line on a pallet in layers.",
