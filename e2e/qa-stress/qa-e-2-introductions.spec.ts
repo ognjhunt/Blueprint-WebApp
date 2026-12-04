@@ -696,6 +696,14 @@ test("no gap recorded beyond the known findings", async () => {
   expect(gaps.filter(entry => !entry.ok && ![...KNOWN.map(([id]) => id), ...OTHER_FILES].includes(entry.id)).map(entry => entry.id)).toEqual([]);
 });
 
+// Each site's job page is closed once the test that posted it ends, as its tab would be: later tests read an earlier site
+// only through its context's requests, kept until the end. Held open, every job page the lane posted stayed live, and
+// WebKit (Safari's engine) ran out of this machine's memory at the ninth test, twice (stress test 2026-12-03: the
+// kernel killed the browser).
+test.afterEach(async () => {
+  for (const site of Object.values(sites)) if (!site.page.isClosed()) await site.page.close();
+});
+
 test.afterAll(async ({ request }) => {
   const ids = Object.values(sites).map(site => site.requestId);
   for (const [name, site] of Object.entries(sites)) await dumpOutbox(request, `intro-${name}`, [site.requestId]);

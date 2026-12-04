@@ -138,6 +138,36 @@ for (const device of ["desktop", "mobile"] as const) {
     // Owner direction 2026-11-11: a typed sentence, in the site's words, confirms the brief when it is submitted. Since
     // 2026-11-29 (owner: the video is optional) the job is posted from it under v7, and the video is added from the job
     // page under its own agreement (recording v6, "Agree and continue").
+    // The suggestions close on any scroll of the page, so a list that opened below the screen's edge closed as it was
+    // scrolled to and could not be picked (stress test 2026-12-03: WebKit as an iPhone, a long description above the
+    // field). It opens in view instead.
+    test("the place suggestions open in view under a field at the screen's bottom edge", async ({ page }) => {
+      const label = "Columbus, OH";
+      const details: string[] = [];
+      await page.route(url => url.pathname === "/api/location-autocomplete", route => route.fulfill({ json: { suggestions: [
+        { label, placeId: "synthetic-site-place", mainText: label, secondaryText: "" }] } }));
+      await page.route(url => url.pathname === "/api/location-autocomplete/country", route => {
+        details.push(route.request().url());
+        return route.fulfill({ json: { countryCode: "US", city: null, state: null } });
+      });
+      await page.goto("/contact/site-operator");
+      const field = page.locator("#start-location");
+      // The field's lower edge on the screen's lower edge, as a phone's keyboard or a long description leaves it.
+      const { width, height } = page.viewportSize()!;
+      const fieldBottom = await field.evaluate(element => element.getBoundingClientRect().bottom + window.scrollY);
+      if (fieldBottom < height) await page.setViewportSize({ width, height: Math.floor(fieldBottom) });
+      await field.evaluate(element => element.scrollIntoView({ block: "end" }));
+      const screenBottom = page.viewportSize()!.height;
+      expect(await field.evaluate(element => element.getBoundingClientRect().bottom)).toBeGreaterThan(screenBottom - 2);
+      await field.fill(label);
+      const option = page.getByRole("listbox", { name: "Location suggestions" }).getByRole("option").first();
+      await expect(option).toBeInViewport({ ratio: 1 });
+      await expect(field).toBeInViewport({ ratio: 1 });
+      await option.click();
+      await expect.poll(() => details.length).toBe(1);
+      await expect(field).toHaveValue(label);
+    });
+
     test("capture setup takes the typed task, posts the job, then adds the video from the job page", async ({ page, context, baseURL }, testInfo) => {
       const token = "synthetic-description-owner";
       const mutations: Array<{ path: string; body: any }> = [];

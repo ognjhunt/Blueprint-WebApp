@@ -9,6 +9,7 @@
  * `test-results/qa-matrix/<row>/`.
  */
 import { expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { collectPageErrors, WEBKIT_CANCELLED } from "../helpers/pageErrors";
 import fs from "node:fs";
 import path from "node:path";
 import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, PRICE_PATTERN, firestoreDoc, jobRecord, localOnly, outbox } from "../helpers/journey";
@@ -99,16 +100,19 @@ export type Watch = { pageErrors: string[]; consoleErrors: string[]; failedReque
 export function newWatch(): Watch { return { pageErrors: [], consoleErrors: [], failedRequests: [], serverErrors: [], missing: [], aborted: [] }; }
 /** Errors a page must not have (invariant 8); the harness's own blocked outbound requests are recorded in `missing`. */
 export function watchPage(page: Page, watch: Watch) {
-  page.on("pageerror", error => watch.pageErrors.push(error.message.slice(0, 300)));
+  // Page errors, without WebKit's console line for a read the page itself cancelled (`collectPageErrors`).
+  collectPageErrors(page, watch.pageErrors);
   // The harness aborts outbound requests (`localOnly`, recorded in `missing`); Chromium logs each as ERR_BLOCKED_BY_CLIENT.
   page.on("console", message => { if (message.type() === "error" && !/net::ERR_BLOCKED_BY_CLIENT/.test(message.text()))
     watch.consoleErrors.push(message.text().slice(0, 300)); });
   page.on("requestfailed", request => {
     const url = new URL(request.url());
     const error = request.failure()?.errorText ?? "";
-    // ERR_ABORTED is the page cancelling its own read (a poll replaced, a navigation): counted apart, not a failure.
+    // ERR_ABORTED (WebKit: "Load request cancelled") is the page cancelling its own read (a poll replaced, a navigation):
+    // counted apart, not a failure.
     if (url.origin !== ORIGIN) return;
-    if (/ERR_ABORTED/.test(error)) watch.aborted.push(`${request.method()} ${url.pathname.replace(/[A-Za-z0-9_-]{40,}(?:\.[A-Za-z0-9_-]+)?/g, "<token>")}`);
+    if (/ERR_ABORTED/.test(error) || WEBKIT_CANCELLED.test(error))
+      watch.aborted.push(`${request.method()} ${url.pathname.replace(/[A-Za-z0-9_-]{40,}(?:\.[A-Za-z0-9_-]+)?/g, "<token>")}`);
     else watch.failedRequests.push(`${request.method()} ${url.pathname} ${error}`);
   });
   page.on("response", response => {
@@ -275,7 +279,10 @@ export async function walkTaps(posted: Posted) {
   for (let step = 0; step < 14; step++) {
     await expect(heading.or(end).first()).toBeVisible({ timeout: 30_000 });
     if (await end.isVisible().catch(() => false)) break;
-    const question = (await heading.innerText()).trim();
+    // The heading can go between the look above and this read: "Choosing questions" on a job with nothing to ask gives
+    // way to the job page (seen on WebKit, 2026-12-03). Gone, it is looked for again with the end, not waited for.
+    const question = (await heading.innerText({ timeout: 1_000 }).catch(() => null))?.trim();
+    if (question === undefined) continue;
     if (/^Choosing questions/.test(question)) { await page.waitForTimeout(300); continue; }
     const count = (await page.locator(".dj-taps-count").innerText().catch(() => "")).trim();
     posted.taps.counts.push(count);
