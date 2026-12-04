@@ -33,7 +33,7 @@ The matrix's 390 px rows and the lanes a site on a phone goes through. A row's f
 | `qa-e-2-introductions` | 8 passed, 1 failed, 8 did not run (twice) | **17 of 17** (Chromium 17 of 17) | The kernel killed WebKit for memory at the ninth test, both times; the lane now closes each job page when its test ends (`d90aa00`, S-36) |
 | `qa-g-emails` | passed (its counts were lost, see below) | 7 of 7 | |
 | `qa-g-yourjobs` | 1 of 1 | 1 of 1 | |
-| `qa-d-upload`, less its two mid-upload tests | 8 passed, 1 failed | rerun running at this commit | The second-upload test failed 4 times in 8: S-32 (`d144914`) and the lane's wait (S-36); then 4 of 4 |
+| `qa-d-upload`, less its two mid-upload tests | 8 passed, 1 failed | **9 of 9** (Chromium, whole lane: 11 of 11) | The second-upload test failed 4 times in 8: S-32 (`d144914`) and the lane's wait (`6bfb945`, S-33); then 4 of 4 |
 | New: the place suggestions open in view (`e2e/description-first-intake.spec.ts`) | | 2 of 2 | Run through the harness (see "Test servers" below) |
 
 The two mid-upload tests slow the upload through Chromium's DevTools protocol, which WebKit does not have; they were

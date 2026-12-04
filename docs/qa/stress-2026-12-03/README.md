@@ -117,8 +117,7 @@ owner list 1).
   failed and 38 did not run. No lane found a product fault.
 - Production through the operator door's test job and test company: every email went once, and the introduction and
   outcome questions worked.
-- WebKit as an iPhone: the matrix's 25 rows at 390 px and 13 lanes (`webkit.md`); 11 lanes and the rows pass, and the
-  upload and introductions lanes were being rerun after their fixes at this commit.
+- WebKit as an iPhone: the matrix's 25 rows at 390 px and 13 lanes, all passing after the fixes above (`webkit.md`).
 
 **Before launch the owner decides:**
 
