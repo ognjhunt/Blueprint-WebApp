@@ -10,7 +10,7 @@ client (`QA_CLIENT_DIST`). Nothing in production was touched.
 Config: `playwright.qa-webkit.config.ts` (its header says how to install WebKit beside the image's Chromium and run a
 file). Each file ran in its own emulator session under the shared lock.
 
-The fixes below are commits on `claude/jolly-albattani-e90733` after #1505 merged; they are not in a pull request yet.
+The fixes below were made after #1505 merged; they reached `main` in #1506 (merge `ba519be`, 2026-12-04).
 
 ## What ran, and how it ended
 

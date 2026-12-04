@@ -60,9 +60,10 @@ asks for one and the job has a video; Blueprint no longer runs robot software in
 
 1. `bash scripts/cloud/bootstrap.sh`, then `bash scripts/cloud/doctor.sh`; `. ~/.blueprint-cloud/env.sh`.
 2. Record the baseline: the live WebApp's `https://tryblueprint.io/version.json` git sha, `main`'s head, the door's `status`
-   (counts only), CI on `main`. Check whether `claude/jolly-albattani-e90733` (S-31 and S-32 fixes, 12 commits after
-   #1505) has been merged and deployed; if not, say so in your first message: production still has the "Send a new
-   video" dead end (S-32). Base your branch on `main`, and cherry-pick nothing from that branch without asking.
+   (counts only), CI on `main`. The S-31 and S-32 fixes, the WebKit config and this prompt reached `main` in #1506
+   (merge `ba519be`, 2026-12-04). Check that the live `git_sha` is `ba519be` or later; if it is not, say so in your
+   first message: production would still have the "Send a new video" dead end (S-32) and the place list that cannot be
+   picked on a phone (S-31). Base your branch on `main`.
 3. Re-read the owner list in `docs/qa/stress-2026-12-03/README.md` and ask nothing about it; note which items are
    still open in your report.
 
