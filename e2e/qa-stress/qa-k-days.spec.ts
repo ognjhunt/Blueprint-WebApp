@@ -27,6 +27,7 @@
  */
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, csrf, firestoreDoc, jobRecord } from "../helpers/journey";
 import { answer, approvedCompany, companyG, introduce, linksOf, offerBody, outboxAll, postJob, proveFromEmail, publishOffer,
@@ -78,28 +79,36 @@ test("over days: every timed email, once, at its time, to the right address, wit
   type Sent = { day: number; key: string; kind: string; to: string; who: string; job: string | null; subject: string; body: string };
   const sent: Sent[] = [];
   const rowsByKey = new Map<string, Row>();
+  const rowsByProviderKey = new Map<string, Row>();
+  const keep = (row: Row) => {
+    if (!row.body || rowsByKey.has(row.id)) return;
+    rowsByKey.set(row.id, row);
+    rowsByProviderKey.set(`capture-outbox/${createHash("sha256").update(row.id).digest("hex")}`, row);
+  };
   const jobs: Record<string, Site> = {};
   const jobOf = (requestId: string) => Object.entries(jobs).find(([, site]) => site.requestId === requestId)?.[0] ?? null;
   const whoIs = (to: string, job: string | null) => {
     const lower = to.toLowerCase();
     if (companyOf.has(lower)) return `company:${companyOf.get(lower)}`;
+    if (lower === "ops@tryblueprint.io") return "blueprint-ops";
     const site = Object.entries(jobs).find(([, s]) => s.email.toLowerCase() === lower);
     return site ? `site:${site[0]}${job && site[0] !== job ? "(other job's address!)" : ""}` : `other:${lower}`;
   };
   const deliver = async (day: number) => {
-    for (const row of await outboxAll(request)) if (row.body && !rowsByKey.has(row.idempotencyKey)) rowsByKey.set(row.idempotencyKey, row);
+    for (const row of await outboxAll(request)) keep(row);
     for (let pass = 0; pass < 8; pass++) {
       const response = await request.post(`${ORIGIN}/api/reliability/deliver-outbox`, { headers: clock(day) });
       expect(response.ok(), await response.text()).toBe(true);
       const body = await response.json() as { sent: Array<{ to: string[]; subject: string; idempotencyKey: string | null }> };
       for (const mail of body.sent ?? []) for (const to of mail.to) {
-        const row = mail.idempotencyKey ? rowsByKey.get(mail.idempotencyKey) ?? [...rowsByKey.values()].find(r => r.id === mail.idempotencyKey) : undefined;
+        // The provider is handed `capture-outbox/<sha256 of the row's id>` (`providerIdempotencyKey`), not the row's own key.
+        const row = mail.idempotencyKey ? rowsByProviderKey.get(mail.idempotencyKey) : undefined;
         const job = row ? jobOf(row.requestId) : null;
         sent.push({ day, key: mail.idempotencyKey ?? "", kind: row?.kind ?? "?", to: to.toLowerCase(), who: whoIs(to, job), job,
           subject: mail.subject, body: row?.body ?? "" });
       }
       if (!body.sent?.length) break;
-      for (const row of await outboxAll(request)) if (row.body && !rowsByKey.has(row.idempotencyKey)) rowsByKey.set(row.idempotencyKey, row);
+      for (const row of await outboxAll(request)) keep(row);
     }
   };
   const passes: Record<string, unknown> = {};

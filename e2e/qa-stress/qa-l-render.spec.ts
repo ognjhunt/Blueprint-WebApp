@@ -23,6 +23,7 @@ import { test, expect, type APIRequestContext, type Browser, type Page } from "@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { ORIGIN, PRICE_PATTERN, csrf, companyBrowser, firestoreDoc, localOnly } from "../helpers/journey";
 import { answer, approvedCompany, audit, companyCall, companyG, introduce, linksOf, local, offerBody, outboxAll, postJob, proveFromEmail,
   publishOffer, requestOffer, tokenOf, withdraw, type Approved, type Row, type Site } from "./qa-g-lib";
@@ -40,7 +41,11 @@ type Delivered = Mail & { day: number; row?: Row };
 async function deliverAt(request: APIRequestContext, atMs: number | null, rows: Map<string, Row>, day: number): Promise<Delivered[]> {
   const out: Delivered[] = [];
   for (let pass = 0; pass < 8; pass++) {
-    for (const row of await outboxAll(request)) if (row.body && !rows.has(row.idempotencyKey)) rows.set(row.idempotencyKey, row);
+    // Keyed as the provider is handed them: `capture-outbox/<sha256 of the row's id>` (`providerIdempotencyKey`).
+    for (const row of await outboxAll(request)) {
+      const key = `capture-outbox/${createHash("sha256").update(row.id).digest("hex")}`;
+      if (row.body && !rows.has(key)) rows.set(key, row);
+    }
     const response = await request.post(`${ORIGIN}/api/reliability/deliver-outbox`, { headers: atMs ? { "X-QA-At-Ms": String(atMs) } : {} });
     expect(response.ok(), await response.text()).toBe(true);
     const sent = ((await response.json()) as { sent: Mail[] }).sent ?? [];
