@@ -23,6 +23,7 @@ lane took 10 to 25 minutes under the lock. Five more lanes were then chosen by w
 | `audit2-co-walk`, `audit2-co-words` | A company's walk from arrival to meetings, and what it reads of a site's words | 1 of 1 and 1 of 1 (webkit2) |
 | `audit2-link-digest-wait`, `audit2-link-week` | One company's failing name check against another's application in the same answers email; every email of a busy week opened on a fresh device | 2 of 2 and 1 of 1 (webkit2) |
 | `co-gallery`, `jobui-gallery` | Every company screen and every site screen after "Post my job", shot | 1 of 1 and 1 of 1 (webkit) |
+| `qa-n-moves` | What moves as each of 14 pages loads (part A) | 0 of 1 on `bab1cba` (run webkit-moves-bab1cba): the companies list's footer 151 px down at 1 s (S-60, new), Find jobs' "See a sample job" 20 px at 3 s (S-54's first room, fixed in `33ab276`), the job library's way to apply gone and its footer 105 px (S-57, fixed in `d061e6f`); 1 of 1 on `88add50` (run webkit-moves-88add50): no move on any page |
 <!-- WEBKITPICK -->
 
 The `audit2-*` walks and the two galleries measure and shoot; they assert nothing about the product, so their pass says
