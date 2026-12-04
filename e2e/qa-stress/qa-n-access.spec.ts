@@ -171,14 +171,23 @@ test("N-keys: a site posts a job, and a company answers one, with the keyboard a
   const response = await posted;
   steps.push({ step: "posted with Enter", ok: Boolean(response && response.status() < 300), note: response ? String(response.status()) : "no post" });
   await page.waitForTimeout(3_000);
-  // The quick questions: each answered with Tab and Space or Enter.
+  // The quick questions: each answered with Tab and Space or Enter. A choice saves on its press; a number is typed in its
+  // field and saved with Enter (the field is required, so "Save" alone is refused). Each answer must move the questions on.
+  const questionNow = async () => `${await page.locator("main").getByText(/ of \d+$/).first().innerText().catch(() => "")} ${
+    await page.locator("main").getByRole("heading").first().innerText().catch(() => "")}`.trim();
   for (let question = 0; question < 6; question++) {
     const heading = await page.locator("main").getByText(/ of \d+$/).first().innerText().catch(() => "");
     if (!heading) break;
-    const reached = await tabTo(page, `question ${heading}: a choice`, name => /^button|input\[radio\]/.test(name) && !/Back|Skip/i.test(name));
+    const before = await questionNow();
+    const number = await page.locator('main input[type="number"]').count() > 0;
+    const reached = number
+      ? await tabTo(page, `question ${heading}: a number`, name => /^input\[number\]/.test(name))
+      : await tabTo(page, `question ${heading}: a choice`, name => /^button|input\[radio\]/.test(name) && !/Back|Skip|Save/i.test(name));
     if (!reached) break;
+    if (number) await page.keyboard.type("12");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(2_000);
+    if (await questionNow() === before) { steps.push({ step: `question ${heading}: answered`, ok: false, note: "the question did not move on" }); break; }
   }
   await page.screenshot({ path: path.join(DIR, `keys-site-${stamp}.png`), fullPage: true }).catch(() => undefined);
   await context.close();
