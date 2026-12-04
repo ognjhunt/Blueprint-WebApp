@@ -146,7 +146,7 @@ test("M-500: 500 companies; the harness stopped and killed mid-send and mid-deli
       newsletter: value(false), newJobAlerts: value(true), jobEmailJobs: value("fits_offer"), jobEmailDigest: value(false), source: value("settings"),
       updatedAtIso: value(new Date().toISOString()), version: value("optional-updates-v3") } } } }, ["updatePreferences"]);
     if (co.choice === "digest") await emulatorPatch(request, `robotTeamAccess/${co.companyId}`, { updatePreferences: { mapValue: { fields: {
-      newsletter: value(false), newJobAlerts: value(true), jobEmailJobs: value("all"), jobEmailDigest: value(true), source: value("settings"),
+      newsletter: value(false), newJobAlerts: value(true), jobEmailJobs: value("every"), jobEmailDigest: value(true), source: value("settings"),
       updatedAtIso: value(new Date().toISOString()), version: value("optional-updates-v3") } } } }, ["updatePreferences"]);
     if (co.choice === "off") await emulatorPatch(request, `robotTeamAccess/${co.companyId}`, { updatePreferences: { mapValue: { fields: {
       newsletter: value(false), newJobAlerts: value(false), source: value("settings"), updatedAtIso: value(new Date().toISOString()),
@@ -255,9 +255,35 @@ test("M-500: 500 companies; the harness stopped and killed mid-send and mid-deli
         moreThanOnePerJob: entries.filter(entry => entry && newJobKeys(entry).length > 2).length,
         handedTwiceSameKey: entries.filter(entry => entry && entry.handovers > entry.keys.size).length };
       if ((choice === "off" || choice === "suppressed") && entries.some(entry => entry && newJobKeys(entry).length)) problems.push(`${choice}: a company got a new-job email`);
+      // One email a day instead (`jobDigest.ts`): no email per job (the first runs saved this choice as jobEmailJobs "all",
+      // which Settings never saves, so the product rightly read every job, and the digest was never tested).
+      if (choice === "digest" && entries.some(entry => entry && newJobKeys(entry).length)) problems.push("digest: a company got an email per job");
     }
     for (const [companyId, entry] of byCompany) if (newJobKeys(entry).length > 2) problems.push(`company ${companyId.slice(0, 8)}: ${newJobKeys(entry).length} new-job emails for two jobs`);
     notes.mail = summary;
+    // The day is over: the next day's pass queues each digest company's one email, naming the day's two jobs.
+    const nextDayMs = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:30:00Z`) + 86_400_000;
+    const nextDay = { "X-QA-At-Ms": String(nextDayMs) };
+    notes.digestPass = (await request.post(`${ORIGIN}/api/reliability/worker-pass`, { headers: nextDay, timeout: 600_000 })).status();
+    for (let i = 0; i < 60; i++) {
+      const out = await (await request.post(`${ORIGIN}/api/reliability/deliver-outbox`, { headers: nextDay, timeout: 600_000 })).json() as { sent: unknown[] };
+      if (!out.sent.length) break;
+    }
+    const after = fs.readFileSync(MAIL_LOG, "utf8").split("\n").filter(Boolean).slice(mailLogStart + lines.length)
+      .map(line => JSON.parse(line) as { to: string[]; subject: string });
+    const digests = new Map<string, string[]>();
+    for (const line of after) for (const to of line.to) if (/^New jobs on Blueprint/.test(line.subject))
+      digests.set(to, [...(digests.get(to) ?? []), line.subject]);
+    notes.digests = Object.fromEntries(CHOICES.map(choice => {
+      const group = cos.filter(co => co.choice === choice).map(co => digests.get(co.email.toLowerCase()) ?? []);
+      return [choice, { companies: group.length, gotOne: group.filter(got => got.length === 1).length, gotMore: group.filter(got => got.length > 1).length,
+        subjects: [...new Set(group.flat())].slice(0, 3) }];
+    }));
+    const digestGroup = (notes.digests as Record<string, { companies: number; gotOne: number; gotMore: number }>).digest;
+    if (digestGroup.gotOne !== digestGroup.companies) problems.push(`digest: ${digestGroup.gotOne} of ${digestGroup.companies} companies got their one digest`);
+    for (const choice of CHOICES.filter(choice => choice !== "digest"))
+      if ((notes.digests as Record<string, { gotOne: number; gotMore: number }>)[choice].gotOne + (notes.digests as Record<string, { gotMore: number }>)[choice].gotMore)
+        problems.push(`${choice}: a company got a digest`);
   }
   save(`m500-${stamp}.json`, { notes, problems });
   console.log(JSON.stringify({ notes, problems: problems.slice(0, 40) }, null, 1));
