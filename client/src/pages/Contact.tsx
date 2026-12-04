@@ -25,7 +25,9 @@ export default function Contact() {
   const [accessResolved, setAccessResolved] = useState<boolean | null>(null);
   const [applied, setApplied] = useState(false);
   const setLibrary = useCallback((shown: boolean, hasApplied = false) => { setAccessResolved(shown); setApplied(hasApplied); }, []);
-  const library = accessResolved ?? Boolean(auth?.currentUser);
+  // While this browser's saved sign-in is read (`accountPending`) the page is a company's library, as the list's loading
+  // state is (S-57): drawn as a visitor's, its "‹ Back" and "Start a job" went when the read ended (S-61).
+  const library = accessResolved ?? (auth?.accountPending === true || Boolean(auth?.currentUser));
   // A company that has already applied sees the page's name; its status line says where it stands.
   const intro = ROBOT_TEAM_INTRO[library || applied ? "library" : "apply"];
 
