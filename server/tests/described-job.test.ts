@@ -313,6 +313,10 @@ describe("the listing rule for a described job", () => {
     ["a handle in look-alike letters", "Stack cartons onto the pallet, we are on іnstagram as harborfreshfoods"],
     ["a spelled email in look-alike letters", "Stack cartons onto the pallet, write to ops at harborfresh dоt com"],
     ["a street in look-alike letters", "Stack cartons onto the pallet at 12 Testfield Rоad"],
+    // Stress test 2026-12-04: a US military mailing address (its "state" AA, AE or AP and a ZIP) was listed whole.
+    ["an APO address", "Move the cartons from the dock to the cart. Mail goes to PSC 1234, Box 5678, APO AE 09204."],
+    ["an FPO address", "Move the cartons from the dock to the cart at Unit 2050 Box 4190, FPO AP 96522."],
+    ["a DPO address", "Stack cartons onto the pallet, ship parts to Unit 8400 Box 0000, DPO AA 34002-0001"],
   ])("holds a sentence with %s (not listed; the site rewords it)", async (_name, sentence) => {
     expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
     patchJob(proven());
@@ -367,6 +371,8 @@ describe("the listing rule for a described job", () => {
     "Fill 4 bins on the main road side of the hall",
     "Plug the press into the extension cord 3 m away",
     "Set the gripper over the bin at (0.277, -0.182, 0.539) m",
+    "Move the AP 12000 units to the AE rack, then the APO tray",
+    "Stack the DPO boxes 3 high on the pallet",
   ])("keeps listing a clean sentence: %s", async sentence => {
     expect(describedJobSentenceHold(sentence)).toBeNull();
     patchJob(proven());

@@ -64,6 +64,9 @@ const PATTERN_CASES: Array<[string, string[]]> = [
   ["We are on Highway 99 near exit 23, move cartons off the line.", ["Highway 99", "exit 23"]],
   ["Take I-95 to the plant, then move cartons.", ["I-95"]],
   ["Ship to Oakland, CA 94607.", ["94607"]],
+  // Stress test 2026-12-04: a US military mailing address reached companies whole.
+  ["Mail goes to PSC 1234, Box 5678, APO AE 09204; move cartons to the cart.", ["09204", "PSC 1234", "Box 5678"]],
+  ["Move cartons to Unit 2050 Box 4190, FPO AP 96522 by noon.", ["96522", "Box 4190"]],
   ["Our Ottawa plant is at K1A 0B1.", ["K1A 0B1"]],
   ["Call 1-800-FLOWERS before you visit.", ["1-800-FLOWERS", "FLOWERS"]],
   ["Text 800-GROWNOW for the night shift.", ["GROWNOW"]],

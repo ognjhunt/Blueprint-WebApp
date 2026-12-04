@@ -711,7 +711,8 @@ const ORDINAL_STREETS: readonly RegExp[] = [
  *   "US-101", "US Route 66", "SR 99", "Route 66"; "route 2" in lower case is a job's route, so "Route" needs its capital,
  *   and "US" alone needs its hyphen: "US 50 gallon drums" is not a road);
  * - a post office box ("PO Box 1182", "P.O. Box 7");
- * - a postcode: British ("LS10 1AB"), Canadian ("K1A 0B1"), and a US ZIP after a state's two letters ("CA 94607").
+ * - a postcode: British ("LS10 1AB"), Canadian ("K1A 0B1"), a US ZIP after a state's two letters ("CA 94607"), and a
+ *   US military post office's ("APO AE 09204").
  */
 const EXIT = "(?:,?\\s*(?:near|at|off|by|past|before|after|to|from)\\s+(?:[Ee]xit|EXIT)\\s+\\d{1,4}[A-Za-z]?)?";
 const ROADS = new RegExp(`(?<![\\p{L}\\p{N}])(?:(?:${anyCase("state")}\\s+|${anyCase("us")}\\s+|${anyCase("county")}\\s+)?`
@@ -774,6 +775,10 @@ const POSTCODES = [
   // A US ZIP after a state's two capital letters, or after the state written out ("California 94501"); not a count
   // after a state ("Texas 12000 units", a third review of PR #1467).
   new RegExp(`(?<![\\p{L}\\p{N}])(?:${US_STATES}|${US_STATE_NAMES})\\s+\\d{5}(?:-\\d{4})?(?![\\p{L}\\p{N}])${NOT_A_COUNT}`, "gu"),
+  // A US military post office and its ZIP ("PSC 1234, Box 5678, APO AE 09204", "FPO AP 96522", "DPO AA 34002"): the
+  // military "state" (AA, AE or AP) is not a state, so the line above did not read it (stress test 2026-12-04: an APO
+  // address reached companies whole). The post office's name is required, so "the AP 12000 units" is a count.
+  /(?<![\p{L}\p{N}])(?:[Aa][Pp][Oo]|[Ff][Pp][Oo]|[Dd][Pp][Oo])[^\S\n]+(?:AA|AE|AP)[^\S\n]+\d{5}(?:-\d{4})?(?![\p{L}\p{N}])/gu,
   // Australian: a state and four digits after the town ("Fitzroy VIC 3065"). The two-letter states (ACT, NT, SA, WA)
   // need a comma before them ("Perth, WA 6000"): after a word they are a machine's model ("the Epson SA 2000", reviews
   // of PR #1467).
