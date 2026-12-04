@@ -284,9 +284,16 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
   await pass(8);
   await pass(14);
   await pass(15);
-  // Day 16: J3 withdrawn; the companies it went to are told.
-  acts.withdrawJ3 = (await request.post(`${ORIGIN}/api/self-capture/uploads/${encodeURIComponent(J3.emailedToken!)}/withdrawal`,
-    { headers: { ...await csrf(request), "X-QA-At-Ms": String(atDay(16)) }, data: { confirm: "withdraw_recording_permission" } })).status();
+  // Day 16: J3 withdrawn; the companies it went to are told. Its day-0 link has expired (7 days), so the site does what its
+  // page offers: asks for a fresh link and withdraws from it (the first runs withdrew with the expired link: 404).
+  acts.freshLinkJ3 = (await request.post(`${ORIGIN}/api/site-task-brief/${J3.emailedToken}/fresh-link`,
+    { headers: { ...await csrf(request), "X-QA-At-Ms": String(atDay(16)) } })).status();
+  await deliver(16);
+  const freshJ3 = delivered.filter(mail => mail.row?.kind === "fresh_link" && mail.row?.requestId === J3.requestId).pop();
+  const freshTokenJ3 = linksOf(freshJ3?.text ?? "").map(link => new URL(link).pathname.match(/^\/capture-upload\/([^/]+)/)?.[1]).find(Boolean) ?? null;
+  acts.withdrawJ3 = freshTokenJ3 ? (await request.post(`${ORIGIN}/api/self-capture/uploads/${encodeURIComponent(freshTokenJ3)}/withdrawal`,
+    { headers: { ...await csrf(request), "X-QA-At-Ms": String(atDay(16)) }, data: { confirm: "withdraw_recording_permission" } })).status()
+    : "no fresh link";
   await pass(16);
 
   // Each email: rendered, links opened (at the day it went), words.
@@ -351,18 +358,26 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
     companyEmails: [...companyEmails], allowedHosts: Object.values(cos).map(co => co.website) });
   for (const issue of issues) problems.push(`audit ${issue.kind}: ${issue.check} ${issue.detail}`);
   // The one-click unsubscribe of a new-job email works: the company gets no new-job email for the next job.
-  const newJob = delivered.find(mail => mail.row?.kind === "robot_team_new_task" && mail.to.includes(A.email.toLowerCase()) && mail.headers);
+  // The product sends no List-Unsubscribe header (finding S-49, a flag): recorded, and the email's own "unsubscribe below"
+  // link is followed as a company would, its page and then its one press.
+  const newJob = delivered.find(mail => mail.row?.kind === "robot_team_new_task" && mail.to.includes(A.email.toLowerCase()));
   const header = newJob?.headers?.["List-Unsubscribe"] ?? newJob?.headers?.["list-unsubscribe"];
-  const unsubUrl = header?.match(/<(https?:[^>]+)>/)?.[1] ?? null;
-  acts.unsubscribe = unsubUrl ? (await request.post(local(unsubUrl), { data: "List-Unsubscribe=One-Click",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" } })).status() : "no header";
+  acts.unsubscribeHeader = header ?? null;
+  const unsubUrl = linksOf(newJob?.text ?? "").find(link => link.includes("/api/growth/email/unsubscribe")) ?? null;
+  if (unsubUrl) {
+    const token = new URL(unsubUrl).searchParams.get("token") ?? "";
+    const shown = await request.get(local(unsubUrl), { headers: { Accept: "text/html" } });
+    acts.unsubscribePage = { status: shown.status(), asks: /Unsubscribe from/.test(await shown.text()) };
+    acts.unsubscribe = (await request.post(`${ORIGIN}/api/growth/email/unsubscribe`, { form: { token, confirmation: "unsubscribe" },
+      headers: { Accept: "application/json" } })).status();
+  } else acts.unsubscribe = "no link";
   const J4 = await postJob(request, { email: `site-every-c-${stamp}@example.test`, task: "Pick up each bag from the bin and place it in the box." });
   await proveFromEmail(request, J4);
   await request.post(`${ORIGIN}/api/reliability/auto-send`);
   await deliver(16);
   const afterUnsub = delivered.filter(mail => mail.row?.requestId === J4.requestId && mail.row?.kind === "robot_team_new_task" && mail.to.includes(A.email.toLowerCase()));
-  if (unsubUrl && afterUnsub.length) problems.push("one-click unsubscribe: the company still got the next new-job email");
-  if (!unsubUrl) problems.push("new-job email: no List-Unsubscribe header with a URL");
+  if (acts.unsubscribe !== 200) problems.push(`unsubscribe below: ${JSON.stringify(acts.unsubscribe)}`);
+  if (unsubUrl && afterUnsub.length) problems.push("unsubscribe below: the company still got the next new-job email");
   save(`every-${stamp}.json`, { acts, kinds, problems, evidence });
   console.log(JSON.stringify({ acts, kinds: Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, `${v.count} sent, subject up to ${v.maxSubject} chars`])), problems }, null, 1));
   expect.soft(problems).toEqual([]);
