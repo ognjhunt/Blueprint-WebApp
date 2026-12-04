@@ -264,12 +264,12 @@ for (const row of ROWS) {
         finding(row.id, `B-${row.expect6}-says-why`, Boolean(posted.refused?.words.length), posted.refused);
         return;
       }
-      if (posted.refused && posted.sent === 0) {
-        finding(row.id, "B-posted", false, { refused: posted.refused });
-        return;
-      }
-      if (posted.refused && !posted.requestId) {
-        finding(row.id, "B-posted", row.expect6 === "observe", { refused: posted.refused });
+      // Refused, on the form or by the route: a fault, unless the row only records the product's answer ("observe"), whose
+      // answer a refusal that says why is. The form's own refusals were read as faults for those rows too (stress test
+      // 2026-12-04, run m6d: pl6-military-apo, "APO AE 09012" typed, asked for its ZIP code or a choice from the list).
+      if (posted.refused && (posted.sent === 0 || !posted.requestId)) {
+        if (row.expect6 === "observe") out.observed = `refused at ${posted.refused.field}`;
+        finding(row.id, "B-posted", row.expect6 === "observe" && posted.refused.words.length > 0, { refused: posted.refused });
         return;
       }
       // The answer the product gave, for a row whose answer is recorded, not decided here.
