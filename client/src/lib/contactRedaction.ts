@@ -65,7 +65,11 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
   const digits = candidate.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return false;
   const text = candidate.trim();
-  if (/\//.test(text) && !/^\+/.test(text)) return false; // fractions and "24/7"-style ratios, dates written with slashes
+  // Fractions and "24/7"-style ratios, dates written with slashes: not a phone number. Under the current rules one is when
+  // a word that calls comes just before it ("Call 512/555-0142") or it is written as an area code, a slash and a US
+  // number ("512/555-0142"): stress test 2026-12-04, listed whole.
+  if (/\//.test(text) && !/^\+/.test(text)
+    && !(wide && (CALLED_BEFORE.test(preceding) || /^\(?\d{3}\)?[^\S\n]*\/[^\S\n]*\d{3}[-.][^\S\n]*\d{4}$/.test(text)))) return false;
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return false; // an ISO date
   if (!wide && /^\d{1,3}(?:[ ,.]\d{3})+$/.test(text)) return false; // thousands: "1 200 000", "1.200.000"
   if (wide) {
@@ -133,6 +137,13 @@ const spelledAddress = (match: string) => {
   return ending && /^\p{Lu}\p{Ll}/u.test(ending) ? match : REMOVED;
 };
 const SPELLED_DOMAIN = /\b[A-Z0-9-]+(?:\s+dot\s+[A-Z0-9-]+)*\s+dot\s+(?:com|net|org|io|co|us|uk|ca|de|fr|eu|info|biz|ai|app|dev|shop|store|site|online|tech|me|nl|au|example)\b/gi;
+/**
+ * Under the current rules, a domain with its dots in brackets ("harborfresh[.]com", "harborfresh (dot) com",
+ * "harborfresh[dot]co[dot]uk"): stress test 2026-12-04, listed whole (an address written so held; a web address did not).
+ */
+const BRACKET_DOT = String.raw`\s*(?:\(\s*(?:dot|\.)\s*\)|\[\s*(?:dot|\.)\s*\]|\{\s*(?:dot|\.)\s*\})\s*`;
+const BRACKETED_DOMAIN = new RegExp(String.raw`\b[A-Z0-9-]+(?:${BRACKET_DOT}[A-Z0-9-]+)*${BRACKET_DOT}`
+  + String.raw`(?:${SPELLED_ENDING.join("|")}|[a-z]{2,24})\b`, "gi");
 /** A domain with a space before its ending: "siteplant .com". */
 const SPACED_DOMAIN = /\b[a-z0-9-]+\s+\.(?:com|net|org|io|co|us|uk|ca|de|fr|eu|info|biz|ai|app|dev|shop|store|site|online|tech|me|nl|au)\b/gi;
 /** An address without an ending ("owner@siteplant") or a bare handle ("@siteplant"). */
@@ -142,8 +153,9 @@ const HANDLE = /(?:\b[A-Z0-9._%+-]+)?@[A-Z0-9_](?:[A-Z0-9._-]*[A-Z0-9_])?/gi;
  * harborfreshfoods", "Instagram: harbor.fresh", "our tiktok is harborfresh"). The network's name stays; the handle goes.
  * A little word in the handle's place ("our instagram is the best") is not a handle.
  */
-const SOCIAL_NETWORK = "instagram|insta|facebook|twitter|tiktok|linkedin|youtube|snapchat|telegram|whatsapp|wechat|pinterest"
-  + "|bluesky|mastodon|discord|etsy";
+// "ig", "fb" and "reddit" (stress test 2026-12-04: "IG: harborfresh_foods" was listed whole).
+const SOCIAL_NETWORK = "instagram|insta|ig|facebook|fb|twitter|tiktok|linkedin|youtube|snapchat|telegram|whatsapp|wechat|pinterest"
+  + "|bluesky|mastodon|discord|etsy|reddit";
 const SOCIAL_HANDLE = new RegExp(`((?<![\\p{L}\\p{N}])(?:${SOCIAL_NETWORK})(?:\\s+(?:page|account|handle|profile|channel))?`
   + `(?:\\s*[:\\-\\u2013]\\s*|\\s+(?:as|at|is|under|called|named|handle|username|user)\\s+))`
   + `(?!(?:a|an|the|our|us|we|it|its|well|too|also|and|or|for|to|daily|today|now|soon|great|best|down|up|on|off)(?![\\p{L}\\p{N}_.]))`
@@ -207,6 +219,7 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     .replace(SPELLED_DOMAIN, REMOVED)
     .replace(SPACED_DOMAIN, REMOVED)
     .replace(LINK, REMOVED);
+  if (wide) out = out.replace(BRACKETED_DOMAIN, REMOVED);
   // Any ending first, so "acme.co.nz" goes whole before the listed endings could take "acme.co" alone.
   if (wide) out = out.replace(ANY_DOMAIN, REMOVED);
   out = out.replace(BARE_DOMAIN, REMOVED).replace(HANDLE, REMOVED);

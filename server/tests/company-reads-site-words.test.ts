@@ -73,6 +73,11 @@ const PATTERN_CASES: Array<[string, string[]]> = [
   ["Our yard is 5000 NY-9, move cartons off the line.", ["5000 NY-9", "NY-9"]],
   ["Move cartons to the cart. We are at RR 2 Box 152.", ["RR 2", "Box 152"]],
   ["Ship parts to HC 68 Box 23 and stack the cartons.", ["HC 68", "Box 23"]],
+  // Stress test 2026-12-04: a phone number with a slash, a web address with its dot in brackets, a handle after "IG".
+  ["Call 512/555-0142 before you move the cartons.", ["512", "0142"]],
+  ["See harborfresh[.]com, then stack the totes.", ["harborfresh"]],
+  ["See harborfresh (dot) com, then stack the totes.", ["harborfresh"]],
+  ["IG: harborfresh_foods has the line's photos.", ["harborfresh_foods"]],
   ["Our Ottawa plant is at K1A 0B1.", ["K1A 0B1"]],
   ["Call 1-800-FLOWERS before you visit.", ["1-800-FLOWERS", "FLOWERS"]],
   ["Text 800-GROWNOW for the night shift.", ["GROWNOW"]],
@@ -119,6 +124,7 @@ const ORDINARY = [
   "Move CO2 5KG cylinders to the cage.", "Use the US 50 gallon drums.", "Our instagram is the best way to see the line.",
   "Stack 4 trays, 1.5 kg each, on cart 2.", "Version v2.1 of the label.", "Highway traffic is not part of the job.",
   "Grab the box from the 5th shelf.", "Place it on the 3rd rack, 2nd level.", "Fill 20 bins at 1 Place then 2 Place.",
+  "Ship the order on 12/04/2026 from dock 2.", "Pick part 4471/2210 from bin 3.", "Run the line 24/7 at 1/2 speed.",
 ];
 
 describe("what a company reads of a site's own words", () => {

@@ -329,6 +329,12 @@ describe("the listing rule for a described job", () => {
     ["a rural route box", "Move the cartons from the dock to the cart. We are at RR 2 Box 152."],
     ["a highway contract route box", "Stack cartons onto the pallet at HC 68 Box 23"],
     ["a box and its rural route", "Stack cartons onto the pallet; mail to Box 152, RR 2"],
+    // Stress test 2026-12-04: a phone number with a slash, a web address with its dot in brackets, a handle after "IG".
+    ["a phone number with a slash after a word that calls", "Move the cartons from the dock to the cart. Call 512/555-0142."],
+    ["a US phone number with a slash", "Stack cartons onto the pallet; the desk is 512/555-0142"],
+    ["a web address with its dot in brackets", "Move the cartons from the dock to the cart. See harborfresh[.]com."],
+    ["a web address with (dot)", "Stack cartons onto the pallet, see harborfresh (dot) com for the plan"],
+    ["a handle after IG", "Move the cartons from the dock to the cart. IG: harborfresh_foods."],
   ])("holds a sentence with %s (not listed; the site rewords it)", async (_name, sentence) => {
     expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
     patchJob(proven());
@@ -397,6 +403,8 @@ describe("the listing rule for a described job", () => {
     "Run 4500 loop 3 cycles a shift and log each loop",
     "Put box 152 on the cart and return the RR tray",
     "Move the SH 30 parts and the CR 20 boxes to the bench",
+    "Ship the order on 12/04/2026 from dock 2",
+    "Pick part 4471/2210 from bin 3 and run the line 24/7",
     "Set the gripper over the bin at (0.277, -0.182, 0.539) m.",
     "Place spacers of 1.250, 2.500 mm between the layers.",
   ])("keeps listing a clean sentence: %s", async sentence => {
