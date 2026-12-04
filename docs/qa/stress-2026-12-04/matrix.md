@@ -121,4 +121,17 @@ that asks; one press stops the emails, and the company's next new-job email was 
 Each was a fault in a lane, not in the product; each fix is its own commit, and the lane then passed or failed on the
 product alone.
 
-<!-- DRIVERS -->
+There were 21, each listed with its commit, its lane and the run where it showed in `findings.md` ("Tests and
+harness"). Three kinds recur and are worth knowing before the next stress test:
+- **One cookie jar, many first asks at once.** The page token is a cookie; a jar without one is given a new one on
+  each ask, so a lane that sends many first requests at once from one jar sees most refused with "This page needs a
+  refresh". A browser asks once. Lanes now take the token once per jar (`3531734`, `2877e68`, `028956e`).
+- **Reading the product's design as a fault.** The HTML part of an email links https only and draws its own footer; a
+  shared redaction shows plain forms; a suggestion the site's page rightly does not show. Each was read against the code
+  before it was called a finding (`0628341`, `041e24f`, `2d415b9`, `4f89aa8`).
+- **A lane that passes without doing what it says.** The keyboard walk passed while it never left question 1
+  (`b4844c6`); a move below the screen was counted as one a person sees (`3fb0f61`). The keyboard walk now fails when a
+  question does not move on, and a move below the screen is recorded apart.
+
+A stopped run's harness left on port 4183 failed the next runs at once twice (`_portclash-*`, `_portclash2-*`); those
+runs were run again and are not counted as results.
