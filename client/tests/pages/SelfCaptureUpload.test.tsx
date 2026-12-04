@@ -1991,6 +1991,44 @@ describe("a described job's page", () => {
     expect(page).not.toHaveTextContent("cartons.");
   });
 
+  // Stress test 2026-12-04 (S-53, lane N-moves): opened from a link (`?step=video`), the filming step drew before the job's
+  // status was read; the read then drew "‹ Back to my job" above it and the withdrawal below, and "Agree and continue",
+  // Terms and Privacy Policy moved 44 px down a second after the page came. It now waits for that first read, as tall as
+  // the screen, its way back and heading already drawn, so the read only adds below them.
+  it("opened from a link, holds the filming step still until the job's status is read", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=video`);
+    const fetcher = describedFetch({ posted: true, listed: true, askers: 1 });
+    let release: () => void = () => undefined;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === `/api/site-task-brief/${TOKEN}/status`) await held;
+      return fetcher(input, init);
+    }));
+    const { container } = render(<SelfCaptureUpload />);
+    const back = await screen.findByRole("button", { name: "‹ Back to my job" });
+    expect(screen.getByRole("heading", { name: "Add a video" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Checking where your job stands…");
+    expect(screen.queryByRole("button", { name: "Agree and continue" })).toBeNull();
+    expect(container.querySelector(".bare-screen")).toHaveClass("page-pending");
+    await act(async () => { release(); });
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" });
+    expect(within(permission).getByRole("button", { name: "Agree and continue" })).toBeVisible();
+    // The way back drawn while waiting is the one the step keeps: nothing above the agreement was added.
+    expect(screen.getByRole("button", { name: "‹ Back to my job" })).toBe(back);
+    expect(container.querySelector(".bare-screen")).not.toHaveClass("page-pending");
+  });
+
+  it("opened from a link whose status read fails, shows the filming step all the same", async () => {
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=video`);
+    const fetcher = describedFetch({ posted: true, listed: true, askers: 1 });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === `/api/site-task-brief/${TOKEN}/status` ? { ok: false, status: 503, json: async () => ({ error: "unavailable" }) }
+        : fetcher(input, init)));
+    render(<SelfCaptureUpload />);
+    const permission = await screen.findByRole("region", { name: "Confirm recording permission" }, { timeout: 5_000 });
+    expect(within(permission).getByRole("button", { name: "Agree and continue" })).toBeVisible();
+  });
+
   // Owner, 2026-12-02 ("post and done"): an unproven guest's job is posted as it is saved; nothing sends it to its inbox.
   it("opens straight after posting on the quick questions alone, and ends in the posted state", async () => {
     window.history.replaceState(null, "", `/capture-upload/${TOKEN}?step=taps`);
