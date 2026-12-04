@@ -77,7 +77,7 @@ const MARKUP: Record<string, string> = {
   quotes: "Pick each \"fragile\" box ' OR 1=1 -- from the shelf; place it on the cart & label it.",
 };
 
-test.describe.configure({ mode: "serial" });
+// Each test stands alone (its own companies and jobs): one failing does not stop the others.
 
 test("L-markup: markup in a description runs nowhere and is drawn as text on every surface", async ({ request, browser }) => {
   test.setTimeout(900_000);
@@ -114,7 +114,7 @@ test("L-markup: markup in a description runs nowhere and is drawn as text on eve
     } else out.pdfStatus = pdf.status();
     // The job page in a signed-in browser: nothing runs, no dialog.
     if (record.access?.listed) {
-      const { context, page } = await companyBrowser(browser, A, missing, site.requestId, { viewport: { width: 1280, height: 900 } });
+      const { context, page } = await companyBrowser(browser, A, missing, site.requestId, { viewport: { width: 1280, height: 900 }, acceptTerms: false });
       const dialogs: string[] = [];
       page.on("dialog", dialog => { dialogs.push(dialog.message()); void dialog.dismiss(); });
       await page.goto(`/jobs/${site.requestId}`);
