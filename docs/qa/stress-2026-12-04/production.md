@@ -7,12 +7,12 @@ count or a timestamp, taken through the Pipeline repo's `scripts/operator_door.p
 
 ## What is live
 
-| Read | 14:36Z (start) | 15:35Z | 16:16Z |
-| --- | --- | --- | --- |
-| WebApp `version.json` `git_sha` | `f5b7c83` | `ba519be` (built 14:48:05Z) | `ba519be` |
-| `main` head | `ba519be` (merged 14:36:30Z) | `ba519be` | `ba519be` |
-| CI on `main` at `ba519be` | | 9 jobs success, 1 skipped | |
-| Pipeline active release (door `status`) | `9ca8127a` | | |
+| Read | 14:36Z (start) | 15:35Z | 16:16Z | 20:18Z (end) |
+| --- | --- | --- | --- | --- |
+| WebApp `version.json` `git_sha` | `f5b7c83` | `ba519be` (built 14:48:05Z) | `ba519be` | `ba519be` |
+| `main` head | `ba519be` (merged 14:36:30Z) | `ba519be` | `ba519be` | `ba519be` |
+| CI on `main` at `ba519be` | | 9 jobs success, 1 skipped | | |
+| Pipeline active release (door `status`) | `9ca8127a` | | | `9ca8127a` |
 
 The brief asked for `ba519be` or later live: it was building at the start and live by 15:35Z, so S-31 (place
 suggestions on a phone) and S-32 (the new-video page) from 2026-12-03 are live. This branch is based on `ba519be`.
@@ -58,3 +58,26 @@ commit were also run here.
 readable to the service account, and the clean-up unit repairs those that are not", is open, last updated
 2026-11-27. The 2026-12-03 owner list named it as the host side of a withdrawal; the withdrawal PRs it follows
 (#3762, #3769, #3773) were closed 2026-11-26/27. No Pipeline deploy was made in this run.
+
+## At the end (20:18Z)
+
+The same reads again (`output/qa-2026-12-04/prod/door-status-end.json`, `outreach-counts-2.json`), and the times of the
+company applications, read as timestamps only (`applications-times-end.jsonl`: each one's status, when it was applied
+and decided, and whether a rule or a person decided it; no name, email or website).
+
+| Read | About 15:40Z | 20:18Z |
+| --- | --- | --- |
+| Door: capacity | `warning` (the reconciliation alert) | the same |
+| Door: account spend this month | $15.45 of $300 | $15.79 of $300 (5.3 %), nothing held, no live instance, admission allowed |
+| Door: break-glass | none unreported | the same |
+| `applications` | 4, all approved | 4: 3 approved, **1 declined by a person at 20:06:08Z** |
+| `companies_that_may_see_jobs` | 1 | **0** |
+| Every other count (site jobs, withdrawals, deletion request at 45 days, outbox, billable events, meetings, answers, open alerts, intake today, outreach log) | | unchanged |
+
+**No company may see jobs now.** A person declined a company application at 20:06:08Z, during this run; this run
+changed nothing in production (all its writes were to the local emulators), so the decision is the owner's or a
+colleague's. The one company that could see jobs in the morning was Blueprint's own test company; whether the
+declined application is that one was not read, since telling them apart would mean reading who they are. Until a
+company is approved again, a job a site posts is listed for no one: the site's page then shows its first look and where
+the job stands, with no company to answer it (owner list, item 4).
+
