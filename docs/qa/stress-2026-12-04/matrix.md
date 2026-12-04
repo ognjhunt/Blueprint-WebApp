@@ -94,7 +94,19 @@ emoji, or in Arabic, Hebrew, Chinese or Japanese, or mixing them, gives a PDF wh
 "This text uses characters this summary cannot show. Read it on the job's page." (S-46); its page shows the words.
 Chinese and the typographic sample show on the page in their plain form (S-47).
 
-<!-- LEVERY -->
+**Every email of a job's first weeks (L-every, run `render5`, after the lane's fixes `0628341`, `3697a71`, `041e24f`):
+passed.** Three jobs, four companies (one applies, one asks a question, one declines, one is asked for a video), a meeting,
+an offer asked for, a fresh link, a withdrawal on day 16 and the harness's clock moved through day 16. 45 emails of 18
+kinds were handed to the provider: three for each company's application (to ops, approved, its status), the site's job received 3,
+the new-job email 12, the company's answer, the video ask, the offer asked for and its reminder and end, the two meeting
+emails, Your jobs, offers that fit, the reply reminder, two fresh links, two outcome questions, and the withdrawal to the
+four companies. Each was rendered in Chromium: no script ran, no "pilot", no price, subjects up to 53 characters. Every
+link of every body is in the HTML part, and the 116 links were opened on a phone on the day each email went: none failed.
+Every footer is as the layout draws it (the postal line; on the new-job email, "Unsubscribe" on the text part's address,
+checked at https with the product's own code, `render4/email-links-probe.txt`); the website line of 33 emails and the
+privacy line of the 12 new-job emails are in the text part only (S-52). The new-job email's unsubscribe link opens a page
+that asks; one press stops the emails, and the company's next new-job email was not sent. No `List-Unsubscribe` header
+(S-49).
 
 ## Pages that hold still, and the press's result (parts A and F, lane N)
 
