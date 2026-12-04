@@ -296,14 +296,19 @@ test("M-500: 500 companies; the harness stopped and killed mid-send and mid-deli
   expect.soft(problems).toEqual([]);
 });
 
-test("M-50: 50 companies answer at once; the site accepts ten at once; one meeting, one billable event, two emails each", async ({ request }) => {
+test("M-50: 50 companies answer at once; the site accepts ten at once; one meeting, one billable event, two emails each", async ({ request, playwright }) => {
   test.setTimeout(1_800_000);
   expect(cos.length, "M-500 made the companies").toBeGreaterThan(50);
   const fifty = cos.filter(co => co.choice !== "suppressed").slice(0, 50);
   const local: string[] = [];
+  // Each company answers from a browser of its own, so from a cookie jar of its own: the page token is a cookie the
+  // server gives a jar that has none (`csrf.ts`), and fifty first asks from one shared jar raced for it (volume5: 48 of
+  // 50 refused with "This page needs a refresh").
+  const jars = await Promise.all(fifty.map(() => playwright.request.newContext()));
   let t = Date.now();
-  const answers = await Promise.all(fifty.map(co => answer(request, co, jobA.requestId, "interested", "We can start with one arm at the conveyor.")));
+  const answers = await Promise.all(fifty.map((co, i) => answer(jars[i], co, jobA.requestId, "interested", "We can start with one arm at the conveyor.")));
   notes.answersMs = Date.now() - t;
+  await Promise.all(jars.map(jar => jar.dispose()));
   notes.answerStatuses = answers.reduce<Record<string, number>>((acc, out) => { acc[out.status] = (acc[out.status] ?? 0) + 1; return acc; }, {});
   // Each refusal's words, by how many said them (volume4 recorded 48 refusals with 403 and 2 with 409, and no words).
   notes.answerRefusals = answers.filter(out => out.status !== 200).reduce<Record<string, number>>((acc, out) => {
