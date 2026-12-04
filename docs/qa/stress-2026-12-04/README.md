@@ -73,7 +73,7 @@ precise place or contact details reached companies: map coordinates before "in" 
 numbered road or a rural route's box, coordinates at the end of a sentence, a phone number with a slash or a web address
 with its dot in brackets, and anything of that kind in the job's success rule, which the hold did not read (S-37 to S-41,
 S-48). Nineteen files that write emails were never checked for "no price" and the other promises (S-45). Five pages
-moved as they loaded (S-51, S-53, S-54, S-57, and the companies list on an iPhone, S-60), and in high-contrast mode the main buttons and the steps of a job lost their
+moved as they loaded (S-51, S-53, S-54, S-57 and S-61, and the companies list on an iPhone, S-60), and in high-contrast mode the main buttons and the steps of a job lost their
 edges and marks (S-56). Twenty-nine faults in the test's own drivers were fixed too, so each result is the product's.
 
 **For the owner to decide** (the list above). The deletion request now 45 days old should be completed today (item 1).

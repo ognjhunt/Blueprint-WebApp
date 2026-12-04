@@ -46,7 +46,10 @@ the page titles and recovery.
 
 ## A throttled phone (part A)
 
-<!-- THROTTLEDB -->
+Chromium with DevTools' Fast 3G (`QA_THROTTLE=fast3g`, `e2e/helpers/personPace.ts`: 562.5 ms latency, 180 KB/s down,
+84.375 KB/s up) and a 4x CPU slowdown, at 390 px and a person's pace, on lane N-moves; the table is in `matrix.md` (part A).
+It found what full speed hides: while a saved sign-in is read, two pages drew a visitor's controls and took them away
+(S-57, S-61), and a room kept for a link was 20 px short (S-54's first fix). All three are fixed on this branch.
 
 ## The keyboard, small screens, zoom, forced colours and reduced motion
 
