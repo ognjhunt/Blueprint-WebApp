@@ -50,6 +50,7 @@ import http from 'node:http';
 import https from 'node:https';
 import dnsPromises from 'node:dns/promises';
 import { syncBuiltinESMExports } from 'node:module';
+import { appendFileSync } from 'node:fs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { scriptedSummaryReview } from './scriptedSummaryReviewer';
@@ -326,6 +327,9 @@ function installEdgeFakes(bucketName: string) {
       if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey,
         html: sent.html, text: sent.text, headers: sent.headers });
       else harness.directMail?.push({ to, subject: sent.subject, seq });
+      // Opt-in (QA_MAIL_LOG, a file under output/): one line per email handed over, kept across a stop and restart.
+      if (process.env.QA_MAIL_LOG) appendFileSync(process.env.QA_MAIL_LOG, `${JSON.stringify({ at: new Date().toISOString(), pid: process.pid, seq,
+        to, subject: sent.subject, idempotencyKey })}\n`);
       return Promise.resolve(json({ id: `harness-mail-${seq}` }));
     }
     return guardedFetch(input, init);
