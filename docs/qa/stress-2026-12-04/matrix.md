@@ -154,12 +154,12 @@ QA_PHONE=390 QA_PACE=person`). Each of the 14 pages took 7.9 to 8.8 s to its loa
 
 | Page | `bab1cba` (run throttled-bab1cba) | `33ab276` (run throttled-33ab276) | `88add50` (run throttled-88add50) |
 | --- | --- | --- | --- |
-| Find jobs, signed in | 3: "See a sample job" and the live jobs 20 px down at 3 s, as "See jobs" came into a room kept 20 px short (S-54) | None | THR88FIND |
-| The job library | 13: "Approved email", "Email my invitation link", Apply, Sign in and three more went at 10 s, and the footer moved 489 px (S-57) | 2: "‹ Back" and "Start a job" went at 10 s (S-61) | THR88LIB |
-| The other 12 pages | None | None | THR88REST |
+| Find jobs, signed in | 3: "See a sample job" and the live jobs 20 px down at 3 s, as "See jobs" came into a room kept 20 px short (S-54) | None | None |
+| The job library | 13: "Approved email", "Email my invitation link", Apply, Sign in and three more went at 10 s, and the footer moved 489 px (S-57) | 2: "‹ Back" and "Start a job" went at 10 s (S-61) | None |
+| The other 12 pages | None | None | None |
 
 The faults a throttled phone showed are the ones a slow read of the saved sign-in makes: at full speed the sign-in is
-read before the first look.
+read before the first look. On `88add50`'s build the lane passed (run throttled-88add50, 1 of 1): no move on any page.
 
 **N-views: 320 px, phone landscape (844 x 390), 200% zoom, forced colours, reduced motion,** each on the start form, the
 site's job page, Find jobs and a company's job page. In all 20 there was no sideways scroll, no control covered by
