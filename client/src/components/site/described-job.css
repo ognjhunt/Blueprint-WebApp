@@ -206,6 +206,7 @@
 .dj-novideo button { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 10px;
   border: 0; background: #203d2e; color: #f6f5ef; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
 .dj-novideo button:disabled { opacity: .65; cursor: wait; }
+@media (forced-colors: active) { .dj-novideo button { border: 2px solid ButtonText; } } /* a fill alone keeps an edge (S-56) */
 .dj-novideo .dj-asked { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #203d2e; }
 
 /* Find jobs: the video label and the filter */

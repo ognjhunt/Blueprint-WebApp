@@ -218,6 +218,10 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
   align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; border: 0; border-radius: 4px; background: var(--bare-green, #203d2e);
   color: var(--bare-paper, #f6f5ef); font: inherit; font-size: 17px; font-weight: 500; cursor: pointer; }
 .bare-forms .ms-form .ms-button svg { display: none; }
+/* Forced colours: the form's button, a fill alone, keeps an edge (S-56). */
+@media (forced-colors: active) {
+  .bare-forms .ms-form .ms-button, .bare-forms .ms-form button[type="submit"] { border: 2px solid ButtonText; }
+}
 .bare-forms .ms-partner-receipt h2 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
 
 /* The site's link colour must not override the filled button's text. */

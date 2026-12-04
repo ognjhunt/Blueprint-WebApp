@@ -211,6 +211,8 @@
   white-space: nowrap;
 }
 .opportunity-labels > span svg, .opportunity-labels > button svg { display: block; flex: none; }
+/* Forced colours: the site chip is a button among labels; it keeps an edge, the labels do not need one (S-56). */
+@media (forced-colors: active) { .opportunity-labels > button { border: 1px solid ButtonText; } }
 .opportunity-labels > .dj-video-tag { color: #203d2e; background: #e3ede0; }
 .opportunity-labels > .dj-video-tag-none { color: #4f524a; background: #ecede6; }
 
