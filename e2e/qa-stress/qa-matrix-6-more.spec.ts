@@ -212,21 +212,36 @@ async function changeAnswers(posted: Posted, out: Record<string, unknown>) {
   if (!out.changeOffered) return;
   await change.first().click();
   const changed: string[] = [];
+  const question = region.locator("[role=group] .site-job-fact-question");
+  const asked = async () => (await question.first().innerText({ timeout: 1_000 }).catch(() => "")).trim();
+  // Each answer is saved before the next question is drawn, and the choices are `aria-disabled` while it is: the next
+  // press waits for this one to land (the question moves on, or the block's closing line; or the page says it was not
+  // saved). Pressed at once, the walk's press on the last question waited on a button the save then took away, and every
+  // wrong-then-changed row failed at the click (stress test 2026-12-04, run m6d).
+  const landed = async (before: string) => {
+    await expect.poll(async () => (await region.getByRole("alert").count()) > 0 || await asked() !== before,
+      { timeout: 15_000 }).toBe(true).catch(() => undefined);
+    const alert = await region.getByRole("alert").first().innerText().catch(() => "");
+    if (alert) out.changeNotSaved = [...(out.changeNotSaved as string[] ?? []), alert.slice(0, 200)];
+    return !alert && await asked() !== before;
+  };
   for (let step = 0; step < 10; step++) {
-    const numeric = page.locator(".site-job-facts input[name=value], .jp-facts input[name=value], input[name=value]").first();
+    const before = await asked();
+    if (!before) break;
+    const numeric = region.locator("[role=group] input[name=value]").first();
     if (await numeric.count()) {
       await numeric.fill("12");
-      await page.getByRole("button", { name: /^(Save|Next|Done|OK)$/ }).first().click().catch(() => undefined);
+      await region.locator("[role=group]").getByRole("button", { name: "Save", exact: true }).first().click();
       changed.push("12");
+      if (!(await landed(before))) break;
       continue;
     }
-    const group = page.locator("[role=group]").filter({ has: page.locator("button") }).first();
-    if (!(await group.count())) break;
-    const first = group.locator("button").first();
+    const first = region.locator("[role=group] .site-job-fact-choice").first();
     const label = (await first.innerText().catch(() => "")).trim();
-    if (!label || /^(Change|Answer them|Skip)$/.test(label)) break;
+    if (!label) break;
     await first.click();
     changed.push(label);
+    if (!(await landed(before))) break;
   }
   out.changedTo = changed;
 }
