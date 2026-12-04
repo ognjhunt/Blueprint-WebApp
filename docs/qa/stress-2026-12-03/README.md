@@ -12,6 +12,7 @@ fails before it and passes after. What was not exercised is in `not-covered.md`:
 | `findings.md` | Every finding, privacy, rights and money first, with its status |
 | `matrix.md` | The job matrix (brief section 3): rows, results, timings, evidence |
 | `production.md` | The controlled production run through the operator door |
+| `webkit.md` | Safari's engine (WebKit) as an iPhone: what ran, what it found, what it could not reach |
 | `not-covered.md` | What was not tested, why, and what would cover it |
 
 No outside party was contacted. The harness used only `*.example.test` addresses, and its outbox never reaches a mail
@@ -90,6 +91,14 @@ owner list 1).
 - Nine faults in the test suites themselves: S-17, S-19, S-23, S-24, S-28, S-29, the lanes' shared
   session (S-18), axe never running (S-22) and two lanes that skipped without a word (S-30).
 
+**Found on Safari's engine as an iPhone, after the merge** (`webkit.md`; fixed on the branch, not in a pull request yet):
+
+- "Send a new video" opened a page with no way to send a video, in every browser (S-32). The Chromium lane passed only
+  because its driver chose the file in the 0.1 s before the page changed.
+- On a phone, a place list that opened below the screen's edge could not be picked (S-31).
+- Two flags: "Send a new video" moves when the job's status arrives (S-33); the new-job email's title can differ from
+  the card's when the brief is slower than 5 s (S-34). Six faults in the test tools (S-35, S-36).
+
 **Flagged, not changed:**
 
 - Posts arriving together queue on one daily email counter: 50 at once answered in p95 7.5 s on the harness (S-26).
@@ -108,6 +117,8 @@ owner list 1).
   failed and 38 did not run. No lane found a product fault.
 - Production through the operator door's test job and test company: every email went once, and the introduction and
   outcome questions worked.
+- WebKit as an iPhone: the matrix's 25 rows at 390 px and 13 lanes (`webkit.md`); 11 lanes and the rows pass, and the
+  upload and introductions lanes were being rerun after their fixes at this commit.
 
 **Before launch the owner decides:**
 
@@ -123,5 +134,5 @@ What was not tested is in `not-covered.md`. The main gaps are:
 - the public start form in production
 - the paid simulation path
 - 500 companies and a stop mid fan-out
-- browsers other than Chromium
+- Safari on a real iPhone (keyboard, camera roll), and Firefox
 - the model's own words
