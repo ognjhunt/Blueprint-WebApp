@@ -385,18 +385,22 @@ test("a deployment company's journey, round 2, measured", async ({ browser, requ
     await step("intro: the site accepts C1's application on J1 (one press)", async () => {
       const site = sites.J1;
       await site.page.goto(site.jobUrl);
-      const accept = site.page.getByRole("button", { name: "Accept", exact: true }).first();
-      // No Accept: what the site's page shows instead, and what the server tells it (2026-12-04: missing in both browsers).
+      // C1 applied with its deployment offer, so its card's one press is "Accept this offer", in place of Accept (F3,
+      // `SiteAnswer.tsx`); the walk looked for Accept alone and the step failed in runs person-chromium and webkit2
+      // (stress test 2026-12-04, run co-walk-debug).
+      const accept = site.page.getByRole("button", { name: /^Accept( this offer)?$/ }).first();
+      // No press: what the site's page shows instead, and what the server tells it.
       await accept.waitFor({ timeout: 30_000 }).catch(async error => {
         log("intro", { case: "J1 no Accept", url: site.page.url().replace(/\/capture-upload\/[^?#]+/, "/capture-upload/<token>"),
           text: (await mainText(site.page)).slice(0, 4_000), companyStatus: JSON.stringify((await siteStatus(site))?.companyStatus ?? null).slice(0, 6_000) });
         await shoot(site.page, "g00-site-no-accept");
         throw error;
       });
+      const pressed = (await accept.innerText()).trim();
       await accept.click();
       await site.page.waitForTimeout(2_000);
       await request.post(`${ORIGIN}/api/reliability/deliver-outbox`);
-      log("intro", { case: "J1 accepted", record: await jobRecord(request, site.requestId) });
+      log("intro", { case: "J1 accepted", pressed, record: await jobRecord(request, site.requestId) });
       await cpage.goto(`/jobs/${site.requestId}`, { waitUntil: "load" });
       await cpage.getByRole("heading", { name: "Your response" }).waitFor({ timeout: 30_000 }).catch(() => undefined);
       await cpage.waitForTimeout(800);
