@@ -194,7 +194,20 @@ async function walkWrong(posted: Posted) {
 /** On the job page: "Change" walks the answers again; each changed to 12, or the first choice. What the page offered. */
 async function changeAnswers(posted: Posted, out: Record<string, unknown>) {
   const { page } = posted;
-  const change = page.getByRole("button", { name: /^(Change|Answer them)$/ });
+  // The page's own questions left (the brief's, asked only here) come first: "Change" walks the answers again once each
+  // is answered or skipped (`JobFacts`). "Change <field>" beside a value read from the description is another control.
+  const region = page.getByRole("region", { name: "A few quick questions help companies answer" });
+  const skipped: string[] = [];
+  for (let step = 0; step < 8; step++) {
+    const skip = region.getByRole("button", { name: "Skip", exact: true });
+    if (!(await skip.count())) break;
+    skipped.push((await region.locator("[role=group] p").first().innerText().catch(() => "?")).slice(0, 80));
+    await skip.first().click();
+    await page.waitForTimeout(300);
+  }
+  out.skippedOnJobPage = skipped;
+  const change = region.getByRole("button", { name: /^(Change|Answer them)$/ });
+  await change.first().waitFor({ timeout: 5_000 }).catch(() => undefined);
   out.changeOffered = await change.count();
   if (!out.changeOffered) return;
   await change.first().click();
