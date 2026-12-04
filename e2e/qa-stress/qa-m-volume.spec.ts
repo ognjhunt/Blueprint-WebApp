@@ -279,6 +279,12 @@ test("M-500: 500 companies; the harness stopped and killed mid-send and mid-deli
       return [choice, { companies: group.length, gotOne: group.filter(got => got.length === 1).length, gotMore: group.filter(got => got.length > 1).length,
         subjects: [...new Set(group.flat())].slice(0, 3) }];
     }));
+    // An email whose send the kill cut is leased for 5 minutes (`captureOutbox.ts`), then sent again with its key: by the
+    // next day's pass every company that chose emails per job has one for each job that fits its choice (volume4 counted
+    // 15 s after the restart: 299 of job A's 300).
+    const all = fs.readFileSync(MAIL_LOG, "utf8").split("\n").filter(Boolean).slice(mailLogStart).map(line => JSON.parse(line) as { to: string[]; subject: string });
+    notes.perJobByNextDay = Object.fromEntries(CHOICES.map(choice => [choice, all.filter(line => /^New job on Blueprint/.test(line.subject)
+      && line.to.some(to => cos.find(co => co.email.toLowerCase() === to)?.choice === choice)).length]));
     const digestGroup = (notes.digests as Record<string, { companies: number; gotOne: number; gotMore: number }>).digest;
     if (digestGroup.gotOne !== digestGroup.companies) problems.push(`digest: ${digestGroup.gotOne} of ${digestGroup.companies} companies got their one digest`);
     for (const choice of CHOICES.filter(choice => choice !== "digest"))
