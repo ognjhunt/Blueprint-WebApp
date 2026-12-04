@@ -82,9 +82,14 @@ passed or failed on the product alone.
 | `028956e` | M | M-50's site pressed for ten companies at once from a request context with no token cookie, now that the answers each have a jar of their own: ten first asks raced for it and 9 of 10 presses were refused ("This page needs a refresh"). The site's page now takes its token once, as a browser does, and presses only beside companies whose answer was saved (a refused answer is S-55) | Lane M, run volume6 |
 <!-- LANEFIXES -->
 
-Two faults were in this session's runs, not in the lanes:
+Three faults were in this session's runs, not in the lanes:
 - A harness left listening on port 4183 by a stopped run made the next six runs fail at once (kept as
   `_portclash-*`). When a run is stopped, stop its whole process group. It happened again at 18:01Z, when part 6's person-pace run was stopped through its test runner alone: the harness the runner had started stayed on the port, and the next three runs failed at once (kept as `_portclash2-*`, then run again).
+- The client builds of `c925717`, `6fbd8fd` and `6b6f6c4` were made without the harness's Firebase fixture settings
+  (`VITE_FIREBASE_*`), which `ba519be`'s build had: on them the client cannot start Firebase, so no company could sign
+  in (fc-after: "We could not sign you in"). Nothing left the machine: the lanes abort every request that is not to the
+  harness. Runs on those builds are set aside (`moves-6fbd8fd`); the checks of S-51, S-53, S-54 and S-56 ran again on
+  `bab1cba`'s build, made with the settings.
 - `server/tests/reliability-encrypted-notification.test.ts` fails in a shell that has `GIT_CONFIG_COUNT` set (this
   cloud session sets 3), because `git rev-parse HEAD` errors there. It passes 8 of 8 with the variable unset. Nothing
   in the product depends on it.
