@@ -386,7 +386,13 @@ test("a deployment company's journey, round 2, measured", async ({ browser, requ
       const site = sites.J1;
       await site.page.goto(site.jobUrl);
       const accept = site.page.getByRole("button", { name: "Accept", exact: true }).first();
-      await accept.waitFor({ timeout: 30_000 });
+      // No Accept: what the site's page shows instead, and what the server tells it (2026-12-04: missing in both browsers).
+      await accept.waitFor({ timeout: 30_000 }).catch(async error => {
+        log("intro", { case: "J1 no Accept", url: site.page.url().replace(/\/capture-upload\/[^?#]+/, "/capture-upload/<token>"),
+          text: (await mainText(site.page)).slice(0, 4_000), companyStatus: JSON.stringify((await siteStatus(site))?.companyStatus ?? null).slice(0, 6_000) });
+        await shoot(site.page, "g00-site-no-accept");
+        throw error;
+      });
       await accept.click();
       await site.page.waitForTimeout(2_000);
       await request.post(`${ORIGIN}/api/reliability/deliver-outbox`);
