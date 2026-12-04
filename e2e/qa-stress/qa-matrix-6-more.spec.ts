@@ -123,7 +123,7 @@ async function postRow6(browser: Browser, row: Row6, watch: Watch): Promise<Post
 
   const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request",
     { timeout: 20_000 }).then(response => ({ response, at: Date.now() })).catch(() => null);
-  const started = Date.now();
+  let started = Date.now();
   await button.click();
   if (row.placeMode === "choose" && posted.sent === 0) {
     // Asked to choose: the list is open; the site chooses the first and presses again.
@@ -132,6 +132,8 @@ async function postRow6(browser: Browser, row: Row6, watch: Watch): Promise<Post
     await expect(options.first()).toBeVisible({ timeout: 10_000 });
     posted.placeSeen.push(...(await options.allInnerTexts()));
     await options.first().click();
+    // The post is timed from the press that sends it, not from the first press the form answered by asking to choose.
+    started = Date.now();
     await button.click();
   }
   let got = await answered;
