@@ -173,10 +173,11 @@ test("N-keys: a site posts a job, and a company answers one, with the keyboard a
   await page.waitForTimeout(3_000);
   // The quick questions: each answered with Tab and Space or Enter. A choice saves on its press; a number is typed in its
   // field and saved with Enter (the field is required, so "Save" alone is refused). Each answer must move the questions on.
-  const questionNow = async () => `${await page.locator("main").getByText(/ of \d+$/).first().innerText().catch(() => "")} ${
-    await page.locator("main").getByRole("heading").first().innerText().catch(() => "")}`.trim();
+  // Each read is bounded: once the last question is answered the counter is gone, and an unbounded read waits for ever.
+  const questionNow = async () => `${await page.locator("main").getByText(/ of \d+$/).first().innerText({ timeout: 3_000 }).catch(() => "")} ${
+    await page.locator("main").getByRole("heading").first().innerText({ timeout: 3_000 }).catch(() => "")}`.trim();
   for (let question = 0; question < 6; question++) {
-    const heading = await page.locator("main").getByText(/ of \d+$/).first().innerText().catch(() => "");
+    const heading = await page.locator("main").getByText(/ of \d+$/).first().innerText({ timeout: 3_000 }).catch(() => "");
     if (!heading) break;
     const before = await questionNow();
     const number = await page.locator('main input[type="number"]').count() > 0;
