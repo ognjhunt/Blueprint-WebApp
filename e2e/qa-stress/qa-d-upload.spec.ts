@@ -275,8 +275,13 @@ test("a second upload: the same link again, then 'Send a new video' on the job p
   const againBody = await again.json().catch(() => null);
   expect(again.status()).toBe(409);
   expect(againBody).toMatchObject({ code: "capture_already_saved", captureReceived: true });
-  // "Send a new video": on the page before the first look; under Job settings once the job's answer shows.
+  // "Send a new video": on the page before the first look; under Job settings once the job's answer shows. Looked for
+  // once the job's status is read, which decides between the two: opened before, it moved as the answer came (WebKit,
+  // stress test 2026-12-03; this page shows no "Checking where your job stands…" to wait out).
+  const statusRead = page.waitForResponse(response => new URL(response.url()).pathname === `/api/site-task-brief/${ownerToken}/status`
+    && response.ok(), { timeout: 30_000 });
   await page.reload();
+  await statusRead;
   await expect(page.getByRole("heading", { level: 1, name: "Your job" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Checking where your job stands…")).toHaveCount(0, { timeout: 30_000 });
   if (!await page.getByText("Send a new video", { exact: true }).count()) await page.getByRole("button", { name: "Job settings ›" }).click();
