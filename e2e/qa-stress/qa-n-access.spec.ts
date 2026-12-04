@@ -269,8 +269,59 @@ test("N-views: 320 px, landscape, 200% zoom, forced colours, reduced motion", as
         }
         return { sideways, covered, unnamed };
       });
+      // Forced colours (Windows' contrast themes) draw every background as the theme's own: a button drawn by its fill
+      // alone, with no border, keeps no edge, and a step shown as done or current by its fill or a shadow looks like a step
+      // not yet reached. Read which controls are drawn by their fill alone in the page's own colours, then how each
+      // control and each step list draws in forced colours.
+      let forced: { edgeless: string[]; steps: string[] } | undefined;
+      if (view.media?.forcedColors === "active") {
+        await page.emulateMedia({ ...view.media, forcedColors: "none" });
+        await page.evaluate(() => {
+          // Buttons only: forced colours draws a link in the theme's link colour, so a link reads as one without an edge.
+          for (const el of Array.from(document.querySelectorAll("button, [role=button], input[type=submit]"))) {
+            const style = getComputedStyle(el), box = el.getBoundingClientRect();
+            const alpha = Number((style.backgroundColor.match(/rgba?\(([^)]+)\)/)?.[1].split(",")[3] ?? "1").trim());
+            const edge = ["Top", "Right", "Bottom", "Left"].some(side => style.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none"
+              && parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0);
+            if (box.width >= 1 && box.height >= 1 && alpha > 0 && !edge) el.setAttribute("data-qa-filled", "");
+          }
+        });
+        await page.emulateMedia(view.media);
+        forced = await page.evaluate(() => {
+          const probe = document.body.appendChild(Object.assign(document.createElement("div"), { style: "background: Canvas" }));
+          const canvas = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          const edgeless = Array.from(document.querySelectorAll("[data-qa-filled]")).filter(el => {
+            const style = getComputedStyle(el);
+            const edge = ["top", "right", "bottom", "left"].some(side => style.getPropertyValue(`border-${side}-style`) !== "none"
+              && parseFloat(style.getPropertyValue(`border-${side}-width`)) > 0) || (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0);
+            return !edge;
+          }).map(el => `${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 30)}"`);
+          // A step's look: its marker's fill (none when it is the page's own Canvas or clear), border, outline and shadow.
+          const look = (li: Element) => {
+            const marker = li.querySelector("[aria-hidden=true]") ?? li;
+            const style = getComputedStyle(marker);
+            const clear = /rgba\([^)]*,\s*0\)$/.test(style.backgroundColor) || style.backgroundColor === canvas;
+            return [clear ? "no fill" : style.backgroundColor, `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`,
+              style.outlineStyle === "none" ? "no outline" : `${style.outlineWidth} ${style.outlineStyle}`, style.boxShadow].join(" | ");
+          };
+          const steps: string[] = [];
+          for (const list of Array.from(document.querySelectorAll("ol"))) {
+            const items = Array.from(list.children);
+            const now = items.findIndex(li => li.getAttribute("aria-current") === "step");
+            if (now === -1 || now === items.length - 1) continue;
+            const ahead = look(items[now + 1]);
+            const name = list.getAttribute("aria-label") ?? list.className;
+            if (look(items[now]) === ahead) steps.push(`${name}: the current step looks like the next, not yet reached`);
+            if (now > 0 && look(items[0]) === ahead) steps.push(`${name}: a done step looks like a step not yet reached`);
+          }
+          return { edgeless, steps };
+        });
+      }
       await page.screenshot({ path: path.join(DIR, `view-${view.name}-${label}.png`), fullPage: true }).catch(() => undefined);
-      results.push({ view: view.name, page: label, ...seen });
+      results.push({ view: view.name, page: label, ...seen, ...(forced ? { forced } : {}) });
+      for (const item of forced?.edgeless ?? []) problems.push(`${view.name} ${label}: ${item} has no edge`);
+      for (const item of forced?.steps ?? []) problems.push(`${view.name} ${label}: ${item}`);
       if (seen.sideways > 1) problems.push(`${view.name} ${label}: ${seen.sideways} px sideways scroll`);
       for (const item of seen.covered.slice(0, 3)) problems.push(`${view.name} ${label}: covered ${item}`);
       for (const item of seen.unnamed.slice(0, 3)) problems.push(`${view.name} ${label}: no accessible name: ${item}`);
