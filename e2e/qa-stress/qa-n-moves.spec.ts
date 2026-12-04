@@ -2,9 +2,10 @@
  * Stress test 2026-12-04, part A: whether the pages a site and a company see hold still.
  *
  * N-moves: every page a site or a company sees, loaded fresh, its controls read at 0.1, 1, 3 and 10 s after the load
- * (role, accessible name, box) with the accessible tree (`ariaSnapshot`) at each moment. A control that moves (its box
- * shifted by more than 8 px), disappears, or reappears with no press in between is recorded; one that only appears late
- * is noted. Run it at the driver's settings and again with QA_THROTTLE=fast3g QA_PHONE=390 (Fast 3G, 4x CPU, 390 px).
+ * (role, accessible name, box) with the accessible tree (`ariaSnapshot`) at each moment. A control in view that moves (its
+ * box shifted by more than 8 px), disappears, or reappears with no press in between is recorded; one that only appears
+ * late is noted, and so is one that moves while out of view (below the screen as the content above it arrives), which a
+ * person does not see move. Run it at the driver's settings and again with QA_THROTTLE=fast3g QA_PHONE=390 (Fast 3G, 4x CPU, 390 px).
  * The keyboard and the other views are in `qa-n-access.spec.ts`.
  *
  * Synthetic only (`*.example.test`). Evidence: QA_SCREENS_DIR (default output/qa-screens).
@@ -57,7 +58,7 @@ async function controls(page: Page): Promise<Control[]> {
 /** A fresh page loaded and read at 0.1, 1, 3 and 10 s after its load event: what moved, went or came back. */
 async function watchPage(context: BrowserContext, label: string, url: string) {
   const page = await context.newPage();
-  const snapshots: Array<{ at: number; controls: Control[]; aria: string }> = [];
+  const snapshots: Array<{ at: number; controls: Control[]; aria: string; view: { top: number; height: number } }> = [];
   const started = Date.now();
   await page.goto(url, { waitUntil: "load" }).catch(() => undefined);
   const loadedAt = Date.now();
@@ -65,7 +66,8 @@ async function watchPage(context: BrowserContext, label: string, url: string) {
     const wait = loadedAt + at - Date.now();
     if (wait > 0) await page.waitForTimeout(wait);
     snapshots.push({ at, controls: (await controls(page).catch(() => [])).filter(control => control.visible),
-      aria: await page.locator("body").ariaSnapshot({ timeout: 5_000 }).catch(() => "") });
+      aria: await page.locator("body").ariaSnapshot({ timeout: 5_000 }).catch(() => ""),
+      view: await page.evaluate(() => ({ top: scrollY, height: innerHeight })).catch(() => ({ top: 0, height: 0 })) });
   }
   const events: string[] = [];
   const everSeen = new Set<string>();
@@ -75,7 +77,13 @@ async function watchPage(context: BrowserContext, label: string, url: string) {
     if (index) for (const [key, was] of before) {
       const is = now.get(key);
       if (!is) events.push(`${snapshot.at} ms: gone: ${key}`);
-      else if (Math.abs(is.x - was.x) > 8 || Math.abs(is.y - was.y) > 8) events.push(`${snapshot.at} ms: moved ${is.y - was.y} px down, ${is.x - was.x} px right: ${key}`);
+      else if (Math.abs(is.x - was.x) > 8 || Math.abs(is.y - was.y) > 8) {
+        // In view at the read before (page coordinates against that read's screen), or out of view, where a person does
+        // not see it move (the first runs counted both; the footer below a loading page's line was each time in view).
+        const view = snapshots[index - 1].view;
+        const seen = was.y < view.top + view.height && was.y + was.h > view.top;
+        events.push(`${snapshot.at} ms: ${seen ? "moved" : "out of view, shifted"} ${is.y - was.y} px down, ${is.x - was.x} px right: ${key}`);
+      }
     }
     for (const key of now.keys()) {
       if (index && !before.has(key)) events.push(`${snapshot.at} ms: ${everSeen.has(key) ? "came back" : "appeared"}: ${key}`);
@@ -86,6 +94,7 @@ async function watchPage(context: BrowserContext, label: string, url: string) {
   await page.close();
   const moves = events.filter(event => / (moved|gone|came back)/.test(event));
   return { label, loadMs: loadedAt - started, controlsAt10s: snapshots[3].controls.length, moves, appeared: events.filter(event => /appeared/.test(event)),
+    outOfView: events.filter(event => /out of view, shifted/.test(event)),
     ariaChangedAfter3s: snapshots[2].aria !== snapshots[3].aria };
 }
 
