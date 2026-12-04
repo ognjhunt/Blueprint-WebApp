@@ -440,7 +440,10 @@ export async function checkRow(row: MatrixRow, posted: Posted, request: APIReque
       const heldAt = await page.locator(".dj-held-at-label").count();
       finding(row.id, "1-site-asked-to-reword", /Reword your job/.test(notice) && heldAt > 0, { notice: notice.slice(0, 200), heldAt });
     }
-    finding(row.id, "3-site-page-words", bannedWords(text, [row.text]).length === 0, bannedWords(text, [row.text]));
+    // The site's own words and its own address ("We email <address> when a company applies"): the harness's address
+    // carries the row's id, so "site-says-pilot" read as the page saying "pilot" (stress test 2026-12-04, run m6d).
+    const siteOwn = [row.text, posted.email];
+    finding(row.id, "3-site-page-words", bannedWords(text, siteOwn).length === 0, bannedWords(text, siteOwn));
     const axeRow = ["kind-palletizing", "kind-vague", "shape-rich-paragraph", "pii-name-capitalized", "shape-arabic", "pii-email"].includes(row.id);
     const audit = await screenAudit(page, { axe: axeRow });
     out.audit = audit;
