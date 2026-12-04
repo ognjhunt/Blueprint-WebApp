@@ -242,7 +242,8 @@ const harness = {
   jobBrief: { on: false, calls: 0, delayMs: 0 },
   /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
    * provider idempotency key (so a caller can tell a repeat of one row from a second email). */
-  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null }>,
+  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null;
+    html?: string; text?: string; headers?: Record<string, string> }>,
   /** Delivery passes running now: passes may overlap (lane G, 2026-11-29); the provider stays answered until the last ends. */
   activeDeliveries: 0,
   mailSeq: 0,
@@ -314,13 +315,16 @@ function installEdgeFakes(bucketName: string) {
         return Promise.resolve(json({ statusCode: harness.mailFails.status, name: harness.mailFails.status === 429 ? 'rate_limit_exceeded'
           : harness.mailFails.status === 422 ? 'validation_error' : 'internal_server_error', message: 'harness: refused' }, { status: harness.mailFails.status }));
       }
-      const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string };
+      const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string; html?: string;
+        text?: string; headers?: Record<string, string> };
       const replyTo = Array.isArray(sent.reply_to) ? sent.reply_to[0] ?? null : sent.reply_to ?? null;
       const idempotencyKey = new Headers(init.headers).get('idempotency-key');
       const to = [sent.to].flat().map(address => String(address).toLowerCase());
       const seq = ++harness.mailSeq;
       // A row the outbox hands over carries its provider idempotency key; a route's own send (the filming link) does not.
-      if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey });
+      // The HTML and text parts and the headers as handed over (stress test 2026-12-04, parts E and G: each email rendered).
+      if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey,
+        html: sent.html, text: sent.text, headers: sent.headers });
       else harness.directMail?.push({ to, subject: sent.subject, seq });
       return Promise.resolve(json({ id: `harness-mail-${seq}` }));
     }
