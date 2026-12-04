@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ currentUser: null as null | { uid: string; email: string }, userData: null as null | Record<string, unknown>,
@@ -62,6 +64,21 @@ describe("signed-in state on public pages", () => {
     auth.currentUser = { uid: "u1", email: "ops@example.test" };
     rerender(<Partners />);
     expect(screen.getByText(/Already approved\?/).querySelector("a")).toHaveTextContent("See jobs");
+  });
+
+  // Stress test 2026-12-04 (lane N-moves on a throttled phone, run throttled-bab1cba): the room kept for "See jobs" was a
+  // plain hidden span, a line about 20 px shorter than the link's 44 px tap row, so "See a sample job" and the live jobs
+  // moved down when the link came. The kept room is drawn as the link is.
+  it("on Find jobs, keeps the room of See jobs at the link's own size while a saved sign-in is read", () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ jobs: [] }) });
+    auth.accountPending = true;
+    render(<Partners />);
+    const room = screen.getByText(/Already approved\?/).querySelector("[aria-hidden='true']");
+    expect(room).toHaveTextContent("See jobs");
+    const css = readFileSync(path.resolve(__dirname, "../../../src/components/bare/bare-public.css"), "utf8");
+    const linkRule = /(^|\n)([^{}\n]*\.bare-company-access a\b[^{}]*)\{([^}]*)\}/.exec(css);
+    expect(linkRule?.[3]).toMatch(/min-height:\s*44px/);
+    expect(linkRule?.[2]).toContain(`.bare-company-access .${room!.classList[0]}`);
   });
 
   // Decision 3 (launch copy, 2026-11-20): staff see exactly what an approved company sees, with no hint of their own.

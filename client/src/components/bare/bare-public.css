@@ -114,7 +114,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
 
 .bare-company .bare-company-intro .bare-big { font-size: clamp(36px, 5.2vw, 66px); }
 .bare-company .bare-company-access { margin-top: 20px; color: var(--ms-muted); }
-.bare-company-access a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+/* The room kept for "See jobs" while a saved sign-in is read (S-54) is drawn as the link is, so the line keeps its height. */
+.bare-company-access a, .bare-company-access .bare-pending-room { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .bare-company-application { padding: clamp(20px, 3vw, 32px); border: 1px solid #d8dad0; border-radius: 14px; background: #fbfaf5; }
 .bare-company-application #partner-application { scroll-margin-top: 24px; }
 .bare-company-application .ms-partner-form h2 { font-size: 25px; font-weight: 600; letter-spacing: -.025em; }
