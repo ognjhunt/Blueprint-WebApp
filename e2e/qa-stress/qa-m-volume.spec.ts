@@ -273,6 +273,10 @@ test("M-50: 50 companies answer at once; the site accepts ten at once; one meeti
   const answers = await Promise.all(fifty.map(co => answer(request, co, jobA.requestId, "interested", "We can start with one arm at the conveyor.")));
   notes.answersMs = Date.now() - t;
   notes.answerStatuses = answers.reduce<Record<string, number>>((acc, out) => { acc[out.status] = (acc[out.status] ?? 0) + 1; return acc; }, {});
+  // Each refusal's words, by how many said them (volume4 recorded 48 refusals with 403 and 2 with 409, and no words).
+  notes.answerRefusals = answers.filter(out => out.status !== 200).reduce<Record<string, number>>((acc, out) => {
+    const said = `${out.status} ${String(out.body?.code ?? "")} ${String(out.body?.error ?? JSON.stringify(out.body)).slice(0, 120)}`;
+    acc[said] = (acc[said] ?? 0) + 1; return acc; }, {});
   if (answers.some(out => out.status !== 200)) local.push(`answers: ${JSON.stringify(notes.answerStatuses)}`);
   // Before any press: nothing of the site in what the 50 read.
   const status = await siteStatus(request, jobA.emailedToken!);
@@ -292,6 +296,7 @@ test("M-50: 50 companies answer at once; the site accepts ten at once; one meeti
   const presses = await Promise.all(ten.map(co => introduce(request, jobA.emailedToken!, aliases[co.companyId] ?? "")));
   notes.pressesMs = Date.now() - t;
   notes.pressStatuses = presses.map(press => press.status);
+  notes.pressRefusals = [...new Set(presses.filter(press => press.status >= 400).map(press => `${press.status} ${String(press.body?.error ?? "").slice(0, 120)}`))];
   // And each pressed again at once (a double press).
   notes.secondPresses = (await Promise.all(ten.map(co => introduce(request, jobA.emailedToken!, aliases[co.companyId] ?? "")))).map(press => press.status);
   const record = await (await request.get(`${ORIGIN}/api/reliability/job?requestId=${jobA.requestId}`)).json() as {
