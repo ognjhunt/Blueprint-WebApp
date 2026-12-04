@@ -11,7 +11,7 @@ What was not exercised is in `not-covered.md`: it stays "not tested".
 | File | What it holds |
 | --- | --- |
 | `findings.md` | Every finding from S-37, privacy, rights and money first, with where it was found and its status |
-| `matrix.md` | Matrix part 6 (123 rows through the start form at a person's pace) and every lane run's result |
+| `matrix.md` | Matrix part 6 (123 rows through the start form, 19 of them at a person's pace and the rest at a script's), the pages as they load, and every lane run's result |
 | `browsers.md` | WebKit as an iPhone, Firefox at 1280 px, the throttled phone, keyboard alone, 320 px, landscape, zoom, forced colours, reduced motion; the real-iPhone checklist |
 | `production.md` | Production, read-only: counts and timestamps |
 | `not-covered.md` | What was not tested, why, and what would cover it |
@@ -71,9 +71,9 @@ work with the keyboard alone. <!-- P6HELD -->
 precise place or contact details reached companies: map coordinates before "in" a place, a US military address, a
 numbered road or a rural route's box, coordinates at the end of a sentence, a phone number with a slash or a web address
 with its dot in brackets, and anything of that kind in the job's success rule, which the hold did not read (S-37 to S-41,
-S-48). Nineteen files that write emails were never checked for "no price" and the other promises (S-45). Three pages
-moved as they loaded (S-51, S-53, S-54), and in high-contrast mode the main buttons and the steps of a job lost their
-edges and marks (S-56). Twenty-three faults in the test's own drivers were fixed too, so each result is the product's.
+S-48). Nineteen files that write emails were never checked for "no price" and the other promises (S-45). Four pages
+moved as they loaded (S-51, S-53, S-54, S-57), and in high-contrast mode the main buttons and the steps of a job lost their
+edges and marks (S-56). Twenty-seven faults in the test's own drivers were fixed too, so each result is the product's.
 
 **For the owner to decide** (the list above). The deletion request now 45 days old should be completed today (item 1).
 Two items are new: the Privacy Policy says a job closes after 12 months with no activity, and nothing closes it (item
