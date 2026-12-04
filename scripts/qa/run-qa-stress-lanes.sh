@@ -19,9 +19,17 @@
 #
 # Writes test-results/qa-stress-lanes/<lane>.log and summary.tsv (lane, exit, seconds, passed, failed, skipped); exits 1
 # if any lane failed.
+#
+# Options (stress test 2026-12-04), each off unless set:
+#   QA_LANES_OUT=<dir>       the logs and Playwright's output there instead (keep raw evidence under output/qa-<date>/)
+#   QA_LANES_CONFIG=<file>   another config whose projects the lanes run on (playwright.qa-webkit.config.ts,
+#                            playwright.qa-firefox.config.ts); the default is playwright.qa-stress.config.ts
+#   QA_LANES_MATRIX=1        the matrix parts too (`qa-matrix-*`), each in its own session, its evidence in <out>/matrix
+#   QA_PACE=person, QA_THROTTLE=fast3g, QA_PHONE=390, QA_CLIENT_DIST=<dir>: passed through (e2e/helpers/personPace.ts)
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-OUT=test-results/qa-stress-lanes
+OUT=${QA_LANES_OUT:-test-results/qa-stress-lanes}
+CONFIG=${QA_LANES_CONFIG:-playwright.qa-stress.config.ts}
 mkdir -p "$OUT"
 LOCK=${BLUEPRINT_EMULATOR_LOCK:-/tmp/blueprint-audit-emulators.lock}
 
@@ -30,6 +38,9 @@ if [ "$#" -gt 0 ]; then
   for name in "$@"; do lanes+=("e2e/qa-stress/${name%.spec.ts}.spec.ts"); done
 else
   while IFS= read -r file; do lanes+=("$file"); done < <(ls e2e/qa-stress/*.spec.ts | grep -v '/qa-matrix-' | sort)
+  if [ "${QA_LANES_MATRIX:-}" = 1 ]; then
+    while IFS= read -r file; do lanes+=("$file"); done < <(ls e2e/qa-stress/qa-matrix-*.spec.ts | sort)
+  fi
 fi
 
 summary="$OUT/summary.tsv"
@@ -45,10 +56,16 @@ for file in "${lanes[@]}"; do
     qa-c-d-gates) lane_env=(QA_INTERNAL_TEST_COMPANY_EMAIL=internal-test@blueprint-internal.example.test) ;;
     *) lane_env=() ;;
   esac
+  # A matrix part keeps its evidence beside the logs; on the default config it runs on the matrix's own.
+  config=$CONFIG
+  case "$lane" in
+    qa-matrix-*) lane_env+=(QA_MATRIX_DIR="$OUT/matrix")
+      [ "$CONFIG" = playwright.qa-stress.config.ts ] && config=playwright.qa-matrix.config.ts ;;
+  esac
   start=$(date +%s)
   env "${lane_env[@]}" flock "$LOCK" npx -y firebase-tools@13.35.1 emulators:exec --only firestore,storage,auth \
     --project demo-blueprint-reliability --config firebase.json \
-    "npx playwright test --config playwright.qa-stress.config.ts $file --trace off --reporter=line --output $OUT/_playwright/$lane" \
+    "npx playwright test --config $config $file --trace off --reporter=line --output $OUT/_playwright/$lane" \
     > "$log" 2>&1
   code=$?
   # Every escape sequence out, not only colours: the line reporter's cursor moves ("ESC[1A ESC[2K") sit before its totals.
