@@ -204,11 +204,14 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
     await page.screenshot({ path: path.join(rowDir(row.id), `refused-${row.viewport}.png`), fullPage: true }).catch(() => undefined);
     return posted;
   }
-  const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request");
+  // The answer's own moment, not when the press returned: at a person's pace (`personPace.ts`) the press returns only
+  // after the page's reads and a 2 to 3 s pause.
+  const answered = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname === "/api/inbound-request")
+    .then(response => ({ response, at: Date.now() }));
   const started = Date.now();
   await button.click();
-  const response = await answered;
-  posted.timings.postAnsweredMs = Date.now() - started;
+  const { response, at: answeredAt } = await answered;
+  posted.timings.postAnsweredMs = answeredAt - started;
   const body = await response.json().catch(() => ({})) as { captureUrl?: string; requestId?: string };
   expect(response.status(), JSON.stringify(body).slice(0, 400)).toBeLessThan(300);
   if (nonUs) {

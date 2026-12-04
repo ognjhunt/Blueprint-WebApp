@@ -31,6 +31,7 @@ import { MATRIX_DIR, RUN, bannedWords, companySurfaces, finding, jobRows, laneHo
 import fs from "node:fs";
 import path from "node:path";
 import { companyIdOf, signIn } from "../helpers/journey";
+import { PERSON } from "../helpers/personPace";
 
 /** The titles the new-job email leaves out of its subject (`GENERIC_TITLES`, `server/utils/robotTeamAccessEmails.ts`). */
 const GENERIC_TITLES = new Set(["Automation job", "Job opportunity"]);
@@ -189,9 +190,10 @@ async function checkRow(row: MatrixRow, posted: Posted, request: import("@playwr
   out.holds = holds;
   finding(row.id, "4-spend-within-40", spendOf(holds) <= 40, spendOf(holds));
   finding(row.id, "4-every-hold-settled", holds.every(hold => hold.settled), holds.filter(hold => !hold.settled));
-  // 7: timings.
+  // 7: timings. The first question is timed at the driver's speed: at a person's pace (`personPace.ts`) the page is
+  // first looked at after the press's 2 to 3 s pause, so its time says when it was looked at, not when it showed.
   finding(row.id, "7-post-answered-under-3s", (posted.timings.postAnsweredMs ?? 0) < 3000, posted.timings);
-  finding(row.id, "7-first-question-under-3s", (posted.timings.firstQuestionMs ?? 0) < 3000, posted.timings);
+  if (!PERSON) finding(row.id, "7-first-question-under-3s", (posted.timings.firstQuestionMs ?? 0) < 3000, posted.timings);
   finding(row.id, "7-find-jobs-under-2s", surfaces.listMs < 2000, surfaces.listMs);
   finding(row.id, "7-status-read-under-1s", status.ms < 1000, status.ms);
   return out;
