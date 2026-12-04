@@ -50,6 +50,7 @@ legal words, a limit, the email plan or supply, or reverses an owner's decision;
 | 8 | Jobs in other languages (S-15) | Left for later (owner, 2026-11-30) | Confirm it stays out of launch. |
 | 9 | **No job closes after 12 months with no activity (S-43, rights)** | New. The Privacy Policy says a job closes then; nothing in the code does it. On the harness's day 380, jobs idle since day 3 to 14 were still listed. | Decide what counts as activity (a site's or company's action on the job; whether Blueprint's own automatic emails count, since they would keep a job open for ever) and what the site's page says; then a sweep unlists the job, with no email, as the window ending does. Needed before September 2027, when the oldest job could pass 12 months. |
 | 10 | **Coordinates in a site's reply (S-42, privacy)** | New. Owner decision 3 (2026-11-29) keeps coordinates, plus codes and degrees to the described job's hold; a site's reply to a company's question is read for them by the model alone, whose instructions do not name them. | Read a reply with the same forms (take them out, as an address is), or add them to the model's list. |
+| 11 | **A street named without its number (S-59, privacy)** | New. "at our dock on Industrial Parkway" reached every company surface; the hold reads a street only with its house number. A suite number alone and a licence plate were listed too. | Hold a capitalised name with a clear street word (Street, Avenue, Boulevard, Highway, Parkway) after "on" or "at" with no number, so the site rewords; leave a suite alone and a plate to the model pass, as S-44's forms. |
 
 ## In plain words
 
@@ -76,8 +77,10 @@ moved as they loaded (S-51, S-53, S-54, S-57), and in high-contrast mode the mai
 edges and marks (S-56). Twenty-seven faults in the test's own drivers were fixed too, so each result is the product's.
 
 **For the owner to decide** (the list above). The deletion request now 45 days old should be completed today (item 1).
-Two items are new: the Privacy Policy says a job closes after 12 months with no activity, and nothing closes it (item
-9); and map coordinates in a site's reply to a company's question are taken out only by the model (item 10).
+Three items are new: the Privacy Policy says a job closes after 12 months with no activity, and nothing closes it (item
+9); map coordinates in a site's reply to a company's question are taken out only by the model (item 10); and a street
+named without its house number ("on Industrial Parkway") reaches companies, because the rule reads a street only with
+its number (item 11).
 
 **Worth knowing, not urgent** (flags, `findings.md`). When many companies answer the same job in the same second, most are
 told "The job changed" and must press again, though the job did not change (S-55). After a restart in the middle of a
