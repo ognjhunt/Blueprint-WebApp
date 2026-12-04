@@ -12,6 +12,8 @@
 .bare-site-nav { display: flex; align-items: center; gap: 28px; }
 .bare-site-account { border-left: 1px solid #d8dad0; padding-left: 28px; }
 .bare-site-head-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; color: var(--ms-muted, #5d5f58); text-decoration: none; }
+/* A link's room while a saved sign-in is read (S-54): the words it will most likely show, not drawn. */
+.bare-pending-room { visibility: hidden; }
 .bare-site-head-link:hover { color: var(--ms-ink, #22251e); text-decoration: underline; text-underline-offset: 4px; }
 @media (max-width: 640px) {
   .bare-site-head { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; }

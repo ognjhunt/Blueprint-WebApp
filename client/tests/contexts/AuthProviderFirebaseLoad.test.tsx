@@ -77,6 +77,38 @@ describe("AuthProvider on a public page", () => {
   });
 });
 
+// Stress test 2026-12-04 (S-54): a page shows "Sign in" or the account by `currentUser`, which is null until Firebase has
+// read a saved sign-in; `accountPending` says that a saved one is being read, so a page draws neither in that moment.
+describe("AuthProvider's account while a saved sign-in is read", () => {
+  function Account() {
+    const { accountPending, currentUser } = useAuth();
+    return <p data-testid="account">{accountPending ? "pending" : currentUser ? "signed in" : "signed out"}</p>;
+  }
+
+  it("is pending from the first draw while a saved sign-in is read, and not once Firebase answers", async () => {
+    window.localStorage.setItem("firebase:authUser:fixture-key:[DEFAULT]", JSON.stringify({ uid: "fixture" }));
+    let answer: (user: unknown) => void = () => undefined;
+    firebaseMock.onAuthStateChanged.mockImplementation(((_auth: unknown, next: (user: unknown) => void) => {
+      answer = next;
+      return () => {};
+    }) as never);
+    const { getByTestId } = render(<AuthProvider><Account /></AuthProvider>);
+    expect(getByTestId("account")).toHaveTextContent("pending");
+    await waitFor(() => expect(firebaseMock.onAuthStateChanged).toHaveBeenCalledTimes(1));
+    expect(getByTestId("account")).toHaveTextContent("pending");
+    await act(async () => { answer({ uid: "fixture", getIdTokenResult: async () => ({ claims: {} }) }); });
+    await waitFor(() => expect(getByTestId("account")).toHaveTextContent("signed in"));
+    firebaseMock.onAuthStateChanged.mockReset().mockImplementation(() => () => {});
+  });
+
+  it("is never pending in a browser with no saved sign-in", async () => {
+    const { getByTestId } = render(<AuthProvider><Account /></AuthProvider>);
+    expect(getByTestId("account")).toHaveTextContent("signed out");
+    await settle();
+    expect(getByTestId("account")).toHaveTextContent("signed out");
+  });
+});
+
 // Walk finding F1 (2026-12-02): the start form is prerendered and typed in at once. A browser holding a session checks
 // it before anything else draws, which drew nothing over the prerendered form and then a second page under it; the start
 // form reads `loading` itself, so it is drawn while the check runs. Other pages that wait for it still wait.
