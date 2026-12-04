@@ -42,7 +42,7 @@ legal words, a limit, the email plan or supply, or reverses an owner's decision;
 | --- | --- | --- | --- |
 | 1 | **A deletion request past the 30-day line (S-01, privacy)** | **Open**: 45 days at `requested`, its overdue alert delivered. | Complete it today; give the overdue-deletion alert a named owner. |
 | 2 | Spend warning (S-04, money) | **Open**: `account_spend_reconciliation_outside_tolerance` (DigitalOcean, GCP). `gcp_spend_unverifiable` is gone. $15.45 of $300. | Reconcile the two accounts before launch traffic. |
-| 3 | The intake email cap of 40 a day (S-10, S-26) | **Open** | As on 2026-12-03: size it to the mail plan, or keep it and alert at 30 a day. |
+| 3 | The intake email cap of 40 a day (S-10, S-26; S-58) | **Open** | As on 2026-12-03: size it to the mail plan, or keep it and alert at 30 a day. If it is raised, raise the job brief's daily limit for unproven posters (also 40) with it: past that limit a job's new-job email names it by a fallback title and its page later by the brief's (S-58). |
 | 4 | Supply (S-13) | **Open**: 1 company may see jobs, Blueprint's own test company. | Approve the first outside deployment companies. |
 | 5 | Withdrawal, host side (S-14) | **Open**: Pipeline PR #3774 open since 2026-11-27, not deployed. | Review and deploy it in a daily window; then withdraw the internal test job and read the host's receipt. |
 | 6 | The brief's rules against the 2026-12-02 decisions (S-02, S-11, S-12) | Not restated in this brief; the code holds the decisions. | Restate them in the next brief as the code holds them. |
@@ -83,7 +83,9 @@ Two items are new: the Privacy Policy says a job closes after 12 months with no 
 told "The job changed" and must press again, though the job did not change (S-55). After a restart in the middle of a
 send, the rest of the send can wait about four minutes (S-50). A PDF cannot show an emoji or Chinese, Arabic or Hebrew
 text and says so instead of showing the job (S-46). The emails have no one-click unsubscribe header (S-49), and their HTML
-footer has no link to the website or the privacy notice (S-52).
+footer has no link to the website or the privacy notice (S-52). On a day with more than 40 jobs from posters who have
+not confirmed their address, the jobs past the 40th reach companies with a plainer title in the email than on the page
+they open later (S-58).
 
 **Not tested** (`not-covered.md`): a real iPhone (a ten-minute checklist is in `browsers.md`), posting through the
 production start form, the real model and the paid simulation, and most of the lanes in WebKit and Firefox. <!-- P6NOTE -->
