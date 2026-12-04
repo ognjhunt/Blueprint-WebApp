@@ -4,6 +4,9 @@ What this stress test did not exercise, and why. Each line is "not tested": noth
 
 | Path | Why not | What would cover it |
 | --- | --- | --- |
+| The whole lane folder at a person's pace in Chromium | Cut for time: every emulator-backed run is serialized under one lock, and the folder at a person's pace was the longest queued run. A person's pace ran for matrix part 6, the company walk, the company's words, the digest wait, the recovery lane and the throttled phone (`matrix.md`, `browsers.md`). | `QA_PACE=person bash scripts/qa/run-qa-stress-lanes.sh` with its own `QA_LANES_OUT`, about a working day. |
+| The whole lane folder again in Chromium at a script's pace on `ba519be` | Cut for time; it ran on 2026-12-03 at `f5b7c83`, and each fix here carries its own test. | The same runner with no `QA_PACE`. |
+| Matrix parts 2 to 6 in Firefox | Cut for time: Firefox at 1280 px ran every lane and matrix part 1. Part 6 ran in Chromium at 390 and 1280 px. | `QA_LANES_CONFIG=playwright.qa-firefox.config.ts QA_LANES_MATRIX=1`. |
 | Safari on a real iPhone | No computer of the owner's was attached (`list_computer_folders` listed none), so the iOS Simulator could not run. WebKit as an iPhone 13 ran in Playwright (`browsers.md`). Not tested: the iPhone keyboard over the form, autocorrect, the camera and camera roll, a locked phone mid-upload, Larger Text, VoiceOver. | The ten-minute checklist in `browsers.md` on a real phone, or the iOS Simulator from an attached Mac. |
 | The public start form in production | The brief allows up to 2 posts with Blueprint's internal test inbox and the owner's yes in this conversation; neither the yes nor the address was given. | The owner's yes and the inbox's address in a session; then one post, read with `production.md`'s counts. |
 | Production through the operator door's test job and test company | Part H was read-only this time: counts and timestamps. | A door `test-job` and `test-company` run as on 2026-12-03. |
