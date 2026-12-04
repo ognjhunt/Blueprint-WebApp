@@ -107,7 +107,9 @@ export default function Companies() {
   const filtered = Boolean(filters.kind || filters.robot || filters.state);
   return <>
     <SEO title={`${COMPANIES_TITLE} | Blueprint`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} />
-    <div className="bare-page cd-page">
+    {/* While the list loads the page holds the screen's height (`page-pending`), so the footer starts below the screen and
+        does not jump down the page under a person when the list arrives (S-60; as the job library and a job's page, S-51). */}
+    <div className={`bare-page cd-page${companies === null && !failed ? " page-pending" : ""}`}>
       <header className="cd-intro">
         <h1>{COMPANIES_TITLE}</h1>
         <p>{COMPANIES_LEAD}</p>
