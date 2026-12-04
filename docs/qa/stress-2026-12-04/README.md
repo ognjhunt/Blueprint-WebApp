@@ -54,7 +54,7 @@ legal words, a limit, the email plan or supply, or reverses an owner's decision;
 
 ## In plain words
 
-Blueprint was used again today the way sites and deployment companies use it, harder than on 2026-12-03: <!-- P6COUNT -->
+Blueprint was used again today the way sites and deployment companies use it, harder than on 2026-12-03: 123 more
 jobs typed in many ways through the real start form, 500 companies at once with the server stopped mid-send, fifty
 companies answering one job in the same second, a year of the clock, every kind of email, an iPhone's browser engine and
 Firefox, the keyboard alone, small and zoomed screens and Windows' high-contrast mode. Nothing was sent to anyone outside
@@ -66,7 +66,9 @@ to both sides; a second press made nothing more. A job posted through a failure 
 pressed, two tabs) became one job and one first email. The emails of a job's first weeks came on the day their rules
 say, said no "pilot" and no price, and every link in them opened. On this branch the pages a site and a company see hold
 still while they load, read at 320 px, in landscape, at 200% zoom, in high-contrast mode and with reduced motion, and
-work with the keyboard alone. <!-- P6HELD -->
+work with the keyboard alone. Of the 123 new jobs, each was posted, refused or held as expected, and none showed a
+company a site's email, phone or numbered street; none said "pilot" or a price that the site had not written. Each post
+was answered in about a tenth of a second.
 
 **What was fixed today** (each in its own commit with a test that fails before it and passes after). Six ways a site's
 precise place or contact details reached companies: map coordinates before "in" a place, a US military address, a
@@ -91,4 +93,4 @@ not confirmed their address, the jobs past the 40th reach companies with a plain
 they open later (S-58).
 
 **Not tested** (`not-covered.md`): a real iPhone (a ten-minute checklist is in `browsers.md`), posting through the
-production start form, the real model and the paid simulation, and most of the lanes in WebKit and Firefox. <!-- P6NOTE -->
+production start form, the real model and the paid simulation, and most of the lanes in WebKit and Firefox.

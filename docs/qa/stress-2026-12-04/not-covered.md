@@ -17,5 +17,5 @@ What this stress test did not exercise, and why. Each line is "not tested": noth
 | Real mail delivery | The outbox never reaches a mail provider. Each email's HTML and text were rendered in Chromium and their links opened on the harness (lane L), not in Gmail, Outlook or Apple Mail, and nothing was measured for spam placement. | A send to Blueprint's own test inboxes in each client, through the real provider. |
 | Firestore read and write counts per page | Not measured: the emulator does not bill and the harness does not count. | Firestore usage metrics in production over a day of traffic. |
 | The host side of a withdrawal | Pipeline PR #3774 is still open. | Once it deploys, withdraw the internal test job and read the host's receipt through the door. |
-| Outside deployment companies | None can see jobs yet (`companies_that_may_see_jobs` 1). | The first approved outside company. |
+| Outside deployment companies | None can see jobs: `companies_that_may_see_jobs` was 1 in the morning, Blueprint's own test company, and 0 from 20:06Z (`production.md`). | The first approved outside company. |
 | Jobs in other languages | Left for later by the owner (2026-11-30). The PDF's handling of non-Latin text is in S-46. | When the owner takes languages up. |
