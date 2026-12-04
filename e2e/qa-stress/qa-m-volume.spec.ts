@@ -337,8 +337,12 @@ test("M-50: 50 companies answer at once; the site accepts ten at once; one meeti
     return (await response.text()).includes(jobA.email);
   });
   if (companyViews.some(Boolean)) local.push(`${companyViews.filter(Boolean).length} companies read the site's email before a press`);
-  // The site accepts ten at once.
-  const ten = fifty.slice(0, 10);
+  // The site accepts ten at once, of the companies whose answer was saved (a refused answer is recorded above, S-55), from
+  // its one page: the page takes its token once, as the site's browser does; ten first asks at once from a jar with no
+  // token cookie raced for it (volume6: 9 of 10 presses refused with "This page needs a refresh").
+  const ten = fifty.filter((_, i) => answers[i].status === 200).slice(0, 10);
+  notes.pressedAnswered = ten.length;
+  await csrf(request);
   t = Date.now();
   const aliases = (await firestoreDoc(request, `inboundRequests/${jobA.requestId}`))?.company_aliases as Record<string, string> | undefined ?? {};
   const presses = await Promise.all(ten.map(co => introduce(request, jobA.emailedToken!, aliases[co.companyId] ?? "")));
@@ -351,15 +355,15 @@ test("M-50: 50 companies answer at once; the site accepts ten at once; one meeti
     billable: Array<Record<string, unknown>>; introductions: Array<{ id: string }> };
   notes.introductions = record.introductions.length;
   notes.billable = record.billable.length;
-  if (record.introductions.length !== 10) local.push(`introductions: ${record.introductions.length}, expected 10`);
-  if (record.billable.length !== 10) local.push(`billable events: ${record.billable.length}, expected 10`);
+  if (record.introductions.length !== ten.length) local.push(`introductions: ${record.introductions.length}, expected ${ten.length}`);
+  if (record.billable.length !== ten.length) local.push(`billable events: ${record.billable.length}, expected ${ten.length}`);
   // Two emails per meeting: one to the site naming the company, one to the company naming the site.
   for (let i = 0; i < 20; i++) { const out = await (await request.post(`${ORIGIN}/api/reliability/deliver-outbox`)).json() as { sent: unknown[] }; if (!out.sent.length) break; }
   const rows: Row[] = (await outboxAll(request)).filter(row => row.requestId === jobA.requestId);
   const toSite = rows.filter(row => row.kind === "introduction_made_site");
   const toCompanies = rows.filter(row => row.kind === "introduction_made_company");
   notes.introductionRows = { site: toSite.length, companies: toCompanies.length, statuses: [...new Set([...toSite, ...toCompanies].map(row => row.status))] };
-  if (toSite.length !== 10 || toCompanies.length !== 10) local.push(`introduction emails: ${toSite.length} to the site, ${toCompanies.length} to companies`);
+  if (toSite.length !== ten.length || toCompanies.length !== ten.length) local.push(`introduction emails: ${toSite.length} to the site, ${toCompanies.length} to companies`);
   // The other 40 read nothing of the site after the presses either.
   const others = await pool(fifty.slice(10), 10, async co => {
     const response = await request.get(`${ORIGIN}/api/site-worlds/jobs/${encodeURIComponent(jobA.requestId)}`,
