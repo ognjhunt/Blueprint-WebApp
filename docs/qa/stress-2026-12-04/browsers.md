@@ -30,7 +30,10 @@ The `audit2-*` walks and the two galleries measure and shoot; they assert nothin
 each walk reached its end in WebKit. Their notes (in the folder the walks share, `qa-2026-11-30-audit2/`, ignored by
 git) show two stale steps. The two company walks looked for "Accept" alone, where an application that carries the
 company's offer shows "Accept this offer" (F3): the step failed in Chromium and in WebKit, the walks went on without the
-meeting, and only the site walk's meeting ran (`b6368a2`, then co-walk-after). And the site walks type the 6-digit code into a field on the posting tab, which since 2026-12-02 is
+meeting, and only the site walk's meeting ran. After `b6368a2` the two walks ran again in Chromium (runs co-walk-after
+and co-words-after, 1 of 1 each): each pressed "Accept this offer", the meeting was made and recorded as a billable
+event, the company's page said "Agreed to meet" and its email of the meeting was in the outbox; they were not run
+again in WebKit. And the site walks type the 6-digit code into a field on the posting tab, which since 2026-12-02 is
 drawn only beside a press that needs it, so "wrong code, then the right code", and in `audit2-site-extra` the steps that
 follow a code, did nothing (each "OK" in 0 ms). Proof by the emailed link passed in WebKit (`qa-b-1-proof`); proof by
 the code was not exercised in WebKit (lane `qa-i-codes` covers it in Chromium, `matrix.md`). The five
