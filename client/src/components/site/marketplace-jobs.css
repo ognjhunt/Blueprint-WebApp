@@ -554,6 +554,14 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 }
 .site-job-tracker-done .site-job-tracker-dot { border-color: var(--ms-green); background: var(--ms-green); }
 .site-job-tracker-current .site-job-tracker-dot { border-color: var(--ms-green); box-shadow: 0 0 0 3px #dbe9dd; }
+/* Forced colours drop the fill and the ring that tell a done or current step from one not yet reached: a done step is
+   filled with the theme's text colour, the current one ringed, and the line between steps drawn (S-56). */
+@media (forced-colors: active) {
+  .site-job-tracker > li::before { forced-color-adjust: none; background: GrayText; }
+  .site-job-tracker > li.site-job-tracker-done::before { background: CanvasText; }
+  .site-job-tracker-done .site-job-tracker-dot { forced-color-adjust: none; background: CanvasText; border-color: CanvasText; }
+  .site-job-tracker-current .site-job-tracker-dot { box-shadow: none; outline: 2px solid CanvasText; outline-offset: 2px; }
+}
 .site-job-tracker-label { font-size: 12px; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: break-word; }
 .site-job-tracker-upcoming .site-job-tracker-label { color: var(--ms-muted); font-weight: 550; }
 .site-job-tracker-detail { font-size: 12.5px; line-height: 1.35; color: var(--ms-ink, #22251e); overflow-wrap: anywhere; }

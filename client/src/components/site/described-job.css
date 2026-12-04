@@ -15,6 +15,12 @@
   position: relative; z-index: 1; }
 .dj-progress-now .dj-progress-dot { border-color: var(--bare-green, #203d2e); background: var(--bare-green, #203d2e); box-shadow: 0 0 0 4px #dbe6d8; }
 .dj-progress-done .dj-progress-dot { border-color: var(--bare-green, #203d2e); background: var(--bare-green, #203d2e); }
+/* Forced colours: the done and current steps keep their fill (the done one's tick on it), the current one is ringed (S-56). */
+@media (forced-colors: active) {
+  .dj-progress-done .dj-progress-dot, .dj-progress-now .dj-progress-dot { forced-color-adjust: none; background: CanvasText;
+    border-color: CanvasText; color: Canvas; }
+  .dj-progress-now .dj-progress-dot { box-shadow: none; outline: 2px solid CanvasText; outline-offset: 2px; }
+}
 .dj-progress-label { font-size: 12px; font-weight: 600; letter-spacing: .2px; color: var(--bare-muted, #5d5f58); white-space: nowrap; }
 .dj-progress-now .dj-progress-label, .dj-progress-done .dj-progress-label { color: var(--bare-ink, #22251e); }
 
