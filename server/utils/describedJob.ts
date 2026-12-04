@@ -104,6 +104,43 @@ export function describedJobSentenceHold(sentence: string | null | undefined): D
   return identifyingDetailsRemoved(text, none) || (plain !== text && identifyingDetailsRemoved(plain, none)) ? "contact_detail" : null;
 }
 
+/** A described job's brief as the hold reads it: its sentence and its success rule. */
+export type DescribedJobWords = { summary?: unknown; successCriteria?: unknown } | null | undefined;
+
+/**
+ * The success rule the site typed under "Add details" ("What counts as success?", owner 2026-11-30), as companies read it
+ * beside the sentence (`companyJobPage.siteSuccessRuleSource`), or "" when there is none or the site said it does not know.
+ */
+export function describedJobSuccessRule(brief: DescribedJobWords): string {
+  const success = (brief as { successCriteria?: { successDefinition?: unknown; unknown?: unknown } | null } | null | undefined)?.successCriteria;
+  return success?.unknown ? "" : String(success?.successDefinition ?? "").trim().slice(0, 1000);
+}
+
+/**
+ * Whether a described job's success rule holds the job. A contact detail, a link or a street address in it is taken out of
+ * what companies read (`freeTextScreening.siteWordsDeterministic`, the reading every surface gives the site's words), so
+ * only what that reading leaves is held: owner decision 3's forms (a precise place, a phone extension), which it does not
+ * take out (stress test 2026-12-04: a success rule with coordinates was listed, and reached companies with only the
+ * model pass between them).
+ */
+export function describedJobSuccessRuleHold(rule: string | null | undefined): DescribedSentenceHold | null {
+  const text = String(rule ?? "").trim();
+  if (!text) return null;
+  const left = asWritten(text, removeIdentifyingDetails(text, { names: [], addresses: [], contacts: [] }));
+  const plain = lookAlikesAsLatin(left);
+  return holdOnlyDetail(left) || (plain !== left && holdOnlyDetail(plain)) ? "contact_detail" : null;
+}
+
+/**
+ * What holds a described job: its sentence (`describedJobSentenceHold`) or its success rule
+ * (`describedJobSuccessRuleHold`), the two texts of the site's own words a company reads.
+ */
+export function describedJobWordsHold(brief: DescribedJobWords): DescribedSentenceHold | null {
+  const summary = (brief as { summary?: unknown } | null | undefined)?.summary;
+  return describedJobSentenceHold(typeof summary === "string" ? summary : null)
+    ?? describedJobSuccessRuleHold(describedJobSuccessRule(brief));
+}
+
 /** How many parts of a held description its page quotes, and how long a quote may be. */
 export const HELD_EXCERPTS_MAX = 3;
 const HELD_EXCERPT_LENGTH = 300;
@@ -117,9 +154,10 @@ const HELD_EXCERPT_LENGTH = 300;
  * it holds alone. Nothing for a description that is not held. It quotes the site its own words back: nothing new is
  * shared, and nothing reaches a company.
  */
-export function describedJobHeldExcerpts(sentence: string | null | undefined): string[] {
+export function describedJobHeldExcerpts(sentence: string | null | undefined,
+  holds: (text: string) => DescribedSentenceHold | null = describedJobSentenceHold): string[] {
   const text = String(sentence ?? "").trim();
-  if (!text || !describedJobSentenceHold(text)) return [];
+  if (!text || !holds(text)) return [];
   const segments: Array<{ start: number; end: number }> = [];
   let start = 0;
   for (const boundary of text.matchAll(/(?<=[.!?])\s+|\s*\n\s*/gu)) {
@@ -127,17 +165,31 @@ export function describedJobHeldExcerpts(sentence: string | null | undefined): s
     start = boundary.index! + boundary[0].length;
   }
   if (text.slice(start).trim()) segments.push({ start, end: text.length });
-  const quote = (from: number, to: number) => narrowed(text.slice(from, to).trim());
-  const single = segments.filter(segment => describedJobSentenceHold(text.slice(segment.start, segment.end)));
+  const quote = (from: number, to: number) => narrowed(text.slice(from, to).trim(), holds);
+  const single = segments.filter(segment => holds(text.slice(segment.start, segment.end)));
   if (single.length) return single.slice(0, HELD_EXCERPTS_MAX).map(segment => quote(segment.start, segment.end));
   const pairs: string[] = [];
   for (let k = 0; k + 1 < segments.length && pairs.length < HELD_EXCERPTS_MAX; k += 1)
-    if (describedJobSentenceHold(text.slice(segments[k].start, segments[k + 1].end))) pairs.push(quote(segments[k].start, segments[k + 1].end));
-  return pairs.length ? pairs : [narrowed(text)];
+    if (holds(text.slice(segments[k].start, segments[k + 1].end))) pairs.push(quote(segments[k].start, segments[k + 1].end));
+  return pairs.length ? pairs : [narrowed(text, holds)];
+}
+
+/**
+ * Where a described job's words hold it, for the site's own page: the parts of its sentence, then of its success rule
+ * (`describedJobSuccessRuleHold`), at most `HELD_EXCERPTS_MAX` in all; and the success rule itself when it holds the job,
+ * so the page can offer it to reword beside the sentence.
+ */
+export function describedJobHeldWords(brief: DescribedJobWords): { heldAt: string[]; heldSuccessRule: string | null } {
+  const summary = (brief as { summary?: unknown } | null | undefined)?.summary;
+  const rule = describedJobSuccessRule(brief);
+  const heldSuccessRule = describedJobSuccessRuleHold(rule) ? rule : null;
+  const heldAt = [...describedJobHeldExcerpts(typeof summary === "string" ? summary : null),
+    ...(heldSuccessRule ? describedJobHeldExcerpts(heldSuccessRule, describedJobSuccessRuleHold) : [])].slice(0, HELD_EXCERPTS_MAX);
+  return { heldAt, heldSuccessRule };
 }
 
 /** A quote of at most `HELD_EXCERPT_LENGTH` characters: a longer part is narrowed to a stretch that holds on its own. */
-function narrowed(part: string): string {
+function narrowed(part: string, holds: (text: string) => DescribedSentenceHold | null): string {
   if (part.length <= HELD_EXCERPT_LENGTH) return part;
   const width = 200, step = 100;
   for (let from = 0; from < part.length; from += step) {
@@ -146,7 +198,7 @@ function narrowed(part: string): string {
     const left = from === 0 ? 0 : part.indexOf(" ", from) + 1 || from;
     const right = to === part.length ? to : part.lastIndexOf(" ", to) > left ? part.lastIndexOf(" ", to) : to;
     const stretch = part.slice(left, right).trim();
-    if (describedJobSentenceHold(stretch)) return `${left > 0 ? "…" : ""}${stretch}${right < part.length ? "…" : ""}`;
+    if (holds(stretch)) return `${left > 0 ? "…" : ""}${stretch}${right < part.length ? "…" : ""}`;
     if (to === part.length) break;
   }
   return `${part.slice(0, HELD_EXCERPT_LENGTH).trimEnd()}…`;

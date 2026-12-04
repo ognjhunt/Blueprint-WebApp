@@ -71,7 +71,7 @@ const { createCaptureUploadToken } = await import("../utils/captureUploadToken")
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { descriptionOnlyJobComplete, recordedWebsiteJobNoGrantEnding, sealWebsiteJobNoGrantEnding } = await import("../utils/websiteJobWindowEnding");
 const { buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
-const { describedJobSentenceHold, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
+const { describedJobSentenceHold, describedJobWordsHold, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
 const { companyMediaRefusal } = await import("../utils/companyJobPage");
 
 const ID = "req-described";
@@ -439,6 +439,50 @@ describe("the listing rule for a described job", () => {
     expect((await list()).body.items[0].sentence).toBe(asRead);
     expect((await summaryPdf()).text).toContain(CLEAN_PARAGRAPH.trim());
     expect((await siteStatus()).body.companyStatus.companiesRead.sentence).toEqual({ text: asRead });
+  });
+
+  // Stress test 2026-12-04: the success rule a site types under "Add details" ("What counts as success?") is read by
+  // companies beside the sentence, but only the sentence held the job. A precise place or an extension in it (owner
+  // decision 3's forms, which the reading companies get does not take out) was listed, and reached a company with only
+  // the model pass between them.
+  const successRule = (successDefinition: string) => ({ successDefinition, successRate: null, cycleTimeSeconds: null, unknown: false });
+  it.each([
+    ["coordinates", "Done when the carton is on the cart at 30.2672, -97.7431."],
+    ["a plus code", "Done when the carton reaches the cart at 8662+QX."],
+    ["degrees", "Done when the cart reaches 30°16'2\"N 97°44'35\"W."],
+    ["an extension", "Done when you call ext. 4421 and say so."],
+  ])("holds a job for %s in its success rule; the site's page quotes it and offers it to reword", async (_name, rule) => {
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT,
+      successCriteria: successRule(rule) });
+    expect(describedJobWordsHold({ summary: "Stack cartons onto the pallet.", successCriteria: successRule(rule) })).toBe("contact_detail");
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    const { body } = await siteStatus();
+    expect(body.companyStatus.described).toMatchObject({ posted: true, listed: false, waiting: "words", heldAt: [rule],
+      heldSuccessRule: rule });
+    // Reworded: listed, and a company reads the new rule.
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT,
+      successCriteria: successRule("Done when the carton is on the cart upright.") });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
+    expect((await siteStatus()).body.companyStatus.described).not.toHaveProperty("heldSuccessRule");
+  });
+
+  it.each([
+    // Taken out of what companies read (`siteWordsDeterministic`), as on every surface: nothing is left to hold.
+    ["a phone number, taken out as companies read it", "Done when you call 512-555-0142."],
+    ["an email, taken out as companies read it", "Done when you email ops@example.com."],
+    ["a street address, taken out as companies read it", "Done when the cart reaches 1200 Main Street."],
+    ["sizes written like a pair", "Done when spacers of 1.250, 2.500 mm sit between the layers."],
+    ["a position in metres", "Done when the gripper is over the bin at (0.277, -0.182, 0.539) m."],
+    ["an angle", "Done when the part is turned 90° on the tray."],
+  ])("keeps listing a job whose success rule holds %s", async (_name, rule) => {
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT,
+      successCriteria: successRule(rule) });
+    expect(describedJobWordsHold({ summary: "Stack cartons onto the pallet.", successCriteria: successRule(rule) })).toBeNull();
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
   });
 
   it("is never listed for a site outside the United States", async () => {

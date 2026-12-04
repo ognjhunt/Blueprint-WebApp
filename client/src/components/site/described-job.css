@@ -175,6 +175,7 @@
 .dj-reword { display: flex; flex-direction: column; gap: 10px; width: 100%; }
 .dj-reword textarea { min-height: 72px; padding: 12px; border: 1.5px solid var(--bare-rule, #cfd1c8); border-radius: 10px; font: inherit;
   font-size: 16px; box-sizing: border-box; width: 100%; }
+.dj-reword-label { margin-top: 4px; font-size: 15px; font-weight: 600; text-align: left; }
 .dj-video-card { margin-top: 32px; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px 14px; align-items: start;
   padding: 18px; border: 1px solid var(--bare-rule, #cfd1c8); border-radius: 14px; background: #fff; }
 .dj-video-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px;
