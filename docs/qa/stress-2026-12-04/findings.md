@@ -80,6 +80,7 @@ passed or failed on the product alone.
 | `2877e68` | M | M-50's fifty answers went out of one cookie jar at once, each first asking for the page token; the server gives a jar with none a new one, and the last cookie set left 48 tokens refused ("This page needs a refresh"), and with them 9 of the site's 10 presses ("Press the button beside the company") | Lane M, runs volume4 and volume5 |
 | `b4844c6` | N | The keyboard walk pressed "Save" on the job's first quick question, a required number, six times and recorded each as reached; it never left question 1 of 3, and passed | Lane N, run screens2 |
 | `028956e` | M | M-50's site pressed for ten companies at once from a request context with no token cookie, now that the answers each have a jar of their own: ten first asks raced for it and 9 of 10 presses were refused ("This page needs a refresh"). The site's page now takes its token once, as a browser does, and presses only beside companies whose answer was saved (a refused answer is S-55) | Lane M, run volume6 |
+| `76d92c2` | N | `b4844c6` read the questions' "N of M" counter with no time limit; once the last question was answered the counter was gone and the walk waited for its ten minutes. The traced rerun showed the site's three questions answered by keyboard by 17.5 s, then the read never returning | Lane N, runs access2 and keys-debug |
 <!-- LANEFIXES -->
 
 Three faults were in this session's runs, not in the lanes:
