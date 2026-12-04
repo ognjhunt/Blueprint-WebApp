@@ -107,7 +107,9 @@ async function stopHarness(signal: "SIGTERM" | "SIGKILL") {
 }
 async function startHarness(request: APIRequestContext, label: string) {
   const log = fs.openSync(path.join(DIR, `harness-${label}.log`), "a");
-  ownHarness = spawn(process.execPath, ["scripts/qa/answer-journey-local-app.mjs"], { cwd: process.cwd(), env: process.env, stdio: ["ignore", log, log] });
+  // Its warnings kept (the harness runs silent): why a sweep after a restart sent nothing is in them (S-50).
+  ownHarness = spawn(process.execPath, ["scripts/qa/answer-journey-local-app.mjs"], { cwd: process.cwd(),
+    env: { ...process.env, LOG_LEVEL: "warn" }, stdio: ["ignore", log, log] });
   const at = Date.now();
   expect(await healthy(request), "the restarted harness answers").toBe(true);
   return { upAfterMs: Date.now() - at };
@@ -186,12 +188,21 @@ test("M-500: 500 companies; the harness stopped and killed mid-send and mid-deli
     out.restarted = await startHarness(request, `${label}-${signal}`);
     t = Date.now();
     // Each sweep after the restart: when it answered, and how many companies had a card then.
-    const sweeps: Array<{ answeredAtMs: number; sends: number }> = [];
+    // Also what the sweep answered and what the job's own marks then said: its next look's reason and count, and how
+    // far its send stood (`company_auto_send_check`, `company_auto_send_fanout`).
+    const sweeps: Array<{ answeredAtMs: number; tookMs: number; sends: number; answer: unknown; check: unknown; fanout: unknown }> = [];
     for (let i = 0; i < 20; i++) {
+      const asked = Date.now();
       const swept = await request.post(`${ORIGIN}/api/reliability/auto-send`, { timeout: 600_000 });
       expect(swept.ok()).toBe(true);
+      const answer = await swept.json().catch(() => null);
+      const tookMs = Date.now() - asked;
       const before = (await sendIds(request, site.requestId)).length;
-      sweeps.push({ answeredAtMs: Date.now() - t, sends: before });
+      const job = await firestoreDoc(request, `inboundRequests/${site.requestId}`) as Record<string, any> | null;
+      const check = job?.company_auto_send_check ?? null, fanout = job?.company_auto_send_fanout ?? null;
+      sweeps.push({ answeredAtMs: Date.now() - t, tookMs, sends: before, answer,
+        check: check && { reason: check.reason, checks: check.checks, dueInMs: Number(check.nextAtMs) - Date.now() },
+        fanout: fanout && { count: fanout.count, emailed: fanout.emailed } });
       await sleep(500);
       if ((await sendIds(request, site.requestId)).length === before && before >= TOTAL) break;
     }
