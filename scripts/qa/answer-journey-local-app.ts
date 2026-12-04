@@ -86,11 +86,14 @@ const SYNTHETIC_TASK = 'Pick up the sealed carton from the end of the conveyor a
  * nothing else (a piece the text does not hold fails the pass closed).
  */
 const PLANTED_NAMES = ['Maria', 'Joe', 'harbor fresh foods', 'harbor fresh', 'dave', 'costco', 'walmart', 'IBM', 'Dana Whitfield'];
+/** Names a run adds for itself (`/api/reliability/planted-names`, stress test 2026-12-04, matrix part 6), as a model names
+ * them: "Mark", "Will" and "Rose" with their capital, a list of first names, a company named like a city. Empty unless set. */
+const extraPlantedNames: string[] = [];
 async function scriptedRedactor(input: { text: string }): Promise<string[] | null> {
   if (harness.redactor.refuseNext > 0) { harness.redactor.refuseNext--; harness.redactor.refused++; return null; }
   harness.redactor.calls++;
   const { removalsOf } = await import('../../server/utils/freeTextScreening');
-  return PLANTED_NAMES.filter(name => removalsOf(input.text, [name]).unmatched.length === 0);
+  return [...PLANTED_NAMES, ...extraPlantedNames].filter(name => removalsOf(input.text, [name]).unmatched.length === 0);
 }
 
 /**
@@ -460,6 +463,14 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
       return res.status(400).json({ error: 'calls 0..500 and status 0, 422, 429 or 500 required' });
     harness.mailFails = { status, calls, failed: 0 };
     res.json(harness.mailFails);
+  });
+  // Names the scripted pass points at for this run, besides its own (`extraPlantedNames`): `?names=a,b` sets them, none
+  // clears them. Loopback only; harness code only.
+  app.post('/api/reliability/planted-names', loopbackOnly, (req, res) => {
+    const names = String(req.query.names ?? '').split(',').map(name => name.trim()).filter(Boolean);
+    if (names.length > 20 || names.some(name => name.length > 60)) return res.status(400).json({ error: 'at most 20 names of 60 characters' });
+    extraPlantedNames.splice(0, extraPlantedNames.length, ...names);
+    res.json({ names: extraPlantedNames });
   });
   // The scripted pass over free text fails the next `calls` passes, as a provider that does not answer.
   app.post('/api/reliability/redactor-fails', loopbackOnly, (req, res) => {
