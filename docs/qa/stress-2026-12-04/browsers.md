@@ -46,7 +46,16 @@ lanes of webkit2 failed at once in the first run, at 14 to 93 s, on the port a s
 by what another engine is likeliest to break: the keyboard and the views, Find jobs, a company's answers, meetings,
 the page titles and recovery.
 
-<!-- FIREFOXPICK -->
+All on `bab1cba`'s build (run firefox-pick); every lane passed.
+
+| Lane | What it covers | Result |
+| --- | --- | --- |
+| `qa-n-access` | N-keys: a site posts a job and a company answers one with the keyboard alone; N-views: 320 px, landscape, 200% zoom, forced colours and reduced motion on four pages | 2 of 2 |
+| `qa-c-a-findjobs` | Find jobs and the job page over listed described jobs of every kind and jobs with a video | 1 of 1 |
+| `qa-c-b-answers` | A company's answer reaches the site with names and contact details out; nobody reads a company's words before the name check; a changed answer is emailed once per state | 3 of 3 |
+| `qa-e-2-introductions` | Every way to meet (ask and confirm, send and accept, agree at once), declines, presses at once, a stale press, a withdrawn job, an approval ended mid-way: one billable event and one email each side, or none | 17 of 17 |
+| `qa-ui-titles` | The company's job page and the offer form have their own title and description | 1 of 1 |
+| `qa-o-recovery` | "Post my job" through a 500, offline, Back, two tabs, a slow name check | 6 of 6 |
 
 ## A throttled phone (part A)
 
@@ -60,8 +69,8 @@ It found what full speed hides: while a saved sign-in is read, two pages drew a 
 In Chromium (lane N, `matrix.md`): the keyboard walk passed 13 of 13 steps on this branch's build; the four pages read
 at 320 px, in phone landscape, at 200% zoom, in forced colours and with reduced motion showed no sideways scroll, no
 covered control and no unnamed control in all 20, and, after S-56's fixes, every button keeps an edge and every list of
-steps its current and done marks in forced colours. Forced colours were read in Chromium only. Firefox draws the same
-rules the same way (a probe page with S-56's rules, before and after); Playwright's WebKit matches the
+steps its current and done marks in forced colours. Forced colours were read in Chromium and in Firefox (N-views in run firefox-pick, on `bab1cba`: no button
+without an edge, every list of steps marked); Firefox draws the theme's colours as Chromium does; Playwright's WebKit matches the
 `forced-colors: active` query but draws nothing in the theme's colours, and Safari has no such mode, so there is nothing
 to read there.
 
