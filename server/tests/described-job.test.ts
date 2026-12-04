@@ -347,6 +347,14 @@ describe("the listing rule for a described job", () => {
     ["coordinates followed by \"in the\"", "Move cartons to the pallet at 30.2672, -97.7431 in the north dock"],
     ["coordinates followed by \"in\" and a place's name", "Move cartons to the pallet at 30.2672, -97.7431 in Austin"],
     ["coordinates followed by \"in our\"", "Stack cartons at 39.7817 -89.6501 in our yard"],
+    // Stress test 2026-12-04: a pair at a sentence's end (its full stop was read as part of the number), with its
+    // hemisphere letters first, or named "lat" and "long", was listed whole.
+    ["coordinates that end the sentence", "Move the cartons from the dock to the cart at 30.2672, -97.7431."],
+    ["coordinates with a space that end the sentence", "Stack cartons at the dock at 39.7817 -89.6501. Then wrap them."],
+    ["coordinates with the hemisphere first", "Move the cartons from the dock to the cart at N 30.2672 W 97.7431."],
+    ["coordinates with the hemisphere first, unspaced", "Stack cartons at N30.2672, W97.7431 by the gate"],
+    ["coordinates named lat and long", "Move the cartons from the dock to the cart at lat 30.2672 long -97.7431."],
+    ["coordinates named latitude and longitude", "Stack cartons at latitude: 39.7817, longitude: -89.6501"],
     ["coordinates in degrees", "Stack cartons at 39°46'54\"N 89°39'00\"W"],
     ["coordinates in decimal degrees", "Stack cartons at 39.7817° N, 89.6501° W"],
     ["a full plus code", "Stack cartons at the yard, 86HJQ8HV+2X"],
@@ -389,6 +397,8 @@ describe("the listing rule for a described job", () => {
     "Run 4500 loop 3 cycles a shift and log each loop",
     "Put box 152 on the cart and return the RR tray",
     "Move the SH 30 parts and the CR 20 boxes to the bench",
+    "Set the gripper over the bin at (0.277, -0.182, 0.539) m.",
+    "Place spacers of 1.250, 2.500 mm between the layers.",
   ])("keeps listing a clean sentence: %s", async sentence => {
     expect(describedJobSentenceHold(sentence)).toBeNull();
     patchJob(proven());

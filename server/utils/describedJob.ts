@@ -162,8 +162,17 @@ function narrowed(part: string): string {
 /** Two decimals with at least three places, a latitude then a longitude ("39.7817, -89.6501"), not a size with a unit and
  * not two parts of a position with three ("(0.277, -0.182, 0.539) m"). Two places or fewer ("39.78, -89.65") are left out:
  * sizes and spacings are written that way. "in" is the unit only when no place follows it: "in the", "in a", "in our" or
- * "in" and a capital ("… -97.7431 in the north dock", "… in Austin") say where, and hold (stress test 2026-12-04, S-37). */
-const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)[-+]?(\d{1,2}\.\d{3,})\s*°?\s*[NS]?(?:\s*[,;]\s*|\s+)[-+]?(\d{1,3}\.\d{3,})\s*°?\s*[EW]?(?![\p{N}.])(?!\s*[,;]\s*[-+]?\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in(?!\s+(?:the|a|an|our|this|that|its|their|\p{Lu}))|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
+ * "in" and a capital ("… -97.7431 in the north dock", "… in Austin") say where, and hold (stress test 2026-12-04, S-37).
+ * A full stop after the pair ends the sentence; only a digit after it continues the number ("… at 39.7817, -89.6501." was
+ * listed whole, stress test 2026-12-04). */
+const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)[-+]?(\d{1,2}\.\d{3,})\s*°?\s*[NS]?(?:\s*[,;]\s*|\s+)[-+]?(\d{1,3}\.\d{3,})\s*°?\s*[EW]?(?!\p{N}|\.\p{N})(?!\s*[,;]\s*[-+]?\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in(?!\s+(?:the|a|an|our|this|that|its|their|\p{Lu}))|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
+/** The same pair written with its hemisphere letters first, in capitals ("N 30.2672 W 97.7431", "N30.2672, W97.7431"),
+ * or named ("lat 30.2672 long -97.7431", "latitude: 30.2672, longitude: -97.7431"): stress test 2026-12-04, listed whole.
+ * The letters or the words say it is a place, so no unit check is needed; three places, as above. */
+const COORDINATE_PAIR_MARKED: readonly RegExp[] = [
+  /(?<![\p{L}\p{N}])[NS][^\S\n]*[-+]?(\d{1,2}\.\d{3,})[^\S\n]*°?[^\S\n]*[,;]?[^\S\n]*[EW][^\S\n]*[-+]?(\d{1,3}\.\d{3,})(?!\p{N}|\.\p{N})/gu,
+  /(?<![\p{L}\p{N}])lat(?:itude)?\.?[^\S\n]*[:=]?[^\S\n]*[-+]?(\d{1,2}\.\d{3,})[^\S\n]*°?[^\S\n]*[NS]?[^\S\n]*[,;/]?[^\S\n]*(?:lng|lon|long|longitude)\.?[^\S\n]*[:=]?[^\S\n]*[-+]?(\d{1,3}\.\d{3,})(?!\p{N}|\.\p{N})/giu,
+];
 /** A value in degrees with its hemisphere letter ("39°46'54\"N", "39.7817° N", "N 39° 46.9'"); a bare angle ("90°") or a
  * temperature ("180°C") is not a place. Degrees with no hemisphere letter are left out. */
 const DEGREES = /(?<![\p{L}\p{N}])\d{1,3}(?:\.\d+)?\s*°\s*(?:\d{1,2}(?:\.\d+)?\s*['’′]\s*(?:\d{1,2}(?:\.\d+)?\s*(?:["”″]|['’′]{2})\s*)?)?[NSEW](?![\p{L}])|(?<![\p{L}])[NSEW]\s*\d{1,3}(?:\.\d+)?\s*°\s*\d{1,2}(?:\.\d+)?\s*['’′]/u;
@@ -190,6 +199,8 @@ const EXTENSION = /(?<![\p{L}])(?:ext|extn|extension)\.?\s*(?:no\.?\s*)?#?\s*\d{
 function holdOnlyDetail(sentence: string): boolean {
   const text = foldDigits(sentence.replace(/[º˚]/g, "°").normalize("NFKC")).replace(/[\u2212\u2012\u2013]/g, "-");
   for (const match of text.matchAll(COORDINATE_PAIR)) if (Number(match[1]) <= 90 && Number(match[2]) <= 180) return true;
+  for (const form of COORDINATE_PAIR_MARKED)
+    for (const match of text.matchAll(form)) if (Number(match[1]) <= 90 && Number(match[2]) <= 180) return true;
   if (DEGREES.test(text)) return true;
   for (const match of text.matchAll(PLUS_CODE)) if (/[a-z]/i.test(match[0])) return true;
   for (const match of text.matchAll(LOWER_CASE_STREET))
