@@ -137,8 +137,8 @@ that asks; one press stops the emails, and the company's next new-job email was 
 Each was a fault in a lane, not in the product; each fix is its own commit, and the lane then passed or failed on the
 product alone.
 
-There were 21, each listed with its commit, its lane and the run where it showed in `findings.md` ("Tests and
-harness"). Three kinds recur and are worth knowing before the next stress test:
+There were 23, each listed with its commit, its lane and the run where it showed in `findings.md` ("Tests and
+harness"). Four kinds recur and are worth knowing before the next stress test:
 - **One cookie jar, many first asks at once.** The page token is a cookie; a jar without one is given a new one on
   each ask, so a lane that sends many first requests at once from one jar sees most refused with "This page needs a
   refresh". A browser asks once. Lanes now take the token once per jar (`3531734`, `2877e68`, `028956e`).
@@ -149,5 +149,9 @@ harness"). Three kinds recur and are worth knowing before the next stress test:
   (`b4844c6`); a move below the screen was counted as one a person sees (`3fb0f61`). The keyboard walk now fails when a
   question does not move on, and a move below the screen is recorded apart.
 
-A stopped run's harness left on port 4183 failed the next runs at once twice (`_portclash-*`, `_portclash2-*`); those
-runs were run again and are not counted as results.
+- **A page's loading state read as its end.** The start page's heading reads "Your job" while the job's status is read;
+  at a script's pace the matrix's walk took it for the end of the questions (`25c92a0`). A lane's "done" must be a mark
+  only the finished state draws.
+
+A stopped run's harness left on port 4183 failed the next runs at once three times (`_portclash-*`, `_portclash2-*`,
+`_portclash3-*`); those runs were run again and are not counted as results.
