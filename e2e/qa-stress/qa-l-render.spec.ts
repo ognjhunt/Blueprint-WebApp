@@ -209,11 +209,15 @@ test("L-pdf: the PDF says what the job page says, or says it cannot, and nothing
     out.pdfText = flat.slice(0, 1500);
     const cannot = flat.includes("This text uses characters this summary cannot show");
     out.saysCannot = cannot;
-    const typedFlat = task.replace(/\s+/g, " ");
-    // The site's words in the PDF: whole (lines joined; a long word broken across lines joined without spaces), or the line.
+    // The site's words in the PDF as the job page shows them: whole (lines joined; a long word broken across lines joined
+    // without spaces), or the line. The page shows a kept word's compatibility forms plain ("…" as "...", "m²" as "m2":
+    // `contactRedaction.restored`, so a look-alike form cannot hide a name), so the page's sentence is the measure; what
+    // the site typed is recorded beside it.
     const joined = text.replace(/\s+/g, "");
-    out.wordsWhole = joined.includes(typedFlat.replace(/\s+/g, ""));
-    if (!cannot && !out.wordsWhole) problems.push(`${label}: the PDF neither shows the site's words whole nor says it cannot`);
+    out.wordsWhole = Boolean(sentence) && joined.includes(sentence.replace(/\s+/g, ""));
+    out.pageAsTyped = sentence.replace(/\s+/g, " ") === task.replace(/\s+/g, " ");
+    if (!sentence) problems.push(`${label}: no sentence on the job page (${item.status})`);
+    else if (!cannot && !out.wordsWhole) problems.push(`${label}: the PDF neither shows the page's words whole nor says it cannot`);
     // Every word inside the page (a US Letter page is 612 points wide).
     const bbox = execFileSync("pdftotext", ["-bbox", file, "-"]).toString("utf8");
     const pageWidth = Number(/<page width="([\d.]+)"/.exec(bbox)?.[1] ?? 612);
@@ -259,7 +263,7 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
   const siteEmail = `site-every-${stamp}@example.test`;
   const J1 = await postJob(request, { email: siteEmail, task: "Pick up each sealed carton from the end of the conveyor and place it on the cart." });
   const J2 = await postJob(request, { email: siteEmail, task: "Pick up each tote from the shelf and place it on the conveyor." });
-  const J3 = await postJob(request, { email: `site-every-b-${stamp}@example.test`, task: "Pick up each case from the conveyor and place it on the pallet." });
+  const J3 = await postJob(request, { email: `site-every-b-${stamp}@example.test`, task: "Pick up each case from the conveyor and place it in the tote." });
   for (const site of [J1, J2, J3]) await proveFromEmail(request, site);
   await request.post(`${ORIGIN}/api/reliability/auto-send`);
   const acts: Record<string, unknown> = {};
