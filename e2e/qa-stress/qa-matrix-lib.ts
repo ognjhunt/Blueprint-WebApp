@@ -519,8 +519,11 @@ export async function checkRow(row: MatrixRow, posted: Posted, request: APIReque
     email: toCompany.find(item => item.kind === "robot_team_new_task")?.subject ?? null, pdf: surfaces.pdfText.split("\n").find(line => line.trim()) ?? null };
   out.titles = titles;
   const pageTitle = String(titles.page ?? "");
-  // The new-job email leaves a generic title out of its subject on purpose ("New job on Blueprint").
-  const emailTitleOk = !titles.email || titles.email.includes(pageTitle) || (GENERIC_TITLES.has(pageTitle) && titles.email === "New job on Blueprint");
+  // The new-job email's subject is "New job on Blueprint: <the job's title>", and leaves a generic title out on purpose
+  // ("New job on Blueprint"). The title after the colon must be the page's whole: read as "contains", the page's "Move"
+  // passed inside the email's "Move carton" (stress test 2026-12-04, run m6d, 15 rows of S-58).
+  const emailTitle = titles.email?.replace(/^New job on Blueprint(?:: )?/, "") ?? null;
+  const emailTitleOk = !titles.email || emailTitle === pageTitle || (GENERIC_TITLES.has(pageTitle) && titles.email === "New job on Blueprint");
   if (!held) finding(row.id, "3-one-title", Boolean(pageTitle) && titles.card === pageTitle && emailTitleOk, titles);
   for (const [surface, text] of Object.entries(companyText)) {
     const words = bannedWords(text, [row.text]);
