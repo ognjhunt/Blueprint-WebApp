@@ -30,7 +30,7 @@
  *    reads the words. Everything around it is real: the deterministic passes before and after, the
  *    claim and the per-job cap, the stored result, and the other side reading nothing until it exists.
  *    `POST /api/reliability/redactor-fails?calls=n` makes the next n passes fail, as a provider that
- *    does not answer.
+ *    does not answer; `POST /api/reliability/redactor-delay?ms=n` makes each pass answer n ms late.
  *  - THE SUMMARY LINE'S PASS (`server/utils/jobSummaryLine.ts`). A SCRIPTED, SYNTHETIC picker
  *    (`scriptedSummaryPicker` below) copies phrases out of the sentence by position; no model reads it. The
  *    claim, the per-job cap, the code check and the stored result around it are real.
@@ -94,6 +94,8 @@ const extraPlantedNames: string[] = [];
 async function scriptedRedactor(input: { text: string }): Promise<string[] | null> {
   if (harness.redactor.refuseNext > 0) { harness.redactor.refuseNext--; harness.redactor.refused++; return null; }
   harness.redactor.calls++;
+  // A provider that answers slowly (`/api/reliability/redactor-delay`, stress test 2026-12-04, part E).
+  if (harness.redactor.delayMs > 0) await new Promise(resolve => setTimeout(resolve, harness.redactor.delayMs));
   const { removalsOf } = await import('../../server/utils/freeTextScreening');
   return [...PLANTED_NAMES, ...extraPlantedNames].filter(name => removalsOf(input.text, [name]).unmatched.length === 0);
 }
@@ -228,7 +230,7 @@ const harness = {
     refuseNext: 0, refused: 0 },
   signedReads: 0,
   /** The scripted model pass over free text: passes run, and how many of the next ones fail (`scriptedRedactor`). */
-  redactor: { calls: 0, refuseNext: 0, refused: 0 },
+  redactor: { calls: 0, refuseNext: 0, refused: 0, delayMs: 0 },
   /**
    * The mail provider's next `calls` answers, off unless a run turns them on (`/api/reliability/mail-fails`, stress test
    * 2026-12-03): an HTTP `status` refusal (422 permanent, 429 transient, 500 unknown), or no answer at all (`status` 0, a
@@ -534,6 +536,13 @@ function atRequestedTime(req: Request, res: Response, next: NextFunction) {
     if (!Number.isSafeInteger(calls) || calls < 0 || calls > 50) return res.status(400).json({ error: 'calls 0..50 required' });
     harness.redactor.refuseNext = calls;
     res.json({ refuseNext: calls });
+  });
+  // The scripted pass over free text answers `ms` later (0 to 60 s), as a slow provider; 0 puts it back.
+  app.post('/api/reliability/redactor-delay', loopbackOnly, (req, res) => {
+    const ms = Number(req.query.ms);
+    if (!Number.isSafeInteger(ms) || ms < 0 || ms > 60_000) return res.status(400).json({ error: 'ms 0..60000 required' });
+    harness.redactor.delayMs = ms;
+    res.json({ delayMs: ms });
   });
   // Stands in for the provider back-off passing (minutes to an hour) on this one job's reading: nothing else changes.
   app.post('/api/reliability/provider-wait-elapsed', loopbackOnly, async (req, res) => {
