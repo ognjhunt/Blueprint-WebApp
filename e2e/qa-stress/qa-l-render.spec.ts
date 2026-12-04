@@ -304,6 +304,7 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
   await localOnly(linkContext, []);
   const companyEmails = new Set(Object.values(cos).map(co => co.email.toLowerCase()));
   const evidence: unknown[] = [];
+  const footerOnlyInText: Record<string, Record<string, number>> = {};
   for (const mail of delivered) {
     const kind = mail.row?.kind ?? "?";
     const entry = kinds[kind] ??= { count: 0, subjects: [], maxSubject: 0 };
@@ -320,8 +321,27 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
     const htmlLinks = (rendered?.links ?? []).filter(href => /^https?:/.test(href));
     // The HTML part makes a link of an https address only (`emailLayout.ts`, as every production link is); the harness's
     // origin is http, so there its addresses are in the HTML as words. Each must still be there, whole.
-    for (const link of textLinks) if (!htmlLinks.includes(link) && !(link.startsWith("http:") && (rendered?.text ?? "").includes(link)))
+    const inHtml = (link: string) => htmlLinks.includes(link) || (link.startsWith("http:") && (rendered?.text ?? "").includes(link));
+    // The text part's own footer ("\n\n--\n" and after: the postal line, then the website, or a commercial email's privacy
+    // and unsubscribe links) stays in the text part; the HTML part draws its own footer (`emailLayout.ts`): the postal
+    // line and, for a commercial email, "Unsubscribe" on the same address. Every link of the body must be in the HTML;
+    // the footer is held to that design, and the footer links the HTML leaves out are recorded (S-52).
+    const plain = text.replace(/\r\n/g, "\n");
+    const footerAt = plain.indexOf("\n\n--\n");
+    const footerText = footerAt === -1 ? "" : plain.slice(footerAt + 5);
+    for (const link of linksOf(footerAt === -1 ? plain : plain.slice(0, footerAt))) if (!inHtml(link))
       problems.push(`${kind}: text link not in HTML: ${new URL(link).pathname.slice(0, 40)}`);
+    const postal = footerText.split("\n")[0]?.trim() ?? "";
+    if (rendered && postal && !rendered.text.includes(postal)) problems.push(`${kind}: HTML footer has no postal line`);
+    const unsubscribeLink = footerText.match(/(?:^|\n)Unsubscribe from [^\n:]+: (\S+)/)?.[1] ?? null;
+    // The product draws its Unsubscribe link for an https address only (`commercialUnsubscribeUrl`); on the harness's
+    // http origin that is checked by building the email with the product's code at https (the matrix says how).
+    if (unsubscribeLink?.startsWith("https:") && !htmlLinks.includes(unsubscribeLink)) problems.push(`${kind}: HTML has no Unsubscribe link`);
+    for (const link of linksOf(footerText)) if (link !== unsubscribeLink && !inHtml(link)) {
+      const where = new URL(link).pathname;
+      footerOnlyInText[kind] ??= {};
+      footerOnlyInText[kind][where] = (footerOnlyInText[kind][where] ?? 0) + 1;
+    }
     for (const link of htmlLinks) if (!textLinks.includes(link) && !/unsubscribe/i.test(link)) problems.push(`${kind}: HTML link not in text: ${new URL(link).pathname.slice(0, 40)}`);
     // Opened on a phone at the day it went (the page's own reads carry the day too).
     const opened: unknown[] = [];
@@ -378,7 +398,7 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
   const afterUnsub = delivered.filter(mail => mail.row?.requestId === J4.requestId && mail.row?.kind === "robot_team_new_task" && mail.to.includes(A.email.toLowerCase()));
   if (acts.unsubscribe !== 200) problems.push(`unsubscribe below: ${JSON.stringify(acts.unsubscribe)}`);
   if (unsubUrl && afterUnsub.length) problems.push("unsubscribe below: the company still got the next new-job email");
-  save(`every-${stamp}.json`, { acts, kinds, problems, evidence });
+  save(`every-${stamp}.json`, { acts, kinds, footerOnlyInText, problems, evidence });
   console.log(JSON.stringify({ acts, kinds: Object.fromEntries(Object.entries(kinds).map(([k, v]) => [k, `${v.count} sent, subject up to ${v.maxSubject} chars`])), problems }, null, 1));
   expect.soft(problems).toEqual([]);
 });
