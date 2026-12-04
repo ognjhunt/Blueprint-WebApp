@@ -63,15 +63,18 @@ async function emulatorPatch(request: APIRequestContext, docPath: string, fields
 const value = (v: unknown): Record<string, unknown> => typeof v === "boolean" ? { booleanValue: v }
   : Array.isArray(v) ? { arrayValue: { values: v.map(value) } } : { stringValue: String(v) };
 
-/** The job's company sends, read straight from the emulator (ids are the companies'). */
+/** The job's company sends, read straight from the emulator: each send's company id. */
 async function sendIds(request: APIRequestContext, requestId: string): Promise<string[]> {
   const ids: string[] = [];
   let pageToken = "";
   for (let page = 0; page < 50; page++) {
-    const response = await request.get(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/inboundRequests/${requestId}/companySends?pageSize=300&mask.fieldPaths=__name__${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`,
+    const response = await request.get(`http://${FIRESTORE_EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/inboundRequests/${requestId}/companySends?pageSize=300&mask.fieldPaths=companyId${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`,
       { headers: { Authorization: "Bearer owner" } });
-    const body = await response.json() as { documents?: Array<{ name: string }>; nextPageToken?: string };
-    ids.push(...(body.documents ?? []).map(doc => doc.name.split("/").pop()!));
+    const body = await response.json() as { documents?: Array<{ name: string; fields?: { companyId?: { stringValue?: string } } }>;
+      nextPageToken?: string };
+    // Each send's own company id: its document is named `system-<company id>` (`jobAutoSend.ts`), which the first run compared
+    // with the bare id, and read every company as missing and every send as a stranger.
+    ids.push(...(body.documents ?? []).map(doc => doc.fields?.companyId?.stringValue ?? doc.name.split("/").pop()!));
     if (!body.nextPageToken) break;
     pageToken = body.nextPageToken;
   }
@@ -182,13 +185,17 @@ test("M-500: 500 companies; the harness stopped and killed mid-send and mid-deli
     out.sendsAfterStop = (await sendIds(request, site.requestId)).length;
     out.restarted = await startHarness(request, `${label}-${signal}`);
     t = Date.now();
+    // Each sweep after the restart: when it answered, and how many companies had a card then.
+    const sweeps: Array<{ answeredAtMs: number; sends: number }> = [];
     for (let i = 0; i < 20; i++) {
       const swept = await request.post(`${ORIGIN}/api/reliability/auto-send`, { timeout: 600_000 });
       expect(swept.ok()).toBe(true);
       const before = (await sendIds(request, site.requestId)).length;
+      sweeps.push({ answeredAtMs: Date.now() - t, sends: before });
       await sleep(500);
       if ((await sendIds(request, site.requestId)).length === before && before >= TOTAL) break;
     }
+    out.sweeps = sweeps;
     out.sweptAgainMs = Date.now() - t;
     const ids = await sendIds(request, site.requestId);
     out.sends = ids.length;
