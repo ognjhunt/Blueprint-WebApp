@@ -272,8 +272,12 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
   return posted;
 }
 
-/** The taps are over: the posted state, or the job page itself when the description left nothing to ask. */
-const tapsEnd = (page: Page) => page.locator(".dj-posted h1").or(page.getByRole("heading", { level: 1, name: "Your job" })).first();
+/**
+ * The taps are over: the posted state, or the job page itself when the description left nothing to ask. Not a "Your job"
+ * heading alone: the page draws one while its link and the job's status are read (`SelfCaptureUpload`), before the first
+ * question; at a script's pace the walk looked then and ended before the questions (stress test 2026-12-04, run m6c).
+ */
+export const tapsEnd = (page: Page) => page.locator(".dj-posted h1").or(page.getByTestId("described-job")).first();
 
 /** Walk the quick questions as the row says; the "N of M" count must never go backwards (brief 3e). */
 export async function walkTaps(posted: Posted) {

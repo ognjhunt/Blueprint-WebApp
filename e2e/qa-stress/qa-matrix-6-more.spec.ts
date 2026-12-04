@@ -22,7 +22,7 @@ import { pickSitePlace } from "../helpers/sitePlace";
 import { checkEmail } from "../../client/src/lib/emailAddress";
 import { approvedCompany, companyG, offerBody, payloadOf, publishOffer, tokenOf, type Approved } from "./qa-g-lib";
 import { matrix6Rows, type Row6 } from "./qa-matrix-6-data";
-import { MATRIX_DIR, RUN, checkRow, finding, leasedIp, newWatch, nextIp, rowDir, save, siteEmailFor, walkTaps, watchPage,
+import { MATRIX_DIR, RUN, checkRow, finding, leasedIp, newWatch, nextIp, rowDir, save, siteEmailFor, tapsEnd, walkTaps, watchPage,
   type Posted, type Watch } from "./qa-matrix-lib";
 
 test.describe.configure({ mode: "default", timeout: 300_000 });
@@ -172,7 +172,7 @@ async function postRow6(browser: Browser, row: Row6, watch: Watch): Promise<Post
 async function walkWrong(posted: Posted) {
   const { page } = posted;
   const heading = page.locator("#dj-taps-question");
-  const end = page.locator(".dj-posted h1").or(page.getByRole("heading", { level: 1, name: "Your job" })).first();
+  const end = tapsEnd(page);
   for (let step = 0; step < 14; step++) {
     await expect(heading.or(end).first()).toBeVisible({ timeout: 30_000 });
     if (await end.isVisible().catch(() => false)) break;
