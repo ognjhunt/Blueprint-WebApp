@@ -74,7 +74,7 @@ numbered road or a rural route's box, coordinates at the end of a sentence, a ph
 with its dot in brackets, and anything of that kind in the job's success rule, which the hold did not read (S-37 to S-41,
 S-48). Nineteen files that write emails were never checked for "no price" and the other promises (S-45). Five pages
 moved as they loaded (S-51, S-53, S-54, S-57 and S-61, and the companies list on an iPhone, S-60), and in high-contrast mode the main buttons and the steps of a job lost their
-edges and marks (S-56). After "Your jobs ›" the keyboard's place was the page's body for a moment (S-62). Twenty-nine faults in the test's own drivers were fixed too, so each result is the product's.
+edges and marks (S-56). After "Your jobs ›" the keyboard's place was the page's body for a moment (S-62). Thirty faults in the test's own drivers were fixed too, so each result is the product's.
 
 **For the owner to decide** (the list above). The deletion request now 45 days old should be completed today (item 1).
 Three items are new: the Privacy Policy says a job closes after 12 months with no activity, and nothing closes it (item
