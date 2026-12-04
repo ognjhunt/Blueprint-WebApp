@@ -259,7 +259,7 @@ for (const row of ROWS) {
       expect6: row.expect6, why: row.why, sent: posted.sent, refused: posted.refused, placeSeen: posted.placeSeen,
       typedEmail: live.typedEmail ? live.typedEmail.replace(/^[^@]+/, "*") : undefined };
     try {
-      if (row.expect6 === "refused-place" || row.expect6 === "refused-email") {
+      if (row.expect6.startsWith("refused-")) {
         finding(row.id, "B-refused-on-form-sends-nothing", posted.sent === 0, { sent: posted.sent, refused: posted.refused });
         finding(row.id, `B-${row.expect6}-says-why`, Boolean(posted.refused?.words.length), posted.refused);
         return;

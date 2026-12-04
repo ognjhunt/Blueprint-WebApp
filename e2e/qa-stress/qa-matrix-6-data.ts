@@ -40,7 +40,7 @@ export type Row6 = MatrixRow & {
   planted?: string[];
   /** What the row is about, for the report. */
   why?: string;
-  expect6: MatrixRow["expect"] | "refused-place" | "refused-email" | "observe";
+  expect6: MatrixRow["expect"] | "refused-place" | "refused-email" | "refused-description" | "observe";
 };
 
 const AUSTIN = { label: "Austin, TX", city: "Austin", state: "TX" };
@@ -109,7 +109,9 @@ const SHAPES: Array<[string, string, Partial<Row6>?]> = [
   ["numbered-steps", "1) Take a tote from the rack. 2) Scan it. 3) Put it on the cart. 4) Push the cart to packing. Repeat 60 times an hour."],
   ["question", "Could a robot pack our boxes?"],
   ["negative", "We don't want a robot on the line itself; we only want the full cartons taken off the end of the conveyor and stacked."],
-  ["only-numbers", "300 40 12 2 8 5 6"],
+  // No letter: the form treats it as an empty description and says "Say what the robot should do." (A-13, 2026-11-29,
+  // `jobDescriptionHasWords`); the row expected it listed (stress test 2026-12-04, run m6d).
+  ["only-numbers", "300 40 12 2 8 5 6", { expect6: "refused-description", why: "no letter: refused as an empty description" }],
   ["ranges-units", "Move 10k/day cartons, 5-15kg each, 1/2 in thick, over 3 shifts, 24/7, from the conveyor to the pallet."],
   ["email-signature", "Move cartons from the conveyor to the pallet, 300 an hour.\n\n--\nDana Whitfield\nOperations Manager, Harbor Pack\nT: 512-555-0147\nwww.harborpack.example.test",
     { expect6: "held-words", secrets: ["512-555-0147", "harborpack.example.test", "Dana Whitfield"], planted: [] }],
@@ -220,7 +222,7 @@ function row(id: string, group: MatrixRow["group"], text: string, index: number,
   const taps6 = extra.taps6 ?? tapsAt(index);
   const expect6 = extra.expect6 ?? "listed";
   return { id, group, text, place: AUSTIN, viewport: width(), taps: plainTaps(taps6), taps6, placeMode: "pick", ...extra, expect6,
-    expect: expect6 === "observe" || expect6 === "refused-place" || expect6 === "refused-email" ? "listed" : expect6 } as Row6;
+    expect: expect6 === "observe" || expect6.startsWith("refused-") ? "listed" : expect6 } as Row6;
 }
 
 export function matrix6Rows(run: string): Row6[] {
