@@ -317,6 +317,18 @@ describe("the listing rule for a described job", () => {
     ["an APO address", "Move the cartons from the dock to the cart. Mail goes to PSC 1234, Box 5678, APO AE 09204."],
     ["an FPO address", "Move the cartons from the dock to the cart at Unit 2050 Box 4190, FPO AP 96522."],
     ["a DPO address", "Stack cartons onto the pallet, ship parts to Unit 8400 Box 0000, DPO AA 34002-0001"],
+    // Stress test 2026-12-04: a house number on a numbered road the road forms did not name, and a rural route's box.
+    ["a farm-to-market road address", "Move the cartons from the dock to the cart at 4500 FM 1625."],
+    ["a ranch-to-market road address", "Stack cartons onto the pallet at 12000 RM 2222, gate 3"],
+    ["a US route written with a space", "Move the cartons from the dock to the cart at 4500 US 290."],
+    ["a state route with its hyphen", "Stack cartons onto the pallet at 5000 NY-9 by the loading dock"],
+    ["an interstate written IH", "Move the cartons from the dock to the cart at 12000 N IH 35."],
+    ["a county road written CR", "Stack cartons onto the pallet at 123 CR 130"],
+    ["a loop road", "Move the cartons from the dock to the cart at 4500 Loop 360."],
+    ["a farm to market road written out", "Stack cartons onto the pallet off Farm to Market Road 1625"],
+    ["a rural route box", "Move the cartons from the dock to the cart. We are at RR 2 Box 152."],
+    ["a highway contract route box", "Stack cartons onto the pallet at HC 68 Box 23"],
+    ["a box and its rural route", "Stack cartons onto the pallet; mail to Box 152, RR 2"],
   ])("holds a sentence with %s (not listed; the site rewords it)", async (_name, sentence) => {
     expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
     patchJob(proven());
@@ -373,6 +385,10 @@ describe("the listing rule for a described job", () => {
     "Set the gripper over the bin at (0.277, -0.182, 0.539) m",
     "Move the AP 12000 units to the AE rack, then the APO tray",
     "Stack the DPO boxes 3 high on the pallet",
+    "Stack 4500 US 50 gallon drums on the rack",
+    "Run 4500 loop 3 cycles a shift and log each loop",
+    "Put box 152 on the cart and return the RR tray",
+    "Move the SH 30 parts and the CR 20 boxes to the bench",
   ])("keeps listing a clean sentence: %s", async sentence => {
     expect(describedJobSentenceHold(sentence)).toBeNull();
     patchJob(proven());

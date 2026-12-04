@@ -709,8 +709,9 @@ const ORDINAL_STREETS: readonly RegExp[] = [
  * Place forms a street pattern does not cover, each replaced by `[removed]` (2026-11-24):
  * - a highway, interstate or route with its number, and an exit after it ("Highway 99 near exit 23", "Hwy 101", "I-95",
  *   "US-101", "US Route 66", "SR 99", "Route 66"; "route 2" in lower case is a job's route, so "Route" needs its capital,
- *   and "US" alone needs its hyphen: "US 50 gallon drums" is not a road);
- * - a post office box ("PO Box 1182", "P.O. Box 7");
+ *   and "US" alone needs its hyphen: "US 50 gallon drums" is not a road); after a house number, the numbered roads this
+ *   does not name ("4500 FM 1625", "4500 US 290", "4500 TX-71", `NUMBERED_ROUTE_ADDRESSES`);
+ * - a post office box ("PO Box 1182", "P.O. Box 7"), and a rural route's box ("RR 2 Box 152", `RURAL_BOXES`);
  * - a postcode: British ("LS10 1AB"), Canadian ("K1A 0B1"), a US ZIP after a state's two letters ("CA 94607"), and a
  *   US military post office's ("APO AE 09204").
  */
@@ -766,6 +767,34 @@ const anyCaseWords = (words: Iterable<string>) => [...new Set(words)].filter(wor
 const COUNT_WORD = String.raw`(?:${anyCaseWords(COUNT_WORDS)})(?![\p{L}\p{N}])`;
 /** A number that a count word follows is a quantity ("12000 units"). */
 const NOT_A_COUNT = String.raw`(?![^\S\n]+${COUNT_WORD})`;
+/**
+ * A US address on a numbered road that `ROADS` does not name (stress test 2026-12-04: "4500 FM 1625", "12000 RM 2222",
+ * "4500 US 290", "4500 TX-71", "12000 N IH 35" and "123 CR 130" were listed whole and reached companies). With a house
+ * number and an optional direction: a Texas farm-to-market or ranch road (FM, RM, RR), a state highway (SH), an
+ * interstate written IH, a county road (CR), a US route written with a space, a loop, spur or beltway, or a state's two
+ * letters (or Michigan's M) joined to the number by a hyphen. Not a count ("4500 US 50 gallon drums"), and "Loop", "Spur"
+ * and "Beltway" need their capital ("run 4500 loop 3" is a job's loop). Written out ("Farm to Market Road 1625", "Ranch to
+ * Market Road 2222"), the road alone is one, as "Highway 99" is.
+ */
+const ROUTE_NAME = String.raw`(?:F\.?M\.?|R\.?M\.?|R\.?R\.?|S\.?H\.?|IH|C\.?R\.?|US|U\.S\.|Loop|Spur|Beltway|(?:${US_STATES}|M)(?=-))`;
+const FARM_OR_RANCH_ROAD = String.raw`(?:${anyCase("farm")}|${anyCase("ranch")})(?:[^\S\n]+|-)${anyCase("to")}(?:[^\S\n]+|-)`
+  + String.raw`${anyCase("market")}(?:[^\S\n]+(?:${anyCase("road")}|${anyCase("rd")}\.?))?`;
+const NUMBERED_ROUTE_ADDRESSES: readonly RegExp[] = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}])\d{1,6}[A-Za-z]?[^\S\n]+(?:(?:N|S|E|W|North|South|East|West)\.?[^\S\n]+)?${ROUTE_NAME}`
+    + String.raw`(?:[^\S\n]*-[^\S\n]*|[^\S\n]+)\d{1,4}[A-Z]?(?![\p{L}\p{N}])${NOT_A_COUNT}`, "gu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${FARM_OR_RANCH_ROAD}[^\S\n]*-?[^\S\n]*\d{1,4}(?![\p{L}\p{N}])`, "gu"),
+];
+/**
+ * A US rural mailing address: a rural route or highway contract route and its box, either way round ("RR 2 Box 152",
+ * "R.R. 2, Box 152", "HC 68 Box 23", "HCR 1 Box 9", "Star Route Box 12", "Box 152, RR 2"). Stress test 2026-12-04: listed
+ * whole. The route's name is required, so "box 152" alone stays a box.
+ */
+const RURAL_ROUTE = String.raw`(?:R\.?R\.?|H\.?C\.?R?\.?|${anyCase("rural")}[^\S\n]+${anyCase("route")}|${anyCase("star")}[^\S\n]+${anyCase("route")}`
+  + String.raw`|${anyCase("highway")}[^\S\n]+${anyCase("contract")}(?:[^\S\n]+${anyCase("route")})?)`;
+const RURAL_BOXES: readonly RegExp[] = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${RURAL_ROUTE}(?:[^\S\n]*\d{1,4})?,?[^\S\n]*${anyCase("box")}[^\S\n]*#?[^\S\n]*\d{1,6}(?![\p{L}\p{N}])`, "gu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${anyCase("box")}[^\S\n]*#?[^\S\n]*\d{1,6},?[^\S\n]+${RURAL_ROUTE}[^\S\n]*\d{1,4}(?![\p{L}\p{N}])`, "gu"),
+];
 const POSTCODES = [
   // British: the outward code, one space, a digit and two letters the inward code may hold (never C, I, K, M, O or V).
   // The space is required, so a part number ("M12AB") is not one.
@@ -820,7 +849,7 @@ const CONTINENTAL_STREETS: readonly RegExp[] = [
   new RegExp(String.raw`(?<![\p{L}\p{N}])${NAME_FIRST_ROMANCE}(?![\p{L}\p{N}])`, "gu"),
   new RegExp(String.raw`(?<![\p{L}\p{N}])${GERMANIC_STREET}(?![\p{L}\p{N}])`, "gu"),
 ];
-const PLACE_FORMS: readonly RegExp[] = [ROADS, PO_BOX, ...POSTCODES, ...CONTINENTAL_STREETS];
+const PLACE_FORMS: readonly RegExp[] = [ROADS, ...NUMBERED_ROUTE_ADDRESSES, PO_BOX, ...RURAL_BOXES, ...POSTCODES, ...CONTINENTAL_STREETS];
 /**
  * The address before a postal code: on its line, up to six comma-separated parts, each a unit ("Unit 7", "Suite 5B"), a
  * number and capitalised words ("12 Mill Road"), capitalised words and a number ("Damrak 1"), or capitalised words with
