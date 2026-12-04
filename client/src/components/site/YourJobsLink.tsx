@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { YOUR_JOBS_FAILED, YOUR_JOBS_LINK, YOUR_JOBS_SENT } from "@/lib/siteJobs";
 
 /**
@@ -9,9 +9,10 @@ import { YOUR_JOBS_FAILED, YOUR_JOBS_LINK, YOUR_JOBS_SENT } from "@/lib/siteJobs
 export function YourJobsLink({ token }: { token: string }) {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
   // The answer replaces the button the keyboard was on: it is said in a status region that is on the page from the
-  // start (one created with its words is not reliably read out), and it takes focus.
+  // start (one created with its words is not reliably read out), and it takes focus in the commit that draws it (a layout
+  // effect): an effect after the commit left focus on the page's body for a moment, longer on a busy machine.
   const answer = useRef<HTMLParagraphElement | null>(null);
-  useEffect(() => { if (state === "sent") answer.current?.focus(); }, [state]);
+  useLayoutEffect(() => { if (state === "sent") answer.current?.focus(); }, [state]);
   async function press() {
     if (state === "sending") return;
     setState("sending");

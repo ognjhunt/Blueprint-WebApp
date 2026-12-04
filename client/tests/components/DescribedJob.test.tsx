@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AddVideoCard, DescribedAgreement, DescribedJobStatus, HELD_AT_LABEL, PostedState, QuickTaps,
-  StartProgress, TAPS_MAX, sanitizeDescribedView } from "@/components/site/DescribedJob";
+  StartProgress, SUCCESS_RULE_LABEL, TAPS_MAX, sanitizeDescribedView } from "@/components/site/DescribedJob";
 import { SITE_START_CONSENT_DESCRIBED_V7 } from "@/lib/siteStartConsent";
 import { AFTER_APPLICATION_JOB_FACT_KEYS } from "@/lib/jobFacts";
 import { postingTapKeys } from "@/lib/adaptiveTaps";
@@ -239,6 +239,37 @@ describe("a described job's own pieces", () => {
     expect(within(status).getByText("For the layout, call our shift lead on 512-555-0147 any morning.")).toBeInTheDocument();
     // Only while it waits for its words.
     expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "proof", askers: 0, heldAt: ["a"] })).not.toHaveProperty("heldAt");
+  });
+
+  // Stress test 2026-12-04: a success rule with a precise place now holds the job, as the description does. The page quotes
+  // it and offers it under the description to reword; saved, both go together. A rule emptied is saved as not known.
+  it("offers a success rule that holds the job to reword beside the description, and saves both", async () => {
+    const rule = "Done when the carton is on the cart at 30.2672, -97.7431.";
+    const view = sanitizeDescribedView({ posted: true, listed: false, waiting: "words", askers: 0, heldAt: [rule], heldSuccessRule: rule })!;
+    expect(view.heldSuccessRule).toBe(rule);
+    const fetched = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetched);
+    const onChanged = vi.fn();
+    render(<DescribedJobStatus token="tok" view={view} sentence="Stack cartons onto the pallet." onChanged={onChanged} />);
+    const status = screen.getByTestId("described-status");
+    expect(within(status).getByText(rule, { selector: "q" })).toBeInTheDocument();
+    const field = within(status).getByRole("textbox", { name: SUCCESS_RULE_LABEL });
+    expect(field).toHaveValue(rule);
+    fireEvent.change(field, { target: { value: "Done when the carton is on the cart upright." } });
+    fireEvent.click(within(status).getByRole("button", { name: "Save and post" }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(JSON.parse(String((fetched.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ confirmedBy: "site",
+      summary: "Stack cartons onto the pallet.", successCriteria: { successDefinition: "Done when the carton is on the cart upright.",
+        successRate: null, cycleTimeSeconds: null, unknown: false } });
+    // Emptied: saved as not known, so companies read no success rule.
+    fireEvent.change(field, { target: { value: "  " } });
+    fireEvent.click(within(status).getByRole("button", { name: "Save and post" }));
+    await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String((fetched.mock.calls[1] as unknown as [string, RequestInit])[1].body)).successCriteria)
+      .toEqual({ successDefinition: null, successRate: null, cycleTimeSeconds: null, unknown: true });
+    // A job held for its description alone offers no success rule field, and sends none.
+    expect(sanitizeDescribedView({ posted: true, listed: false, waiting: "words", askers: 0 })).not.toHaveProperty("heldSuccessRule");
+    expect(sanitizeDescribedView({ posted: true, listed: true, askers: 0, heldSuccessRule: rule })).not.toHaveProperty("heldSuccessRule");
   });
 
   // Stress test 2026-11-29 (H-22): "Save and post" was disabled while it saved and then replaced by the new status, so the

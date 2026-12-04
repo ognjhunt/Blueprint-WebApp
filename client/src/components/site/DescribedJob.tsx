@@ -66,6 +66,8 @@ export const STATUS_NO_COMPANY_LINE = "Your job goes to companies as soon as one
 export const STATUS_REWORD = "Reword your job";
 export const REWORD_LINE = "Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.";
 export const REWORD_SAVE = "Save and post";
+/** The success rule's field, as the start form names it under "Add details". */
+export const SUCCESS_RULE_LABEL = "What counts as success?";
 export const REWORD_FAILED = "Your job could not be saved. Try again.";
 export const STATUS_NOT_POSTED = "Not posted yet";
 /** A described job not listed for a reason that is not the site's step (a hold, the site closed it): said plainly. */
@@ -276,6 +278,8 @@ export type DescribedView = { posted: boolean; listed: boolean; waiting?: "words
   card?: true;
   /** Held for a detail in its words: the parts of the site's own description that hold it, quoted (at most three). */
   heldAt?: string[];
+  /** Held for a detail in its success rule (stress test 2026-12-04): the rule as the site typed it, offered to reword. */
+  heldSuccessRule?: string;
   /** The job's poster has not proven its email yet (owner, 2026-12-02: the job is listed all the same). */
   unproven?: true;
   /**
@@ -292,6 +296,8 @@ export function sanitizeDescribedView(value: unknown): DescribedView | null {
     ...(raw.agreementAvailable === true && raw.card === true ? { card: true as const } : {}),
     ...(raw.waiting === "words" && Array.isArray(raw.heldAt) && raw.heldAt.length
       ? { heldAt: raw.heldAt.filter((part): part is string => typeof part === "string" && part.length > 0 && part.length <= 320).slice(0, 3) } : {}),
+    ...(raw.waiting === "words" && typeof raw.heldSuccessRule === "string" && raw.heldSuccessRule.trim() && raw.heldSuccessRule.length <= 1000
+      ? { heldSuccessRule: raw.heldSuccessRule } : {}),
     ...(raw.unproven === true ? { unproven: true as const } : {}),
     ...(raw.unproven === true && typeof raw.sentTo === "string" && raw.sentTo.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.sentTo)
       ? { sentTo: raw.sentTo } : {}),
@@ -419,7 +425,8 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {chip("wait", <PenLine size={15} aria-hidden="true" />, STATUS_REWORD)}
     <p className="dj-status-line">{REWORD_LINE}</p>
     {view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}
-    <RewordForm token={token} sentence={sentence ?? ""} onSaved={() => { reworded.arm(); onChanged(); }} />
+    <RewordForm token={token} sentence={sentence ?? ""} successRule={view.heldSuccessRule}
+      onSaved={() => { reworded.arm(); onChanged(); }} />
   </div>;
   // Not listed for another reason (Blueprint's hold, a rights hold, the site closed it): said plainly, with no step.
   return <div className="dj-status" data-testid="described-status" tabIndex={-1} ref={reworded.target}>
@@ -440,11 +447,20 @@ export const REWORD_SAVED = "Saved.";
  * friction audit S-4). It may be long (owner, 2026-11-30: up to 5,000 characters), so its box grows with it as the start
  * form's does.
  */
-export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label = STATUS_REWORD, saveLabel = REWORD_SAVE, savedLine }: {
-  token: string; sentence: string; onSaved: (sentence: string) => void; id?: string; label?: string; saveLabel?: string;
+export function RewordForm({ token, sentence, successRule, onSaved, id = "dj-reword", label = STATUS_REWORD, saveLabel = REWORD_SAVE,
+  savedLine }: {
+  token: string; sentence: string; id?: string; label?: string; saveLabel?: string;
+  /** Saved: the description, and the success rule when it was offered (null: emptied, saved as not known). */
+  onSaved: (sentence: string, successRule?: string | null) => void;
+  /**
+   * The success rule, when it holds the job (`heldSuccessRule`): offered under the description to reword, and saved with
+   * it. Emptied, the job keeps no success rule (saved as not known). Absent, the job's success rule is left as it is.
+   */
+  successRule?: string;
   /** Said under the box once saved, while the form stays on the page. */
   savedLine?: string }) {
   const [text, setText] = useState(sentence);
+  const [rule, setRule] = useState(successRule ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -455,17 +471,24 @@ export function RewordForm({ token, sentence, onSaved, id = "dj-reword", label =
     try {
       const response = await fetch(`/api/site-task-brief/${encodeURIComponent(token)}/confirm`, {
         method: "POST", headers: await withCsrfHeader({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ confirmedBy: "site", summary: text.trim() }),
+        body: JSON.stringify({ confirmedBy: "site", summary: text.trim(), ...(successRule === undefined ? {} : {
+          successCriteria: rule.trim() ? { successDefinition: rule.trim(), successRate: null, cycleTimeSeconds: null, unknown: false }
+            : { successDefinition: null, successRate: null, cycleTimeSeconds: null, unknown: true } }) }),
       });
       if (!response.ok) throw new Error();
       setSaved(true);
-      onSaved(text.trim());
+      onSaved(text.trim(), successRule === undefined ? undefined : rule.trim() || null);
     } catch { setError(REWORD_FAILED); }
     finally { setBusy(false); }
   }
   return <form className="dj-reword" onSubmit={save} aria-label={label}>
     <label className="dj-visually-hidden" htmlFor={id}>Describe the job</label>
     <BareGrowingTextarea id={id} rows={4} maxRows={14} value={text} maxLength={JOB_DESCRIPTION_MAX_LENGTH} onChange={event => { setText(event.target.value); setSaved(false); }} />
+    {successRule !== undefined && <>
+      <label className="dj-reword-label" htmlFor={`${id}-success`}>{SUCCESS_RULE_LABEL}</label>
+      <BareGrowingTextarea id={`${id}-success`} rows={2} maxRows={6} value={rule} maxLength={1000}
+        onChange={event => { setRule(event.target.value); setSaved(false); }} />
+    </>}
     <button type="submit" className="bare-button" disabled={!busy && !text.trim()} {...busyButton(busy)}>{busy ? "Saving…" : saveLabel}</button>
     {saved && savedLine && <p className="dj-status-line" role="status">{savedLine}</p>}
     {error && <p className="dj-error" role="alert">{error}</p>}

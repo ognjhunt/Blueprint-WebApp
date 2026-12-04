@@ -52,7 +52,7 @@ import { projectWebsiteCaptureRights } from "./websiteCaptureRights";
 import { isInternalTestJob, isInternalTestRecordingGrant } from "./internalTestJob";
 import { recordedWebsiteJobNoGrantEnding } from "./websiteJobWindowEnding";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
-import { describedJobSentenceHold, describedJobShares, postedAsDescribedJob } from "./describedJob";
+import { describedJobSentenceHold, describedJobShares, describedJobWordsHold, postedAsDescribedJob } from "./describedJob";
 import { olderJobCardBasis } from "./olderJobCard";
 import { recheckAfterMs } from "./dueSweep";
 
@@ -101,7 +101,7 @@ export type TeamJobClosedReason =
   | "simulation_not_ready"
   /** The required company video is not available for this capture (a job with no v7 agreement: `describedJobShares`). */
   | "video_required"
-  /** A described job whose sentence holds a contact detail or a street address (`describedJobSentenceHold`): reworded first. */
+  /** A described job whose words hold a contact detail or a street address (`describedJobWordsHold`): reworded first. */
   | "described_words_held"
   /** Listed as a described job (v7): no video yet, so no simulation and no "Ready". */
   | "no_video_yet"
@@ -165,7 +165,7 @@ export interface TeamJobAccessContext {
   /** Verified on production reads from the current capture's stored company clip. */
   companyVideoReady?: boolean;
   /** The site's brief (`siteTaskBriefs/{id}`), or null when it has none. */
-  brief?: { summary?: string | null; confirmedAtIso?: string | null } | null;
+  brief?: { summary?: string | null; confirmedAtIso?: string | null; successCriteria?: unknown } | null;
   /** The stored preparation state of the job's current capture (`website_preparation.status.state`), or null. */
   preparationState?: string | null;
   /** The company simulation of the current capture is stored (`storedCompanySimulation`). Absent reads as not ready. */
@@ -254,15 +254,16 @@ export function teamJobAccess(record: RecordLike, context: TeamJobAccessContext 
   if (!byRecording || context.companyVideoReady === false) {
     if (card) return olderJobCardAccess(listing.details, context);
     if (!described) return closed("video_required");
-    // The sentence is screened wherever the caller read the brief (every company-facing read does, `loadCompanyJobAccess`).
-    if (context.brief !== undefined && describedJobSentenceHold(context.brief?.summary)) return closed("described_words_held");
+    // The sentence and the success rule are screened wherever the caller read the brief (every company-facing read does,
+    // `loadCompanyJobAccess`).
+    if (context.brief !== undefined && describedJobWordsHold(context.brief)) return closed("described_words_held");
     return { listed: true, evaluationAvailable: false, reason: "no_video_yet", described: true,
       details: listingDetailsForSentence(listing.details, context.brief?.summary) };
   }
   // A job posted from its description (owner, 2026-11-29) keeps its sentence's hold once its video would list it (finding
   // D-12): a sentence holding a contact detail or a street address keeps the job held,
   // and its page asking for a reword, after a video is added, as it does without one.
-  if (postedAsDescribedJob(raw) && context.brief !== undefined && describedJobSentenceHold(context.brief?.summary))
+  if (postedAsDescribedJob(raw) && context.brief !== undefined && describedJobWordsHold(context.brief))
     return closed("described_words_held");
   const details = listingDetailsForSentence(listing.details, context.brief?.summary);
   if (!rights.derived_scene_generation_allowed)
@@ -292,7 +293,8 @@ export function unlistedJobRecheckAtMs(record: RecordLike, nowMs: number): numbe
 
 /**
  * An older job listed as its card (`olderJobCard.ts`): read as a described job with no video, its sentence held for a
- * contact detail or a street address as a described job's is (`describedJobSentenceHold`).
+ * contact detail or a street address as a described job's is (`describedJobSentenceHold`). Companies read a card's
+ * sentence alone, never a success rule, so its success rule holds nothing.
  */
 function olderJobCardAccess(details: TaskListingDetails, context: TeamJobAccessContext): TeamJobAccess {
   if (context.brief !== undefined && describedJobSentenceHold(context.brief?.summary))
@@ -337,7 +339,7 @@ export async function loadCompanyJobAccess(requestId: string, given?: Record<str
   const preparationState = preparation?.selector?.request_id === requestId && typeof preparation?.status?.state === "string"
     ? preparation.status.state : null;
   const briefForAccess = brief ? { summary: typeof brief.summary === "string" ? brief.summary : null,
-    confirmedAtIso: typeof brief.confirmedAtIso === "string" ? brief.confirmedAtIso : null } : null;
+    confirmedAtIso: typeof brief.confirmedAtIso === "string" ? brief.confirmedAtIso : null, successCriteria: brief.successCriteria ?? null } : null;
   const clipShown = await companyClipShown(requestId, captureId, session, read);
   const clip = clipShown?.clip ?? null;
   const privateClip = clip?.permission_basis === "internal_test";

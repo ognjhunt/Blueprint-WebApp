@@ -190,11 +190,16 @@ export async function siteBrowser(browser: Browser, ip: string, missing: string[
 }
 
 /** Post from the start form (no video), as a site does; returns the job page's token and the request's body. */
-export async function postViaForm(page: Page, input: { email: string; place?: string; task: string }, caseName?: string) {
+export async function postViaForm(page: Page, input: { email: string; place?: string; task: string; success?: string }, caseName?: string) {
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
   await page.locator("#start-task").fill(input.task);
   await page.locator("#start-location").fill(input.place ?? "Columbus, Ohio");
   await page.locator("#start-email").fill(input.email);
+  // The success rule, under "Add details" ("What counts as success?").
+  if (input.success !== undefined) {
+    await page.locator("summary", { hasText: "Add details" }).click();
+    await page.locator("#start-success").fill(input.success);
+  }
   await pickSitePlace(page);
   const posted = page.waitForRequest(request => request.method() === "POST" && new URL(request.url()).pathname === "/api/inbound-request");
   await page.getByRole("button", { name: "Post my job", exact: true }).click();

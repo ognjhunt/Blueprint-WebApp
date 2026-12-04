@@ -193,9 +193,12 @@ export async function listedJob(page: Page, request: APIRequestContext, missing:
   return { site, jobUrl, ...started };
 }
 
-let staffToken: string | null = null;
+// The promise, not its token: callers at once (stress test lane M's pool of twelve) each made the account in the same
+// millisecond, and all but one were refused (EMAIL_EXISTS).
+let staffToken: Promise<string> | null = null;
 export async function staff(request: APIRequestContext) {
-  if (!staffToken) staffToken = await account(request, `journey-staff-${Date.now()}@example.invalid`, "journey-staff-pass", { admin: true });
+  staffToken ??= account(request, `journey-staff-${Date.now()}@example.invalid`, "journey-staff-pass", { admin: true })
+    .catch(error => { staffToken = null; throw error; });
   return staffToken;
 }
 

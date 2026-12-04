@@ -15,6 +15,12 @@ interface AuthContextType {
   userData: UserData | null;
   tokenClaims: IdTokenResult["claims"] | null;
   loading: boolean;
+  /**
+   * This browser holds a saved sign-in and Firebase has not yet said whose it is. `currentUser` is null meanwhile, so a page
+   * that shows "Sign in" or the account by it draws neither now: drawn, "Sign in" gave way to the account a moment later and
+   * moved what stood beside it (stress test 2026-12-04, S-54).
+   */
+  accountPending?: boolean;
   signIn: (email: string, password: string) => Promise<string>;
   signUp: (email: string, password: string, name?: string) => Promise<string>;
   signInWithGoogle: () => Promise<string | void>;
@@ -297,6 +303,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
   /** The auth listener has answered once (a user or none), or this browser was found to hold no session. */
   const authStateKnown = React.useRef(false);
+  // A saved sign-in in local or session storage, not read yet (`accountPending`); ends with the listener's first answer,
+  // its failure or its timeout.
+  const [accountPending, setAccountPending] = React.useState(() => !operatorQaAuth.enabled && hasPersistedFirebaseAuthSession());
 
   const normalizeUserData = React.useCallback((data: UserData | null) => {
     if (!data) {
@@ -432,6 +441,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const startAuthListener = () => {
       fallbackTimeout = setTimeout(() => {
         console.warn("Auth initialization timed out. Rendering app without auth state.");
+        setAccountPending(false);
         setLoading(false);
       }, 8000);
 
@@ -466,12 +476,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               }
               authStateKnown.current = true;
               clearFallbackTimeout();
+              setAccountPending(false);
               setLoading(false);
             },
             (error) => {
               console.error("Auth state change listener error:", error);
               authStateKnown.current = true;
               clearFallbackTimeout();
+              setAccountPending(false);
               setLoading(false);
             },
           );
@@ -479,6 +491,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.error("Failed to initialize auth state listener:", error);
           clearFallbackTimeout();
           if (isMounted) {
+            setAccountPending(false);
             setLoading(false);
           }
         }
@@ -508,6 +521,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         authStateKnown.current = true;
+        setAccountPending(false);
         setLoading(false);
       });
       cancelScheduledAuthListener = () => {
@@ -837,6 +851,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     userData,
     tokenClaims,
     loading,
+    accountPending: accountPending && !currentUser,
     signIn,
     signUp,
     signInWithGoogle,

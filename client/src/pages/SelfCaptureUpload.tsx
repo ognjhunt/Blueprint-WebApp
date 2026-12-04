@@ -440,6 +440,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // The last read failed on our side (5xx, the network, a timeout). Past the hold the page says so, with a retry, and
   // keeps the last applicants it read, dated (stress test, 2026-11-24). A refused read (4xx) is not this: it is unknown.
   const [statusReadFailing, setStatusReadFailing] = useState(false);
+  // Whether the job's status has been read once, either way: the filming step opened from a link waits for it (S-53).
+  const [statusReadOnce, setStatusReadOnce] = useState(false);
   const lastStatusReadAt = useRef<number | null>(null);
   // When the server last gave an outlook in time. A late one keeps that outlook only within the same hold as a kept
   // status; past it the page shows its plain working screen, never a phase it can no longer vouch for.
@@ -657,6 +659,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     // simulation link cleared. A read that fails on our side (5xx, the network, a timeout) after a good one keeps
     // that status, said with its time, within the hold; otherwise the status is unknown, as it is before any read.
     const readFailed = (refused: boolean) => {
+      setStatusReadOnce(true);
       setStatusReadFailing(!refused);
       const at = lastStatusReadAt.current;
       if (!refused && at !== null && Date.now() - at < LAST_STATUS_HOLD_MS) { setStatusStale(true); return; }
@@ -690,6 +693,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
           setStatusReadAt(readAt);
           setStatusStale(false);
           setStatusReadFailing(false);
+          setStatusReadOnce(true);
           setCurrentStatusKnown(true);
           setBlueprintActionPending(data.status.outcome?.actionOwner === "blueprint" || data.status.outcome?.actionOwner === "none");
           setHeldWithoutStep(data.status.outcome?.actionOwner === "none");
@@ -918,9 +922,20 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // the one box its page uses to reword the sentence, with "Save", and never asks a name (owner, 2026-11-30; S-4). Its
   // other answers stay with the job page's quick questions. An older video job keeps the longer editor, its name optional.
   const postedFromDescription = status?.companyStatus?.described?.posted === true;
-  const describedEditor = scope === "owner" && brief ? <RewordForm token={token} sentence={brief.summary} id="job-reword"
+  // A success rule that holds the job (`heldSuccessRule`; stress test 2026-12-04, S-48) is offered beside the description
+  // here too: once a video was added, the job page's own reword form is gone, and the rule could not be changed. Keyed by
+  // the rule, so a form drawn before the status came is drawn again with it, never offering an empty box that would save
+  // over the held rule.
+  const heldSuccessRule = status?.companyStatus?.described?.heldSuccessRule;
+  const describedEditor = scope === "owner" && brief ? <RewordForm key={heldSuccessRule ?? "no-held-rule"} token={token}
+    sentence={brief.summary} successRule={heldSuccessRule} id="job-reword"
     label={EDIT_JOB_LABEL} saveLabel={REWORD_SAVE_CHANGE} savedLine={REWORD_SAVED}
-    onSaved={summary => { setBrief(current => current ? { ...current, summary } : current); setStatusRefresh(value => value + 1); }} /> : null;
+    onSaved={(summary, rule) => {
+      setBrief(current => current ? { ...current, summary, ...(rule === undefined ? {} : { successCriteria: rule
+        ? { successDefinition: rule, successRate: null, cycleTimeSeconds: null, unknown: false }
+        : { successDefinition: null, successRate: null, cycleTimeSeconds: null, unknown: true } }) } : current);
+      setStatusRefresh(value => value + 1);
+    }} /> : null;
   const briefSection = scope !== "owner" || !brief || withdrawn ? null : editingBrief ? (
     <details open id="job-brief-editor" style={{ marginBottom: "8px" }}>
       <summary>{EDIT_JOB_LABEL}</summary>
@@ -1154,6 +1169,13 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   const describedActFirst = describedRespondFirst || (Boolean(describedOffers) && offersToActOn(companyStatus?.pilotOffers, companyStatus?.companies));
   // The filming step "Add a video" opens: only the job's sentence, how to film and the recording agreement (one action).
   const addingVideo = describedStep === "video" && !saved && Boolean(companyStatus?.described);
+  // "Add a video" opens the step at once: the job's status is already read. Opened from a link (`?step=video`, also the
+  // email "A company asked to see your job"), the step waits for the first read, as tall as the screen, its way back and
+  // heading already drawn: drawn before it, the read then put "‹ Back to my job" above the agreement and the withdrawal
+  // below it, and "Agree and continue" moved down a second after the page came (stress test 2026-12-04, S-53). A read
+  // that fails or is refused shows the step all the same.
+  const videoStepWaiting = scope === "owner" && describedStep === "video" && !saved && !withdrawn
+    && (link.status === "checking" || (link.status === "held" && !currentStatusKnown && !statusReadOnce));
   // The same on a job with a video (owner, 2026-11-30; S-11): what waits on the site under Applicants or among the
   // offers comes right under the title, before what companies read, the first look and the quick questions.
   const responsesSection = answer ? <JobCompanyResponses token={token} sharing={answer.sharing} activity={answer.companies}
@@ -1226,11 +1248,16 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* Whether a press refused for lack of the emailed link's proof is offered the 6-digit code beside it (S-2). */}
       <SiteProofCodeContext.Provider value={proofCode}>
       <BareScreen className={saved && view === "main" ? "site-job-status"
-        : view === "main" && described && !describedStep ? "jp-screen" : undefined}>
+        : view === "main" && described && !describedStep ? "jp-screen" : view === "main" && videoStepWaiting ? "page-pending" : undefined}>
       {view === "details" && answer ? <SiteAnswerDetails answer={answer} onBack={closeView} onOpen={screen => openView(`details/${screen}`)} />
         : view.startsWith("details/") && answer ? <SiteAnswerDetail answer={answer} robotCheck={robotCheck} screen={view.slice(8) as DetailScreen} onBack={closeView} />
         : view === "settings" && settingsOpen ? settingsScreen
         : describedPage ? describedPage
+        : videoStepWaiting ? <>
+          <BareBack onClick={() => leaveDescribedStep(null)}>‹ Back to my job</BareBack>
+          <h1 tabIndex={-1}>Add a video</h1>
+          {statusUnknownNotice}
+        </>
         : waitingForStatus ? <>
           <h1 tabIndex={-1}>Your job</h1>
           {statusUnknownNotice}

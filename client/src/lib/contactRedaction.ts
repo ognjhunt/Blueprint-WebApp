@@ -65,7 +65,11 @@ function isPhone(candidate: string, following: string, wide = false, preceding =
   const digits = candidate.replace(/\D/g, "");
   if (digits.length < 7 || digits.length > 15) return false;
   const text = candidate.trim();
-  if (/\//.test(text) && !/^\+/.test(text)) return false; // fractions and "24/7"-style ratios, dates written with slashes
+  // Fractions and "24/7"-style ratios, dates written with slashes: not a phone number. Under the current rules one is when
+  // a word that calls comes just before it ("Call 512/555-0142") or it is written as an area code, a slash and a US
+  // number ("512/555-0142"): stress test 2026-12-04, listed whole.
+  if (/\//.test(text) && !/^\+/.test(text)
+    && !(wide && (CALLED_BEFORE.test(preceding) || /^\(?\d{3}\)?[^\S\n]*\/[^\S\n]*\d{3}[-.][^\S\n]*\d{4}$/.test(text)))) return false;
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return false; // an ISO date
   if (!wide && /^\d{1,3}(?:[ ,.]\d{3})+$/.test(text)) return false; // thousands: "1 200 000", "1.200.000"
   if (wide) {
@@ -133,6 +137,13 @@ const spelledAddress = (match: string) => {
   return ending && /^\p{Lu}\p{Ll}/u.test(ending) ? match : REMOVED;
 };
 const SPELLED_DOMAIN = /\b[A-Z0-9-]+(?:\s+dot\s+[A-Z0-9-]+)*\s+dot\s+(?:com|net|org|io|co|us|uk|ca|de|fr|eu|info|biz|ai|app|dev|shop|store|site|online|tech|me|nl|au|example)\b/gi;
+/**
+ * Under the current rules, a domain with its dots in brackets ("harborfresh[.]com", "harborfresh (dot) com",
+ * "harborfresh[dot]co[dot]uk"): stress test 2026-12-04, listed whole (an address written so held; a web address did not).
+ */
+const BRACKET_DOT = String.raw`\s*(?:\(\s*(?:dot|\.)\s*\)|\[\s*(?:dot|\.)\s*\]|\{\s*(?:dot|\.)\s*\})\s*`;
+const BRACKETED_DOMAIN = new RegExp(String.raw`\b[A-Z0-9-]+(?:${BRACKET_DOT}[A-Z0-9-]+)*${BRACKET_DOT}`
+  + String.raw`(?:${SPELLED_ENDING.join("|")}|[a-z]{2,24})\b`, "gi");
 /** A domain with a space before its ending: "siteplant .com". */
 const SPACED_DOMAIN = /\b[a-z0-9-]+\s+\.(?:com|net|org|io|co|us|uk|ca|de|fr|eu|info|biz|ai|app|dev|shop|store|site|online|tech|me|nl|au)\b/gi;
 /** An address without an ending ("owner@siteplant") or a bare handle ("@siteplant"). */
@@ -142,8 +153,9 @@ const HANDLE = /(?:\b[A-Z0-9._%+-]+)?@[A-Z0-9_](?:[A-Z0-9._-]*[A-Z0-9_])?/gi;
  * harborfreshfoods", "Instagram: harbor.fresh", "our tiktok is harborfresh"). The network's name stays; the handle goes.
  * A little word in the handle's place ("our instagram is the best") is not a handle.
  */
-const SOCIAL_NETWORK = "instagram|insta|facebook|twitter|tiktok|linkedin|youtube|snapchat|telegram|whatsapp|wechat|pinterest"
-  + "|bluesky|mastodon|discord|etsy";
+// "ig", "fb" and "reddit" (stress test 2026-12-04: "IG: harborfresh_foods" was listed whole).
+const SOCIAL_NETWORK = "instagram|insta|ig|facebook|fb|twitter|tiktok|linkedin|youtube|snapchat|telegram|whatsapp|wechat|pinterest"
+  + "|bluesky|mastodon|discord|etsy|reddit";
 const SOCIAL_HANDLE = new RegExp(`((?<![\\p{L}\\p{N}])(?:${SOCIAL_NETWORK})(?:\\s+(?:page|account|handle|profile|channel))?`
   + `(?:\\s*[:\\-\\u2013]\\s*|\\s+(?:as|at|is|under|called|named|handle|username|user)\\s+))`
   + `(?!(?:a|an|the|our|us|we|it|its|well|too|also|and|or|for|to|daily|today|now|soon|great|best|down|up|on|off)(?![\\p{L}\\p{N}_.]))`
@@ -207,6 +219,7 @@ export function removeContactDetails(text: string, rules: RedactionRules = CURRE
     .replace(SPELLED_DOMAIN, REMOVED)
     .replace(SPACED_DOMAIN, REMOVED)
     .replace(LINK, REMOVED);
+  if (wide) out = out.replace(BRACKETED_DOMAIN, REMOVED);
   // Any ending first, so "acme.co.nz" goes whole before the listed endings could take "acme.co" alone.
   if (wide) out = out.replace(ANY_DOMAIN, REMOVED);
   out = out.replace(BARE_DOMAIN, REMOVED).replace(HANDLE, REMOVED);
@@ -709,9 +722,11 @@ const ORDINAL_STREETS: readonly RegExp[] = [
  * Place forms a street pattern does not cover, each replaced by `[removed]` (2026-11-24):
  * - a highway, interstate or route with its number, and an exit after it ("Highway 99 near exit 23", "Hwy 101", "I-95",
  *   "US-101", "US Route 66", "SR 99", "Route 66"; "route 2" in lower case is a job's route, so "Route" needs its capital,
- *   and "US" alone needs its hyphen: "US 50 gallon drums" is not a road);
- * - a post office box ("PO Box 1182", "P.O. Box 7");
- * - a postcode: British ("LS10 1AB"), Canadian ("K1A 0B1"), and a US ZIP after a state's two letters ("CA 94607").
+ *   and "US" alone needs its hyphen: "US 50 gallon drums" is not a road); after a house number, the numbered roads this
+ *   does not name ("4500 FM 1625", "4500 US 290", "4500 TX-71", `NUMBERED_ROUTE_ADDRESSES`);
+ * - a post office box ("PO Box 1182", "P.O. Box 7"), and a rural route's box ("RR 2 Box 152", `RURAL_BOXES`);
+ * - a postcode: British ("LS10 1AB"), Canadian ("K1A 0B1"), a US ZIP after a state's two letters ("CA 94607"), and a
+ *   US military post office's ("APO AE 09204").
  */
 const EXIT = "(?:,?\\s*(?:near|at|off|by|past|before|after|to|from)\\s+(?:[Ee]xit|EXIT)\\s+\\d{1,4}[A-Za-z]?)?";
 const ROADS = new RegExp(`(?<![\\p{L}\\p{N}])(?:(?:${anyCase("state")}\\s+|${anyCase("us")}\\s+|${anyCase("county")}\\s+)?`
@@ -765,6 +780,34 @@ const anyCaseWords = (words: Iterable<string>) => [...new Set(words)].filter(wor
 const COUNT_WORD = String.raw`(?:${anyCaseWords(COUNT_WORDS)})(?![\p{L}\p{N}])`;
 /** A number that a count word follows is a quantity ("12000 units"). */
 const NOT_A_COUNT = String.raw`(?![^\S\n]+${COUNT_WORD})`;
+/**
+ * A US address on a numbered road that `ROADS` does not name (stress test 2026-12-04: "4500 FM 1625", "12000 RM 2222",
+ * "4500 US 290", "4500 TX-71", "12000 N IH 35" and "123 CR 130" were listed whole and reached companies). With a house
+ * number and an optional direction: a Texas farm-to-market or ranch road (FM, RM, RR), a state highway (SH), an
+ * interstate written IH, a county road (CR), a US route written with a space, a loop, spur or beltway, or a state's two
+ * letters (or Michigan's M) joined to the number by a hyphen. Not a count ("4500 US 50 gallon drums"), and "Loop", "Spur"
+ * and "Beltway" need their capital ("run 4500 loop 3" is a job's loop). Written out ("Farm to Market Road 1625", "Ranch to
+ * Market Road 2222"), the road alone is one, as "Highway 99" is.
+ */
+const ROUTE_NAME = String.raw`(?:F\.?M\.?|R\.?M\.?|R\.?R\.?|S\.?H\.?|IH|C\.?R\.?|US|U\.S\.|Loop|Spur|Beltway|(?:${US_STATES}|M)(?=-))`;
+const FARM_OR_RANCH_ROAD = String.raw`(?:${anyCase("farm")}|${anyCase("ranch")})(?:[^\S\n]+|-)${anyCase("to")}(?:[^\S\n]+|-)`
+  + String.raw`${anyCase("market")}(?:[^\S\n]+(?:${anyCase("road")}|${anyCase("rd")}\.?))?`;
+const NUMBERED_ROUTE_ADDRESSES: readonly RegExp[] = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}])\d{1,6}[A-Za-z]?[^\S\n]+(?:(?:N|S|E|W|North|South|East|West)\.?[^\S\n]+)?${ROUTE_NAME}`
+    + String.raw`(?:[^\S\n]*-[^\S\n]*|[^\S\n]+)\d{1,4}[A-Z]?(?![\p{L}\p{N}])${NOT_A_COUNT}`, "gu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${FARM_OR_RANCH_ROAD}[^\S\n]*-?[^\S\n]*\d{1,4}(?![\p{L}\p{N}])`, "gu"),
+];
+/**
+ * A US rural mailing address: a rural route or highway contract route and its box, either way round ("RR 2 Box 152",
+ * "R.R. 2, Box 152", "HC 68 Box 23", "HCR 1 Box 9", "Star Route Box 12", "Box 152, RR 2"). Stress test 2026-12-04: listed
+ * whole. The route's name is required, so "box 152" alone stays a box.
+ */
+const RURAL_ROUTE = String.raw`(?:R\.?R\.?|H\.?C\.?R?\.?|${anyCase("rural")}[^\S\n]+${anyCase("route")}|${anyCase("star")}[^\S\n]+${anyCase("route")}`
+  + String.raw`|${anyCase("highway")}[^\S\n]+${anyCase("contract")}(?:[^\S\n]+${anyCase("route")})?)`;
+const RURAL_BOXES: readonly RegExp[] = [
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${RURAL_ROUTE}(?:[^\S\n]*\d{1,4})?,?[^\S\n]*${anyCase("box")}[^\S\n]*#?[^\S\n]*\d{1,6}(?![\p{L}\p{N}])`, "gu"),
+  new RegExp(String.raw`(?<![\p{L}\p{N}])${anyCase("box")}[^\S\n]*#?[^\S\n]*\d{1,6},?[^\S\n]+${RURAL_ROUTE}[^\S\n]*\d{1,4}(?![\p{L}\p{N}])`, "gu"),
+];
 const POSTCODES = [
   // British: the outward code, one space, a digit and two letters the inward code may hold (never C, I, K, M, O or V).
   // The space is required, so a part number ("M12AB") is not one.
@@ -774,6 +817,10 @@ const POSTCODES = [
   // A US ZIP after a state's two capital letters, or after the state written out ("California 94501"); not a count
   // after a state ("Texas 12000 units", a third review of PR #1467).
   new RegExp(`(?<![\\p{L}\\p{N}])(?:${US_STATES}|${US_STATE_NAMES})\\s+\\d{5}(?:-\\d{4})?(?![\\p{L}\\p{N}])${NOT_A_COUNT}`, "gu"),
+  // A US military post office and its ZIP ("PSC 1234, Box 5678, APO AE 09204", "FPO AP 96522", "DPO AA 34002"): the
+  // military "state" (AA, AE or AP) is not a state, so the line above did not read it (stress test 2026-12-04: an APO
+  // address reached companies whole). The post office's name is required, so "the AP 12000 units" is a count.
+  /(?<![\p{L}\p{N}])(?:[Aa][Pp][Oo]|[Ff][Pp][Oo]|[Dd][Pp][Oo])[^\S\n]+(?:AA|AE|AP)[^\S\n]+\d{5}(?:-\d{4})?(?![\p{L}\p{N}])/gu,
   // Australian: a state and four digits after the town ("Fitzroy VIC 3065"). The two-letter states (ACT, NT, SA, WA)
   // need a comma before them ("Perth, WA 6000"): after a word they are a machine's model ("the Epson SA 2000", reviews
   // of PR #1467).
@@ -815,7 +862,7 @@ const CONTINENTAL_STREETS: readonly RegExp[] = [
   new RegExp(String.raw`(?<![\p{L}\p{N}])${NAME_FIRST_ROMANCE}(?![\p{L}\p{N}])`, "gu"),
   new RegExp(String.raw`(?<![\p{L}\p{N}])${GERMANIC_STREET}(?![\p{L}\p{N}])`, "gu"),
 ];
-const PLACE_FORMS: readonly RegExp[] = [ROADS, PO_BOX, ...POSTCODES, ...CONTINENTAL_STREETS];
+const PLACE_FORMS: readonly RegExp[] = [ROADS, ...NUMBERED_ROUTE_ADDRESSES, PO_BOX, ...RURAL_BOXES, ...POSTCODES, ...CONTINENTAL_STREETS];
 /**
  * The address before a postal code: on its line, up to six comma-separated parts, each a unit ("Unit 7", "Suite 5B"), a
  * number and capitalised words ("12 Mill Road"), capitalised words and a number ("Damrak 1"), or capitalised words with

@@ -15,7 +15,10 @@ import { FIND_JOBS_PATH, PARTNERS_PAGE_NAME, PARTNERS_SEO_DESCRIPTION, PARTNERS_
  * application. The header's "Find jobs" link lands here (owner, 2026-11-20).
  */
 export default function Partners() {
-  const signedIn = Boolean(useOptionalAuth()?.currentUser);
+  const auth = useOptionalAuth();
+  const signedIn = Boolean(auth?.currentUser);
+  // A saved sign-in still being read: neither link yet, its room kept (S-54).
+  const accountPending = !signedIn && auth?.accountPending === true;
   // The page loads after the browser has looked for the anchor, so /jobs#sample-job opens on the sample here.
   useEffect(() => {
     if (window.location.hash === "#sample-job") document.getElementById("sample-job")?.scrollIntoView?.({ block: "start" });
@@ -31,8 +34,9 @@ export default function Partners() {
           <div className="bare-company-next">
             <BareButton href="#partner-application">Apply to see jobs</BareButton>
             {/* Signed in already: straight to the jobs; signed out: the sign-in page, then the jobs. */}
-            <p className="bare-company-access">Already approved? {signedIn
-              ? <a href={BROWSE_JOBS_PATH}>See jobs</a> : <a href={jobLibrarySignInHref()}>Sign in</a>}</p>
+            <p className="bare-company-access">Already approved? {signedIn ? <a href={BROWSE_JOBS_PATH}>See jobs</a>
+              : accountPending ? <span className="bare-pending-room" aria-hidden="true">See jobs</span>
+              : <a href={jobLibrarySignInHref()}>Sign in</a>}</p>
           </div>
           <p className="bare-company-access"><a href="#sample-job">See a sample job</a></p>
         </BareScreen>

@@ -270,13 +270,13 @@ export async function enqueueTaskLifecycleNotification(params: { requestId: stri
 
 /**
  * A described job's state for its job link email (owner, 2026-11-29): whether its poster is already proven, and whether
- * its sentence (the brief's, as every company read takes it) is held; else null.
+ * its words (the brief's sentence and success rule, as every company read takes them) hold it; else null.
  */
 async function describedJobOf(requestId: string, record: Record<string, unknown> | undefined): Promise<DescribedEmailState | null> {
-  const { describedJobSentenceHold, describedJobShares, posterProven } = await import("./describedJob");
+  const { describedJobShares, describedJobWordsHold, posterProven } = await import("./describedJob");
   if (!describedJobShares(record)) return null;
   const brief = await db?.collection("siteTaskBriefs").doc(requestId).get().then(snapshot => snapshot.data()).catch(() => undefined);
-  return { proven: posterProven(record), held: describedJobSentenceHold(typeof brief?.summary === "string" ? brief.summary : null) !== null };
+  return { proven: posterProven(record), held: describedJobWordsHold(brief) !== null };
 }
 
 /**

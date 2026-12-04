@@ -71,7 +71,7 @@ const { createCaptureUploadToken } = await import("../utils/captureUploadToken")
 const { posterEmailKey } = await import("../utils/sitePoster");
 const { descriptionOnlyJobComplete, recordedWebsiteJobNoGrantEnding, sealWebsiteJobNoGrantEnding } = await import("../utils/websiteJobWindowEnding");
 const { buildTaskLifecycleNotification } = await import("../utils/taskLifecycleNotifications");
-const { describedJobSentenceHold, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
+const { describedJobSentenceHold, describedJobWordsHold, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
 const { companyMediaRefusal } = await import("../utils/companyJobPage");
 
 const ID = "req-described";
@@ -313,6 +313,28 @@ describe("the listing rule for a described job", () => {
     ["a handle in look-alike letters", "Stack cartons onto the pallet, we are on іnstagram as harborfreshfoods"],
     ["a spelled email in look-alike letters", "Stack cartons onto the pallet, write to ops at harborfresh dоt com"],
     ["a street in look-alike letters", "Stack cartons onto the pallet at 12 Testfield Rоad"],
+    // Stress test 2026-12-04: a US military mailing address (its "state" AA, AE or AP and a ZIP) was listed whole.
+    ["an APO address", "Move the cartons from the dock to the cart. Mail goes to PSC 1234, Box 5678, APO AE 09204."],
+    ["an FPO address", "Move the cartons from the dock to the cart at Unit 2050 Box 4190, FPO AP 96522."],
+    ["a DPO address", "Stack cartons onto the pallet, ship parts to Unit 8400 Box 0000, DPO AA 34002-0001"],
+    // Stress test 2026-12-04: a house number on a numbered road the road forms did not name, and a rural route's box.
+    ["a farm-to-market road address", "Move the cartons from the dock to the cart at 4500 FM 1625."],
+    ["a ranch-to-market road address", "Stack cartons onto the pallet at 12000 RM 2222, gate 3"],
+    ["a US route written with a space", "Move the cartons from the dock to the cart at 4500 US 290."],
+    ["a state route with its hyphen", "Stack cartons onto the pallet at 5000 NY-9 by the loading dock"],
+    ["an interstate written IH", "Move the cartons from the dock to the cart at 12000 N IH 35."],
+    ["a county road written CR", "Stack cartons onto the pallet at 123 CR 130"],
+    ["a loop road", "Move the cartons from the dock to the cart at 4500 Loop 360."],
+    ["a farm to market road written out", "Stack cartons onto the pallet off Farm to Market Road 1625"],
+    ["a rural route box", "Move the cartons from the dock to the cart. We are at RR 2 Box 152."],
+    ["a highway contract route box", "Stack cartons onto the pallet at HC 68 Box 23"],
+    ["a box and its rural route", "Stack cartons onto the pallet; mail to Box 152, RR 2"],
+    // Stress test 2026-12-04: a phone number with a slash, a web address with its dot in brackets, a handle after "IG".
+    ["a phone number with a slash after a word that calls", "Move the cartons from the dock to the cart. Call 512/555-0142."],
+    ["a US phone number with a slash", "Stack cartons onto the pallet; the desk is 512/555-0142"],
+    ["a web address with its dot in brackets", "Move the cartons from the dock to the cart. See harborfresh[.]com."],
+    ["a web address with (dot)", "Stack cartons onto the pallet, see harborfresh (dot) com for the plan"],
+    ["a handle after IG", "Move the cartons from the dock to the cart. IG: harborfresh_foods."],
   ])("holds a sentence with %s (not listed; the site rewords it)", async (_name, sentence) => {
     expect(describedJobSentenceHold(sentence)).toBe("contact_detail");
     patchJob(proven());
@@ -327,6 +349,18 @@ describe("the listing rule for a described job", () => {
   it.each([
     ["coordinates with a comma", "Stack cartons at the dock at 39.7817, -89.6501"],
     ["coordinates with a space", "Stack cartons at the dock at 39.7817 -89.6501"],
+    // Stress test 2026-12-04, S-37: "in" after the pair is a place, not inches ("… -97.7431 in the north dock").
+    ["coordinates followed by \"in the\"", "Move cartons to the pallet at 30.2672, -97.7431 in the north dock"],
+    ["coordinates followed by \"in\" and a place's name", "Move cartons to the pallet at 30.2672, -97.7431 in Austin"],
+    ["coordinates followed by \"in our\"", "Stack cartons at 39.7817 -89.6501 in our yard"],
+    // Stress test 2026-12-04: a pair at a sentence's end (its full stop was read as part of the number), with its
+    // hemisphere letters first, or named "lat" and "long", was listed whole.
+    ["coordinates that end the sentence", "Move the cartons from the dock to the cart at 30.2672, -97.7431."],
+    ["coordinates with a space that end the sentence", "Stack cartons at the dock at 39.7817 -89.6501. Then wrap them."],
+    ["coordinates with the hemisphere first", "Move the cartons from the dock to the cart at N 30.2672 W 97.7431."],
+    ["coordinates with the hemisphere first, unspaced", "Stack cartons at N30.2672, W97.7431 by the gate"],
+    ["coordinates named lat and long", "Move the cartons from the dock to the cart at lat 30.2672 long -97.7431."],
+    ["coordinates named latitude and longitude", "Stack cartons at latitude: 39.7817, longitude: -89.6501"],
     ["coordinates in degrees", "Stack cartons at 39°46'54\"N 89°39'00\"W"],
     ["coordinates in decimal degrees", "Stack cartons at 39.7817° N, 89.6501° W"],
     ["a full plus code", "Stack cartons at the yard, 86HJQ8HV+2X"],
@@ -358,9 +392,21 @@ describe("the listing rule for a described job", () => {
     "Move 3 carts down the road to the loading dock",
     "Pick from lane 12 and put 2 boxes in place",
     "Place spacers of 1.250, 2.500 mm between the layers",
+    "Place spacers of 1.250, 2.500 in between the layers",
+    "Cut blanks of 1.250, 2.500 in thick and stack them",
     "Fill 4 bins on the main road side of the hall",
     "Plug the press into the extension cord 3 m away",
     "Set the gripper over the bin at (0.277, -0.182, 0.539) m",
+    "Move the AP 12000 units to the AE rack, then the APO tray",
+    "Stack the DPO boxes 3 high on the pallet",
+    "Stack 4500 US 50 gallon drums on the rack",
+    "Run 4500 loop 3 cycles a shift and log each loop",
+    "Put box 152 on the cart and return the RR tray",
+    "Move the SH 30 parts and the CR 20 boxes to the bench",
+    "Ship the order on 12/04/2026 from dock 2",
+    "Pick part 4471/2210 from bin 3 and run the line 24/7",
+    "Set the gripper over the bin at (0.277, -0.182, 0.539) m.",
+    "Place spacers of 1.250, 2.500 mm between the layers.",
   ])("keeps listing a clean sentence: %s", async sentence => {
     expect(describedJobSentenceHold(sentence)).toBeNull();
     patchJob(proven());
@@ -393,6 +439,50 @@ describe("the listing rule for a described job", () => {
     expect((await list()).body.items[0].sentence).toBe(asRead);
     expect((await summaryPdf()).text).toContain(CLEAN_PARAGRAPH.trim());
     expect((await siteStatus()).body.companyStatus.companiesRead.sentence).toEqual({ text: asRead });
+  });
+
+  // Stress test 2026-12-04: the success rule a site types under "Add details" ("What counts as success?") is read by
+  // companies beside the sentence, but only the sentence held the job. A precise place or an extension in it (owner
+  // decision 3's forms, which the reading companies get does not take out) was listed, and reached a company with only
+  // the model pass between them.
+  const successRule = (successDefinition: string) => ({ successDefinition, successRate: null, cycleTimeSeconds: null, unknown: false });
+  it.each([
+    ["coordinates", "Done when the carton is on the cart at 30.2672, -97.7431."],
+    ["a plus code", "Done when the carton reaches the cart at 8662+QX."],
+    ["degrees", "Done when the cart reaches 30°16'2\"N 97°44'35\"W."],
+    ["an extension", "Done when you call ext. 4421 and say so."],
+  ])("holds a job for %s in its success rule; the site's page quotes it and offers it to reword", async (_name, rule) => {
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT,
+      successCriteria: successRule(rule) });
+    expect(describedJobWordsHold({ summary: "Stack cartons onto the pallet.", successCriteria: successRule(rule) })).toBe("contact_detail");
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: false, reason: "described_words_held" });
+    expect((await page()).status).toBe(404);
+    expect((await list()).body.items).toEqual([]);
+    const { body } = await siteStatus();
+    expect(body.companyStatus.described).toMatchObject({ posted: true, listed: false, waiting: "words", heldAt: [rule],
+      heldSuccessRule: rule });
+    // Reworded: listed, and a company reads the new rule.
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT,
+      successCriteria: successRule("Done when the carton is on the cart upright.") });
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
+    expect((await siteStatus()).body.companyStatus.described).not.toHaveProperty("heldSuccessRule");
+  });
+
+  it.each([
+    // Taken out of what companies read (`siteWordsDeterministic`), as on every surface: nothing is left to hold.
+    ["a phone number, taken out as companies read it", "Done when you call 512-555-0142."],
+    ["an email, taken out as companies read it", "Done when you email ops@example.com."],
+    ["a street address, taken out as companies read it", "Done when the cart reaches 1200 Main Street."],
+    ["sizes written like a pair", "Done when spacers of 1.250, 2.500 mm sit between the layers."],
+    ["a position in metres", "Done when the gripper is over the bin at (0.277, -0.182, 0.539) m."],
+    ["an angle", "Done when the part is turned 90° on the tray."],
+  ])("keeps listing a job whose success rule holds %s", async (_name, rule) => {
+    patchJob(proven());
+    state.docs.set(`siteTaskBriefs/${ID}`, { requestId: ID, summary: "Stack cartons onto the pallet.", confirmedAtIso: AT,
+      successCriteria: successRule(rule) });
+    expect(describedJobWordsHold({ summary: "Stack cartons onto the pallet.", successCriteria: successRule(rule) })).toBeNull();
+    expect((await loadCompanyJobAccess(ID)).access).toMatchObject({ listed: true, reason: "no_video_yet" });
   });
 
   it("is never listed for a site outside the United States", async () => {
