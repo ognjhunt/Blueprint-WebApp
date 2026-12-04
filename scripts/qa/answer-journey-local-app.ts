@@ -50,6 +50,7 @@ import http from 'node:http';
 import https from 'node:https';
 import dnsPromises from 'node:dns/promises';
 import { syncBuiltinESMExports } from 'node:module';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { scriptedSummaryReview } from './scriptedSummaryReviewer';
 
@@ -355,6 +356,53 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+/*
+ * TEST TOOLING, OFF UNTIL ASKED (stress test 2026-12-04, part C, "over days"): a clock for one request. A loopback request
+ * carrying `X-QA-At-Ms: <epoch ms>` is handled as if it arrived at that moment: inside it, and in everything it awaits,
+ * `Date.now()` and `new Date()` read that time plus the real time elapsed since the request began. Every other request
+ * reads the real clock. So a sweep route (`deliver-outbox`, `offer-notices`, `auto-send`, `job-windows`, ...) runs as
+ * its scheduler would on that day, and a job page read or an email link opened with the header is answered as on that
+ * day (a link past its expiry is refused). Nothing is patched until the first such request.
+ *
+ * Limits: the emulators keep the real clock (a server timestamp the emulator writes is real time), and a Firebase ID
+ * token is checked against the moved clock, so a signed-in company's request must not carry the header past its token's
+ * hour. The schedulers stay off (see the header), so nothing else runs at the moved time.
+ */
+const clockStore = new AsyncLocalStorage<{ offsetMs: number }>();
+const RealDate = Date;
+let clockInstalled = false;
+function installClock() {
+  if (clockInstalled) return;
+  clockInstalled = true;
+  const shifted = () => RealDate.now() + (clockStore.getStore()?.offsetMs ?? 0);
+  // A function, not a class, so `Date()` called without `new` still answers a string, as the real one does.
+  const HarnessDate = function HarnessDate(this: unknown, ...args: unknown[]) {
+    if (!new.target) return new RealDate(shifted()).toString();
+    return args.length === 0 ? new RealDate(shifted()) : new (RealDate as unknown as new (...a: unknown[]) => Date)(...args);
+  } as unknown as DateConstructor & Record<string, unknown>;
+  Object.defineProperties(HarnessDate, {
+    prototype: { value: RealDate.prototype },
+    now: { value: shifted },
+    parse: { value: RealDate.parse },
+    UTC: { value: RealDate.UTC },
+    // A date made before the clock was installed, or by a module holding the real constructor, is still a Date.
+    [Symbol.hasInstance]: { value: (value: unknown) => value instanceof RealDate },
+  });
+  globalThis.Date = HarnessDate;
+}
+function atRequestedTime(req: Request, res: Response, next: NextFunction) {
+  const header = req.get('x-qa-at-ms');
+  if (header === undefined) return next();
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')) return res.status(403).json({ error: 'loopback only' });
+  const atMs = Number(header);
+  if (!Number.isSafeInteger(atMs) || atMs <= 0) return res.status(400).json({ error: 'X-QA-At-Ms must be epoch milliseconds' });
+  installClock();
+  clockStore.run({ offsetMs: atMs - RealDate.now() }, next);
+}
+
+// Before every route, the intake's and the job page's included (the clock above does nothing without its header).
+(globalThis as { __reliabilityHarnessFirst?: (app: Express) => void }).__reliabilityHarnessFirst = app => { app.use(atRequestedTime); };
+
 (globalThis as { __reliabilityHarnessExtension?: (app: Express) => Promise<void> }).__reliabilityHarnessExtension = async (app) => {
   const bucketName = process.env.FIREBASE_STORAGE_BUCKET!;
   if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '')) throw new Error('The local Auth emulator is required');
@@ -519,6 +567,35 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     if (!/^[A-Za-z0-9_-]{1,200}$/.test(requestId) || !Number.isFinite(atMs)) return res.status(400).json({ error: 'requestId and atMs required' });
     const { sweepWebsiteJobWindow } = await import('../../server/utils/websiteJobWindowSweep');
     res.json({ result: await sweepWebsiteJobWindow(requestId, atMs) });
+  });
+  // One pass of the job-window worker's sweep (`sweepWebsiteJobWindows`, every due job: the site's ask, then its window or
+  // its no-grant clock), as its scheduler runs it; with `X-QA-At-Ms`, on that day (stress test 2026-12-04, part C).
+  app.post('/api/reliability/job-windows', loopbackOnly, async (_req, res) => {
+    const { sweepWebsiteJobWindows } = await import('../../server/utils/websiteJobWindowSweep');
+    res.json(await sweepWebsiteJobWindows({ limit: 100 }));
+  });
+  // One pass of every timer the production schedulers run, in their order, as one tick of each (stress test 2026-12-04,
+  // part C): the automatic-send worker's loop (`startAutomaticSendWorker`), the job-window worker, the outcome questions,
+  // and the beta ops monitor's three reminders. Delivery is separate (`deliver-outbox`). With `X-QA-At-Ms`, on that day.
+  app.post('/api/reliability/worker-pass', loopbackOnly, async (_req, res) => {
+    const out: Record<string, unknown> = {};
+    const run = async (name: string, step: () => Promise<unknown>) => {
+      try { out[name] = await step(); } catch (error) { out[name] = { error: String(error).slice(0, 300) }; }
+    };
+    await run('automatic-send', async () => (await import('../../server/utils/jobAutoSend')).sweepAutomaticSends());
+    await run('simulation-ready', async () => (await import('../../server/utils/simulationReadyNotice')).sweepSimulationReadyNotices());
+    await run('simulation-not-built', async () => (await import('../../server/utils/simulationReadyNotice')).sweepSimulationNotBuiltNotices());
+    await run('offer-notices', async () => (await import('../../server/utils/siteOfferNotice')).sweepSiteOfferNotices());
+    await run('older-job-cards', async () => (await import('../../server/utils/olderJobCard')).sweepOlderJobCards());
+    await run('older-job-agreement', async () => (await import('../../server/utils/olderJobAgreementEmail')).sweepOlderJobAgreementEmails());
+    await run('video-added', async () => (await import('../../server/utils/videoAsks')).sweepVideoAddedNotices());
+    await run('job-digests', async () => (await import('../../server/utils/jobDigest')).sweepJobDigests());
+    await run('job-windows', async () => (await import('../../server/utils/websiteJobWindowSweep')).sweepWebsiteJobWindows({ limit: 100 }));
+    await run('outcome-questions', async () => (await import('../../server/utils/jobOutcomes')).sweepOutcomeQuestions());
+    await run('reply-reminders', async () => (await import('../../server/utils/siteReplyReminders')).remindUnansweredQuestions());
+    await run('application-reminders', async () => (await import('../../server/utils/siteApplicationReminders')).remindWaitingApplications());
+    await run('pilot-waits', async () => (await import('../../server/utils/pilotRequestWaits')).sweepPilotRequestWaits());
+    res.json({ atIso: new Date().toISOString(), ...out });
   });
   // One pass of the automatic send (the worker's sweep), on demand, as it runs once every waiting job's next look has come.
   app.post('/api/reliability/auto-send', loopbackOnly, async (_req, res) => {

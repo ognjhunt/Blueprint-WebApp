@@ -34,6 +34,9 @@ const app = express();
 // Deployed server trusts its one ingress hop; this local harness trusts loopback proxies only.
 app.set('trust proxy', 'loopback');
 app.use(express.json({ limit: '8mb' }));
+// A variant harness may handle some loopback requests before every route (answer-journey-local-app.ts: its clock for one
+// request, stress test 2026-12-04); the plain harness has none.
+(globalThis as { __reliabilityHarnessFirst?: (app: import('express').Express) => void }).__reliabilityHarnessFirst?.(app);
 app.get('/api/csrf', csrfCookieHandler); app.get('/api/csrf-token', csrfCookieHandler);
 app.use('/api/inbound-request', csrfProtection, intake);
 app.use('/api/self-capture/uploads', uploads); app.use('/api/site-task-brief', brief);
