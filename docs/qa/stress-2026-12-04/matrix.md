@@ -48,15 +48,34 @@ made to fail mid-post.
 | O-500 | The post answered 500 once; the site pressed again | The form said "Your job may already be saved. Recover it before you start another." with "Recover saved job"; the press landed on the job page. 2 posts with one request id: **1 job, 1 first email** |
 | O-offline | The network cut as "Post my job" was pressed, then back | "We could not reach Blueprint. Please try again shortly…" with a reference; the press after the network came back made **1 job, 1 first email** |
 | O-back | Back pressed while the post was on its way | No job until the site pressed again; the form offered "Recover saved job"; that press made **1 job, 1 first email** |
-| O-slow-check | The name check made 8 s slow | The job page came at 1039 ms, saying "Checking where your job stands…", then the first quick question. A company that read the job 6.7 s after the post read the sentence (the description holds no name) |
-<!-- RECOVERY -->
+| O-slow-check | The name check made 8 s slow | The job page came at 1073 ms, saying "Checking where your job stands…", then the first quick question. A company that asked for the job 6.5 s after the post was answered at 8.4 s, with the sentence: a company's read waits for a check under way (run `twotabs2`; the first run's "6.7 s" was when it asked) |
+| O-slow-name | "Hand each sealed carton to dave…", with the name check 15 s slow; an approved company read the job every half second for 25 s, once posted by the API and once through the form with the site's page open | Listed at 5.2 s and 5.5 s. Every read before the check answered was empty; the first words came at 15.2 s (API) and 15.3 s (form), as "Hand each sealed carton to [removed] at the end…". No read held "dave" (19 reads each way) |
+| O-two-tabs | The form open in two tabs, the job typed in one; the first tab posts | The second tab held the typed job and, once the first posted, said "Your job is saved. Return to it to see where it stands." with "Return to saved job" and "Start a new job". Its press took it to the same job: **1 job, 1 first email** (run `twotabs2`, after the lane's fix `29dc0f6`) |
+
+Lane O passed 4 of 5 in its first run (`recovery`), and O-two-tabs, O-slow-check and O-slow-name 3 of 3 in `twotabs2`.
 
 ## 500 companies (part D, lane M)
 
 `e2e/qa-stress/qa-m-volume.spec.ts`: 500 approved companies (100 each for "every new job", "jobs that fit my offer",
 the daily digest, email off and a suppressed address), a job that fits all of them, and the send stopped mid-way.
 
-<!-- VOLUME -->
+**M-500 (run `volume4`, after the lane's fix `3f68e13`): passed.** Making the 500 companies took 120 s; their choices
+and offers 24 s.
+
+| Stop | Cards when stopped | Restart | Cards after | What came after |
+| --- | --- | --- | --- | --- |
+| SIGTERM during job A's send | 200 of 500 | 1.5 s | 500, each company once (500 distinct, none missing, none strange) | The sweep, called again and again, found the send still at 200 for six passes (each about 37 s) and sent the other 300 at 249 s (S-50) |
+| SIGKILL during job B's send | 200 of 500 | 2.0 s | 500, each once | At 200 for two passes, the other 300 at 60 s, as the claim's one-minute look says |
+| SIGKILL during delivery, after 5 handovers | | 2.0 s | | The rest delivered in 15.5 s; 568 handovers in 2 processes, no key handed over twice |
+
+New-job email rows by the company's choice: job A, every job 100, fits my offer 100, email off 0, suppressed 0; job B
+(which fits fewer offers) 100 and 67, 0, 0. No company had two rows for one job; email off and suppressed were handed
+no email. Two of this run's counts were the lane's, not the product's (fixed for `volume5`): the 100 "digest" companies
+were saved with a choice Settings never saves, so the product rightly sent them an email per job (`d21f0b6`); and 299
+of job A's 300 emails per job were counted 15 s after the delivery was killed, while the one the kill cut was still
+leased for its 5 minutes (`5e7e394`).
+
+<!-- M50 -->
 
 ## Emails and the PDF (part G, lane L)
 

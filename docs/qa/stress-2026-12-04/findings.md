@@ -40,6 +40,13 @@ spend reconciliation warning (money), S-14 the host side of a withdrawal (Pipeli
 | S-47 | Site's words | The page and the PDF show the site's words in their plain (NFKC) form, by design: look-alike characters are made plain so a contact detail cannot hide in them. "…" shows as "...", "20 m²" as "20 m2", "Model X™" as "Model XTM", "½" as "1⁄2", "H₂O" as "H2O", and a Chinese full-width comma "，" as ",". | Lane L (render2, render3) | Flag (by design; "XTM" is the one that changes a word) |
 | S-49 | Email | The new-job email and the digest, which a company can stop, carry no `List-Unsubscribe` header (the send has no headers at all, `server/utils/email.ts`). Their "unsubscribe below" link works: its page asks, and one press stops them. A mail client therefore shows no unsubscribe button of its own, and the unsubscribe route takes no one-click POST (RFC 8058): every POST needs the page's confirmation. Gmail and Yahoo ask bulk senders for one-click unsubscribe; Blueprint sends far fewer emails today (183 sent in all, `production.md`). | Lane L (render3): the lane looked for the header | Flag. Recommendation: before company volume grows, send `List-Unsubscribe` with the sealed link and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, and let a POST with that body stop the emails (a scanner's GET still never does) |
 
+## What a site or a company meets
+
+| ID | Area | Finding | Where found | Status |
+| --- | --- | --- | --- | --- |
+| S-50 | Sending (500 companies) | A send cut off by a restart goes on at the job's next look, not at the next pass: its start puts that look a minute out (`jobAutoSend.ts`, "looked at again in a minute if this call is cut off"), and the sweep takes only jobs whose look is due. Measured with 500 companies, the send stopped at 200: after a SIGKILL the other 300 got the job 60 s after the restart; after a SIGTERM, 249 s (six passes of about 37 s found nothing due). Every company got the job once either way. The extra three minutes after a SIGTERM were not traced: the restarted harness logs nothing of it. | Lane M, run volume4 | Flag. Recommendation: a pass right after a start could take every job with a send under way (`company_auto_send_fanout` set) whatever its look; a deploy sends SIGTERM |
+| S-51 | Pages that hold still | A company's job page and its job library show one "Loading…" line with the footer right under it, in view; when the job or the jobs arrive, every footer link goes down the page (1016 px and 345 px at 1280 px). The start form already holds the screen's height while it loads, for this reason. | Lane N-moves, run screens2 | **Fixed** `fa08438` (the same rule on both loading states) <!-- S51 --> |
+
 ## Tests and harness
 
 Faults in this test's own lanes and helpers, not in the product. Each is fixed in its own commit, and the lane then
@@ -56,6 +63,14 @@ passed or failed on the product alone.
 | `ef8ab42` | K, L | The fake provider is given the sha256 of the outbox row's id as its key; the lanes read the row's own key and recorded every email's kind as unknown | Lane K, first run |
 | `5a9e3ef` | L | The job page's sign-in waited for a Terms prompt that a company which had agreed by API never sees; serial mode then skipped the other tests | Lane L, first run |
 | `4f89aa8` | K | A carton put "on the pallet" reads as palletizing, which neither day-0 offer fits, so the site's page showed no offer to ask for | Lane K, first run |
+| `3f68e13` | M | Each automatic send is stored as `system-<company id>`; the lane compared the document's name with the bare id and read all 500 companies as missing a card and all 500 sends as strangers | Lane M, run volume3 |
+| `d21f0b6` | M | The digest companies' choice was saved with `jobEmailJobs: "all"`, which Settings never saves; the product rightly read the default (an email per job), and the digest was never tested at 500 companies. The lane also now reads the next day's digests | Lane M, runs volume3 and volume4 |
+| `5e7e394` | M | It counted the emails per job 15 s after the delivery was killed; an email whose send the kill cut is leased for 5 minutes and then sent again with its key, so 299 of 300 was the count's moment, not a loss. It counts again after the next day's pass | Lane M, run volume4 |
+| `88aebd1` | O | It read a company's job under `body.job`; the read puts it under `item`, so "sentence: null" was recorded for a read that held the sentence | Lane O, run recovery |
+| `29dc0f6` | O | Once the first tab's post is answered, the second tab offers "Return to saved job"; the lane pressed only "Post my job", "Recover saved job" or "Try again", and waited for the test's 300 s limit | Lane O, runs recovery and twotabs-trace (the trace showed the tab's words) |
+| `0628341` | L | The HTML part links an https address only; the harness's origin is http, so the lane read every text link as missing from the HTML (272 problems). Also: the apply page's "Lost or expired link?" read as an expired link; the ops decide link, opened after the lane approved by API, rightly answers 409; a company's website in the meeting email | Lane L, run render3 |
+| `3697a71` | L | It withdrew a job on day 16 with its day-0 link (expired after 7 days: 404); it waited for a `List-Unsubscribe` header the product does not send (S-49) | Lane L, run render3 |
+| `3fb0f61` | N | It counted a control that shifted while below the screen as a move a person sees; such a shift is now noted apart | Lane N, run screens2 |
 <!-- LANEFIXES -->
 
 Two faults were in this session's runs, not in the lanes:
