@@ -90,6 +90,7 @@ passed or failed on the product alone.
 | `e6feaa5` | Matrix (the shared words check) | The site's page says "We email <address> when a company applies", and the harness builds that address from the row's id, so the row named "site-says-pilot" read as the page saying "pilot". The site's own address is now its own words | m6d: sh6-site-says-pilot |
 | `3b59229` | Matrix part 6 | The row of numbers alone ("300 40 12 2 8 5 6") expected a listed job; the form treats a description with no letter as empty and says "Say what the robot should do." (A-13, 2026-11-29). The row now expects that refusal | m6d: sh6-only-numbers |
 | `b23a089` | Matrix part 6 | A refusal on the form failed every row, rows that only record the product's answer included; a refusal that says why is such a row's answer, as a route's refusal already was | m6d: pl6-military-apo ("APO AE 09012" typed, asked for its ZIP code) |
+| `b6368a2` | audit2 company walks | A company whose offer fits the job applies with it, and the site's card then carries the offer and "Accept this offer" in place of Accept (F3); both company walks looked for Accept alone, failed the step after 30 s and walked on without the meeting, and the lanes passed (the audit walks record a step's failure and keep walking) | person-chromium and webkit2; co-walk-debug recorded the site's page at that step |
 <!-- LANEFIXES -->
 
 Three faults were in this session's runs, not in the lanes:
