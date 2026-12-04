@@ -28,7 +28,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
-import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, csrf, jobRecord } from "../helpers/journey";
+import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, csrf, firestoreDoc, jobRecord } from "../helpers/journey";
 import { answer, approvedCompany, companyG, introduce, linksOf, offerBody, outboxAll, postJob, proveFromEmail, publishOffer,
   requestOffer, tokenOf, withdraw, type Approved, type Row, type Site } from "./qa-g-lib";
 
@@ -131,7 +131,9 @@ test("over days: every timed email, once, at its time, to the right address, wit
   actions.J3 = (await answer(request, A, jobs.J3.requestId, "interested", "We can start with one arm at the bin.")).status;
   actions.J5 = (await answer(request, A, jobs.J5.requestId, "interested", "We can start with one arm at the cart.")).status;
   actions.J6 = (await answer(request, C, jobs.J6.requestId, "needs_something", "How heavy is the heaviest kit, and how many an hour?")).status;
-  actions.J3meet = (await introduce(request, jobs.J3.emailedToken!, A.name)).status;
+  // The site's press names the company by its alias on the job (`company_aliases`), as the page sends it.
+  const aliasOf = async (site: Site, co: Approved) => ((await firestoreDoc(request, `inboundRequests/${site.requestId}`))?.company_aliases as Record<string, string> | undefined)?.[co.companyId] ?? "";
+  actions.J3meet = (await introduce(request, jobs.J3.emailedToken!, await aliasOf(jobs.J3, A))).status;
   actions.J4ask = (await requestOffer(request, jobs.J4.emailedToken!, B.name)).status;
   await workerPass(0);
   await deliver(0);

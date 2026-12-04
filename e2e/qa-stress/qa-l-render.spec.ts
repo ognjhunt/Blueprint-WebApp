@@ -23,7 +23,7 @@ import { test, expect, type APIRequestContext, type Browser, type Page } from "@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { ORIGIN, PRICE_PATTERN, csrf, companyBrowser, localOnly } from "../helpers/journey";
+import { ORIGIN, PRICE_PATTERN, csrf, companyBrowser, firestoreDoc, localOnly } from "../helpers/journey";
 import { answer, approvedCompany, audit, companyCall, companyG, introduce, linksOf, local, offerBody, outboxAll, postJob, proveFromEmail,
   publishOffer, requestOffer, tokenOf, withdraw, type Approved, type Row, type Site } from "./qa-g-lib";
 
@@ -262,7 +262,8 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
   acts.cedarAsks = (await answer(request, C, J1.requestId, "needs_something", "How heavy is the heaviest carton?")).status;
   acts.dogwoodDeclines = (await answer(request, D, J1.requestId, "declined", "Our arms do not reach that conveyor.")).status;
   acts.alderVideo = (await companyCall(request, A, "POST", `/api/site-worlds/jobs/${encodeURIComponent(J2.requestId)}/video-ask`, {})).status;
-  acts.meetAlder = (await introduce(request, J1.emailedToken!, A.name)).status;
+  const aliases = (await firestoreDoc(request, `inboundRequests/${J1.requestId}`))?.company_aliases as Record<string, string> | undefined;
+  acts.meetAlder = (await introduce(request, J1.emailedToken!, aliases?.[A.companyId] ?? "")).status;
   acts.askBirch = (await requestOffer(request, J3.emailedToken!, B.name)).status;
   acts.yourJobs = (await request.post(`${ORIGIN}/api/site-task-brief/${J1.emailedToken}/your-jobs`, { headers: await csrf(request) })).status();
   await pass(0);
