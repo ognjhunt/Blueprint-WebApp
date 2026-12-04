@@ -59,8 +59,9 @@ Lane O passed 4 of 5 in its first run (`recovery`), and O-two-tabs, O-slow-check
 `e2e/qa-stress/qa-m-volume.spec.ts`: 500 approved companies (100 each for "every new job", "jobs that fit my offer",
 the daily digest, email off and a suppressed address), a job that fits all of them, and the send stopped mid-way.
 
-**M-500 (run `volume4`, after the lane's fix `3f68e13`): passed.** Making the 500 companies took 120 s; their choices
-and offers 24 s.
+**M-500 (run `volume4`, after the lane's fix `3f68e13`): passed, and again in `volume5`, `volume6` and `volume7`.** Making
+the 500 companies took 120 s; their choices and offers 24 s. The table is `volume4`'s; the four runs' waits after a restart are
+in S-50 (1.2 s to 252 s, every company once).
 
 | Stop | Cards when stopped | Restart | Cards after | What came after |
 | --- | --- | --- | --- | --- |
@@ -75,7 +76,22 @@ were saved with a choice Settings never saves, so the product rightly sent them 
 of job A's 300 emails per job were counted 15 s after the delivery was killed, while the one the kill cut was still
 leased for its 5 minutes (`5e7e394`).
 
-<!-- M50 -->
+**M-50 (runs `volume6` and `volume7`, after the lane's fixes `2877e68` and `028956e`): failed on S-55.** Fifty approved
+companies answer one job within one second, each from a browser of its own; then the site presses "meet" from its job page
+beside companies whose answer was saved, at once.
+
+| Read | `volume6` | `volume7` |
+| --- | --- | --- |
+| Answers saved / refused | 18 / 32 | 9 / 41 |
+| The refusal's words | "The job changed or the answer could not be saved. Reopen the job before trying again." (409), every one | the same |
+| Fifty answers took | 25.0 s | 22.8 s |
+| Company emails the site could read before a press | 0 | 0 |
+| Presses at once / answered 200 | (the lane's fault, `028956e`) | 9 / 9, in 11.7 s |
+| Meetings, billable events, meeting emails (site, company) | | 9, 9, 9 and 9, all sent |
+| A second press beside each | | refused (409); nothing recorded twice |
+
+The job had not changed: answers to one job queue on its document (S-55). Every press beside a saved answer made one
+meeting, one billable event and the two emails, and none more.
 
 ## Emails and the PDF (part G, lane L)
 
