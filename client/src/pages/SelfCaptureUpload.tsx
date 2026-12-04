@@ -777,9 +777,11 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
 
   // Saved on this device, or on another one: the laptop that showed the QR
   // code reaches the same layout once the phone's recording lands.
-  // Updates get their own immutable capture under this same job.
+  // Updates get their own immutable capture under this same job: on a new-video link ("Send a new video") the status
+  // read is the job's, whose first video was received long before, so only this link's own upload counts (its own
+  // status read, or this page's send); otherwise the link read as done and offered no file input (stress test 2026-12-03).
   const saved = upload.status === "processing_pending" || upload.status === "held"
-    || upload.status === "done" || status?.captureReceived === true;
+    || upload.status === "done" || (status?.captureReceived === true && !isVideoUpdate);
   const ownerJob = saved && (link.status === "valid" || link.status === "held") && scope === "owner";
   // One focus pattern for a press that saves (`keepFocus.ts`, stress test H-22): the step or line that replaces the button.
   const filmStepFocus = useFocusAfterPress<HTMLDivElement>(link.status === "valid", filmStepRef);
@@ -1124,7 +1126,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // that fit, Applicants, the quick questions while any are unanswered, and one "Add a video" card; Applicants and the
   // offers move above the status when something there waits on the site (owner, 2026-11-30; S-11). The focused steps
   // (the taps after posting, their end, the filming step) replace it while open.
-  const described = scope === "owner" && currentStatusKnown && !withdrawn && !saved ? companyStatus?.described ?? null : null;
+  // Not on a new-video link, which is its upload step: the job's own page would stand where the file is chosen.
+  const described = scope === "owner" && currentStatusKnown && !withdrawn && !saved && !isVideoUpdate
+    ? companyStatus?.described ?? null : null;
   // A job with no video waiting for its recording agreement is, since 2026-11-29, almost always a described job, whose
   // page needs its status. Until the status is read the page says where it is (checking, or the read failed, with a
   // retry) and offers no filming step: the step and its agreement read as if a video were needed (stress test lane H,
