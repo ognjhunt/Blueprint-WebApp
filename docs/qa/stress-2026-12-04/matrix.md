@@ -126,7 +126,49 @@ that asks; one press stops the emails, and the company's next new-job email was 
 
 ## Pages that hold still, and the press's result (parts A and F, lane N)
 
-<!-- SCREENS -->
+Lane N (`e2e/qa-stress/qa-n-moves.spec.ts`, `qa-n-access.spec.ts`), in Chromium. WebKit's and Firefox's runs of it are
+in `browsers.md`.
+
+**N-moves: whether a page holds still.** Fourteen pages a site or a company sees: home, the start form, the site's job
+page, its filming step opened from a link and its posting tab, sign-in, the companies page, a company's application, an
+expired link, Find jobs signed in, the job library, a company's job page, its deployment offer and its settings. Each is
+loaded fresh, and every control's role, name and box is read at 0.1, 1, 3 and 10 s after the load, with the accessible
+tree. A control in view that moves more than 8 px, goes, or comes back with no press is a move.
+
+| Page | `ba519be` (run moves-before) | This branch at `bab1cba` (run moves-bab1cba) |
+| --- | --- | --- |
+| The filming step from a link | 4: "Agree and continue", Terms and Privacy Policy 44 px down at 1 s, the way back drawn above them (S-53) | None |
+| Find jobs, signed in | 4: How it works and Find jobs 43 px left, "Sign in" gone from the header and from "Already approved?" (S-54) | None |
+| The job library | 6: the footer's links down the page as the jobs arrive (S-51) | None in view; the footer shifts below the screen |
+| A company's job page | 6: the same (S-51) | None: its 21 controls come once, in place |
+| The other 10 pages | None | None |
+
+Sign-in's accessible tree changes between 3 and 10 s on both builds: its illustration turns to the next example. That is
+by design: it has a pause control and stays still under reduced motion (probed on `ba519be`'s build: no change in 10 s
+with reduced motion). The first runs (screens, screens2) counted a shift below the screen as a move (`3fb0f61`). Run
+moves-after served the working tree through Vite, whose first read came before anything was drawn, so every control
+"appeared" and none could move; it is not counted.
+
+**On a throttled phone** (Fast 3G, 4x CPU slowdown, 390 px, a person's pace; run throttled-bab1cba): <!-- THROTTLED -->
+
+**N-views: 320 px, phone landscape (844 x 390), 200% zoom, forced colours, reduced motion,** each on the start form, the
+site's job page, Find jobs and a company's job page. In all 20 there was no sideways scroll, no control covered by
+another and no control without a name, on `ba519be` (run screens2) and on `bab1cba` (run fc-after3). From `8459d90` the
+lane also reads forced colours as a person sees them: a button drawn by its fill alone must keep an edge, and a list of
+steps must show the current and the done steps apart from the next. On `ba519be` (run fc-before): "Post my job",
+"Apply" on Find jobs and "Ask for a video" on a company's job page had no edge; the start form's steps showed the current
+step as the next one, and the job page's tracker showed neither its current nor its done steps (S-56). On `bab1cba` (run fc-after3), after `6b6f6c4` and `bab1cba`: none on the four pages.
+
+**N-keys: the keyboard alone.** A site posts a job (the description, the place chosen from its suggestions with the
+arrows, the email, "Post my job" with Enter) and answers its three quick questions (two numbers and a choice); an approved
+company answers a job (its choice, a note, "Send" with Enter). Each step's focus was where the walk expected it and drawn
+with a ring: 13 of 13 on `bab1cba` (run access3). Run screens2 passed while it never left question 1 (`b4844c6`), and
+access2 waited on a counter that had gone (`76d92c2`); neither is counted.
+
+**What a press gives.** The lanes read what each press gave the person, not only its request:
+"Post my job" after a 500, offline, Back and two tabs gave one job and one first email each (lane O, above); Enter on
+"Post my job" and on "Send" answered 201 and 200 and moved the page on (N-keys); each of the site's nine presses beside a
+saved answer made one meeting, and a second press was refused (M-50); a double press is in lane B-5 (WebKit, `browsers.md`).
 
 ## Every lane, by browser
 

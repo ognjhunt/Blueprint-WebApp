@@ -11,7 +11,7 @@ RESULTS_PLACEHOLDER
 ## A real iPhone in ten minutes (part I)
 
 No computer of the owner's was attached to this session (`list_computer_folders` listed none), so Apple's iOS
-Simulator could not be run. WebKit as an iPhone 13 ran the whole folder in Playwright (above); what only a real phone
+Simulator could not be run. WebKit as an iPhone 13 ran 17 of the lanes in Playwright (above); what only a real phone
 shows is below. Use an iPhone on cellular with Safari, not the owner's signed-in desktop. Post only with Blueprint's
 internal test inbox (its first email counts against the day's 40); use the start form once.
 

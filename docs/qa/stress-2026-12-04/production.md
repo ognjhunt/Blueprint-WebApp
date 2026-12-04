@@ -16,7 +16,9 @@ count or a timestamp, taken through the Pipeline repo's `scripts/operator_door.p
 
 The brief asked for `ba519be` or later live: it was building at the start and live by 15:35Z, so S-31 (place
 suggestions on a phone) and S-32 (the new-video page) from 2026-12-03 are live. This branch is based on `ba519be`.
-Branch pushes start no CI run in this repository; the checks named in each commit were run here.
+A push to the branch alone starts no CI run in this repository; once the pull request (#1507) was open, each push ran the
+pull request's checks (build, check, rules-emulator, release-scope, test, e2e, core-journey). The checks named in each
+commit were also run here.
 
 ## Door status at the start (14:37Z)
 
