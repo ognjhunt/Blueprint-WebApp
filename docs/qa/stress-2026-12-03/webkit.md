@@ -30,7 +30,7 @@ The matrix's 390 px rows and the lanes a site on a phone goes through. A row's f
 | `qa-ui-titles` | 1 of 1 | 1 of 1 | |
 | `qa-c-c-videoask` | 4 of 4 | 4 of 4 | |
 | `qa-d-agreement` | 2 of 2 | 2 of 2 | |
-| `qa-e-2-introductions` | 8 passed, 1 failed, 8 did not run (twice) | rerun running at this commit | The kernel killed WebKit for memory at the ninth test, both times; the lane now closes each job page when its test ends (S-36) |
+| `qa-e-2-introductions` | 8 passed, 1 failed, 8 did not run (twice) | **17 of 17** (Chromium 17 of 17) | The kernel killed WebKit for memory at the ninth test, both times; the lane now closes each job page when its test ends (`d90aa00`, S-36) |
 | `qa-g-emails` | passed (its counts were lost, see below) | 7 of 7 | |
 | `qa-g-yourjobs` | 1 of 1 | 1 of 1 | |
 | `qa-d-upload`, less its two mid-upload tests | 8 passed, 1 failed | rerun running at this commit | The second-upload test failed 4 times in 8: S-32 (`d144914`) and the lane's wait (S-36); then 4 of 4 |
