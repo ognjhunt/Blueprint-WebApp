@@ -37,7 +37,10 @@ const DIR = path.resolve(process.env.QA_DAYS_DIR || "output/qa-days");
 fs.mkdirSync(DIR, { recursive: true });
 const stamp = String(Date.now());
 const DAY = 86_400_000;
-const DAYS = [0, 1, 2, 3, 4, 7, 8, 14, 15, 30, 31, 45, 46, 60, 61, 90, 91] as const;
+// Day 380: more than 12 months after the last activity on most of the jobs (their last email by day 15), after which the
+// Privacy Policy says a job closes ("12 months passing with no activity on the job from the site, a deployment company or
+// Blueprint").
+const DAYS = [0, 1, 2, 3, 4, 7, 8, 14, 15, 30, 31, 45, 46, 60, 61, 90, 91, 380] as const;
 const save = (name: string, data: unknown) => fs.writeFileSync(path.join(DIR, name), JSON.stringify(data, null, 2));
 
 /** Words with links and addresses masked, for the evidence. */
@@ -94,10 +97,12 @@ test("over days: every timed email, once, at its time, to the right address, wit
     const site = Object.entries(jobs).find(([, s]) => s.email.toLowerCase() === lower);
     return site ? `site:${site[0]}${job && site[0] !== job ? "(other job's address!)" : ""}` : `other:${lower}`;
   };
-  const deliver = async (day: number) => {
+  /** One delivery run on `day`, `laterMs` after the day's moment (a worker passes every few minutes). */
+  const deliver = async (day: number, laterMs = 0) => {
     for (const row of await outboxAll(request)) keep(row);
+    const headers = laterMs ? { "X-QA-At-Ms": String(at(day) + laterMs) } : clock(day);
     for (let pass = 0; pass < 8; pass++) {
-      const response = await request.post(`${ORIGIN}/api/reliability/deliver-outbox`, { headers: clock(day) });
+      const response = await request.post(`${ORIGIN}/api/reliability/deliver-outbox`, { headers });
       expect(response.ok(), await response.text()).toBe(true);
       const body = await response.json() as { sent: Array<{ to: string[]; subject: string; idempotencyKey: string | null }> };
       for (const mail of body.sent ?? []) for (const to of mail.to) {
@@ -153,7 +158,7 @@ test("over days: every timed email, once, at its time, to the right address, wit
   const listedOn: Record<string, Record<string, string>> = {};
   const linkStatus = async (token: string, day: number) =>
     (await request.get(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(token)}/status`, { headers: clock(day) })).status();
-  let fresh: { token: string | null; queued: number; openedOnDay8: number | null; openedOnDay16: number | null } | null = null;
+  let fresh: { token: string | null; queued: number; rowAfterTry: unknown; openedOnDay8: number | null; openedOnDay16: number | null } | null = null;
   for (const day of DAYS.slice(1)) {
     if (day === 2) actions.J5withdraw = (await (async () => {
       const out = await request.post(`${ORIGIN}/api/self-capture/uploads/${encodeURIComponent(jobs.J5.emailedToken!)}/withdrawal`,
@@ -177,10 +182,19 @@ test("over days: every timed email, once, at its time, to the right address, wit
       const before = sent.length;
       const asked = await request.post(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(jobs.J1.emailedToken!)}/fresh-link`,
         { headers: { ...await csrf(request), ...clock(8) } });
+      // The route tries to send at once (`void deliverOutbox`); the harness configures the mail transport only inside its
+      // delivery pass, so that try finds none and the row waits for a retry (at most a minute). The row as it stands,
+      // then a worker's pass five minutes later (in production the transport is set and the first try sends).
+      await new Promise(resolve => setTimeout(resolve, 2_000));
+      const freshId = (await outboxAll(request)).find(row => row.requestId === jobs.J1.requestId && row.kind === "fresh_link")?.id;
+      const freshRow = freshId ? await firestoreDoc(request, `captureOutbox/${encodeURIComponent(freshId)}`) : null;
+      const rowAfterTry = freshRow ? { status: freshRow.status, attempts: freshRow.attempts, lastError: freshRow.lastError,
+        dueAfterMs: typeof freshRow.nextAttemptAtMs === "number" ? freshRow.nextAttemptAtMs - at(8) : freshRow.nextAttemptAtMs ?? null } : null;
       await deliver(8);
+      await deliver(8, 5 * 60_000);
       const mail = sent.slice(before).find(item => item.kind === "fresh_link");
       const token = tokenOf(linksOf(mail?.body ?? "").find(url => url.includes("/capture-upload/")));
-      fresh = { token, queued: asked.status(), openedOnDay8: token ? await linkStatus(token, 8) : null, openedOnDay16: token ? await linkStatus(token, 16) : null };
+      fresh = { token, queued: asked.status(), rowAfterTry, openedOnDay8: token ? await linkStatus(token, 8) : null, openedOnDay16: token ? await linkStatus(token, 16) : null };
     }
   }
 
@@ -203,6 +217,14 @@ test("over days: every timed email, once, at its time, to the right address, wit
     const status = await linkStatus(token, mail.day);
     if (status !== 200) flag("link opens the day it went", `${mail.kind} (${mail.job}) on day ${mail.day}: ${status}`);
   }
+  // A job with no activity for more than 12 months closes (Privacy Policy, "When a job closes"): its last activity read as
+  // the last email about it (an email is Blueprint's activity; each press here sent one) or the fresh link asked on day 8.
+  const lastDay = new Map<string, number>([["J1", 8]]);
+  for (const mail of sent) if (mail.job) lastDay.set(mail.job, Math.max(lastDay.get(mail.job) ?? 0, mail.day));
+  const lastSweep = DAYS[DAYS.length - 1];
+  for (const [label, state] of Object.entries(listedOn[`day${lastSweep}`] ?? {}))
+    if (state === "listed" && lastSweep - (lastDay.get(label) ?? 0) > 365)
+      flag("a job closes after 12 months with no activity", `${label} still listed on day ${lastSweep}, its last activity on day ${lastDay.get(label) ?? 0}`);
   const timeline = sent.map(mail => ({ day: mail.day, kind: mail.kind, job: mail.job, who: mail.who, subject: mail.subject,
     body: masked(mail.body).slice(0, 900) }));
   const byDay: Record<string, string[]> = {};
