@@ -64,6 +64,27 @@ const CLAIM_FILES = [
  * whose sentences are written for sites.
  */
 const FRAME_FILES = [
+  // Stress test 2026-12-04: the files that write a site's or a company's email (`subject:`) and were on no list.
+  "server/routes/robot-team-access.ts",
+  "server/utils/applicationReceipt.ts",
+  "server/utils/companySignInLink.ts",
+  "server/utils/jobAutoSend.ts",
+  "server/utils/jobDigest.ts",
+  "server/utils/jobIntroductionGate.ts",
+  "server/utils/olderJobAgreementEmail.ts",
+  "server/utils/pilotRequestWaits.ts",
+  "server/utils/simulationReadyNotice.ts",
+  "server/utils/siteAnswerDigest.ts",
+  "server/utils/siteApplicationReminders.ts",
+  "server/utils/siteReplyReminders.ts",
+  "server/utils/videoAsks.ts",
+  "server/utils/textAlerts.ts",
+  "server/utils/textOutbox.ts",
+  "server/utils/yourJobsByEmail.ts",
+  "server/utils/accessApplicationReminder.ts",
+  "server/utils/siteOfferNotice.ts",
+  "server/utils/posterJobsToken.ts",
+
   "client/src/components/site/CanvasSurfaceSync.tsx",
   "client/src/components/site/CaptureHandoffQr.tsx",
   "client/src/components/site/CaptureLiveStatus.tsx",
