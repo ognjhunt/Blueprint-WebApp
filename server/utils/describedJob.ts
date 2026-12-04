@@ -161,8 +161,9 @@ function narrowed(part: string): string {
  */
 /** Two decimals with at least three places, a latitude then a longitude ("39.7817, -89.6501"), not a size with a unit and
  * not two parts of a position with three ("(0.277, -0.182, 0.539) m"). Two places or fewer ("39.78, -89.65") are left out:
- * sizes and spacings are written that way. */
-const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)[-+]?(\d{1,2}\.\d{3,})\s*°?\s*[NS]?(?:\s*[,;]\s*|\s+)[-+]?(\d{1,3}\.\d{3,})\s*°?\s*[EW]?(?![\p{N}.])(?!\s*[,;]\s*[-+]?\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
+ * sizes and spacings are written that way. "in" is the unit only when no place follows it: "in the", "in a", "in our" or
+ * "in" and a capital ("… -97.7431 in the north dock", "… in Austin") say where, and hold (stress test 2026-12-04, S-37). */
+const COORDINATE_PAIR = /(?<![\p{L}\p{N}.])(?<!\d\s*[,;]\s*)[-+]?(\d{1,2}\.\d{3,})\s*°?\s*[NS]?(?:\s*[,;]\s*|\s+)[-+]?(\d{1,3}\.\d{3,})\s*°?\s*[EW]?(?![\p{N}.])(?!\s*[,;]\s*[-+]?\d)(?!\s*\)?\s*(?:mm|cm|m|km|kg|g|lbs?|in(?!\s+(?:the|a|an|our|this|that|its|their|\p{Lu}))|ft|s|sec|min|hrs?|%)(?![\p{L}]))/gu;
 /** A value in degrees with its hemisphere letter ("39°46'54\"N", "39.7817° N", "N 39° 46.9'"); a bare angle ("90°") or a
  * temperature ("180°C") is not a place. Degrees with no hemisphere letter are left out. */
 const DEGREES = /(?<![\p{L}\p{N}])\d{1,3}(?:\.\d+)?\s*°\s*(?:\d{1,2}(?:\.\d+)?\s*['’′]\s*(?:\d{1,2}(?:\.\d+)?\s*(?:["”″]|['’′]{2})\s*)?)?[NSEW](?![\p{L}])|(?<![\p{L}])[NSEW]\s*\d{1,3}(?:\.\d+)?\s*°\s*\d{1,2}(?:\.\d+)?\s*['’′]/u;

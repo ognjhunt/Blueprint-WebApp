@@ -327,6 +327,10 @@ describe("the listing rule for a described job", () => {
   it.each([
     ["coordinates with a comma", "Stack cartons at the dock at 39.7817, -89.6501"],
     ["coordinates with a space", "Stack cartons at the dock at 39.7817 -89.6501"],
+    // Stress test 2026-12-04, S-37: "in" after the pair is a place, not inches ("… -97.7431 in the north dock").
+    ["coordinates followed by \"in the\"", "Move cartons to the pallet at 30.2672, -97.7431 in the north dock"],
+    ["coordinates followed by \"in\" and a place's name", "Move cartons to the pallet at 30.2672, -97.7431 in Austin"],
+    ["coordinates followed by \"in our\"", "Stack cartons at 39.7817 -89.6501 in our yard"],
     ["coordinates in degrees", "Stack cartons at 39°46'54\"N 89°39'00\"W"],
     ["coordinates in decimal degrees", "Stack cartons at 39.7817° N, 89.6501° W"],
     ["a full plus code", "Stack cartons at the yard, 86HJQ8HV+2X"],
@@ -358,6 +362,8 @@ describe("the listing rule for a described job", () => {
     "Move 3 carts down the road to the loading dock",
     "Pick from lane 12 and put 2 boxes in place",
     "Place spacers of 1.250, 2.500 mm between the layers",
+    "Place spacers of 1.250, 2.500 in between the layers",
+    "Cut blanks of 1.250, 2.500 in thick and stack them",
     "Fill 4 bins on the main road side of the hall",
     "Plug the press into the extension cord 3 m away",
     "Set the gripper over the bin at (0.277, -0.182, 0.539) m",
