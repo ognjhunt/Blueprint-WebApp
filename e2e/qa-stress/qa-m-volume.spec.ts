@@ -22,7 +22,7 @@ import { test, expect, type APIRequestContext } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
-import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, applyAndApprove, companyIdOf, firestoreDoc, signIn, type Company } from "../helpers/journey";
+import { FIRESTORE_EMULATOR, ORIGIN, PROJECT, applyAndApprove, companyIdOf, csrf, firestoreDoc, signIn, type Company } from "../helpers/journey";
 import { acceptTerms, answer, introduce, letters, offerBody, outboxAll, postJob, proveFromEmail, publishOffer, siteStatus,
   type Approved, type Row } from "./qa-g-lib";
 
@@ -122,6 +122,9 @@ test("M-500: 500 companies; the harness stopped and killed mid-send and mid-deli
   test.setTimeout(5_400_000);
   if (MAIL_LOG) { fs.mkdirSync(path.dirname(MAIL_LOG), { recursive: true }); fs.writeFileSync(MAIL_LOG, ""); }
   // ------------------------------------------------------------------ 500 companies
+  // The lane's one cookie jar takes its CSRF cookie once, before the concurrent calls: twelve first reads at once would each
+  // be given a new token, and the last cookie set would leave the others' tokens refused (a driver's race, first run).
+  await csrf(request);
   let t = Date.now();
   const made = await pool(Array.from({ length: TOTAL }, (_, n) => n), 12, async n => {
     const company = volumeCompany(n);
