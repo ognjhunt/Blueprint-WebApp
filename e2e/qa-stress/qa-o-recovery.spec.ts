@@ -45,6 +45,8 @@ async function jobsAndEmails(request: APIRequestContext, email: string) {
   return { jobs: ids.length, ids, firstEmails };
 }
 const post = (page: Page) => page.getByRole("button", { name: /^(Post my job|Recover saved job|Try again)$/ }).first();
+/** The site's sentence in a company's job read (`company_job_page.v1` puts the job under `item`), or null. */
+const sentenceOf = (body: any): string | null => (body?.item ?? body?.job ?? body ?? {}).sentence ?? null;
 
 test.describe.configure({ timeout: 300_000 });
 
@@ -213,13 +215,14 @@ test("O-slow-check: the name check answers 8 s late; the post, the site's page a
     await request.post(`${ORIGIN}/api/reliability/auto-send`);
     out.provedAfterMs = Date.now() - started;
     // A company opens the job while the check may still read.
+    // When the read was asked and answered: a company's read waits a few seconds for a check under way.
     const early = await companyCall(request, company, "GET", `/api/site-worlds/jobs/${encodeURIComponent(id)}`);
-    out.companyEarly = { status: early.status, sentence: (early.body?.job ?? early.body ?? {}).sentence ?? null,
+    out.companyEarly = { askedAfterMs: out.provedAfterMs, answeredAfterMs: Date.now() - started, status: early.status, sentence: sentenceOf(early.body),
       words: JSON.stringify(early.body ?? {}).slice(0, 400) };
     await page.waitForTimeout(10_000);
     out.siteAfter = await words(page);
     const later = await companyCall(request, company, "GET", `/api/site-worlds/jobs/${encodeURIComponent(id)}`);
-    out.companyLater = { status: later.status, sentence: (later.body?.job ?? later.body ?? {}).sentence ?? null };
+    out.companyLater = { status: later.status, sentence: sentenceOf(later.body) };
     out.firstEmails = (await outbox(request, id)).filter(row => row.kind === "task_received").length;
     await context.close();
   } finally {
