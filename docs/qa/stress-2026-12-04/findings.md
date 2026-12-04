@@ -89,6 +89,7 @@ passed or failed on the product alone.
 | `58f152b` | Matrix (the shared words check) | It left out the site's own words as one exact string; the PDF wraps a long description over lines, so the site's own "Pay $18-22/hr" and "price the pilot" read as Blueprint's price and "pilot" | m6d: sh6-job-advert-salary, sh6-site-says-pilot |
 | `e6feaa5` | Matrix (the shared words check) | The site's page says "We email <address> when a company applies", and the harness builds that address from the row's id, so the row named "site-says-pilot" read as the page saying "pilot". The site's own address is now its own words | m6d: sh6-site-says-pilot |
 | `3b59229` | Matrix part 6 | The row of numbers alone ("300 40 12 2 8 5 6") expected a listed job; the form treats a description with no letter as empty and says "Say what the robot should do." (A-13, 2026-11-29). The row now expects that refusal | m6d: sh6-only-numbers |
+| `b23a089` | Matrix part 6 | A refusal on the form failed every row, rows that only record the product's answer included; a refusal that says why is such a row's answer, as a route's refusal already was | m6d: pl6-military-apo ("APO AE 09012" typed, asked for its ZIP code) |
 <!-- LANEFIXES -->
 
 Three faults were in this session's runs, not in the lanes:
