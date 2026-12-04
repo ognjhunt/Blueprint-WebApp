@@ -60,7 +60,22 @@ the daily digest, email off and a suppressed address), a job that fits all of th
 
 ## Emails and the PDF (part G, lane L)
 
-<!-- RENDER -->
+`e2e/qa-stress/qa-l-render.spec.ts` (run `render3`, then `render4` for L-every after its fixes): what a site's words
+become on each surface, and every email of a job's first weeks as handed to the provider.
+
+**Markup in a description (L-markup)**: seven descriptions with a script tag, an image with an error handler, a
+`javascript:` link, Markdown with a link, escaped markup, template braces and SQL-looking quotes, each posted, proved and
+sent to an approved company. On the job page, the card, Find jobs, the site's own page, the PDF and the new-job email
+nothing ran (no script, no dialog, no handler), nothing was drawn as markup, and the words were what the site typed.
+The Markdown one was held (`described_words_held`): its link is a contact detail, as the hold says.
+
+**The PDF against the job page (L-pdf)**: nine descriptions. Every page and PDF answered 200 and nothing ran outside the
+margins. French with accents and guillemets, typographic quotes and dashes, and a 300-letter word came out whole. A description with one
+emoji, or in Arabic, Hebrew, Chinese or Japanese, or mixing them, gives a PDF whose "The job, in the site's words" reads
+"This text uses characters this summary cannot show. Read it on the job's page." (S-46); its page shows the words.
+Chinese and the typographic sample show on the page in their plain form (S-47).
+
+<!-- LEVERY -->
 
 ## Pages that hold still, and the press's result (parts A and F, lane N)
 
