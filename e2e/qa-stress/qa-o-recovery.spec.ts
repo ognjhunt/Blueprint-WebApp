@@ -44,7 +44,9 @@ async function jobsAndEmails(request: APIRequestContext, email: string) {
   const firstEmails = (await outboxTo(request, email)).filter(row => row.kind === "task_received").length;
   return { jobs: ids.length, ids, firstEmails };
 }
-const post = (page: Page) => page.getByRole("button", { name: /^(Post my job|Recover saved job|Try again)$/ }).first();
+/** The press that sends the job, or takes the site to it once sent: the saved-job button reads "Recover saved job" until the
+ * post is answered and "Return to saved job" after (`SiteCaptureStart`); the first runs of O-two-tabs knew only the first. */
+const post = (page: Page) => page.getByRole("button", { name: /^(Post my job|Recover saved job|Return to saved job|Try again)$/ }).first();
 /** The site's sentence in a company's job read (`company_job_page.v1` puts the job under `item`), or null. */
 const sentenceOf = (body: any): string | null => (body?.item ?? body?.job ?? body ?? {}).sentence ?? null;
 
@@ -170,10 +172,14 @@ test("O-two-tabs: the form in two tabs of one browser; what the second tab holds
   await first.waitForURL(/\/capture-upload\//, { timeout: 30_000 });
   await second.waitForTimeout(3_000);
   out.secondTabAfterFirstPosted = await words(second);
-  // The second tab posts what it holds (filled in full if it holds nothing).
+  // The second tab presses what it offers: "Return to saved job" once it shows the first tab's job saved, else it posts
+  // what it holds (filled in full if it holds nothing). 30 s for the press: one the tab does not offer is recorded, not
+  // waited on for the test's whole five minutes (the first two runs).
   const held = out.secondTabHolds as { task: string; email: string };
+  out.secondOffers = await second.getByRole("button").allInnerTexts().catch(() => []);
   if (!held.task) await fill(second, email);
-  await post(second).click().catch(error => { out.secondPress = String(error).slice(0, 200); });
+  out.secondPressed = await post(second).innerText({ timeout: 30_000 }).catch(() => null);
+  await post(second).click({ timeout: 30_000 }).catch(error => { out.secondPress = String(error).slice(0, 200); });
   await second.waitForURL(/\/capture-upload\//, { timeout: 30_000 }).catch(() => undefined);
   await second.waitForTimeout(3_000);
   out.secondLanded = { url: second.url().replace(/capture-upload\/[^?#]+/, "capture-upload/<t>"), words: await words(second) };
