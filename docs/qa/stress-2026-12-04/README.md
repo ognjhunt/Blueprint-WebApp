@@ -51,4 +51,39 @@ legal words, a limit, the email plan or supply, or reverses an owner's decision;
 | 9 | **No job closes after 12 months with no activity (S-43, rights)** | New. The Privacy Policy says a job closes then; nothing in the code does it. On the harness's day 380, jobs idle since day 3 to 14 were still listed. | Decide what counts as activity (a site's or company's action on the job; whether Blueprint's own automatic emails count, since they would keep a job open for ever) and what the site's page says; then a sweep unlists the job, with no email, as the window ending does. Needed before September 2027, when the oldest job could pass 12 months. |
 | 10 | **Coordinates in a site's reply (S-42, privacy)** | New. Owner decision 3 (2026-11-29) keeps coordinates, plus codes and degrees to the described job's hold; a site's reply to a company's question is read for them by the model alone, whose instructions do not name them. | Read a reply with the same forms (take them out, as an address is), or add them to the model's list. |
 
-SUMMARY_PLACEHOLDER
+## In plain words
+
+Blueprint was used again today the way sites and deployment companies use it, harder than on 2026-12-03: <!-- P6COUNT -->
+jobs typed in many ways through the real start form, 500 companies at once with the server stopped mid-send, fifty
+companies answering one job in the same second, a year of the clock, every kind of email, an iPhone's browser engine and
+Firefox, the keyboard alone, small and zoomed screens and Windows' high-contrast mode. Nothing was sent to anyone outside
+Blueprint and nothing paid was started.
+
+**What held.** A posted job reached every approved company once, even when the server was stopped halfway through
+sending it to 500 of them. Every meeting a site asked for was made once, recorded once as a billable event, and emailed
+to both sides; a second press made nothing more. A job posted through a failure (a server error, the network gone, Back
+pressed, two tabs) became one job and one first email. The emails of a job's first weeks came on the day their rules
+say, said no "pilot" and no price, and every link in them opened. On this branch the pages a site and a company see hold
+still while they load, read at 320 px, in landscape, at 200% zoom, in high-contrast mode and with reduced motion, and
+work with the keyboard alone. <!-- P6HELD -->
+
+**What was fixed today** (each in its own commit with a test that fails before it and passes after). Six ways a site's
+precise place or contact details reached companies: map coordinates before "in" a place, a US military address, a
+numbered road or a rural route's box, coordinates at the end of a sentence, a phone number with a slash or a web address
+with its dot in brackets, and anything of that kind in the job's success rule, which the hold did not read (S-37 to S-41,
+S-48). Nineteen files that write emails were never checked for "no price" and the other promises (S-45). Three pages
+moved as they loaded (S-51, S-53, S-54), and in high-contrast mode the main buttons and the steps of a job lost their
+edges and marks (S-56). Twenty-three faults in the test's own drivers were fixed too, so each result is the product's.
+
+**For the owner to decide** (the list above). The deletion request now 45 days old should be completed today (item 1).
+Two items are new: the Privacy Policy says a job closes after 12 months with no activity, and nothing closes it (item
+9); and map coordinates in a site's reply to a company's question are taken out only by the model (item 10).
+
+**Worth knowing, not urgent** (flags, `findings.md`). When many companies answer the same job in the same second, most are
+told "The job changed" and must press again, though the job did not change (S-55). After a restart in the middle of a
+send, the rest of the send can wait about four minutes (S-50). A PDF cannot show an emoji or Chinese, Arabic or Hebrew
+text and says so instead of showing the job (S-46). The emails have no one-click unsubscribe header (S-49), and their HTML
+footer has no link to the website or the privacy notice (S-52).
+
+**Not tested** (`not-covered.md`): a real iPhone (a ten-minute checklist is in `browsers.md`), posting through the
+production start form, the real model and the paid simulation, and most of the lanes in WebKit and Firefox. <!-- P6NOTE -->

@@ -6,7 +6,55 @@ build of the client at `ba519be` (`QA_CLIENT_DIST=output/qa-client-dist-ba519be`
 session under the shared lock. Browsers were installed into folders of their own (WebKit 2227 and Firefox 1497 for the
 repo's Playwright), never over the image's Chromium.
 
-RESULTS_PLACEHOLDER
+## WebKit as an iPhone 13
+
+`playwright.qa-webkit.config.ts`: WebKit, Safari's engine, with Playwright's iPhone 13 profile (390 px, touch, a mobile
+viewport, iOS Safari's user agent). It is not iOS Safari: the iPhone keyboard, the camera roll and the location prompt
+are not in it (see the checklist below). The whole folder was queued and cut for time after its twelfth lane: a WebKit
+lane took 10 to 25 minutes under the lock. Five more lanes were then chosen by what a phone is likeliest to break.
+
+| Lane | What it covers | Result |
+| --- | --- | --- |
+| `qa-a-places-posters` | The start form: picked, typed and non-US places, "Use my location", no place; a guest and signed-in posters | 4 of 4 (run webkit) |
+| `qa-a-sentences` | The start form with a sentence of every job kind, its quick taps and what is saved | 4 of 4 (webkit) |
+| `qa-a-text-edges` | The start form with lower case, capitals, typos, Spanish, German, emoji, whitespace, one word, the 5,000-character limit and one over | 7 of 7 (webkit) |
+| `qa-b-1-proof` | A job listed as it is posted and sent to each company once; proof by the emailed link or its code, again or in a second tab sending nothing more | 5 of 5 (webkit) |
+| `audit2-site-walk`, `audit2-site-extra` | A site's walk from arrival to a meeting, and the sign-in box and an offer on its page | 5 of 5 (webkit), 1 of 1 (webkit2) |
+| `audit2-co-walk`, `audit2-co-words` | A company's walk from arrival to meetings, and what it reads of a site's words | 1 of 1 and 1 of 1 (webkit2) |
+| `audit2-link-digest-wait`, `audit2-link-week` | One company's failing name check against another's application in the same answers email; every email of a busy week opened on a fresh device | 2 of 2 and 1 of 1 (webkit2) |
+| `co-gallery`, `jobui-gallery` | Every company screen and every site screen after "Post my job", shot | 1 of 1 and 1 of 1 (webkit) |
+<!-- WEBKITPICK -->
+
+The `audit2-*` walks and the two galleries measure and shoot; they assert nothing about the product, so their pass says
+each walk reached its end in WebKit. Their notes (in the folder the walks share, `qa-2026-11-30-audit2/`, ignored by
+git) show one stale step: the site walks type the 6-digit code into a field on the posting tab, which since 2026-12-02 is
+drawn only beside a press that needs it, so "wrong code, then the right code", and in `audit2-site-extra` the steps that
+follow a code, did nothing (each "OK" in 0 ms). Proof by the emailed link passed in WebKit (`qa-b-1-proof`); proof by
+the code was not exercised in WebKit (lane `qa-i-codes` covers it in Chromium, `matrix.md`). The five
+lanes of webkit2 failed at once in the first run, at 14 to 93 s, on the port a stopped run's harness still held
+(`findings.md`, "Tests and harness"); they passed in webkit2 and only that run counts.
+
+## Firefox at 1280 px
+
+`playwright.qa-firefox.config.ts`, Firefox 1497 at 1280 x 900. The whole folder was cut for time; six lanes were chosen
+by what another engine is likeliest to break: the keyboard and the views, Find jobs, a company's answers, meetings,
+the page titles and recovery.
+
+<!-- FIREFOXPICK -->
+
+## A throttled phone (part A)
+
+<!-- THROTTLEDB -->
+
+## The keyboard, small screens, zoom, forced colours and reduced motion
+
+In Chromium (lane N, `matrix.md`): the keyboard walk passed 13 of 13 steps on this branch's build; the four pages read
+at 320 px, in phone landscape, at 200% zoom, in forced colours and with reduced motion showed no sideways scroll, no
+covered control and no unnamed control in all 20, and, after S-56's fixes, every button keeps an edge and every list of
+steps its current and done marks in forced colours. Forced colours were read in Chromium only. Firefox draws the same
+rules the same way (a probe page with S-56's rules, before and after); Playwright's WebKit matches the
+`forced-colors: active` query but draws nothing in the theme's colours, and Safari has no such mode, so there is nothing
+to read there.
 
 ## A real iPhone in ten minutes (part I)
 
