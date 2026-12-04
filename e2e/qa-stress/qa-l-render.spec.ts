@@ -311,7 +311,10 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
     if (rendered && (rendered.ran !== null || rendered.scripts || rendered.handlers || rendered.dialogs.length)) problems.push(`${kind}: HTML runs script`);
     const textLinks = linksOf(text);
     const htmlLinks = (rendered?.links ?? []).filter(href => /^https?:/.test(href));
-    for (const link of textLinks) if (!htmlLinks.includes(link)) problems.push(`${kind}: text link not in HTML: ${new URL(link).pathname.slice(0, 40)}`);
+    // The HTML part makes a link of an https address only (`emailLayout.ts`, as every production link is); the harness's
+    // origin is http, so there its addresses are in the HTML as words. Each must still be there, whole.
+    for (const link of textLinks) if (!htmlLinks.includes(link) && !(link.startsWith("http:") && (rendered?.text ?? "").includes(link)))
+      problems.push(`${kind}: text link not in HTML: ${new URL(link).pathname.slice(0, 40)}`);
     for (const link of htmlLinks) if (!textLinks.includes(link) && !/unsubscribe/i.test(link)) problems.push(`${kind}: HTML link not in text: ${new URL(link).pathname.slice(0, 40)}`);
     // Opened on a phone at the day it went (the page's own reads carry the day too).
     const opened: unknown[] = [];
@@ -322,7 +325,11 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
       const response = await linkPage.goto(local(link)).catch(() => null);
       await linkPage.waitForTimeout(2_500);
       const body = (await linkPage.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
-      const failed = !response || response.status() >= 400 || /\b(?:expired|not found|something went wrong|no longer works|isn't valid|is not valid)\b/i.test(body.slice(0, 600));
+      // Not failures: the apply page's own offer for a lost link ("Lost or expired link? Email me a new one"), and the
+      // ops email's decide link once the lane approved that application by API: "no longer waiting. It was approved".
+      const decided = response?.status() === 409 && /\/api\/company-application\/decide\//.test(link) && /no longer waiting\. It was approved/.test(body);
+      const failed = !decided && (!response || response.status() >= 400
+        || /\b(?:expired|not found|something went wrong|no longer works|isn't valid|is not valid)\b/i.test(body.slice(0, 600).replace(/Lost or expired link\? Email me a new one/g, "")));
       opened.push({ path: new URL(link).pathname.replace(/\/[A-Za-z0-9_.-]{40,}/, "/<t>"), status: response?.status() ?? null, h1: await linkPage.locator("h1").first().innerText().catch(() => null), failed });
       if (failed) problems.push(`${kind} (day ${mail.day}): link ${new URL(link).pathname.replace(/\/[A-Za-z0-9_.-]{40,}/, "/<t>")} -> ${response?.status() ?? "no answer"} "${body.slice(0, 120)}"`);
       await linkPage.close();
@@ -340,7 +347,8 @@ test("L-every: every email of a job's first weeks, as sent: rendered, its links 
     siteSecrets: Object.fromEntries([J1, J2, J3].map(site => [site.requestId, [site.email]])),
     companySecrets: Object.values(cos).flatMap(co => [co.email, co.website]),
     companyNamesForProvenSite: Object.values(cos).map(co => co.name),
-    companyEmails: [...companyEmails] });
+    // A company's own website, which the meeting email gives the site, as the other lanes allow it.
+    companyEmails: [...companyEmails], allowedHosts: Object.values(cos).map(co => co.website) });
   for (const issue of issues) problems.push(`audit ${issue.kind}: ${issue.check} ${issue.detail}`);
   // The one-click unsubscribe of a new-job email works: the company gets no new-job email for the next job.
   const newJob = delivered.find(mail => mail.row?.kind === "robot_team_new_task" && mail.to.includes(A.email.toLowerCase()) && mail.headers);
