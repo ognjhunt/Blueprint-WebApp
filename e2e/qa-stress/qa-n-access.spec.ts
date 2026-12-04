@@ -103,7 +103,7 @@ async function signedInCompany(browser: Browser, company: Approved, width = 1280
   await page.locator("#email").fill(company.email);
   await page.locator("#password").fill(company.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/jobs/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/contact\/robot-team|\/jobs/, { timeout: 30_000 }); // the job library (`BROWSE_JOBS_PATH`)
   await page.close();
   return context;
 }
@@ -237,7 +237,7 @@ test("N-views: 320 px, landscape, 200% zoom, forced colours, reduced motion", as
         await page.locator("#email").fill(A.email);
         await page.locator("#password").fill(A.password);
         await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        await expect(page).toHaveURL(/\/jobs/, { timeout: 30_000 });
+        await expect(page).toHaveURL(/\/contact\/robot-team|\/jobs/, { timeout: 30_000 }); // the job library (`BROWSE_JOBS_PATH`)
         signedIn = true;
       }
       await page.goto(url, { waitUntil: "load" });

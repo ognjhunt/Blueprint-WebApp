@@ -102,7 +102,8 @@ async function signedInCompany(browser: Browser, company: Approved, width = 1280
   await page.locator("#email").fill(company.email);
   await page.locator("#password").fill(company.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/jobs/, { timeout: 30_000 });
+  // A signed-in company's list of jobs is the job library (`BROWSE_JOBS_PATH`), where sign-in lands; /jobs is the public page.
+  await expect(page).toHaveURL(/\/contact\/robot-team|\/jobs/, { timeout: 30_000 });
   await page.close();
   return context;
 }
@@ -131,7 +132,7 @@ test("N-moves: no control moves, goes or comes back without a press, on every pa
   for (const [label, url] of sitePages) out.push(await watchPage(context, label, url));
   await context.close();
   const company = await signedInCompany(browser, A);
-  for (const [label, url] of [["find-jobs", "/jobs"], ["company-job", `/jobs/${site.requestId}`], ["deployment-offer", "/settings/deployment-offer"],
+  for (const [label, url] of [["find-jobs", "/jobs"], ["job-library", "/contact/robot-team"], ["company-job", `/jobs/${site.requestId}`], ["deployment-offer", "/settings/deployment-offer"],
     ["company-settings", "/settings"]] as Array<[string, string]>) out.push(await watchPage(company, label, url));
   await company.close();
   save(`moves-${RUN}-${stamp}.json`, out);
