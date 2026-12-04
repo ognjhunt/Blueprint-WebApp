@@ -136,7 +136,8 @@ export function TaskBrowse({ onLibrary }: { onLibrary?: (shown: boolean, applied
   if ((state === "loading" || state === "error") && !currentUser) {
     return <RobotTeamEarlyAccess access={null} email={null} />;
   }
-  if (state === "loading") return <section aria-label={BROWSE_JOBS_LABEL}><p role="status">Loading…</p></section>;
+  // As tall as the screen while it loads, so the footer does not show and then jump when the jobs arrive.
+  if (state === "loading") return <section aria-label={BROWSE_JOBS_LABEL} className="page-pending"><p role="status">Loading…</p></section>;
   if (state === "terms" && currentUser) return <section aria-label={BROWSE_JOBS_LABEL}>
     <CompanyTermsPrompt user={currentUser} onAccepted={() => setRetry(retry + 1)} /></section>;
   if (state === "error") return <section aria-label={BROWSE_JOBS_LABEL}><div role="alert"><p>Jobs could not be loaded.</p>
