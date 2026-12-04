@@ -922,9 +922,20 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
   // the one box its page uses to reword the sentence, with "Save", and never asks a name (owner, 2026-11-30; S-4). Its
   // other answers stay with the job page's quick questions. An older video job keeps the longer editor, its name optional.
   const postedFromDescription = status?.companyStatus?.described?.posted === true;
-  const describedEditor = scope === "owner" && brief ? <RewordForm token={token} sentence={brief.summary} id="job-reword"
+  // A success rule that holds the job (`heldSuccessRule`; stress test 2026-12-04, S-48) is offered beside the description
+  // here too: once a video was added, the job page's own reword form is gone, and the rule could not be changed. Keyed by
+  // the rule, so a form drawn before the status came is drawn again with it, never offering an empty box that would save
+  // over the held rule.
+  const heldSuccessRule = status?.companyStatus?.described?.heldSuccessRule;
+  const describedEditor = scope === "owner" && brief ? <RewordForm key={heldSuccessRule ?? "no-held-rule"} token={token}
+    sentence={brief.summary} successRule={heldSuccessRule} id="job-reword"
     label={EDIT_JOB_LABEL} saveLabel={REWORD_SAVE_CHANGE} savedLine={REWORD_SAVED}
-    onSaved={summary => { setBrief(current => current ? { ...current, summary } : current); setStatusRefresh(value => value + 1); }} /> : null;
+    onSaved={(summary, rule) => {
+      setBrief(current => current ? { ...current, summary, ...(rule === undefined ? {} : { successCriteria: rule
+        ? { successDefinition: rule, successRate: null, cycleTimeSeconds: null, unknown: false }
+        : { successDefinition: null, successRate: null, cycleTimeSeconds: null, unknown: true } }) } : current);
+      setStatusRefresh(value => value + 1);
+    }} /> : null;
   const briefSection = scope !== "owner" || !brief || withdrawn ? null : editingBrief ? (
     <details open id="job-brief-editor" style={{ marginBottom: "8px" }}>
       <summary>{EDIT_JOB_LABEL}</summary>

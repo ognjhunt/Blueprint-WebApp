@@ -449,7 +449,9 @@ export const REWORD_SAVED = "Saved.";
  */
 export function RewordForm({ token, sentence, successRule, onSaved, id = "dj-reword", label = STATUS_REWORD, saveLabel = REWORD_SAVE,
   savedLine }: {
-  token: string; sentence: string; onSaved: (sentence: string) => void; id?: string; label?: string; saveLabel?: string;
+  token: string; sentence: string; id?: string; label?: string; saveLabel?: string;
+  /** Saved: the description, and the success rule when it was offered (null: emptied, saved as not known). */
+  onSaved: (sentence: string, successRule?: string | null) => void;
   /**
    * The success rule, when it holds the job (`heldSuccessRule`): offered under the description to reword, and saved with
    * it. Emptied, the job keeps no success rule (saved as not known). Absent, the job's success rule is left as it is.
@@ -475,7 +477,7 @@ export function RewordForm({ token, sentence, successRule, onSaved, id = "dj-rew
       });
       if (!response.ok) throw new Error();
       setSaved(true);
-      onSaved(text.trim());
+      onSaved(text.trim(), successRule === undefined ? undefined : rule.trim() || null);
     } catch { setError(REWORD_FAILED); }
     finally { setBusy(false); }
   }

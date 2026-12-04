@@ -1991,6 +1991,33 @@ describe("a described job's page", () => {
     expect(page).not.toHaveTextContent("cartons.");
   });
 
+  // Review of the stress test's fixes (2026-12-04, S-48): a success rule that holds the job is offered to reword on the
+  // page of a job with no video (`DescribedJobStatus`). Once a video was added, "Change my job description" offered the
+  // description alone, so the rule that held the job could not be changed, and the job stayed unlisted.
+  it("once a video was added, offers a success rule that holds the job to reword beside the description", async () => {
+    const posts: Array<{ url: string; body: unknown }> = [];
+    const heldRule = "Done when the tote is at 30.2672, -97.7431 by the dock.";
+    const fetcher = describedFetch({ posted: true, listed: false, waiting: "words", heldAt: ["30.2672, -97.7431"],
+      heldSuccessRule: heldRule, askers: 0, videoReceived: true }, posts);
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await fetcher(input, init) as { ok: boolean; json: () => Promise<Record<string, unknown>> };
+      if (String(input) !== `/api/site-task-brief/${TOKEN}/status`) return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, captureReceived: true }) };
+    }));
+    // A job with a video keeps "Change my job description" in Job settings.
+    window.history.replaceState(null, "", `/capture-upload/${TOKEN}#settings`);
+    render(<SelfCaptureUpload />);
+    const form = await screen.findByRole("form", { name: "Change my job description" });
+    const rule = await within(form).findByRole("textbox", { name: "What counts as success?" });
+    expect(rule).toHaveValue(heldRule);
+    fireEvent.change(rule, { target: { value: "Done when the tote is by the dock." } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(posts.filter(post => post.url.endsWith("/confirm"))).toHaveLength(1));
+    expect(posts.find(post => post.url.endsWith("/confirm"))!.body).toMatchObject({ summary: "Stack cartons onto the pallet",
+      successCriteria: { successDefinition: "Done when the tote is by the dock.", unknown: false } });
+  });
+
   // Stress test 2026-12-04 (S-53, lane N-moves): opened from a link (`?step=video`), the filming step drew before the job's
   // status was read; the read then drew "‹ Back to my job" above it and the withdrawal below, and "Agree and continue",
   // Terms and Privacy Policy moved 44 px down a second after the page came. It now waits for that first read, as tall as
