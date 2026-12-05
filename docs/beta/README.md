@@ -13,9 +13,9 @@ direction 2026-11-12).
 | 3. Deployment companies | Sharing is the service: Blueprint shares the job with the deployment companies it has approved, and records their responses. |
 | 4. Where the job stands | The site's job page says plainly where the job stands and shows each response. |
 
-- The site pays nothing. Deployment companies will pay; how is not decided,
-  and no price is stated anywhere. Each introduction is recorded as a billable
-  event. Nothing is charged and no price is stated until the owner sets one.
+- The service is free for sites and for deployment companies; the business
+  model is decided later (owner, 2026-12-05). No price is stated anywhere.
+  Each introduction is recorded.
 - No person at Blueprint stands between a site's video and an introduction.
   When a job is ready it is shown to every approved deployment company, and
   each is emailed unless it turned job emails off. People act only where their

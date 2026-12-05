@@ -34,10 +34,13 @@ follows it, not this file.
 
 ## Who it is for
 
-| Party | Role | What they get | Pays? |
-|---|---|---|---|
-| Site | The user | One video in; a first look, a simulation of their site, and the responses of deployment companies. | No. Free. |
-| Deployment company | The customer | Qualified jobs they would not otherwise see, in one format. | Will pay; how is not decided. Each introduction is recorded as a billable event. No price is stated anywhere. |
+| Party | What they get |
+|---|---|
+| Site | One video in; a first look, a simulation of their site, and the responses of deployment companies. |
+| Deployment company | Qualified jobs they would not otherwise see, in one format. |
+
+The service is free for sites and for deployment companies; the business model
+is decided later (owner, 2026-12-05). No price is stated anywhere.
 
 ## How it runs
 

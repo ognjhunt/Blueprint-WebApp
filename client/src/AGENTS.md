@@ -23,8 +23,8 @@ Public copy:
 - Blueprint no longer runs robot software in the simulation: the owner dropped
   the early trial on 2026-11-14. Copy never offers one. A scripted run only
   checks our own simulation.
-- The site pays nothing. Deployment companies will pay; how is not decided,
-  and no price is stated anywhere. Each introduction is recorded as a billable event. Nothing is charged and no price is stated until the owner sets one.
+- The service is free for sites and for deployment companies; the business
+  model is decided later (owner, 2026-12-05). No price is stated anywhere.
 - Sharing is the service. A site that posts a job agrees once, in the
   statement it accepts (description statement `2026-11-29.v7` for a job posted
   from its description, or recording statement `2026-11-12.v4` or later with a
