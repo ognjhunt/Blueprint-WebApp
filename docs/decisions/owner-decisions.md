@@ -9,6 +9,24 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-05, later: no rules for outreach (owner)
+
+The owner, on seeing how many sites the entry below had turned away: "i said
+we should have an OPTION of reaching out with a job/task specifically in mind
+... NO RULES - different A/B testing/ways of reaching out".
+
+- The "Outreach, cut down" bullet below is withdrawn wherever it sets a
+  requirement. A site does not need two named companies, a named person, an
+  opening on its own careers page, or to be in Texas or California, and there
+  is not one message only. Those were an agent's reading, not the owner's
+  words. Texas and California first is a preference about order.
+- Outreach is a set of ways to reach out, tried side by side and compared: a
+  message with a job in mind, a message with none, a short one, a call first,
+  and others as they come up. The Playbook tab of the private CRM sheet lists
+  them.
+- Still standing: the hard stops (privacy, rights, money).
+- For agents: `CLAUDE.md`, "Working with the owner: no rules".
+
 ## 2026-12-05: free for both sides; outreach cut down (owner)
 
 - **Free for now.** The owner: "this will be completely free service at first
