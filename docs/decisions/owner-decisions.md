@@ -9,6 +9,39 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-05: free for both sides; outreach cut down (owner)
+
+- **Free for now.** The owner: "this will be completely free service at first
+  while we figure out hte business model later". The guides and the shared
+  doctrine no longer say that deployment companies will pay, and no longer
+  call the company "the customer": the service is free for sites and for
+  deployment companies, the business model is decided later, and no price is
+  stated anywhere. The long-term model of 2026-11-13 is out of `VISION.md`; it
+  is in the git history of `BlueprintCapturePipeline/doctrine/vision.md`.
+  Not changed: the code still writes one record for each introduction
+  (`billableEvents.ts`, no price on any), which is how introductions made are
+  counted; and the Terms' own sentences about money, which are the owner's
+  wording and change only with a new version.
+- **Old playbooks removed.** `docs/runbooks/outreach-playbook.md` (2026-11-26)
+  and `docs/qa/stress-next-prompt.md` are deleted; both are in git history.
+  The live outreach playbook is the Playbook tab of the private CRM sheet. No
+  target is named in git.
+- **Outreach, cut down.** Sites in Texas and California first. A site goes in
+  a batch only when two deployment companies its job would go to can be
+  named. The owner calls the same people on the day their email goes. One
+  message, no versions in rotation; every reply is read. A job is guessed only
+  where the site's own careers page shows it. The only check on send day is
+  the do-not-contact list. No more stress testing before the first send: the
+  owner posts one job through the live form and withdraws it.
+- **A link that carries the job.** `/contact/site-operator?job=<words>` opens
+  the start form with the words in the description box (`jobFromLink`,
+  `client/src/lib/jobLink.ts`), under one line: "Filled in from your link.
+  Change anything that isn't right." It fills only an empty box: never over a
+  saved draft, a saved job or what was typed. Nothing is posted by opening the
+  link; the person presses "Post my job" themselves, so the agreement is
+  theirs. The link is kept with the job (`context.sourcePageUrl`), so a `ref`
+  beside `job` says which message it came from.
+
 ## 2026-12-02: remove friction (owner)
 
 The owner asked to remove friction from the service, from first principles,
