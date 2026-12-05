@@ -62,3 +62,50 @@ for (const width of [1440, 390]) {
     expect(errors).toEqual([]);
   });
 }
+
+// A link that carries the job (owner, 2026-12-05): `?job=<words>` opens the form with the words in the box, said to be
+// from the link. The person changes what is wrong and presses the button themselves; their own words outlive a reload.
+test("a link that carries the job fills the description box, and the person posts it", async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 390, height: 1000 });
+  const errors: string[] = [], intakeBodies: Record<string, any>[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await context.addInitScript(() => localStorage.setItem("blueprint_cookie_consent", JSON.stringify({ necessary: true, analytics: false, marketing: false })));
+  await context.route("**/*", async route => {
+    const request = route.request(), url = new URL(request.url());
+    const send = (json: unknown, status = 200) => route.fulfill({ json, status });
+    if (url.origin !== new URL(baseURL!).origin) return send({});
+    if (url.pathname === "/api/analytics/ingest") return send({ ok: true });
+    if (request.method() !== "GET" && request.method() !== "HEAD") {
+      if (url.pathname !== "/api/inbound-request") return send({ error: "Unexpected QA mutation" }, 409);
+      const body = request.postDataJSON();
+      intakeBodies.push(body);
+      return send({ ok: true, requestId: body.requestId, captureUrl: "/capture-upload/fixture.capture", claimUrl: "/claim/fixture.claim" }, 201);
+    }
+    if (url.pathname === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
+    if (url.pathname.startsWith("/api/")) return send({ ok: true, captureReceived: false, state: "held", items: [], questions: [] });
+    return route.continue();
+  });
+  const link = "/contact/site-operator?job=Deburr+machined+aluminum+parts+by+hand%2C+two+shifts&ref=BP-000001";
+  await page.goto(link);
+  const box = page.locator("#start-task");
+  await expect(box).toHaveValue("Deburr machined aluminum parts by hand, two shifts");
+  await expect(page.locator("#start-task-from-link")).toHaveText("Filled in from your link. Change anything that isn't right.");
+  // Nothing is posted by opening the link.
+  expect(intakeBodies).toEqual([]);
+  // The person's own words are kept over the link's when the same link is opened again.
+  await box.fill("Deburr machined aluminum parts by hand, one shift");
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("bp-site-capture:v1:"))
+    .map(key => JSON.parse(localStorage.getItem(key)!).draft?.task))).toContain("Deburr machined aluminum parts by hand, one shift");
+  await page.goto(link);
+  await expect(box).toHaveValue("Deburr machined aluminum parts by hand, one shift");
+  await expect(page.locator("#start-task-from-link")).toHaveCount(0);
+  await pickSitePlace(page, "Austin, TX");
+  await page.locator("#start-email").fill("qa@example.invalid");
+  await page.getByRole("button", { name: "Post my job" }).click();
+  await expect(page).toHaveURL(/\/capture-upload\/fixture\.capture\?step=taps$/);
+  // One job, in the person's words; the link it came from is kept with it (`context.sourcePageUrl`).
+  expect(intakeBodies).toEqual([expect.objectContaining({ taskStatement: "Deburr machined aluminum parts by hand, one shift",
+    context: expect.objectContaining({ sourcePageUrl: expect.stringContaining("ref=BP-000001") }) })]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
