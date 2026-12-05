@@ -71,7 +71,9 @@ test("what a company reads, and its emails, round 2", async ({ browser, request 
       const answered = await companyAnswer(request, birch, second.requestId, "interested", "We can do this with one arm.");
       log("words", { case: "apply", status: answered.status, body: answered.body });
       await second.page.goto(second.jobUrl);
-      const accept = second.page.getByRole("button", { name: "Accept", exact: true }).first();
+      // Birch's offer fits the job, so its application carries it and the card's one press is "Accept this offer" (F3,
+      // `SiteAnswer.tsx`); the walk looked for Accept alone (stress test 2026-12-04, runs person-chromium and webkit2).
+      const accept = second.page.getByRole("button", { name: /^Accept( this offer)?$/ }).first();
       await accept.waitFor({ timeout: 30_000 });
       await accept.click();
       await second.page.waitForTimeout(2_500);

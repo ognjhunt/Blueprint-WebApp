@@ -185,6 +185,18 @@ describe("the list of companies", () => {
     expect(await screen.findByRole("link", { name: /Later Co/ })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
+
+  it("holds the screen's height while the list loads, so the footer does not jump when it arrives (S-60)", async () => {
+    window.history.replaceState(null, "", "/companies");
+    let answer: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { answer = resolve; })));
+    const { container } = render(<Companies />);
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    expect(container.querySelector(".cd-page")).toHaveClass("page-pending");
+    answer(json({ companies: [], total: 0, nextPage: null }));
+    expect(await screen.findByText("No deployment companies are listed yet.")).toBeVisible();
+    expect(container.querySelector(".cd-page")).not.toHaveClass("page-pending");
+  });
 });
 
 describe("links to the list", () => {

@@ -175,12 +175,25 @@ test("an upload cut off by the network: the site is told, retries, and the video
   expect(missing).toEqual([]);
 });
 
-/** Throttle this page's uploads (Chromium's network emulation) so an upload of a few MB takes many seconds. */
+/**
+ * Keep this page's upload on its way while the page is closed or reloaded. In Chromium, its network emulation slows the
+ * upload so a few MB take many seconds, and part of the body reaches the server. WebKit and Firefox have no such
+ * emulation (a DevTools session is Chromium's alone, stress test 2026-12-04 run webkit-pick): there the first upload is
+ * held before it leaves the browser and never answered, so the page goes while its upload is still in flight and no byte
+ * of it reaches the server (a body cut off part-way at the server is the test below). Later uploads go through.
+ */
 async function slowUploads(page: Page, bytesPerSecond: number) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Network.enable");
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 20, downloadThroughput: -1, uploadThroughput: bytesPerSecond });
-  return cdp;
+  if (page.context().browser()?.browserType().name() === "chromium") {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 20, downloadThroughput: -1, uploadThroughput: bytesPerSecond });
+    return;
+  }
+  let held = 0;
+  await page.route(url => /\/api\/self-capture\/uploads\/[^/]+$/.test(url.pathname), async route => {
+    if (route.request().method() === "POST" && held++ === 0) return;
+    return route.continue();
+  });
 }
 
 for (const how of ["closed", "reloaded"] as const) {

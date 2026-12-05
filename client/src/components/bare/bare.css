@@ -60,6 +60,12 @@ ul.bare-ticks { list-style: none; margin: 0; padding: 0; }
   border: 0; border-radius: 4px; background: var(--bare-green); color: var(--bare-paper); font: inherit; font-size: 17px; font-weight: 500;
   line-height: 1.3; text-align: center; text-decoration: none; cursor: pointer; }
 .bare-button:disabled, .bare-button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+/* Forced colours (Windows' contrast themes) draw every background in the theme's own colour: a button drawn by its fill
+   alone keeps an edge there, and a filled dot its fill (stress test 2026-12-04, S-56). */
+@media (forced-colors: active) {
+  .bare-button { border: 2px solid ButtonText; }
+  .bare-dot-on { forced-color-adjust: none; background: CanvasText; border-color: CanvasText; }
+}
 .bare-quiet-button, .bare-link, .bare-back { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none;
   font: inherit; font-size: 17px; color: var(--bare-ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .bare-back { text-decoration: none; color: var(--bare-muted); font-size: 16px; }

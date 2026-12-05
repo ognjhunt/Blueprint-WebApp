@@ -44,4 +44,8 @@ for (const [name, from] of [['BLUEPRINT_INTAKE_DAILY_LIMIT', 'QA_INTAKE_DAILY_LI
 // production serves it, so a run times pages as a site loads them; unset, Vite serves the source as before.
 if (/^(?:output|dist)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/.test(process.env.QA_CLIENT_DIST ?? '') && !process.env.QA_CLIENT_DIST.includes('..'))
   env.QA_CLIENT_DIST = process.env.QA_CLIENT_DIST;
+// Opt-in (stress test 2026-12-04, part D): a file inside the checkout's ignored output/ where the fake mail provider appends
+// one line per email handed to it, so a run that stops and restarts the harness still counts every email once.
+if (/^output\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.jsonl$/.test(process.env.QA_MAIL_LOG ?? '') && !process.env.QA_MAIL_LOG.includes('..'))
+  env.QA_MAIL_LOG = process.env.QA_MAIL_LOG;
 launchReliabilityHarness('scripts/qa/answer-journey-local-app.ts', env);

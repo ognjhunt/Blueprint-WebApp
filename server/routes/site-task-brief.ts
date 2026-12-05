@@ -1653,7 +1653,7 @@ async function describedCompaniesRead(params: StatusAnswerParams,
  */
 async function describedJobView(params: StatusAnswerParams, access: { listed: boolean; reason: string | null; described?: true;
   card?: true }) {
-  const { describedJobHeldExcerpts, describedJobShares, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
+  const { describedJobHeldWords, describedJobShares, postedAsDescribedJob, posterProven } = await import("../utils/describedJob");
   const { videoAskSummaryOf } = await import("../utils/videoAsks");
   const record = params.request as Record<string, any>;
   if (isInternalTestJob(record) || record.request?.buyerType !== "site_operator" || record.capture_withdrawal) return null;
@@ -1661,11 +1661,13 @@ async function describedJobView(params: StatusAnswerParams, access: { listed: bo
   if (describedJobShares(record)) {
     const listed = access.listed && access.described === true;
     const waiting = access.reason === "described_words_held" ? "words" as const : null;
-    // Held for a detail in its words: the parts that hold it, quoted from the site's own description for its own page (the
-    // describe box's probes, 2026-11-30); the same words the page already shows the site, never sent to a company.
-    const summary = (params.brief as { summary?: unknown } | null)?.summary;
-    const heldAt = waiting === "words" ? describedJobHeldExcerpts(typeof summary === "string" ? summary : null) : [];
+    // Held for a detail in its words: the parts that hold it, quoted from the site's own description and success rule for
+    // its own page (the describe box's probes, 2026-11-30); the same words the page already shows the site, never sent to a
+    // company. A success rule that holds the job is given whole, for the page to offer it to reword (stress test 2026-12-04).
+    const { heldAt, heldSuccessRule } = waiting === "words" ? describedJobHeldWords(params.brief as never)
+      : { heldAt: [], heldSuccessRule: null };
     return { posted: true as const, listed, ...(waiting ? { waiting } : {}), ...(heldAt.length ? { heldAt } : {}),
+      ...(heldSuccessRule ? { heldSuccessRule } : {}),
       ...(posterProven(record) ? {} : { unproven: true as const }), askers,
       videoReceived: params.videoReceived };
   }

@@ -8,6 +8,8 @@ import { ACCOUNT_LINK, footerLinks, primaryNavLinks, SIGN_IN_LABEL } from "./nav
 export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false }: PropsWithChildren<{ signInHref?: string; browseCurrent?: boolean }>) {
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
+  // A saved sign-in still being read: neither link yet, the account's room kept, so nothing beside it moves (S-54).
+  const accountPending = !signedIn && auth?.accountPending === true;
   const [howItWorks, findJobs] = primaryNavLinks(signedIn);
   return (
     <div className="minimal-site">
@@ -21,6 +23,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
         </nav>
         <nav className="bare-site-account" aria-label="Account">
           {signedIn ? <a className="bare-site-head-link" href={ACCOUNT_LINK.href}>{ACCOUNT_LINK.label}</a>
+            : accountPending ? <span className="bare-site-head-link bare-pending-room" aria-hidden="true">{ACCOUNT_LINK.label}</span>
             : <a className="bare-site-head-link" href={signInHref}>{SIGN_IN_LABEL}</a>}
         </nav>
       </header>

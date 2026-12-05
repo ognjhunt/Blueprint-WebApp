@@ -2,7 +2,8 @@
  * Lane B, case 3: a described job whose sentence holds a contact detail or a street address is held
  * (`describedJobSentenceHold`): not listed, the site is told why and asked to reword it on its job page; reworded, it is
  * listed and sent; an edit of a listed job's sentence to a contact detail holds it again at once, everywhere a company
- * looks, and sends nothing.
+ * looks, and sends nothing. A success rule with map coordinates holds the job too (`describedJobWordsHold`, stress test
+ * 2026-12-04), and is reworded in place on the job page.
  */
 import { test, expect } from "@playwright/test";
 import { ORIGIN, jobRecord, outbox, autoSend } from "../helpers/journey";
@@ -120,6 +121,44 @@ test("reworded on the job page: listed and sent once; an edit back to a phone ho
   expect(again.sends.map(send => send.id).sort()).toEqual(sent.sends.map(send => send.id).sort());
   expect((await outbox(request, posted.requestId)).filter(row => row.kind === "robot_team_new_task")).toHaveLength(alerts);
   await dumpOutbox(request, "3-held-reword", [posted.requestId]);
+  await context.close();
+  expect(missing).toEqual([]);
+});
+
+// Stress test 2026-12-04: the success rule ("What counts as success?" under "Add details") is the site's own words a
+// company reads beside the sentence, but only the sentence held the job: map coordinates in it were listed and read.
+test("a success rule with map coordinates holds the job as the sentence does; reworded in place on the job page, it is listed", async ({ browser, request }) => {
+  const missing: string[] = [];
+  const email = siteEmail("held-success");
+  const rule = "Done when the carton is on the cart at 30.2672, -97.7431.";
+  const { context, page } = await siteBrowser(browser, laneIp(3, 21), missing);
+  const posted = await postViaForm(page, { email, task: CLEAN, success: rule }, "3-held-success-rule");
+  expect(posted.body.successCriteria).toMatchObject({ successDefinition: rule });
+  await page.getByRole("button", { name: "Skip for now", exact: true }).click({ timeout: 30_000 });
+  await page.goto(await emailedLink(request, posted.requestId));
+  const status = page.getByTestId("described-status");
+  await expect(status).toContainText("Reword your job", { timeout: 30_000 });
+  await expect(status.locator("q", { hasText: "30.2672, -97.7431" })).toBeVisible();
+  expect((await jobRecord(request, posted.requestId)).access).toEqual({ listed: false, reason: "described_words_held" });
+  for (const company of companies) {
+    const view = await companyView(request, company, posted.requestId);
+    expect({ inList: view.inList, job: view.jobStatus, pdf: view.pdfStatus }, company.word).toEqual({ inList: false, job: 404, pdf: 404 });
+  }
+  await shot(page, "3-held-success-rule");
+  const reword = page.getByRole("form", { name: "Reword your job" });
+  const field = reword.getByRole("textbox", { name: "What counts as success?" });
+  await expect(field).toHaveValue(rule);
+  await field.fill("Done when the carton is on the cart upright.");
+  const saved = page.waitForResponse(response => response.url().endsWith("/confirm") && response.request().method() === "POST");
+  await reword.getByRole("button", { name: "Save and post" }).click();
+  expect((await saved).status()).toBe(200);
+  await waitAccess(request, posted.requestId, { listed: true, reason: "no_video_yet" });
+  await expect(status).toContainText("Live", { timeout: 30_000 });
+  for (const company of companies) {
+    const view = await companyView(request, company, posted.requestId);
+    expect({ inList: view.inList, job: view.jobStatus }, company.word).toEqual({ inList: true, job: 200 });
+    expect(JSON.stringify(view.job)).not.toContain("30.2672");
+  }
   await context.close();
   expect(missing).toEqual([]);
 });

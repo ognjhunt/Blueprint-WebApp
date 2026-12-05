@@ -30,7 +30,7 @@
  *    reads the words. Everything around it is real: the deterministic passes before and after, the
  *    claim and the per-job cap, the stored result, and the other side reading nothing until it exists.
  *    `POST /api/reliability/redactor-fails?calls=n` makes the next n passes fail, as a provider that
- *    does not answer.
+ *    does not answer; `POST /api/reliability/redactor-delay?ms=n` makes each pass answer n ms late.
  *  - THE SUMMARY LINE'S PASS (`server/utils/jobSummaryLine.ts`). A SCRIPTED, SYNTHETIC picker
  *    (`scriptedSummaryPicker` below) copies phrases out of the sentence by position; no model reads it. The
  *    claim, the per-job cap, the code check and the stored result around it are real.
@@ -50,6 +50,8 @@ import http from 'node:http';
 import https from 'node:https';
 import dnsPromises from 'node:dns/promises';
 import { syncBuiltinESMExports } from 'node:module';
+import { appendFileSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { scriptedSummaryReview } from './scriptedSummaryReviewer';
 
@@ -86,11 +88,16 @@ const SYNTHETIC_TASK = 'Pick up the sealed carton from the end of the conveyor a
  * nothing else (a piece the text does not hold fails the pass closed).
  */
 const PLANTED_NAMES = ['Maria', 'Joe', 'harbor fresh foods', 'harbor fresh', 'dave', 'costco', 'walmart', 'IBM', 'Dana Whitfield'];
+/** Names a run adds for itself (`/api/reliability/planted-names`, stress test 2026-12-04, matrix part 6), as a model names
+ * them: "Mark", "Will" and "Rose" with their capital, a list of first names, a company named like a city. Empty unless set. */
+const extraPlantedNames: string[] = [];
 async function scriptedRedactor(input: { text: string }): Promise<string[] | null> {
   if (harness.redactor.refuseNext > 0) { harness.redactor.refuseNext--; harness.redactor.refused++; return null; }
   harness.redactor.calls++;
+  // A provider that answers slowly (`/api/reliability/redactor-delay`, stress test 2026-12-04, part E).
+  if (harness.redactor.delayMs > 0) await new Promise(resolve => setTimeout(resolve, harness.redactor.delayMs));
   const { removalsOf } = await import('../../server/utils/freeTextScreening');
-  return PLANTED_NAMES.filter(name => removalsOf(input.text, [name]).unmatched.length === 0);
+  return [...PLANTED_NAMES, ...extraPlantedNames].filter(name => removalsOf(input.text, [name]).unmatched.length === 0);
 }
 
 /**
@@ -223,7 +230,7 @@ const harness = {
     refuseNext: 0, refused: 0 },
   signedReads: 0,
   /** The scripted model pass over free text: passes run, and how many of the next ones fail (`scriptedRedactor`). */
-  redactor: { calls: 0, refuseNext: 0, refused: 0 },
+  redactor: { calls: 0, refuseNext: 0, refused: 0, delayMs: 0 },
   /**
    * The mail provider's next `calls` answers, off unless a run turns them on (`/api/reliability/mail-fails`, stress test
    * 2026-12-03): an HTTP `status` refusal (422 permanent, 429 transient, 500 unknown), or no answer at all (`status` 0, a
@@ -238,7 +245,8 @@ const harness = {
   jobBrief: { on: false, calls: 0, delayMs: 0 },
   /** Set only while a deliver-outbox pass runs: what the outbox handed the mail provider, numbered, with the row's
    * provider idempotency key (so a caller can tell a repeat of one row from a second email). */
-  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null }>,
+  mailPayloads: null as null | Array<{ to: string[]; replyTo: string | null; subject: string; seq: number; idempotencyKey: string | null;
+    html?: string; text?: string; headers?: Record<string, string> }>,
   /** Delivery passes running now: passes may overlap (lane G, 2026-11-29); the provider stays answered until the last ends. */
   activeDeliveries: 0,
   mailSeq: 0,
@@ -310,14 +318,20 @@ function installEdgeFakes(bucketName: string) {
         return Promise.resolve(json({ statusCode: harness.mailFails.status, name: harness.mailFails.status === 429 ? 'rate_limit_exceeded'
           : harness.mailFails.status === 422 ? 'validation_error' : 'internal_server_error', message: 'harness: refused' }, { status: harness.mailFails.status }));
       }
-      const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string };
+      const sent = JSON.parse(init.body) as { to: string | string[]; reply_to?: string | string[] | null; subject: string; html?: string;
+        text?: string; headers?: Record<string, string> };
       const replyTo = Array.isArray(sent.reply_to) ? sent.reply_to[0] ?? null : sent.reply_to ?? null;
       const idempotencyKey = new Headers(init.headers).get('idempotency-key');
       const to = [sent.to].flat().map(address => String(address).toLowerCase());
       const seq = ++harness.mailSeq;
       // A row the outbox hands over carries its provider idempotency key; a route's own send (the filming link) does not.
-      if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey });
+      // The HTML and text parts and the headers as handed over (stress test 2026-12-04, parts E and G: each email rendered).
+      if (harness.mailPayloads && (idempotencyKey || !harness.directMail)) harness.mailPayloads.push({ to, replyTo, subject: sent.subject, seq, idempotencyKey,
+        html: sent.html, text: sent.text, headers: sent.headers });
       else harness.directMail?.push({ to, subject: sent.subject, seq });
+      // Opt-in (QA_MAIL_LOG, a file under output/): one line per email handed over, kept across a stop and restart.
+      if (process.env.QA_MAIL_LOG) appendFileSync(process.env.QA_MAIL_LOG, `${JSON.stringify({ at: new Date().toISOString(), pid: process.pid, seq,
+        to, subject: sent.subject, idempotencyKey })}\n`);
       return Promise.resolve(json({ id: `harness-mail-${seq}` }));
     }
     return guardedFetch(input, init);
@@ -351,6 +365,53 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')) return res.status(403).json({ error: 'loopback only' });
   next();
 }
+
+/*
+ * TEST TOOLING, OFF UNTIL ASKED (stress test 2026-12-04, part C, "over days"): a clock for one request. A loopback request
+ * carrying `X-QA-At-Ms: <epoch ms>` is handled as if it arrived at that moment: inside it, and in everything it awaits,
+ * `Date.now()` and `new Date()` read that time plus the real time elapsed since the request began. Every other request
+ * reads the real clock. So a sweep route (`deliver-outbox`, `offer-notices`, `auto-send`, `job-windows`, ...) runs as
+ * its scheduler would on that day, and a job page read or an email link opened with the header is answered as on that
+ * day (a link past its expiry is refused). Nothing is patched until the first such request.
+ *
+ * Limits: the emulators keep the real clock (a server timestamp the emulator writes is real time), and a Firebase ID
+ * token is checked against the moved clock, so a signed-in company's request must not carry the header past its token's
+ * hour. The schedulers stay off (see the header), so nothing else runs at the moved time.
+ */
+const clockStore = new AsyncLocalStorage<{ offsetMs: number }>();
+const RealDate = Date;
+let clockInstalled = false;
+function installClock() {
+  if (clockInstalled) return;
+  clockInstalled = true;
+  const shifted = () => RealDate.now() + (clockStore.getStore()?.offsetMs ?? 0);
+  // A function, not a class, so `Date()` called without `new` still answers a string, as the real one does.
+  const HarnessDate = function HarnessDate(this: unknown, ...args: unknown[]) {
+    if (!new.target) return new RealDate(shifted()).toString();
+    return args.length === 0 ? new RealDate(shifted()) : new (RealDate as unknown as new (...a: unknown[]) => Date)(...args);
+  } as unknown as DateConstructor & Record<string, unknown>;
+  Object.defineProperties(HarnessDate, {
+    prototype: { value: RealDate.prototype },
+    now: { value: shifted },
+    parse: { value: RealDate.parse },
+    UTC: { value: RealDate.UTC },
+    // A date made before the clock was installed, or by a module holding the real constructor, is still a Date.
+    [Symbol.hasInstance]: { value: (value: unknown) => value instanceof RealDate },
+  });
+  globalThis.Date = HarnessDate;
+}
+function atRequestedTime(req: Request, res: Response, next: NextFunction) {
+  const header = req.get('x-qa-at-ms');
+  if (header === undefined) return next();
+  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '')) return res.status(403).json({ error: 'loopback only' });
+  const atMs = Number(header);
+  if (!Number.isSafeInteger(atMs) || atMs <= 0) return res.status(400).json({ error: 'X-QA-At-Ms must be epoch milliseconds' });
+  installClock();
+  clockStore.run({ offsetMs: atMs - RealDate.now() }, next);
+}
+
+// Before every route, the intake's and the job page's included (the clock above does nothing without its header).
+(globalThis as { __reliabilityHarnessFirst?: (app: Express) => void }).__reliabilityHarnessFirst = app => { app.use(atRequestedTime); };
 
 (globalThis as { __reliabilityHarnessExtension?: (app: Express) => Promise<void> }).__reliabilityHarnessExtension = async (app) => {
   const bucketName = process.env.FIREBASE_STORAGE_BUCKET!;
@@ -461,12 +522,27 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     harness.mailFails = { status, calls, failed: 0 };
     res.json(harness.mailFails);
   });
+  // Names the scripted pass points at for this run, besides its own (`extraPlantedNames`): `?names=a,b` sets them, none
+  // clears them. Loopback only; harness code only.
+  app.post('/api/reliability/planted-names', loopbackOnly, (req, res) => {
+    const names = String(req.query.names ?? '').split(',').map(name => name.trim()).filter(Boolean);
+    if (names.length > 20 || names.some(name => name.length > 60)) return res.status(400).json({ error: 'at most 20 names of 60 characters' });
+    extraPlantedNames.splice(0, extraPlantedNames.length, ...names);
+    res.json({ names: extraPlantedNames });
+  });
   // The scripted pass over free text fails the next `calls` passes, as a provider that does not answer.
   app.post('/api/reliability/redactor-fails', loopbackOnly, (req, res) => {
     const calls = Number(req.query.calls);
     if (!Number.isSafeInteger(calls) || calls < 0 || calls > 50) return res.status(400).json({ error: 'calls 0..50 required' });
     harness.redactor.refuseNext = calls;
     res.json({ refuseNext: calls });
+  });
+  // The scripted pass over free text answers `ms` later (0 to 60 s), as a slow provider; 0 puts it back.
+  app.post('/api/reliability/redactor-delay', loopbackOnly, (req, res) => {
+    const ms = Number(req.query.ms);
+    if (!Number.isSafeInteger(ms) || ms < 0 || ms > 60_000) return res.status(400).json({ error: 'ms 0..60000 required' });
+    harness.redactor.delayMs = ms;
+    res.json({ delayMs: ms });
   });
   // Stands in for the provider back-off passing (minutes to an hour) on this one job's reading: nothing else changes.
   app.post('/api/reliability/provider-wait-elapsed', loopbackOnly, async (req, res) => {
@@ -508,6 +584,35 @@ function loopbackOnly(req: Request, res: Response, next: NextFunction) {
     if (!/^[A-Za-z0-9_-]{1,200}$/.test(requestId) || !Number.isFinite(atMs)) return res.status(400).json({ error: 'requestId and atMs required' });
     const { sweepWebsiteJobWindow } = await import('../../server/utils/websiteJobWindowSweep');
     res.json({ result: await sweepWebsiteJobWindow(requestId, atMs) });
+  });
+  // One pass of the job-window worker's sweep (`sweepWebsiteJobWindows`, every due job: the site's ask, then its window or
+  // its no-grant clock), as its scheduler runs it; with `X-QA-At-Ms`, on that day (stress test 2026-12-04, part C).
+  app.post('/api/reliability/job-windows', loopbackOnly, async (_req, res) => {
+    const { sweepWebsiteJobWindows } = await import('../../server/utils/websiteJobWindowSweep');
+    res.json(await sweepWebsiteJobWindows({ limit: 100 }));
+  });
+  // One pass of every timer the production schedulers run, in their order, as one tick of each (stress test 2026-12-04,
+  // part C): the automatic-send worker's loop (`startAutomaticSendWorker`), the job-window worker, the outcome questions,
+  // and the beta ops monitor's three reminders. Delivery is separate (`deliver-outbox`). With `X-QA-At-Ms`, on that day.
+  app.post('/api/reliability/worker-pass', loopbackOnly, async (_req, res) => {
+    const out: Record<string, unknown> = {};
+    const run = async (name: string, step: () => Promise<unknown>) => {
+      try { out[name] = await step(); } catch (error) { out[name] = { error: String(error).slice(0, 300) }; }
+    };
+    await run('automatic-send', async () => (await import('../../server/utils/jobAutoSend')).sweepAutomaticSends());
+    await run('simulation-ready', async () => (await import('../../server/utils/simulationReadyNotice')).sweepSimulationReadyNotices());
+    await run('simulation-not-built', async () => (await import('../../server/utils/simulationReadyNotice')).sweepSimulationNotBuiltNotices());
+    await run('offer-notices', async () => (await import('../../server/utils/siteOfferNotice')).sweepSiteOfferNotices());
+    await run('older-job-cards', async () => (await import('../../server/utils/olderJobCard')).sweepOlderJobCards());
+    await run('older-job-agreement', async () => (await import('../../server/utils/olderJobAgreementEmail')).sweepOlderJobAgreementEmails());
+    await run('video-added', async () => (await import('../../server/utils/videoAsks')).sweepVideoAddedNotices());
+    await run('job-digests', async () => (await import('../../server/utils/jobDigest')).sweepJobDigests());
+    await run('job-windows', async () => (await import('../../server/utils/websiteJobWindowSweep')).sweepWebsiteJobWindows({ limit: 100 }));
+    await run('outcome-questions', async () => (await import('../../server/utils/jobOutcomes')).sweepOutcomeQuestions());
+    await run('reply-reminders', async () => (await import('../../server/utils/siteReplyReminders')).remindUnansweredQuestions());
+    await run('application-reminders', async () => (await import('../../server/utils/siteApplicationReminders')).remindWaitingApplications());
+    await run('pilot-waits', async () => (await import('../../server/utils/pilotRequestWaits')).sweepPilotRequestWaits());
+    res.json({ atIso: new Date().toISOString(), ...out });
   });
   // One pass of the automatic send (the worker's sweep), on demand, as it runs once every waiting job's next look has come.
   app.post('/api/reliability/auto-send', loopbackOnly, async (_req, res) => {

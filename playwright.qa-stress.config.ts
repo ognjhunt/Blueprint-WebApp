@@ -1,5 +1,8 @@
 import { defineConfig } from "@playwright/test";
 import journey from "./playwright.answer-journey.config";
+// Options of a run, off unless set (stress test 2026-12-04): QA_PACE=person, QA_THROTTLE=fast3g, QA_PHONE=390
+// (`e2e/helpers/personPace.ts`). Imported here so every worker of the stress, matrix and WebKit configs takes them.
+import { PACE_FACTOR } from "./e2e/helpers/personPace";
 
 /**
  * The stress test of 2026-11-29 (both sides of the describe-first workflow): its drivers live in `e2e/qa-stress/` and run
@@ -17,4 +20,4 @@ process.env.QA_MATRIX_RUN ||= Date.now().toString(36).slice(-5);
 
 // The matrix (`qa-matrix-*`) runs on its own config, `playwright.qa-matrix.config.ts`, which keeps its evidence.
 export default defineConfig({ ...journey, testMatch: [/e2e\/qa-stress\/.*\.spec\.ts$/], testIgnore: [/e2e\/qa-stress\/qa-matrix-/],
-  timeout: 600_000 });
+  timeout: 600_000 * PACE_FACTOR });
