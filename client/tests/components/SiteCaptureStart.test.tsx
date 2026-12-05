@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
@@ -1517,6 +1517,64 @@ it("never puts a saved draft over what was typed before the check finished", asy
   expect(document.querySelector("#start-location")).toHaveValue("");
   expect(document.querySelector("#start-email")).toHaveValue("");
   await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Sort returned parcels onto the shelf"));
+});
+
+// A link that carries a description (`?job=`, owner 2026-12-05): the box opens holding it, said to be from the link. It
+// never goes over a saved draft or over what was typed, and the person still presses "Post my job" themselves.
+describe("a link that carries the job", () => {
+  const openLink = (search: string) => window.history.replaceState(null, "", `/contact/site-operator${search}`);
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("fills the description box from the link, says so, and posts nothing", async () => {
+    openLink("?job=Deburr+machined+aluminum+parts+by+hand%2C+two+shifts&ref=BP-000001");
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Deburr machined aluminum parts by hand, two shifts"));
+    expect(screen.getByText(JOB_FROM_LINK_LINE)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+    // Kept as this browser's draft, like typed words; nothing is sent until the person presses the button.
+    const key = siteCaptureDraftKey(null, "default");
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Deburr machined aluminum parts by hand, two shifts"));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a saved draft, never the link's words over it", async () => {
+    seedDraft(null, { task: "My own words for the job", location: "Austin, TX" });
+    openLink("?job=Words+from+the+link");
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("My own words for the job"));
+    expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
+  });
+
+  it("keeps what was typed before the saved copy was checked", async () => {
+    openLink("?job=Words+from+the+link");
+    account.loading = true;
+    const view = await renderReady(<SiteCaptureStart />);
+    describeTask("Sort returned parcels onto the shelf");
+    account.loading = false;
+    await act(async () => { view.rerender(<SiteCaptureStart />); });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+    expect(document.querySelector("#start-task")).toHaveValue("Sort returned parcels onto the shelf");
+    expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
+  });
+
+  it("stops saying so once another tab's draft takes the box", async () => {
+    openLink("?job=Words+from+the+link");
+    await renderReady(<SiteCaptureStart />);
+    await screen.findByText(JOB_FROM_LINK_LINE);
+    // Another tab of this browser starts a different draft: this form takes it up (the `storage` event).
+    const key = seedDraft(null, { task: "Typed in the other tab" });
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key })); });
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue("Typed in the other tab"));
+    expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
+  });
+
+  it("opens an empty box, with no line, when the link carries no words", async () => {
+    openLink("?job=%20%20");
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled());
+    expect(document.querySelector("#start-task")).toHaveValue("");
+    expect(screen.queryByText(JOB_FROM_LINK_LINE)).toBeNull();
+  });
 });
 
 // A job this browser saved before is offered as always, never sent again under another identity; what was typed before

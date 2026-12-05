@@ -34,6 +34,7 @@ import { BareBack, BareButton, BareGroup, BareLabel, BareLinks, BareNotice, Bare
 import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BareProgress, BareSubmit, describedBy } from "@/components/bare/BareForm";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
+import { jobFromLink } from "@/lib/jobLink";
 import {
   CAPTURE_VIDEO_ACCEPT,
   captureTokenFromUrl,
@@ -211,6 +212,9 @@ export const DRAFT_NOT_SENT_HERE = "What you typed in this tab was not sent. The
 /** A job a daily limit refused was not saved: said first, before the server's sentence (finding B-09). */
 export const JOB_NOT_SAVED = "Your job was not saved.";
 
+/** Said under the description box when its words came from the link the person opened (`jobFromLink`; owner, 2026-12-05). */
+export const JOB_FROM_LINK_LINE = "Filled in from your link. Change anything that isn't right.";
+
 export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
   const { currentUser, loading } = useAuth();
   const authoring = typeof window === "undefined" ? "default"
@@ -272,6 +276,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const [resetVersion, setResetVersion] = useState(0);
   // This tab's own sentence, when it took up another tab's job in its place (B-10): said not sent.
   const [unsentHere, setUnsentHere] = useState(false);
+  // The description box holds the words of the link the person opened (`fillFromLink`): said under the box.
+  const [fromLink, setFromLink] = useState(false);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   async function retain(next: SiteCaptureRecovery, releasePendingBody?: string) {
@@ -318,7 +324,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   function takeUpSavedCopy() {
     const saved = readSiteCaptureRecovery(storageKey);
     if (!typedInForm(formRef.current, robotKindsNow.current)) {
-      if (!saved) { void retain(recovery.current); return; }
+      if (!saved) { if (!fillFromLink(recovery.current)) void retain(recovery.current); return; }
       const restore = Boolean(saved.pending) || draftHasContent(saved.draft);
       const focused = typeof document === "undefined" ? null : document.activeElement;
       if (restore && focused instanceof HTMLElement && focused.id && formRef.current?.contains(focused)) refocus.current = focused.id;
@@ -326,7 +332,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
       const length = saved.draft.task.trim().length;
       setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null);
-      void retain(saved);
+      if (restore || !fillFromLink(saved)) void retain(saved);
       return;
     }
     if (saved) {
@@ -341,6 +347,22 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     }
     const next: SiteCaptureRecovery = { ...recovery.current, savedAt: Date.now(), draft: draftFromForm() };
     void retain(siteCaptureRecoveryFits(next) ? next : recovery.current);
+  }
+  /**
+   * A link that carries a description (`jobFromLink`) fills the box of a draft that holds nothing, and the form is
+   * redrawn with it: never over a saved draft, a saved job or what was typed (`takeUpSavedCopy` asks only then). The
+   * words are kept as this browser's draft, like typed ones; the person still presses the button. True when it filled.
+   */
+  function fillFromLink(base: SiteCaptureRecovery): boolean {
+    const words = jobFromLink(window.location.search);
+    if (!words) return false;
+    const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...base.draft, task: words } };
+    if (!siteCaptureRecoveryFits(next)) return false;
+    setTaskLength(words.length);
+    setFromLink(true);
+    setResetVersion(value => value + 1);
+    void retain(next);
+    return true;
   }
   useEffect(() => {
     if (!refocus.current) return;
@@ -535,7 +557,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
       setTaskLength(String(other.draft.task ?? "").trim().length);
-      setFootage(null); setResetVersion(value => value + 1);
+      setFootage(null); setFromLink(false); setResetVersion(value => value + 1);
     }
   }
   /** The draft as the form holds it now (a place picked in this press given as `place`). */
@@ -1156,6 +1178,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
               placeholder={DESCRIBE_PLACEHOLDER} />
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
+            {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
             {/* One quiet line under the box (owner, 2026-11-30; S2-8): "What helps ›" opens the helper line, the four helps
                 and the worked example in place, never required; beside it "Add details ›", the optional success rule, which
                 adds to this description, and the kind of robot (owner, 2026-12-01). A closed disclosure still sends its fields,

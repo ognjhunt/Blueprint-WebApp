@@ -23,8 +23,9 @@ shared without asking the site first. The site asks for an introduction with
 one press for each company it wants to meet; Blueprint then gives each side the other's
 name and contact details by email. No person at Blueprint stands between a
 site's job and an introduction. The website works this way. The
-site pays nothing. Deployment companies will pay; how is not decided, and no
-price is stated anywhere. Each introduction is recorded as a billable event. The only hard stops are
+service is free for sites and for deployment companies; the business model is
+decided later (owner, 2026-12-05), and no price is stated anywhere. Each
+introduction is recorded. The only hard stops are
 privacy, rights and money; everything else is flagged and keeps going. Don't
 make things up. Never edit inside a shared block of `PLATFORM_CONTEXT.md`.
 

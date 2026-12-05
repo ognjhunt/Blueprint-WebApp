@@ -1,7 +1,9 @@
 #!/usr/bin/env tsx
 /**
- * Read-only counts for the outreach readiness gate: command C1 of
- * `docs/runbooks/outreach-playbook.md`, section 1.
+ * Read-only counts for outreach: what is live, who may see jobs, what was
+ * contacted. The live playbook is the Playbook tab of the private CRM sheet;
+ * the 2026-11-26 playbook that named this command C1 was deleted on 2026-12-05
+ * (owner) and is in git history.
  *
  * It prints counts, states and dates, never a name, an email, an address or a
  * phone number. It uses only get(), count() and select(); it writes nothing.

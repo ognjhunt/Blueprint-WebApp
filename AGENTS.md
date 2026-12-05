@@ -18,10 +18,10 @@ company can tell whether a site visit is worth making, and the visit confirms
 deployment companies it has approved and tells the site who will take the job
 and on what evidence.
 
-- The site is the user and pays nothing.
-- The deployment company is the customer. Deployment companies will pay; how
-  is not decided, and no price is stated anywhere. Each introduction is
-  recorded as a billable event, with no price.
+- The service is free for sites and for deployment companies (owner,
+  2026-12-05). The business model is decided later, and no price is stated
+  anywhere. Each introduction is recorded once (`billableEvents.ts`, the
+  count of introductions made).
 - The packet: the site's own description, answers and constraints; the video
   when the site adds one, sound-free, with the site's rights recorded; the
   first look on paper (which kinds of robot most likely fit, from published
@@ -51,7 +51,7 @@ and on what evidence.
   ("Poster's email verified" / "Poster's email not verified yet").
 - **Proof.** Only a browser that opened a link we emailed to the job's address,
   or typed the 6-digit code from such an email, may press what shares contact
-  details or records a billable event: Accept, "Ask to meet", "Accept this
+  details or records an introduction: Accept, "Ask to meet", "Accept this
   offer" (`siteProof.ts`; codes single use, at most 24 hours, five wrong tries
   per job an hour, `posterEmailCode.ts`). A job saved to a verified account
   needs no such browser. The code is asked for beside a refused press, with
@@ -168,8 +168,9 @@ and on what evidence.
 
 - Two agreements: the site's press under the introduction sentence, and the
   company's Apply under its response line (or the switch above). Whoever
-  presses second, `requestIntroduction` makes it (nowhere else): one billable
-  event, and each side is emailed the other's name and contact details. A
+  presses second, `requestIntroduction` makes it (nowhere else): one
+  introduction on record, and each side is emailed the other's name and
+  contact details. A
   company may give a booking link with its offer; the site gets it only
   through an introduction. Blueprint hosts no meeting and holds no calendar.
 - At send time the job must still be listed and not withdrawn, the company
