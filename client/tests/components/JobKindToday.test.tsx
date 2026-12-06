@@ -28,6 +28,21 @@ describe("This kind of job today", () => {
     expect(document.querySelector("a")).toBeNull();
   });
 
+  it("writes a count of one as a word and other counts as digits", () => {
+    const lead = "Companies that deploy AI robots say on their own websites that their robots do this kind of job at customer "
+      + "sites today.";
+    expect(jobKindTodayAtSites(1)).toBe(`${lead} We found one.`);
+    expect(jobKindTodayAtSites(2)).toBe(`${lead} We found 2.`);
+    expect(jobKindTodayAtSites(3)).toBe(`${lead} We found 3.`);
+  });
+
+  it("count only: says we found one when one company says so on its own website", () => {
+    expect(JOB_KIND_TODAY.pick_and_place.examples.filter(example => example.basis === "own_site")).toHaveLength(1);
+    render(<JobKindToday kind="pick_and_place" variant="count_only" />);
+    expect(screen.getByTestId("job-kind-today")).toHaveTextContent(/We found one\.$/);
+    expect(screen.getByTestId("job-kind-today")).not.toHaveTextContent("We found 1.");
+  });
+
   it("named: lists each example by company name, what it says and 'own site', as plain text with no link", () => {
     render(<JobKindToday kind="food_portioning" variant="named" />);
     const items = within(screen.getByTestId("job-kind-today")).getAllByRole("listitem");

@@ -18,8 +18,9 @@ export type JobKindTodayVariant = "count_only" | "named";
 export const JOB_KIND_TODAY_VARIANT: JobKindTodayVariant = "count_only";
 
 export const JOB_KIND_TODAY_HEADING = "This kind of job today";
+// One is written as a word ("We found one."), which reads better than "We found 1."; other counts stay as digits.
 export const jobKindTodayAtSites = (count: number) => "Companies that deploy AI robots say on their own websites that their "
-  + `robots do this kind of job at customer sites today. We found ${count}.`;
+  + `robots do this kind of job at customer sites today. We found ${count === 1 ? "one" : count}.`;
 export const JOB_KIND_TODAY_REPORTED = "Robots doing this kind of job at a customer site have been reported, but we found no "
   + "company saying so on its own website.";
 // The brief's words were "a company that deploys AI robots"; the wording guard allows "AI robot" only inside "companies
