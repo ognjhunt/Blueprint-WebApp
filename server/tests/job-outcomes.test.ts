@@ -212,9 +212,9 @@ describe("the site's one email per round (X-3)", () => {
     expect(round.subject).toBe("How did it go with the 3 companies you met?");
     const paragraphs = round.body.split("\n\n");
     expect(paragraphs[0]).toBe("Press one answer under each company to tell us what happened with it.");
-    // One section per company, by name, each with its five answers.
+    // One section per company, by name, each with its eight answers (three added 2026-12-06: robot on site, doing the job, stopped).
     expect(paragraphs.filter((paragraph: string) => !paragraph.includes(":\n")).slice(1)).toEqual(["Alder Robotics", "Birch Robotics", "Cedar Robotics"]);
-    expect(paragraphs.filter((paragraph: string) => /^[A-Za-z ]+:\nhttps:\/\/app\.example\/api\/job-outcomes\/\S+$/.test(paragraph))).toHaveLength(15);
+    expect(paragraphs.filter((paragraph: string) => /^[A-Za-z ]+:\nhttps:\/\/app\.example\/api\/job-outcomes\/\S+$/.test(paragraph))).toHaveLength(24);
     for (const value of [PLANT.contactName, PLANT.companyEmail, PLANT.website, PLANT.siteEmail, PLANT.sitePhone, PLANT.address, PLANT.submitter,
       PLANT.jobSentence, PLANT.siteName, "Casey", "@co.example", "co-1", "Company A"]) expect(`${round.subject}\n${round.body}`).not.toContain(value);
     // Each link answers for its own company.
@@ -299,7 +299,7 @@ describe("the page's marks and the emailed answers are one record (X-3)", () => 
 });
 
 describe("the two emails", () => {
-  it("say one sentence, name only the other side, and carry five links; nothing else of either side appears", async () => {
+  it("say one sentence, name only the other side, and carry one link per answer; nothing else of either side appears", async () => {
     seedJob(); seedIntro();
     await sweepOutcomeQuestions({ now: at(14) });
     const site = outbox().find(row => row.id.endsWith(":site:d14"))!;
@@ -312,13 +312,14 @@ describe("the two emails", () => {
     // Two presses (the link, then the button on its page): never "one click" (review S2).
     expect(lines(site.body)[0]).toBe(`Press one to tell us what happened with ${PLANT.company}.`);
     expect(lines(company.body)[0]).toBe(`Press one to tell us what happened with ${PLANT.siteName}.`);
-    // Each answer is its own "Label:" paragraph and link, which the HTML part draws as five labelled buttons (e-012).
+    // Each answer is its own "Label:" paragraph and link, which the HTML part draws as labelled buttons (e-012).
     const answers = (body: string) => body.split("\n\n").slice(1);
     for (const row of [site, company]) {
       expect(lines(row.body)[1]).toBe("");
-      // Owner, 2026-11-25: each answer is a step either side can see for itself (`OUTCOME_STATES`).
+      // Owner, 2026-11-25: each answer is a step either side can see for itself (`OUTCOME_STATES`); the three after a
+      // deployment is agreed were added on 2026-12-06 and meet the same test.
       expect(answers(row.body).map(paragraph => paragraph.split(":\n")[0])).toEqual(["No contact yet", "We met",
-        "Site visit booked or done", "Deployment agreed", "Not going ahead"]);
+        "Site visit booked or done", "Deployment agreed", "Robot on site", "Robot doing the job", "Robot stopped", "Not going ahead"]);
       for (const paragraph of answers(row.body)) expect(paragraph).toMatch(/^[A-Za-z ]+:\nhttps:\/\/app\.example\/api\/job-outcomes\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
     }
     const forbiddenInSite = [PLANT.contactName, PLANT.companyEmail, PLANT.website, PLANT.siteEmail, PLANT.sitePhone, PLANT.address,
@@ -630,7 +631,7 @@ describe("the internal test company's introduction on an internal test job (owne
       `job-outcome-question:req-t:${TEST_COMPANY}:company:d14`] });
     if (!asked.ok) throw new Error("not asked");
     expect(asked.answers.company!.map(link => link.label)).toEqual(["No contact yet", "We met", "Site visit booked or done",
-      "Deployment agreed", "Not going ahead"]);
+      "Deployment agreed", "Robot on site", "Robot doing the job", "Robot stopped", "Not going ahead"]);
     // The links are the email's own: one press records that side's answer.
     const companyRow = outbox().find(row => row.id.endsWith(":company:d14"))!;
     for (const link of asked.answers.company!) expect(companyRow.body).toContain(link.url);
@@ -670,6 +671,70 @@ describe("the outbox's check before it sends", () => {
     expect(await outcomeQuestionIsCurrent(entry)).toBe(false);
     seedJob("req-1", { request: { buyerType: "site_operator", consent_attestation: { withdrawn_at_iso: at(5).toISOString() } } });
     expect(await outcomeQuestionIsCurrent(entry)).toBe(false);
+  });
+});
+
+// The later question at 180 days (2026-12-06): built and off, since the Terms and Privacy Policy say "up to three times
+// (14, 45 and 90 days later)"; on only when `BLUEPRINT_OUTCOME_QUESTION_DAY_180` is exactly `on`, and then only where the
+// latest answer says a deployment is under way, so nobody who said no is asked again.
+describe("the question at 180 days", () => {
+  const answered = (state: string, by: "site" | "company" = "company", day = 100) =>
+    ({ requestedAtIso: new Date(START).toISOString(), outcomes: [{ by, state, atIso: at(day).toISOString() }] });
+
+  it("is off unless switched on: 90 stays the last date, and no pass is planned for day 180", () => {
+    for (const value of [undefined, "", "true", "On", "off"]) {
+      if (value === undefined) vi.unstubAllEnvs(); else vi.stubEnv("BLUEPRINT_OUTCOME_QUESTION_DAY_180", value);
+      expect(dueOutcomeQuestionDay(answered("robot_on_site"), at(200).getTime(), "site")).toBe(90);
+      expect(nextOutcomeQuestionDueAtMs([answered("robot_on_site")], at(91).getTime())).toBeNull();
+    }
+  });
+
+  it("when on, is owed only where the latest answer, from either side, says a deployment is under way", () => {
+    vi.stubEnv("BLUEPRINT_OUTCOME_QUESTION_DAY_180", "on");
+    for (const state of ["pilot_agreed", "robot_on_site", "robot_working", "going_ahead"]) for (const by of ["site", "company"] as const) {
+      expect(dueOutcomeQuestionDay(answered(state, by), at(180).getTime(), "site")).toBe(180);
+      expect(dueOutcomeQuestionDay(answered(state, by), at(180).getTime(), "company")).toBe(180);
+      expect(dueOutcomeQuestionDay(answered(state, by), at(180).getTime() - 1, "company")).toBe(90);
+    }
+    for (const state of ["no_contact_yet", "met", "site_visit", "robot_stopped", "still_talking"])
+      expect(dueOutcomeQuestionDay(answered(state), at(180).getTime(), "site")).toBe(90);
+    expect(dueOutcomeQuestionDay({ requestedAtIso: new Date(START).toISOString(), outcomes: [] }, at(180).getTime(), "site")).toBe(90);
+    // The latest answer decides: a deployment agreed, then the company's "Not going ahead", asks the site nothing more at 180.
+    const thenNo = { requestedAtIso: new Date(START).toISOString(), outcomes: [
+      { by: "site", state: "pilot_agreed", atIso: at(60).toISOString() }, { by: "company", state: "not_going_ahead", atIso: at(120).toISOString() }] };
+    expect(dueOutcomeQuestionDay(thenNo, at(180).getTime(), "site")).toBe(90);
+    // A side's own final answer still ends its questions.
+    expect(dueOutcomeQuestionDay(answered("installed", "site"), at(180).getTime(), "site")).toBeNull();
+    // The day is read whatever the answers say now: an answer after day 90 can still make it apply.
+    expect(nextOutcomeQuestionDueAtMs([answered("met")], at(91).getTime())).toBe(at(180).getTime());
+    expect(parseOutcomeQuestionKey("req-1", outcomeQuestionKey("req-1", "co-1", "site", 180))).toEqual({ companyId: "co-1", side: "site", day: 180 });
+  });
+
+  it("when on, the sweep asks both sides once at 180 after a robot on site, and nobody after a no", async () => {
+    vi.stubEnv("BLUEPRINT_OUTCOME_QUESTION_DAY_180", "on");
+    seedJob(); seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "robot_on_site", atIso: at(100).toISOString() }] });
+    seedJob("req-2"); seedIntro("req-2", "co-1", { outcomes: [{ by: "company", state: "met", atIso: at(100).toISOString() }] });
+    for (const day of [14, 45, 90, 180, 181]) await sweepOutcomeQuestions({ now: at(day) });
+    const ids = outbox().map(row => row.id);
+    expect(ids.filter(id => id.endsWith(":d180")).sort()).toEqual([
+      "job-outcome-question:req-1:co-1:company:d180", "job-outcome-question:req-1:co-1:site:d180"]);
+    expect(ids.filter(id => id.startsWith("job-outcome-question:req-2:"))).toHaveLength(6);
+    // A no given after the question was queued stops it at the outbox.
+    const entry = { kind: "job_outcome_question", requestId: "req-1", idempotencyKey: outcomeQuestionKey("req-1", "co-1", "site", 180) };
+    expect(await outcomeQuestionIsCurrent(entry)).toBe(true);
+    seedIntro("req-1", "co-1", { outcomes: [{ by: "company", state: "robot_on_site", atIso: at(100).toISOString() },
+      { by: "company", state: "not_going_ahead", atIso: at(181).toISOString() }] });
+    expect(await outcomeQuestionIsCurrent(entry)).toBe(false);
+  });
+
+  it("records the new answers from either side, none of them final", async () => {
+    seedJob(); seedIntro();
+    for (const [state, day] of [["robot_on_site", 100], ["robot_working", 101], ["robot_stopped", 102], ["robot_working", 103]] as const) {
+      const token = createJobOutcomeToken({ requestId: "req-1", companyId: "co-1", by: "site", state, nowMs: at(day).getTime() });
+      expect(await recordOutcomeAnswer(token, at(day))).toMatchObject({ ok: true, state, recorded: true });
+    }
+    expect(intro().outcomes.map((record: { state: string }) => record.state)).toEqual(["robot_on_site", "robot_working", "robot_stopped", "robot_working"]);
+    expect(intro().latestOutcomeBySide.site.state).toBe("robot_working");
   });
 });
 
@@ -789,6 +854,6 @@ describe("GET and POST /api/job-outcomes/:token", () => {
   it("builds the same email text the sweep queues", () => {
     const email = buildOutcomeQuestionEmail({ requestId: "r", companyId: "c", side: "site", otherSideName: "Robo" });
     expect(email.subject).toBe("How did it go with Robo?");
-    expect(email.body.split("\n\n")).toHaveLength(6);
+    expect(email.body.split("\n\n")).toHaveLength(9);
   });
 });
