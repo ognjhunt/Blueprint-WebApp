@@ -104,14 +104,20 @@ export interface AcceptedEstimate { chargeModel: Exclude<ChargeModel, "undecided
 const usd = (value: number, cents: boolean) =>
   "$" + value.toLocaleString("en-US", cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
 
+/** "$12,000 to $18,000", "$0.35 to $0.50", or "$15" when both ends are the same: cents on both ends when either has them. */
+export function usdRangeInWords(estimate: ApplicationEstimate): string {
+  const cents = !Number.isInteger(estimate.lowUsd) || !Number.isInteger(estimate.highUsd);
+  return estimate.lowUsd === estimate.highUsd ? usd(estimate.lowUsd, cents)
+    : usd(estimate.lowUsd, cents) + " to " + usd(estimate.highUsd, cents);
+}
+/** One amount as a range's end reads: "$10,000", "$2,500.50". */
+export const usdInWords = (value: number): string => usd(value, !Number.isInteger(value));
+
 /** "$12,000 to $18,000 a month", "$0.35 to $0.50 per task or item", or "$15 an hour" when both ends are the same. */
 export function estimateInWords(model: ChargeModel, estimate: ApplicationEstimate): string | null {
   const unit = ESTIMATE_UNITS[model];
   if (!unit || !isApplicationEstimate(estimate, model)) return null;
-  const cents = !Number.isInteger(estimate.lowUsd) || !Number.isInteger(estimate.highUsd);
-  const range = estimate.lowUsd === estimate.highUsd ? usd(estimate.lowUsd, cents)
-    : usd(estimate.lowUsd, cents) + " to " + usd(estimate.highUsd, cents);
-  return range + " " + unit;
+  return usdRangeInWords(estimate) + " " + unit;
 }
 
 /**

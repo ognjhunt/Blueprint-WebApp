@@ -17,7 +17,8 @@ import {
   PILOT_RATE_LIMITS, PILOT_RATE_LIMIT_LABELS, PAYS_ONCE_AT_RATE_COMPANY, type PilotRateLimit,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
   acceptedBookingUrl, pilotOfferStatementLists, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit,
-  type SiteProvides, ROBOT_RUN_LABELS, ROBOT_RUN_MODES, robotRunOf, type RobotRun,
+  type SiteProvides, ROBOT_RUN_LABELS, ROBOT_RUN_MODES, robotRunOf, type RobotRun, PAYS_AS, PILOT_MONTH_HOURS_MAX, PILOT_MONTH_HOURS_MIN,
+  PILOT_PAY_KINDS, SET_UP_AS, isPilotMonthHours, type PilotPayKind,
 } from "@/lib/pilotOffers";
 import {
   PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_MIN, PAST_WORK_YEAR_REFUSED, PROFILE_REFUSAL_SENTENCES,
@@ -34,6 +35,15 @@ export const PILOT_FORM_SAVED = "Saved.";
 export const PILOT_FORM_FAILED = "Your deployment offer could not be saved just now. Try again.";
 export const PILOT_FORM_LOAD_FAILED = "Your deployment offer could not be loaded. Reload the page to try again.";
 export const PILOT_FORM_PAYS_INVALID = "Enter what the site pays in US dollars, such as 1,200, with the lower amount first, or choose Nothing.";
+export const PILOT_FORM_MONTH_HOURS_INVALID = `Enter the minimum hours a month as a whole number from ${PILOT_MONTH_HOURS_MIN} to ${PILOT_MONTH_HOURS_MAX}, or leave it empty.`;
+export const PILOT_FORM_SET_UP_INVALID = "Enter the one-time set-up in US dollars, such as 10,000, or leave it empty.";
+/** The ways the site pays, as the form names them (owner, 2026-12-06: per robot-hour and per item beside the first three). */
+export const PILOT_PAY_CHOICE_LABELS: Readonly<Record<"nothing" | PilotPayKind, string>> = {
+  nothing: "Nothing", once: "A one-time amount", monthly: "An amount each month", per_robot_hour: "An amount per robot-hour",
+  per_item: "An amount per item (a pick, a meal, a folded piece)",
+};
+export const PILOT_FORM_MONTH_HOURS_LABEL = "Minimum robot-hours a month (optional)";
+export const PILOT_FORM_SET_UP_LABEL = "One-time set-up, in US dollars (optional)";
 export const PILOT_FORM_KINDS_REQUIRED = "Choose at least one kind of job you take.";
 export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every US state.";
 /** Spec 10: the two blocks under the offer's own fields, and the company's own page. */
@@ -95,13 +105,14 @@ type PastWorkDraft = { kind: OfferJobType; robot: RobotKind; year: string; line:
 type Draft = {
   kinds: OfferJobType[]; maxKg: string; maxSide: PilotSizeLimit | ""; minHours: PilotHoursLimit | ""; minRate: PilotRateLimit | "";
   paysOnceAtRate: boolean;
-  allStates: boolean; states: string[]; weeks: string; pays: "nothing" | "once" | "monthly"; low: string; high: string;
+  allStates: boolean; states: string[]; weeks: string; pays: "nothing" | PilotPayKind; low: string; high: string;
+  monthHours: string; setUp: string;
   siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
   bookingUrl: string; offerRobots: RobotKind[]; companyRobots: RobotKind[]; models: string[]; pastWork: PastWorkDraft[];
   robotRun: RobotRun | null;
 };
 const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false, allStates: true, states: [], weeks: "4", pays: "nothing",
-  low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
+  low: "", high: "", monthHours: "", setUp: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
   offerRobots: [], companyRobots: [], models: [], pastWork: [], robotRun: null };
 function draftOf(offer: PilotOfferView | null): Draft {
   if (!offer) return EMPTY;
@@ -111,6 +122,8 @@ function draftOf(offer: PilotOfferView | null): Draft {
     allStates: offer.limits.states === "all_us",
     states: offer.limits.states === "all_us" ? [] : offer.limits.states, weeks: String(offer.terms.weeks), pays: pays.kind,
     low: pays.kind === "nothing" ? "" : String(pays.low), high: pays.kind === "nothing" ? "" : String(pays.high),
+    monthHours: pays.kind !== "nothing" && pays.minMonthHours !== undefined ? String(pays.minMonthHours) : "",
+    setUp: pays.kind !== "nothing" && pays.setUp !== undefined ? String(pays.setUp) : "",
     siteProvides: offer.terms.siteProvides, earliestStart: offer.terms.earliestStart, afterPilot: offer.terms.afterPilot,
     autoIntroduce: offer.autoIntroduce === true, bookingUrl: offer.bookingUrl ?? "",
     // The robots this offer uses (owner, 2026-12-01), and the company's own robots as saved before offers had their own,
@@ -126,7 +139,8 @@ const toggled = <T,>(list: T[], item: T) => list.includes(item) ? list.filter(en
 /** What of a draft makes the offer's revision (`pilotOfferRevision`: its kinds, limits and terms), to see a changed offer. */
 const termsKey = (draft: Draft) => JSON.stringify([[...draft.kinds].sort(), draft.maxKg.trim(), draft.maxSide, draft.minHours, draft.minRate,
   draft.paysOnceAtRate, draft.allStates, draft.allStates ? [] : [...draft.states].sort(), draft.weeks.trim(), draft.pays,
-  draft.pays === "nothing" ? "" : draft.low.trim(), draft.pays === "nothing" ? "" : draft.high.trim(), [...draft.siteProvides].sort(),
+  draft.pays === "nothing" ? "" : draft.low.trim(), draft.pays === "nothing" ? "" : draft.high.trim(),
+  draft.pays === "per_robot_hour" ? draft.monthHours.trim() : "", draft.pays === "nothing" ? "" : draft.setUp.trim(), [...draft.siteProvides].sort(),
   draft.earliestStart, draft.afterPilot]);
 
 /**
@@ -204,8 +218,14 @@ export default function PilotOfferSettings() {
     if (!currentUser || !statement || saving) return;
     if (!draft.kinds.length) { setMessage(PILOT_FORM_KINDS_REQUIRED); return; }
     if (!draft.allStates && !draft.states.length) { openMore(); setMessage(PILOT_FORM_STATES_REQUIRED); return; }
-    const range = draft.pays === "nothing" ? null : typedEstimate(draft.pays === "once" ? "purchase" : "subscription", draft.low, draft.high);
+    const range = draft.pays === "nothing" ? null : typedEstimate(PAYS_AS[draft.pays], draft.low, draft.high);
     if (draft.pays !== "nothing" && (range === null || range === "invalid")) { openMore(); setMessage(PILOT_FORM_PAYS_INVALID); return; }
+    // The two optional extras: a minimum of robot-hours a month (per robot-hour only) and a one-time set-up amount.
+    const hoursTyped = draft.pays === "per_robot_hour" ? draft.monthHours.normalize("NFKC").trim() : "";
+    const monthHours = hoursTyped ? Number(hoursTyped.replace(/,/g, "")) : null;
+    if (hoursTyped && (!/^\d[\d,]*$/.test(hoursTyped) || !isPilotMonthHours(monthHours))) { openMore(); setMessage(PILOT_FORM_MONTH_HOURS_INVALID); return; }
+    const setUp = draft.pays === "nothing" ? null : typedEstimate(SET_UP_AS, draft.setUp, draft.setUp);
+    if (setUp === "invalid") { openMore(); setMessage(PILOT_FORM_SET_UP_INVALID); return; }
     // The same rule as the server's (`acceptedBookingUrl`): empty removes the link.
     const bookingUrl = draft.bookingUrl.trim() ? acceptedBookingUrl(draft.bookingUrl, website) : null;
     if (index === 1 && draft.bookingUrl.trim() && !bookingUrl) { openMore(); setMessage(BOOKING_LINK_REFUSED); return; }
@@ -219,7 +239,8 @@ export default function PilotOfferSettings() {
       openMore(); setMessage(PROFILE_REFUSAL_SENTENCES.past_work_link); return;
     }
     const sitePays = draft.pays === "nothing" || !range || range === "invalid" ? { kind: "nothing" as const }
-      : { kind: draft.pays, low: range.lowUsd, high: range.highUsd };
+      : { kind: draft.pays, low: range.lowUsd, high: range.highUsd, ...(monthHours !== null ? { minMonthHours: monthHours } : {}),
+        ...(setUp ? { setUp: setUp.lowUsd } : {}) };
     // On, the switch is agreed again for the offer as this save stores it, unless "Keep agreeing" was unchecked.
     const agrees = draft.autoIntroduce && (!keepAsked || keepAgreeing);
     const turnedOff = keepAsked && !keepAgreeing;
@@ -388,11 +409,15 @@ export default function PilotOfferSettings() {
         <label>First stage, in weeks<input type="number" min={PILOT_WEEKS_MIN} max={PILOT_WEEKS_MAX} step={1} required value={draft.weeks}
           onChange={event => set({ weeks: event.target.value })} /></label>
         <fieldset><legend>What the site pays for the first stage</legend>
-          {(["nothing", "once", "monthly"] as const).map(kind => <label key={kind}><input type="radio" name="pays" checked={draft.pays === kind}
-            onChange={() => set({ pays: kind })} /> {kind === "nothing" ? "Nothing" : kind === "once" ? "A one-time amount" : "An amount each month"}</label>)}
+          {(["nothing", ...PILOT_PAY_KINDS] as const).map(kind => <label key={kind}><input type="radio" name="pays" checked={draft.pays === kind}
+            onChange={() => set({ pays: kind })} /> {PILOT_PAY_CHOICE_LABELS[kind]}</label>)}
           {draft.pays !== "nothing" && <div role="group" aria-label="Amount in US dollars">
             <label>From, in US dollars<input inputMode="decimal" value={draft.low} onChange={event => set({ low: event.target.value })} /></label>
             <label>To, in US dollars<input inputMode="decimal" value={draft.high} onChange={event => set({ high: event.target.value })} /></label>
+            {draft.pays === "per_robot_hour" && <label>{PILOT_FORM_MONTH_HOURS_LABEL}<input inputMode="numeric" value={draft.monthHours}
+              placeholder="80" onChange={event => set({ monthHours: event.target.value })} /></label>}
+            <label>{PILOT_FORM_SET_UP_LABEL}<input inputMode="decimal" value={draft.setUp}
+              onChange={event => set({ setUp: event.target.value })} /></label>
             <p className="ws-note">{ESTIMATE_LABEL}</p>
           </div>}
         </fieldset>

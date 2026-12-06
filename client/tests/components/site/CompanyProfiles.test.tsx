@@ -136,6 +136,30 @@ describe("the company's page for a site whose job fits", () => {
       "How the robot works: On its own, with a person helping remotely when it gets stuck.", "How the robot works: A person operates it remotely."]);
   });
 
+  it("shows a robot-hour figure with its minimum and set-up on the card and in the drawer, under the note that it is the company's own", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    const terms = { ...offer().offer.terms, sitePays: { kind: "per_robot_hour" as const, low: 14, high: 18, minMonthHours: 80, setUp: 10_000 } };
+    const words = "Cost to you$14 to $18 per robot-hourMinimum 80 hours a monthOne-time set-up: $10,000Company's figure, not a quote";
+    render(<PilotOffers token="tok" pilot={pilot([offer({ offer: { ...offer().offer, terms } })])} />);
+    expect(screen.getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent(words);
+    expect(screen.getByText(PILOT_OFFERS_NOT_CHECKED)).toBeVisible();
+    act(() => { openCompanyProfile(REF); });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", { name: "Their own work" });
+    expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent(words);
+    expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
+  });
+
+  it("reads a per-item figure in cents from the server's payload, and never shows an offer whose figure is malformed", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    const terms = (sitePays: unknown) => ({ ...offer().offer, terms: { ...offer().offer.terms, sitePays } });
+    const read = sanitizeSitePilotOffers(pilot([offer({ offer: terms({ kind: "per_item", low: 0.05, high: 0.12 }) as never }),
+      offer({ offerRef: `p-${"c".repeat(32)}`, offer: terms({ kind: "per_item", low: 0.05, high: 0.12, minMonthHours: 80 }) as never })]))!;
+    expect(read.offers).toHaveLength(1);
+    render(<PilotOffers token="tok" pilot={read} />);
+    expect(screen.getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("Cost to you$0.05 to $0.12 per item");
+  });
+
   it("opens from elsewhere on the page only for an offer it shows, and closes with Escape", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);

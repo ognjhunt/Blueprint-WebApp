@@ -12,7 +12,7 @@ const PROVIDES_ICONS: Readonly<Record<SiteProvides, LucideIcon>> = { floor_space
  * ("$4,000 to $6,000" then "in total"), never inside either.
  */
 function Figure({ value }: { value: string }) {
-  const parts = /^(\$[\d,]+(?: to \$[\d,]+)?) (.+)$/.exec(value);
+  const parts = /^(\$[\d,]+(?:\.\d\d)?(?: to \$[\d,]+(?:\.\d\d)?)?) (.+)$/.exec(value);
   if (!parts) return <>{value}</>;
   return <><span className="pilot-figure-part">{parts[1]}</span> <span className="pilot-figure-part">{parts[2]}</span></>;
 }
@@ -43,6 +43,9 @@ export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: 
           <dt><Icon size={13} aria-hidden="true" />{fact.label}</dt>
           <dd>{fact.key === "pays" && free ? freeTag ? <span className="pilot-free-tag">{fact.value}</span> : fact.value
             : fact.key === "pays" ? <Figure value={fact.value} /> : fact.value}
+            {/* What goes with the figure (a minimum of hours, a set-up amount), each its own line, above the note that
+                covers them all. */}
+            {fact.more?.map(line => <span key={line} className="pilot-term-more">{line}</span>)}
             {fact.note && <small>{fact.note}</small>}</dd>
         </div>;
       })}

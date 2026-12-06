@@ -745,3 +745,18 @@ describe("how the robot does the job (owner, 2026-12-06)", () => {
     expect(shown.map(row => row.robotRun ?? null).sort()).toEqual([null, "remote_operated"].sort());
   });
 });
+
+describe("what the site pays per robot-hour or per item, never on a public page (owner, 2026-12-06)", () => {
+  it("keeps the figure, its minimum and its set-up for a site whose job fits, off the public page, the list and the company panel", async () => {
+    const terms = { ...OFFER.terms, sitePays: { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 80, setUp: 10000 } };
+    const saved = await putOffer(NORTH, { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION, robots: ROBOTS, terms });
+    expect(saved.status, saved.raw).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.offer.terms.sitePays).toEqual(terms.sitePays);
+    resetPublicCompaniesCache();
+    for (const raw of [(await publicPage(slugOf(NORTH))).raw, (await list()).raw, (await siteProfile(offer.offerRef)).raw]) {
+      expect(raw).not.toMatch(TERM_KEYS);
+      expect(raw).not.toMatch(/per_robot_hour|minMonthHours|setUp|robot-hour|10000/);
+    }
+  });
+});

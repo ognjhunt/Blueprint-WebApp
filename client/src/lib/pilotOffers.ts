@@ -12,8 +12,8 @@
  * its own, shown as "not a quote"; Blueprint states no price of its own anywhere.
  */
 import {
-  CHARGE_MODEL_LABELS, CHARGE_MODELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, estimateInWords, isApplicationEstimate,
-  type ChargeModel, type CompanyStartWindow,
+  CHARGE_MODEL_LABELS, CHARGE_MODELS, COMPANY_START_LABELS, COMPANY_START_WINDOWS, isApplicationEstimate, isEstimateAmount,
+  usdInWords, usdRangeInWords, type ChargeModel, type CompanyStartWindow,
 } from "./companyResponses";
 import { JOB_FACT_CHOICES } from "./jobFacts";
 
@@ -194,8 +194,21 @@ export const PILOT_WEEKS_MAX = 26;
 export const PILOT_MAX_KG_MIN = 0.1;
 export const PILOT_MAX_KG_MAX = 100_000;
 
-/** What the site pays for the pilot: nothing, or the company's own range, once or a month. */
-export type PilotSitePays = { kind: "nothing" } | { kind: "once" | "monthly"; low: number; high: number };
+/**
+ * What the site pays for the pilot: nothing, or the company's own range, once, a month, per robot-hour or per item
+ * (owner, 2026-12-06: the units AI-robot companies charge in, `docs/reference/ai-robot-deployment-companies.md`: Tutor's
+ * "$14–18 per robot-hour" with "Minimum 80 hours per month" and a "$10K flat implementation", CloudChef's "$12 an hour",
+ * a price per pick). Two optional extras, each kept only when set, so an offer saved before reads and hashes as it did:
+ * `minMonthHours`, the fewest robot-hours a month the company takes (per robot-hour only), and `setUp`, a one-time set-up
+ * amount (with any way of paying but nothing). All of it is the company's own, never a price of Blueprint's.
+ */
+export const PILOT_PAY_KINDS = ["once", "monthly", "per_robot_hour", "per_item"] as const;
+export type PilotPayKind = (typeof PILOT_PAY_KINDS)[number];
+export type PilotSitePays = { kind: "nothing" }
+  | { kind: PilotPayKind; low: number; high: number; minMonthHours?: number; setUp?: number };
+/** The fewest robot-hours a month a company may name: one, and at most every hour of a 31-day month. */
+export const PILOT_MONTH_HOURS_MIN = 1;
+export const PILOT_MONTH_HOURS_MAX = 744;
 export interface PilotOfferLimits {
   /** The heaviest item the company handles, in kg; null: no limit stated. */
   maxKg: number | null;
@@ -261,15 +274,29 @@ export interface PilotOfferLine {
   publishedAtIso?: string;
 }
 
-/** The estimate rule's way of charging for each way the site pays: once is a total, monthly is a month. */
-const PAYS_AS: Readonly<Record<"once" | "monthly", Exclude<ChargeModel, "undecided">>> = { once: "purchase", monthly: "subscription" };
+/**
+ * The estimate rule's way of charging for each way the site pays, which bounds its range (`ESTIMATE_MAX_USD_BY_CHARGE`):
+ * once is a total (up to 10,000,000), monthly a month (1,000,000), per robot-hour an hour (10,000) and per item a task or
+ * item (10,000); each from one cent, at most two decimals, never digits that read as a phone number.
+ */
+export const PAYS_AS: Readonly<Record<PilotPayKind, Exclude<ChargeModel, "undecided">>> = { once: "purchase", monthly: "subscription",
+  per_robot_hour: "per_hour", per_item: "per_task" };
+/** A set-up amount is bounded as a one-time total is. */
+export const SET_UP_AS: Exclude<ChargeModel, "undecided"> = "purchase";
+export const isPilotMonthHours = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value)
+  && value >= PILOT_MONTH_HOURS_MIN && value <= PILOT_MONTH_HOURS_MAX;
 
-/** Whether a stored or sent `sitePays` is well formed: nothing, or a range the application estimate rule takes. */
+/**
+ * Whether a stored or sent `sitePays` is well formed: nothing, or a range the application estimate rule takes, with at most
+ * a minimum of robot-hours a month (per robot-hour only) and a set-up amount, each well formed when present.
+ */
 export function isPilotSitePays(value: unknown): value is PilotSitePays {
   if (!value || typeof value !== "object") return false;
   const raw = value as Record<string, unknown>;
   if (raw.kind === "nothing") return true;
-  if (raw.kind !== "once" && raw.kind !== "monthly") return false;
+  if (!isOneOf(PILOT_PAY_KINDS, raw.kind)) return false;
+  if (raw.minMonthHours !== undefined && (raw.kind !== "per_robot_hour" || !isPilotMonthHours(raw.minMonthHours))) return false;
+  if (raw.setUp !== undefined && !isEstimateAmount(raw.setUp, SET_UP_AS)) return false;
   return isApplicationEstimate({ lowUsd: raw.low, highUsd: raw.high }, PAYS_AS[raw.kind]);
 }
 
@@ -299,8 +326,11 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
     || !Number.isInteger(terms.weeks) || terms.weeks < PILOT_WEEKS_MIN || terms.weeks > PILOT_WEEKS_MAX
     || !isPilotSitePays(terms.sitePays) || !siteProvides || !isOneOf(COMPANY_START_WINDOWS, terms.earliestStart)
     || !isOneOf(CHARGE_MODELS, terms.afterPilot)) return null;
+  // The extras only when set, after the range, so an offer saved before keeps its exact shape and revision.
   const sitePays: PilotSitePays = terms.sitePays.kind === "nothing" ? { kind: "nothing" }
-    : { kind: terms.sitePays.kind, low: terms.sitePays.low, high: terms.sitePays.high };
+    : { kind: terms.sitePays.kind, low: terms.sitePays.low, high: terms.sitePays.high,
+      ...(terms.sitePays.minMonthHours !== undefined ? { minMonthHours: terms.sitePays.minMonthHours } : {}),
+      ...(terms.sitePays.setUp !== undefined ? { setUp: terms.sitePays.setUp } : {}) };
   return { kinds, limits: { maxKg, maxSide, minHours, states, ...(minRate ? { minRate } : {}) },
     terms: { weeks: terms.weeks, sitePays, siteProvides, earliestStart: terms.earliestStart, afterPilot: terms.afterPilot,
       ...(paysOnceAtRate ? { paysOnceAtRate: true as const } : {}) } };
@@ -351,16 +381,40 @@ export type PilotTermsReader = "site" | "company" | "both";
  */
 export const PILOT_TERM_KEYS = ["weeks", "pays", "start", "after"] as const;
 export type PilotTermKey = (typeof PILOT_TERM_KEYS)[number];
-export interface PilotTermFact { key: PilotTermKey; label: string; value: string; note?: string }
+/** `more`: what goes with the pays figure, each its own line under it (a minimum of hours, a set-up amount). */
+export interface PilotTermFact { key: PilotTermKey; label: string; value: string; note?: string; more?: string[] }
+
+/** The unit after a figure, by how the site pays. */
+export const PILOT_PAY_UNITS: Readonly<Record<PilotPayKind, string>> = {
+  once: "in total", monthly: "a month", per_robot_hour: "per robot-hour", per_item: "per item",
+};
+/** "$14 to $18 per robot-hour", "$0.05 to $0.12 per item", "$5,000 in total"; null for nothing or a malformed figure. */
+export function sitePaysInWords(pays: PilotSitePays): string | null {
+  if (pays.kind === "nothing" || !isPilotSitePays(pays)) return null;
+  return `${usdRangeInWords({ lowUsd: pays.low, highUsd: pays.high })} ${PILOT_PAY_UNITS[pays.kind]}`;
+}
+/** "Minimum 80 hours a month". */
+export const monthHoursLine = (hours: number) => `Minimum ${hours} ${hours === 1 ? "hour" : "hours"} a month`;
+/** "One-time set-up: $10,000". */
+export const setUpLine = (amount: number) => `One-time set-up: ${usdInWords(amount)}`;
+/** The lines that go with a well-formed figure: its minimum of robot-hours a month, then its set-up amount. */
+export function sitePaysMoreLines(pays: PilotSitePays): string[] {
+  if (pays.kind === "nothing" || !isPilotSitePays(pays)) return [];
+  return [...(pays.minMonthHours !== undefined ? [monthHoursLine(pays.minMonthHours)] : []),
+    ...(pays.setUp !== undefined ? [setUpLine(pays.setUp)] : [])];
+}
 
 /** The offer's terms as labelled values, in this order, worded for who reads them. */
 export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader = "site"): PilotTermFact[] {
   const pays = terms.sitePays;
-  const figure = pays.kind === "nothing" ? null : estimateInWords(PAYS_AS[pays.kind], { lowUsd: pays.low, highUsd: pays.high });
+  const figure = sitePaysInWords(pays);
+  const more = sitePaysMoreLines(pays);
   return [
     { key: "weeks", label: "First stage", value: `${terms.weeks} ${terms.weeks === 1 ? "week" : "weeks"}` },
+    // A figure that is not well formed is never shown as one: "Not stated", with nothing under it.
     { key: "pays", label: reader === "site" ? "Cost to you" : "Site pays",
       value: pays.kind === "nothing" ? (reader === "site" ? "Free" : "Nothing") : figure ?? "Not stated",
+      ...(figure && more.length ? { more } : {}),
       ...(figure && reader !== "company" ? { note: COMPANY_OWN_FIGURE } : {}) },
     { key: "start", label: "Earliest start", value: COMPANY_START_LABELS[terms.earliestStart] },
     { key: "after", label: "After that", value: CHARGE_MODEL_LABELS[terms.afterPilot] },

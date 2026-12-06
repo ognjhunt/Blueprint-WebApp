@@ -2013,3 +2013,107 @@ describe("the introduction's words, by how it was made", () => {
     expect((await introducedEntry()).introductionPath).toBe("auto");
   });
 });
+
+// Owner, 2026-12-06: what the site pays in the units AI-robot companies charge in (per robot-hour, per item, a minimum of
+// robot-hours a month, a one-time set-up). A change to any of them is a change of terms, as a change of `sitePays` always
+// was; an offer and a request saved before read and hash exactly as they did.
+describe("what the site pays, per robot-hour or per item", () => {
+  const TUTOR = { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 80, setUp: 10000 };
+  const offerKey = (record: { email: string }) => `pilotOffers/${sha(record.email)}`;
+  const withPays = (sitePays: unknown, extra: Record<string, unknown> = {}) => ({ ...OFFER, ...extra, terms: { ...OFFER.terms, sitePays } });
+  const AUTO = { autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
+  const SITE_PAYS_REFUSED = "Enter what the site pays in US dollars, with at most two decimals and the lower amount first, or choose Nothing. "
+    + "A minimum of robot-hours a month is a whole number from 1 to 744, with an amount per robot-hour only.";
+  // The digests of offers saved before this change, computed with the code at 510f359 (before it) and pinned.
+  const BEFORE = {
+    once: "d5ddc6793356c0ccf26e90d4278e0958d5e254351b99ed92bbf8ebb2e5cb057a",
+    monthly: "4776b9d3044ed509a32d7efa4e8feb28ee1e55dba7a0397497fb63f9b017abfd",
+    nothing: "86548e467483eadf01b5c47952c4ab4276b51b147e5a7f62f8fc037f7bcf6918",
+  };
+  afterEach(() => setAutoIntroduceOfferedForTests(true));
+
+  it("saves a robot-hour range with its minimum and set-up, and a per-item range in cents, and reads them back", async () => {
+    const tutor = await putOffer(NORTH, withPays(TUTOR));
+    expect(tutor.status, tutor.raw).toBe(200);
+    expect(tutor.body.offer.terms.sitePays).toEqual(TUTOR);
+    expect(state.docs.get(offerKey(NORTH))!.terms.sitePays).toEqual(TUTOR);
+    const pick = await putOffer(NORTH, withPays({ kind: "per_item", low: 0.05, high: 0.12 }));
+    expect(pick.status, pick.raw).toBe(200);
+    expect(state.docs.get(offerKey(NORTH))!.terms.sitePays).toEqual({ kind: "per_item", low: 0.05, high: 0.12 });
+    const monthly = await putOffer(NORTH, withPays({ kind: "monthly", low: 2500, high: 2500, setUp: 15000 }));
+    expect(monthly.status, monthly.raw).toBe(200);
+    // The site whose job fits reads them as they are saved.
+    expect((await sitePilot())!.offers[0].offer.terms.sitePays).toEqual({ kind: "monthly", low: 2500, high: 2500, setUp: 15000 });
+  });
+
+  it("refuses an unknown way, a figure out of bounds, a minimum without robot-hours or out of bounds, and a set-up with nothing", async () => {
+    for (const sitePays of [{ kind: "per_hour", low: 14, high: 18 }, { kind: "per_robot_hour", low: 14, high: 10000.01 },
+      { kind: "per_item", low: 0.001, high: 0.12 }, { kind: "per_item", low: 0.05, high: 0.12, minMonthHours: 80 },
+      { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 745 }, { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 0.5 },
+      { kind: "once", low: 5000, high: 8000, setUp: 10000001 }, { kind: "nothing", setUp: 10000 },
+      { kind: "per_robot_hour", low: 14, high: 18, deposit: 8000 }]) {
+      const refused = await putOffer(NORTH, withPays(sitePays));
+      expect(refused.status, JSON.stringify(sitePays)).toBe(400);
+      expect([SITE_PAYS_REFUSED, "Your deployment offer could not be read. Reload the page and send it again."], JSON.stringify(sitePays))
+        .toContain(refused.body.error);
+    }
+    expect(state.docs.get(offerKey(NORTH))).toBeUndefined();
+    expect((await putOffer(NORTH, withPays({ kind: "per_robot_hour", low: 14, high: 10000.01 }))).body.error).toBe(SITE_PAYS_REFUSED);
+  });
+
+  it("reads and hashes an offer saved before exactly as before, and keeps a request's snapshot of it as it was", async () => {
+    for (const [name, sitePays] of [["once", OFFER.terms.sitePays], ["monthly", { kind: "monthly", low: 900, high: 900 }],
+      ["nothing", { kind: "nothing" }]] as const) {
+      const saved = await putOffer(NORTH, withPays(sitePays));
+      expect(saved.body.offer.revision, name).toBe(BEFORE[name]);
+      expect(state.docs.get(offerKey(NORTH))!.terms.sitePays, name).toEqual(sitePays);
+      expect((await sitePilot())!.offers[0].revision, name).toBe(BEFORE[name]);
+    }
+    // The offer as it was saved before this change: the same record, the same revision on the site's card and the form.
+    expect((await putOffer(NORTH)).status).toBe(200);
+    expect(state.docs.get(offerKey(NORTH))).toMatchObject({ terms: OFFER.terms, revision: BEFORE.once });
+    expect((await sitePilot())!.offers[0].revision).toBe(BEFORE.once);
+    expect((await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH))).body.offer.revision).toBe(BEFORE.once);
+    // The site asks: the request's snapshot is the old terms with no new key, under the same revision.
+    const asked = await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect(asked.status, asked.raw).toBe(200);
+    const request = state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)!;
+    expect(request.offerRevision).toBe(BEFORE.once);
+    expect(JSON.stringify(request.offerSnapshot.terms.sitePays)).toBe('{"kind":"once","low":5000,"high":8000}');
+    expect((await companyPage(NORTH)).pilotRequest.terms.sitePays).toEqual(OFFER.terms.sitePays);
+    expect((await sitePilot())!.offers[0].revision).toBe(BEFORE.once);
+  });
+
+  it("treats a change of the figure's unit, its minimum or its set-up as a change of terms, as a change of the figure always was", async () => {
+    setAutoIntroduceOfferedForTests(true);
+    const first = await putOffer(NORTH, withPays(TUTOR, AUTO));
+    expect(first.body.offer.autoIntroduceActs).toBe(true);
+    const [seen] = (await sitePilot())!.offers;
+    expect(seen.introducesAtOnce).toBe(true);
+    for (const changed of [{ ...TUTOR, minMonthHours: 100 }, { ...TUTOR, setUp: 12000 }, { kind: "per_robot_hour", low: 14, high: 18 },
+      { kind: "per_item", low: 14, high: 18 }]) {
+      const saved = await putOffer(NORTH, withPays(changed));
+      expect(saved.body.offer.revision, JSON.stringify(changed)).not.toBe(first.body.offer.revision);
+      // The agreement in advance was given for the offer as it was: it waits for the company's Confirm, as for any change.
+      expect(saved.body.offer.autoIntroduceActs, JSON.stringify(changed)).toBe(false);
+      const [now] = (await sitePilot())!.offers;
+      expect(now).not.toHaveProperty("introducesAtOnce");
+      // A press from the page read before is refused, writing nothing.
+      const stale = await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: seen.offerRef,
+        statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerRevision: seen.revision }, await siteBrowser());
+      expect(stale.status, stale.raw).toBe(409);
+      expect(stale.body.reason).toBe("offer_changed");
+    }
+    // Back to the terms as they were: the same revision, and the agreement acts again.
+    const back = await putOffer(NORTH, withPays(TUTOR));
+    expect(back.body.offer.revision).toBe(first.body.offer.revision);
+    expect(back.body.offer.autoIntroduceActs).toBe(true);
+  });
+
+  it("does not change which offers fit which jobs", async () => {
+    for (const sitePays of [TUTOR, { kind: "per_item", low: 0.05, high: 0.12 }, { kind: "nothing" }]) {
+      expect((await putOffer(NORTH, withPays(sitePays))).status).toBe(200);
+      expect((await sitePilot())!.offers.map(offer => offer.unknown), JSON.stringify(sitePays)).toEqual([[]]);
+    }
+  });
+});

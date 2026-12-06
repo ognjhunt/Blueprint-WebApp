@@ -14,6 +14,8 @@
  *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
  * - The robots in their shown order and "How does the robot do this job?" beside them (owner, 2026-12-06), and the site's
  *   offer card reading the answer in one line, at 1440 and at 390 px.
+ * - What the site pays per robot-hour, with a minimum of hours a month and a one-time set-up (owner, 2026-12-06: the
+ *   units AI-robot companies charge in), on the form and on the site's offer card, at 1440 and at 390 px.
  *
  * Harness: real handlers on the Firebase emulators (`scripts/qa/answer-journey-local-app.ts`). Synthetic data only.
  * Screenshots: `QA_EVIDENCE_DIR` when a run sets it, else Playwright's own results folder (CI has no other).
@@ -130,6 +132,23 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   const smallest = form.getByRole("group", { name: "Smallest job you take" });
   await smallest.getByLabel("How often the job is done").selectOption("60_300");
   await form.getByRole("checkbox", { name: "The site pays only once it runs at the agreed rate" }).check();
+  // Per robot-hour, as Tutor Intelligence publishes it: a range, a minimum of hours a month and a one-time set-up.
+  const pays = form.getByRole("group", { name: "What the site pays for the first stage" });
+  expect((await pays.getByRole("radio").evaluateAll(radios => radios.map(radio => radio.closest("label")!.textContent!.trim()))))
+    .toEqual(["Nothing", "A one-time amount", "An amount each month", "An amount per robot-hour",
+      "An amount per item (a pick, a meal, a folded piece)"]);
+  await pays.getByRole("radio", { name: "An amount per robot-hour" }).check();
+  await pays.getByRole("textbox", { name: "From, in US dollars" }).fill("14");
+  await pays.getByRole("textbox", { name: "To, in US dollars" }).fill("18");
+  await pays.getByRole("textbox", { name: "Minimum robot-hours a month (optional)" }).fill("80");
+  await pays.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" }).fill("10,000");
+  await pays.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await pays.screenshot({ path: path.join(SHOTS, "offer-pricing-form-390.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await pays.scrollIntoViewIfNeeded();
+  await pays.screenshot({ path: path.join(SHOTS, "offer-pricing-form-1440.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
   await smallest.scrollIntoViewIfNeeded();
   await shot(page, "supply-offer-form-fields-390");
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -160,6 +179,21 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await term.scrollIntoViewIfNeeded();
   await shot(site.page, "supply-site-offer-card-term-390");
   expect(await noSidewaysScroll(site.page)).toBe(true);
+  // What the site pays per robot-hour, with its minimum and set-up, under the figure and over the note it is the company's own.
+  const card6 = site.page.locator(".jp-offer").first();
+  const cost = card6.locator(".pilot-term-pays");
+  await expect(cost).toContainText("Cost to you");
+  await expect(cost).toContainText("$14 to $18 per robot-hour");
+  await expect(cost).toContainText("Minimum 80 hours a month");
+  await expect(cost).toContainText("One-time set-up: $10,000");
+  await expect(cost).toContainText("Company's figure, not a quote");
+  await card6.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(site.page)).toBe(true);
+  await card6.screenshot({ path: path.join(SHOTS, "offer-pricing-site-card-390.png") });
+  await site.page.setViewportSize({ width: 1440, height: 900 });
+  await card6.scrollIntoViewIfNeeded();
+  await site.page.locator(".site-pilot-offers").screenshot({ path: path.join(SHOTS, "offer-pricing-site-card-1440.png") });
+  await site.page.setViewportSize({ width: 390, height: 844 });
   // How the robot does the job, on the card with its terms (owner, 2026-12-06).
   const runLine = site.page.getByText("How the robot works: On its own, with a person helping remotely when it gets stuck.");
   await expect(runLine).toBeVisible();

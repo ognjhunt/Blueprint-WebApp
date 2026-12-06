@@ -15,7 +15,7 @@ vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }), Link: ({ href,
 vi.mock("@/components/blueprint/app/AppShell", () => ({ AppShell: ({ children }: { children: unknown }) => <main>{children as never}</main> }));
 
 const { default: CompanyJob } = await import("@/pages/CompanyJob");
-const { default: PilotOfferSettings } = await import("@/pages/PilotOfferSettings");
+const { default: PilotOfferSettings, PILOT_FORM_MONTH_HOURS_INVALID, PILOT_FORM_SET_UP_INVALID } = await import("@/pages/PilotOfferSettings");
 
 const TERMS = { weeks: 6, sitePays: { kind: "nothing" as const }, siteProvides: ["power" as const], earliestStart: "within_month" as const,
   afterPilot: "undecided" as const };
@@ -141,6 +141,17 @@ describe("the company's own offer on a job that fits it (Part 1)", () => {
   });
 });
 
+describe("the company's own terms in the units it charges in (owner, 2026-12-06)", () => {
+  it("shows its robot-hour range, minimum and set-up on the job that fits, as \"Site pays\"", async () => {
+    const terms = { ...TERMS, sitePays: { kind: "per_robot_hour" as const, low: 14, high: 18, minMonthHours: 80, setUp: 10_000 } };
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms } }) }) });
+    render(<CompanyJob />);
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    expect(within(banner).getByRole("group", { name: "Your terms" }))
+      .toHaveTextContent("Site pays$14 to $18 per robot-hourMinimum 80 hours a monthOne-time set-up: $10,000");
+  });
+});
+
 describe("the company's line for an introduction that was not made", () => {
   it("says the site can still accept only when it can", async () => {
     const { pilotCompanyRefusedLine } = await import("@/lib/pilotOffers");
@@ -174,6 +185,65 @@ describe("the company's pilot offer form", () => {
       terms: { weeks: 4, sitePays: { kind: "once", low: 5000, high: 8000 }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" },
       statementVersion: PILOT_OFFER_STATEMENT_VERSION, autoIntroduce: false, bookingUrl: null });
     expect(screen.getByRole("button", { name: "Pause the offer" })).toBeVisible();
+  });
+
+  // Owner, 2026-12-06: the units AI-robot companies charge in (Tutor: "$14–18 per robot-hour", "Minimum 80 hours per
+  // month", "$10K flat implementation"; a price per pick).
+  const startOffer = async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null,
+      statement: { version: PILOT_OFFER_STATEMENT_VERSION, text: PILOT_OFFER_STATEMENT } }) })
+      .mockImplementationOnce(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ok: true,
+        offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
+    render(<PilotOfferSettings />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Palletizing" }));
+  };
+  const sentPays = () => JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body)).terms.sitePays;
+
+  it("offers per robot-hour and per item beside the first three, and sends a robot-hour range with its minimum and set-up", async () => {
+    await startOffer();
+    const ways = within(screen.getByRole("group", { name: "What the site pays for the first stage" })).getAllByRole("radio");
+    expect(ways.map(way => way.closest("label")!.textContent!.trim())).toEqual(["Nothing", "A one-time amount", "An amount each month",
+      "An amount per robot-hour", "An amount per item (a pick, a meal, a folded piece)"]);
+    fireEvent.click(screen.getByRole("radio", { name: "An amount per robot-hour" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "14" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "To, in US dollars" }), { target: { value: "18" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Minimum robot-hours a month (optional)" }), { target: { value: "80" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" }), { target: { value: "10,000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(sentPays()).toEqual({ kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 80, setUp: 10000 });
+    // Read back from what the server saved.
+    expect(screen.getByRole("radio", { name: "An amount per robot-hour" })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Minimum robot-hours a month (optional)" })).toHaveValue("80");
+    expect(screen.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" })).toHaveValue("10000");
+  });
+
+  it("sends a per-item range in cents, with no minimum of hours, and nothing for empty extras", async () => {
+    await startOffer();
+    fireEvent.click(screen.getByRole("radio", { name: "An amount per item (a pick, a meal, a folded piece)" }));
+    expect(screen.queryByRole("textbox", { name: "Minimum robot-hours a month (optional)" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "0.05" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "To, in US dollars" }), { target: { value: "0.12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(sentPays()).toEqual({ kind: "per_item", low: 0.05, high: 0.12 });
+  });
+
+  it("sends nothing and says what to fix for a minimum of hours or a set-up the rule does not take", async () => {
+    await startOffer();
+    fireEvent.click(screen.getByRole("radio", { name: "An amount per robot-hour" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "14" } });
+    const hours = screen.getByRole("textbox", { name: "Minimum robot-hours a month (optional)" });
+    for (const typed of ["0", "80.5", "745", "eighty"]) {
+      fireEvent.change(hours, { target: { value: typed } });
+      fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+      expect(await screen.findByText(PILOT_FORM_MONTH_HOURS_INVALID)).toBeVisible();
+    }
+    fireEvent.change(hours, { target: { value: "" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" }), { target: { value: "20,000,000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(PILOT_FORM_SET_UP_INVALID)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   // Owner, 2026-11-28 (Part A): one switch, off by default; while on, the company's response line under it, word for word.

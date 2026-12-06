@@ -45,7 +45,7 @@ import {
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
-  pilotRequestEmailSubject, robotRunOf, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  pilotRequestEmailSubject, robotRunOf, sanitizePilotOfferBody, PILOT_PAY_KINDS, PILOT_MONTH_HOURS_MAX, PILOT_MONTH_HOURS_MIN, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
 import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
@@ -130,7 +130,10 @@ export const pilotOfferInputSchema = z.object({
   terms: z.object({
     weeks: z.number().int().min(PILOT_WEEKS_MIN).max(PILOT_WEEKS_MAX),
     sitePays: z.union([z.object({ kind: z.literal("nothing") }).strict(),
-      z.object({ kind: z.enum(["once", "monthly"]), low: z.number(), high: z.number() }).strict()]).refine(isPilotSitePays),
+      // Per robot-hour and per item (owner, 2026-12-06), and two optional extras: the fewest robot-hours a month (per
+      // robot-hour only) and a one-time set-up amount (`isPilotSitePays` bounds each).
+      z.object({ kind: z.enum(PILOT_PAY_KINDS), low: z.number(), high: z.number(), minMonthHours: z.number().optional(),
+        setUp: z.number().optional() }).strict()]).refine(isPilotSitePays),
     siteProvides: z.array(z.enum(SITE_PROVIDES)).max(SITE_PROVIDES.length).refine(unique),
     earliestStart: z.enum(COMPANY_START_WINDOWS),
     afterPilot: z.enum(CHARGE_MODELS),
@@ -206,7 +209,8 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
   }
   if (field === "terms") {
     if (detail === "weeks") return `Enter the first stage's length in whole weeks, from ${PILOT_WEEKS_MIN} to ${PILOT_WEEKS_MAX}.`;
-    if (detail === "sitePays") return "Enter what the site pays in US dollars, with at most two decimals and the lower amount first, or choose Nothing.";
+    if (detail === "sitePays") return "Enter what the site pays in US dollars, with at most two decimals and the lower amount first, or choose Nothing. "
+      + `A minimum of robot-hours a month is a whole number from ${PILOT_MONTH_HOURS_MIN} to ${PILOT_MONTH_HOURS_MAX}, with an amount per robot-hour only.`;
     return "Choose each term from its list.";
   }
   return "Your deployment offer could not be read. Reload the page and send it again.";
