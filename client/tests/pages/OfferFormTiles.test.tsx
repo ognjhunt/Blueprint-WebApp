@@ -54,7 +54,7 @@ describe("the kinds of job and the robots, as tiles", () => {
     const robots = within(form).getByRole("group", { name: "Which robots do this job?" });
     expect(robots).toHaveAccessibleDescription(/Anyone can see them on your company page\./);
     const names = within(robots).getAllByRole("checkbox").map(box => box.closest("label")!.textContent);
-    // The robots run by a learned policy first (owner, 2026-12-06); nothing removed, no label changed.
+    // The robots run by a learned policy first (an option for the owner, 2026-12-06); nothing removed, no label changed.
     expect(names).toEqual(["Fixed robot arm", "Arm on a mobile base", "Humanoid", "Humanoid on wheels", "Collaborative arm (cobot)",
       "Mobile robot (AMR)", "Autonomous forklift", "Four-legged robot", "Cleaning robot", "Gantry robot", "Other"]);
     for (const kind of ROBOT_KINDS) {
@@ -149,7 +149,7 @@ describe("each offer's robots", () => {
   });
 });
 
-describe("the robots' shown order and their stored order (owner, 2026-12-06)", () => {
+describe("the robots' shown order and their stored order (an option for the owner, 2026-12-06)", () => {
   it("shows the robots run by a learned policy first, and keeps the stored order every saved list is sorted by", () => {
     // The stored order is exactly as before: a saved offer's list, its revision and its agreement read as they did.
     expect(ROBOT_KINDS).toEqual(["arm", "cobot", "mobile_arm", "mobile", "forklift", "humanoid", "humanoid_wheeled", "quadruped",

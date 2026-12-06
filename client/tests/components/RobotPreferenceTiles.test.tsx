@@ -29,7 +29,7 @@ describe("the kind of robot tiles", () => {
     render(<Tiles />);
     expect(group().tagName).toBe("FIELDSET");
     const names = within(group()).getAllByRole("checkbox").map(item => item.closest("label")!.textContent);
-    // Shown in the display order (owner, 2026-12-06), every kind once.
+    // Shown in the display order (an option for the owner, 2026-12-06), every kind once.
     expect(names).toEqual([ROBOT_PREFERENCE_ANY, ...ROBOT_KINDS_SHOWN.map(kind => ROBOT_KIND_LABELS[kind])]);
     expect(names.slice(1, 5)).toEqual(["Fixed robot arm", "Arm on a mobile base", "Humanoid", "Humanoid on wheels"]);
     expect([...ROBOT_KINDS_SHOWN].sort()).toEqual([...ROBOT_KINDS].sort());

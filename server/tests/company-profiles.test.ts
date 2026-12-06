@@ -652,7 +652,7 @@ describe("the robots each offer uses (owner, 2026-12-01)", () => {
   });
 });
 
-describe("how the robot does the job (owner, 2026-12-06)", () => {
+describe("how the robot does the job (an option for the owner, 2026-12-06)", () => {
   const V4 = { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION };
   const AUTO = { ...V4, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
   beforeEach(() => setAutoIntroduceOfferedForTests(true));
@@ -746,7 +746,7 @@ describe("how the robot does the job (owner, 2026-12-06)", () => {
   });
 });
 
-describe("what the site pays per robot-hour or per item, never on a public page (owner, 2026-12-06)", () => {
+describe("what the site pays per robot-hour or per item, never on a public page (an option for the owner, 2026-12-06)", () => {
   it("keeps the figure, its minimum and its set-up for a site whose job fits, off the public page, the list and the company panel", async () => {
     const terms = { ...OFFER.terms, sitePays: { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 80, setUp: 10000 } };
     const saved = await putOffer(NORTH, { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION, robots: ROBOTS, terms });

@@ -37,7 +37,7 @@ export const PILOT_FORM_LOAD_FAILED = "Your deployment offer could not be loaded
 export const PILOT_FORM_PAYS_INVALID = "Enter what the site pays in US dollars, such as 1,200, with the lower amount first, or choose Nothing.";
 export const PILOT_FORM_MONTH_HOURS_INVALID = `Enter the minimum hours a month as a whole number from ${PILOT_MONTH_HOURS_MIN} to ${PILOT_MONTH_HOURS_MAX}, or leave it empty.`;
 export const PILOT_FORM_SET_UP_INVALID = "Enter the one-time set-up in US dollars, such as 10,000, or leave it empty.";
-/** The ways the site pays, as the form names them (owner, 2026-12-06: per robot-hour and per item beside the first three). */
+/** The ways the site pays, as the form names them (an option for the owner, 2026-12-06: per robot-hour and per item beside the first three). */
 export const PILOT_PAY_CHOICE_LABELS: Readonly<Record<"nothing" | PilotPayKind, string>> = {
   nothing: "Nothing", once: "A one-time amount", monthly: "An amount each month", per_robot_hour: "An amount per robot-hour",
   per_item: "An amount per item (a pick, a meal, a folded piece)",
@@ -50,7 +50,7 @@ export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every U
 /** The robots each offer uses, chosen by picture (owner, 2026-12-01). */
 export const OFFER_ROBOTS_LEGEND = "Which robots do this job?";
 export const OFFER_ROBOTS_HINT = "Optional. Anyone can see them on your company page.";
-/** How the robot does this offer's job (owner, 2026-12-06): one optional tap, shown only to sites whose job fits. */
+/** How the robot does this offer's job (an option for the owner, 2026-12-06): one optional tap, shown only to sites whose job fits. */
 export const OFFER_ROBOT_RUN_LEGEND = "How does the robot do this job?";
 export const OFFER_ROBOT_RUN_HINT = "Optional. Sites whose job fits see your choice with this offer.";
 export const JOB_KINDS_LEGEND = "Jobs you take";
@@ -257,7 +257,7 @@ export default function PilotOfferSettings() {
           statementVersion: statement.version,
           // Each offer's own robots, under a statement that lists them (owner, 2026-12-01).
           ...(pilotOfferStatementLists(statement.version) ? { robotKinds: robotKindsOf(draft.offerRobots) } : {}),
-          // How the robot does the job, asked beside the robots (owner, 2026-12-06): null clears it.
+          // How the robot does the job, asked beside the robots (an option for the owner, 2026-12-06): null clears it.
           ...(pilotOfferStatementLists(statement.version) ? { robotRun: draft.robotRun } : {}),
           ...(lists ? { robots: { kinds: draft.companyRobots, models: [...new Set(models)] },
             pastWork: pastWork.map(entry => ({ kind: entry.kind, robot: entry.robot, year: Number(entry.year), line: entry.line.trim(),

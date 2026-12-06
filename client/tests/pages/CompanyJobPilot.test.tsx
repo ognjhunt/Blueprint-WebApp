@@ -141,7 +141,7 @@ describe("the company's own offer on a job that fits it (Part 1)", () => {
   });
 });
 
-describe("the company's own terms in the units it charges in (owner, 2026-12-06)", () => {
+describe("the company's own terms in the units it charges in (an option for the owner, 2026-12-06)", () => {
   it("shows its robot-hour range, minimum and set-up on the job that fits, as \"Site pays\"", async () => {
     const terms = { ...TERMS, sitePays: { kind: "per_robot_hour" as const, low: 14, high: 18, minMonthHours: 80, setUp: 10_000 } };
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms } }) }) });

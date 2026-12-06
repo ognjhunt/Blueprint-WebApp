@@ -1,5 +1,5 @@
 /**
- * What the site pays, in the units AI-robot companies charge in (owner, 2026-12-06): per robot-hour and per item beside
+ * What the site pays, in the units AI-robot companies charge in (an option for the owner, 2026-12-06): per robot-hour and per item beside
  * nothing, one total and a month, a minimum of robot-hours a month (per robot-hour only) and a one-time set-up amount.
  * Tested against the published terms in `docs/reference/ai-robot-deployment-companies.md` (Tutor, CloudChef, Humanoid as a
  * Service). An offer saved before reads exactly as it did.

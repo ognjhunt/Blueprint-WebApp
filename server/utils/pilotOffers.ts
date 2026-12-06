@@ -130,7 +130,7 @@ export const pilotOfferInputSchema = z.object({
   terms: z.object({
     weeks: z.number().int().min(PILOT_WEEKS_MIN).max(PILOT_WEEKS_MAX),
     sitePays: z.union([z.object({ kind: z.literal("nothing") }).strict(),
-      // Per robot-hour and per item (owner, 2026-12-06), and two optional extras: the fewest robot-hours a month (per
+      // Per robot-hour and per item (an option for the owner, 2026-12-06), and two optional extras: the fewest robot-hours a month (per
       // robot-hour only) and a one-time set-up amount (`isPilotSitePays` bounds each).
       z.object({ kind: z.enum(PILOT_PAY_KINDS), low: z.number(), high: z.number(), minMonthHours: z.number().optional(),
         setUp: z.number().optional() }).strict()]).refine(isPilotSitePays),
@@ -154,7 +154,7 @@ export const pilotOfferInputSchema = z.object({
   // The robots this one offer uses (owner, 2026-12-01: each offer may use different robots), from the same closed list as
   // the company's robots, each once; only under a statement that lists them. Absent: left as they were.
   robotKinds: z.array(z.enum(ROBOT_KINDS)).max(ROBOT_KINDS.length).refine(unique).optional(),
-  // How the robot does this offer's job (owner, 2026-12-06; `ROBOT_RUN_MODES`): one of the three, or null for none. Any
+  // How the robot does this offer's job (an option for the owner, 2026-12-06; `ROBOT_RUN_MODES`): one of the three, or null for none. Any
   // other value is dropped at save (`offerRunFieldsForSave`), never stored and never a refusal. Absent: left as it was.
   robotRun: z.unknown().optional(),
   pastWork: z.array(z.object({
@@ -247,7 +247,7 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
       ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}),
     // The robots this offer uses (owner, 2026-12-01), under a statement that lists them: its own, else the company's as saved.
     ...(offerListsRobots(stored, own) ? { robotKinds: offerRobotKinds(own, stored.robots) } : {}),
-    // How the robot does the job (owner, 2026-12-06), when the company said.
+    // How the robot does the job (an option for the owner, 2026-12-06), when the company said.
     ...offerRunOf(own) };
 }
 
@@ -428,7 +428,7 @@ function requestRunOf(stored: Data | undefined, snapshot: PilotOfferBody): Retur
 }
 
 /**
- * How the robot does one offer's job as a save stores it (owner, 2026-12-06): the answer sent, when it is one of the
+ * How the robot does one offer's job as a save stores it (an option for the owner, 2026-12-06): the answer sent, when it is one of the
  * three; null or any other value stores none; absent, the offer's own answer as it was. Treated as its robots are
  * (`offerRobotFieldsForSave`): never part of the offer's revision, so a site's request and "Agree to meet as soon as a
  * site asks" stand when only it changes, and an offer saved before it reads exactly as it did.

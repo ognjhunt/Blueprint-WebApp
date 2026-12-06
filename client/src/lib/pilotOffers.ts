@@ -196,7 +196,7 @@ export const PILOT_MAX_KG_MAX = 100_000;
 
 /**
  * What the site pays for the pilot: nothing, or the company's own range, once, a month, per robot-hour or per item
- * (owner, 2026-12-06: the units AI-robot companies charge in, `docs/reference/ai-robot-deployment-companies.md`: Tutor's
+ * (an option for the owner, 2026-12-06: the units AI-robot companies charge in, `docs/reference/ai-robot-deployment-companies.md`: Tutor's
  * "$14–18 per robot-hour" with "Minimum 80 hours per month" and a "$10K flat implementation", CloudChef's "$12 an hour",
  * a price per pick). Two optional extras, each kept only when set, so an offer saved before reads and hashes as it did:
  * `minMonthHours`, the fewest robot-hours a month the company takes (per robot-hour only), and `setUp`, a one-time set-up
@@ -346,7 +346,7 @@ export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job o
 export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
 
 /**
- * How the robot does the offer's job (owner, 2026-12-06): one optional answer per offer, stored on the offer's own record
+ * How the robot does the offer's job (an option for the owner, 2026-12-06): one optional answer per offer, stored on the offer's own record
  * beside its robots and, like them, never part of its revision (`pilotOfferRevision`), so a site's request and "Agree to
  * meet as soon as a site asks" stand when only it changes. Shown only to a site whose job fits the offer, with its terms,
  * under `PILOT_OFFERS_NOT_CHECKED`; never on the company's public page, the list, a job's page or packet. It plays no part

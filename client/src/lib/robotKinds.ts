@@ -18,7 +18,7 @@ export const ROBOT_KIND_LABELS: Readonly<Record<RobotKind, string>> = {
 export const isRobotKind = (value: unknown): value is RobotKind =>
   typeof value === "string" && (ROBOT_KINDS as readonly string[]).includes(value);
 /**
- * The order kinds are laid out in for choosing and reading (owner, 2026-12-06): the robots run by a learned policy first.
+ * The order kinds are laid out in for choosing and reading (an option for the owner, 2026-12-06): the robots run by a learned policy first.
  * `ROBOT_KINDS` keeps its order, since stored lists are sorted by it (`robotKindsOf`) and a saved offer must read, compare
  * and agree exactly as before; this list only orders what is shown.
  */

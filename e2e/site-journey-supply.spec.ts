@@ -12,9 +12,9 @@
  *   count itself opens Find jobs filtered to it (the home as a deployment team's home, owner 2026-12-01).
  * - The offer form's two optional fields (the smallest job, "The site pays only once it runs at the agreed rate"), and the
  *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
- * - The robots in their shown order and "How does the robot do this job?" beside them (owner, 2026-12-06), and the site's
+ * - The robots in their shown order and "How does the robot do this job?" beside them (an option for the owner, 2026-12-06), and the site's
  *   offer card reading the answer in one line, at 1440 and at 390 px.
- * - What the site pays per robot-hour, with a minimum of hours a month and a one-time set-up (owner, 2026-12-06: the
+ * - What the site pays per robot-hour, with a minimum of hours a month and a one-time set-up (an option for the owner, 2026-12-06: the
  *   units AI-robot companies charge in), on the form and on the site's offer card, at 1440 and at 390 px.
  *
  * Harness: real handlers on the Firebase emulators (`scripts/qa/answer-journey-local-app.ts`). Synthetic data only.
@@ -194,7 +194,7 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await card6.scrollIntoViewIfNeeded();
   await site.page.locator(".site-pilot-offers").screenshot({ path: path.join(SHOTS, "offer-pricing-site-card-1440.png") });
   await site.page.setViewportSize({ width: 390, height: 844 });
-  // How the robot does the job, on the card with its terms (owner, 2026-12-06).
+  // How the robot does the job, on the card with its terms (an option for the owner, 2026-12-06).
   const runLine = site.page.getByText("How the robot works: On its own, with a person helping remotely when it gets stuck.");
   await expect(runLine).toBeVisible();
   const offerCard = site.page.locator(".jp-offer:has(.pilot-robot-run)");

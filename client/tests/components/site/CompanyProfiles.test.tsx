@@ -120,7 +120,7 @@ describe("the company's page for a site whose job fits", () => {
     await within(dialog).findByRole("heading", { name: "Their own work" });
     const notChecked = within(dialog).getByText(PILOT_OFFERS_NOT_CHECKED);
     expect(notChecked.nextElementSibling).toHaveTextContent(line);
-    // Its robots in the shown order (owner, 2026-12-06), whatever order they came in.
+    // Its robots in the shown order (an option for the owner, 2026-12-06), whatever order they came in.
     expect(within(dialog).getByRole("list", { name: "Robots it uses" })).toHaveTextContent("Fixed robot armHumanoidCollaborative arm (cobot)");
   });
 

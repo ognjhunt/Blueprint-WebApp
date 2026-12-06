@@ -361,7 +361,7 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
   </>;
 }
 
-/** How the robot does the job (owner, 2026-12-06), when the company said: one line, the company's own like its terms. */
+/** How the robot does the job (an option for the owner, 2026-12-06), when the company said: one line, the company's own like its terms. */
 function RobotRunLine({ offer }: { offer: SitePilotOffer }) {
   return offer.robotRun ? <p className="bare-helper pilot-robot-run">{robotRunLine(offer.robotRun)}</p> : null;
 }
