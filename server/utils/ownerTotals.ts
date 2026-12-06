@@ -21,6 +21,7 @@ import { CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { COMPANY_RESPONSES_COLLECTION, COMPANY_SENDS_COLLECTION, INTRODUCTIONS_COLLECTION } from "./jobCompanies";
 import { INTRODUCTION_COMPANY_KIND } from "./jobIntroductionGate";
 import { INTERNAL_TEST_FIELD, isInternalTestJob } from "./internalTestJob";
+import { isApprovedNotYetIn } from "./goalCounts";
 import { siteWalkthroughIdentity } from "./siteWalkthrough";
 import { iso } from "./workspace-projection";
 import type { AdminJobTotals } from "../../client/src/types/jobConsole";
@@ -56,7 +57,7 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
   const thisWeek = jobs.filter(doc => { const at = Date.parse(iso(doc.data().createdAt) ?? ""); return at >= weekStart && at <= now.getTime(); }).length;
   const jobsWith = (docs: FirebaseFirestore.QueryDocumentSnapshot[]) => new Set(docs.map(jobIdOf).filter((id): id is string => Boolean(id && ids.has(id)))).size;
 
-  const [withVideo, shownToCompanies, answered, introductions, introductionsMade, billable] = await Promise.all([
+  const [withVideo, shownToCompanies, answered, introductions, introductionsMade, billable, approvedNotYetIn] = await Promise.all([
     best(async () => {
       if (!jobs.length) return 0;
       const refs = jobs.map(doc => db.collection("captureUploadSessions").doc(siteWalkthroughIdentity(doc.id, doc.data()).captureId));
@@ -71,6 +72,9 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
     best(async () => (await db.collection(CAPTURE_OUTBOX_COLLECTION).where("kind", "==", INTRODUCTION_COMPANY_KIND)
       .where("status", "==", "sent").count().get()).data().count),
     best(() => tallyBillableEvents(db)),
+    // Approved deployment companies that cannot see jobs yet (owner's goal, 2026-12-06): read by status, counted in code.
+    best(async () => (await db.collection("robotTeamAccess").where("status", "==", "approved").get()).docs
+      .filter(doc => isApprovedNotYetIn(doc.data())).length),
   ]);
   // The company emails sent, less the test introductions' (read with the billable events): null when either is unread.
   const realIntroductionsMade = introductionsMade === null ? null : billable ? Math.max(0, introductionsMade - billable.testMade) : null;
@@ -86,6 +90,7 @@ export async function loadJobTotals(now: Date = new Date(), store: Store | null 
       ? introductions.reduce((sum, doc) => sum + (Array.isArray(doc.data().outcomes) ? doc.data().outcomes.length : 0), 0) : null,
     billableEvents: billable ? billable.made : null,
     billableEventsNotMade: billable ? billable.notMade : null,
+    approvedNotYetIn,
   };
 }
 

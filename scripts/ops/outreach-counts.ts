@@ -14,8 +14,10 @@
  *   npx tsx scripts/ops/outreach-counts.ts
  *
  * The lines up to `intake_today` are C1 as the playbook wrote it on
- * 2026-11-26, except that `jobClarifications` (a collection no code writes, so
- * always 0) is replaced by `need_more_details`: the answers in state
+ * 2026-11-26, except that `companyJobViews` (a collection no code writes, so
+ * always 0) reads `companyViews`, where a company's first open of a job is
+ * stored (`server/utils/companyJobViews.ts`), and that `jobClarifications` (a
+ * collection no code writes, so always 0) is replaced by `need_more_details`: the answers in state
  * `needs_something`, and of those how many have the site's reply
  * (`siteClarification`), and that `intake_today` counts the site jobs created
  * today: the daily intake cap it read was removed on 2026-12-02 (owner). The
@@ -30,7 +32,15 @@
  * - `outreach_log`: the outreach log on `robotTeams` (`server/utils/robotTeamOutreach.ts`):
  *   records contacted, do not contact, and contacts with no go-ahead date;
  * - `account_deletion_age_alerts`: the owner's 25- and 30-day notices
- *   (`server/utils/accountDeletionAgeAlerts.ts`), by step and delivery.
+ *   (`server/utils/accountDeletionAgeAlerts.ts`), by step and delivery;
+ * - the owner's goal (2026-12-06), from `server/utils/goalCounts.ts`:
+ *   `approved_not_yet_in` (approved deployment companies that have not accepted
+ *   the current Terms signed in, by days since the decision);
+ *   `site_jobs_by_source` and `applications_by_source` (the `ref`, utm tags and
+ *   referring host kept since 2026-12-06, `client/src/lib/arrivalSource.ts`;
+ *   `none` for every record before); `share_to_first_answer` (site jobs shared
+ *   with companies: how many were answered and the median hours to the first
+ *   answer); `introductions_by_furthest_state` (real jobs only).
  *
  * Exit 2 when the session has no Firebase credentials.
  */
@@ -45,6 +55,8 @@ if (!db) { console.log("no-credentials"); process.exit(2); }
 const req = createRequire(runtimePath);
 const util = (name: string) => req(`${root}/server/utils/${name}.ts`);
 const { companyMaySeeJobs } = util("companyTerms"), { teamJobAccess } = util("teamJobAccess"), { isInternalTestJob } = util("internalTestJob");
+const { isApprovedNotYetIn, tallyBySource, shareToFirstAnswerNumbers, introductionsByFurthestState } = util("goalCounts");
+const { COMPANY_JOB_VIEWS_COLLECTION } = util("companyJobViews");
 const { siteWalkthroughIdentity } = util("siteWalkthrough"), { storedCompanyClip } = util("websiteCompanyClip"), { storedCompanySimulation } = util("websiteCompanySimulation");
 const tally = (keys: string[]) => JSON.stringify(keys.reduce((m: Record<string, number>, k) => (m[k] = (m[k] ?? 0) + 1, m), {}));
 const count = async (q: any) => (await q.count().get()).data().count;
@@ -63,11 +75,15 @@ console.log("approved_by_rule", access.filter((r: any) => r.decidedBy === "auto:
 console.log("companies_that_may_see_jobs", access.filter((r: any) => companyMaySeeJobs(r)).length);
 console.log("sign_in_links_used", await count(db.collection("companySignInLinkUses")));
 const jobs = (await db.collection("inboundRequests").get()).docs;
-const states: string[] = []; const withdrawals: string[] = [];
+const states: string[] = []; const withdrawals: string[] = []; const siteJobSources: unknown[] = [];
+const testJobIds = new Set<string>(); const sharedJobs: Array<{ id: string; sharedAtIso: unknown }> = [];
 for (const d of jobs) {
   const r: any = d.data();
   if (r.capture_withdrawal) withdrawals.push(`acknowledged=${r.capture_withdrawal.pipelineAcknowledged === true}|deleted=${r.capture_withdrawal.deletionConfirmed === true}`);
+  if (isInternalTestJob(r)) testJobIds.add(d.id);
   if (isInternalTestJob(r) || r?.request?.buyerType !== "site_operator") continue;
+  siteJobSources.push(r?.context?.arrivalSource);
+  if (r?.company_auto_send?.sentAtIso) sharedJobs.push({ id: d.id, sharedAtIso: r.company_auto_send.sentAtIso });
   const { captureId } = siteWalkthroughIdentity(d.id, r);
   const [briefS, sessS] = await Promise.all([db.collection("siteTaskBriefs").doc(d.id).get(), db.collection("captureUploadSessions").doc(captureId).get()]);
   const brief: any = briefS.data(); const session: any = sessS.data();
@@ -84,7 +100,7 @@ console.log("withdrawals", withdrawals.length, tally(withdrawals));
 console.log("website_deletion_receipts", tally((await db.collection("websiteCaptureDeletionReceipts").get()).docs.map((d: any) => String(d.data().outcome))));
 const beat: any = (await db.collection("opsHeartbeats").doc("blueprint-webapp-worker").get()).data();
 console.log("withdrawal_notice", JSON.stringify(beat?.withdrawal_notice ?? null), "worker_revision", String(beat?.revision ?? "").slice(0, 7));
-for (const g of ["companySends", "companyJobViews", "robotTeamInterest", "introductions"]) console.log(g, await count(db.collectionGroup(g)));
+for (const g of ["companySends", COMPANY_JOB_VIEWS_COLLECTION, "robotTeamInterest", "introductions"]) console.log(g, await count(db.collectionGroup(g)));
 const answers = (await db.collectionGroup("robotTeamInterest").get()).docs.map((d: any) => d.data());
 console.log("answers_by_state", tally(answers.map((a: any) => String(a.state ?? a.status ?? "?"))));
 // "Need more details": the company's answer in state needs_something, and the site's reply on that same answer
@@ -112,4 +128,25 @@ console.log("outreach_log", "contacted", outreach.filter((o: any) => o.contacted
   "contacted_without_go_ahead_date", outreach.filter((o: any) => o.contactedOn && !o.goAheadEntryOn).length);
 console.log("account_deletion_age_alerts", tally((await db.collection("opsAccountDeletionAgeAlerts").get()).docs
   .map((d: any) => `level=${d.data().level}|delivered=${Boolean(d.data().delivered_at_iso)}`)));
+
+/* ------------------------------------------------- the owner's goal (2026-12-06) */
+const notYetIn = access.filter((r: any) => isApprovedNotYetIn(r));
+console.log("approved_not_yet_in", notYetIn.length, tally(notYetIn.map((r: any) => `decided_age_days=${days(r.decidedAtIso)}`)));
+console.log("site_jobs_by_source", JSON.stringify(tallyBySource(siteJobSources)));
+console.log("applications_by_source", JSON.stringify(tallyBySource(access.filter((r: any) => r.source !== "invite").map((r: any) => r.arrivalSource))),
+  "approved_by_source", JSON.stringify(tallyBySource(access.filter((r: any) => r.status === "approved").map((r: any) => r.arrivalSource))));
+const shared: Array<{ sharedAtIso: unknown; answers: any[] }> = [];
+for (const job of sharedJobs) {
+  const jobAnswers = (await db.collection("inboundRequests").doc(job.id).collection("robotTeamInterest")
+    .select("state", "recordedBy", "firstAnsweredAtIso").get()).docs.map((d: any) => d.data());
+  shared.push({ sharedAtIso: job.sharedAtIso, answers: jobAnswers });
+}
+const toFirst = shareToFirstAnswerNumbers(shared);
+console.log("share_to_first_answer", "shared", toFirst.shared, "answered", toFirst.answered, "time_unknown", toFirst.timeUnknown,
+  "median_hours", toFirst.medianHours ?? "none");
+const realIntroductions = (await db.collectionGroup("introductions").select("outcomes", "progress", "cancelledAtIso").get()).docs
+  .filter((d: any) => d.ref.parent.parent?.parent?.id === "inboundRequests" && !testJobIds.has(d.ref.parent.parent.id)).map((d: any) => d.data());
+const furthest = introductionsByFurthestState(realIntroductions);
+console.log("introductions_by_furthest_state", realIntroductions.length, JSON.stringify(furthest.byFurthest),
+  "latest_answer_not_going_ahead", furthest.endedNotGoingAhead);
 process.exit(0);
