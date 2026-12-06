@@ -566,6 +566,34 @@ describe("the first look of a described job", () => {
   });
 });
 
+// "This kind of job today" (owner, 2026-12-06): the site's page shows it by the kind its offers are matched by. The status
+// carries that kind for the site; the company's job page, its Find jobs card and the PDF summary carry none of it.
+describe("the kind of job a described job's own page shows 'This kind of job today' by", () => {
+  it("is the kind its offers are matched by, the description's own kind first, and no company reads it", async () => {
+    patchJob(proven());
+    const status = (await siteStatus()).body.companyStatus;
+    const { pilotJobTypeOf } = await import("../../client/src/lib/pilotOfferFit");
+    expect(status.jobKind).toBe(pilotJobTypeOf(null, status.taskFamily));
+    expect(status.jobKind).toBe("palletizing");
+    // The kind the job's brief read from the description wins where the video names none (`pilotJobTypeOf`).
+    patchJob({ job_brief: { schemaVersion: "job_brief.v1", rows: [], generatedAtIso: AT, inputDigest: "a".repeat(64),
+      descriptionKind: "food_portioning" } });
+    expect((await siteStatus()).body.companyStatus.jobKind).toBe("food_portioning");
+    const { JOB_KIND_TODAY } = await import("../../client/src/data/jobKindToday");
+    const named = Object.values(JOB_KIND_TODAY).flatMap(entry => entry.examples.map(example => example.company));
+    const opened = await page();
+    const card = await list();
+    const pdf = await summaryPdf();
+    expect(opened.status).toBe(200);
+    expect(pdf.status).toBe(200);
+    for (const raw of [opened.raw, card.raw, pdf.text]) {
+      expect(raw).not.toContain("jobKind");
+      expect(raw).not.toContain("This kind of job today");
+      for (const company of named) expect(raw, company).not.toContain(company);
+    }
+  });
+});
+
 // Stress test lane D (2026-11-29; finding D-8, owner 2026-11-30): while a replacement video is prepared ("Send a new video"),
 // companies keep the earlier sound-free clip, never "No video yet", and the job stays listed by its video.
 describe("a new video while the earlier one is shown", () => {

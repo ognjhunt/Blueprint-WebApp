@@ -1737,8 +1737,13 @@ async function siteCompanyStatus(params: StatusAnswerParams | null) {
     // Not on a card: companies read none of its answers (`olderJobCard.ts`).
     const robotsWanted = access.listed && !("card" in access && access.card) ? robotPreferenceOf(params.request as Record<string, any>) : [];
     const read = robotsWanted.length ? { ...(companiesRead ?? {}), robotsWanted } : companiesRead;
+    // A described job's kind as its offers are matched by it (`pilotJobTypeOfRecord`), for the site's own page only: it
+    // shows "This kind of job today" by it (`JobKindToday.tsx`). No company page reads this status.
+    const jobKind = described ? await import("../utils/pilotOffers").then(({ pilotJobTypeOfRecord }) =>
+      pilotJobTypeOfRecord(params.request as Record<string, any>, offerTaskFamily ?? "")).catch(() => null) : null;
     return { sharing, companies: linked, descriptionOnly, ...(described ? { described } : {}), ...(read ? { companiesRead: read } : {}),
-      ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}) };
+      ...(offerTaskFamily !== null ? { taskFamily: offerTaskFamily } : {}), ...(pilotOffers ? { pilotOffers } : {}),
+      ...(jobKind ? { jobKind } : {}) };
   } catch (error) {
     logger.warn({ error, requestId: params.requestId }, "Could not read the job's company status");
     return null;

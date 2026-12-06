@@ -53,6 +53,9 @@ const CLAIM_FILES = [
   "client/src/lib/evaluationPricing.ts",
   // Package C1: what a site and a company read about sends and answers.
   "client/src/lib/companyResponses.ts",
+  // "This kind of job today" on a described job's page (owner, 2026-12-06): its sentences and its sourced examples.
+  "client/src/components/site/JobKindToday.tsx",
+  "client/src/data/jobKindToday.ts",
   "client/public/llms.txt",
   "client/public/llms-full.txt",
 ] as const;

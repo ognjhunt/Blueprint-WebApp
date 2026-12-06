@@ -11,7 +11,8 @@ import { PilotOffers } from "@/components/site/PilotOffers";
 import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
 import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
-import { sanitizeSitePilotOffers, type SitePilotOffers } from "@/lib/pilotOffers";
+import { PILOT_OFFER_JOB_TYPES, sanitizeSitePilotOffers, type OfferJobType, type SitePilotOffers } from "@/lib/pilotOffers";
+import { JobKindToday } from "@/components/site/JobKindToday";
 import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
 import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
 import type { RobotKind } from "@/lib/robotKinds";
@@ -126,7 +127,9 @@ type TaskStatus = {
     /** What companies read of the site's own words (2026-11-24). */
     companiesRead?: CompaniesReadSiteWords;
     /** The pilot offers that fit the job on paper (owner, 2026-11-28), only while companies can see the job. */
-    pilotOffers?: SitePilotOffers } | null;
+    pilotOffers?: SitePilotOffers;
+    /** A described job's kind as its offers are matched by it: "This kind of job today" shows by it (`JobKindToday`). */
+    jobKind?: OfferJobType } | null;
   /** Optional text alerts (owner, 2026-11-28): only while the feature is on; the state and the number's last two digits. */
   textAlerts?: TextAlertsView | null;
   /** The job was withdrawn before it had a video (owner-approved, H-18): the page says only that it was withdrawn. */
@@ -725,6 +728,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               taskFamily: typeof data.companyStatus.taskFamily === "string" ? data.companyStatus.taskFamily : undefined,
               companiesRead: isCompaniesReadSiteWords(data.companyStatus.companiesRead) ? data.companyStatus.companiesRead : undefined,
               pilotOffers: sanitizeSitePilotOffers(data.companyStatus.pilotOffers) ?? undefined,
+              jobKind: (PILOT_OFFER_JOB_TYPES as readonly unknown[]).includes(data.companyStatus.jobKind)
+                ? data.companyStatus.jobKind as OfferJobType : undefined,
             } : null,
             textAlerts: data.scope === "owner" ? sanitizeTextAlertsView(data.textAlerts) : null,
             proofCodeEntry: data.scope === "owner" && data.proofCodeEntry === true,
@@ -1202,6 +1207,9 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* The first look on paper, as a job with a video has it (walk F4, 2026-12-02): the server's answer from the site's own
           numbers and published specifications, for the owner only; until there is one, the page says so plainly. */}
       <DescribedFirstLook answer={status?.answer ?? null} />
+      {/* What is publicly known today about AI robots doing this kind of job (owner, 2026-12-06), from a sourced list;
+          nothing when the kind is unknown or "Other". It stays with the site, as the first look does. */}
+      <JobKindToday kind={companyStatus?.jobKind ?? null} />
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
       {textAlerts}
       {(settingsOpen || yourJobs) && <JobLinks>

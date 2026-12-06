@@ -92,6 +92,9 @@ and on what evidence.
   stepper, the comparison and the companies met. Until responses exist it shows
   the first look (one sentence, the rest behind "Why"), the offers that fit and
   where the job stands. Nothing promises a response that has not been given.
+  A described job whose kind is known also shows "This kind of job today":
+  what companies that deploy AI robots say about that kind of job, from the
+  sourced list (`client/src/data/jobKindToday.ts`), for the site only.
 - **Emails to the site.** An answer's email says in its subject what the answer
   is and, once the poster is proven, which company; its link opens that
   company's card first. Answers in the 15 minutes after the first go as one

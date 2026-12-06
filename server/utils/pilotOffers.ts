@@ -48,7 +48,7 @@ import {
   pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
-import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
 import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
   publishedOffersForFit, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
@@ -499,13 +499,32 @@ export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<P
   // reading and its place below the country are not shared, so no fit is read from them.
   if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily, facts: null, usState: null };
   const robotKinds = robotPreferenceOf(record);
-  // The more exact kind the job's brief read from the description (folding laundry, sorting, packing and kitting, food
-  // portioning), read by the fit only where the video names no kind or only "other" (`pilotJobTypeOf`).
+  return { ...await pilotFitJobKindsOf(record, taskFamily), facts: readJobFacts(record),
+    usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}) };
+}
+
+/**
+ * The job's kind as an offer names it (`pilotJobTypeOf`), read from the record exactly as the fit reads it
+ * (`pilotFitJobOf`): the reading's kind, the keyword type and the more exact kind the brief read from the description; an
+ * older job listed as its card only by its keyword type alone. Null when nothing says. The site's own page shows "This
+ * kind of job today" by it (`JobKindToday.tsx`).
+ */
+export async function pilotJobTypeOfRecord(record: Data, taskFamily: string): Promise<OfferJobType | null> {
+  const fit = await pilotFitJobKindsOf(record, taskFamily);
+  return pilotJobTypeOf(fit.kind, fit.taskFamily, fit.descriptionKind ?? null);
+}
+
+/**
+ * The kinds the fit reads (`pilotFitJobOf`): the reading's kind, the keyword type and the more exact kind the job's brief
+ * read from the description (folding laundry, sorting, packing and kitting, food portioning), read by the fit only where
+ * the video names no kind or only "other" (`pilotJobTypeOf`). An older job listed as its card only: its keyword type alone.
+ */
+async function pilotFitJobKindsOf(record: Data, taskFamily: string): Promise<Pick<PilotFitJob, "kind" | "taskFamily" | "descriptionKind">> {
+  const { olderJobCardBasis } = await import("./olderJobCard");
+  if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily };
   const { storedJobBriefOf } = await import("./jobBrief");
   const descriptionKind = storedJobBriefOf(record)?.descriptionKind ?? null;
-  return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, facts: readJobFacts(record),
-    usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}),
-    ...(descriptionKind ? { descriptionKind } : {}) };
+  return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, ...(descriptionKind ? { descriptionKind } : {}) };
 }
 
 const instant = (value: unknown): string | null =>

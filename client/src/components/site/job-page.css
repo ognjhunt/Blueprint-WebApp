@@ -228,6 +228,16 @@
 /* A described job's first look (`DescribedFirstLook`): its one sentence at the top of the card, in the card's own size. */
 .bare-screen .site-first-look .jp-card > .bare-group:first-child { margin-top: 0; }
 .bare-screen .site-first-look .jp-card .bare-lead { font-size: 18px; font-weight: 650; line-height: 1.35; letter-spacing: -.01em; }
+/* "This kind of job today" (`JobKindToday`): its sentence, then, in the named variant, one row per company: the name and
+   "own site" or "press report" on one line, what it says under them. Plain text, no link out. */
+.bare-screen .site-kind-today .site-kind-today-line { margin: 0; max-width: 64ch; font-size: 16px; line-height: 1.5; }
+.bare-screen .site-kind-today ul.site-kind-today-examples { display: grid; gap: var(--jp-3); margin: var(--jp-4) 0 0; padding: var(--jp-4) 0 0;
+  border-top: 1px solid var(--jp-divider); list-style: none; }
+.bare-screen .site-kind-today-examples > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--jp-1) var(--jp-2); margin: 0; }
+.bare-screen .site-kind-today-examples strong { font-size: 15px; font-weight: 650; }
+.bare-screen .site-kind-today-basis { padding: 1px 8px; border-radius: 999px; background: var(--jp-tint); color: var(--jp-label);
+  font-size: 12.5px; line-height: 1.5; }
+.bare-screen .site-kind-today-says { flex-basis: 100%; color: var(--bare-muted); font-size: 14px; line-height: 1.45; }
 
 /* ------------------------------------------------------------------------------------------------ the quick questions */
 /* On the job page: the heading in the section style, the question and its answers in one card. */

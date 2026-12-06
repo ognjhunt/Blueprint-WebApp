@@ -63,6 +63,13 @@ export const STATUS_LIVE_LINE = "Approved companies can see your job.";
 /** While no approved company can see jobs (owner-approved, stress test H-23): the chip is not "Live", and the line says so. */
 export const STATUS_POSTED = "Posted";
 export const STATUS_NO_COMPANY_LINE = "Your job goes to companies as soon as one is approved.";
+/**
+ * What the site next hears, after either status line (2026-12-06). Each company's answer to a listed job is emailed to the
+ * site: the first at once, the answers in the 15 minutes after it as one email (`prepareSiteNotice` in `jobCompanies.ts`,
+ * `siteAnswerDigest.ts`). Not said: the one "an offer fits" email, which is skipped when the site saw the offers on its
+ * page first (`siteOfferNotice.ts`).
+ */
+export const STATUS_EMAIL_LINE = "We email you when a company answers.";
 export const STATUS_REWORD = "Reword your job";
 export const REWORD_LINE = "Take out phone numbers, emails, links, street addresses and map coordinates. Then companies can see it.";
 export const REWORD_SAVE = "Save and post";
@@ -375,7 +382,10 @@ export function PostedState({ token, view, noCompanyCanSee, onContinue, onChange
       {posted ? <CircleCheck size={56} strokeWidth={1.75} /> : view.waiting === "words" ? <PenLine size={52} strokeWidth={1.75} />
         : <Clock size={52} strokeWidth={1.75} />}</span>
     <h1 tabIndex={-1} ref={heading}>{posted ? POSTED_TITLE : SAVED_TITLE}</h1>
-    {posted ? <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p> : view.waiting === "words"
+    {posted ? <>
+      <p className="dj-posted-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : POSTED_LINE}</p>
+      {noCompanyCanSee && !address && <p className="dj-posted-line">{STATUS_EMAIL_LINE}</p>}
+    </> : view.waiting === "words"
       ? <><p className="dj-posted-line">{REWORD_LINE}</p>{view.heldAt?.length ? <HeldAt parts={view.heldAt} /> : null}</> : null}
     {address && token ? <LinkEmailControls token={token} email={address} onChanged={onChanged} /> : null}
     <button type="button" className="bare-button dj-wide" onClick={onContinue}>{SEE_MY_JOB}</button>
@@ -413,6 +423,8 @@ export function DescribedJobStatus({ token, view, noCompanyCanSee, sentence, onC
     {noCompanyCanSee ? chip("wait", <Clock size={15} aria-hidden="true" />, STATUS_POSTED)
       : chip("live", <span className="dj-live-dot" aria-hidden="true" />, STATUS_LIVE)}
     {listedLine && <p className="dj-status-line">{noCompanyCanSee ? STATUS_NO_COMPANY_LINE : STATUS_LIVE_LINE}</p>}
+    {/* Not beside the job's address, whose own line already says what is emailed to it (`jobEmailsTo`). */}
+    {listedLine && !address && <p className="dj-status-line">{STATUS_EMAIL_LINE}</p>}
     {address}
   </div>;
   if (view.waiting === "words") return <div className="dj-status" data-testid="described-status">
