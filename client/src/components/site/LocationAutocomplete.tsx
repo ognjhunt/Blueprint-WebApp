@@ -289,8 +289,19 @@ export function LocationAutocomplete(props: {
   // Text typed before the page's script ran (the start form is in the prerendered page): the field keeps it as typed.
   // Held only in the input until now, it would be drawn over with the empty value on the next render.
   useLayoutEffect(() => {
-    const typed = inputRef.current?.value ?? "";
-    if (typed !== value) setValue(typed);
+    const input = inputRef.current;
+    const typed = input?.value ?? "";
+    if (typed === value) return;
+    setValue(typed);
+    // Still in the field (no focus event reached the script): looked up now as if just typed, or the person waits on a
+    // list that never comes (CI, 2026-12-06: a page opened from a link and typed into at once). A field already left is
+    // kept as typed; sending the form looks it up (`settle`).
+    if (input && document.activeElement === input) {
+      if (browserKey) void loadGoogleMaps(browserKey);
+      focused.current = true;
+      allowRefresh.current = true;
+      if (typed.trim().length >= 2) debounce.current = window.setTimeout(() => void query(typed.trim()), 150);
+    }
   }, []);
 
   // Google's script (about 337 KB over 8 requests, measured 2026-12-02) loads when the field is first focused, not on

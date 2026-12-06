@@ -738,3 +738,45 @@ describe("Google's script loads on the field's first focus, not on every view of
     expect(mapsLoader.load).toHaveBeenCalledTimes(1);
   });
 });
+
+// The start form is in the prerendered page: a person can type an address before its script runs (CI, 2026-12-06: a
+// page opened from a link and typed into at once never offered a suggestion, as the typed text was kept but never looked
+// up). Rendered on the server here, typed into, then hydrated.
+describe("text typed before the page's script ran", () => {
+  async function typedBeforeHydration(text: string, keepFocus: boolean) {
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const element = <LocationAutocomplete id="loc" name="startLocation" />;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(element);
+    document.body.appendChild(container);
+    const input = container.querySelector("input") as HTMLInputElement;
+    input.focus();
+    input.value = text;
+    if (!keepFocus) input.blur();
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => { root = hydrateRoot(container, element); });
+    return { input, cleanup: () => { act(() => root?.unmount()); container.remove(); } };
+  }
+
+  it("is looked up once the script runs, while the field still has focus", async () => {
+    fetchMock.mockResolvedValue(photon([{ name: "Austin", state: "Texas", country: "United States" }]));
+    const { input, cleanup } = await typedBeforeHydration("austin", true);
+    try {
+      expect(input.value).toBe("austin");
+      expect(await screen.findByText("Austin, Texas, United States")).toBeInTheDocument();
+      expect(screen.getByRole("listbox", { name: "Location suggestions" })).toBeInTheDocument();
+    } finally { cleanup(); }
+  });
+
+  it("is kept, and opens no list, once the person has left the field", async () => {
+    fetchMock.mockResolvedValue(photon([{ name: "Austin", state: "Texas", country: "United States" }]));
+    const { input, cleanup } = await typedBeforeHydration("austin", false);
+    try {
+      await act(async () => { await delay(400); });
+      expect(input.value).toBe("austin");
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    } finally { cleanup(); }
+  });
+});
