@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_VERSION,
   setAutoIntroduceOfferedForTests } from "@/lib/pilotOffers";
-import { ROBOT_KINDS, ROBOT_KIND_LABELS, offerRobotKinds, robotKindsOf } from "@/lib/companyProfiles";
+import { ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, offerRobotKinds, robotKindsOf, robotKindsShown } from "@/lib/companyProfiles";
 
 const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test", emailVerified: true } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth, useAuth: () => auth }));
@@ -54,8 +54,9 @@ describe("the kinds of job and the robots, as tiles", () => {
     const robots = within(form).getByRole("group", { name: "Which robots do this job?" });
     expect(robots).toHaveAccessibleDescription(/Anyone can see them on your company page\./);
     const names = within(robots).getAllByRole("checkbox").map(box => box.closest("label")!.textContent);
-    expect(names).toEqual(["Fixed robot arm", "Collaborative arm (cobot)", "Arm on a mobile base", "Mobile robot (AMR)",
-      "Autonomous forklift", "Humanoid", "Humanoid on wheels", "Four-legged robot", "Cleaning robot", "Gantry robot", "Other"]);
+    // The robots run by a learned policy first (owner, 2026-12-06); nothing removed, no label changed.
+    expect(names).toEqual(["Fixed robot arm", "Arm on a mobile base", "Humanoid", "Humanoid on wheels", "Collaborative arm (cobot)",
+      "Mobile robot (AMR)", "Autonomous forklift", "Four-legged robot", "Cleaning robot", "Gantry robot", "Other"]);
     for (const kind of ROBOT_KINDS) {
       const box = within(robots).getByRole("checkbox", { name: ROBOT_KIND_LABELS[kind] });
       expect(box.closest("label")!.querySelector(`svg[data-kind="${kind}"]`)).toHaveAttribute("aria-hidden", "true");
@@ -145,6 +146,71 @@ describe("each offer's robots", () => {
     expect(offerRobotKinds({}, { kinds: ["cleaning", "arm"] })).toEqual(["arm", "cleaning"]);
     expect(offerRobotKinds(null, undefined)).toEqual([]);
     expect(robotKindsOf("arm")).toEqual([]);
+  });
+});
+
+describe("the robots' shown order and their stored order (owner, 2026-12-06)", () => {
+  it("shows the robots run by a learned policy first, and keeps the stored order every saved list is sorted by", () => {
+    // The stored order is exactly as before: a saved offer's list, its revision and its agreement read as they did.
+    expect(ROBOT_KINDS).toEqual(["arm", "cobot", "mobile_arm", "mobile", "forklift", "humanoid", "humanoid_wheeled", "quadruped",
+      "cleaning", "gantry", "other"]);
+    expect(robotKindsOf(["other", "humanoid", "arm", "cobot", "mobile_arm"])).toEqual(["arm", "cobot", "mobile_arm", "humanoid", "other"]);
+    expect(ROBOT_KINDS_SHOWN).toEqual(["arm", "mobile_arm", "humanoid", "humanoid_wheeled", "cobot", "mobile", "forklift", "quadruped",
+      "cleaning", "gantry", "other"]);
+    expect(robotKindsShown(["other", "humanoid", "arm", "cobot", "mobile_arm", "dragon"])).toEqual(["arm", "mobile_arm", "humanoid", "cobot", "other"]);
+  });
+
+  it("lists the robots of past work in the shown order", async () => {
+    window.history.replaceState(null, "", "/settings/deployment-offer#past-work");
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robots: { kinds: [], models: [] }, robotKinds: [],
+      pastWork: [{ kind: "palletizing", robot: "arm", year: 2025, line: "Palletizing cases at a bakery.", url: null }] }), statement,
+      offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    const select = await waitFor(() => within(form).getByRole("combobox", { name: "Robot" }));
+    expect(within(select).getAllByRole("option").map(option => option.textContent))
+      .toEqual(ROBOT_KINDS_SHOWN.map(kind => ROBOT_KIND_LABELS[kind]));
+  });
+});
+
+describe("how the robot does the job", () => {
+  const runGroup = (form: HTMLElement) => within(form).getByRole("group", { name: "How does the robot do this job?" });
+
+  it("asks beside the robots, one optional tap, and a second press on the chosen one clears it", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robots: { kinds: [], models: [] }, robotKinds: [], pastWork: [] }), statement,
+      offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }))
+      .mockResolvedValue(answer({ ok: true, offer: view(1, { robotRun: "remote_help" }) }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    const group = runGroup(form);
+    expect(group).toHaveAccessibleDescription("Optional. Sites whose job fits see your choice with this offer.");
+    const choices = within(group).getAllByRole("radio");
+    expect(choices.map(choice => choice.closest("label")!.textContent!.trim())).toEqual(["On its own",
+      "On its own, with a person helping remotely when it gets stuck", "A person operates it remotely"]);
+    expect(choices.every(choice => !(choice as HTMLInputElement).checked)).toBe(true);
+    const helped = within(group).getByRole("radio", { name: "On its own, with a person helping remotely when it gets stuck" });
+    fireEvent.click(helped);
+    expect(helped).toBeChecked();
+    fireEvent.click(helped);
+    expect(helped).not.toBeChecked();
+    fireEvent.click(helped);
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved().robotRun).toBe("remote_help");
+  });
+
+  it("reads the saved answer back, and sends null once it is cleared", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robotRun: "remote_operated", robots: { kinds: [], models: [] }, robotKinds: [],
+      pastWork: [] }), statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }))
+      .mockResolvedValue(answer({ ok: true, offer: view(1) }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    const operated = within(runGroup(form)).getByRole("radio", { name: "A person operates it remotely" });
+    expect(operated).toBeChecked();
+    fireEvent.click(operated);
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved()).toHaveProperty("robotRun", null);
   });
 });
 

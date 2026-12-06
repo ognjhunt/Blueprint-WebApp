@@ -240,6 +240,8 @@ export interface PilotOfferView extends PilotOfferBody {
    * their own, the company's robots as saved (`robots.kinds`). Only under a statement that lists them.
    */
   robotKinds?: import("./companyProfiles").RobotKind[];
+  /** How the robot does this job (`ROBOT_RUN_MODES`), on the company's own form; absent when it has not said. */
+  robotRun?: RobotRun;
   pastWork?: import("./companyProfiles").PastWorkEntry[];
   /** Its public page's opaque address part (`/companies/:slug`), once it has saved under that statement. */
   publicSlug?: string;
@@ -312,6 +314,25 @@ export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet
 /** The same while no approved company can see jobs (`sharing.noCompanyCanSee`): the second sentence would not be true. */
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
 export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
+
+/**
+ * How the robot does the offer's job (owner, 2026-12-06): one optional answer per offer, stored on the offer's own record
+ * beside its robots and, like them, never part of its revision (`pilotOfferRevision`), so a site's request and "Agree to
+ * meet as soon as a site asks" stand when only it changes. Shown only to a site whose job fits the offer, with its terms,
+ * under `PILOT_OFFERS_NOT_CHECKED`; never on the company's public page, the list, a job's page or packet. It plays no part
+ * in which offers fit which jobs.
+ */
+export const ROBOT_RUN_MODES = ["on_its_own", "remote_help", "remote_operated"] as const;
+export type RobotRun = (typeof ROBOT_RUN_MODES)[number];
+export const ROBOT_RUN_LABELS: Readonly<Record<RobotRun, string>> = {
+  on_its_own: "On its own",
+  remote_help: "On its own, with a person helping remotely when it gets stuck",
+  remote_operated: "A person operates it remotely",
+};
+/** A stored or sent answer: one of the three, else none (anything else is dropped). */
+export const robotRunOf = (value: unknown): RobotRun | null => isOneOf(ROBOT_RUN_MODES, value) ? value : null;
+/** The one line a site whose job fits reads with the offer's terms. */
+export const robotRunLine = (run: RobotRun): string => `How the robot works: ${ROBOT_RUN_LABELS[run]}.`;
 /** The site's press on an offer that fits (owner, 2026-12-01: "Request this deployment" until then). */
 export const REQUEST_PILOT_LABEL = "Ask to meet";
 /** Under a company's own dollar figure, wherever a site reads one. */
@@ -457,6 +478,8 @@ export interface SitePilotOffer {
   revision?: string;
   /** Facts the fit could not check; shown, never a reason to leave the offer out. */
   unknown: PilotFitFact[];
+  /** How the robot does this job, when the company said (`ROBOT_RUN_MODES`): one line under the offer's terms. */
+  robotRun?: RobotRun;
   /** The site's weight answer is a range only partly under the company's limit. */
   weightPartly?: true;
   /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
@@ -565,6 +588,7 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
     offers.push({ offerRef: row.offerRef, company: { name: row.company.name.trim(),
       website: typeof row.company.website === "string" ? row.company.website : null }, offer,
       ...(typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision) ? { revision: row.revision } : {}), unknown,
+      ...(robotRunOf(row.robotRun) ? { robotRun: robotRunOf(row.robotRun)! } : {}),
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
       ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}),
       ...(row.notAFit && typeof row.notAFit === "object" ? { notAFit: typeof row.notAFit.reason === "string" && row.notAFit.reason.trim()

@@ -17,11 +17,11 @@ import {
   PILOT_RATE_LIMITS, PILOT_RATE_LIMIT_LABELS, PAYS_ONCE_AT_RATE_COMPANY, type PilotRateLimit,
   PILOT_SIZE_LIMIT_LABELS, PILOT_WEEKS_MAX, PILOT_WEEKS_MIN, SITE_PROVIDES, SITE_PROVIDES_LABELS, US_STATE_CODES, US_STATE_NAMES,
   acceptedBookingUrl, pilotOfferStatementLists, type OfferJobType, type PilotHoursLimit, type PilotOfferView, type PilotSizeLimit,
-  type SiteProvides,
+  type SiteProvides, ROBOT_RUN_LABELS, ROBOT_RUN_MODES, robotRunOf, type RobotRun,
 } from "@/lib/pilotOffers";
 import {
   PAST_WORK_LINE_MAX_CHARS, PAST_WORK_MAX, PAST_WORK_URL_MAX_CHARS, PAST_WORK_YEAR_MIN, PAST_WORK_YEAR_REFUSED, PROFILE_REFUSAL_SENTENCES,
-  ROBOT_KINDS, ROBOT_KIND_LABELS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, acceptedOwnSiteUrl, companyPagePath, pastWorkYearOk,
+  ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, ROBOT_MODEL_MAX_CHARS, ROBOT_MODELS_MAX, acceptedOwnSiteUrl, companyPagePath, pastWorkYearOk,
   offerRobotKinds, robotKindsOf, type RobotKind,
 } from "@/lib/companyProfiles";
 import { RobotIcon } from "@/components/site/RobotDrawing";
@@ -40,6 +40,9 @@ export const PILOT_FORM_STATES_REQUIRED = "Choose at least one state, or every U
 /** The robots each offer uses, chosen by picture (owner, 2026-12-01). */
 export const OFFER_ROBOTS_LEGEND = "Which robots do this job?";
 export const OFFER_ROBOTS_HINT = "Optional. Anyone can see them on your company page.";
+/** How the robot does this offer's job (owner, 2026-12-06): one optional tap, shown only to sites whose job fits. */
+export const OFFER_ROBOT_RUN_LEGEND = "How does the robot do this job?";
+export const OFFER_ROBOT_RUN_HINT = "Optional. Sites whose job fits see your choice with this offer.";
 export const JOB_KINDS_LEGEND = "Jobs you take";
 export const JOB_KINDS_HINT = "Choose at least one.";
 export const ROBOT_MODELS_LEGEND = "Robot models (optional)";
@@ -95,10 +98,11 @@ type Draft = {
   allStates: boolean; states: string[]; weeks: string; pays: "nothing" | "once" | "monthly"; low: string; high: string;
   siteProvides: SiteProvides[]; earliestStart: CompanyStartWindow; afterPilot: ChargeModel; autoIntroduce: boolean;
   bookingUrl: string; offerRobots: RobotKind[]; companyRobots: RobotKind[]; models: string[]; pastWork: PastWorkDraft[];
+  robotRun: RobotRun | null;
 };
 const EMPTY: Draft = { kinds: [], maxKg: "", maxSide: "", minHours: "", minRate: "", paysOnceAtRate: false, allStates: true, states: [], weeks: "4", pays: "nothing",
   low: "", high: "", siteProvides: [], earliestStart: "within_month", afterPilot: "undecided", autoIntroduce: false, bookingUrl: "",
-  offerRobots: [], companyRobots: [], models: [], pastWork: [] };
+  offerRobots: [], companyRobots: [], models: [], pastWork: [], robotRun: null };
 function draftOf(offer: PilotOfferView | null): Draft {
   if (!offer) return EMPTY;
   const pays = offer.terms.sitePays;
@@ -112,7 +116,7 @@ function draftOf(offer: PilotOfferView | null): Draft {
     // The robots this offer uses (owner, 2026-12-01), and the company's own robots as saved before offers had their own,
     // sent back unchanged with offer 1 so an offer that has not said its own still reads them (`offerRobotKinds`).
     offerRobots: offerRobotKinds({ robotKinds: offer.robotKinds }, offer.robots), companyRobots: robotKindsOf(offer.robots?.kinds),
-    models: offer.robots?.models ?? [],
+    models: offer.robots?.models ?? [], robotRun: robotRunOf(offer.robotRun),
     pastWork: (offer.pastWork ?? []).map(entry => ({ kind: entry.kind, robot: entry.robot, year: String(entry.year), line: entry.line,
       url: entry.url ?? "" })) };
 }
@@ -232,6 +236,8 @@ export default function PilotOfferSettings() {
           statementVersion: statement.version,
           // Each offer's own robots, under a statement that lists them (owner, 2026-12-01).
           ...(pilotOfferStatementLists(statement.version) ? { robotKinds: robotKindsOf(draft.offerRobots) } : {}),
+          // How the robot does the job, asked beside the robots (owner, 2026-12-06): null clears it.
+          ...(pilotOfferStatementLists(statement.version) ? { robotRun: draft.robotRun } : {}),
           ...(lists ? { robots: { kinds: draft.companyRobots, models: [...new Set(models)] },
             pastWork: pastWork.map(entry => ({ kind: entry.kind, robot: entry.robot, year: Number(entry.year), line: entry.line.trim(),
               url: entry.url.trim() || null })) } : {}),
@@ -331,12 +337,19 @@ export default function PilotOfferSettings() {
           <fieldset className="of-tiles of-robot-tiles" id="offer-robots" aria-describedby="offer-robots-hint"><legend>{OFFER_ROBOTS_LEGEND}</legend>
             <p className="of-hint" id="offer-robots-hint">{OFFER_ROBOTS_HINT}</p>
             <div className="of-tile-grid">
-              {ROBOT_KINDS.map(kind => <label key={kind} className="of-tile of-robot-tile">
+              {ROBOT_KINDS_SHOWN.map(kind => <label key={kind} className="of-tile of-robot-tile">
                 <input type="checkbox" checked={draft.offerRobots.includes(kind)} onChange={() => set({ offerRobots: toggled(draft.offerRobots, kind) })} />
                 <span className="of-tile-picture" aria-hidden="true"><RobotIcon kind={kind} /></span>
                 <span className="of-tile-label">{ROBOT_KIND_LABELS[kind]}</span>
               </label>)}
             </div>
+          </fieldset>
+          <fieldset className="of-robot-run" id="offer-robot-run" aria-describedby="offer-robot-run-hint"><legend>{OFFER_ROBOT_RUN_LEGEND}</legend>
+            <p className="of-hint" id="offer-robot-run-hint">{OFFER_ROBOT_RUN_HINT}</p>
+            {/* One answer or none: pressing the chosen one again clears it. */}
+            {ROBOT_RUN_MODES.map(mode => <label key={mode} className="of-run-choice">
+              <input type="radio" name="offer-robot-run" value={mode} checked={draft.robotRun === mode} readOnly
+                onClick={() => set({ robotRun: draft.robotRun === mode ? null : mode })} /> {ROBOT_RUN_LABELS[mode]}</label>)}
           </fieldset>
         </div>}
         <details className="ws-offer-more of-more" id="more" ref={more}>
@@ -430,7 +443,7 @@ export default function PilotOfferSettings() {
               <label>Kind of job<select value={entry.kind} onChange={event => setEntry(index, { kind: event.target.value as OfferJobType })}>
                 {PILOT_OFFER_JOB_TYPES.map(kind => <option key={kind} value={kind}>{PILOT_OFFER_JOB_TYPE_LABELS[kind]}</option>)}</select></label>
               <label>Robot<select value={entry.robot} onChange={event => setEntry(index, { robot: event.target.value as RobotKind })}>
-                {ROBOT_KINDS.map(kind => <option key={kind} value={kind}>{ROBOT_KIND_LABELS[kind]}</option>)}</select></label>
+                {ROBOT_KINDS_SHOWN.map(kind => <option key={kind} value={kind}>{ROBOT_KIND_LABELS[kind]}</option>)}</select></label>
               <label className="ws-past-year">Year<input inputMode="numeric" maxLength={4} min={PAST_WORK_YEAR_MIN} max={thisYear} value={entry.year}
                 onChange={event => setEntry(index, { year: event.target.value.replace(/\D/g, "").slice(0, 4) })} /></label>
             </div>

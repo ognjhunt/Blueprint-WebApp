@@ -9,7 +9,8 @@ import CompanyPublicPage from "@/pages/CompanyPublicPage";
 import Companies from "@/pages/Companies";
 import Home from "@/pages/Home";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import { PILOT_OFFERS_NOT_CHECKED, type SitePilotOffer, type SitePilotOffers } from "@/lib/pilotOffers";
+import { PILOT_OFFERS_NOT_CHECKED, ROBOT_RUN_MODES, robotRunLine, sanitizeSitePilotOffers, type SitePilotOffer,
+  type SitePilotOffers } from "@/lib/pilotOffers";
 import { footerLinks, primaryNavLinks } from "@/components/site/navigation";
 import { COMPANIES_APPLY_LINK, COMPANIES_EMPTY } from "@/lib/companyProfiles";
 
@@ -103,6 +104,38 @@ describe("the company's page for a site whose job fits", () => {
     expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
   });
 
+  it("says how the robot does the job, when the company said, in one line under the words that the offer is its own", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: { ...PROFILE, robots: { kinds: ["cobot", "humanoid", "arm"], models: [] } } })));
+    const line = "How the robot works: On its own, with a person helping remotely when it gets stuck.";
+    const { container } = render(<PilotOffers token="tok" pilot={pilot([offer({ robotRun: "remote_help" })])} />);
+    // On the card, with its terms; the section's note that each offer is the company's own sits under the list.
+    const cardItem = within(screen.getByRole("list", { name: "Deployment offers" })).getAllByRole("listitem")[0];
+    expect(cardItem).toHaveTextContent(line);
+    const note = screen.getByText(PILOT_OFFERS_NOT_CHECKED);
+    expect(cardItem.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.textContent!.match(/How the robot works/g)).toHaveLength(1);
+    // On the company's page over the job: right under the not-checked words.
+    act(() => { openCompanyProfile(REF); });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", { name: "Their own work" });
+    const notChecked = within(dialog).getByText(PILOT_OFFERS_NOT_CHECKED);
+    expect(notChecked.nextElementSibling).toHaveTextContent(line);
+    // Its robots in the shown order (owner, 2026-12-06), whatever order they came in.
+    expect(within(dialog).getByRole("list", { name: "Robots it uses" })).toHaveTextContent("Fixed robot armHumanoidCollaborative arm (cobot)");
+  });
+
+  it("says nothing of how the robot works for an offer that has not said, or one whose answer is not one of the three", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    const { container } = render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    expect(container).not.toHaveTextContent("How the robot works");
+    const read = sanitizeSitePilotOffers({ ...pilot([offer({ robotRun: "on_its_own" }), { ...offer({ offerRef: `p-${"c".repeat(32)}` }),
+      robotRun: "teleop" } as never, { ...offer({ offerRef: `p-${"d".repeat(32)}` }), robotRun: null } as never]) })!;
+    expect(read.offers.map(row => row.robotRun)).toEqual(["on_its_own", undefined, undefined]);
+    expect(read.offers.map(row => "robotRun" in row)).toEqual([true, false, false]);
+    expect(Object.values(ROBOT_RUN_MODES).map(robotRunLine)).toEqual(["How the robot works: On its own.",
+      "How the robot works: On its own, with a person helping remotely when it gets stuck.", "How the robot works: A person operates it remotely."]);
+  });
+
   it("opens from elsewhere on the page only for an offer it shows, and closes with Escape", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
@@ -123,6 +156,8 @@ describe("the public company page", () => {
     expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.queryByRole("button", { name: /Request|Accept/ })).toBeNull();
     expect(container.textContent).not.toMatch(/\$|First stage|Cost to you|Earliest start|pilot/i);
+    // How the robot does the job is for a site whose job fits, never the public page.
+    expect(container.textContent).not.toMatch(/How the robot works|remotely/);
     expect(screen.getByRole("link", { name: "On their website" })).toHaveAttribute("href", "https://north.example/w");
     expect(screen.getByRole("link", { name: "All deployment companies" })).toHaveAttribute("href", "/companies");
     // On its own page the next step is an aside, at the top level (H-27 changes only the dialog).

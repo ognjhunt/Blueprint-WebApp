@@ -12,6 +12,8 @@
  *   count itself opens Find jobs filtered to it (the home as a deployment team's home, owner 2026-12-01).
  * - The offer form's two optional fields (the smallest job, "The site pays only once it runs at the agreed rate"), and the
  *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
+ * - The robots in their shown order and "How does the robot do this job?" beside them (owner, 2026-12-06), and the site's
+ *   offer card reading the answer in one line, at 1440 and at 390 px.
  *
  * Harness: real handlers on the Firebase emulators (`scripts/qa/answer-journey-local-app.ts`). Synthetic data only.
  * Screenshots: `QA_EVIDENCE_DIR` when a run sets it, else Playwright's own results folder (CI has no other).
@@ -103,6 +105,27 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(form).toBeVisible({ timeout: 30_000 });
   await form.getByRole("checkbox", { name: "Palletizing" }).check();
   await form.getByRole("checkbox", { name: "Pick and place" }).check();
+  // The robots, the ones run by a learned policy first, and how the robot does the job: one optional tap.
+  const robots = form.getByRole("group", { name: "Which robots do this job?" });
+  expect((await robots.locator(".of-tile-label").allTextContents()).slice(0, 4))
+    .toEqual(["Fixed robot arm", "Arm on a mobile base", "Humanoid", "Humanoid on wheels"]);
+  await robots.getByRole("checkbox", { name: "Humanoid on wheels" }).check();
+  const run = form.getByRole("group", { name: "How does the robot do this job?" });
+  await expect(run).toContainText("Optional. Sites whose job fits see your choice with this offer.");
+  const helped = run.getByRole("radio", { name: "On its own, with a person helping remotely when it gets stuck" });
+  await helped.click();
+  await expect(helped).toBeChecked();
+  const robotStep = form.locator(".of-step:has(#offer-robot-run)");
+  await robotStep.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(page)).toBe(true);
+  // Tall enough that the page's sticky header does not sit over the step in the picture.
+  await page.setViewportSize({ width: 390, height: 1600 });
+  await robotStep.scrollIntoViewIfNeeded();
+  await robotStep.screenshot({ path: path.join(SHOTS, "offer-form-robots-run-390.png") });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await robotStep.scrollIntoViewIfNeeded();
+  await robotStep.screenshot({ path: path.join(SHOTS, "offer-form-robots-run-1440.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
   await form.getByText("More about your offer (optional)").click();
   const smallest = form.getByRole("group", { name: "Smallest job you take" });
   await smallest.getByLabel("How often the job is done").selectOption("60_300");
@@ -137,6 +160,16 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await term.scrollIntoViewIfNeeded();
   await shot(site.page, "supply-site-offer-card-term-390");
   expect(await noSidewaysScroll(site.page)).toBe(true);
+  // How the robot does the job, on the card with its terms (owner, 2026-12-06).
+  const runLine = site.page.getByText("How the robot works: On its own, with a person helping remotely when it gets stuck.");
+  await expect(runLine).toBeVisible();
+  const offerCard = site.page.locator(".jp-offer:has(.pilot-robot-run)");
+  await offerCard.scrollIntoViewIfNeeded();
+  await offerCard.screenshot({ path: path.join(SHOTS, "site-offer-card-robot-run-390.png") });
+  await site.page.setViewportSize({ width: 1440, height: 900 });
+  await offerCard.scrollIntoViewIfNeeded();
+  await site.page.locator(".site-pilot-offers").screenshot({ path: path.join(SHOTS, "site-offer-card-robot-run-1440.png") });
+  await site.page.setViewportSize({ width: 390, height: 844 });
 
   // 7. The site asks for the offer: the home says it waits on the company, and Confirm opens the job at its response.
   const asked = await sitePress(site, (await offerFor(site, company))!.offerRef);

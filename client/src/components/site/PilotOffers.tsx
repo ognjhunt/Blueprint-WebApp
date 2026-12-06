@@ -9,7 +9,7 @@ import {
   ACCEPT_OFFER_LABEL, INTRODUCES_AT_ONCE_TAG, PILOT_ACCEPTED_PENDING, PILOT_ACCEPT_REFUSED_LINE, PILOT_CONFIRMED_PENDING, PILOT_NOT_MADE_LINE, PILOT_OFFERS_HEADING, PILOT_OFFERS_LEAD, PILOT_OFFERS_NONE, PILOT_OFFERS_NONE_NO_COMPANY, PILOT_OFFERS_NOT_CHECKED,
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
   companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotNoAnswerLine, pilotOfferedLine, pilotOffersUnderApplicants,
-  pilotRequestedLine, pilotSaidNotAFitLine, pilotUnknownLine,
+  pilotRequestedLine, pilotSaidNotAFitLine, pilotUnknownLine, robotRunLine,
   type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
@@ -245,7 +245,8 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
         <CompanyProfile profile={profile} headingLevel={2} action={action}
           terms={<>{sheet ? <PilotSheet sheet={sheet} /> : <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} />}
             {/* The page covers the section's own line: a company's figure read here says it too (stress test 2026-11-29). */}
-            <p className="bare-helper">{PILOT_OFFERS_NOT_CHECKED}</p></>} />
+            <p className="bare-helper">{PILOT_OFFERS_NOT_CHECKED}</p>
+            {!sheet && <RobotRunLine offer={offer} />}</>} />
       </div>
     </div>;
   }
@@ -285,6 +286,8 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
             {!sheet && unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
               {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
             </ul>}
+            {/* Under the section's note that each offer is the company's own and not checked, which covers it. */}
+            {!sheet && <RobotRunLine offer={offer} />}
             {foot && <div className="jp-offer-foot">
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
                 <StateIcon size={15} aria-hidden="true" />{line}</p>}
@@ -349,12 +352,18 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
         {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
       </ul>}
       <p className="bare-helper">{PILOT_OFFERS_NOT_CHECKED}</p>
+      <RobotRunLine offer={offer} />
     </div>}
     {children}
     {sheet && <PilotSheet sheet={sheet} />}
     {press ? actionOf(offer, true) : fallbackShown ? fallback : null}
     {errorOf(offer)}
   </>;
+}
+
+/** How the robot does the job (owner, 2026-12-06), when the company said: one line, the company's own like its terms. */
+function RobotRunLine({ offer }: { offer: SitePilotOffer }) {
+  return offer.robotRun ? <p className="bare-helper pilot-robot-run">{robotRunLine(offer.robotRun)}</p> : null;
 }
 
 export default PilotOffers;
