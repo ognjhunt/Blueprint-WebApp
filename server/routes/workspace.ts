@@ -12,6 +12,7 @@ import { z } from "zod";
 import { RECORDING_RIGHTS_STATEMENT_VERSIONS } from "../../client/src/lib/recordingRightsStatement";
 import { TASK_CONFIRMATION_VERSIONS } from "../../client/src/lib/taskConfirmationStatement";
 import { DESCRIPTION_AUTHORITY_VERSIONS } from "../../client/src/lib/siteSubmissionAuthority";
+import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";
 import {
   buildLegalAcceptanceRecord,
   TERMS_VERSION,
@@ -628,6 +629,9 @@ router.post(
       solAgentsApiConsent: z.object({ granted: z.literal(true),
         statementVersion: z.literal("2026-09-24.v1") }).optional(),
       honeypot: z.string().optional(),
+      // The start form's context: only where the site arrived from is read (`arrivalSource.ts`), cleaned below; the page
+      // address it also sends is not kept for a signed-in site's job, which records "/app".
+      context: z.object({ arrivalSource: z.unknown().optional() }).optional(),
     }).refine(input => input.captureMode !== "site_visit" || Boolean(input.siteLocation), {
       path: ["siteLocation"], message: "Add the street address for a Blueprint filming visit.",
     }).refine(input => Boolean(input.taskStatement)
@@ -644,8 +648,11 @@ router.post(
       ...(identity(res).verified ? { poster_account_verified: true } : {}),
       workspace_task: { archived: false, paused: false },
     };
+    const { context, ...answers } = input;
+    const identityFields = intakeIdentity(res);
     req.body = {
-      ...intakeIdentity(res), ...input,
+      ...identityFields, ...answers,
+      context: { ...identityFields.context, arrivalSource: cleanArrivalSource(context?.arrivalSource) },
       siteName: input.siteLocation,
       taskDescription: input.taskStatement,
       siteTaskGates: {}, siteTaskSpec: input.siteTaskSpec ?? {},

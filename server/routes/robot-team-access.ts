@@ -31,6 +31,7 @@ import { libraryAccessForRequest } from "../utils/robotTeamLibraryAccess";
 import { notifyOwnerOfApplication } from "../utils/ownerApplicationNotice";
 import { checkNewCompanyApplication } from "../utils/companyCheck";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
+import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";
 import { clientIp } from "../utils/clientIp";
 import { APPLICATION_NAME_HOLDS_CONTACT, APPLICATION_WEBSITE_NOT_OWN, applicantNameHoldsContactDetails, applicantWebsiteProblem,
   applicantWebsiteWithScheme }
@@ -76,6 +77,9 @@ export const applicationSchema = z
     }).refine(value => applicantWebsiteProblem(value) === null, { message: APPLICATION_WEBSITE_NOT_OWN }),
     partnerRole: z.enum(["deployment", "technology"]).optional(),
     returnToJob: z.string().max(130).transform(path => companyJobReturnPath(path) ?? undefined).optional(),
+    // Where the company arrived from (`arrivalSource.ts`): only its five keys are kept, each cleaned; anything else is
+    // dropped, never refused, so a bad tag never stops an application.
+    arrivalSource: z.unknown().optional().transform(value => cleanArrivalSource(value) ?? undefined),
   })
   .strict()
   // The site reads the company's name before it presses Accept, so the name carries no contact detail (stress test
@@ -123,8 +127,8 @@ router.post("/apply", applyLimiter, async (req: Request, res: Response) => {
     return res.status(429).json({ code: "application_rate_limited", retryAfterSeconds: admitted.retryAfterSeconds,
       error: `Too many applications from this network today. Try again in ${waitInWords(admitted.retryAfterSeconds)}.` });
   }
-  const { returnToJob, ...fields } = parsed.data;
-  const application = { ...fields, ...(returnToJob ? { returnToJob } : {}) };
+  const { returnToJob, arrivalSource, ...fields } = parsed.data;
+  const application = { ...fields, ...(returnToJob ? { returnToJob } : {}), ...(arrivalSource ? { arrivalSource } : {}) };
   try {
     // Nothing is agreed on this unsigned form (owner, 2026-11-23): every company agrees once, signed in, on its first
     // visit, before it sees any job (G1).

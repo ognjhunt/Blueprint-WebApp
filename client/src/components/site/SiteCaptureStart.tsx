@@ -8,6 +8,7 @@ import { CaptureLiveStatus } from "@/components/site/CaptureLiveStatus";
 import { LocationAutocomplete, type ChosenPlace, type LocationFieldHandle, type SettledPlace } from "@/components/site/LocationAutocomplete";
 import { siteLocationParts, validSiteLocationParts, type SiteLocationParts } from "@/lib/placeParts";
 import { typedUsAddress } from "@/lib/typedUsAddress";
+import { currentArrivalSource } from "@/lib/arrivalSource";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import {
   captureRegionAheadLine,
@@ -817,6 +818,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           honeypot: read("honeypot") || undefined,
           context: {
             sourcePageUrl: typeof window === "undefined" ? null : window.location.href,
+            // Where the site arrived from, kept in this tab since it arrived (`arrivalSource.ts`); both endpoints keep it.
+            // None is left out of the body (undefined is not sent).
+            arrivalSource: currentArrivalSource() ?? undefined,
           },
       });
       if (!active.current) return;

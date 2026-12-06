@@ -24,6 +24,7 @@ import { createHash } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
 import type { UpdatePreferences } from "../../client/src/types/updatePreferences";
+import type { ArrivalSource } from "../../client/src/lib/arrivalSource";
 import type { AccessFit } from "./robotTeamAccessFit";
 import { getRobotTeam, registerSelfServeTeam } from "./robotTeamRegistry";
 import { bindTeamToAccount, teamsForAccount, type AccountHolder } from "./robotTeamAccounts";
@@ -51,6 +52,8 @@ export interface RobotTeamAccessApplication {
   region?: string | null;
   /** The application's old "Blueprint updates" box, on records before 2026-11-23 only. */
   optionalUpdates?: boolean;
+  /** Where the company arrived from, cleaned (`arrivalSource.ts`); counted by source in the owner's numbers. */
+  arrivalSource?: ArrivalSource;
 }
 
 export interface RobotTeamAccessRecord extends RobotTeamAccessApplication {
@@ -174,6 +177,8 @@ export async function recordAccessApplication(
     }
     const reapplied = prior?.status === "declined";
     const returnToJob = application.returnToJob ?? prior?.returnToJob;
+    // The first arrival that brought the company stays its source; a later application only fills one that is missing.
+    const arrivalSource = prior?.arrivalSource ?? application.arrivalSource;
     // The automatic check stays with the application it checked: the same email and website, while it waits.
     const keptCheck = !reapplied && prior?.companyCheck && (prior.website ?? null) === (application.website ?? null)
       ? prior.companyCheck : null;
@@ -184,6 +189,7 @@ export async function recordAccessApplication(
     const record: RobotTeamAccessRecord = {
       ...application,
       ...(returnToJob ? { returnToJob } : {}),
+      ...(arrivalSource ? { arrivalSource } : {}),
       ...(keptCheck ? { companyCheck: keptCheck } : {}),
       partnerRole: application.partnerRole ?? prior?.partnerRole ?? null,
       // Job emails start on once approved (owner, 2026-11-20).
