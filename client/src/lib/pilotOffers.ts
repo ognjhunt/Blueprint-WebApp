@@ -16,6 +16,7 @@ import {
   usdInWords, usdRangeInWords, type ChargeModel, type CompanyStartWindow,
 } from "./companyResponses";
 import { JOB_FACT_CHOICES } from "./jobFacts";
+import { ROBOT_KIND_LABELS, isRobotKind, type RobotKind } from "./robotKinds";
 
 /**
  * The statement a company agrees to when it publishes its offer: a recorded statement, pinned word for word in
@@ -195,20 +196,47 @@ export const PILOT_MAX_KG_MIN = 0.1;
 export const PILOT_MAX_KG_MAX = 100_000;
 
 /**
- * What the site pays for the pilot: nothing, or the company's own range, once, a month, per robot-hour or per item
- * (an option for the owner, 2026-12-06: the units AI-robot companies charge in, `docs/reference/ai-robot-deployment-companies.md`: Tutor's
- * "$14–18 per robot-hour" with "Minimum 80 hours per month" and a "$10K flat implementation", CloudChef's "$12 an hour",
- * a price per pick). Two optional extras, each kept only when set, so an offer saved before reads and hashes as it did:
- * `minMonthHours`, the fewest robot-hours a month the company takes (per robot-hour only), and `setUp`, a one-time set-up
- * amount (with any way of paying but nothing). All of it is the company's own, never a price of Blueprint's.
+ * What the site pays for the pilot: nothing, the company's own range once, a month or per item, or its robots' own rates
+ * (`by_robot`, read from `terms.fleet`). An option for the owner, 2026-12-06 ("we dont need to reinvent the wheel here -
+ * just copy the ui/ux of how robowork does it"): robots with their own rates, as RoboWork's "Robot Fleet" step lists them,
+ * and the other ways kept beside them. `setUp`, a one-time set-up amount, goes with any way but nothing. Each new key is
+ * kept only when set, so an offer saved before reads and hashes as it did. All of it is the company's own, never a price
+ * of Blueprint's.
  */
-export const PILOT_PAY_KINDS = ["once", "monthly", "per_robot_hour", "per_item"] as const;
+export const PILOT_PAY_KINDS = ["once", "monthly", "per_item"] as const;
 export type PilotPayKind = (typeof PILOT_PAY_KINDS)[number];
 export type PilotSitePays = { kind: "nothing" }
-  | { kind: PilotPayKind; low: number; high: number; minMonthHours?: number; setUp?: number };
-/** The fewest robot-hours a month a company may name: one, and at most every hour of a 31-day month. */
-export const PILOT_MONTH_HOURS_MIN = 1;
-export const PILOT_MONTH_HOURS_MAX = 744;
+  | { kind: PilotPayKind; low: number; high: number; setUp?: number }
+  | { kind: "by_robot"; setUp?: number };
+
+/**
+ * The robots an offer uses, each a card on the form (an option for the owner, 2026-12-06, after RoboWork's "Robot Fleet"
+ * step): its name (any words; suggestions come from `robotSuggestions.ts`), its maker, its kind, its own rates (an hour,
+ * a day, a week, a month), its minimum booking in days, and how it works. Part of the offer's terms, so a change of any of
+ * it is a change of terms (revision, a site's request, "Agree to meet as soon as a site asks"); a site sees it only when
+ * its job fits. The names and kinds are also what the form saves as the company's public robots (`robotKinds`, `robots`).
+ */
+export const FLEET_RATE_KEYS = ["hour", "day", "week", "month"] as const;
+export type FleetRateKey = (typeof FLEET_RATE_KEYS)[number];
+export const FLEET_RUNS = ["operator", "on_its_own", "remote_help", "remote_operated"] as const;
+export type FleetRun = (typeof FLEET_RUNS)[number];
+export const FLEET_RUN_LABELS: Readonly<Record<FleetRun, string>> = {
+  // "With a person helping remotely when it gets stuck", short enough to stay one tag on a phone beside "On its own".
+  operator: "With an operator on site", on_its_own: "On its own", remote_help: "Remote help when stuck",
+  remote_operated: "Operated remotely",
+};
+/** At most as many robots as the company's model names (`ROBOT_MODELS_MAX`), each word as long as a model name. */
+export const FLEET_MAX = 5;
+export const FLEET_TEXT_MAX = 40;
+export const FLEET_MIN_DAYS_MAX = 365;
+export interface FleetRobot {
+  name?: string;
+  maker?: string;
+  kind: RobotKind;
+  rates?: Partial<Record<FleetRateKey, number>>;
+  minDays?: number;
+  runs?: FleetRun[];
+}
 export interface PilotOfferLimits {
   /** The heaviest item the company handles, in kg; null: no limit stated. */
   maxKg: number | null;
@@ -226,6 +254,8 @@ export interface PilotOfferTerms {
   afterPilot: ChargeModel;
   /** "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): the company's own term; absent: not said. */
   paysOnceAtRate?: true;
+  /** The robots this offer uses, with their own rates when `sitePays` is `by_robot`; absent: none said (every offer before). */
+  fleet?: FleetRobot[];
 }
 /** What the company publishes, and what a site's request keeps as it was then (`offerSnapshot`). */
 export interface PilotOfferBody { kinds: OfferJobType[]; limits: PilotOfferLimits; terms: PilotOfferTerms }
@@ -253,8 +283,6 @@ export interface PilotOfferView extends PilotOfferBody {
    * their own, the company's robots as saved (`robots.kinds`). Only under a statement that lists them.
    */
   robotKinds?: import("./companyProfiles").RobotKind[];
-  /** How the robot does this job (`ROBOT_RUN_MODES`), on the company's own form; absent when it has not said. */
-  robotRun?: RobotRun;
   pastWork?: import("./companyProfiles").PastWorkEntry[];
   /** Its public page's opaque address part (`/companies/:slug`), once it has saved under that statement. */
   publicSlug?: string;
@@ -276,28 +304,72 @@ export interface PilotOfferLine {
 
 /**
  * The estimate rule's way of charging for each way the site pays, which bounds its range (`ESTIMATE_MAX_USD_BY_CHARGE`):
- * once is a total (up to 10,000,000), monthly a month (1,000,000), per robot-hour an hour (10,000) and per item a task or
- * item (10,000); each from one cent, at most two decimals, never digits that read as a phone number.
+ * once is a total (up to 10,000,000), monthly a month (1,000,000) and per item a task or item (10,000); each from one
+ * cent, at most two decimals, never digits that read as a phone number.
  */
 export const PAYS_AS: Readonly<Record<PilotPayKind, Exclude<ChargeModel, "undecided">>> = { once: "purchase", monthly: "subscription",
-  per_robot_hour: "per_hour", per_item: "per_task" };
+  per_item: "per_task" };
 /** A set-up amount is bounded as a one-time total is. */
 export const SET_UP_AS: Exclude<ChargeModel, "undecided"> = "purchase";
-export const isPilotMonthHours = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value)
-  && value >= PILOT_MONTH_HOURS_MIN && value <= PILOT_MONTH_HOURS_MAX;
+/** A robot's rates, bounded by the same rule: an hour or a day up to 10,000, a week or a month up to 1,000,000. */
+export const FLEET_RATE_AS: Readonly<Record<FleetRateKey, Exclude<ChargeModel, "undecided">>> = { hour: "per_hour", day: "per_task",
+  week: "subscription", month: "subscription" };
 
 /**
- * Whether a stored or sent `sitePays` is well formed: nothing, or a range the application estimate rule takes, with at most
- * a minimum of robot-hours a month (per robot-hour only) and a set-up amount, each well formed when present.
+ * Whether a stored or sent `sitePays` is well formed on its own: nothing, a range the application estimate rule takes, or
+ * the robots' rates, with a set-up amount when present. Whether `by_robot` has a robot with a rate is the body's check.
  */
 export function isPilotSitePays(value: unknown): value is PilotSitePays {
   if (!value || typeof value !== "object") return false;
   const raw = value as Record<string, unknown>;
   if (raw.kind === "nothing") return true;
-  if (!isOneOf(PILOT_PAY_KINDS, raw.kind)) return false;
-  if (raw.minMonthHours !== undefined && (raw.kind !== "per_robot_hour" || !isPilotMonthHours(raw.minMonthHours))) return false;
   if (raw.setUp !== undefined && !isEstimateAmount(raw.setUp, SET_UP_AS)) return false;
+  if (raw.kind === "by_robot") return true;
+  if (!isOneOf(PILOT_PAY_KINDS, raw.kind)) return false;
   return isApplicationEstimate({ lowUsd: raw.low, highUsd: raw.high }, PAYS_AS[raw.kind]);
+}
+
+const fleetText = (value: unknown): string | null | undefined => value === undefined ? undefined
+  : typeof value === "string" && value.length > 0 && value.length <= FLEET_TEXT_MAX && value === value.replace(/\s+/g, " ").trim()
+    && !/[\u0000-\u001f\u007f<>]/.test(value) ? value : null;
+
+/**
+ * One robot of an offer, well formed, its keys in one order (so the same robot always hashes alike), or null. `priced`:
+ * whether the offer's price is its robots' rates; otherwise a robot carries no rate and no minimum booking.
+ */
+export function sanitizeFleetRobot(value: unknown, priced: boolean): FleetRobot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  if (Object.keys(raw).some(key => !["name", "maker", "kind", "rates", "minDays", "runs"].includes(key))) return null;
+  const name = fleetText(raw.name), maker = fleetText(raw.maker);
+  if (name === null || maker === null || !isRobotKind(raw.kind)) return null;
+  let rates: FleetRobot["rates"];
+  if (raw.rates !== undefined) {
+    if (!priced || !raw.rates || typeof raw.rates !== "object" || Array.isArray(raw.rates)) return null;
+    const given = raw.rates as Record<string, unknown>;
+    if (!Object.keys(given).length || Object.keys(given).some(key => !isOneOf(FLEET_RATE_KEYS, key))) return null;
+    if (FLEET_RATE_KEYS.some(key => given[key] !== undefined && !isEstimateAmount(given[key], FLEET_RATE_AS[key]))) return null;
+    rates = Object.fromEntries(FLEET_RATE_KEYS.filter(key => given[key] !== undefined).map(key => [key, given[key] as number]));
+  }
+  if (raw.minDays !== undefined && (!rates || typeof raw.minDays !== "number" || !Number.isInteger(raw.minDays) || raw.minDays < 1
+    || raw.minDays > FLEET_MIN_DAYS_MAX)) return null;
+  let runs: FleetRun[] | undefined;
+  if (raw.runs !== undefined) {
+    const given = uniqueOf(FLEET_RUNS, raw.runs);
+    if (!given?.length) return null;
+    runs = FLEET_RUNS.filter(run => given.includes(run));
+  }
+  return { ...(name !== undefined ? { name } : {}), ...(maker !== undefined ? { maker } : {}), kind: raw.kind,
+    ...(rates ? { rates } : {}), ...(raw.minDays !== undefined ? { minDays: raw.minDays as number } : {}), ...(runs ? { runs } : {}) };
+}
+
+/** An offer's robots, well formed, or null: one to `FLEET_MAX` robots; with `by_robot`, at least one with a rate. */
+export function sanitizeFleet(value: unknown, priced: boolean): FleetRobot[] | null {
+  if (!Array.isArray(value) || !value.length || value.length > FLEET_MAX) return null;
+  const robots = value.map(robot => sanitizeFleetRobot(robot, priced));
+  if (robots.some(robot => robot === null)) return null;
+  if (priced && !robots.some(robot => robot!.rates)) return null;
+  return robots as FleetRobot[];
 }
 
 const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T =>
@@ -326,14 +398,18 @@ export function sanitizePilotOfferBody(value: unknown): PilotOfferBody | null {
     || !Number.isInteger(terms.weeks) || terms.weeks < PILOT_WEEKS_MIN || terms.weeks > PILOT_WEEKS_MAX
     || !isPilotSitePays(terms.sitePays) || !siteProvides || !isOneOf(COMPANY_START_WINDOWS, terms.earliestStart)
     || !isOneOf(CHARGE_MODELS, terms.afterPilot)) return null;
-  // The extras only when set, after the range, so an offer saved before keeps its exact shape and revision.
-  const sitePays: PilotSitePays = terms.sitePays.kind === "nothing" ? { kind: "nothing" }
-    : { kind: terms.sitePays.kind, low: terms.sitePays.low, high: terms.sitePays.high,
-      ...(terms.sitePays.minMonthHours !== undefined ? { minMonthHours: terms.sitePays.minMonthHours } : {}),
-      ...(terms.sitePays.setUp !== undefined ? { setUp: terms.sitePays.setUp } : {}) };
+  // The new keys only when set, after the old ones, so an offer saved before keeps its exact shape and revision.
+  const pays = terms.sitePays as Record<string, any>;
+  const setUp = pays.kind !== "nothing" && pays.setUp !== undefined ? { setUp: pays.setUp as number } : {};
+  const sitePays: PilotSitePays = pays.kind === "nothing" ? { kind: "nothing" } : pays.kind === "by_robot" ? { kind: "by_robot", ...setUp }
+    : { kind: pays.kind, low: pays.low, high: pays.high, ...setUp };
+  // The robots: priced only under `by_robot`, which needs at least one robot with a rate.
+  const priced = sitePays.kind === "by_robot";
+  const fleet = terms.fleet === undefined ? undefined : sanitizeFleet(terms.fleet, priced);
+  if (fleet === null || (priced && !fleet)) return null;
   return { kinds, limits: { maxKg, maxSide, minHours, states, ...(minRate ? { minRate } : {}) },
     terms: { weeks: terms.weeks, sitePays, siteProvides, earliestStart: terms.earliestStart, afterPilot: terms.afterPilot,
-      ...(paysOnceAtRate ? { paysOnceAtRate: true as const } : {}) } };
+      ...(paysOnceAtRate ? { paysOnceAtRate: true as const } : {}), ...(fleet ? { fleet } : {}) } };
 }
 
 /* ------------------------------------------------------------------ the site's page */
@@ -345,24 +421,6 @@ export const PILOT_OFFERS_NONE = "No deployment offer fits your job on paper yet
 export const PILOT_OFFERS_NONE_NO_COMPANY = "No deployment offer fits your job on paper yet.";
 export const PILOT_OFFERS_NOT_CHECKED = "Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.";
 
-/**
- * How the robot does the offer's job (an option for the owner, 2026-12-06): one optional answer per offer, stored on the offer's own record
- * beside its robots and, like them, never part of its revision (`pilotOfferRevision`), so a site's request and "Agree to
- * meet as soon as a site asks" stand when only it changes. Shown only to a site whose job fits the offer, with its terms,
- * under `PILOT_OFFERS_NOT_CHECKED`; never on the company's public page, the list, a job's page or packet. It plays no part
- * in which offers fit which jobs.
- */
-export const ROBOT_RUN_MODES = ["on_its_own", "remote_help", "remote_operated"] as const;
-export type RobotRun = (typeof ROBOT_RUN_MODES)[number];
-export const ROBOT_RUN_LABELS: Readonly<Record<RobotRun, string>> = {
-  on_its_own: "On its own",
-  remote_help: "On its own, with a person helping remotely when it gets stuck",
-  remote_operated: "A person operates it remotely",
-};
-/** A stored or sent answer: one of the three, else none (anything else is dropped). */
-export const robotRunOf = (value: unknown): RobotRun | null => isOneOf(ROBOT_RUN_MODES, value) ? value : null;
-/** The one line a site whose job fits reads with the offer's terms. */
-export const robotRunLine = (run: RobotRun): string => `How the robot works: ${ROBOT_RUN_LABELS[run]}.`;
 /** The site's press on an offer that fits (owner, 2026-12-01: "Request this deployment" until then). */
 export const REQUEST_PILOT_LABEL = "Ask to meet";
 /** Under a company's own dollar figure, wherever a site reads one. */
@@ -385,29 +443,46 @@ export type PilotTermKey = (typeof PILOT_TERM_KEYS)[number];
 export interface PilotTermFact { key: PilotTermKey; label: string; value: string; note?: string; more?: string[] }
 
 /** The unit after a figure, by how the site pays. */
-export const PILOT_PAY_UNITS: Readonly<Record<PilotPayKind, string>> = {
-  once: "in total", monthly: "a month", per_robot_hour: "per robot-hour", per_item: "per item",
-};
-/** "$14 to $18 per robot-hour", "$0.05 to $0.12 per item", "$5,000 in total"; null for nothing or a malformed figure. */
+export const PILOT_PAY_UNITS: Readonly<Record<PilotPayKind, string>> = { once: "in total", monthly: "a month", per_item: "per item" };
+/** The pays tile's value when each robot has its own rates. */
+export const PAYS_BY_ROBOT = "Rates per robot";
+/** "$0.05 to $0.12 per item", "$5,000 in total"; null for nothing, the robots' rates or a malformed figure. */
 export function sitePaysInWords(pays: PilotSitePays): string | null {
-  if (pays.kind === "nothing" || !isPilotSitePays(pays)) return null;
+  if (pays.kind === "nothing" || pays.kind === "by_robot" || !isPilotSitePays(pays)) return null;
   return `${usdRangeInWords({ lowUsd: pays.low, highUsd: pays.high })} ${PILOT_PAY_UNITS[pays.kind]}`;
 }
-/** "Minimum 80 hours a month". */
-export const monthHoursLine = (hours: number) => `Minimum ${hours} ${hours === 1 ? "hour" : "hours"} a month`;
 /** "One-time set-up: $10,000". */
 export const setUpLine = (amount: number) => `One-time set-up: ${usdInWords(amount)}`;
-/** The lines that go with a well-formed figure: its minimum of robot-hours a month, then its set-up amount. */
+/** The lines that go with a well-formed figure: its set-up amount. */
 export function sitePaysMoreLines(pays: PilotSitePays): string[] {
   if (pays.kind === "nothing" || !isPilotSitePays(pays)) return [];
-  return [...(pays.minMonthHours !== undefined ? [monthHoursLine(pays.minMonthHours)] : []),
-    ...(pays.setUp !== undefined ? [setUpLine(pays.setUp)] : [])];
+  return pays.setUp !== undefined ? [setUpLine(pays.setUp)] : [];
+}
+
+export const FLEET_RATE_UNITS: Readonly<Record<FleetRateKey, string>> = { hour: "an hour", day: "a day", week: "a week", month: "a month" };
+/** "$120 a day · $700 a week · $2,500 a month"; null for none. */
+export function fleetRatesInWords(rates: FleetRobot["rates"]): string | null {
+  const parts = FLEET_RATE_KEYS.filter(key => rates?.[key] !== undefined).map(key => `${usdInWords(rates![key]!)} ${FLEET_RATE_UNITS[key]}`);
+  return parts.length ? parts.join(" · ") : null;
+}
+export const minDaysLine = (days: number) => `Minimum ${days} ${days === 1 ? "day" : "days"}`;
+/** One robot as a page shows it: its name (else its kind), what it is, its rates, its minimum booking, how it works. */
+export interface FleetLine { title: string; detail: string | null; rates: string | null; minimum: string | null; runs: string[] }
+export function fleetLines(terms: PilotOfferTerms): FleetLine[] {
+  return (terms.fleet ?? []).map(robot => ({
+    title: robot.name ?? ROBOT_KIND_LABELS[robot.kind],
+    detail: [robot.maker, robot.name ? ROBOT_KIND_LABELS[robot.kind] : null].filter(Boolean).join(" · ") || null,
+    rates: terms.sitePays.kind === "by_robot" ? fleetRatesInWords(robot.rates) : null,
+    minimum: terms.sitePays.kind === "by_robot" && robot.minDays ? minDaysLine(robot.minDays) : null,
+    runs: (robot.runs ?? []).map(run => FLEET_RUN_LABELS[run]),
+  }));
 }
 
 /** The offer's terms as labelled values, in this order, worded for who reads them. */
 export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader = "site"): PilotTermFact[] {
   const pays = terms.sitePays;
-  const figure = sitePaysInWords(pays);
+  const byRobot = pays.kind === "by_robot" && (terms.fleet ?? []).some(robot => robot.rates);
+  const figure = byRobot ? PAYS_BY_ROBOT : sitePaysInWords(pays);
   const more = sitePaysMoreLines(pays);
   return [
     { key: "weeks", label: "First stage", value: `${terms.weeks} ${terms.weeks === 1 ? "week" : "weeks"}` },
@@ -415,7 +490,8 @@ export function pilotTermFacts(terms: PilotOfferTerms, reader: PilotTermsReader 
     { key: "pays", label: reader === "site" ? "Cost to you" : "Site pays",
       value: pays.kind === "nothing" ? (reader === "site" ? "Free" : "Nothing") : figure ?? "Not stated",
       ...(figure && more.length ? { more } : {}),
-      ...(figure && reader !== "company" ? { note: COMPANY_OWN_FIGURE } : {}) },
+      // The robots' rates carry the note under the robots themselves (`PilotTerms`), once.
+      ...(figure && !byRobot && reader !== "company" ? { note: COMPANY_OWN_FIGURE } : {}) },
     { key: "start", label: "Earliest start", value: COMPANY_START_LABELS[terms.earliestStart] },
     { key: "after", label: "After that", value: CHARGE_MODEL_LABELS[terms.afterPilot] },
   ];
@@ -532,8 +608,6 @@ export interface SitePilotOffer {
   revision?: string;
   /** Facts the fit could not check; shown, never a reason to leave the offer out. */
   unknown: PilotFitFact[];
-  /** How the robot does this job, when the company said (`ROBOT_RUN_MODES`): one line under the offer's terms. */
-  robotRun?: RobotRun;
   /** The site's weight answer is a range only partly under the company's limit. */
   weightPartly?: true;
   /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
@@ -642,7 +716,6 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
     offers.push({ offerRef: row.offerRef, company: { name: row.company.name.trim(),
       website: typeof row.company.website === "string" ? row.company.website : null }, offer,
       ...(typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision) ? { revision: row.revision } : {}), unknown,
-      ...(robotRunOf(row.robotRun) ? { robotRun: robotRunOf(row.robotRun)! } : {}),
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
       ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}),
       ...(row.notAFit && typeof row.notAFit === "object" ? { notAFit: typeof row.notAFit.reason === "string" && row.notAFit.reason.trim()

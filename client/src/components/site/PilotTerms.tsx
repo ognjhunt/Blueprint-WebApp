@@ -1,7 +1,8 @@
 import { CalendarClock, CircleDollarSign, Gauge, LayoutGrid, Package, Plug, Repeat, Timer, Truck, User, Warehouse, Wifi, type LucideIcon }
   from "lucide-react";
-import { SITE_PROVIDES_LABELS, paysOnceAtRateLine, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms, type PilotTermKey, type PilotTermsReader,
-  type SiteProvides } from "@/lib/pilotOffers";
+import { COMPANY_OWN_FIGURE, SITE_PROVIDES_LABELS, fleetLines, paysOnceAtRateLine, pilotProvidesLabel, pilotTermFacts, type PilotOfferTerms,
+  type PilotTermKey, type PilotTermsReader, type SiteProvides } from "@/lib/pilotOffers";
+import { RobotIcon } from "@/components/site/RobotDrawing";
 
 const TERM_ICONS: Readonly<Record<PilotTermKey, LucideIcon>> = { weeks: Timer, pays: CircleDollarSign, start: CalendarClock, after: Repeat };
 const PROVIDES_ICONS: Readonly<Record<SiteProvides, LucideIcon>> = { floor_space: LayoutGrid, power: Plug, wifi: Wifi, a_person: User,
@@ -50,6 +51,7 @@ export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: 
         </div>;
       })}
     </dl>
+    {terms.fleet?.length ? <Fleet terms={terms} reader={reader} /> : null}
     {(terms.paysOnceAtRate || terms.siteProvides.length > 0) && <div className="pilot-terms-extra">
       {/* The company's own term (owner-approved, 2026-11-30): the site reads it in exactly these words. */}
       {terms.paysOnceAtRate && <p className="pilot-term-rate"><Gauge size={13} aria-hidden="true" />{paysOnceAtRateLine(reader)}</p>}
@@ -63,6 +65,38 @@ export function PilotTerms({ terms, reader = "site", label, layout = "stack" }: 
         </ul>
       </div>}
     </div>}
+  </div>;
+}
+
+/** What the list of robots is called, for who reads it. */
+export const fleetLabel = (reader: PilotTermsReader) => reader === "company" ? "Your robots" : "Robots";
+
+/**
+ * The offer's robots (an option for the owner, 2026-12-06, after RoboWork's "Robot Fleet": "just copy the ui/ux of how
+ * robowork does it"): one row each, its drawing, its name and what it is, its rates on one line, its minimum booking and
+ * how it works as small tags; "Company's figure, not a quote" under the rates wherever a site reads them.
+ */
+function Fleet({ terms, reader }: { terms: PilotOfferTerms; reader: PilotTermsReader }) {
+  const lines = fleetLines(terms);
+  const robots = terms.fleet ?? [];
+  const priced = lines.some(line => line.rates);
+  return <div className="pilot-fleet">
+    <span className="pilot-fleet-label">{fleetLabel(reader)}</span>
+    <ul aria-label={fleetLabel(reader)}>
+      {lines.map((line, at) => <li key={at} className="pilot-fleet-robot">
+        <span className="pilot-fleet-picture" aria-hidden="true"><RobotIcon kind={robots[at].kind} /></span>
+        <div className="pilot-fleet-words">
+          <p className="pilot-fleet-name"><strong>{line.title}</strong>{line.detail && <span>{line.detail}</span>}</p>
+          {/* Each rate whole on its line ("$2,500 a month"), the line breaking only after a rate's dot. */}
+          {line.rates && <p className="pilot-fleet-rates">{line.rates.split(" · ").map((rate, index, all) => <span key={rate}>
+            {index > 0 && " "}<span className="pilot-fleet-rate">{rate}{index < all.length - 1 && " ·"}</span></span>)}</p>}
+          {line.minimum && <p className="pilot-fleet-minimum">{line.minimum}</p>}
+          {line.runs.length > 0 && <ul className="pilot-fleet-runs" aria-label="How it works">
+            {line.runs.map(run => <li key={run}>{run}</li>)}</ul>}
+        </div>
+      </li>)}
+    </ul>
+    {priced && reader !== "company" && <small className="pilot-fleet-note">{COMPANY_OWN_FIGURE}</small>}
   </div>;
 }
 

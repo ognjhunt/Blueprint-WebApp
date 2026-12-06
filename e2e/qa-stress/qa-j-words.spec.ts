@@ -148,6 +148,8 @@ test("a described job from post to introduction, both sides' words", async ({ pa
     // The terms sit under "More about your offer (optional)", folded, since 2026-11-30 (C-11, "The deployment offer is one
     // press from a company's home"): opened before the amount (stress3 site, 2026-12-01).
     await form.getByText("More about your offer (optional)", { exact: true }).click();
+    // What the site pays sits under "Charge another way", beneath the robots, since 2026-12-06 (an option for the owner).
+    await form.getByText("Charge another way", { exact: true }).click();
     await form.getByLabel("A one-time amount").check();
     await form.getByLabel("From, in US dollars").fill("1000");
     await form.getByLabel("To, in US dollars").fill("2000");

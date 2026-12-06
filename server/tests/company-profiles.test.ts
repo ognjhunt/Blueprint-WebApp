@@ -652,111 +652,60 @@ describe("the robots each offer uses (owner, 2026-12-01)", () => {
   });
 });
 
-describe("how the robot does the job (an option for the owner, 2026-12-06)", () => {
+describe("the offer's robots as terms, never on a public page (an option for the owner, 2026-12-06)", () => {
+  // "we dont need to reinvent the wheel here - just copy the ui/ux of how robowork does it": the robots' rates, minimum
+  // booking and how each works are terms, seen only by a site whose job fits (statement deployment-offer-2026-12-01.4);
+  // their names and kinds are public as the robots always were, through `robotKinds` and `robots`, which the form sends.
   const V4 = { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION };
-  const AUTO = { ...V4, autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
-  beforeEach(() => setAutoIntroduceOfferedForTests(true));
+  const FLEET = [{ name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120, week: 700, month: 2500 }, minDays: 5,
+    runs: ["operator", "remote_help"] }, { name: "Tote runner", maker: "Northline", kind: "mobile_arm", rates: { hour: 18.5 }, runs: ["on_its_own"] }];
+  const terms = { ...OFFER.terms, sitePays: { kind: "by_robot", setUp: 10000 }, fleet: FLEET };
+  const PUBLIC = { robots: { kinds: [], models: ["Digit", "Tote runner"] }, robotKinds: ["mobile_arm", "humanoid"] };
+  const TERMS_WORDS = /"fleet"|"rates"|"minDays"|"runs"|by_robot|setUp|remote_help|on_its_own|Agility Robotics|Northline|2500|18\.5/;
 
-  it("stores one of the three, drops anything else without refusing the save, clears on null and keeps it when absent", async () => {
-    const saved = await putOffer(NORTH, { ...V4, robotRun: "remote_help" });
+  it("shows a site whose job fits the robots with their rates, also once it asked, and the public page, list and panel only their names and kinds", async () => {
+    const saved = await putOffer(NORTH, { ...V4, ...PUBLIC, terms });
     expect(saved.status, saved.raw).toBe(200);
-    expect(saved.body.offer.robotRun).toBe("remote_help");
-    expect(offerDoc(NORTH).robotRun).toBe("remote_help");
-    // Absent: left as it was.
-    expect((await putOffer(NORTH, V4)).status).toBe(200);
-    expect(offerDoc(NORTH).robotRun).toBe("remote_help");
-    // Anything else is dropped: the offer saves with no answer.
-    for (const robotRun of ["teleop", "ON_ITS_OWN", 7, { kind: "on_its_own" }, ["on_its_own"], ""]) {
-      expect((await putOffer(NORTH, { ...V4, robotRun: "on_its_own" })).status).toBe(200);
-      const dropped = await putOffer(NORTH, { ...V4, robotRun });
-      expect(dropped.status, JSON.stringify(robotRun)).toBe(200);
-      expect(offerDoc(NORTH), JSON.stringify(robotRun)).not.toHaveProperty("robotRun");
-      expect(dropped.body.offer).not.toHaveProperty("robotRun");
-    }
-    // Null clears it.
-    expect((await putOffer(NORTH, { ...V4, robotRun: "remote_operated" })).status).toBe(200);
-    expect((await putOffer(NORTH, { ...V4, robotRun: null })).status).toBe(200);
-    expect(offerDoc(NORTH)).not.toHaveProperty("robotRun");
-    // A stored value that is not one of the three reads as none.
-    state.docs.set(`pilotOffers/${sha(NORTH.email)}`, { ...offerDoc(NORTH), robotRun: "teleop" });
-    const read = await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH));
-    expect(read.body.offer).not.toHaveProperty("robotRun");
-    // Offers 2 and 3 hold their own; offer 1's stays as it was.
-    expect((await putOffer(NORTH, { ...V4, robotRun: "on_its_own" })).status).toBe(200);
-    const second = await putOffer(NORTH, { ...V4, kinds: ["cleaning"], offerIndex: 2, robotRun: "remote_operated" });
-    expect(second.status, second.raw).toBe(200);
-    expect(second.body.offer.robotRun).toBe("remote_operated");
-    expect(offerDoc(NORTH).moreOffers[0].robotRun).toBe("remote_operated");
-    expect(offerDoc(NORTH).robotRun).toBe("on_its_own");
-  });
-
-  it("leaves an offer saved before it exactly as it was, and never changes a revision or the agreement in advance", async () => {
-    // An offer saved without the answer, as every offer before it was: nothing new on its record.
-    const old = await putOffer(NORTH, AUTO);
-    expect(old.status, old.raw).toBe(200);
-    const before = { ...offerDoc(NORTH) };
-    expect(before).not.toHaveProperty("robotRun");
-    const [card] = (await sitePilot())!.offers;
-    expect(card).not.toHaveProperty("robotRun");
-    expect(card.introducesAtOnce).toBe(true);
-    expect(card.revision).toBe(before.revision);
-    // A save of the same offer without the answer stores the same revision and the same agreement.
-    expect((await putOffer(NORTH, { ...V4 })).status).toBe(200);
-    expect(offerDoc(NORTH)).toMatchObject({ revision: before.revision, autoIntroduce: true, autoIntroduceRevision: before.autoIntroduceRevision });
-    expect(offerDoc(NORTH)).not.toHaveProperty("robotRun");
-    // The answer, set and changed, as the robots are: the revision and the agreement stand, and the site's card still
-    // says the company meets as soon as a site asks.
-    for (const robotRun of ["on_its_own", "remote_operated", null]) {
-      const saved = await putOffer(NORTH, { ...V4, robotRun });
-      expect(saved.body.offer.revision).toBe(before.revision);
-      expect(saved.body.offer.autoIntroduceActs).toBe(true);
-      expect(offerDoc(NORTH)).toMatchObject({ revision: before.revision, autoIntroduceRevision: before.autoIntroduceRevision });
-      const [now] = (await sitePilot())!.offers;
-      expect(now).toMatchObject({ revision: before.revision, introducesAtOnce: true });
-    }
-  });
-
-  it("is shown to a site whose job fits, also once it asked, and never on the public page, the list or the company's job page", async () => {
-    expect((await putOffer(NORTH, { ...V4, robots: ROBOTS, robotKinds: ["arm"], robotRun: "remote_help" })).status).toBe(200);
     const [offer] = (await sitePilot())!.offers;
-    expect(offer.robotRun).toBe("remote_help");
-    // The site asks; the answer is read from the offer that holds the terms the request holds.
+    expect(offer.offer.terms).toMatchObject({ sitePays: { kind: "by_robot", setUp: 10000 }, fleet: FLEET });
+    resetPublicCompaniesCache();
+    const page = await publicPage(slugOf(NORTH));
+    expect(page.body.profile.robots).toEqual({ kinds: ["mobile_arm", "humanoid"], models: ["Digit", "Tote runner"] });
+    for (const raw of [page.raw, (await list()).raw, (await siteProfile(offer.offerRef)).raw]) {
+      expect(raw).not.toMatch(TERM_KEYS);
+      expect(raw).not.toMatch(TERMS_WORDS);
+    }
+    // The site asks: its request holds the robots as they were, and the site still reads them.
     const asked = await requestPilot(offer.offerRef);
     expect(asked.status, asked.raw).toBe(200);
     const [requested] = (await sitePilot())!.offers;
     expect(requested.request.state).toBe("requested");
-    expect(requested.robotRun).toBe("remote_help");
-    // Not on the company's page as anyone or the site's panel sees it, the list, or the company's own job data.
-    resetPublicCompaniesCache();
-    for (const raw of [(await publicPage(slugOf(NORTH))).raw, (await list()).raw, (await siteProfile(offer.offerRef)).raw,
-      JSON.stringify(await companyPage(NORTH))]) {
-      expect(raw).not.toMatch(/robotRun|remote_help|helping remotely/);
-    }
-    expect(JSON.stringify(await companyPage(NORTH))).toContain("palletizing");
-    // The request records the terms only.
-    expect(JSON.stringify(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`))).not.toContain("robotRun");
+    expect(requested.offer.terms.fleet).toEqual(FLEET);
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)!.offerSnapshot.terms.fleet).toEqual(FLEET);
+    // The company reads its own on its job page, as "Your terms".
+    expect((await companyPage(NORTH)).pilotRequest.terms.fleet).toEqual(FLEET);
+  });
+
+  it("leaves an offer saved before exactly as it was: no robots in its terms, the same revision, the same agreement in advance", async () => {
+    setAutoIntroduceOfferedForTests(true);
+    const old = await putOffer(NORTH, { ...V4, robots: ROBOTS, robotKinds: ["arm"], autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION });
+    expect(old.status, old.raw).toBe(200);
+    const before = { ...offerDoc(NORTH) };
+    expect(before.terms).not.toHaveProperty("fleet");
+    const [card] = (await sitePilot())!.offers;
+    expect(card.offer.terms).not.toHaveProperty("fleet");
+    expect(card.introducesAtOnce).toBe(true);
+    // Saved again as the form saves an unchanged offer: the same record.
+    expect((await putOffer(NORTH, { ...V4, robots: ROBOTS, robotKinds: ["arm"] })).status).toBe(200);
+    expect(offerDoc(NORTH)).toMatchObject({ revision: before.revision, autoIntroduce: true, autoIntroduceRevision: before.autoIntroduceRevision });
+    expect(offerDoc(NORTH).terms).toEqual(before.terms);
   });
 
   it("plays no part in which offers fit which jobs", async () => {
-    expect((await putOffer(NORTH, { ...V4, robotRun: "remote_operated" })).status).toBe(200);
+    expect((await putOffer(NORTH, { ...V4, ...PUBLIC, terms })).status).toBe(200);
     expect((await putOffer(SOUTH, { ...V4 })).status).toBe(200);
     const shown = (await sitePilot())!.offers;
     expect(shown).toHaveLength(2);
-    expect(shown.map(row => row.robotRun ?? null).sort()).toEqual([null, "remote_operated"].sort());
-  });
-});
-
-describe("what the site pays per robot-hour or per item, never on a public page (an option for the owner, 2026-12-06)", () => {
-  it("keeps the figure, its minimum and its set-up for a site whose job fits, off the public page, the list and the company panel", async () => {
-    const terms = { ...OFFER.terms, sitePays: { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 80, setUp: 10000 } };
-    const saved = await putOffer(NORTH, { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION, robots: ROBOTS, terms });
-    expect(saved.status, saved.raw).toBe(200);
-    const [offer] = (await sitePilot())!.offers;
-    expect(offer.offer.terms.sitePays).toEqual(terms.sitePays);
-    resetPublicCompaniesCache();
-    for (const raw of [(await publicPage(slugOf(NORTH))).raw, (await list()).raw, (await siteProfile(offer.offerRef)).raw]) {
-      expect(raw).not.toMatch(TERM_KEYS);
-      expect(raw).not.toMatch(/per_robot_hour|minMonthHours|setUp|robot-hour|10000/);
-    }
+    expect(shown.map(row => row.unknown)).toEqual([[], []]);
   });
 });

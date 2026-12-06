@@ -1,129 +1,182 @@
 /**
- * What the site pays, in the units AI-robot companies charge in (an option for the owner, 2026-12-06): per robot-hour and per item beside
- * nothing, one total and a month, a minimum of robot-hours a month (per robot-hour only) and a one-time set-up amount.
- * Tested against the published terms in `docs/reference/ai-robot-deployment-companies.md` (Tutor, CloudChef, Humanoid as a
- * Service). An offer saved before reads exactly as it did.
+ * What the site pays (an option for the owner, 2026-12-06): nothing, one total, a month or per item, with a one-time set-up
+ * amount beside any of them; or each robot's own rates (`by_robot`, "we dont need to reinvent the wheel here - just copy the
+ * ui/ux of how robowork does it"): an hour, a day, a week, a month, a minimum booking in days and how the robot works,
+ * read from the offer's robots (`terms.fleet`). An offer saved before reads and hashes exactly as it did.
  */
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PilotTerms } from "@/components/site/PilotTerms";
 import { PilotSheet } from "@/components/site/PilotSheet";
 import {
-  COMPANY_OWN_FIGURE, PILOT_MONTH_HOURS_MAX, isPilotSitePays, pilotTermFacts, sanitizePilotOfferBody, sanitizePilotSheet,
-  sitePaysInWords, sitePaysMoreLines, type PilotOfferTerms, type PilotSitePays,
+  COMPANY_OWN_FIGURE, FLEET_MAX, PAYS_BY_ROBOT, fleetLines, fleetRatesInWords, isPilotSitePays, pilotTermFacts, sanitizeFleet,
+  sanitizePilotOfferBody, sanitizePilotSheet, sitePaysInWords, sitePaysMoreLines, type FleetRobot, type PilotOfferTerms, type PilotSitePays,
 } from "@/lib/pilotOffers";
 import { priceFindings } from "../../../scripts/qa/price-statements";
 
 const TERMS: PilotOfferTerms = { weeks: 6, sitePays: { kind: "nothing" }, siteProvides: ["floor_space"], earliestStart: "within_month",
   afterPilot: "per_hour" };
-const body = (sitePays: unknown) => ({ kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
-  terms: { ...TERMS, sitePays } });
+const body = (sitePays: unknown, fleet?: unknown) => ({ kinds: ["palletizing"], limits: { maxKg: null, maxSide: null, minHours: null, states: "all_us" },
+  terms: { ...TERMS, sitePays, ...(fleet === undefined ? {} : { fleet }) } });
 const pays = (terms: PilotOfferTerms, reader: "site" | "company" | "both" = "site") =>
   pilotTermFacts(terms, reader).find(fact => fact.key === "pays")!;
-// Tutor Intelligence: "$14–18 per robot-hour", "Minimum 80 hours per month", "$10K flat implementation".
-const TUTOR: PilotSitePays = { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 80, setUp: 10_000 };
+// One robot picked from the suggestions, one typed with its own maker and kind.
+const DIGIT: FleetRobot = { name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120, week: 700, month: 2_500 }, minDays: 5,
+  runs: ["operator", "remote_help"] };
+const CART: FleetRobot = { name: "Tote runner", maker: "Our own build", kind: "mobile_arm", rates: { hour: 18.5 }, runs: ["on_its_own"] };
+const BY_ROBOT: PilotOfferTerms = { ...TERMS, sitePays: { kind: "by_robot" }, fleet: [DIGIT, CART] };
 
 describe("screening what the site pays", () => {
-  it("takes per robot-hour and per item ranges, with cents, and the two extras where they belong", () => {
-    for (const good of [TUTOR, { kind: "per_robot_hour", low: 12, high: 16 }, { kind: "per_item", low: 0.05, high: 0.12 },
-      { kind: "per_item", low: 0.01, high: 10_000 }, { kind: "per_robot_hour", low: 9_999.99, high: 10_000 },
+  it("takes per item ranges with cents, the robots' rates, and a set-up amount beside any way but nothing", () => {
+    for (const good of [{ kind: "per_item", low: 0.05, high: 0.12 }, { kind: "per_item", low: 0.01, high: 10_000 },
       { kind: "monthly", low: 2_500, high: 2_500, setUp: 15_000 }, { kind: "once", low: 5_000, high: 8_000, setUp: 0.5 },
-      { kind: "per_item", low: 0.3, high: 0.3, setUp: 10_000_000 }, { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 1 },
-      { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: PILOT_MONTH_HOURS_MAX }])
+      { kind: "per_item", low: 0.3, high: 0.3, setUp: 10_000_000 }, { kind: "by_robot" }, { kind: "by_robot", setUp: 10_000 }])
       expect(isPilotSitePays(good), JSON.stringify(good)).toBe(true);
   });
 
-  it("refuses an unknown way, a range out of bounds or upside down, and an extra where it does not belong or out of bounds", () => {
-    for (const bad of [{ kind: "per_hour", low: 14, high: 18 }, { kind: "per_robot_hour", low: 18, high: 14 },
-      { kind: "per_robot_hour", low: 0, high: 18 }, { kind: "per_robot_hour", low: 14, high: 10_000.01 },
-      { kind: "per_item", low: 0.001, high: 0.12 }, { kind: "per_item", low: 0.05, high: 10_001 },
-      { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 0 }, { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 80.5 },
-      { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: PILOT_MONTH_HOURS_MAX + 1 },
-      { kind: "per_robot_hour", low: 14, high: 18, minMonthHours: "80" }, { kind: "monthly", low: 900, high: 900, minMonthHours: 80 },
-      { kind: "per_item", low: 0.05, high: 0.12, minMonthHours: 80 }, { kind: "once", low: 5_000, high: 8_000, setUp: 0 },
-      { kind: "once", low: 5_000, high: 8_000, setUp: 10_000_001 }, { kind: "once", low: 5_000, high: 8_000, setUp: 4_155_501.99 },
-      { kind: "per_robot_hour", low: 14, high: 18, setUp: "10000" }])
+  it("refuses an unknown way, a range out of bounds or upside down, and a set-up out of bounds", () => {
+    for (const bad of [{ kind: "per_hour", low: 14, high: 18 }, { kind: "per_robot_hour", low: 14, high: 18 },
+      { kind: "per_item", low: 0.001, high: 0.12 }, { kind: "per_item", low: 0.05, high: 10_001 }, { kind: "per_item", low: 0.12, high: 0.05 },
+      { kind: "once", low: 5_000, high: 8_000, setUp: 0 }, { kind: "once", low: 5_000, high: 8_000, setUp: 10_000_001 },
+      { kind: "once", low: 5_000, high: 8_000, setUp: 4_155_501.99 }, { kind: "by_robot", setUp: "10000" }, { kind: "by_robot", setUp: -1 }])
       expect(isPilotSitePays(bad), JSON.stringify(bad)).toBe(false);
-    // An offer whose figure is malformed is not read at all, never shown with a wrong figure.
-    expect(sanitizePilotOfferBody(body({ kind: "per_item", low: 0.05, high: 0.12, minMonthHours: 80 }))).toBeNull();
   });
 
-  it("keeps an extra only when it is set, and drops any other key, so an offer saved before keeps its exact shape", () => {
+  it("keeps a set-up only when it is set, and drops any other key, so an offer saved before keeps its exact shape", () => {
     expect(sanitizePilotOfferBody(body({ kind: "once", low: 5_000, high: 8_000 }))!.terms.sitePays).toEqual({ kind: "once", low: 5_000, high: 8_000 });
     expect(Object.keys(sanitizePilotOfferBody(body({ kind: "monthly", low: 900, high: 900, note: "x" }))!.terms.sitePays))
       .toEqual(["kind", "low", "high"]);
-    expect(JSON.stringify(sanitizePilotOfferBody(body(TUTOR))!.terms.sitePays))
-      .toBe('{"kind":"per_robot_hour","low":14,"high":18,"minMonthHours":80,"setUp":10000}');
+    expect(JSON.stringify(sanitizePilotOfferBody(body({ kind: "per_item", low: 0.05, high: 0.12, setUp: 10_000 }))!.terms.sitePays))
+      .toBe('{"kind":"per_item","low":0.05,"high":0.12,"setUp":10000}');
     expect(sanitizePilotOfferBody(body({ kind: "nothing" }))!.terms.sitePays).toEqual({ kind: "nothing" });
+    expect("fleet" in sanitizePilotOfferBody(body({ kind: "nothing" }))!.terms).toBe(false);
+  });
+});
+
+describe("screening the offer's robots", () => {
+  it("takes up to five robots, each in one key order, with rates only when they are the price", () => {
+    const read = sanitizePilotOfferBody(body({ kind: "by_robot" }, [{ runs: ["remote_help", "operator"], minDays: 5, rates: { month: 2_500, day: 120, week: 700 },
+      kind: "humanoid", maker: "Agility Robotics", name: "Digit" }, CART]))!;
+    expect(JSON.stringify(read.terms.fleet![0])).toBe(JSON.stringify(DIGIT));
+    expect(read.terms.sitePays).toEqual({ kind: "by_robot" });
+    // Without rates: names, kinds and how each works, under any way of charging.
+    expect(sanitizePilotOfferBody(body({ kind: "monthly", low: 900, high: 900 }, [{ kind: "arm" }, { name: "Digit", kind: "humanoid", runs: ["operator"] }]))!
+      .terms.fleet).toEqual([{ kind: "arm" }, { name: "Digit", kind: "humanoid", runs: ["operator"] }]);
+    expect(sanitizeFleet(Array.from({ length: FLEET_MAX }, () => ({ kind: "arm" })), false)).toHaveLength(FLEET_MAX);
+  });
+
+  it("refuses robots that are not well formed, rates beside another way, and the robots' rates with no robot that has one", () => {
+    const refused = [
+      body({ kind: "by_robot" }), body({ kind: "by_robot" }, []), body({ kind: "by_robot" }, [{ kind: "arm" }]),
+      body({ kind: "once", low: 5_000, high: 8_000 }, [{ ...CART }]),
+      body({ kind: "nothing" }, [{ kind: "arm", minDays: 5 }]),
+      body({ kind: "by_robot" }, Array.from({ length: FLEET_MAX + 1 }, () => CART)),
+      body({ kind: "by_robot" }, [{ ...CART, kind: "drone" }]), body({ kind: "by_robot" }, [{ ...CART, name: "" }]),
+      body({ kind: "by_robot" }, [{ ...CART, name: "x".repeat(41) }]), body({ kind: "by_robot" }, [{ ...CART, name: "<b>Arm</b>" }]),
+      body({ kind: "by_robot" }, [{ ...CART, name: " Spaced " }]), body({ kind: "by_robot" }, [{ ...CART, rates: {} }]),
+      body({ kind: "by_robot" }, [{ ...CART, rates: { hour: 10_000.01 } }]), body({ kind: "by_robot" }, [{ ...CART, rates: { day: 0 } }]),
+      body({ kind: "by_robot" }, [{ ...CART, rates: { week: 1_000_000.01 } }]), body({ kind: "by_robot" }, [{ ...CART, rates: { hour: 1.005 } }]),
+      body({ kind: "by_robot" }, [{ ...CART, rates: { year: 10 } }]), body({ kind: "by_robot" }, [{ ...CART, minDays: 0 }]),
+      body({ kind: "by_robot" }, [{ ...CART, minDays: 366 }]), body({ kind: "by_robot" }, [{ ...CART, minDays: 2.5 }]),
+      body({ kind: "by_robot" }, [{ ...CART, runs: [] }]), body({ kind: "by_robot" }, [{ ...CART, runs: ["operator", "operator"] }]),
+      body({ kind: "by_robot" }, [{ ...CART, runs: ["teleport"] }]), body({ kind: "by_robot" }, [{ ...CART, price: 5 }]),
+    ];
+    for (const offer of refused) expect(sanitizePilotOfferBody(offer), JSON.stringify(offer.terms)).toBeNull();
   });
 });
 
 describe("the words of what the site pays", () => {
   it("says each way in plain words, in the existing money format", () => {
-    expect(sitePaysInWords(TUTOR)).toBe("$14 to $18 per robot-hour");
-    expect(sitePaysMoreLines(TUTOR)).toEqual(["Minimum 80 hours a month", "One-time set-up: $10,000"]);
-    expect(sitePaysInWords({ kind: "per_robot_hour", low: 12, high: 12 })).toBe("$12 per robot-hour");
     expect(sitePaysInWords({ kind: "per_item", low: 0.05, high: 0.12 })).toBe("$0.05 to $0.12 per item");
     expect(sitePaysInWords({ kind: "per_item", low: 1, high: 1.5 })).toBe("$1.00 to $1.50 per item");
-    expect(sitePaysMoreLines({ kind: "per_robot_hour", low: 14, high: 18, minMonthHours: 1 })).toEqual(["Minimum 1 hour a month"]);
     expect(sitePaysMoreLines({ kind: "monthly", low: 2_500, high: 2_500, setUp: 2_500.5 })).toEqual(["One-time set-up: $2,500.50"]);
     expect(sitePaysInWords({ kind: "once", low: 5_000, high: 8_000 })).toBe("$5,000 to $8,000 in total");
     expect(sitePaysInWords({ kind: "monthly", low: 900, high: 900 })).toBe("$900 a month");
     expect(sitePaysInWords({ kind: "nothing" })).toBeNull();
+    expect(sitePaysInWords({ kind: "by_robot" })).toBeNull();
     expect(sitePaysInWords({ kind: "per_item", low: 0.12, high: 0.05 } as PilotSitePays)).toBeNull();
+    expect(fleetRatesInWords(DIGIT.rates)).toBe("$120 a day · $700 a week · $2,500 a month");
+    expect(fleetRatesInWords(CART.rates)).toBe("$18.50 an hour");
   });
 
-  it("gives the extras under the figure for every reader, the note that it is the company's own wherever a site reads it", () => {
-    const terms = { ...TERMS, sitePays: TUTOR };
-    expect(pays(terms)).toEqual({ key: "pays", label: "Cost to you", value: "$14 to $18 per robot-hour",
-      more: ["Minimum 80 hours a month", "One-time set-up: $10,000"], note: COMPANY_OWN_FIGURE });
-    expect(pays(terms, "both")).toMatchObject({ label: "Site pays", note: COMPANY_OWN_FIGURE, more: ["Minimum 80 hours a month", "One-time set-up: $10,000"] });
-    expect(pays(terms, "company")).toEqual({ key: "pays", label: "Site pays", value: "$14 to $18 per robot-hour",
-      more: ["Minimum 80 hours a month", "One-time set-up: $10,000"] });
-    // An offer saved before: no extras, exactly the fact it was.
+  it("gives each robot its name, what it is, its rates, its minimum and how it works", () => {
+    expect(fleetLines(BY_ROBOT)).toEqual([
+      { title: "Digit", detail: "Agility Robotics · Humanoid", rates: "$120 a day · $700 a week · $2,500 a month", minimum: "Minimum 5 days",
+        runs: ["With an operator on site", "Remote help when stuck"] },
+      { title: "Tote runner", detail: "Our own build · Arm on a mobile base", rates: "$18.50 an hour", minimum: null, runs: ["On its own"] },
+    ]);
+    // A robot with no name is its kind; under another way of charging no robot shows a rate.
+    expect(fleetLines({ ...TERMS, fleet: [{ kind: "arm" }] })).toEqual([{ title: "Fixed robot arm", detail: null, rates: null, minimum: null, runs: [] }]);
+    expect(fleetLines({ ...BY_ROBOT, sitePays: { kind: "monthly", low: 900, high: 900 } }).map(line => [line.rates, line.minimum])).toEqual([[null, null], [null, null]]);
+  });
+
+  it("gives the set-up under the figure for every reader, the note that it is the company's own wherever a site reads it", () => {
+    const terms = { ...TERMS, sitePays: { kind: "per_item", low: 0.05, high: 0.12, setUp: 10_000 } as PilotSitePays };
+    expect(pays(terms)).toEqual({ key: "pays", label: "Cost to you", value: "$0.05 to $0.12 per item",
+      more: ["One-time set-up: $10,000"], note: COMPANY_OWN_FIGURE });
+    expect(pays(terms, "company")).toEqual({ key: "pays", label: "Site pays", value: "$0.05 to $0.12 per item", more: ["One-time set-up: $10,000"] });
+    // The robots' rates: "Rates per robot", the note once, under the robots themselves.
+    expect(pays(BY_ROBOT)).toEqual({ key: "pays", label: "Cost to you", value: PAYS_BY_ROBOT });
+    expect(pays({ ...BY_ROBOT, sitePays: { kind: "by_robot", setUp: 10_000 } })).toEqual({ key: "pays", label: "Cost to you", value: PAYS_BY_ROBOT,
+      more: ["One-time set-up: $10,000"] });
+    // An offer saved before: exactly the fact it was.
     expect(pays({ ...TERMS, sitePays: { kind: "once", low: 5_000, high: 8_000 } })).toEqual({ key: "pays", label: "Cost to you",
       value: "$5,000 to $8,000 in total", note: COMPANY_OWN_FIGURE });
     expect(pays(TERMS)).toEqual({ key: "pays", label: "Cost to you", value: "Free" });
-    // A malformed figure that reached the words: "Not stated", and no extra under it.
-    expect(pays({ ...TERMS, sitePays: { kind: "per_robot_hour", low: 18, high: 14, setUp: 10_000 } })).toEqual({ key: "pays",
+    expect(pays({ ...TERMS, sitePays: { kind: "per_item", low: 0.12, high: 0.05, setUp: 10_000 } })).toEqual({ key: "pays",
       label: "Cost to you", value: "Not stated" });
   });
 
   it("states no price of Blueprint's: the words are the company's figure, and the labels name no fee or price", () => {
-    for (const line of ["Minimum 80 hours a month", "per robot-hour", "per item", "One-time set-up"]) expect(priceFindings(line)).toEqual([]);
+    for (const line of ["per item", "One-time set-up", PAYS_BY_ROBOT, "Minimum 5 days", "With an operator on site", "On its own",
+      "Remote help when stuck", "Operated remotely", "an hour", "a day", "a week", "a month"]) expect(priceFindings(line)).toEqual([]);
   });
 });
 
 describe("the terms as each page draws them", () => {
-  it("on the site's card and the drawer: the figure, its extras and the note under them", () => {
-    render(<PilotTerms terms={{ ...TERMS, sitePays: TUTOR }} label="North Robotics's terms" layout="grid" />);
+  it("on the site's card and the drawer: each robot, its rates on one line, its minimum, how it works, and the note once", () => {
+    render(<PilotTerms terms={BY_ROBOT} label="North Robotics's terms" layout="grid" />);
     const group = screen.getByRole("group", { name: "North Robotics's terms" });
-    expect(group).toHaveTextContent("Cost to you$14 to $18 per robot-hourMinimum 80 hours a monthOne-time set-up: $10,000" + COMPANY_OWN_FIGURE);
-    // The figure breaks between amount and unit, the same as a total or a month.
-    expect([...group.querySelectorAll(".pilot-figure-part")].map(part => part.textContent)).toEqual(["$14 to $18", "per robot-hour"]);
+    expect(group).toHaveTextContent("Cost to you" + PAYS_BY_ROBOT);
+    const robots = within(group).getByRole("list", { name: "Robots" });
+    const [digit, cart] = within(robots).getAllByRole("listitem").filter(item => item.parentElement === robots);
+    expect(digit).toHaveTextContent("DigitAgility Robotics · Humanoid$120 a day · $700 a week · $2,500 a monthMinimum 5 days"
+      + "With an operator on siteRemote help when stuck");
+    expect(cart).toHaveTextContent("Tote runnerOur own build · Arm on a mobile base$18.50 an hourOn its own");
+    expect(within(group).getAllByText(COMPANY_OWN_FIGURE)).toHaveLength(1);
   });
 
   it("splits a figure with cents between amount and unit too", () => {
     render(<PilotTerms terms={{ ...TERMS, sitePays: { kind: "per_item", low: 0.05, high: 0.12 } }} label="terms" />);
     const group = screen.getByRole("group", { name: "terms" });
     expect([...group.querySelectorAll(".pilot-figure-part")].map(part => part.textContent)).toEqual(["$0.05 to $0.12", "per item"]);
-    expect(group).not.toHaveTextContent("Minimum");
+    expect(within(group).queryByRole("list", { name: "Robots" })).toBeNull();
   });
 
-  it("on the company's own page: its figure and extras, as \"Site pays\"", () => {
-    render(<PilotTerms terms={{ ...TERMS, sitePays: TUTOR }} reader="company" label="Your terms" />);
+  it("under another way of charging: the robots with how they work, no rate and no minimum", () => {
+    render(<PilotTerms terms={{ ...BY_ROBOT, sitePays: { kind: "monthly", low: 900, high: 900 } }} label="terms" layout="grid" />);
+    const robots = screen.getByRole("list", { name: "Robots" });
+    expect(robots).toHaveTextContent("Digit");
+    expect(robots).not.toHaveTextContent("$");
+    expect(robots).not.toHaveTextContent("Minimum");
+    expect(screen.getAllByText(COMPANY_OWN_FIGURE)).toHaveLength(1);
+  });
+
+  it("on the company's own page: \"Your robots\", with no note that the figures are its own", () => {
+    render(<PilotTerms terms={BY_ROBOT} reader="company" label="Your terms" />);
     const group = screen.getByRole("group", { name: "Your terms" });
-    expect(group).toHaveTextContent("Site pays$14 to $18 per robot-hourMinimum 80 hours a monthOne-time set-up: $10,000");
+    expect(group).toHaveTextContent("Site pays" + PAYS_BY_ROBOT);
+    expect(within(group).getByRole("list", { name: "Your robots" })).toHaveTextContent("$120 a day · $700 a week · $2,500 a month");
     expect(group).not.toHaveTextContent(COMPANY_OWN_FIGURE);
   });
 
   it("on the deployment sheet both sides read, read back from what the server sends", () => {
     const sheet = sanitizePilotSheet({ sentence: "Stack cartons", done: null, requestedAtIso: "2026-12-06T10:00:00.000Z",
-      terms: { ...TERMS, sitePays: { kind: "per_item", low: 0.05, high: 0.12, setUp: 10_000 } } })!;
+      terms: { ...BY_ROBOT, sitePays: { kind: "by_robot", setUp: 10_000 } } })!;
     render(<PilotSheet sheet={sheet} />);
     const group = screen.getByRole("group", { name: /terms/i });
     expect(within(group).getByText("One-time set-up: $10,000")).toBeInTheDocument();
-    expect(group).toHaveTextContent("$0.05 to $0.12 per item");
+    expect(group).toHaveTextContent("$120 a day · $700 a week · $2,500 a month");
     expect(group).toHaveTextContent(COMPANY_OWN_FIGURE);
   });
 });

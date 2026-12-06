@@ -9,7 +9,7 @@ import CompanyPublicPage from "@/pages/CompanyPublicPage";
 import Companies from "@/pages/Companies";
 import Home from "@/pages/Home";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import { PILOT_OFFERS_NOT_CHECKED, ROBOT_RUN_MODES, robotRunLine, sanitizeSitePilotOffers, type SitePilotOffer,
+import { COMPANY_OWN_FIGURE, PILOT_OFFERS_NOT_CHECKED, sanitizeSitePilotOffers, type PilotOfferTerms, type SitePilotOffer,
   type SitePilotOffers } from "@/lib/pilotOffers";
 import { footerLinks, primaryNavLinks } from "@/components/site/navigation";
 import { COMPANIES_APPLY_LINK, COMPANIES_EMPTY } from "@/lib/companyProfiles";
@@ -104,60 +104,50 @@ describe("the company's page for a site whose job fits", () => {
     expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
   });
 
-  it("says how the robot does the job, when the company said, in one line under the words that the offer is its own", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: { ...PROFILE, robots: { kinds: ["cobot", "humanoid", "arm"], models: [] } } })));
-    const line = "How the robot works: On its own, with a person helping remotely when it gets stuck.";
-    const { container } = render(<PilotOffers token="tok" pilot={pilot([offer({ robotRun: "remote_help" })])} />);
-    // On the card, with its terms; the section's note that each offer is the company's own sits under the list.
-    const cardItem = within(screen.getByRole("list", { name: "Deployment offers" })).getAllByRole("listitem")[0];
-    expect(cardItem).toHaveTextContent(line);
-    const note = screen.getByText(PILOT_OFFERS_NOT_CHECKED);
-    expect(cardItem.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.textContent!.match(/How the robot works/g)).toHaveLength(1);
-    // On the company's page over the job: right under the not-checked words.
-    act(() => { openCompanyProfile(REF); });
-    const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByRole("heading", { name: "Their own work" });
-    const notChecked = within(dialog).getByText(PILOT_OFFERS_NOT_CHECKED);
-    expect(notChecked.nextElementSibling).toHaveTextContent(line);
-    // Its robots in the shown order (an option for the owner, 2026-12-06), whatever order they came in.
-    expect(within(dialog).getByRole("list", { name: "Robots it uses" })).toHaveTextContent("Fixed robot armHumanoidCollaborative arm (cobot)");
-  });
+  // The offer's robots (an option for the owner, 2026-12-06: "just copy the ui/ux of how robowork does it"): each with its
+  // name and kind, its rates on one line, its minimum and how it works, then the note that the figures are the company's own.
+  const FLEET_TERMS: PilotOfferTerms = { ...offer().offer.terms, sitePays: { kind: "by_robot" }, fleet: [
+    { name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120, week: 700, month: 2_500 }, minDays: 5, runs: ["operator"] },
+    { name: "Tote runner", kind: "mobile_arm", rates: { hour: 18.5 }, runs: ["on_its_own", "remote_help"] }] };
+  const DIGIT = "DigitAgility Robotics · Humanoid$120 a day · $700 a week · $2,500 a monthMinimum 5 daysWith an operator on site";
+  const TOTE = "Tote runnerArm on a mobile base$18.50 an hourOn its ownRemote help when stuck";
 
-  it("says nothing of how the robot works for an offer that has not said, or one whose answer is not one of the three", () => {
+  it("shows the offer's robots, their rates, minimum and how each works on the card and in the drawer, the note once under them", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
-    const { container } = render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
-    expect(container).not.toHaveTextContent("How the robot works");
-    const read = sanitizeSitePilotOffers({ ...pilot([offer({ robotRun: "on_its_own" }), { ...offer({ offerRef: `p-${"c".repeat(32)}` }),
-      robotRun: "teleop" } as never, { ...offer({ offerRef: `p-${"d".repeat(32)}` }), robotRun: null } as never]) })!;
-    expect(read.offers.map(row => row.robotRun)).toEqual(["on_its_own", undefined, undefined]);
-    expect(read.offers.map(row => "robotRun" in row)).toEqual([true, false, false]);
-    expect(Object.values(ROBOT_RUN_MODES).map(robotRunLine)).toEqual(["How the robot works: On its own.",
-      "How the robot works: On its own, with a person helping remotely when it gets stuck.", "How the robot works: A person operates it remotely."]);
-  });
-
-  it("shows a robot-hour figure with its minimum and set-up on the card and in the drawer, under the note that it is the company's own", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
-    const terms = { ...offer().offer.terms, sitePays: { kind: "per_robot_hour" as const, low: 14, high: 18, minMonthHours: 80, setUp: 10_000 } };
-    const words = "Cost to you$14 to $18 per robot-hourMinimum 80 hours a monthOne-time set-up: $10,000Company's figure, not a quote";
-    render(<PilotOffers token="tok" pilot={pilot([offer({ offer: { ...offer().offer, terms } })])} />);
-    expect(screen.getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent(words);
+    render(<PilotOffers token="tok" pilot={pilot([offer({ offer: { ...offer().offer, terms: FLEET_TERMS } })])} />);
+    const group = screen.getByRole("group", { name: "North Robotics's terms" });
+    expect(group).toHaveTextContent("Cost to youRates per robot");
+    const robots = within(group).getByRole("list", { name: "Robots" });
+    expect(robots).toHaveTextContent(DIGIT + TOTE);
+    expect(within(group).getAllByText(COMPANY_OWN_FIGURE)).toHaveLength(1);
     expect(screen.getByText(PILOT_OFFERS_NOT_CHECKED)).toBeVisible();
     act(() => { openCompanyProfile(REF); });
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("heading", { name: "Their own work" });
-    expect(within(dialog).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent(words);
+    expect(within(within(dialog).getByRole("group", { name: "North Robotics's terms" })).getByRole("list", { name: "Robots" }))
+      .toHaveTextContent(DIGIT + TOTE);
     expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
   });
 
-  it("reads a per-item figure in cents from the server's payload, and never shows an offer whose figure is malformed", () => {
+  it("shows an offer saved before exactly as before: no robots list, its figure and its note", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
-    const terms = (sitePays: unknown) => ({ ...offer().offer, terms: { ...offer().offer.terms, sitePays } });
-    const read = sanitizeSitePilotOffers(pilot([offer({ offer: terms({ kind: "per_item", low: 0.05, high: 0.12 }) as never }),
-      offer({ offerRef: `p-${"c".repeat(32)}`, offer: terms({ kind: "per_item", low: 0.05, high: 0.12, minMonthHours: 80 }) as never })]))!;
-    expect(read.offers).toHaveLength(1);
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    const group = screen.getByRole("group", { name: "North Robotics's terms" });
+    expect(within(group).queryByRole("list", { name: "Robots" })).toBeNull();
+    expect(group).toHaveTextContent("Cost to you$5,000 to $8,000 in total" + COMPANY_OWN_FIGURE);
+  });
+
+  it("reads the robots and a per-item figure in cents from the server's payload, and never shows an offer whose figure or robots are malformed", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    const terms = (sitePays: unknown, fleet?: unknown) => ({ ...offer().offer, terms: { ...offer().offer.terms, sitePays, ...(fleet ? { fleet } : {}) } });
+    const read = sanitizeSitePilotOffers(pilot([offer({ offer: terms({ kind: "per_item", low: 0.05, high: 0.12, setUp: 10_000 }) as never }),
+      offer({ offerRef: `p-${"c".repeat(32)}`, offer: terms({ kind: "per_item", low: 0.12, high: 0.05 }) as never }),
+      offer({ offerRef: `p-${"d".repeat(32)}`, offer: terms({ kind: "by_robot" }, [{ kind: "arm" }]) as never }),
+      offer({ offerRef: `p-${"e".repeat(32)}`, offer: terms({ kind: "once", low: 5000, high: 8000 }, [{ kind: "arm", rates: { day: 100 } }]) as never }),
+      offer({ offerRef: `p-${"f".repeat(32)}`, offer: terms({ kind: "by_robot" }, FLEET_TERMS.fleet) as never })]))!;
+    expect(read.offers.map(row => row.offerRef)).toEqual([REF, `p-${"f".repeat(32)}`]);
     render(<PilotOffers token="tok" pilot={read} />);
-    expect(screen.getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("Cost to you$0.05 to $0.12 per item");
+    expect(screen.getAllByRole("group", { name: "North Robotics's terms" })[0]).toHaveTextContent("Cost to you$0.05 to $0.12 per itemOne-time set-up: $10,000");
   });
 
   it("opens from elsewhere on the page only for an offer it shows, and closes with Escape", async () => {
