@@ -9,7 +9,7 @@ import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobTyp
 import {
   COMPANIES_APPLY_HREF, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_NONE_MATCH, COMPANIES_PATH,
   COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
-  ROBOT_KINDS, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, sanitizeCompanyList,
+  ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
   statesShort, type CompanyCard, type RobotKind,
 } from "@/lib/companyProfiles";
 
@@ -45,7 +45,7 @@ function Card({ company }: { company: CompanyCard }) {
       <ul className="cp-chips" aria-label="Jobs it takes">{jobs.items.map(kind => <li key={kind}>{jobKindLabel(kind)}</li>)}
         {jobs.more > 0 && <li className="cp-chip-more">+{jobs.more}</li>}</ul>
       {company.robots.length > 0 && <ul className="cd-robots" aria-label="Robots it uses">
-        {company.robots.map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul>}
+        {robotKindsShown(company.robots).map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul>}
       <p className="cd-fact"><MapPin size={15} aria-hidden="true" />{statesShort(company.states)}</p>
       {company.introductions && <p className="cd-fact"><Users size={15} aria-hidden="true" />{cardOnBlueprintLine(company.introductions)}</p>}
       <span className="cd-open">{COMPANY_CARD_OPEN}<ArrowRight size={16} aria-hidden="true" /></span>
@@ -120,7 +120,7 @@ export default function Companies() {
         <Chips label={FILTER_KIND_LABEL} value={filters.kind} onChange={kind => change({ ...filters, kind })}
           options={PILOT_OFFER_JOB_TYPES.map(kind => ({ value: kind, label: jobKindLabel(kind) }))} />
         <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
-          options={ROBOT_KINDS.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
+          options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
         <label className="cd-filter cd-state"><span className="cd-filter-label">{FILTER_STATE_LABEL}</span>
           <select value={filters.state} onChange={event => change({ ...filters, state: event.target.value })}>
             <option value="">{FILTER_ANY}</option>

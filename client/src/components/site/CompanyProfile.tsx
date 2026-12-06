@@ -7,7 +7,7 @@ import { offerJobTypeDrawing } from "@/lib/jobDrawings";
 import { websiteHost } from "@/lib/companyMark";
 import {
   APPROVED_LINE, DOMAIN_CHECKED_LINE, ON_BLUEPRINT_HEADING, ON_BLUEPRINT_NONE, ON_BLUEPRINT_NOTE, PAST_WORK_LINK_LABEL,
-  ROBOT_KIND_LABELS, ROBOT_MODELS_LABEL, STAT_JOBS_LABEL, STAT_ROBOTS_LABEL, STAT_WHERE_LABEL, THEIR_WORK_CLAIM, THEIR_WORK_HEADING,
+  ROBOT_KIND_LABELS, ROBOT_MODELS_LABEL, robotKindsShown, STAT_JOBS_LABEL, STAT_ROBOTS_LABEL, STAT_WHERE_LABEL, THEIR_WORK_CLAIM, THEIR_WORK_HEADING,
   THEIR_WORK_NONE, WHAT_THEY_DO_HEADING, deploymentsLine, firstFew, introductionsLine, jobKindLabel, statesShort, visitsLine,
   type CompanyProfileView,
 } from "@/lib/companyProfiles";
@@ -68,7 +68,7 @@ export function CompanyProfile({ profile, terms, action, headingLevel = 1 }: { p
         <div className="cp-stat cp-stat-robots">
           <dt>{STAT_ROBOTS_LABEL}</dt>
           <dd>{robots?.kinds.length ? <ul className="cp-robots" aria-label={STAT_ROBOTS_LABEL}>
-            {robots.kinds.map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul> : <span className="cp-quiet">{NOT_STATED}</span>}</dd>
+            {robotKindsShown(robots.kinds).map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul> : <span className="cp-quiet">{NOT_STATED}</span>}</dd>
         </div>
       </dl>}
       {terms && <div className="cp-terms">{terms}</div>}

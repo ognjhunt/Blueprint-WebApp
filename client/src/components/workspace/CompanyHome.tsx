@@ -8,7 +8,7 @@ import { BROWSE_JOBS_LABEL, BROWSE_JOBS_PATH } from "@/lib/robotTeamAccess";
 import { PILOT_CONFIRM_LABEL, PILOT_OFFER_JOB_TYPE_LABELS, PILOT_OFFER_NONE_YET, pilotOfferStatementLists, type OfferJobType,
   type PilotOfferLine, type PilotOfferView } from "@/lib/pilotOffers";
 import { RESPONDED_TAGS, STANDING_FILTER_PARAM, type CompanyHomeCounts, type StandingFilter } from "@/lib/companyHome";
-import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, type RobotKind } from "@/lib/companyProfiles";
+import { ROBOT_KIND_LABELS, companyPagePath, robotKindsOf, robotKindsShown, type RobotKind } from "@/lib/companyProfiles";
 import { websiteHost } from "@/lib/companyMark";
 import { jobTitleForDisplay, type TaskBrowseCard } from "@/types/taskBrowse";
 import { CompanyMark } from "@/components/site/CompanyMark";
@@ -347,7 +347,7 @@ function YourOffers({ offers, publishFirst }: { offers: CompanyOffersState; publ
                 <span className={`ch-pill ${line.published ? "ch-pill-on" : ""}`}>{line.published ? "Published" : "Paused"}</span>
               </div>
               <p className="ch-offer-kinds">{kindsInWords(line.kinds)}</p>
-              <RobotIcons kinds={robotKindsOf(line.robotKinds)} />
+              <RobotIcons kinds={robotKindsShown(line.robotKinds)} />
               <Link className="ch-offer-edit" href={offerPath(line.index)}><Pencil size={14} aria-hidden="true" />Edit
                 <span className="sr-only"> offer {line.index}</span></Link>
             </div>
@@ -392,7 +392,7 @@ export function companyPageChecklist(offers: Extract<CompanyOffersState, { state
     { key: "icon", done: offers.hasMark, title: "Website icon",
       line: offers.hasMark ? "Shown beside your name." : "Not found yet. Sites see your initials." },
     { key: "robots", done: robots.length > 0, title: "Robots",
-      line: robots.length ? robots.map(kind => ROBOT_KIND_LABELS[kind]).join(", ") : "Say which robots each offer uses.",
+      line: robots.length ? robotKindsShown(robots).map(kind => ROBOT_KIND_LABELS[kind]).join(", ") : "Say which robots each offer uses.",
       ...(robots.length ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#offer-robots`, press: "Add robots" }) },
     { key: "past-work", done: pastWork > 0, title: "Past work",
       line: pastWork ? `${pastWork} ${pastWork === 1 ? "job" : "jobs"} you have done.` : "Jobs you have done, on Blueprint or on your own.",

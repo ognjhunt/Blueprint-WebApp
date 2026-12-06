@@ -9,7 +9,7 @@
  * (`RobotPreferenceEditor`), where the site changes it after posting.
  */
 import { useEffect, useRef, useState } from "react";
-import { ROBOT_KINDS, ROBOT_KIND_LABELS, type RobotKind } from "@/lib/robotKinds";
+import { ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, type RobotKind } from "@/lib/robotKinds";
 import { ROBOT_PREFERENCE_ANY, ROBOT_PREFERENCE_HINT, ROBOT_PREFERENCE_LEGEND, ROBOT_PREFERENCE_NOT_SAVED, ROBOT_PREFERENCE_SAVE,
   ROBOT_PREFERENCE_SAVED, parseRobotPreference } from "@/lib/robotPreference";
 import { withCsrfHeader } from "@/lib/csrf";
@@ -39,7 +39,7 @@ export function RobotPreferenceTiles({ id, value, onChange, name, disabled }: { 
         <span className="rp-tile-picture" aria-hidden="true"><AnyRobotIcon /></span>
         <span className="rp-tile-label">{ROBOT_PREFERENCE_ANY}</span>
       </label>
-      {ROBOT_KINDS.map(kind => <label key={kind} className="rp-tile">
+      {ROBOT_KINDS_SHOWN.map(kind => <label key={kind} className="rp-tile">
         <input type="checkbox" name={name} value={kind} checked={value.includes(kind)}
           onChange={() => onChange(nextRobotPreference(value, kind))} />
         <span className="rp-tile-picture" aria-hidden="true"><RobotIcon kind={kind} /></span>

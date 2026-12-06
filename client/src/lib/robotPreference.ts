@@ -11,7 +11,7 @@
  * job emails. An offer that lists no robots is unknown on robots, as an answer the site has not given is: it still fits,
  * and the site's card says "Robots not listed." (owner, 2026-12-02: remove friction).
  */
-import { ROBOT_KINDS, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, type RobotKind } from "./robotKinds";
+import { ROBOT_KINDS, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, robotKindsShown, type RobotKind } from "./robotKinds";
 
 /** The field on the job's record (`inboundRequests/{id}`). */
 export const ROBOT_PREFERENCE_FIELD = "robot_kinds_wanted";
@@ -66,5 +66,5 @@ export const robotWantedLabel = (kind: RobotKind): string => kind === "other" ? 
 export function robotsWantedFact(kinds: unknown): { label: string; value: string } | null {
   const wanted = robotKindsOf(kinds);
   if (!wanted.length) return null;
-  return { label: wanted.length === 1 ? "Robot wanted" : "Robots wanted", value: wanted.map(robotWantedLabel).join(", ") };
+  return { label: wanted.length === 1 ? "Robot wanted" : "Robots wanted", value: robotKindsShown(wanted).map(robotWantedLabel).join(", ") };
 }

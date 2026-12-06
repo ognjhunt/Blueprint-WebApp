@@ -27,7 +27,7 @@ import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
 
 // The kinds of robot (owner, 2026-12-01), in their own small module so the start form's robot preference reads them without
 // this file's screening (`robotKinds.ts`); every name is still exported from here.
-export { ROBOT_KINDS, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, type RobotKind } from "./robotKinds";
+export { ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, robotKindsShown, type RobotKind } from "./robotKinds";
 /**
  * The robots one deployment offer uses (owner, 2026-12-01): each offer says its own (`robotKinds` on the offer's own
  * fields: offer 1's at the record's top level, offers 2 and 3 in `moreOffers`). An offer saved before offers had their own
