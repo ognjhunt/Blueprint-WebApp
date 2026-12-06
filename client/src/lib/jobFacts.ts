@@ -12,14 +12,33 @@
  */
 
 export const JOB_FACTS_HEADING = "A few quick questions help companies answer";
+/** The block of the five about the site (`SITE_JOB_FACT_KEYS`) on the site's job page (`SiteFacts`). */
+export const SITE_FACTS_HEADING = "About your site";
+export const SITE_FACTS_LEAD = "Optional, one tap each. Companies see your answers with your job.";
 /** The one nudge, added to the site's email when a company answers "Need more details" (E1). */
 export const JOB_FACTS_NUDGE = "A few quick answers on your job page may be all they need.";
 
 const GENERAL_JOB_FACT_KEYS = ["weight", "size", "perHour", "hours", "timing"] as const;
 export const JOB_FACT_KEYS = [...GENERAL_JOB_FACT_KEYS, "peakPerMinute", "maxLoadedWeightKg", "palletPattern",
   "incomingLoads", "pickupHandoff", "packPresentation", "itemsPerCase", "machineAccess", "machineCycleSeconds", "inspectionTarget",
-  "route", "routeObstacles", "variation", "areaChange", "funding", "deciderRole", "peopleOnJob"] as const;
+  "route", "routeObstacles", "variation", "areaChange", "funding", "deciderRole", "peopleOnJob",
+  "recording", "training", "peopleNear", "mistakeCost", "siteKind"] as const;
 export type JobFactKey = (typeof JOB_FACT_KEYS)[number];
+
+/**
+ * Five questions an AI-robot deployment company judges a job by (owner, 2026-12-06: the focus is robots run by a learned
+ * policy, `docs/reference/ai-robot-deployment-companies.md`): whether it may record at the work area, whether it may use
+ * those recordings to improve its robot, who is near the work, what a mistake costs, and what kind of place it is.
+ * Asked of every job on its page after posting, in a block of their own (`SiteFacts`), optional, one tap each; never
+ * before "Post my job" and never in the taps after posting. A company reads each only once the site gave it, with the job's other
+ * answers, and the recording and training answers with a line saying they are an answer, not a permission
+ * (`SITE_PERMISSION_HINT` in `companyJobPage.ts`). Never in the job's brief, its digest, the first look, the fit rule,
+ * anything sent to the Pipeline or a public page.
+ */
+export const SITE_JOB_FACT_KEYS = ["recording", "training", "peopleNear", "mistakeCost", "siteKind"] as const satisfies readonly JobFactKey[];
+export const isSiteJobFactKey = (key: JobFactKey) => (SITE_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
+/** The two that are about recording: a company reads them with `SITE_PERMISSION_HINT` beside them. */
+export const PERMISSION_JOB_FACT_KEYS = ["recording", "training"] as const satisfies readonly JobFactKey[];
 
 /**
  * Three questions a company's first call asks (owner, 2026-11-28): whether the job is approved to go ahead, the site's
@@ -58,8 +77,12 @@ const SAME_FACT: Readonly<Partial<Record<JobFactKey, JobFactKey>>> = {
 /** The key itself, then the other key that asks the same fact, if there is one. */
 export const sameFactKeys = (key: JobFactKey): JobFactKey[] => SAME_FACT[key] ? [key, SAME_FACT[key]!] : [key];
 
-/** The catalog before the three: what the job's brief is written from and its digest reads, unchanged. */
-export const KIND_JOB_FACT_KEYS: readonly JobFactKey[] = JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key));
+/**
+ * The catalog before the three and the five about the site: what the job's brief is written from and its digest reads,
+ * unchanged.
+ */
+export const KIND_JOB_FACT_KEYS: readonly JobFactKey[] = JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)
+  && !isSiteJobFactKey(key));
 /** A kind's questions with the three after them (any the list already has stays where it is). */
 export function withDecisionJobFactKeys(keys: readonly JobFactKey[]): JobFactKey[] {
   return [...keys, ...DECISION_JOB_FACT_KEYS.filter(key => !keys.includes(key))];
@@ -193,6 +216,44 @@ export const JOB_FACT_CHOICES = {
     { code: "2_3", label: "2 to 3" },
     { code: "4_10", label: "4 to 10" },
     { code: "over_10", label: "More than 10" },
+    ...unsure,
+  ],
+  recording: [
+    { code: "yes", label: "Yes" },
+    { code: "no_faces_screens", label: "Yes, with faces and screens kept out" },
+    { code: "no", label: "No" },
+    ...unsure,
+  ],
+  training: [
+    { code: "yes", label: "Yes" },
+    { code: "this_site_only", label: "Only for the robot working here" },
+    { code: "no", label: "No" },
+    ...unsure,
+  ],
+  peopleNear: [
+    { code: "no_one", label: "No one" },
+    { code: "staff_pass", label: "Staff pass by" },
+    { code: "staff_alongside", label: "Staff work alongside" },
+    { code: "public", label: "Customers or the public" },
+    ...unsure,
+  ],
+  mistakeCost: [
+    { code: "redone", label: "It is redone, no harm" },
+    { code: "wasted", label: "Product is wasted" },
+    { code: "waits", label: "The line or a customer waits" },
+    { code: "injury", label: "Someone could get hurt" },
+    ...unsure,
+  ],
+  siteKind: [
+    { code: "warehouse", label: "Warehouse or distribution center" },
+    { code: "factory", label: "Factory" },
+    { code: "laundry", label: "Laundry" },
+    { code: "food", label: "Kitchen or food plant" },
+    { code: "store", label: "Store" },
+    { code: "hotel", label: "Hotel" },
+    { code: "care", label: "Hospital or care home" },
+    { code: "lab", label: "Lab" },
+    { code: "other", label: "Other" },
     ...unsure,
   ],
 } as const satisfies Record<JobFactKey, ReadonlyArray<{ code: string; label: string }>>;
@@ -369,6 +430,11 @@ export const JOB_FACT_QUESTIONS: Readonly<Record<JobFactKey, string>> = {
   funding: "Is this job approved to go ahead?",
   deciderRole: "What is your part in the decision?",
   peopleOnJob: "How many people do this job on a shift?",
+  recording: "Could a deployment company record video at the work area while its robot works?",
+  training: "Could the company use those recordings to improve its robot?",
+  peopleNear: "Who is near the work area while the job runs?",
+  mistakeCost: "What happens when the job is done wrong once?",
+  siteKind: "What kind of place is it?",
 };
 
 /**
@@ -454,6 +520,12 @@ export const JOB_FACT_WHY: Readonly<Record<JobFactKey, string>> = {
   funding: "Companies answer approved jobs first.",
   deciderRole: "It tells companies how the decision is made.",
   peopleOnJob: "It shows companies the size of the job today.",
+  // The five about the site: their block says that companies see the answers with the job (`SITE_FACTS_LEAD`).
+  recording: "Your answer is not a permission. Any recording is agreed between you and the company.",
+  training: "Your answer is not a permission. Any use is agreed between you and the company.",
+  peopleNear: "People nearby change how a robot has to work.",
+  mistakeCost: "It shows how careful a robot has to be.",
+  siteKind: "Companies see this with the city and state.",
 };
 
 /** The same answer as a company reads it, one short label per line. */
@@ -480,6 +552,11 @@ export const JOB_FACT_SHORT_LABELS: Readonly<Record<JobFactKey, string>> = {
   funding: "Approval",
   deciderRole: "Who you're talking to",
   peopleOnJob: "People on the job",
+  recording: "Recording at the work area",
+  training: "Using recordings to improve its robot",
+  peopleNear: "People near the work",
+  mistakeCost: "A mistake means",
+  siteKind: "Kind of place",
 };
 
 /**
@@ -610,7 +687,8 @@ function descriptionQuotes(value: unknown, keep: (key: DescriptionReadKey) => bo
 /**
  * The site's answers in the same words on both pages: one line per answered question, in question order. Only the
  * job's own questions (chosen as the site's page chose them, `jobFactKeysFor`), the general five, the three asked once a
- * company applied (`DECISION_JOB_FACT_KEYS`) and any answer read from the site's own description are said.
+ * company applied (`DECISION_JOB_FACT_KEYS`), the five about the site (`SITE_JOB_FACT_KEYS`) and any answer read from the
+ * site's own description are said.
  */
 export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: Pick<JobReading, "kind" | "object"> | null): string[] {
   const clean = sanitizeJobFacts(facts);
@@ -619,11 +697,28 @@ export function jobFactsInWords(facts: unknown, taskFamily?: string, reading?: P
   // An answer read from the site's own description is said whatever the job's questions are: it is the site's own words.
   const read = Object.keys(clean.fromDescription ?? {}) as JobFactKey[];
   const visible = taskFamily || reading?.kind
-    ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS, ...read]) : JOB_FACT_KEYS;
+    ? new Set([...jobFactKeysFor(taskFamily, reading), ...GENERAL_JOB_FACT_KEYS, ...DECISION_JOB_FACT_KEYS, ...SITE_JOB_FACT_KEYS, ...read])
+    : JOB_FACT_KEYS;
   for (const key of visible) {
     const code = clean[key];
     const label = code ? jobFactLabel(key, code) : null;
     if (label) lines.push(`${JOB_FACT_SHORT_LABELS[key]}: ${label}`);
   }
   return lines;
+}
+
+/**
+ * The five about the site (`SITE_JOB_FACT_KEYS`) as rows a company reads with the job's other answers, in their order,
+ * each only once the site gave it ("Not sure yet" as "unsure"): never named as not stated.
+ */
+export function siteJobFactRows(facts: unknown): Array<{ key: JobFactKey; label: string; value: string | null; state: "stated" | "unsure" }> {
+  const answers = sanitizeJobFacts(facts);
+  type Row = { key: JobFactKey; label: string; value: string | null; state: "stated" | "unsure" };
+  return SITE_JOB_FACT_KEYS.flatMap((key): Row[] => {
+    const code = answers?.[key];
+    if (!code) return [];
+    if (code === "unsure") return [{ key, label: JOB_FACT_SHORT_LABELS[key], value: null, state: "unsure" }];
+    const value = jobFactLabel(key, code);
+    return value ? [{ key, label: JOB_FACT_SHORT_LABELS[key], value, state: "stated" }] : [];
+  });
 }

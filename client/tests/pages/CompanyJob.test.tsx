@@ -437,6 +437,20 @@ describe("the company's page for one job", () => {
     expect(glance.getByText(/Pickup · Hours a day/).closest("p")).toHaveTextContent("Not stated yet: Pickup · Hours a day");
   });
 
+  // Owner brief, 2026-12-06: beside the site's recording answers, that an answer is not a permission.
+  it("says beside the site's recording answers that they are an answer to a question, not a permission", async () => {
+    const { SITE_PERMISSION_HINT } = await import("@/lib/companyJobPage");
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ fitSummary: [
+      { key: "recording", label: "Recording at the work area", value: "Yes, with faces and screens kept out", state: "stated" },
+      { key: "training", label: "Using recordings to improve its robot", value: null, state: "unsure" },
+      { key: "siteKind", label: "Kind of place", value: "Laundry", state: "stated" }] }) }) });
+    render(<CompanyJob />);
+    const glance = within(await screen.findByLabelText("The site's answers"));
+    expect(glance.getByText("Recording at the work area").nextElementSibling).toHaveTextContent("Yes, with faces and screens kept out · Not a permission");
+    expect(glance.getByText("Kind of place").nextElementSibling).toHaveTextContent(/^Laundry$/);
+    expect(screen.getByText(SITE_PERMISSION_HINT)).toBeInTheDocument();
+  });
+
   it("leaves the skipped line and the unchecked-answers note out when there is nothing to say", async () => {
     fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ fitSummary: [
       { key: "object", label: "Object", value: "bedside lamp", state: "from_video" }] }) }) });

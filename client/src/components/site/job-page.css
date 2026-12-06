@@ -260,6 +260,9 @@
 .bare-screen .jp-facts-card .jp-facts-saving:empty { height: 0; margin: 0; overflow: hidden; }
 .bare-screen .jp-facts-card .jp-facts-done { margin: 0; font-size: 15px; }
 @media (max-width: 559.98px) { .bare-screen .jp-facts-card .site-job-fact-footer { margin-inline: -16px; padding-inline: 16px; } }
+/* About your site (`SiteFacts`): every question at once, each under a hairline after the lead. */
+.bare-screen .jp-facts-card .site-facts-question { margin-top: var(--jp-4); padding-top: var(--jp-4); border-top: 1px solid var(--jp-divider); }
+.bare-screen .jp-facts-card .site-facts-question .site-job-fact-question { font-size: 16px; }
 
 /* ------------------------------------------------------------------------------------------------ the quick taps */
 /* One question per screen: the bar, then the count and Skip on one row, then the question, its line and its answers on an
