@@ -55,7 +55,7 @@ import {
   REQUESTED_LANES,
 } from "../../client/src/lib/requestTaxonomy";
 import { getDemandAttributionFromContext } from "../../client/src/lib/demandAttribution";
-import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";
+import { allowedArrivalSource } from "../../client/src/lib/arrivalSource";
 import { evaluateStructuredIntake } from "../../client/src/lib/structuredIntake";
 import { triageGateAnswers } from "../../client/src/lib/gateTriage";
 import {
@@ -1737,7 +1737,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
             demandAttribution.buyerChannelSourceCaptureMode,
           buyerChannelSourceRaw: demandAttribution.buyerChannelSourceRaw,
           utm: payload.context?.utm || {},
-          arrivalSource: cleanArrivalSource(payload.context?.arrivalSource),
+          arrivalSource: allowedArrivalSource(payload.context?.arrivalSource),
           userAgent: payload.context?.userAgent || req.get("user-agent") || null,
           timezoneOffset: payload.context?.timezoneOffset ?? null,
           locale: payload.context?.locale || null,
@@ -1940,7 +1940,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
           content: payload.context?.utm?.content || null,
         },
         // Where the site arrived from: five cleaned values at most, or none (`arrivalSource.ts`).
-        arrivalSource: cleanArrivalSource(payload.context?.arrivalSource),
+        arrivalSource: allowedArrivalSource(payload.context?.arrivalSource),
         userAgent: payload.context?.userAgent || req.get("user-agent") || null,
         timezoneOffset: payload.context?.timezoneOffset ?? null,
         locale: payload.context?.locale || null,

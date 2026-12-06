@@ -988,8 +988,9 @@ describe("capture-first workspace intake", () => {
     expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-tagged", context: {
       sourcePageUrl: "https://tryblueprint.io/?ref=meetup&email=someone%40example.com", referrer: "https://news.example/x",
       arrivalSource: { ref: "Meet Up!", utmSource: "x".repeat(300), referrerHost: "news.example", email: "someone@example.com" } } })).status).toBe(201);
+    // The referring host is kept only with the switch on (`arrivalSourceTabStorageOn`): the Privacy Policy does not name it yet.
     expect(state.intakes.at(-1).body.context).toEqual({ sourcePageUrl: "/app", utm: {},
-      arrivalSource: { ref: "meet_up", utmSource: "x".repeat(64), referrerHost: "news.example" } });
+      arrivalSource: { ref: "meet_up", utmSource: "x".repeat(64) } });
     expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-untagged" })).status).toBe(201);
     expect(state.intakes.at(-1).body.context).toEqual({ sourcePageUrl: "/app", utm: {}, arrivalSource: null });
   });

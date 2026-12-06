@@ -2,17 +2,20 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ARRIVAL_SOURCE_STORAGE_KEY,
   ARRIVAL_TAG_MAX_LENGTH,
+  allowedArrivalSource,
   arrivalSourceFrom,
+  arrivalSourceTabStorageOn,
   cleanArrivalSource,
   currentArrivalSource,
   rememberArrivalSource,
+  withArrivalTags,
 } from "@/lib/arrivalSource";
 
 /** Load a page at this address with this referrer, as the browser would. */
-function land(pathAndQuery: string, referrer = "") {
+function land(pathAndQuery: string, referrer = "", on = true) {
   window.history.replaceState(null, "", pathAndQuery);
   Object.defineProperty(document, "referrer", { value: referrer, configurable: true });
-  rememberArrivalSource();
+  rememberArrivalSource(on);
 }
 
 afterEach(() => {
@@ -42,24 +45,52 @@ describe("where a job or an application came from", () => {
     for (const value of [null, undefined, "ref=x", 7, ["ref"]]) expect(cleanArrivalSource(value)).toBeNull();
   });
 
-  it("holds the tag in this tab from arriving to posting: through other pages, a reload and a sign-in that comes back", () => {
+  // Off by default: the Privacy Policy's list of browser storage and of what is collected names neither the tab storage
+  // nor the referring site. Only the owner changes those words.
+  it("is off by default: nothing written to the browser, no referrer, the address's tags only (held in memory)", () => {
+    expect(arrivalSourceTabStorageOn()).toBe(false);
+    land("/?ref=meetup&utm_campaign=dec", "https://news.example/item?id=9", false);
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.getItem(ARRIVAL_SOURCE_STORAGE_KEY)).toBeNull();
+    expect(currentArrivalSource(false)).toEqual({ ref: "meetup", utmCampaign: "dec" });
+    // A move inside the app drops the query; the page keeps the tags in memory.
+    window.history.pushState(null, "", "/contact/site-operator");
+    expect(currentArrivalSource(false)).toEqual({ ref: "meetup", utmCampaign: "dec" });
+    expect(sessionStorage.length).toBe(0);
+    expect(allowedArrivalSource({ ref: "a", referrerHost: "news.example" }, false)).toEqual({ ref: "a" });
+    expect(allowedArrivalSource({ referrerHost: "news.example" }, false)).toBeNull();
+    expect(allowedArrivalSource({ ref: "a", referrerHost: "news.example" }, true)).toEqual({ ref: "a", referrerHost: "news.example" });
+  });
+
+  it("carries ref and utm tags on links to Blueprint's own pages, and nowhere else", () => {
+    const origin = "https://tryblueprint.io", tags = { ref: "meetup", utmSource: "news", referrerHost: "news.example" };
+    expect(withArrivalTags("/contact/site-operator", origin, tags)).toBe("https://tryblueprint.io/contact/site-operator?ref=meetup&utm_source=news");
+    expect(withArrivalTags("/jobs#partner-application", origin, { ref: "x" })).toBe("https://tryblueprint.io/jobs?ref=x#partner-application");
+    expect(withArrivalTags("https://other.example/page", origin, tags)).toBe("https://other.example/page");
+    expect(withArrivalTags("/api/job-outcomes/t", origin, tags)).toBe("/api/job-outcomes/t");
+    expect(withArrivalTags("/?ref=own", origin, tags)).toBe("/?ref=own");
+    expect(withArrivalTags("/start", origin, null)).toBe("/start");
+    expect(withArrivalTags("/start", origin, { referrerHost: "news.example" })).toBe("/start");
+  });
+
+  it("with the switch on, holds the tag in this tab from arriving to posting: through other pages, a reload and a sign-in", () => {
     land("/?ref=meetup&utm_campaign=dec", "https://news.example/item?id=9");
     expect(JSON.parse(sessionStorage.getItem(ARRIVAL_SOURCE_STORAGE_KEY)!)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });
     // A page reached from Blueprint's own, or a sign-in page's return, carries no tag and keeps it.
     land("/sign-in", "http://localhost:3000/");
     land("/app", "");
-    expect(currentArrivalSource()).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });
+    expect(currentArrivalSource(true)).toEqual({ ref: "meetup", utmCampaign: "dec", referrerHost: "news.example" });
     // A new tagged arrival in the same tab is the one that counts.
     land("/?ref=newsletter");
-    expect(currentArrivalSource()).toEqual({ ref: "newsletter" });
+    expect(currentArrivalSource(true)).toEqual({ ref: "newsletter" });
   });
 
-  it("reads the current address when the tab holds nothing, and sets no cookie", () => {
+  it("with the switch on, reads the current address when the tab holds nothing, and sets no cookie", () => {
     const cookies = document.cookie;
     window.history.replaceState(null, "", "/?utm_source=search");
-    expect(currentArrivalSource()).toEqual({ utmSource: "search" });
+    expect(currentArrivalSource(true)).toEqual({ utmSource: "search" });
     sessionStorage.setItem(ARRIVAL_SOURCE_STORAGE_KEY, "not json");
-    expect(currentArrivalSource()).toEqual({ utmSource: "search" });
+    expect(currentArrivalSource(true)).toEqual({ utmSource: "search" });
     land("/?ref=x");
     expect(document.cookie).toBe(cookies);
   });

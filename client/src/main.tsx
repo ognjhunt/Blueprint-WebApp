@@ -18,12 +18,13 @@ import { installClientLogger } from "./utils/clientLogger";
 import { AppRoot } from "./app/AppRoot";
 import { preloadMatchedRoute } from "./app/routes";
 import { HYDRATE_ATTRIBUTE } from "./app/hydration";
-import { rememberArrivalSource } from "./lib/arrivalSource";
+import { carryArrivalTagsOnLinks, rememberArrivalSource } from "./lib/arrivalSource";
 
 installClientLogger();
 // Where this visit came from, kept in this tab until a job or an application is sent (`arrivalSource.ts`); read before
 // any route redirects and drops the address's query.
 rememberArrivalSource();
+carryArrivalTagsOnLinks();
 
 // index.html loads the web fonts non-blocking (media="print" flipped by an
 // inline onload). The production CSP allows that one handler by hash, but a

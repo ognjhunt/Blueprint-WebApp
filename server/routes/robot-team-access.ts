@@ -31,7 +31,7 @@ import { libraryAccessForRequest } from "../utils/robotTeamLibraryAccess";
 import { notifyOwnerOfApplication } from "../utils/ownerApplicationNotice";
 import { checkNewCompanyApplication } from "../utils/companyCheck";
 import { companyJobReturnPath } from "../../client/src/lib/authReturnPath";
-import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";
+import { allowedArrivalSource } from "../../client/src/lib/arrivalSource";
 import { clientIp } from "../utils/clientIp";
 import { APPLICATION_NAME_HOLDS_CONTACT, APPLICATION_WEBSITE_NOT_OWN, applicantNameHoldsContactDetails, applicantWebsiteProblem,
   applicantWebsiteWithScheme }
@@ -79,7 +79,7 @@ export const applicationSchema = z
     returnToJob: z.string().max(130).transform(path => companyJobReturnPath(path) ?? undefined).optional(),
     // Where the company arrived from (`arrivalSource.ts`): only its five keys are kept, each cleaned; anything else is
     // dropped, never refused, so a bad tag never stops an application.
-    arrivalSource: z.unknown().optional().transform(value => cleanArrivalSource(value) ?? undefined),
+    arrivalSource: z.unknown().optional().transform(value => allowedArrivalSource(value) ?? undefined),
   })
   .strict()
   // The site reads the company's name before it presses Accept, so the name carries no contact detail (stress test

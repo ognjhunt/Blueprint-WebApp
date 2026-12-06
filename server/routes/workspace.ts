@@ -12,7 +12,7 @@ import { z } from "zod";
 import { RECORDING_RIGHTS_STATEMENT_VERSIONS } from "../../client/src/lib/recordingRightsStatement";
 import { TASK_CONFIRMATION_VERSIONS } from "../../client/src/lib/taskConfirmationStatement";
 import { DESCRIPTION_AUTHORITY_VERSIONS } from "../../client/src/lib/siteSubmissionAuthority";
-import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";
+import { allowedArrivalSource } from "../../client/src/lib/arrivalSource";
 import {
   buildLegalAcceptanceRecord,
   TERMS_VERSION,
@@ -652,7 +652,7 @@ router.post(
     const identityFields = intakeIdentity(res);
     req.body = {
       ...identityFields, ...answers,
-      context: { ...identityFields.context, arrivalSource: cleanArrivalSource(context?.arrivalSource) },
+      context: { ...identityFields.context, arrivalSource: allowedArrivalSource(context?.arrivalSource) },
       siteName: input.siteLocation,
       taskDescription: input.taskStatement,
       siteTaskGates: {}, siteTaskSpec: input.siteTaskSpec ?? {},

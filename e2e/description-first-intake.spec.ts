@@ -53,8 +53,9 @@ for (const device of ["desktop", "mobile"] as const) {
       });
     });
 
-    // Owner's goal, 2026-12-06: the tag a site arrived with (`ref`, utm source, medium and campaign, and the referring host)
-    // is kept in the tab from the first page to the posted job, through pages without it; nothing else of the address.
+    // Owner's goal, 2026-12-06: the tag a site arrived with (`ref`, utm source, medium and campaign) reaches the posted
+    // job. With the tab storage off (the default, until the Privacy Policy names it) the home page's own link carries the
+    // tags in its address to the form, nothing is written to the browser, and no referring site is read.
     test("keeps the tag the site arrived with, from the home page to the posted job", async ({ page, context, baseURL }) => {
       const bodies: Record<string, any>[] = [];
       await context.route("**/*", async route => {
@@ -71,14 +72,15 @@ for (const device of ["desktop", "mobile"] as const) {
       });
       await page.goto("/?ref=Robot-Week&utm_source=newsletter&utm_medium=email&utm_campaign=dec&job=private-value", {
         referer: "https://news.example/some/path?id=9" });
-      await page.goto("/contact/site-operator");
+      await page.locator('a[href="/contact/site-operator"]').first().click();
+      await expect(page).toHaveURL(/\/contact\/site-operator\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
+      expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
       await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
       await page.getByRole("button", { name: "Post my job", exact: true }).click();
       await expect.poll(() => bodies.length).toBe(1);
-      expect(bodies[0].context.arrivalSource).toEqual({ ref: "robot-week", utmSource: "newsletter", utmMedium: "email", utmCampaign: "dec",
-        referrerHost: "news.example" });
+      expect(bodies[0].context.arrivalSource).toEqual({ ref: "robot-week", utmSource: "newsletter", utmMedium: "email", utmCampaign: "dec" });
       expect(JSON.stringify(bodies[0].context.arrivalSource)).not.toMatch(/private-value|some\/path|id=9/);
     });
 
