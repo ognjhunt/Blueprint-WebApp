@@ -9,6 +9,31 @@ append dated narrative to `AGENTS.md`.
 Entries are newest first. An older entry is history: where it disagrees with
 a newer entry or with `AGENTS.md`, the newer text is right.
 
+## 2026-12-06: the focus is AI robots; a reference list of deployment companies (owner)
+
+The owner, after a round of research went to traditional automation:
+"remember we're focusong on new-age AI robots + policies/brains (not
+traditional robotics) ... we mean stuff that mecka and new age AI companies
+(that are using new AI stuff - fixed arms, humanoids, wheeled humanoids,
+etc.) are doing". And, asking for a list to keep: "so we can always use it
+for reference when we do research/base our criteria/findings on real
+deployment companies we might have in mind? we often forget that we're not
+focused on traditional automation jobs which waste time and money and
+tokens".
+
+- **The list.** `docs/reference/ai-robot-deployment-companies.md`: 46
+  companies in five groups, each checked on its own website on 2026-12-06.
+  None has agreed to anything.
+- **What was there before.** No such list. The seed list
+  (`server/data/robotTeamSeed.ts`, 11 entries), the first look's evidence
+  (`server/data/deploymentEvidence.v2.json`, 30 rows) and the 114 company
+  research records came mostly from traditional automation.
+- **Not a rule.** The focus is for our own research, examples and outreach.
+  Who may post a job and how a company is approved are unchanged.
+- **Models.** The owner's preference the same day: the most capable model for
+  planning and analysis only, the next model down for the working.
+- For agents: `CLAUDE.md`, "Focus: AI robots" and "Which model does what".
+
 ## 2026-12-05, later: no rules for outreach (owner)
 
 The owner, on seeing how many sites the entry below had turned away: "i said

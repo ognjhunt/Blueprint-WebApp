@@ -123,6 +123,12 @@ and on what evidence.
 
 ## The deployment company
 
+- **Who we mean** (owner, 2026-12-06): companies that put AI robots to work at
+  a site, meaning robots run by a learned policy: fixed arms, wheeled arms,
+  humanoids, wheeled humanoids. The checked list is
+  `docs/reference/ai-robot-deployment-companies.md`; use it for research,
+  examples and criteria. Traditional automation is contrast. This is a focus
+  for our own work, not a rule about who may apply.
 - **Approval,** once, by a published rule checked automatically
   (`companyCheck.ts`): approved at once when its work email is tied to its
   website (the same registrable domain, or the website's own home page names
