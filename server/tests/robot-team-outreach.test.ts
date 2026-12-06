@@ -94,7 +94,7 @@ describe("who may read and write the outreach log", () => {
     expect(list).toMatchObject({ ok: true, contacted: 1, doNotContact: 0 });
     expect(list.rows.map((row: { teamId: string }) => row.teamId)).toEqual(["team-a", "team-b"]);
     // A row carries identity, log and flags only: no contact email, capability or description.
-    expect(Object.keys(list.rows[0]).sort()).toEqual(["flags", "name", "outreach", "status", "teamId", "website"]);
+    expect(Object.keys(list.rows[0]).sort()).toEqual(["flags", "name", "outreach", "referenceGroup", "status", "teamId", "website"]);
   });
 
   it("answers 404 for an unknown record", async () => {

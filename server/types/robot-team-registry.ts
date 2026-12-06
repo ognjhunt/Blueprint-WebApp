@@ -199,15 +199,21 @@ export interface RobotTeamRecord {
    * by `recordRobotTeamOutreach`.
    */
   outreach?: RobotTeamOutreach | null;
+  /** On a record the owner added by hand on the outreach page ("Add a company"): the signed-in staff member. */
+  addedBy?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export const ROBOT_TEAM_OUTREACH_SCHEMA_VERSION = "robot_team_outreach.v1" as const;
-export const ROBOT_TEAM_OUTREACH_CHANNELS = ["email", "phone", "in_person", "other"] as const;
+/** `web_form`: the company's own contact form, for companies reached only that way. */
+export const ROBOT_TEAM_OUTREACH_CHANNELS = ["email", "web_form", "phone", "in_person", "other"] as const;
 export type RobotTeamOutreachChannel = (typeof ROBOT_TEAM_OUTREACH_CHANNELS)[number];
-/** What they said. `asked_to_stop` sets "do not contact", which then stays set. */
-export const ROBOT_TEAM_OUTREACH_ANSWERS = ["no_reply_yet", "replied", "applied", "not_interested", "asked_to_stop"] as const;
+/**
+ * What they said. `would_look`: they said they would look at jobs, short of applying. `asked_to_stop` sets "do not
+ * contact", which then stays set.
+ */
+export const ROBOT_TEAM_OUTREACH_ANSWERS = ["no_reply_yet", "replied", "would_look", "applied", "not_interested", "asked_to_stop"] as const;
 export type RobotTeamOutreachAnswer = (typeof ROBOT_TEAM_OUTREACH_ANSWERS)[number];
 
 /** The latest outreach state of one record. Dates are calendar days, `YYYY-MM-DD`. */

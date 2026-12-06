@@ -172,8 +172,8 @@ export async function getRobotTeam(id: string): Promise<RobotTeamRecord | null> 
 function readTeamRecord(record: RobotTeamRecord): RobotTeamRecord {
   // The outreach log is the owner's alone (`robotTeamOutreach`). Leaving it out
   // here keeps it out of every match, page and response built from a registry
-  // read; writes merge, so the stored log is kept.
-  const { outreach: _outreach, ...registry } = record;
+  // read; writes merge, so the stored log is kept. Who added a record by hand on the outreach page is the owner's too.
+  const { outreach: _outreach, addedBy: _addedBy, ...registry } = record;
   return withEffectiveStatus(currentConfidenceTeam(registry));
 }
 

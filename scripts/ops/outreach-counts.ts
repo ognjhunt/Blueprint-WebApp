@@ -55,7 +55,7 @@ if (!db) { console.log("no-credentials"); process.exit(2); }
 const req = createRequire(runtimePath);
 const util = (name: string) => req(`${root}/server/utils/${name}.ts`);
 const { companyMaySeeJobs } = util("companyTerms"), { teamJobAccess } = util("teamJobAccess"), { isInternalTestJob } = util("internalTestJob");
-const { isApprovedNotYetIn, tallyBySource, shareToFirstAnswerNumbers, introductionsByFurthestState } = util("goalCounts");
+const { isApprovedNotYetIn, sourceCounts, shareToFirstAnswerNumbers, introductionsByFurthestState } = util("goalCounts");
 const { COMPANY_JOB_VIEWS_COLLECTION } = util("companyJobViews");
 const { siteWalkthroughIdentity } = util("siteWalkthrough"), { storedCompanyClip } = util("websiteCompanyClip"), { storedCompanySimulation } = util("websiteCompanySimulation");
 const tally = (keys: string[]) => JSON.stringify(keys.reduce((m: Record<string, number>, k) => (m[k] = (m[k] ?? 0) + 1, m), {}));
@@ -75,14 +75,13 @@ console.log("approved_by_rule", access.filter((r: any) => r.decidedBy === "auto:
 console.log("companies_that_may_see_jobs", access.filter((r: any) => companyMaySeeJobs(r)).length);
 console.log("sign_in_links_used", await count(db.collection("companySignInLinkUses")));
 const jobs = (await db.collection("inboundRequests").get()).docs;
-const states: string[] = []; const withdrawals: string[] = []; const siteJobSources: unknown[] = [];
+const states: string[] = []; const withdrawals: string[] = [];
 const testJobIds = new Set<string>(); const sharedJobs: Array<{ id: string; sharedAtIso: unknown }> = [];
 for (const d of jobs) {
   const r: any = d.data();
   if (r.capture_withdrawal) withdrawals.push(`acknowledged=${r.capture_withdrawal.pipelineAcknowledged === true}|deleted=${r.capture_withdrawal.deletionConfirmed === true}`);
   if (isInternalTestJob(r)) testJobIds.add(d.id);
   if (isInternalTestJob(r) || r?.request?.buyerType !== "site_operator") continue;
-  siteJobSources.push(r?.context?.arrivalSource);
   if (r?.company_auto_send?.sentAtIso) sharedJobs.push({ id: d.id, sharedAtIso: r.company_auto_send.sentAtIso });
   const { captureId } = siteWalkthroughIdentity(d.id, r);
   const [briefS, sessS] = await Promise.all([db.collection("siteTaskBriefs").doc(d.id).get(), db.collection("captureUploadSessions").doc(captureId).get()]);
@@ -132,9 +131,11 @@ console.log("account_deletion_age_alerts", tally((await db.collection("opsAccoun
 /* ------------------------------------------------- the owner's goal (2026-12-06) */
 const notYetIn = access.filter((r: any) => isApprovedNotYetIn(r));
 console.log("approved_not_yet_in", notYetIn.length, tally(notYetIn.map((r: any) => `decided_age_days=${days(r.decidedAtIso)}`)));
-console.log("site_jobs_by_source", JSON.stringify(tallyBySource(siteJobSources)));
-console.log("applications_by_source", JSON.stringify(tallyBySource(access.filter((r: any) => r.source !== "invite").map((r: any) => r.arrivalSource))),
-  "approved_by_source", JSON.stringify(tallyBySource(access.filter((r: any) => r.status === "approved").map((r: any) => r.arrivalSource))));
+// The same three tallies the owner's outreach page shows (`sourceCounts`, `/admin/outreach`).
+const bySource = sourceCounts({ access, siteJobs: jobs.map((d: any) => d.data()) });
+console.log("site_jobs_by_source", JSON.stringify(bySource.siteJobsBySource));
+console.log("applications_by_source", JSON.stringify(bySource.applicationsBySource),
+  "approved_by_source", JSON.stringify(bySource.approvedBySource));
 const shared: Array<{ sharedAtIso: unknown; answers: any[] }> = [];
 for (const job of sharedJobs) {
   const jobAnswers = (await db.collection("inboundRequests").doc(job.id).collection("robotTeamInterest")

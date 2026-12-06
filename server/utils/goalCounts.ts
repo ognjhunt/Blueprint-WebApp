@@ -8,6 +8,7 @@
  * own campaign label or a website's host name, cleaned when it was stored and cleaned again here (`arrivalSource.ts`).
  */
 import { cleanArrivalSource } from "../../client/src/lib/arrivalSource";
+import { isInternalTestJob } from "./internalTestJob";
 import { companyMaySeeJobs, isApprovedDeploymentCompanyRecord } from "./companyTerms";
 import { latestAnswerOf, outcomesOf, type IntroductionLike } from "./jobOutcomeGate";
 import { isResponse, median } from "./marketplaceNumbers";
@@ -34,6 +35,26 @@ export function tallyBySource(sources: ReadonlyArray<unknown>): Record<string, n
   const out: Record<string, number> = {};
   for (const source of sources) { const key = arrivalSourceKey(source); out[key] = (out[key] ?? 0) + 1; }
   return out;
+}
+
+/** Applications (not the owner's invitations), approved companies and site jobs (not test jobs), each by source tag. */
+export interface SourceCounts {
+  applicationsBySource: Record<string, number>;
+  approvedBySource: Record<string, number>;
+  siteJobsBySource: Record<string, number>;
+}
+
+/**
+ * The three tallies by source that `scripts/ops/outreach-counts.ts` prints and the owner's outreach page shows: over
+ * `robotTeamAccess` records and `inboundRequests` records already read. Tags and counts only.
+ */
+export function sourceCounts(input: { access: ReadonlyArray<Data>; siteJobs: ReadonlyArray<Data> }): SourceCounts {
+  return {
+    applicationsBySource: tallyBySource(input.access.filter(record => record?.source !== "invite").map(record => record?.arrivalSource)),
+    approvedBySource: tallyBySource(input.access.filter(record => record?.status === "approved").map(record => record?.arrivalSource)),
+    siteJobsBySource: tallyBySource(input.siteJobs.filter(job => !isInternalTestJob(job) && job?.request?.buyerType === "site_operator")
+      .map(job => job?.context?.arrivalSource)),
+  };
 }
 
 /** An approved deployment company that cannot see jobs yet: it has not accepted the current Terms signed in. */

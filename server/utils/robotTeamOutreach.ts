@@ -23,6 +23,8 @@ import crypto from "node:crypto";
 import { z } from "zod";
 
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { aiRobotReferenceEntry, referenceSiteOf, type AiRobotReferenceGroup } from "../../client/src/data/aiRobotReferenceList";
+import { applicantWebsiteWithScheme } from "../../client/src/lib/companyApplicant";
 import {
   ROBOT_TEAM_OUTREACH_ANSWERS,
   ROBOT_TEAM_OUTREACH_CHANNELS,
@@ -138,13 +140,19 @@ export interface RobotTeamOutreachRow {
   status: RobotTeamRecord["status"];
   outreach: RobotTeamOutreach | null;
   flags: RobotTeamOutreachFlag[];
+  /**
+   * The website is on the AI-robot reference list (`aiRobotReferenceList.ts`): its group, A to E. Information for the
+   * owner only; it changes nothing about who may apply or be approved.
+   */
+  referenceGroup: AiRobotReferenceGroup | null;
 }
 
 export function outreachRow(id: string, record: Partial<RobotTeamRecord>): RobotTeamOutreachRow {
   const outreach = record.outreach ?? null;
-  return { teamId: id, name: typeof record.name === "string" ? record.name : id,
-    website: typeof record.website === "string" ? record.website : null,
-    status: (record.status ?? "prospect") as RobotTeamRecord["status"], outreach, flags: outreachFlags(outreach) };
+  const website = typeof record.website === "string" ? record.website : null;
+  return { teamId: id, name: typeof record.name === "string" ? record.name : id, website,
+    status: (record.status ?? "prospect") as RobotTeamRecord["status"], outreach, flags: outreachFlags(outreach),
+    referenceGroup: aiRobotReferenceEntry(website)?.group ?? null };
 }
 
 export async function getRobotTeamOutreach(teamId: string): Promise<RobotTeamOutreachRow | null> {
@@ -158,4 +166,55 @@ export async function listRobotTeamOutreach(limit = 500): Promise<RobotTeamOutre
   const snapshot = await db.collection(ROBOT_TEAMS_COLLECTION).limit(Math.max(1, Math.min(limit, 1000))).get();
   return snapshot.docs.map((doc) => outreachRow(doc.id, doc.data() as RobotTeamRecord))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "Add a company": a name and a website. Typed without https://, the website is read as https. */
+export const researchCompanySchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  website: z.string().trim().min(3).max(300).transform(applicantWebsiteWithScheme)
+    .refine(value => /^https?:\/\//i.test(value) && URL.canParse(value) && referenceSiteOf(value) !== null,
+      { message: "Check the website's address, such as example.com." }),
+}).strict();
+
+/** A website's host without `www.`, for "this domain already has a record". */
+export function websiteDomain(website: string | null | undefined): string | null {
+  return referenceSiteOf(website)?.split("/")[0] ?? null;
+}
+
+function idSlug(name: string): string {
+  return name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "company";
+}
+
+export type ResearchCompanyWrite =
+  | { status: "ok"; row: RobotTeamOutreachRow }
+  | { status: "domain_exists"; domain: string; existing: { teamId: string; name: string } }
+  | { status: "unavailable" };
+
+/**
+ * The owner adds a company to the research list by hand: a record of the same shape and status as the researched
+ * prospects (`scripts/seed-robot-teams.ts`): a prospect with no capability on record, plus who added it. A website whose
+ * domain (its host without `www.`) already has a record is refused, with that record named.
+ */
+export async function addResearchCompany(params: { name: string; website: string; addedBy: string; now?: () => string }):
+  Promise<ResearchCompanyWrite> {
+  if (!db) return { status: "unavailable" };
+  const store = db;
+  const at = (params.now ?? (() => new Date().toISOString()))();
+  const domain = websiteDomain(params.website);
+  if (!domain) return { status: "unavailable" };
+  const collection = store.collection(ROBOT_TEAMS_COLLECTION);
+  return store.runTransaction(async tx => {
+    const existing = await tx.get(collection.limit(2000));
+    const docs = (existing as unknown as { docs: Array<{ id: string; data: () => Partial<RobotTeamRecord> }> }).docs;
+    const same = docs.find(doc => websiteDomain(doc.data().website) === domain);
+    if (same) return { status: "domain_exists", domain, existing: { teamId: same.id, name: String(same.data().name ?? same.id) } } as const;
+    const taken = new Set(docs.map(doc => doc.id));
+    const base = `team-${idSlug(params.name)}`;
+    let id = base;
+    for (let n = 2; taken.has(id); n += 1) id = `${base}-${n}`;
+    const record: RobotTeamRecord = { id, name: params.name, website: params.website, status: "prospect",
+      capability: {}, fieldProvenance: {}, createdAt: at, updatedAt: at, addedBy: params.addedBy };
+    tx.set(collection.doc(id), record);
+    return { status: "ok", row: outreachRow(id, record) } as const;
+  });
 }
