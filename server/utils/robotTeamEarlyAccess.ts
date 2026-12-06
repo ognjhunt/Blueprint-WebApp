@@ -87,6 +87,24 @@ export interface RobotTeamAccessRecord extends RobotTeamAccessApplication {
   noteForCompany?: boolean;
   /** Earlier decisions on this record, oldest first, kept when a declined company applied again (owner, 2026-12-02). */
   decisionHistory?: AccessDecisionHistoryEntry[];
+  /**
+   * Each time the approval email went again with a fresh set-up link, newest last (`approvedCompanyLinks.ts`): the owner's
+   * "Send a new link", or the one automatic reminder before the link lapses. Kept to the latest 20.
+   */
+  linkSends?: ApprovalLinkSend[];
+  /** The one automatic reminder for an approval (its `decidedAtIso`): never sent twice for the same approval. */
+  approvalReminder?: { revision: string; sentAtIso: string; outboxId: string | null } | null;
+}
+
+/** One send of the approval email with a fresh set-up link. */
+export interface ApprovalLinkSend {
+  atIso: string;
+  by: "owner" | "reminder";
+  /** The signed-in staff member who pressed "Send a new link"; absent on a reminder. */
+  actor?: string | null;
+  /** The approval it was sent for. */
+  revision: string;
+  outboxId: string | null;
 }
 
 /** One earlier decision, as it stood when the company applied again. */

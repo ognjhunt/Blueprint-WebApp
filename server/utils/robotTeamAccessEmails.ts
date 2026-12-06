@@ -105,13 +105,19 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
   record: RobotTeamAccessRecord;
   /** An approved team asked for a fresh link: at most one per approval an hour. */
   resend?: boolean;
-}): Promise<{ notification: AccessEmailNotification; write: () => void }> {
+  /**
+   * The approval email again, with a fresh link, under its own key: the owner's "Send a new link" (one per minute) or the
+   * one reminder before the link lapses (`approvedCompanyLinks.ts`). Approved only; it replaces the hourly key.
+   */
+  resendKey?: string;
+}): Promise<{ notification: AccessEmailNotification; write: () => void; created: boolean }> {
   if (!db) throw new Error("firestore_unavailable");
   // An approval is announced once.
-  const resendHour = params.resend && params.kind === "robot_team_access_approved"
+  const keyed = params.resendKey && params.kind === "robot_team_access_approved" ? params.resendKey : null;
+  const resendHour = params.resend && params.kind === "robot_team_access_approved" && !keyed
     ? new Date().toISOString().slice(0, 13) : null;
   const revision = params.record.decidedAtIso ?? params.record.updatedAtIso;
-  const stamp = resendHour ? `resend-${revision}-${resendHour}` : revision;
+  const stamp = keyed ? `resend-${revision}-${keyed}` : resendHour ? `resend-${revision}-${resendHour}` : revision;
   const outboxId = `${params.kind}:${params.recordId}:${stamp}`;
   const ref = db.collection(CAPTURE_OUTBOX_COLLECTION).doc(outboxId);
   let current = await transaction.get(ref);
@@ -148,6 +154,7 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
         : outboxStatus && rowAwaitsDelivery(row, Date.now()) ? "queued" : "needs_attention",
       outboxStatus, outboxId: existingOutboxId },
       write: () => undefined,
+      created: false,
     };
   }
   const message = params.kind === "robot_team_access_declined" ? accessDeclinedEmail(params.record) : accessApprovedEmail(params.record);
@@ -165,7 +172,7 @@ export async function prepareAccessEmail(transaction: FirebaseFirestore.Transact
     },
   });
   return { notification: { status: "queued", outboxStatus: "pending", outboxId },
-    write: () => { transaction.create(ref, entry); } };
+    write: () => { transaction.create(ref, entry); }, created: true };
 }
 
 /**

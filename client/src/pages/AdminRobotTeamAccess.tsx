@@ -41,7 +41,29 @@ type Application = {
   companyCheck?: CompanyCheck | null;
   /** The latest 90-day re-check of a company the rule approved (`recheckApprovedCompanies`). */
   companyRecheck?: (CompanyCheck & { failuresInARow?: number }) | null;
+  /** An approved deployment company that has not got in yet: its emailed set-up link (`approvedCompanyLinks.ts`). */
+  approvalLink?: { notYetIn: true; lastLinkAtIso: string | null; lapsesAtIso: string | null; lapsed: boolean | null } | null;
+  /** Each send of the approval email with a fresh link: the owner's "Send a new link", or the one reminder. */
+  linkSends?: Array<{ atIso: string; by: "owner" | "reminder"; actor?: string | null }> | null;
 };
+
+export const APPROVED_NOT_IN_YET = "Approved, not in yet";
+export const SEND_A_NEW_LINK = "Send a new link";
+
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** When the company's emailed set-up link lapses, or that it has; said plainly when it is not on record. */
+export function approvalLinkLine(link: NonNullable<Application["approvalLink"]>): string {
+  if (!link.lastLinkAtIso || !link.lapsesAtIso) return "When its set-up link lapses is not on record.";
+  return link.lapsed ? `Set-up link emailed ${when(link.lastLinkAtIso)}. It lapsed ${when(link.lapsesAtIso)}.`
+    : `Set-up link emailed ${when(link.lastLinkAtIso)}. It lapses ${when(link.lapsesAtIso)}.`;
+}
+
+/** One line of the link history. */
+export function linkSendLine(send: NonNullable<Application["linkSends"]>[number]): string {
+  return send.by === "reminder" ? `${when(send.atIso)}: reminder with a new link sent automatically`
+    : `${when(send.atIso)}: new link sent${send.actor ? ` by ${send.actor}` : ""}`;
+}
 
 /** The latest re-check: still passes, or what no longer does. Access is never changed by it; the owner decides. */
 function CompanyRecheckSummary({ check }: { check: CompanyCheck & { failuresInARow?: number } }) {
@@ -279,6 +301,26 @@ export default function AdminRobotTeamAccess() {
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not refresh the invitation."); }
   }
 
+  const [linkNote, setLinkNote] = useState<{ id: string; text: string } | null>(null);
+  async function sendNewLink(application: Application) {
+    setUpdating(application.id);
+    setError(null);
+    setLinkNote(null);
+    try {
+      const response = await fetch(`/api/admin/robot-team-access/${encodeURIComponent(application.id)}/new-link`, {
+        method: "POST", credentials: "include", headers: await withFirebaseAuthHeaders(currentUser, await withCsrfHeader({})) });
+      const data = await response.json().catch(() => ({})) as { error?: string; sent?: boolean; alreadyQueued?: boolean };
+      if (!response.ok) throw new Error(data.error || "The new link could not be sent.");
+      setLinkNote({ id: application.id, text: data.sent ? "New link queued. The send is recorded below."
+        : "A new link already went in the last minute. Nothing more was sent." });
+      await queryClient.invalidateQueries({ queryKey: ["admin-robot-team-access"] });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "The new link could not be sent.");
+    } finally {
+      setUpdating(null);
+    }
+  }
+
   async function decide(application: Application, status: "approved" | "declined") {
     // Approve is one press. Decline asks for an optional note for the company (its application page shows it).
     const note = status === "approved" ? "" : window.prompt(DECLINE_NOTE_PROMPT, "");
@@ -343,6 +385,7 @@ export default function AdminRobotTeamAccess() {
                   {application.partnerRole ? <StatusChip tone="info" square>{application.partnerRole === "deployment" ? "deployment partner" : "technology provider"}</StatusChip> : null}
                   {application.source === "invite" ? <StatusChip tone="info" square>invited</StatusChip> : null}
                   {application.decidedBy?.startsWith("auto:") ? <StatusChip tone="info" square>auto-approved</StatusChip> : null}
+                  {application.approvalLink ? <StatusChip tone="warn" square>{APPROVED_NOT_IN_YET}</StatusChip> : null}
                   <StatusChip tone={statusTone(application.status)} square>{application.status}</StatusChip>
                 </div>
               </div>
@@ -372,12 +415,20 @@ export default function AdminRobotTeamAccess() {
               ) : null}
               {application.companyCheck ? <CompanyCheckSummary check={application.companyCheck} /> : null}
               {application.companyRecheck ? <CompanyRecheckSummary check={application.companyRecheck} /> : null}
+              {application.approvalLink ? <p className="text-sm text-runway-text" aria-label="Set-up link">{approvalLinkLine(application.approvalLink)}</p> : null}
+              {application.linkSends?.length ? <div className="text-sm text-runway-body" aria-label="Link sends">
+                <p className="runway-meta">Link sends</p>
+                <ul className="mt-1 grid gap-1">{application.linkSends.map(send => <li key={`${send.atIso}-${send.by}`}>{linkSendLine(send)}</li>)}</ul>
+              </div> : null}
               {application.decisionNote ? <p className="border border-runway-line bg-runway-black p-3 text-sm text-runway-body">{application.noteForCompany ? <span className="runway-meta">Shown to the company: </span> : null}{application.decisionNote}{application.decidedBy ? ` — ${application.decidedBy}` : ""}</p> : null}
               <div className="flex flex-wrap gap-3 border-t border-line pt-4">
+                {application.approvalLink ? <Button variant="secondary" iconLeft={<Send />} disabled={updating === application.id}
+                  onClick={() => void sendNewLink(application)}>{SEND_A_NEW_LINK}</Button> : null}
                 {application.status === "approved" && <Button variant="secondary" onClick={() => void refreshInvitation(application)}>Get invitation link</Button>}
                 <Button variant="secondary" iconLeft={<Check />} disabled={updating === application.id || application.status === "approved"} onClick={() => decide(application, "approved")}>Approve</Button>
                 <Button variant="danger" iconLeft={<X />} disabled={updating === application.id || application.status === "declined"} onClick={() => decide(application, "declined")}>Decline</Button>
                 {updating === application.id ? <span className="inline-flex items-center gap-2 text-sm text-runway-mute"><Clock3 className="h-4 w-4" />Saving…</span> : null}
+                {linkNote?.id === application.id ? <span role="status" className="text-sm text-runway-mute">{linkNote.text}</span> : null}
               </div>
             </Card>
           ))}
