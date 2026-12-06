@@ -50,8 +50,12 @@ describe("build output", () => {
   it("ships prerendered pages for the simplified public IA and direct access flows", () => {
     [
       "index.html",
+      // The 2026-12-06 redesign: /post and /questions are the addresses a person reads; /beta and /contact/site-operator
+      // still render for every link already sent; /partners lands on /jobs, so no page is prerendered for it.
+      "post/index.html",
+      "questions/index.html",
       "beta/index.html",
-      "partners/index.html",
+      "jobs/index.html",
       "contact/robot-team/index.html",
       "contact/site-operator/index.html",
       "sign-in/index.html",
@@ -68,6 +72,7 @@ describe("build output", () => {
     // Terms 2026-11-21.1 (owner, 2026-11-21: no outside customer bought a pre-beta balance): the refunds page is gone and
     // /refunds redirects to /terms, so no page is prerendered for it.
     expect(fs.existsSync(distPath("refunds/index.html"))).toBe(false);
+    expect(fs.existsSync(distPath("partners/index.html"))).toBe(false);
     // How it works is part of the home page (2026-11-23); /how-it-works redirects there.
     expect(fs.existsSync(distPath("how-it-works/index.html"))).toBe(false);
   });
@@ -90,8 +95,9 @@ describe("build output", () => {
   it("prerenders How it works with the job packet, and no page for the folded addresses", () => {
     const html = fs.readFileSync(distPath("index.html"), "utf8");
     // Describe and post (owner, 2026-11-29): a video is optional, said as a small aside under the three steps.
-    expect(html).toContain("Your own words, the place and a few taps.");
-    expect(html).toContain("Post it, and approved companies see your job. Any offers that fit show on your page.");
+    // The 2026-12-06 redesign: each step with its fact and its line.
+    expect(html).toContain("Your own words, the address and an email.");
+    expect(html).toContain("They see the job and your answers. Not your name, street address or contact details.");
     expect(html).toContain("Add a video any time.");
     expect(html).not.toContain("Film one full round on your phone");
     expect(html).not.toContain("can see a summary");
@@ -118,7 +124,7 @@ describe("build output", () => {
       expect(fs.readFileSync(distPath(route, "index.html"), "utf8")).toContain('method="post"');
     }
     const signup = fs.readFileSync(distPath("signup/business/index.html"), "utf8");
-    expect(signup).toContain('href="/contact/site-operator"');
+    expect(signup).toContain('href="/post"');
     expect(signup).not.toContain('type="password"');
     expect(signup).not.toContain('id="email"');
   });
@@ -141,7 +147,7 @@ describe("build output", () => {
     expect(html).not.toContain('aria-label="Early access application"');
     expect(html).not.toContain('aria-label="Early access"');
     expect(html).not.toContain('role="status">Loading…');
-    const partners = fs.readFileSync(distPath("partners/index.html"), "utf8");
+    const partners = fs.readFileSync(distPath("jobs/index.html"), "utf8");
     expect(partners).toContain('aria-label="Deployment company application"');
     // Static markup is replaced on mount; accepting input beforehand loses it.
     expect(partners).toMatch(/<fieldset disabled=""/);
@@ -204,7 +210,7 @@ describe("build output", () => {
   it("includes core public routes without fixture site detail pages in the sitemap", () => {
     const sitemap = fs.readFileSync(distPath("sitemap.xml"), "utf8");
 
-    ["/", "/beta", "/jobs", "/companies", "/contact/site-operator", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
+    ["/", "/questions", "/jobs", "/companies", "/post", "/contact/robot-team", "/privacy", "/terms"].forEach((route) => {
       expect(sitemap).toContain(`<loc>https://tryblueprint.io${route}</loc>`);
     });
     // Spec 10 added /companies.
@@ -238,6 +244,9 @@ describe("build output", () => {
       "<loc>https://tryblueprint.io/sites/siteworld-f5fd54898cfb</loc>",
       "<loc>https://tryblueprint.io/partners/deployment</loc>",
       "<loc>https://tryblueprint.io/partners/technology</loc>",
+      "<loc>https://tryblueprint.io/partners</loc>",
+      "<loc>https://tryblueprint.io/beta</loc>",
+      "<loc>https://tryblueprint.io/contact/site-operator</loc>",
     ].forEach((url) => {
       expect(sitemap).not.toContain(url);
     });
@@ -254,7 +263,7 @@ describe("build output", () => {
     expect(robots).toContain("Allow: /");
     expect(robots).toContain("Disallow: /world-models/*/workspace");
     expect(llms).toContain("## Public pages");
-    expect(llms).toContain("https://tryblueprint.io/contact/site-operator");
+    expect(llms).toContain("- [Post a job (sites)](https://tryblueprint.io/post)");
     expect(llms).toContain("- [Find jobs (deployment companies): apply to see jobs](https://tryblueprint.io/jobs)");
     expect(llms).toContain("Deployment companies apply at https://tryblueprint.io/jobs. Blueprint approves each company before it sees jobs.");
     // Internal style notes and the retired run name are not published (launch copy, 2026-11-20).
@@ -287,7 +296,7 @@ describe("build output", () => {
     expect(llmsFull).toContain("Once a site and a company agree to meet, the company gets the site's name, address and contact details, and the site gets the company's name and contact details.");
     expect(llmsFull).not.toMatch(/approves by hand\. Each job|Some jobs are held/);
     expect(llmsFull).not.toMatch(/only the summary the site approved|never sees the video/);
-    expect(llms).toContain("https://tryblueprint.io/beta");
+    expect(llms).toContain("https://tryblueprint.io/questions");
     // The home page's words (owner, 2026-11-12 ~19:15Z: the outcome, not "job packet"). No early trial is described (dropped 2026-11-14).
     expect(llms).toContain("Post a job for robots.");
     expect(llms).not.toMatch(/early trial|openly available robot software/i);
@@ -302,13 +311,16 @@ describe("build output", () => {
 
   it("prerenders the approved homepage and both inquiry personas in the shared theme", () => {
     const homeHtml = fs.readFileSync(distPath("index.html"), "utf8");
-    const siteHtml = fs.readFileSync(distPath("contact/site-operator/index.html"), "utf8");
+    const siteHtml = fs.readFileSync(distPath("post/index.html"), "utf8");
     const robotHtml = fs.readFileSync(distPath("contact/robot-team/index.html"), "utf8");
     expect(homeHtml).toContain("Post a job for robots.");
-    expect(homeHtml).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
+    expect(homeHtml).toContain("Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.");
     expect(homeHtml).toContain("Describe the job");
     expect(homeHtml).toContain("Choose who to meet");
-    expect(homeHtml).toContain("Free for sites");
+    expect(homeHtml).toContain("Free for sites and for deployment companies.");
+    // The 2026-12-06 redesign: the six example jobs, each side's steps.
+    expect(homeHtml).toContain("Start from an example");
+    expect(homeHtml).toContain("Answer jobs");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
     // Nothing here is a test at your site or a safety check. is this just outdated?"); the Terms keep their own sentence.
     expect(homeHtml).not.toContain("We take pick-up-and-put-down jobs best.");
@@ -327,16 +339,17 @@ describe("build output", () => {
     expect(homeHtml).toContain('rel="canonical" href="https://tryblueprint.io/"');
     expect(homeHtml).toContain('type="application/ld+json"');
     expect(homeHtml).not.toContain("The site pays nothing");
-    for (const file of ["index.html", "contact/robot-team/index.html", "contact/site-operator/index.html"]) {
+    for (const file of ["index.html", "contact/robot-team/index.html", "post/index.html", "contact/site-operator/index.html"]) {
       expect(fs.readFileSync(distPath(file), "utf8")).not.toMatch(/two (?:compatible|frozen|candidates|policies)/i);
     }
     // The start form is in the prerendered page, ready to type in (walk finding F1, 2026-12-02: a slow phone saw only
     // "Loading…" for about 5 s). Static HTML still cannot submit anything: its button is held until the page's script
     // runs, and the device's saved copy is taken up before anything is sent (SiteCaptureStart.tsx).
-    expect(siteHtml).toContain("Start a job");
+    expect(siteHtml).toContain("Post a job");
     expect(siteHtml).not.toContain("Loading…");
-    expect(siteHtml).toContain('aria-label="Start a job"');
-    expect(siteHtml).toMatch(/<form [^>]*method="post"[^>]*aria-label="Start a job"/);
+    expect(siteHtml).toContain('aria-label="Post a job"');
+    expect(siteHtml).toMatch(/<form [^>]*method="post"[^>]*aria-label="Post a job"/);
+    expect(siteHtml).toContain('rel="canonical" href="https://tryblueprint.io/post"');
     expect(siteHtml).toContain('id="start-task"');
     expect(siteHtml).toContain(">Describe the job</label>");
     expect(siteHtml).toMatch(/<button type="submit" class="bare-button" disabled=""[^>]*>Post my job<\/button>/);
@@ -391,7 +404,7 @@ describe("build output", () => {
     // above is reading the real public bundle, so removing one because the copy
     // moved would quietly make the whole check vacuous. "Site-funded Task
     // Evaluation Run" left the site page when it stopped leading with a screen.
-    expect(browserJavaScript).toContain("Describe one repetitive job and see who wants to deploy robots for it.");
+    expect(browserJavaScript).toContain("Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.");
     // The start form asks for the job on its first screen (owner, 2026-11-20), as detailed as the site likes (2026-11-30).
     expect(browserJavaScript).toContain("The more you tell companies, the better they can answer.");
   });
@@ -406,21 +419,22 @@ describe("build output", () => {
     expect(html).toContain('class="minimal-site"');
     expect(html).toContain('href="/companies"');
     expect(html).not.toMatch(/\bpilot\b/i);
-    expect(fs.readFileSync(distPath("index.html"), "utf8")).toContain("Browse deployment companies");
+    // Linked from the footer on every page (the home page's own link went with the 2026-12-06 redesign).
+    expect(fs.readFileSync(distPath("index.html"), "utf8")).toContain('href="/companies"');
     const { patterns } = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "dist", "app-route-patterns.json"), "utf8")) as { patterns: string[] };
     expect(patterns).toEqual(expect.arrayContaining(["/companies", "/companies/:slug"]));
   });
 
   // The start form needs no Firebase to be drawn or typed in: the sign-in is checked only for a browser holding a session.
   it("keeps Firebase out of what the start form preloads", () => {
-    const html = fs.readFileSync(distPath("contact/site-operator/index.html"), "utf8");
+    const html = fs.readFileSync(distPath("post/index.html"), "utf8");
     const preloaded = [...html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((match) => match[1]);
     expect(preloaded.length).toBeGreaterThan(0);
     for (const file of preloaded) expect(file).not.toMatch(/firebase/);
   });
 
   it("keeps charting, Firebase and Sentry out of what a marketing page preloads", () => {
-    for (const page of ["index.html", "beta/index.html", "partners/index.html"]) {
+    for (const page of ["index.html", "questions/index.html", "jobs/index.html"]) {
       const html = fs.readFileSync(distPath(page), "utf8");
       const preloaded = [...html.matchAll(/(?:src|href)="\/assets\/([^"]+\.js)"/g)].map((match) => match[1]);
       expect(preloaded.length, page).toBeGreaterThan(0);
@@ -433,7 +447,7 @@ describe("build output", () => {
   it("writes the client route patterns outside the served directory for real 404s", () => {
     const file = path.resolve(process.cwd(), "dist", "app-route-patterns.json");
     const { patterns } = JSON.parse(fs.readFileSync(file, "utf8")) as { patterns: string[] };
-    expect(patterns).toEqual(expect.arrayContaining(["/", "/beta", "/partners", "/capture-upload/:token"]));
+    expect(patterns).toEqual(expect.arrayContaining(["/", "/post", "/questions", "/beta", "/partners", "/capture-upload/:token"]));
     expect(fs.existsSync(distPath("app-route-patterns.json"))).toBe(false);
   });
 
@@ -442,8 +456,10 @@ describe("build output", () => {
   it("ships each prerendered page ready to paint at once and to hydrate", () => {
     const pages: Array<[string, string]> = [
       ["index.html", "Home"],
+      ["post/index.html", "Contact"],
       ["contact/site-operator/index.html", "Contact"],
-      ["partners/index.html", "Partners"],
+      ["jobs/index.html", "Partners"],
+      ["questions/index.html", "Beta"],
       ["beta/index.html", "Beta"],
       ["companies/index.html", "Companies"],
       ["sign-in/index.html", "Login"],

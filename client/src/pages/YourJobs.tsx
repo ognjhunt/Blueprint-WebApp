@@ -8,7 +8,7 @@ import { OPEN_JOB, OPEN_JOB_FAILED, POST_ANOTHER_JOB, SENTENCE_PENDING, YOUR_JOB
   YOUR_JOBS_UNAVAILABLE, posterJobStatusLabel, type PosterJobRow } from "@/lib/siteJobs";
 
 /** Where "Post another job" goes: the start page, as it is (its required fields and its consent unchanged). */
-export const START_JOB_PATH = "/contact/site-operator";
+export const START_JOB_PATH = "/post";
 
 /**
  * "Your jobs" for a site without an account (owner, 2026-11-28), as an employer's job list shows them: one row per job

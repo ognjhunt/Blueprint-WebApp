@@ -88,9 +88,9 @@ const ProofRedirect = () => <MarketingRedirect to="/#how-it-works" />;
 
 // Help goes to the site start page: sites are the primary audience, and the
 // server's 301 for /help sends the same place.
-const HelpRedirect = () => <MarketingRedirect to="/contact/site-operator" />;
+const HelpRedirect = () => <MarketingRedirect to="/post" />;
 
-const SitesRedirect = () => <MarketingRedirect to="/partners" />;
+const SitesRedirect = () => <MarketingRedirect to="/jobs" />;
 
 // Operator alerts link a job at /admin/leads/:requestId, and /ops was the old operator home; both open the job console.
 const LeadToJobConsole = ({ params }: { params?: { requestId?: string } }) => (
@@ -108,7 +108,7 @@ const ContactRedirect = () => {
     <MarketingRedirect
       to={
         isSiteOperator
-          ? "/contact/site-operator?source=public-route-redirect"
+          ? "/post?source=public-route-redirect"
           : "/contact/robot-team?persona=robot-team&source=public-route-redirect"
       }
     />
@@ -137,9 +137,9 @@ const LegacySiteLibraryDetailRedirect = ({
   params: _params,
 }: {
   params?: { slug?: string };
-}) => <MarketingRedirect to="/partners" />;
+}) => <MarketingRedirect to="/jobs" />;
 
-const LegacySiteWorldsRedirect = () => <MarketingRedirect to="/partners" />;
+const LegacySiteWorldsRedirect = () => <MarketingRedirect to="/jobs" />;
 
 const LegacyReadinessPackRedirect = () => (
   <MarketingRedirect to="/#how-it-works" />
@@ -154,11 +154,11 @@ const LegacyQualifiedOpportunitiesRedirect = () => (
 );
 
 const LegacyForRobotIntegratorsRedirect = () => (
-  <MarketingRedirect to="/partners" />
+  <MarketingRedirect to="/jobs" />
 );
 
 const LegacyForSiteOperatorsRedirect = () => (
-  <MarketingRedirect to="/contact/site-operator" />
+  <MarketingRedirect to="/post" />
 );
 
 const LegacyHostedReviewRedirect = () => (
@@ -174,7 +174,7 @@ const LegacyBookExactSiteReviewRedirect = () => (
 );
 
 const LegacyOfferRedirect = () => (
-  <MarketingRedirect to="/beta" />
+  <MarketingRedirect to="/questions" />
 );
 
 const LegacyBlogRedirect = () => (
@@ -187,7 +187,7 @@ const LegacyLoginRedirect = () => (
 
 const BuyerAppRedirect = () => <MarketingRedirect to="/app" />;
 
-const SiteOperatorCaptureRedirect = () => <MarketingRedirect to="/contact/site-operator" />;
+const SiteOperatorCaptureRedirect = () => <MarketingRedirect to="/post" />;
 
 const BusinessSignupRedirect = () => <MarketingRedirect to="/signup/business" />;
 
@@ -209,7 +209,10 @@ export const appRoutes: AppRoute[] = [
   })),
   { path: "/", layout: "public", component: Home },
   { path: "/jobs", layout: "public", component: Partners },
-  { path: "/partners", layout: "public", component: Partners },
+  // The posting form and the Questions page at the addresses a person reads (2026-12-06); the older addresses below
+  // render the same pages, so every link already emailed keeps its query (`?job=`, `ref`, `utm_*`).
+  { path: "/post", layout: "public", component: Contact },
+  { path: "/questions", layout: "public", component: Beta },
   { path: "/beta", layout: "public", component: Beta },
   { path: "/companies", layout: "public", component: Companies },
   { path: "/companies/:slug", layout: "public", component: CompanyPublicPage },

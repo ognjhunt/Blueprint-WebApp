@@ -36,6 +36,7 @@ import { BareCheck, BareField, BareFile, BareGrowingTextarea, BareInput, BarePro
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { jobFromLink } from "@/lib/jobLink";
+import { JobExampleChips } from "@/components/site/JobExampleChips";
 import {
   CAPTURE_VIDEO_ACCEPT,
   captureTokenFromUrl,
@@ -1119,14 +1120,14 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   const busyLabel = "Posting…";
 
   return (
-    <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Start a job">
+    <form key={resetVersion} ref={formRef} className="bare-start-form dj-start" method="post" noValidate onSubmit={submit} onChange={() => retainDraft()} aria-label="Post a job">
       {/* The form is about a screen tall; holding that height while the saved copy is checked keeps the footer from being
           drawn on screen and then pushed off it by a restored draft (what the prerendered page shows first, too). */}
       <BareScreen className={ready ? undefined : "dj-start-pending"}>
         <BareBack href="/" />
         <StartProgress step={0} />
         {/* No line under the heading (owner, 2026-12-01): the fields say what the form asks. */}
-        <h1>Start a job</h1>
+        <h1>Post a job</h1>
         {pending && state.status !== "working" && <div className="bare-group" aria-live="polite" id="start-saved-job">
           <BareNotice>{pending.acknowledged ? "Your job is saved. Return to it to see where it stands." : "Your job may already be saved. Recover it before you start another."}</BareNotice>
           {unsentHere && <p role="status" className="bare-helper">{DRAFT_NOT_SENT_HERE}</p>}
@@ -1183,6 +1184,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
             {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
+            {/* While the box is empty (2026-12-06 redesign): six example jobs, each filling the box to edit; no extra step. */}
+            {taskLength === 0 && <JobExampleChips textareaId="start-task" />}
             {/* One quiet line under the box (owner, 2026-11-30; S2-8): "What helps ›" opens the helper line, the four helps
                 and the worked example in place, never required; beside it "Add details ›", the optional success rule, which
                 adds to this description, and the kind of robot (owner, 2026-12-01). A closed disclosure still sends its fields,

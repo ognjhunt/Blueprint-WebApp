@@ -184,7 +184,7 @@ export async function postRow(browser: Browser, row: MatrixRow, watch: Watch, op
   watchPage(page, watch);
   const posted: Posted = { row, email, ip, context, page, timings: {}, taps: { asked: [], counts: [], backwards: false } };
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   await page.locator("#start-task").fill(row.text);
   await pickSitePlace(page, row.place.label, { country: row.place.country ?? "US", city: row.place.city, state: row.place.state });
   await page.locator("#start-email").fill(email);

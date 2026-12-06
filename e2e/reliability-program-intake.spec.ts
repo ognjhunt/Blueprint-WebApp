@@ -120,7 +120,7 @@ for (const width of [1440, 390]) {
     await page.route(`**${siteCreate}`, route => { bodies.push(route.request().postData()!); return route.fulfill({json: {captureUrl: fixtureLink}}); });
     await page.setViewportSize({width, height: 1000});
     await page.goto(`${siteOrigin}/contact/site-operator`);
-    await expect(page.getByRole("heading", {name: "Start a job", exact: true})).toBeVisible();
+    await expect(page.getByRole("heading", {name: "Post a job", exact: true})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({path: info.outputPath(`intake-before-post-${width}.png`), fullPage: true});
     await fillSite(page);

@@ -13,6 +13,8 @@
 export function permissionsPolicyForPath(path: string): string {
   const camera =
     path === "/capture-upload" || path.startsWith("/capture-upload/") ? "(self)" : "()";
-  const geolocation = path.replace(/\/$/, "") === "/contact/site-operator" ? "(self)" : "()";
+  // The posting form, at its address and at the older one every emailed link still opens.
+  const posting = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
+  const geolocation = posting ? "(self)" : "()";
   return `camera=${camera}, microphone=(self), geolocation=${geolocation}, interest-cohort=()`;
 }

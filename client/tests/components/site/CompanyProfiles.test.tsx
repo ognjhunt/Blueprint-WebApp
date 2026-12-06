@@ -11,6 +11,7 @@ import Home from "@/pages/Home";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
 import { PILOT_OFFERS_NOT_CHECKED, type SitePilotOffer, type SitePilotOffers } from "@/lib/pilotOffers";
 import { footerLinks, primaryNavLinks } from "@/components/site/navigation";
+import { COMPANIES_APPLY_LINK, COMPANIES_EMPTY } from "@/lib/companyProfiles";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
@@ -115,11 +116,11 @@ describe("the company's page for a site whose job fits", () => {
 });
 
 describe("the public company page", () => {
-  it("shows the company without terms or a request button; its one button is Start a job", async () => {
+  it("shows the company without terms or a request button; its one button is Post a job", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     const { container } = render(<CompanyPublicPage params={{ slug: SLUG }} />);
     expect(await screen.findByRole("heading", { level: 1, name: "North Robotics" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator");
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.queryByRole("button", { name: /Request|Accept/ })).toBeNull();
     expect(container.textContent).not.toMatch(/\$|First stage|Cost to you|Earliest start|pilot/i);
     expect(screen.getByRole("link", { name: "On their website" })).toHaveAttribute("href", "https://north.example/w");
@@ -169,13 +170,17 @@ describe("the list of companies", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/public/companies?kind=palletizing&robot=humanoid&state=TX"));
   });
 
-  it("with no company: one line and the Start a job button; and pages with Show more", async () => {
+  it("with no company: one line and the Post a job button; and pages with Show more", async () => {
     // The filters live in the page's address: start from a clean one.
     window.history.replaceState(null, "", "/companies");
     vi.stubGlobal("fetch", vi.fn(async () => json({ companies: [], total: 0, nextPage: null })));
     const view = render(<Companies />);
-    expect(await screen.findByText("No deployment companies are listed yet.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator");
+    expect(await screen.findByText(COMPANIES_EMPTY)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("link", { name: COMPANIES_APPLY_LINK })).toHaveAttribute("href", "/jobs#partner-application");
+    // With none listed: no filters and no "0 companies" (2026-12-06 redesign).
+    expect(screen.queryByRole("group", { name: "Kind of job" })).toBeNull();
+    expect(screen.queryByText("0 companies")).toBeNull();
     view.unmount();
     const fetchMock = vi.fn(async (url: string) => url.includes("page=1") ? json({ companies: [card(3, "Later Co")], total: 2, nextPage: null })
       : json({ companies: [card(1, "First Co")], total: 2, nextPage: 1 }));
@@ -188,11 +193,10 @@ describe("the list of companies", () => {
 });
 
 describe("links to the list", () => {
-  it("one text link under the home page's three steps, one in the footer, none in the header", () => {
+  // The 2026-12-06 redesign keeps the home page to its necessary parts: the list is linked from the footer only.
+  it("one link in the footer, none in the header or the home page's body", () => {
     render(<Home />);
-    const link = screen.getByRole("link", { name: "Browse deployment companies" });
-    expect(link).toHaveAttribute("href", "/companies");
-    expect(screen.getAllByRole("link", { name: "Browse deployment companies" })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "Browse deployment companies" })).toBeNull();
     expect(footerLinks).toContainEqual({ href: "/companies", label: "Deployment companies" });
     for (const signedIn of [true, false]) expect(primaryNavLinks(signedIn).map(nav => nav.href)).not.toContain("/companies");
   });

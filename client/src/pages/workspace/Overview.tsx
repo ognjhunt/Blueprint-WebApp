@@ -115,7 +115,7 @@ export default function Overview() {
       contentClassName={company ? "ws-company-home" : undefined}
       heading={company ? <CompanyHomeHeading offers={offers} organization={query.data?.profile.organization ?? ""}
         primaryFindJobs={!publishFirst} /> : undefined}
-      action={site ? <ActionLink href="/contact/site-operator" primary>Start a job</ActionLink> : undefined}
+      action={site ? <ActionLink href="/post" primary>Post a job</ActionLink> : undefined}
     >
       {company && <CompanyHome home={home} offers={offers} />}
       {company && tasks.length > 0 && (
@@ -133,7 +133,7 @@ export default function Overview() {
       ) : currentUser && !currentUser.emailVerified ? (
         <VerifyToSeeJobs />
       ) : (
-        <Empty title="No jobs yet" href="/contact/site-operator" action="Start a job">
+        <Empty title="No jobs yet" href="/post" action="Post a job">
           {/* A job is posted from its description (owner, 2026-11-29); a video is optional (stress test C-9). */}
           Jobs saved to your account open from here.
         </Empty>

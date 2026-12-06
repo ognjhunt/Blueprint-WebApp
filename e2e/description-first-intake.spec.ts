@@ -72,8 +72,14 @@ for (const device of ["desktop", "mobile"] as const) {
       });
       await page.goto("/?ref=Robot-Week&utm_source=newsletter&utm_medium=email&utm_campaign=dec&job=private-value", {
         referer: "https://news.example/some/path?id=9" });
-      await page.locator('a[href="/contact/site-operator"]').first().click();
-      await expect(page).toHaveURL(/\/contact\/site-operator\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
+      // The home page's Post a job button (2026-12-06 redesign: /post) carries the tags.
+      await page.locator('a[href="/post"]').first().click();
+      await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
+      // An example tile's own `?job=` keeps the tags beside it; the job is the tile's, never the arriving address's.
+      await page.goBack();
+      await page.locator("a.pp-tile").first().click();
+      await expect(page).toHaveURL(/\/post\?job=[^&]+&ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
+      expect(page.url()).not.toContain("private-value");
       expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
       await pickSitePlace(page, "Austin");
       await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
@@ -244,7 +250,7 @@ for (const device of ["desktop", "mobile"] as const) {
         await testInfo.attach(`${device}-${name}`, { path, contentType: "image/png" });
       };
       await page.goto("/contact/site-operator");
-      await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
       await expect(page.locator("#start-task")).toBeAttached();
       // No video on the start form (owner, 2026-11-29): the v7 sentence sits under "Post my job".
       await expect(page.locator("#start-footage")).toHaveCount(0);

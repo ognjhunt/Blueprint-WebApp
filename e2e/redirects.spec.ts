@@ -8,7 +8,7 @@ test("legacy marketplace route redirects to the deployment-company page", async 
 }) => {
   await page.goto("/marketplace");
 
-  await expect(page).toHaveURL(/\/partners$/);
+  await expect(page).toHaveURL(/\/jobs$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
@@ -50,7 +50,7 @@ test("retired public offer URLs redirect to the single scoped run", async ({
   ]) {
     const response = await request.get(path, { maxRedirects: 0 });
     expect(response.status()).toBe(301);
-    expect(response.headers().location).toBe("/beta");
+    expect(response.headers().location).toBe("/questions");
   }
 });
 
@@ -62,13 +62,13 @@ test("legacy proof, docs and help URLs reach their destination in one hop", asyn
     ["/case-studies", "/#how-it-works"],
     ["/sample-evaluation", "/#how-it-works"],
     ["/environments", "/#how-it-works"],
-    ["/help", "/contact/site-operator"],
-    ["/beta/capturer-guide", "/contact/site-operator"],
+    ["/help", "/post"],
+    ["/beta/capturer-guide", "/post"],
     // Bare bones (2026-11-11): "Jobs we support" folded into How it works, "About" into the Questions page.
     ["/jobs-we-support", "/#how-it-works"],
     // How it works is part of the home page (2026-11-23).
     ["/how-it-works", "/#how-it-works"],
-    ["/about", "/beta#who-we-are"],
+    ["/about", "/questions#who-we-are"],
     // Terms 2026-11-21.1 (owner, 2026-11-21): the refunds page is gone; its address lands on the Terms.
     ["/refunds", "/terms"],
   ]) {
@@ -103,7 +103,7 @@ test("public routes work with trailing slashes", async ({ page }) => {
 test("FAQ redirects to the Questions page", async ({ page }) => {
   await page.goto("/faq");
 
-  await expect(page).toHaveURL(/\/beta$/);
+  await expect(page).toHaveURL(/\/questions$/);
   await expect(page.getByRole("heading", { name: "Questions", level: 1 })).toBeVisible();
 });
 
@@ -115,9 +115,9 @@ test("robots and sitemap are publicly reachable", async ({ request }) => {
   expect(await robots.text()).toContain("User-agent: *");
   expect(sitemap.ok()).toBeTruthy();
   const sitemapText = await sitemap.text();
-  expect(sitemapText).toContain("https://tryblueprint.io/contact/site-operator");
+  expect(sitemapText).toContain("https://tryblueprint.io/post");
   expect(sitemapText).toContain("https://tryblueprint.io/contact/robot-team");
-  expect(sitemapText).toContain("https://tryblueprint.io/beta");
+  expect(sitemapText).toContain("https://tryblueprint.io/questions");
   expect(sitemapText).not.toContain("https://tryblueprint.io/world-models");
 });
 
@@ -127,26 +127,26 @@ const retiredSurfaceRedirects: Array<[string, string]> = [
   ["/internal/opportunity-board", "/"],
   ["/internal/opportunity-board/listing-1", "/"],
   ["/internal/opportunity-board/listing-1/offer", "/"],
-  ["/partners/deployment", "/partners"],
-  ["/partners/technology", "/partners"],
-  ["/sites", "/partners"],
-  ["/sites/some-site", "/partners"],
-  ["/beta/buyer-guide", "/partners"],
+  ["/partners/deployment", "/jobs"],
+  ["/partners/technology", "/jobs"],
+  ["/sites", "/jobs"],
+  ["/sites/some-site", "/jobs"],
+  ["/beta/buyer-guide", "/jobs"],
   ["/requests/req-1", "/"],
   ["/requests/req-1/evidence", "/"],
-  ["/app/library", "/partners"],
-  ["/app/opportunities/task-1", "/partners"],
-  ["/app/evaluations/application-1", "/partners"],
-  ["/app/runs", "/partners"],
-  ["/app/runs/new", "/partners"],
-  ["/app/advanced/runs/new", "/partners"],
-  ["/app/runs/run-1", "/partners"],
-  ["/app/runs/run-1/policy-candidate/new", "/partners"],
-  ["/app/packs", "/partners"],
-  ["/app/packs/policy-packet", "/partners"],
-  ["/app/packs/source-one/evaluate", "/partners"],
-  ["/app/packs/source-one/policy-canary", "/partners"],
-  ["/app/entitlements", "/partners"],
+  ["/app/library", "/jobs"],
+  ["/app/opportunities/task-1", "/jobs"],
+  ["/app/evaluations/application-1", "/jobs"],
+  ["/app/runs", "/jobs"],
+  ["/app/runs/new", "/jobs"],
+  ["/app/advanced/runs/new", "/jobs"],
+  ["/app/runs/run-1", "/jobs"],
+  ["/app/runs/run-1/policy-candidate/new", "/jobs"],
+  ["/app/packs", "/jobs"],
+  ["/app/packs/policy-packet", "/jobs"],
+  ["/app/packs/source-one/evaluate", "/jobs"],
+  ["/app/packs/source-one/policy-canary", "/jobs"],
+  ["/app/entitlements", "/jobs"],
   ["/app/history", "/"],
   ["/ops/spend", "/"],
   ["/internal/design-system", "/"],
@@ -190,5 +190,25 @@ test("an old buyer review link drops its access token on the way to the home pag
   expect(page.url()).not.toContain("secret-token");
   // Other retired URLs still carry their query (source context survives).
   const kept = await request.get("/sites?source=newsletter", { maxRedirects: 0 });
-  expect(kept.headers().location).toBe("/partners?source=newsletter");
+  expect(kept.headers().location).toBe("/jobs?source=newsletter");
+});
+
+// The 2026-12-06 redesign: /post and /questions are the addresses a person reads; the older ones still open the same pages
+// with their query strings intact, so every emailed link and test still works; /partners lands on /jobs.
+test("the posting form and Questions answer at their new and old addresses, and /partners lands on /jobs", async ({ page, request }) => {
+  const query = "?job=Fold%20towels&ref=mail-1&utm_source=newsletter";
+  for (const path of ["/post", "/contact/site-operator"]) {
+    await page.goto(`${path}${query}`);
+    await expect(page).toHaveURL(new RegExp(`${path.replaceAll("/", "\\/")}\\?job=Fold%20towels&ref=mail-1&utm_source=newsletter$`));
+    await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
+    await expect(page.locator("#start-task")).toHaveValue("Fold towels");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://tryblueprint.io/post");
+  }
+  for (const path of ["/questions", "/beta"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "Questions" })).toBeVisible();
+  }
+  const partners = await request.get("/partners?utm_source=old", { maxRedirects: 0 });
+  expect(partners.status()).toBe(301);
+  expect(partners.headers().location).toBe("/jobs?utm_source=old");
 });

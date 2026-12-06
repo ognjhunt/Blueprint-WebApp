@@ -33,6 +33,9 @@ const CLAIM_FILES = [
   "client/src/components/site/navigation.ts",
   "client/src/components/site/SampleJob.tsx",
   "client/src/components/site/PilotPreview.tsx",
+  // The 2026-12-06 redesign: the example jobs and the parts the public pages are built from.
+  "client/src/lib/jobExamples.ts",
+  "client/src/components/site/PublicParts.tsx",
   "client/src/components/site/SiteAnswer.tsx",
   "client/src/components/site/JobCardAnswer.tsx",
   "client/src/components/site/TaskBrowse.tsx",
@@ -181,7 +184,11 @@ const RULES: Rule[] = [
   { claimFilesOnly: true, name: "cycle time in a sentence about the simulation", test: sentence => /\bcycle[- ]?times?\b/i.test(sentence) && /simulat/i.test(sentence) },
   // The frame of 2026-11-12 (WEBSITE_DECISIONS.md): the old frame's words never reach a site or a company again.
   { name: "the old frame's \"top AI robots\"", test: sentence => /\btop AI robots?\b/i.test(sentence) },
-  { name: "the old frame's \"AI robot\"", test: sentence => /\bAI robots?\b/i.test(sentence) },
+  // The owner's focus of 2026-12-06 is the companies that deploy AI robots (`docs/reference/ai-robot-deployment-companies.md`),
+  // and the 2026-12-06 redesign says so: "companies that deploy AI robots" / "companies deploying AI robots" names who
+  // answers, not anything Blueprint runs. Every other "AI robot" is still the old frame's.
+  { name: "the old frame's \"AI robot\"", test: sentence => /\bAI robots?\b/i.test(sentence
+    .replace(/\bcompanies (?:that deploy|deploying) AI robots\b/gi, "")) },
   { name: "the old frame's \"paper check\"", test: sentence => /\bpaper checks?\b/i.test(sentence) },
   // Allowed only in the recorded statement, word for word (by path, in `allowedIn` below).
   { name: "the old frame's \"your answer\"", test: sentence => /\byour answer\b/i.test(sentence) },
@@ -226,6 +233,14 @@ function publicClaimFindings(read: (file: string) => string): string[] {
 describe("public words claim only what the code does", () => {
   it("no site-facing sentence says prove, proof, guarantee, an unnegated certify, or cycle time about the simulation", () => {
     expect(publicClaimFindings(file => fs.readFileSync(path.join(ROOT, file), "utf8"))).toEqual([]);
+  });
+
+  it("lets a sentence name the companies that deploy AI robots, and still catches any other AI robot", () => {
+    const allowed = "export const S = \"Companies that deploy AI robots can tell you if they would take it.\";";
+    expect(publicClaimFindings(file => (file === FILES[0] ? allowed : ""))).toEqual([]);
+    const caught = "export const S = \"We run AI robots on your job.\";";
+    expect(publicClaimFindings(file => (file === FILES[0] ? caught : "")).map(finding => finding.split(": ")[1]))
+      .toEqual(["the old frame's \"AI robot\""]);
   });
 
   it("lets the recorded statement keep its words, and nothing else", () => {

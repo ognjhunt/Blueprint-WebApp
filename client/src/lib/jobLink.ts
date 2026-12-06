@@ -1,5 +1,5 @@
 /**
- * A link that carries a job's description (owner, 2026-12-05): `/contact/site-operator?job=<words>` opens the start
+ * A link that carries a job's description (owner, 2026-12-05): `/post?job=<words>` (and the older `/contact/site-operator?job=`) opens the start
  * form with the words in the description box, so a site that was sent its job in words does not retype them. The words
  * are only put in the box: nothing is posted until the person presses the button themselves.
  */

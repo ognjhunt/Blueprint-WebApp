@@ -207,7 +207,7 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
     await expect(page).not.toHaveURL(/\/sign-in/, { timeout: 30_000 });
   }
   await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-  await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible({ timeout: 30_000 });
   if (job.poster.kind === "account") await expect(page.getByText(/This job will be saved to your account\.|This account isn't set up for sites/))
     .toBeVisible({ timeout: 30_000 });
   await scan("start-form");

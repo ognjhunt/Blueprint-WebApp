@@ -61,7 +61,8 @@ describe("the page for deployment companies", () => {
     const intro = screen.getByRole("heading", { level: 1 }).parentElement!;
     const apply = within(intro).getByRole("link", { name: "Apply to see jobs" });
     expect(apply).toHaveAttribute("href", "#partner-application");
-    expect(apply).toHaveClass("bare-button");
+    // The page's filled button (2026-12-06 redesign: one button style for the public pages).
+    expect(apply).toHaveClass("pp-button");
     const signIn = within(intro).getByRole("link", { name: "Sign in" });
     expect(signIn.closest("p")).toHaveTextContent(/^Already approved\? Sign in$/);
     const sample = document.getElementById("sample-job")!;

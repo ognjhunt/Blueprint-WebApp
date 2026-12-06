@@ -17,7 +17,11 @@
 import { COMPANY_RESPONSE_LABELS as ANSWER } from "./companyResponses";
 
 export const HOME_TITLE = "Post a job for robots.";
-export const HOME_SUB_LINE = "Describe one repetitive job and see who wants to deploy robots for it.";
+/**
+ * The sub-line (2026-12-06 redesign): who the page is for and what happens, in one sentence. "AI robots" is the owner's
+ * focus of 2026-12-06 (`docs/reference/ai-robot-deployment-companies.md`); Blueprint tests no robot, it lists the job.
+ */
+export const HOME_SUB_LINE = "Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it.";
 
 /**
  * The answers the company form offers (`CompanyJob.tsx`), said the same way on every public page, built from the form's
@@ -32,9 +36,17 @@ export const EVERYDAY_ANSWERS = `${ANSWER.interested}, ${ANSWER.declined} or ${A
  */
 export const INTRODUCIBLE_ANSWERS = "applied";
 
-export const START_JOB = "Start a job";
+/** The one name for a site's action, on every button, link and title (2026-12-06 redesign; it was "Start a job"). */
+export const POST_JOB = "Post a job";
+/** The posting form's address, as links, the sitemap and the canonical tag show it. `/contact/site-operator` renders the
+ * same form, so every link already sent (with its `?job=`, `ref` and `utm_*`) keeps working. */
+export const POST_PATH = "/post";
+/** The Questions page's address; `/beta` renders the same page. */
+export const QUESTIONS_PATH = "/questions";
 export const FIRST_LOOK_WHEN_READY = "We add a first look at which robots could fit when we have enough detail.";
 export const FREE_FOR_SITES = "Free for sites.";
+/** Under the home page's buttons (owner, 2026-12-05: free for both sides; no price is stated anywhere). */
+export const FREE_FOR_BOTH = "Free for sites and for deployment companies. No account needed to post.";
 export const FOR_DEPLOYMENT_COMPANIES = "For deployment companies";
 /** The header link and page for deployment companies (owner, 2026-11-20): one page, a sample job, the application. */
 export const FIND_JOBS = "Find jobs";
@@ -45,6 +57,16 @@ export const FIND_JOBS = "Find jobs";
 export const VISIT_WORTH_IT_LINE = "Know from the job packet whether a site visit is worth it; the visit confirms.";
 export const FIND_JOBS_PATH = "/jobs";
 export const PARTNERS_TITLE = "Find jobs for the robots you deploy.";
+/** Find jobs' three cards (2026-12-06 redesign), each what a company gets, as the code has it. */
+export const FIND_JOBS_BENEFITS = [
+  { key: "real", icon: "words", title: "Real jobs, described by the site",
+    line: "Each job is in the site's own words, with its answers and its city and state. Some have a video." },
+  { key: "visit", icon: "visit", title: "Know before you visit",
+    line: "Read the job packet before you decide to make a site visit. The visit confirms what it says." },
+  { key: "meet", icon: "free", title: "Meet when both agree",
+    line: "Apply to a job. When the site agrees to meet, we email you each other's details." },
+] as const;
+export const SEE_SAMPLE_JOB = "See a sample job";
 /** The Find jobs page's tab and search title: its heading, so the short nav label is explained where it lands. */
 export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
 
@@ -72,12 +94,40 @@ export const SAMPLE_JOB = {
 
 // Describe and post (owner, 2026-11-29: "remove all outdated rules"): a sentence and a few taps post a job, and approved
 // companies see it as soon as it is posted (owner, 2026-12-02: no trip to the inbox first); a video is optional,
-// added any time ("Add a video any time", the small aside). "Any offers" because none may fit. No time is claimed.
-export const HOW_STEPS = [
-  { key: "describe", title: "Describe the job", line: "Your own words, the place and a few taps." },
-  { key: "companies", title: "Companies look", line: "Post it, and approved companies see your job. Any offers that fit show on your page." },
-  { key: "meet", title: "Choose who to meet", line: "Ask for an offer, or wait for responses. When you both agree to meet, we email you each other's details." },
+// added any time ("Add a video any time", the small aside). No time is claimed.
+// The 2026-12-06 redesign: each side's three steps, each with one short fact under its title. Every fact is what the
+// code does: three fields and no account (`SiteCaptureStart`), city and state only (`teamJobAccess.ts`), the site's
+// press before any contact detail (`requestIntroduction`), four fields (`PartnerApplication`), approval once and the
+// Terms before the first job (`companyCheck.ts`, `companyTerms.ts`), the three answers (`companyResponses.ts`).
+export type HowStep = { key: string; title: string; fact: string; line: string };
+export const HOW_STEPS: readonly HowStep[] = [
+  { key: "describe", title: "Describe the job", fact: "Three fields. No account.", line: "Your own words, the address and an email." },
+  { key: "companies", title: "Approved companies look", fact: "City and state only.",
+    line: "They see the job and your answers. Not your name, street address or contact details." },
+  { key: "meet", title: "Choose who to meet", fact: "Your press decides.", line: "When you both agree to meet, we email you each other's details." },
 ] as const;
+export const HOW_COMPANY_STEPS: readonly HowStep[] = [
+  { key: "apply", title: "Apply", fact: "Four fields.", line: "Your name, work email, company and website." },
+  { key: "approved", title: "Get approved", fact: "Once.",
+    line: "We check that your company deploys robots. Once you accept the Terms, you see every listed job." },
+  { key: "answer", title: "Answer jobs", fact: `${ANSWER.interested}, ${ANSWER.declined} or ${ANSWER.needs_something}.`,
+    line: "Use the job packet to decide if a site visit is worth making. You meet when the site agrees." },
+] as const;
+export const HOW_FOR_SITES = "For sites";
+export const HOW_FOR_COMPANIES = "For deployment companies";
+
+/** The home page's three cards (2026-12-06 redesign): privacy, approval and cost, each as the code has it. */
+export const TRUST_CARDS = [
+  { key: "private", icon: "lock", title: "Your identity stays private",
+    line: "Companies see your city and state. Your name, address and contact details are shared only when you choose to meet." },
+  { key: "approved", icon: "badge", title: "Every company is approved",
+    line: "A company sees jobs only after Blueprint approves it and it accepts the Terms." },
+  { key: "free", icon: "free", title: "Free for both sides",
+    line: "Posting a job, answering it and agreeing to meet cost nothing." },
+] as const;
+/** The second action beside "Post a job" on the home page: the company's way in. */
+export const I_DEPLOY_ROBOTS = "I deploy robots";
+export const HOME_CLOSING_TITLE = "Have a job that repeats, or robots to deploy?";
 /** The small aside under the steps: a video is optional (owner, 2026-11-29). */
 export const HOW_VIDEO_ASIDE = "Add a video any time.";
 

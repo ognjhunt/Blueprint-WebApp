@@ -82,7 +82,7 @@ export default function RobotTeamSignUpFlow() {
         {!checking && <p className="auth-description">Deployment companies apply first.</p>}
         {!checking && <div className="auth-form">
           <a className="auth-primary" href="/jobs#partner-application">Apply to see jobs <ArrowRight size={18} aria-hidden="true" /></a>
-          <a className="auth-google" href="/contact/site-operator">Start a job</a>
+          <a className="auth-google" href="/post">Post a job</a>
         </div>}
         {!checking && <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>}
       </> : <>

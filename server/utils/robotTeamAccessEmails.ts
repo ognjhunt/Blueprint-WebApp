@@ -43,7 +43,7 @@ export function accessDeclinedEmail(record: RobotTeamAccessRecord) {
     body: [emailGreeting(firstName(record.name)), "", ACCESS_DECLINED_EMAIL_LINE, "", ACCESS_DECLINED_APPLY_AGAIN_LINE,
       applicationStatusUrl(accessRecordId(record.email)), "",
       // The link's lifetime (`APPLICATION_STATUS_LINK_TTL_SECONDS`); the public form takes an application any time.
-      `The link works for 30 days. After that, apply again at ${base}/partners.`, "", EMAIL_SIGN_OFF].join("\n"),
+      `The link works for 30 days. After that, apply again at ${base}/jobs.`, "", EMAIL_SIGN_OFF].join("\n"),
   };
 }
 

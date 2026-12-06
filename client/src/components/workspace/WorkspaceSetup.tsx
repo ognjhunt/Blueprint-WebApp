@@ -64,8 +64,8 @@ function SetupForm({
     && (account.siteIntakeRequired === true || !account.workspaceType)) return (
     <section className="ws-account-setup">
       <h1>Start with your site and job</h1>
-      <p className="ws-muted">Start a job first. We set up your account from it.</p>
-      <Link className="ws-primary" href="/contact/site-operator">Start a job →</Link>
+      <p className="ws-muted">Post a job first. We set up your account from it.</p>
+      <Link className="ws-primary" href="/post">Post a job →</Link>
       <button className="ws-link" type="button" onClick={() => setWorkspaceType("")}>Back</button>
     </section>
   );
@@ -104,7 +104,7 @@ function SetupForm({
               manage
                 ? "/settings"
                 : workspaceType === "site_operator"
-                  ? "/contact/site-operator"
+                  ? "/post"
                   : "/contact/robot-team",
             );
           } catch (failure) {
@@ -189,7 +189,7 @@ function SetupForm({
             {workspaceType && (
               <small id={`${id}-type-note`}>
                 {workspaceType === "site_operator"
-                  ? "Start a job and follow it here."
+                  ? "Post a job and follow it here."
                   : "For deployment companies we have approved."}
               </small>
             )}

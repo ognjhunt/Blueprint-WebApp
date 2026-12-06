@@ -332,7 +332,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             );
           }
         }
-        return "/contact/site-operator";
+        return "/post";
       }
 
       if (storedRedirect) {

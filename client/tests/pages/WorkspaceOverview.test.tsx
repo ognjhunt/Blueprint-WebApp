@@ -89,7 +89,7 @@ describe("what the account page says when there is no job to list", () => {
     account.tasks = [];
     render(<Overview />);
     expect(screen.getByRole("heading", { name: "No jobs yet" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Start a job" })[0]).toHaveAttribute("href", "/contact/site-operator");
+    expect(screen.getAllByRole("link", { name: "Post a job" })[0]).toHaveAttribute("href", "/post");
     expect(screen.queryByText(/Show us a job/)).toBeNull();
     // Stress test 2026-11-29 (C-9): it said "Send us a video of the job you want a robot to do." A job is posted from its
     // description (owner, 2026-11-29; as detailed as the site likes, 2026-11-30): a description, the place and an email; a

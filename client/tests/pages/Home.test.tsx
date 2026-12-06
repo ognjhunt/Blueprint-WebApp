@@ -3,37 +3,66 @@ import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import Home from "@/pages/Home";
 import { SITE_RESPONSE_LABELS } from "@/lib/companyResponses";
-import { HOW_STEPS } from "@/lib/publicCopy";
+import { HOME_SUB_LINE, HOW_COMPANY_STEPS, HOW_STEPS } from "@/lib/publicCopy";
+import { JOB_EXAMPLES } from "@/lib/jobExamples";
+import { jobFromLink } from "@/lib/jobLink";
 
 const SITES = ["Warehouse", "Café", "Lab"];
 
 describe("Site-led homepage", () => {
-  it("says the outcome, shows three steps and offers one button", () => {
+  // The 2026-12-06 redesign: one sentence for who it is for, "Post a job" and "I deploy robots", the money line and
+  // the United States line under them. "AI robots" names the companies that answer (owner's focus, 2026-12-06).
+  it("says the outcome and offers the site's button and the company's way in", () => {
     const { container } = render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Post a job for robots.");
-    expect(container).toHaveTextContent("Describe one repetitive job and see who wants to deploy robots for it.");
-    const starts = screen.getAllByRole("link", { name: "Start a job" });
-    expect(starts).toHaveLength(1);
-    expect(starts[0]).toHaveAttribute("href", "/contact/site-operator");
-    expect(screen.getByText("Free for sites.")).toBeInTheDocument();
+    expect(container).toHaveTextContent(HOME_SUB_LINE);
+    const posts = screen.getAllByRole("link", { name: "Post a job" });
+    expect(posts).toHaveLength(2);
+    for (const post of posts) expect(post).toHaveAttribute("href", "/post");
+    const deploys = screen.getAllByRole("link", { name: "I deploy robots" });
+    expect(deploys).toHaveLength(2);
+    for (const deploy of deploys) expect(deploy).toHaveAttribute("href", "/jobs");
+    expect(screen.getByText("Free for sites and for deployment companies. No account needed to post.")).toBeInTheDocument();
     // Owner, 2026-12-02: a site outside the United States learns it by the button, before it starts.
     const region = screen.getByText("For now, jobs are shown to deployment companies only from sites in the United States.");
-    expect(region.closest(".bare-home-start")).toBe(starts[0].closest(".bare-home-start"));
-    expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check|contact details/i);
+    expect(region.closest(".pp-hero")).toBe(posts[0].closest(".pp-hero"));
+    expect(container.textContent).not.toMatch(/pick-up-and-put-down|safety check/i);
     // No price, no invented test result, no model or product names.
-    expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI robot|AI software|how sure|confidence|%/i);
+    expect(container.textContent).not.toMatch(/\$\s?\d|beta|did best|AI software|how sure|confidence|%|pilot|vendor|integrator|\bOEM\b/i);
+    expect((container.textContent ?? "").replace(/companies (?:that deploy|deploying) AI robots/gi, "")).not.toMatch(/AI robot/i);
   });
 
-  it("shows three steps from the description to choosing who to meet", () => {
+  it("offers six example jobs, each opening the posting form with its words in the box", () => {
     render(<Home />);
-    const steps = within(screen.getByRole("list", { name: "How it works" })).getAllByRole("listitem");
-    // How it works is part of the home page: each step shows its title and its line.
-    expect(steps).toHaveLength(3);
-    HOW_STEPS.forEach((step, index) => {
-      expect(steps[index]).toHaveTextContent(step.title);
-      expect(steps[index]).toHaveTextContent(step.line);
+    const tiles = within(screen.getByRole("list", { name: "Start from an example" })).getAllByRole("link");
+    expect(tiles.map(tile => tile.querySelector(".pp-tile-title")?.textContent)).toEqual(JOB_EXAMPLES.map(example => example.title));
+    tiles.forEach((tile, index) => {
+      const href = new URL(tile.getAttribute("href")!, "https://tryblueprint.io");
+      expect(href.pathname).toBe("/post");
+      expect(jobFromLink(href.search)).toBe(JOB_EXAMPLES[index].starter);
     });
-    expect(screen.getByRole("list", { name: "How it works" })).toHaveAttribute("id", "how-it-works");
+  });
+
+  it("shows each side's three steps, each with its title, fact and line", () => {
+    render(<Home />);
+    expect(document.getElementById("how-it-works")).not.toBeNull();
+    for (const [name, steps] of [["How it works for sites", HOW_STEPS], ["How it works for deployment companies", HOW_COMPANY_STEPS]] as const) {
+      const items = within(screen.getByRole("list", { name })).getAllByRole("listitem");
+      expect(items).toHaveLength(3);
+      steps.forEach((step, index) => {
+        expect(items[index]).toHaveTextContent(`0${index + 1}`);
+        expect(items[index]).toHaveTextContent(step.title);
+        expect(items[index]).toHaveTextContent(step.fact);
+        expect(items[index]).toHaveTextContent(step.line);
+      });
+    }
+  });
+
+  it("shows the three cards on privacy, approval and cost", () => {
+    render(<Home />);
+    const cards = within(screen.getByRole("list", { name: "What you can count on" })).getAllByRole("listitem");
+    expect(cards.map(card => within(card).getByRole("heading", { level: 3 }).textContent))
+      .toEqual(["Your identity stays private", "Every company is approved", "Free for both sides"]);
   });
 
   // The card: a small job page once companies answer. Every example says "Example" in words, its accessible name says

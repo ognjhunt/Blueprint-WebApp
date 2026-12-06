@@ -10,8 +10,8 @@ Blueprint sends each job automatically to the deployment companies it has approv
 
 - [Home](https://tryblueprint.io/)
 - [How it works](https://tryblueprint.io/how-it-works)
-- [Questions: cost, what deployment companies see, privacy, who we are](https://tryblueprint.io/beta)
-- [Start a job (sites)](https://tryblueprint.io/contact/site-operator)
+- [Questions: cost, what deployment companies see, privacy, who we are](https://tryblueprint.io/questions)
+- [Post a job (sites)](https://tryblueprint.io/post)
 - [Find jobs (deployment companies): apply to see jobs](https://tryblueprint.io/jobs)
 - [Deployment companies: what each approved company takes and where it works](https://tryblueprint.io/companies)
 - [Privacy](https://tryblueprint.io/privacy)

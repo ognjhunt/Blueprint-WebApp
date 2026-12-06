@@ -34,9 +34,11 @@ const isRef = (value: unknown): value is string => typeof value === "string" && 
  * opens the job's page: an approved company reads the job there, and anyone else is asked to apply and comes back to
  * that job once approved. Says plainly when the list was read and holds no live job; shows nothing when it cannot be read.
  */
-export function LiveJobs() {
+/** The public list, read once: null until read (or when it cannot be read), then the jobs, possibly none. */
+export function useLiveJobs(enabled = true): PublicLiveJob[] | null {
   const [jobs, setJobs] = useState<PublicLiveJob[] | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     fetch("/api/public/live-jobs").then(response => response.ok ? response.json() : null)
       .then((data: { jobs?: unknown } | null) => {
@@ -45,7 +47,17 @@ export function LiveJobs() {
           && typeof job.postedOn === "string" && typeof job.simulationReady === "boolean"));
       }).catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [enabled]);
+  return jobs;
+}
+
+/**
+ * Pass `jobs` when the page has read the list itself (Find jobs shows the list high only when it has jobs, and says it
+ * is empty in one quiet line near the sample job: 2026-12-06 redesign); without it the list reads itself.
+ */
+export function LiveJobs({ jobs: given }: { jobs?: PublicLiveJob[] | null } = {}) {
+  const read = useLiveJobs(given === undefined);
+  const jobs = given === undefined ? read : given;
   if (!jobs) return null;
   if (!jobs.length) return <section className="live-jobs" aria-labelledby="live-jobs-heading">
     <h2 id="live-jobs-heading">{LIVE_JOBS_HEADING}</h2>

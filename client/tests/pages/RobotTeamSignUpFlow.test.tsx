@@ -47,7 +47,7 @@ describe("invitation-only account creation", () => {
   it("offers public intake without credentials or Google signup", () => {
     render(<BusinessSignUpFlow />);
     expect(screen.getByRole("heading", { name: "Access by invitation" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator");
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs#partner-application");
     expect(screen.getByText("Deployment companies apply first.")).toBeVisible();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
