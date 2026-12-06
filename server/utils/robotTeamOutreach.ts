@@ -23,6 +23,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
+import { allDocsPaged } from "./pagedQuery";
 import { aiRobotReferenceEntry, referenceSiteOf, type AiRobotReferenceGroup } from "../../client/src/data/aiRobotReferenceList";
 import { applicantWebsiteWithScheme } from "../../client/src/lib/companyApplicant";
 import {
@@ -125,7 +126,8 @@ export async function recordRobotTeamOutreach(params: { teamId: string; change: 
     if (!applied.ok) return { status: "invalid", problem: applied.problem } as const;
     tx.set(ref, { outreach: applied.outreach }, { merge: true });
     const eventId = `${at.replace(/[^0-9]/g, "")}_${crypto.randomBytes(6).toString("hex")}`;
-    tx.set(ref.collection(ROBOT_TEAM_OUTREACH_EVENTS_COLLECTION).doc(eventId), {
+    // Create-only: an event is never written over another.
+    tx.create(ref.collection(ROBOT_TEAM_OUTREACH_EVENTS_COLLECTION).doc(eventId), {
       teamId: params.teamId, change: params.change, before, after: applied.outreach, recordedBy: params.recordedBy, recordedAt: at,
     });
     return { status: "ok", outreach: applied.outreach } as const;
@@ -161,10 +163,11 @@ export async function getRobotTeamOutreach(teamId: string): Promise<RobotTeamOut
   return snapshot.exists ? outreachRow(snapshot.id, snapshot.data() as RobotTeamRecord) : null;
 }
 
-export async function listRobotTeamOutreach(limit = 500): Promise<RobotTeamOutreachRow[]> {
+/** Every record on the research list, read a page at a time: the owner's page and its counts see them all. */
+export async function listRobotTeamOutreach(): Promise<RobotTeamOutreachRow[]> {
   if (!db) return [];
-  const snapshot = await db.collection(ROBOT_TEAMS_COLLECTION).limit(Math.max(1, Math.min(limit, 1000))).get();
-  return snapshot.docs.map((doc) => outreachRow(doc.id, doc.data() as RobotTeamRecord))
+  const docs = await allDocsPaged(db.collection(ROBOT_TEAMS_COLLECTION) as never);
+  return docs.map((doc) => outreachRow(doc.id, doc.data() as unknown as RobotTeamRecord))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -190,10 +193,22 @@ export type ResearchCompanyWrite =
   | { status: "domain_exists"; domain: string; existing: { teamId: string; name: string } }
   | { status: "unavailable" };
 
+/** One doc per domain added by hand, so two "Add a company" presses for one domain cannot both pass. */
+export const RESEARCH_COMPANY_DOMAINS_COLLECTION = "robotTeamWebsiteDomains";
+/** How many ids (`team-x`, `team-x-2`, …) one add tries before it gives up rather than write over anything. */
+const ID_TRIES = 50;
+
 /**
  * The owner adds a company to the research list by hand: a record of the same shape and status as the researched
  * prospects (`scripts/seed-robot-teams.ts`): a prospect with no capability on record, plus who added it. A website whose
  * domain (its host without `www.`) already has a record is refused, with that record named.
+ *
+ * - The domain check reads the whole registry, a page at a time (`allDocsPaged`), however large it is.
+ * - Two adds of one domain at once: each claims the domain in `robotTeamWebsiteDomains/<domain>` inside its transaction,
+ *   so the second sees the first's claim (or its create fails) and is refused.
+ * - The record never replaces another: inside the transaction each candidate id is read, moving on (`-2`, `-3`, …) until
+ *   one is free, and the record is written with `create`, which fails rather than overwrite if a record appeared there
+ *   meanwhile.
  */
 export async function addResearchCompany(params: { name: string; website: string; addedBy: string; now?: () => string }):
   Promise<ResearchCompanyWrite> {
@@ -203,18 +218,30 @@ export async function addResearchCompany(params: { name: string; website: string
   const domain = websiteDomain(params.website);
   if (!domain) return { status: "unavailable" };
   const collection = store.collection(ROBOT_TEAMS_COLLECTION);
+  const existing = await allDocsPaged(collection as never);
+  const same = existing.find(doc => websiteDomain((doc.data() as Partial<RobotTeamRecord> | undefined)?.website) === domain);
+  const named = (id: string, data: Partial<RobotTeamRecord> | undefined) => ({ teamId: id, name: String(data?.name ?? id) });
+  if (same) return { status: "domain_exists", domain, existing: named(same.id, same.data() as Partial<RobotTeamRecord>) };
   return store.runTransaction(async tx => {
-    const existing = await tx.get(collection.limit(2000));
-    const docs = (existing as unknown as { docs: Array<{ id: string; data: () => Partial<RobotTeamRecord> }> }).docs;
-    const same = docs.find(doc => websiteDomain(doc.data().website) === domain);
-    if (same) return { status: "domain_exists", domain, existing: { teamId: same.id, name: String(same.data().name ?? same.id) } } as const;
-    const taken = new Set(docs.map(doc => doc.id));
+    const claimRef = store.collection(RESEARCH_COMPANY_DOMAINS_COLLECTION).doc(domain);
+    const claim = await tx.get(claimRef);
+    const claimedId = claim.exists ? String(claim.data()?.teamId ?? "") : "";
+    if (claimedId) {
+      // A claim whose record is gone (deleted since) does not hold the domain.
+      const claimed = await tx.get(collection.doc(claimedId));
+      if (claimed.exists) return { status: "domain_exists", domain, existing: named(claimedId, claimed.data() as Partial<RobotTeamRecord>) } as const;
+    }
     const base = `team-${idSlug(params.name)}`;
-    let id = base;
-    for (let n = 2; taken.has(id); n += 1) id = `${base}-${n}`;
+    let id: string | null = null;
+    for (let n = 1; n <= ID_TRIES && id === null; n += 1) {
+      const candidate = n === 1 ? base : `${base}-${n}`;
+      if (!(await tx.get(collection.doc(candidate))).exists) id = candidate;
+    }
+    if (id === null) throw new Error("research_company_no_free_id");
     const record: RobotTeamRecord = { id, name: params.name, website: params.website, status: "prospect",
       capability: {}, fieldProvenance: {}, createdAt: at, updatedAt: at, addedBy: params.addedBy };
-    tx.set(collection.doc(id), record);
+    tx.create(collection.doc(id), record);
+    tx.set(claimRef, { domain, teamId: id, claimedAtIso: at });
     return { status: "ok", row: outreachRow(id, record) } as const;
   });
 }

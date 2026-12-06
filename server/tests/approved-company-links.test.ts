@@ -209,3 +209,38 @@ describe("the one reminder before the link lapses", () => {
       .reminded).toBe(0);
   });
 });
+
+describe("reads past one page", () => {
+  const ON = { BLUEPRINT_APPROVED_COMPANY_REMINDER: "on" } as NodeJS.ProcessEnv;
+
+  it("reminds an approved company that sits after more than a page of other approved companies", async () => {
+    const { PAGED_QUERY_PAGE_SIZE } = await import("../utils/pagedQuery");
+    await links.remindApprovedCompanies({ env: ON, now: () => Date.parse("2026-12-06T12:00:00.000Z") });
+    for (let n = 0; n < PAGED_QUERY_PAGE_SIZE + 10; n += 1) {
+      // Approved long before the reminder was on: read, never reminded. Their ids sort before any real record's.
+      state.docs.set(`robotTeamAccess/${String(n).padStart(64, "0")}`, { email: `filler${n}@example.invalid`, status: "approved",
+        partnerRole: "deployment", decidedAtIso: "2026-11-01T00:00:00.000Z", decidedBy: "owner" });
+    }
+    const id = await approveAt(Date.parse("2026-12-07T10:00:00.000Z"));
+    expect(id > "0".repeat(10)).toBe(true);
+    const due = Date.parse("2026-12-13T11:00:00.000Z");
+    vi.setSystemTime(due);
+    expect(await links.remindApprovedCompanies({ env: ON, now: () => due })).toMatchObject({ checked: PAGED_QUERY_PAGE_SIZE + 11, reminded: 1 });
+  });
+
+  it("finds the latest set-up link even when the company's outbox rows run past a page", async () => {
+    const { PAGED_QUERY_PAGE_SIZE } = await import("../utils/pagedQuery");
+    await approveAt(Date.parse("2026-12-01T10:00:00.000Z"));
+    const revision = record().decidedAtIso;
+    const row = (createdAtIso: string) => ({ kind: "robot_team_access_approved", requestId: `robot-team-access:${ID}`, status: "sent",
+      createdAtIso, robotTeamAccessNotice: { schemaVersion: "robot_team_access_notice.v1", recordId: ID, status: "approved", revision } });
+    for (let n = 0; n < PAGED_QUERY_PAGE_SIZE + 5; n += 1) {
+      state.docs.set(`captureOutbox/a-${String(n).padStart(4, "0")}`, row("2026-12-01T11:00:00.000Z"));
+    }
+    state.docs.set("captureOutbox/z-latest", row("2026-12-05T09:00:00.000Z"));
+    const rows = await links.readApprovalEmailRows(ID);
+    expect(rows.length).toBeGreaterThan(PAGED_QUERY_PAGE_SIZE + 5);
+    expect(links.approvalLinkState(record() as never, ID, rows, Date.parse("2026-12-06T00:00:00.000Z")))
+      .toMatchObject({ lastLinkAtIso: "2026-12-05T09:00:00.000Z", lapsesAtIso: "2026-12-12T09:00:00.000Z", lapsed: false });
+  });
+});

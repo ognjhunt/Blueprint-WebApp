@@ -18,6 +18,7 @@
  */
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { logger } from "../logger";
+import { allDocsPaged } from "./pagedQuery";
 import { CAPTURE_OUTBOX_COLLECTION } from "./captureOutbox";
 import { isApprovedNotYetIn } from "./goalCounts";
 import { ACCOUNT_INVITATION_TTL_SECONDS } from "./request-review-auth";
@@ -87,11 +88,14 @@ export function approvalLinkState(record: RobotTeamAccessRecord, recordId: strin
   return { notYetIn: true, lastLinkAtIso: new Date(at).toISOString(), lapsesAtIso: new Date(lapses).toISOString(), lapsed: lapses <= nowMs };
 }
 
-/** The approval emails queued for one company, any approval. */
+/**
+ * The approval emails queued for one company, any approval: all of them, a page at a time, so the latest link (and the
+ * reminder's timing, which trusts it) is never missed behind a page limit.
+ */
 export async function readApprovalEmailRows(recordId: string): Promise<Data[]> {
   if (!db) return [];
-  const snap = await db.collection(CAPTURE_OUTBOX_COLLECTION).where("requestId", "==", `robot-team-access:${recordId}`).limit(100).get();
-  return snap.docs.map(doc => ({ idempotencyKey: doc.id, ...(doc.data() as Data) }));
+  const docs = await allDocsPaged(db.collection(CAPTURE_OUTBOX_COLLECTION).where("requestId", "==", `robot-team-access:${recordId}`) as never);
+  return docs.map(doc => ({ idempotencyKey: doc.id, ...(doc.data() as Data) }));
 }
 
 export type FreshLinkResult =
@@ -170,7 +174,9 @@ export async function remindApprovedCompanies(options: { now?: () => number; env
   const nowMs = (options.now ?? Date.now)();
   const startMs = await reminderStartMs(nowMs, env);
   if (startMs === null) return { enabled: true, checked: 0, reminded: 0 };
-  const approved = await store.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved").limit(1000).get();
+  // Every approved company, a page at a time: none past a page limit is left without its reminder.
+  const approved = { docs: await allDocsPaged<FirebaseFirestore.QueryDocumentSnapshot>(
+    store.collection(ROBOT_TEAM_ACCESS_COLLECTION).where("status", "==", "approved") as never) };
   const { prepareAccessEmail } = await import("./robotTeamAccessEmails");
   let reminded = 0;
   for (const doc of approved.docs) {

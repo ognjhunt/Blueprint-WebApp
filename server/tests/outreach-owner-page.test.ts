@@ -28,6 +28,9 @@ vi.mock("../utils/outreachSourceCounts", () => ({ readOutreachSourceCounts: read
 const router = (await import("../routes/admin-robot-teams")).default;
 const { sourceCounts } = await import("../utils/goalCounts");
 const { listMatchableRobotTeams } = await import("../utils/robotTeamRegistry");
+const { addResearchCompany } = await import("../utils/robotTeamOutreach");
+const { PAGED_QUERY_PAGE_SIZE } = await import("../utils/pagedQuery");
+const { sharedFakeFirestore } = await import("./helpers/fake-firestore");
 import type { RobotTeamRecord } from "../types/robot-team-registry";
 
 function team(overrides: Partial<RobotTeamRecord> = {}): RobotTeamRecord {
@@ -150,5 +153,82 @@ describe("the counts by source tag", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, counts: { applicationsBySource: { none: 2 }, approvedBySource: { none: 1 }, siteJobsBySource: {} } });
     expect((await post("/outreach/sources", {})).status).toBe(404);
+  });
+});
+
+describe("Add a company never misses a record or writes over one, however large the registry", () => {
+  /**
+   * More records than one page, and more than the 2,000 the first version read, all before `team-z…` in id order, so a
+   * `team-z…` record sits on a later page.
+   */
+  const FILLERS = Math.max(PAGED_QUERY_PAGE_SIZE, 2000) + 20;
+  function fillRegistry() {
+    for (let n = 0; n < FILLERS; n += 1) {
+      const id = `team-filler-${String(n).padStart(4, "0")}`;
+      state.docs.set(`robotTeams/${id}`, team({ id, name: `Filler ${n}`, website: `https://filler-${n}.test` }) as never);
+    }
+  }
+  const held = () => team({ id: "team-zed-robotics", name: "Zed Robotics", website: "https://zed-held.test",
+    capability: { payloadCapacity: "5-10kg" }, fieldProvenance: { payloadCapacity: { grade: "published", source: "https://zed-held.test/spec",
+      observedAt: "2026-10-01" } }, outreach: { schemaVersion: "robot_team_outreach.v1", contactedOn: "2026-12-01", channel: "email",
+      messageVersion: "company-first.v1", goAheadEntryOn: "2026-12-01", answer: "replied", nextStep: null, nextStepOn: null,
+      doNotContact: false, doNotContactSince: null, recordedBy: "founder@example.test", recordedAtIso: "2026-12-01T10:00:00.000Z" } });
+
+  it("refuses a domain whose record sits on a later page, naming that record", async () => {
+    fillRegistry();
+    state.docs.set("robotTeams/team-zz-late", team({ id: "team-zz-late", name: "Late Record", website: "https://www.late-domain.test/" }) as never);
+    const refused = await post("/outreach/companies", { name: "Someone New", website: "late-domain.test" });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ existing: { teamId: "team-zz-late", name: "Late Record" },
+      error: "A record for late-domain.test is already on the list: Late Record." });
+    expect(state.docs.has("robotTeams/team-someone-new")).toBe(false);
+  });
+
+  it("gives a new record the next free id when its id is held by a record on a later page, leaving that record unchanged", async () => {
+    fillRegistry();
+    state.docs.set("robotTeams/team-zed-robotics", held() as never);
+    const before = JSON.stringify(state.docs.get("robotTeams/team-zed-robotics"));
+    const added = await post("/outreach/companies", { name: "Zed Robotics", website: "zed-new.test" });
+    expect(added.status).toBe(201);
+    expect((await added.json()).row.teamId).toBe("team-zed-robotics-2");
+    expect(JSON.stringify(state.docs.get("robotTeams/team-zed-robotics"))).toBe(before);
+    expect(state.docs.get("robotTeams/team-zed-robotics-2")).toMatchObject({ website: "https://zed-new.test" });
+    // The outreach page lists every record, past the first page too.
+    const rows = (await (await get("/outreach")).json()).rows as Array<{ teamId: string }>;
+    expect(rows).toHaveLength(FILLERS + 4);
+  });
+
+  it("lets two adds racing for one id each take their own, and two adds of one domain only one", async () => {
+    const [one, two] = await Promise.all([
+      addResearchCompany({ name: "Twin Arms", website: "https://twin-one.test", addedBy: "founder@example.test" }),
+      addResearchCompany({ name: "Twin Arms", website: "https://twin-two.test", addedBy: "founder@example.test" }),
+    ]);
+    expect([one, two].map(result => result.status === "ok" ? result.row.teamId : result.status).sort())
+      .toEqual(["team-twin-arms", "team-twin-arms-2"]);
+    expect(state.docs.get("robotTeams/team-twin-arms")).toMatchObject({ website: "https://twin-one.test" });
+    expect(state.docs.get("robotTeams/team-twin-arms-2")).toMatchObject({ website: "https://twin-two.test" });
+    const same = await Promise.all([
+      addResearchCompany({ name: "Same Domain", website: "https://same.test", addedBy: "founder@example.test" }),
+      addResearchCompany({ name: "Same Domain Again", website: "https://www.same.test", addedBy: "founder@example.test" }),
+    ]);
+    expect(same.map(result => result.status).sort()).toEqual(["domain_exists", "ok"]);
+  });
+
+  it("fails rather than write over a record that appears at its id after the id was read", async () => {
+    const original = sharedFakeFirestore.runTransaction.bind(sharedFakeFirestore);
+    const spy = vi.spyOn(sharedFakeFirestore, "runTransaction").mockImplementationOnce(async (fn: any) => original(async (tx: any) => {
+      const get = tx.get;
+      tx.get = async (ref: any) => {
+        const read = await get(ref);
+        // Another writer creates the record the moment this add has seen its id free.
+        if (ref?.id === "team-racer" && !read.exists) state.docs.set("robotTeams/team-racer", team({ id: "team-racer", name: "Racer", website: "https://racer-first.test" }) as never);
+        return read;
+      };
+      return fn(tx);
+    }));
+    await expect(addResearchCompany({ name: "Racer", website: "https://racer-second.test", addedBy: "founder@example.test" })).rejects.toThrow();
+    spy.mockRestore();
+    expect(state.docs.get("robotTeams/team-racer")).toMatchObject({ website: "https://racer-first.test" });
+    expect(state.docs.has("robotTeamWebsiteDomains/racer-second.test")).toBe(false);
   });
 });
