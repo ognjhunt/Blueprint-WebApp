@@ -490,8 +490,8 @@ export function offerCompanyShownToSite(company: Data | undefined): { name: stri
 }
 
 /**
- * The job's facts the fit reads: the site's answers, the reading's kind, the keyword type, the state on record and the
- * kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), none for any kind.
+ * The job's facts the fit reads: the site's answers, the reading's kind, the keyword type, the more exact kind its brief
+ * read from the description, the state on record and the kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), none for any kind.
  */
 export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<PilotFitJob> {
   const [{ companyStateOf }, { olderJobCardBasis }] = await Promise.all([import("./companyJobPage"), import("./olderJobCard")]);
@@ -499,8 +499,13 @@ export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<P
   // reading and its place below the country are not shared, so no fit is read from them.
   if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily, facts: null, usState: null };
   const robotKinds = robotPreferenceOf(record);
+  // The more exact kind the job's brief read from the description (folding laundry, sorting, packing and kitting, food
+  // portioning), read by the fit only where the video names no kind or only "other" (`pilotJobTypeOf`).
+  const { storedJobBriefOf } = await import("./jobBrief");
+  const descriptionKind = storedJobBriefOf(record)?.descriptionKind ?? null;
   return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, facts: readJobFacts(record),
-    usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}) };
+    usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}),
+    ...(descriptionKind ? { descriptionKind } : {}) };
 }
 
 const instant = (value: unknown): string | null =>

@@ -35,9 +35,11 @@
 import { z } from "zod";
 import type { FitSummaryRow } from "./companyJobPage";
 import { sanitizeJobDrawingKind, type JobDrawingKind } from "./jobDrawings";
+import { isDescriptionOfferJobType, type DescriptionOfferJobType } from "./pilotOffers";
 import {
   CUSTOM_JOB_FACT_CHOICES_MAX, CUSTOM_JOB_FACT_ID, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, NOT_SURE_LABEL, READER_JOB_KINDS,
-  isAfterApplicationJobFactKey, isJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, type JobFactKey, type JobFacts, type ReaderJobKind,
+  isAfterApplicationJobFactKey, isJobFactKey, isSiteJobFactKey, jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, type JobFactKey,
+  type JobFacts, type ReaderJobKind,
 } from "./jobFacts";
 
 export const JOB_BRIEF_SCHEMA_VERSION = "job_brief.v1";
@@ -100,6 +102,12 @@ export interface StoredJobBrief {
   inputDigest: string;
   /** The kind and object read from the description, for a job written without a video reading; absent otherwise. */
   sentenceReading?: JobBriefSentenceReading;
+  /**
+   * The more exact kind of job read from the description (folding laundry, sorting, packing and kitting, food portioning:
+   * `DESCRIPTION_OFFER_JOB_TYPES`), for a job whose video reading names no kind or only "other"; absent otherwise. A
+   * deployment offer that names it fits the job (`pilotJobTypeOf`); the job's questions go by `sentenceReading`'s kind.
+   */
+  descriptionKind?: DescriptionOfferJobType;
   /** A concise title for companies (`sanitizeJobBriefTitle`); absent when none was kept. */
   title?: string;
   /**
@@ -223,6 +231,24 @@ export function sanitizeJobBriefFollowUp(raw: unknown, parent: { id: string; cho
 }
 
 /**
+ * The kinds the brief may name as `job_kind`: the video reading's own, and the four more exact ones an offer can name
+ * (`DESCRIPTION_OFFER_JOB_TYPES`). Each of the four is a narrower case of one of the reading's kinds, which chooses the
+ * job's questions as before: folding and portioning are work done to the object ("other"), sorting and packing are
+ * picking and placing.
+ */
+export const JOB_BRIEF_KINDS = [...READER_JOB_KINDS, "laundry_folding", "sorting", "packing_kitting", "food_portioning"] as const;
+const READER_KIND_OF: Readonly<Record<DescriptionOfferJobType, ReaderJobKind>> = {
+  laundry_folding: "other", sorting: "pick_and_place", packing_kitting: "pick_and_place", food_portioning: "other",
+};
+/** The brief's `job_kind` as the reading's kind it is a case of; the reading's own kinds as they are; null for anything else. */
+export function readerKindOfBriefKind(value: unknown): ReaderJobKind | null {
+  if (isDescriptionOfferJobType(value)) return READER_KIND_OF[value];
+  return (READER_JOB_KINDS as readonly unknown[]).includes(value) ? value as ReaderJobKind : null;
+}
+/** The brief's `job_kind` when it is one of the four more exact kinds, else null. */
+export const sanitizeDescriptionKind = (value: unknown): DescriptionOfferJobType | null => isDescriptionOfferJobType(value) ? value : null;
+
+/**
  * The kind of job and its main object as the brief read them from the site's description, for a job with no video
  * reading; null when neither passes. The kind is one the video reading can give (`READER_JOB_KINDS`). The object is a
  * short noun phrase in lower case, with no figure and no refused word, that the description holds (case and spacing
@@ -266,7 +292,8 @@ export function sanitizeJobBriefRow(raw: unknown, context: { sentence?: string; 
   const base = { id: row.id, label: row.label };
   switch (row.evidence) {
     case "site_answer":
-      return isJobFactKey(row.answer_key) ? { ...base, evidence: "site_answer", answer_key: row.answer_key } : null;
+      // Never one of the five about the site: they are asked of every job, after the brief's own, and never in its rows.
+      return isJobFactKey(row.answer_key) && !isSiteJobFactKey(row.answer_key) ? { ...base, evidence: "site_answer", answer_key: row.answer_key } : null;
     case "video_estimate": {
       const known = [...new Set(row.estimate_fields)].filter((field): field is JobBriefEstimateField =>
         (JOB_BRIEF_ESTIMATE_FIELDS as readonly string[]).includes(field) && (!context.estimates || context.estimates.has(field as JobBriefEstimateField)));
@@ -333,8 +360,10 @@ export function sanitizeStoredJobBrief(value: unknown): StoredJobBrief | null {
   const sentenceReading = stored ? sanitizeSentenceReading(stored, typeof stored.object === "string" ? stored.object : "") : null;
   const title = sanitizeJobBriefTitle(raw.title);
   const drawing = sanitizeJobDrawingKind(raw.drawing);
+  const descriptionKind = sanitizeDescriptionKind(raw.descriptionKind);
   return { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows: sanitizeJobBriefRows(raw.rows), generatedAtIso, inputDigest: raw.inputDigest,
-    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}), ...(drawing ? { drawing } : {}) };
+    ...(sentenceReading ? { sentenceReading } : {}), ...(descriptionKind ? { descriptionKind } : {}), ...(title ? { title } : {}),
+    ...(drawing ? { drawing } : {}) };
 }
 
 /* ------------------------------------------------------------------------------------------- values, written by code */
@@ -506,7 +535,8 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
   const asked = new Set([...brief.rows.flatMap(row => row.evidence === "site_answer" ? [row.answer_key] : []),
     ...rows.flatMap(row => isJobFactKey(row.key) ? [row.key] : [])]);
   const isDecision = (key: JobFactKey) => (DECISION_JOB_FACT_KEYS as readonly JobFactKey[]).includes(key);
-  const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && !isDecision(key) && answers?.[key] && answers[key] !== "unsure").flatMap(key => {
+  const extra = JOB_FACT_KEYS.filter(key => !asked.has(key) && !isDecision(key) && !isSiteJobFactKey(key) && answers?.[key]
+    && answers[key] !== "unsure").flatMap(key => {
     const label = jobFactLabel(key, answers![key]!);
     return label ? [{ key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: "stated" as const, source: "site" as const }] : [];
   });
@@ -518,7 +548,9 @@ export function jobBriefFitSummary(brief: StoredJobBrief | null, inputs: JobBrie
     return { key, label: JOB_FACT_SHORT_LABELS[key], value: label, state: code === "unsure" ? "unsure" : label ? "stated" : "not_stated",
       source: "site" };
   });
-  return [...(inputs.objectRow ? [inputs.objectRow] : []), ...rows, ...extra, ...decision];
+  // Then the five about the site (`SITE_JOB_FACT_KEYS`), each only once given.
+  const site = siteJobFactRows(answers).filter(row => !asked.has(row.key)).map((row): FitSummaryRow => ({ ...row, source: "site" }));
+  return [...(inputs.objectRow ? [inputs.objectRow] : []), ...rows, ...extra, ...decision, ...site];
 }
 
 /**

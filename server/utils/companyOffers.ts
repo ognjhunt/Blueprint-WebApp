@@ -72,7 +72,7 @@ export const anyOfferFits = (offers: readonly OfferForFit[], job: PilotFitJob): 
 export function offerChosenForJob(stored: Data | undefined, job: PilotFitJob): { offer: StoredOffer; fit: PilotFit } | null {
   const fitting = publishedOffersOf(stored).map(offer => ({ offer, fit: pilotOfferFit(offer.body, job, offerRobotsForFit(stored, offer)) }))
     .filter(entry => entry.fit.fits);
-  const type = pilotJobTypeOf(job.kind, job.taskFamily);
+  const type = pilotJobTypeOf(job.kind, job.taskFamily, job.descriptionKind ?? null);
   return (type ? fitting.find(entry => entry.offer.body.kinds.includes(type)) : undefined) ?? fitting[0] ?? null;
 }
 

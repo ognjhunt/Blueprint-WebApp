@@ -13,6 +13,7 @@ import { websiteHost } from "@/lib/companyMark";
 import { jobTitleForDisplay, type TaskBrowseCard } from "@/types/taskBrowse";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { JobDrawing, TaskThumbnail } from "@/components/site/TaskThumbnail";
+import { offerJobTypeDrawing } from "@/lib/jobDrawings";
 import { RobotIcon } from "@/components/site/RobotDrawing";
 import "./company-home.css";
 
@@ -339,7 +340,7 @@ function YourOffers({ offers, publishFirst }: { offers: CompanyOffersState; publ
         {lines.map(line => {
           const kind = line.kinds[0] ?? "other";
           return <li key={line.index} className="ch-offer">
-            <div className="ch-offer-picture"><JobDrawing kind={kind} /></div>
+            <div className="ch-offer-picture"><JobDrawing kind={offerJobTypeDrawing(kind)} /></div>
             <div className="ch-offer-text">
               <div className="ch-offer-top">
                 <h3>Offer {line.index}</h3>

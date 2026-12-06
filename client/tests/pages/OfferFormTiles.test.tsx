@@ -42,7 +42,15 @@ describe("the kinds of job and the robots, as tiles", () => {
     const palletizing = within(kinds).getByRole("checkbox", { name: "Palletizing" });
     expect(palletizing.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "palletizing");
     expect(palletizing.closest("label")!.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(within(kinds).getAllByRole("checkbox")).toHaveLength(7);
+    // The seven kinds, and the four AI robots do for pay (owner brief, 2026-12-06), each drawn.
+    expect(within(kinds).getAllByRole("checkbox")).toHaveLength(11);
+    const folding = within(kinds).getByRole("checkbox", { name: "Folding laundry and linens" });
+    expect(folding.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "laundry_folding");
+    const portioning = within(kinds).getByRole("checkbox", { name: "Food portioning" });
+    expect(portioning.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "food_handling");
+    expect(within(kinds).getByRole("checkbox", { name: "Packing and kitting" }).closest("label")!.querySelector("svg.job-drawing"))
+      .toHaveAttribute("data-kind", "case_packing");
+    expect(within(kinds).getByRole("checkbox", { name: "Sorting" })).toBeInTheDocument();
     const robots = within(form).getByRole("group", { name: "Which robots do this job?" });
     expect(robots).toHaveAccessibleDescription(/Anyone can see them on your company page\./);
     const names = within(robots).getAllByRole("checkbox").map(box => box.closest("label")!.textContent);

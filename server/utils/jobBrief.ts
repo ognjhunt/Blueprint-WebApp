@@ -52,7 +52,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import {
   JOB_BRIEF_MIN_ROWS, JOB_BRIEF_SCHEMA_VERSION, estimateFieldsMade, jobBriefShowable, sanitizeJobBriefRows, sanitizeJobBriefTitle,
-  sanitizeSentenceReading, sanitizeStoredJobBrief, siteJobBriefPayload, type JobBriefEstimateField, type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
+  readerKindOfBriefKind, sanitizeDescriptionKind, sanitizeSentenceReading, sanitizeStoredJobBrief, siteJobBriefPayload, type JobBriefEstimateField, type JobBriefEstimates, type JobBriefRow, type StoredJobBrief,
 } from "../../client/src/lib/jobBrief";
 // The catalog the brief is written from is the one before the three every job is asked (`DECISION_JOB_FACT_KEYS`): the
 // brief never reads them, and no brief's digest moves for them.
@@ -569,15 +569,20 @@ async function writeOnce(requestId: string): Promise<StoredJobBrief | null> {
   if (rows.length < JOB_BRIEF_MIN_ROWS) { await endRun(requestId, claim.token, { failed: "too_few_rows", read }); return null; }
   // With no kind and no object from a video, the kind and object the brief read from the description (the object only
   // as the description holds it), and for every job the title for companies; each left out when it does not pass.
+  // A more exact kind (folding laundry, sorting, packing and kitting, food portioning) is kept as the reading's kind it is
+  // a case of for the questions, and on its own (`descriptionKind`) for offer fit, wherever the video names no kind or only
+  // "other" (`pilotJobTypeOf`).
   const sentenceReading = !sources.reading.kind && !sources.reading.object
-    ? sanitizeSentenceReading({ kind: result.kind, object: result.object }, input.sentence) : null;
+    ? sanitizeSentenceReading({ kind: readerKindOfBriefKind(result.kind), object: result.object }, input.sentence) : null;
+  const descriptionKind = !sources.reading.kind || sources.reading.kind === "other" ? sanitizeDescriptionKind(result.kind) : null;
   const title = sanitizeJobBriefTitle(result.title);
   // The drawing for the job's picture: kept only from the closed list, and only when it does not clearly disagree with
   // the job's own words, its category and its video reading's kind (plain code; the brief's own reading is the same call).
   const { drawing, disagreement } = checkJobDrawing(result.drawing, { sentence: input.sentence,
     taskFamily: anonymizedOpportunityDraft(sources.sentence).taskFamily, readerKind: sources.reading.kind });
   const written: StoredJobBrief = { schemaVersion: JOB_BRIEF_SCHEMA_VERSION, rows, generatedAtIso: new Date().toISOString(), inputDigest: digest,
-    ...(sentenceReading ? { sentenceReading } : {}), ...(title ? { title } : {}), ...(drawing ? { drawing } : {}) };
+    ...(sentenceReading ? { sentenceReading } : {}), ...(descriptionKind ? { descriptionKind } : {}), ...(title ? { title } : {}),
+    ...(drawing ? { drawing } : {}) };
   return await endRun(requestId, claim.token, { brief: written, drawingDisagreement: disagreement, read }) ? written : null;
 }
 

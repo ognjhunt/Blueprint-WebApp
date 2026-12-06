@@ -109,13 +109,28 @@ export function pilotOfferStatementNamesIcon(version: unknown): boolean {
     && (PILOT_OFFER_STATEMENT_TEXTS[version] ?? "").includes("website and its icon");
 }
 
-/** The kinds of job an offer takes: the video reading's kinds, with unloading and cleaning named on their own. */
+/**
+ * Kinds of job AI robots are put to work on for pay (owner, 2026-12-06; `docs/reference/ai-robot-deployment-companies.md`)
+ * that the video reading has no kind of its own for. The job's brief reads them from a described job's description
+ * (`descriptionKind` in `client/src/lib/jobBrief.ts`); an offer can name them.
+ */
+export const DESCRIPTION_OFFER_JOB_TYPES = ["laundry_folding", "sorting", "packing_kitting", "food_portioning"] as const;
+export type DescriptionOfferJobType = (typeof DESCRIPTION_OFFER_JOB_TYPES)[number];
+export const isDescriptionOfferJobType = (value: unknown): value is DescriptionOfferJobType =>
+  (DESCRIPTION_OFFER_JOB_TYPES as readonly unknown[]).includes(value);
+
+/**
+ * The kinds of job an offer takes: the video reading's kinds, with unloading and cleaning named on their own, and the
+ * four read from a description (`DESCRIPTION_OFFER_JOB_TYPES`). "Other" stays last.
+ */
 export const PILOT_OFFER_JOB_TYPES = ["pick_and_place", "palletizing", "machine_tending", "transport", "unloading", "cleaning",
-  "other"] as const;
+  ...DESCRIPTION_OFFER_JOB_TYPES, "other"] as const;
 export type OfferJobType = (typeof PILOT_OFFER_JOB_TYPES)[number];
 export const PILOT_OFFER_JOB_TYPE_LABELS: Readonly<Record<OfferJobType, string>> = {
   pick_and_place: "Pick and place", palletizing: "Palletizing", machine_tending: "Machine tending",
-  transport: "Moving things between places", unloading: "Unloading", cleaning: "Cleaning", other: "Other hands-on jobs",
+  transport: "Moving things between places", unloading: "Unloading", cleaning: "Cleaning",
+  laundry_folding: "Folding laundry and linens", sorting: "Sorting", packing_kitting: "Packing and kitting",
+  food_portioning: "Food portioning", other: "Other hands-on jobs",
 };
 
 /** What a site may be asked to provide for a pilot. */

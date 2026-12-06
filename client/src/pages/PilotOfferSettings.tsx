@@ -26,6 +26,7 @@ import {
 } from "@/lib/companyProfiles";
 import { RobotIcon } from "@/components/site/RobotDrawing";
 import { JobDrawing } from "@/components/site/TaskThumbnail";
+import { offerJobTypeDrawing } from "@/lib/jobDrawings";
 import "@/components/workspace/offer-form.css";
 
 /** The form's own words. */
@@ -292,7 +293,7 @@ export default function PilotOfferSettings() {
       {/* Each of the company's offers in one line, this one marked, and the way to another while it has fewer than three. */}
       {(offers.length > 0 || index > 1) && <nav className="ws-offer-list of-offers" aria-label={OFFERS_NAV_LABEL}><ul>
         {offers.map(line => <li key={line.index}><a href={offerPath(line.index)} aria-current={line.index === index ? "page" : undefined}>
-          <span className="of-offer-picture" aria-hidden="true"><JobDrawing kind={line.kinds[0] ?? "other"} /></span>
+          <span className="of-offer-picture" aria-hidden="true"><JobDrawing kind={offerJobTypeDrawing(line.kinds[0] ?? "other")} /></span>
           <span className="of-offer-words"><strong>Offer {line.index}</strong>
           <span>{line.kinds.map(kind => PILOT_OFFER_JOB_TYPE_LABELS[kind]).join(", ")}{line.published ? "" : " · Paused"}</span></span></a></li>)}
         {!offers.some(line => line.index === index) && <li><a href={offerPath(index)} aria-current="page">
@@ -312,7 +313,7 @@ export default function PilotOfferSettings() {
             <div className="of-tile-grid">
               {PILOT_OFFER_JOB_TYPES.map(kind => <label key={kind} className="of-tile">
                 <input type="checkbox" checked={draft.kinds.includes(kind)} onChange={() => set({ kinds: toggled(draft.kinds, kind) })} />
-                <span className="of-tile-picture" aria-hidden="true"><JobDrawing kind={kind} /></span>
+                <span className="of-tile-picture" aria-hidden="true"><JobDrawing kind={offerJobTypeDrawing(kind)} /></span>
                 <span className="of-tile-label">{PILOT_OFFER_JOB_TYPE_LABELS[kind]}</span>
               </label>)}
             </div>

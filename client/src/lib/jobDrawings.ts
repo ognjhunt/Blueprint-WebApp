@@ -24,8 +24,19 @@ export const JOB_DRAWING_KINDS = [
 ] as const;
 export type JobDrawingKind = (typeof JOB_DRAWING_KINDS)[number];
 
-/** The kinds today's rules draw (`jobIllustrationKind`): the offer form's kinds of job, and inspection. */
-export type JobIllustrationKind = OfferJobType | "inspection";
+/** The offer form's kinds of job that have a drawing of their own (the other two are drawn by `offerJobTypeDrawing`). */
+type DrawnOfferJobType = Exclude<OfferJobType, "packing_kitting" | "food_portioning">;
+const hasOwnDrawing = (kind: OfferJobType): kind is DrawnOfferJobType => kind !== "packing_kitting" && kind !== "food_portioning";
+/** The kinds today's rules draw (`jobIllustrationKind`): the offer form's kinds of job with a drawing of their own, and inspection. */
+export type JobIllustrationKind = DrawnOfferJobType | "inspection";
+
+/**
+ * The drawing for a kind of job an offer names (the offer form's tiles): its own, else the nearest one: packing and
+ * kitting as case packing, food portioning as food handling.
+ */
+export function offerJobTypeDrawing(kind: OfferJobType): JobDrawingKind {
+  return kind === "packing_kitting" ? "case_packing" : kind === "food_portioning" ? "food_handling" : kind;
+}
 
 /** Each drawing's plain name, for its alt text ("Job illustration: welding"). */
 export const JOB_DRAWING_LABELS: Readonly<Record<JobDrawingKind, string>> = {
@@ -108,7 +119,7 @@ const TODAYS_RULES: ReadonlyArray<readonly [JobIllustrationKind, RegExp]> = [
  */
 export function jobIllustrationKind(title: string, taskFamily: string): JobIllustrationKind {
   const typed = pilotJobTypeOf(null, taskFamily);
-  if (typed && typed !== "other") return typed;
+  if (typed && typed !== "other" && hasOwnDrawing(typed)) return typed;
   const words = `${title} ${taskFamily}`;
   return TODAYS_RULES.find(([, rule]) => rule.test(words))?.[0] ?? "other";
 }
@@ -201,7 +212,8 @@ export interface JobDrawingDisagreement { chosen: JobDrawingKind; rules: JobIllu
  * carts and scanners in passing.
  */
 export function jobDrawingRuleKinds(job: JobDrawingEvidence): JobIllustrationKind[] {
-  const offer = pilotJobTypeOf(job.readerKind, job.taskFamily);
+  const type = pilotJobTypeOf(job.readerKind, job.taskFamily);
+  const offer = type && hasOwnDrawing(type) ? type : null;
   const first = job.sentence.replace(/\s+/g, " ").trim().split(/(?<=[.!?])\s/)[0] ?? "";
   const kinds = [offer, jobIllustrationKind("", job.taskFamily), jobIllustrationKind(first, "")];
   return [...new Set(kinds.filter((kind): kind is JobIllustrationKind => Boolean(kind) && kind !== "other"))];
