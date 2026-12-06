@@ -197,12 +197,12 @@ export function collectBannedCopyHits(text: string): string[] {
 // content — the route stays in this sweep to keep verifying the redirect
 // itself (HTTP status, console health, no broken links) still works.
 const canonicalPublicQaRoutes: PublicQaRoute[] = [
-  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: "Post a job for robots.", requiredCtas: [{ label: "Start a job", hrefStartsWith: "/contact/site-operator" }] },
-  { label: "Questions", path: "/beta", canonicalPath: "/beta", expectedHeading: "Questions", requiredCtas: [{ label: "Start a job", hrefStartsWith: "/contact/site-operator" }] },
-  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: "Post a job for robots.", requiredCtas: [{ label: "Start a job", hrefStartsWith: "/contact/site-operator" }, { label: "For deployment companies", hrefStartsWith: "/partners" }] },
-  { label: "For deployment companies", path: "/partners", canonicalPath: "/partners", expectedHeading: "Find jobs for the robots you deploy.", requiredCtas: [{ label: "See jobs", hrefStartsWith: "/contact/robot-team" }] },
-  { label: "Site inquiry", path: "/contact/site-operator", canonicalPath: "/contact/site-operator", expectedHeading: "Start a job", requiredCtas: [] },
-  { label: "Robot team job library", path: "/contact/robot-team", canonicalPath: "/contact/robot-team", expectedHeading: "Job library", requiredCtas: [{ label: "Start a job", hrefStartsWith: "/contact/site-operator" }] },
+  { label: "How it works", path: "/how-it-works", canonicalPath: "/", expectedHeading: "Post a job for robots.", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
+  { label: "Questions", path: "/questions", canonicalPath: "/questions", expectedHeading: "Questions", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
+  { label: "Home", path: "/", canonicalPath: "/", expectedHeading: "Post a job for robots.", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }, { label: "I deploy robots", hrefStartsWith: "/jobs" }] },
+  { label: "Find jobs", path: "/jobs", canonicalPath: "/jobs", expectedHeading: "Find jobs for the robots you deploy.", requiredCtas: [{ label: "Apply to see jobs", hrefStartsWith: "#partner-application" }, { label: "Post a job", hrefStartsWith: "/post" }] },
+  { label: "Post a job", path: "/post", canonicalPath: "/post", expectedHeading: "Post a job", requiredCtas: [] },
+  { label: "Robot team job library", path: "/contact/robot-team", canonicalPath: "/contact/robot-team", expectedHeading: "Apply to see jobs", requiredCtas: [{ label: "Post a job", hrefStartsWith: "/post" }] },
   { label: "Privacy", path: "/privacy", canonicalPath: "/privacy", expectedHeading: "Privacy Policy", requiredCtas: [] },
   { label: "Terms", path: "/terms", canonicalPath: "/terms", expectedHeading: "Terms of Service", requiredCtas: [] },
   { label: "Sign in", path: "/sign-in", canonicalPath: "/sign-in", expectedHeading: "Sign in", minVisibleTextLength: 150, expectNoIndex: true, requiredCtas: [] },
@@ -210,16 +210,24 @@ const canonicalPublicQaRoutes: PublicQaRoute[] = [
   { label: "Not found", path: "/this-page-does-not-exist", canonicalPath: "/this-page-does-not-exist", expectedHeading: "That page isn’t here.", minVisibleTextLength: 100, expectNoIndex: true, expectCanonical: false, acceptedStatuses: [404, 200], requiredCtas: [] },
 ];
 
-/** `/signup` hands a site straight to the site start page. */
-const signupRedirectRoute: PublicQaRoute = {
-  ...canonicalPublicQaRoutes.find((route) => route.path === "/contact/site-operator")!,
-  label: "/signup (redirect)",
-  path: "/signup",
-};
+const canonicalRoute = (path: string): PublicQaRoute => canonicalPublicQaRoutes.find((route) => route.path === path)!;
+
+/** `/signup` hands a site straight to the posting form. */
+const signupRedirectRoute: PublicQaRoute = { ...canonicalRoute("/post"), label: "/signup (redirect)", path: "/signup" };
+
+/**
+ * The older addresses that still render a current page in place (2026-12-06 redesign): the page's canonical link
+ * names the new address.
+ */
+const olderAddressRoutes: PublicQaRoute[] = [
+  { ...canonicalRoute("/post"), label: "/contact/site-operator (older address)", path: "/contact/site-operator" },
+  { ...canonicalRoute("/questions"), label: "/beta (older address)", path: "/beta" },
+];
 
 export const publicQaRoutes: PublicQaRoute[] = [
   ...canonicalPublicQaRoutes,
   signupRedirectRoute,
+  ...olderAddressRoutes,
   // Only redirects that land on a public page; /app/tasks lands on the signed-in jobs list (2026-11-12).
   ...Object.entries(minimalMarketingRedirects).flatMap(([path, target]) => {
     const canonical = canonicalPublicQaRoutes.find((route) => route.path === target.split("#")[0]);
