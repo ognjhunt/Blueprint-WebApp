@@ -55,6 +55,7 @@ import {
   REQUESTED_LANES,
 } from "../../client/src/lib/requestTaxonomy";
 import { getDemandAttributionFromContext } from "../../client/src/lib/demandAttribution";
+import { allowedArrivalSource } from "../../client/src/lib/arrivalSource";
 import { evaluateStructuredIntake } from "../../client/src/lib/structuredIntake";
 import { triageGateAnswers } from "../../client/src/lib/gateTriage";
 import {
@@ -1050,7 +1051,7 @@ export function requestConfirmationText(params: { firstName: string; buyerType: 
   const greeting = params.firstName ? `Hi ${params.firstName},` : "Hi,";
   const body = params.buyerType === "site_operator"
     ? "Thanks for telling us about your site and its job. We have your request."
-    : "Thanks for getting in touch. Deployment companies apply to see the jobs sites send:\nhttps://tryblueprint.io/partners";
+    : "Thanks for getting in touch. Deployment companies apply to see the jobs sites send:\nhttps://tryblueprint.io/jobs";
   return [
     greeting,
     body,
@@ -1736,6 +1737,7 @@ export async function submitInboundRequest(req: Request, res: Response) {
             demandAttribution.buyerChannelSourceCaptureMode,
           buyerChannelSourceRaw: demandAttribution.buyerChannelSourceRaw,
           utm: payload.context?.utm || {},
+          arrivalSource: allowedArrivalSource(payload.context?.arrivalSource),
           userAgent: payload.context?.userAgent || req.get("user-agent") || null,
           timezoneOffset: payload.context?.timezoneOffset ?? null,
           locale: payload.context?.locale || null,
@@ -1937,6 +1939,8 @@ export async function submitInboundRequest(req: Request, res: Response) {
           term: payload.context?.utm?.term || null,
           content: payload.context?.utm?.content || null,
         },
+        // Where the site arrived from: five cleaned values at most, or none (`arrivalSource.ts`).
+        arrivalSource: allowedArrivalSource(payload.context?.arrivalSource),
         userAgent: payload.context?.userAgent || req.get("user-agent") || null,
         timezoneOffset: payload.context?.timezoneOffset ?? null,
         locale: payload.context?.locale || null,

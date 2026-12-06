@@ -110,7 +110,7 @@ for (const type of ["site_operator", "robot_team"] as const) {
     if (type === "site_operator") {
       await expect(page.getByRole("heading", { name: "Start with your site and job" })).toBeVisible();
       await expect(page.getByLabel("Business name", { exact: true })).toHaveCount(0);
-      await page.getByRole("link", { name: "Start a job →" }).click();
+      await page.getByRole("link", { name: "Post a job →" }).click();
     } else {
       await page.getByRole("checkbox").check();
       await page.screenshot({ path: info.outputPath("account-setup.png"), fullPage: true });
@@ -118,19 +118,19 @@ for (const type of ["site_operator", "robot_team"] as const) {
     }
     await expect(page).toHaveURL(
       type === "site_operator"
-        ? /\/contact\/site-operator$/
+        ? /\/post$/
         : /\/contact\/robot-team$/,
     );
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Start a job" : "Apply to see jobs",
+        name: type === "site_operator" ? "Post a job" : "Apply to see jobs",
         exact: true,
       }),
     ).toBeVisible();
     await page.reload();
     await expect(
       page.getByRole("heading", {
-        name: type === "site_operator" ? "Start a job" : "Apply to see jobs",
+        name: type === "site_operator" ? "Post a job" : "Apply to see jobs",
         exact: true,
       }),
     ).toBeVisible();

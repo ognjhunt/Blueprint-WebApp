@@ -2013,3 +2013,149 @@ describe("the introduction's words, by how it was made", () => {
     expect((await introducedEntry()).introductionPath).toBe("auto");
   });
 });
+
+// Owner, 2026-12-06: what the site pays in the units AI-robot companies charge in (per robot-hour, per item, a minimum of
+// robot-hours a month, a one-time set-up). A change to any of them is a change of terms, as a change of `sitePays` always
+// was; an offer and a request saved before read and hash exactly as they did.
+describe("what the site pays and the offer's robots (an option for the owner, 2026-12-06)", () => {
+  // "we dont need to reinvent the wheel here - just copy the ui/ux of how robowork does it": the robots each with their
+  // own rates (`by_robot`, read from `terms.fleet`), and per item and a one-time set-up beside the first three ways.
+  const DIGIT = { name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120, week: 700, month: 2500 }, minDays: 5,
+    runs: ["operator", "remote_help"] };
+  const TOTE = { name: "Tote runner", kind: "mobile_arm", rates: { hour: 18.5 }, runs: ["on_its_own"] };
+  const FLEET = [DIGIT, TOTE];
+  const BY_ROBOT = { kind: "by_robot" };
+  const offerKey = (record: { email: string }) => `pilotOffers/${sha(record.email)}`;
+  const withPays = (sitePays: unknown, extra: Record<string, unknown> = {}, fleet?: unknown) => ({ ...OFFER, ...extra,
+    terms: { ...OFFER.terms, sitePays, ...(fleet === undefined ? {} : { fleet }) } });
+  const AUTO = { autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION };
+  const SITE_PAYS_REFUSED = "Enter what the site pays in US dollars, with at most two decimals and the lower amount first, or choose Nothing.";
+  const FLEET_REFUSED = "Check your robots: up to 5, each named in up to 40 characters, its rates in US dollars with at most two decimals, "
+    + "a minimum booking in whole days from 1 to 365, and rates only when you charge by your robots' rates.";
+  const UNREAD = "Your deployment offer could not be read. Reload the page and send it again.";
+  // The digests of offers saved before this change, computed with the code at 510f359 (before it) and pinned.
+  const BEFORE = {
+    once: "d5ddc6793356c0ccf26e90d4278e0958d5e254351b99ed92bbf8ebb2e5cb057a",
+    monthly: "4776b9d3044ed509a32d7efa4e8feb28ee1e55dba7a0397497fb63f9b017abfd",
+    nothing: "86548e467483eadf01b5c47952c4ab4276b51b147e5a7f62f8fc037f7bcf6918",
+  };
+  afterEach(() => setAutoIntroduceOfferedForTests(true));
+
+  it("saves the robots with their own rates, a per-item range in cents, and a set-up, and reads them back in one key order", async () => {
+    const robots = await putOffer(NORTH, withPays({ ...BY_ROBOT, setUp: 10000 }, {}, [{ runs: ["remote_help", "operator"], minDays: 5,
+      rates: { month: 2500, week: 700, day: 120 }, kind: "humanoid", maker: "Agility  Robotics", name: " Digit " }, TOTE]));
+    expect(robots.status, robots.raw).toBe(200);
+    expect(robots.body.offer.terms.sitePays).toEqual({ kind: "by_robot", setUp: 10000 });
+    expect(JSON.stringify(state.docs.get(offerKey(NORTH))!.terms.fleet)).toBe(JSON.stringify(FLEET));
+    expect((await sitePilot())!.offers[0].offer.terms.fleet).toEqual(FLEET);
+    const pick = await putOffer(NORTH, withPays({ kind: "per_item", low: 0.05, high: 0.12 }));
+    expect(pick.status, pick.raw).toBe(200);
+    expect(state.docs.get(offerKey(NORTH))!.terms).not.toHaveProperty("fleet");
+    expect(state.docs.get(offerKey(NORTH))!.terms.sitePays).toEqual({ kind: "per_item", low: 0.05, high: 0.12 });
+    // Robots without rates beside another way: their names, kinds and how they work.
+    const monthly = await putOffer(NORTH, withPays({ kind: "monthly", low: 2500, high: 2500, setUp: 15000 }, {}, [{ name: "Digit", kind: "humanoid",
+      runs: ["operator"] }]));
+    expect(monthly.status, monthly.raw).toBe(200);
+    expect((await sitePilot())!.offers[0].offer.terms).toMatchObject({ sitePays: { kind: "monthly", low: 2500, high: 2500, setUp: 15000 },
+      fleet: [{ name: "Digit", kind: "humanoid", runs: ["operator"] }] });
+  });
+
+  it("refuses an unknown way, a figure out of bounds, a set-up with nothing, and robots not well formed or priced beside another way", async () => {
+    for (const sitePays of [{ kind: "per_hour", low: 14, high: 18 }, { kind: "per_robot_hour", low: 14, high: 18 },
+      { kind: "per_item", low: 0.001, high: 0.12 }, { kind: "once", low: 5000, high: 8000, setUp: 10000001 }, { kind: "nothing", setUp: 10000 },
+      { kind: "per_item", low: 0.05, high: 0.12, minMonthHours: 80 }, { kind: "monthly", low: 900, high: 900, deposit: 8000 }]) {
+      const refused = await putOffer(NORTH, withPays(sitePays));
+      expect(refused.status, JSON.stringify(sitePays)).toBe(400);
+      expect([SITE_PAYS_REFUSED, UNREAD], JSON.stringify(sitePays)).toContain(refused.body.error);
+    }
+    for (const [sitePays, fleet] of [[BY_ROBOT, undefined], [BY_ROBOT, []], [BY_ROBOT, [{ kind: "arm" }]],
+      [{ kind: "once", low: 5000, high: 8000 }, [TOTE]], [{ kind: "nothing" }, [{ kind: "arm", minDays: 3 }]],
+      [BY_ROBOT, Array.from({ length: 6 }, () => TOTE)], [BY_ROBOT, [{ ...TOTE, kind: "drone" }]], [BY_ROBOT, [{ ...TOTE, name: "x".repeat(41) }]],
+      [BY_ROBOT, [{ ...TOTE, name: "<b>Arm</b>" }]], [BY_ROBOT, [{ ...TOTE, rates: { hour: 10000.01 } }]], [BY_ROBOT, [{ ...TOTE, rates: { hour: 1.005 } }]],
+      [BY_ROBOT, [{ ...TOTE, rates: { year: 10 } }]], [BY_ROBOT, [{ ...TOTE, minDays: 366 }]], [BY_ROBOT, [{ ...TOTE, runs: ["teleport"] }]],
+      [BY_ROBOT, [{ ...TOTE, price: 5 }]]] as const) {
+      const refused = await putOffer(NORTH, withPays(sitePays, {}, fleet));
+      expect(refused.status, JSON.stringify([sitePays, fleet])).toBe(400);
+      expect([FLEET_REFUSED, UNREAD, SITE_PAYS_REFUSED], JSON.stringify([sitePays, fleet])).toContain(refused.body.error);
+    }
+    expect(state.docs.get(offerKey(NORTH))).toBeUndefined();
+    expect((await putOffer(NORTH, withPays(BY_ROBOT, {}, [{ ...TOTE, rates: { hour: 10000.01 } }]))).body.error).toBe(FLEET_REFUSED);
+  });
+
+  it("screens each robot's name and maker as a model name is, and refuses contact details in them", async () => {
+    for (const robot of [{ ...TOTE, name: "sales@north.example" }, { ...TOTE, maker: "Call 512 555 0142" }, { ...TOTE, name: "north.example/arm" }]) {
+      const refused = await putOffer(NORTH, withPays(BY_ROBOT, {}, [robot]));
+      expect(refused.status, JSON.stringify(robot)).toBe(400);
+      expect(refused.body.error).toBe("Leave out email addresses, phone numbers, links and people's names: a site gets your contact details only once you both agree to meet.");
+    }
+    expect(state.docs.get(offerKey(NORTH))).toBeUndefined();
+  });
+
+  it("reads and hashes an offer saved before exactly as before, and keeps a request's snapshot of it as it was", async () => {
+    for (const [name, sitePays] of [["once", OFFER.terms.sitePays], ["monthly", { kind: "monthly", low: 900, high: 900 }],
+      ["nothing", { kind: "nothing" }]] as const) {
+      const saved = await putOffer(NORTH, withPays(sitePays));
+      expect(saved.body.offer.revision, name).toBe(BEFORE[name]);
+      expect(state.docs.get(offerKey(NORTH))!.terms.sitePays, name).toEqual(sitePays);
+      expect((await sitePilot())!.offers[0].revision, name).toBe(BEFORE[name]);
+    }
+    // The offer as it was saved before this change: the same record, the same revision on the site's card and the form.
+    expect((await putOffer(NORTH)).status).toBe(200);
+    expect(state.docs.get(offerKey(NORTH))).toMatchObject({ terms: OFFER.terms, revision: BEFORE.once });
+    expect((await sitePilot())!.offers[0].revision).toBe(BEFORE.once);
+    expect((await call("GET", "/api/site-worlds/pilot-offer", undefined, signIn(NORTH))).body.offer.revision).toBe(BEFORE.once);
+    // The site asks: the request's snapshot is the old terms with no new key, under the same revision.
+    const asked = await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect(asked.status, asked.raw).toBe(200);
+    const request = state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)!;
+    expect(request.offerRevision).toBe(BEFORE.once);
+    expect(JSON.stringify(request.offerSnapshot.terms.sitePays)).toBe('{"kind":"once","low":5000,"high":8000}');
+    expect((await companyPage(NORTH)).pilotRequest.terms.sitePays).toEqual(OFFER.terms.sitePays);
+    expect((await sitePilot())!.offers[0].revision).toBe(BEFORE.once);
+  });
+
+  it("treats a change of any robot's rate, minimum, name or way of working, and of the set-up, as a change of terms", async () => {
+    setAutoIntroduceOfferedForTests(true);
+    const first = await putOffer(NORTH, withPays(BY_ROBOT, AUTO, FLEET));
+    expect(first.status, first.raw).toBe(200);
+    expect(first.body.offer.autoIntroduceActs).toBe(true);
+    const [seen] = (await sitePilot())!.offers;
+    expect(seen.introducesAtOnce).toBe(true);
+    for (const [sitePays, fleet] of [[BY_ROBOT, [{ ...DIGIT, rates: { ...DIGIT.rates, day: 130 } }, TOTE]], [BY_ROBOT, [{ ...DIGIT, minDays: 7 }, TOTE]],
+      [BY_ROBOT, [DIGIT, { ...TOTE, runs: ["operator"] }]], [BY_ROBOT, [DIGIT, { ...TOTE, name: "Tote runner 2" }]], [BY_ROBOT, [DIGIT]],
+      [{ ...BY_ROBOT, setUp: 12000 }, FLEET], [{ kind: "monthly", low: 900, high: 900 }, [{ name: "Digit", kind: "humanoid" }]]] as const) {
+      const saved = await putOffer(NORTH, withPays(sitePays, {}, fleet));
+      expect(saved.status, saved.raw).toBe(200);
+      expect(saved.body.offer.revision, JSON.stringify(fleet)).not.toBe(first.body.offer.revision);
+      // The agreement in advance was given for the offer as it was: it waits for the company's Confirm, as for any change.
+      expect(saved.body.offer.autoIntroduceActs, JSON.stringify(fleet)).toBe(false);
+      expect((await sitePilot())!.offers[0]).not.toHaveProperty("introducesAtOnce");
+      // A press from the page read before is refused, writing nothing.
+      const stale = await call("POST", `/api/site-task-brief/${token()}/pilot-requests`, { offerRef: seen.offerRef,
+        statementVersion: INTRODUCTION_REQUEST_STATEMENT_VERSION, offerRevision: seen.revision }, await siteBrowser());
+      expect(stale.status, stale.raw).toBe(409);
+      expect(stale.body.reason).toBe("offer_changed");
+    }
+    // Back to the terms as they were: the same revision, and the agreement acts again.
+    const back = await putOffer(NORTH, withPays(BY_ROBOT, {}, FLEET));
+    expect(back.body.offer.revision).toBe(first.body.offer.revision);
+    expect(back.body.offer.autoIntroduceActs).toBe(true);
+  });
+
+  it("keeps a site's request snapshot of the robots as they were when it asked", async () => {
+    expect((await putOffer(NORTH, withPays(BY_ROBOT, {}, FLEET))).status).toBe(200);
+    const asked = await requestPilot((await sitePilot())!.offers[0].offerRef);
+    expect(asked.status, asked.raw).toBe(200);
+    expect((await putOffer(NORTH, withPays(BY_ROBOT, {}, [{ ...DIGIT, rates: { day: 999 } }]))).status).toBe(200);
+    const request = state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)!;
+    expect(request.offerSnapshot.terms.fleet).toEqual(FLEET);
+    expect((await companyPage(NORTH)).pilotRequest.terms.fleet).toEqual(FLEET);
+  });
+
+  it("does not change which offers fit which jobs", async () => {
+    for (const [sitePays, fleet] of [[BY_ROBOT, FLEET], [{ kind: "per_item", low: 0.05, high: 0.12 }, undefined], [{ kind: "nothing" }, [{ kind: "cleaning" }]]] as const) {
+      expect((await putOffer(NORTH, withPays(sitePays, {}, fleet))).status).toBe(200);
+      expect((await sitePilot())!.offers.map(offer => offer.unknown), JSON.stringify(sitePays)).toEqual([[]]);
+    }
+  });
+});

@@ -982,6 +982,18 @@ describe("capture-first workspace intake", () => {
     expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-typed" })).status).toBe(201);
     expect(state.intakes.at(-1).body.siteLocationMetadata).toBeUndefined();
   });
+  // Owner's goal, 2026-12-06: a signed-in site's job keeps where the site arrived from (`arrivalSource.ts`), cleaned; the
+  // page address stays "/app", and nothing else the form's context sends is kept.
+  it("keeps a signed-in site's source tag, cleaned, and no other context", async () => {
+    expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-tagged", context: {
+      sourcePageUrl: "https://tryblueprint.io/?ref=meetup&email=someone%40example.com", referrer: "https://news.example/x",
+      arrivalSource: { ref: "Meet Up!", utmSource: "x".repeat(300), referrerHost: "news.example", email: "someone@example.com" } } })).status).toBe(201);
+    // The referring host is kept only with the switch on (`arrivalSourceTabStorageOn`): the Privacy Policy does not name it yet.
+    expect(state.intakes.at(-1).body.context).toEqual({ sourcePageUrl: "/app", utm: {},
+      arrivalSource: { ref: "meet_up", utmSource: "x".repeat(64) } });
+    expect((await api("/capture-start", "site-1", { ...capture, requestId: "capture-untagged" })).status).toBe(201);
+    expect(state.intakes.at(-1).body.context).toEqual({ sourcePageUrl: "/app", utm: {}, arrivalSource: null });
+  });
   // Owner, 2026-12-02: a US address typed when no provider could answer for it comes as source "typed"; the intake reads
   // the typed text again (`typedPlaceMetadata`). Any other source is still refused.
   it("passes a typed US address's parts to the intake, and refuses a source it does not know", async () => {

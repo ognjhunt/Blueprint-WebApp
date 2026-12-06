@@ -27,7 +27,7 @@ import { ROBOT_KINDS, robotKindsOf, type RobotKind } from "./robotKinds";
 
 // The kinds of robot (owner, 2026-12-01), in their own small module so the start form's robot preference reads them without
 // this file's screening (`robotKinds.ts`); every name is still exported from here.
-export { ROBOT_KINDS, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, type RobotKind } from "./robotKinds";
+export { ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, isRobotKind, robotKindsOf, robotKindsShown, type RobotKind } from "./robotKinds";
 /**
  * The robots one deployment offer uses (owner, 2026-12-01): each offer says its own (`robotKinds` on the offer's own
  * fields: offer 1's at the record's top level, offers 2 and 3 in `moreOffers`). An offer saved before offers had their own
@@ -244,12 +244,15 @@ export const COMPANIES_TITLE = "Deployment companies";
 export const COMPANIES_LEAD = "Companies that deploy robots, approved on Blueprint. See what each one does, then post your job.";
 export const COMPANIES_SEO_DESCRIPTION = "Browse robot deployment companies approved on Blueprint: the jobs each one takes, where it "
   + "works and the robots it uses.";
-export const COMPANIES_EMPTY = "No deployment companies are listed yet.";
+/** With none listed (2026-12-06 redesign): when one appears, as the code lists it (approved, and published under the offer
+ * statement that says so: `companyProfiles.ts`). */
+export const COMPANIES_EMPTY = "Deployment companies appear here once they are approved and publish a deployment offer.";
+export const COMPANIES_APPLY_LINK = "Deploy robots? Apply to see jobs";
+export const COMPANIES_APPLY_HREF = "/jobs#partner-application";
 export const COMPANIES_NONE_MATCH = "No company matches these filters.";
 export const COMPANIES_CLEAR_FILTERS = "Clear filters";
 export const COMPANIES_MORE = "Show more";
 export const COMPANIES_LOAD_FAILED = "The list could not be loaded. Reload the page to try again.";
-export const COMPANIES_HOME_LINK = "Browse deployment companies";
 export const COMPANIES_FOOTER_LINK = "Deployment companies";
 export const COMPANY_CARD_OPEN = "See company";
 export const FILTER_KIND_LABEL = "Kind of job";

@@ -8,7 +8,8 @@
  */
 import { KINDS_OF_JOB_TYPE, WEIGHT_RANGE_KG, isJobFactCode, jobFactNumber, weightLowerBoundKg, type JobFacts,
   type ReaderJobKind } from "./jobFacts";
-import { HOURS_ORDER, RATE_ORDER, SIZE_ORDER, type OfferJobType, type PilotFitFact, type PilotOfferBody } from "./pilotOffers";
+import { HOURS_ORDER, RATE_ORDER, SIZE_ORDER, type DescriptionOfferJobType, type OfferJobType, type PilotFitFact,
+  type PilotOfferBody } from "./pilotOffers";
 import type { RobotKind } from "./robotKinds";
 import { offerMeetsRobotPreference } from "./robotPreference";
 
@@ -18,6 +19,12 @@ export interface PilotFitJob {
   kind: ReaderJobKind | null;
   /** The keyword job type (`anonymizedOpportunityDraft`), "" when none. */
   taskFamily: string;
+  /**
+   * The more exact kind the job's brief read from the site's description (folding laundry, sorting, packing and kitting,
+   * food portioning; `descriptionKind` in `jobBrief.ts`), or null/absent. Read only where the video reading names no kind
+   * or only "other" (`pilotJobTypeOf`).
+   */
+  descriptionKind?: DescriptionOfferJobType | null;
   /** The site's own answers to the quick questions. */
   facts: Partial<JobFacts> | null;
   /** The job's US state code, from the place the site gave under the statement that shares it; null when not on record. */
@@ -42,11 +49,15 @@ export interface PilotFit {
 }
 
 /**
- * The job's type as an offer names it. Unloading and Cleaning win over the reading's kind, as the visit list already lets
- * a keyword type win (`visitMustConfirm`); else the reading's kind; else the kind the keyword type is a case of, when it
- * is one kind only. Null when nothing says.
+ * The job's type as an offer names it. The more exact kind the job's brief read from the description (folding laundry,
+ * sorting, packing and kitting, food portioning) first, but only while the video reading names no kind or only "other":
+ * a reading that names one of its own kinds still wins. Then Unloading and Cleaning win over the reading's kind, as the
+ * visit list already lets a keyword type win (`visitMustConfirm`); else the reading's kind; else the kind the keyword
+ * type is a case of, when it is one kind only. Null when nothing says.
  */
-export function pilotJobTypeOf(kind: ReaderJobKind | null, taskFamily: string): OfferJobType | null {
+export function pilotJobTypeOf(kind: ReaderJobKind | null, taskFamily: string,
+  descriptionKind: DescriptionOfferJobType | null = null): OfferJobType | null {
+  if (descriptionKind && (kind === null || kind === "other")) return descriptionKind;
   if (taskFamily === "Unloading") return "unloading";
   if (taskFamily === "Cleaning") return "cleaning";
   if (kind) return kind;
@@ -82,7 +93,7 @@ export function pilotOfferFit(offer: PilotOfferBody, job: PilotFitJob, offerRobo
   const rule = (fact: PilotNoFitReason) => { why ??= fact; };
 
   // The kind of job.
-  const type = pilotJobTypeOf(job.kind, job.taskFamily);
+  const type = pilotJobTypeOf(job.kind, job.taskFamily, job.descriptionKind ?? null);
   if (type === null) unknown.push("job_type");
   else if (!offer.kinds.includes(type)) rule("job_type");
 

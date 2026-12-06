@@ -9,7 +9,7 @@ describe("intake-first site signup", () => {
   it.each(["", "?buyerType=site_operator", "?persona=site-operator"])("starts with the site and job rather than credentials (%s)", query => {
     window.history.replaceState({}, "", `/signup/business${query}`);
     render(<BusinessSignUpFlow />);
-    expect(screen.getByRole("link", { name: "Continue to your job" })).toHaveAttribute("href", "/contact/site-operator");
+    expect(screen.getByRole("link", { name: "Continue to your job" })).toHaveAttribute("href", "/post");
     expect(screen.getByRole("link", { name: "Continue to your job" })).toHaveAttribute("data-preserve-query", "false");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
@@ -23,7 +23,7 @@ describe("intake-first site signup", () => {
   it("preserves intake attribution without forwarding credentials or an arbitrary redirect", () => {
     window.history.replaceState({}, "", "/signup/business?source=faq&utm_campaign=beta&email=private@example.com&returnTo=https://other.test");
     render(<BusinessSignUpFlow />);
-    expect(screen.getByRole("link", { name: "Continue to your job" })).toHaveAttribute("href", "/contact/site-operator?source=faq&utm_campaign=beta");
+    expect(screen.getByRole("link", { name: "Continue to your job" })).toHaveAttribute("href", "/post?source=faq&utm_campaign=beta");
   });
   it("resumes a signed job claim without another intake", () => {
     window.history.replaceState({}, "", "/signup/business?returnTo=%2Fclaim%2Fsigned.job-token");

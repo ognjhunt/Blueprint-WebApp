@@ -34,12 +34,12 @@ const pages = [
   },
   { path: "/how-it-works", title: "How it works", description: HOW_SEO_DESCRIPTION },
   {
-    path: "/beta",
+    path: "/questions",
     title: "Questions",
     description:
       `${QUESTIONS_SEO_DESCRIPTION} Free for sites. Nothing is charged today.`,
   },
-  { path: "/contact/site-operator", title: "Start a job", description: START_SEO_DESCRIPTION },
+  { path: "/post", title: "Post a job", description: START_SEO_DESCRIPTION },
   { path: "/contact/robot-team", title: "Apply to see jobs", description: ROBOT_TEAM_SEO_DESCRIPTION },
   { path: "/jobs", title: PARTNERS_PAGE_NAME, description: PARTNERS_SEO_DESCRIPTION },
   {

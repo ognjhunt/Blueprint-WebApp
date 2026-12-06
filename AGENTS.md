@@ -92,6 +92,9 @@ and on what evidence.
   stepper, the comparison and the companies met. Until responses exist it shows
   the first look (one sentence, the rest behind "Why"), the offers that fit and
   where the job stands. Nothing promises a response that has not been given.
+  A described job whose kind is known also shows "This kind of job today":
+  what companies that deploy AI robots say about that kind of job, from the
+  sourced list (`client/src/data/jobKindToday.ts`), for the site only.
 - **Emails to the site.** An answer's email says in its subject what the answer
   is and, once the poster is proven, which company; its link opens that
   company's card first. Answers in the 15 minutes after the first go as one
@@ -123,6 +126,12 @@ and on what evidence.
 
 ## The deployment company
 
+- **Who we mean** (owner, 2026-12-06): companies that put AI robots to work at
+  a site, meaning robots run by a learned policy: fixed arms, wheeled arms,
+  humanoids, wheeled humanoids. The checked list is
+  `docs/reference/ai-robot-deployment-companies.md`; use it for research,
+  examples and criteria. Traditional automation is contrast. This is a focus
+  for our own work, not a rule about who may apply.
 - **Approval,** once, by a published rule checked automatically
   (`companyCheck.ts`): approved at once when its work email is tied to its
   website (the same registrable domain, or the website's own home page names

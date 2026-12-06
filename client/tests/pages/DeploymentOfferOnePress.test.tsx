@@ -75,21 +75,23 @@ describe("the offer form", () => {
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
     const kinds = within(form).getByRole("group", { name: "Jobs you take" });
     expect(within(kinds).getByRole("checkbox", { name: "Palletizing" })).toBeVisible();
-    const more = form.querySelector("details")!;
+    const more = form.querySelector("details#more")!;
     expect(more).not.toHaveAttribute("open");
     expect(within(more).getByText("More about your offer (optional)", { selector: "summary > span" })).toBeVisible();
     for (const label of [/Heaviest item/, "Booking link (optional)"]) expect(within(more).getByRole("textbox", { name: label })).not.toBeVisible();
     expect(within(more).getByRole("spinbutton", { name: "First stage, in weeks" })).not.toBeVisible();
     // Outside the fold: the required kinds of job, "Agree to meet as soon as a site asks" right under them (owner,
-    // 2026-12-02) and, under the statement that lists them, the robots, both chosen by picture (owner, 2026-12-01); Publish
-    // is not inside it.
-    const robots = within(form).queryByRole("group", { name: "Which robots do this job?" });
+    // 2026-12-02) and, under the statement that lists them, the robots as cards with the other ways to charge folded
+    // closed beneath them (an option for the owner, 2026-12-06); Publish is not inside it.
+    const robots = within(form).queryByRole("group", { name: "Your robots" });
+    const charge = form.querySelector("details#charge-another-way")!;
+    expect(charge).not.toHaveAttribute("open");
     const agree = within(form).getByRole("switch", { name: "Agree to meet as soon as a site asks" });
     expect(more.contains(agree)).toBe(false);
     expect(kinds.compareDocumentPosition(agree) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     if (robots) expect(agree.compareDocumentPosition(robots) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect([...form.querySelectorAll("input, select, textarea")].filter(field => !more.contains(field))
-      .every(field => kinds.contains(field) || field === agree || Boolean(robots?.contains(field)))).toBe(true);
+      .every(field => kinds.contains(field) || field === agree || Boolean(robots?.contains(field)) || charge.contains(field))).toBe(true);
     const publish = within(form).getByRole("button", { name: "Publish" });
     expect(more.contains(publish)).toBe(false);
     expect(publish).toBeVisible();
@@ -104,7 +106,7 @@ describe("the offer form", () => {
     fireEvent.change(within(form).getByRole("textbox", { name: "Booking link (optional)" }), { target: { value: "https://south.example/meet" } });
     fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
     expect(await screen.findByText("Use an https link on your website or a calendar service.")).toBeVisible();
-    await waitFor(() => expect(form.querySelector("details")).toHaveAttribute("open"));
+    await waitFor(() => expect(form.querySelector("details#more")).toHaveAttribute("open"));
     expect(within(form).getByRole("textbox", { name: "Booking link (optional)" })).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

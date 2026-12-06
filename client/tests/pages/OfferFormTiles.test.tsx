@@ -1,14 +1,16 @@
 /**
  * The offer form chooses by picture (owner, 2026-12-01: "we shouldn't include embodiment at all? like what if a site only
- * wants a bipedal humanoid? or a fixed arm - icons/visuals where possible when choosing"): the kinds of job and the robots
- * each offer uses are tiles with a drawing, still checkboxes underneath, named by their words; each offer saves its own
- * robots; an offer saved before offers had their own reads the company's robots as saved, which go back unchanged.
+ * wants a bipedal humanoid? or a fixed arm - icons/visuals where possible when choosing"): the kinds of job are tiles with
+ * a drawing, still checkboxes underneath, named by their words. The robots each offer uses are cards (an option for the
+ * owner, 2026-12-06: "we dont need to reinvent the wheel here - just copy the ui/ux of how robowork does it"), each with
+ * its drawing; an offer saved before reads its robots and model names as cards, which go back unchanged.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_VERSION,
-  setAutoIntroduceOfferedForTests } from "@/lib/pilotOffers";
-import { ROBOT_KINDS, ROBOT_KIND_LABELS, offerRobotKinds, robotKindsOf } from "@/lib/companyProfiles";
+  COMPANY_OWN_FIGURE, setAutoIntroduceOfferedForTests } from "@/lib/pilotOffers";
+import { ROBOT_SUGGESTIONS } from "@/lib/robotSuggestions";
+import { ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, offerRobotKinds, robotKindsOf, robotKindsShown } from "@/lib/companyProfiles";
 
 const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test", emailVerified: true } }));
 vi.mock("@/contexts/AuthContext", () => ({ useOptionalAuth: () => auth, useAuth: () => auth }));
@@ -19,7 +21,8 @@ vi.mock("@/components/blueprint/app/AppShell", () => ({ AppShell: ({ children }:
 vi.mock("wouter", () => ({ Link: ({ href, children, className }: { href: string; children: unknown; className?: string }) =>
   <a href={href} className={className}>{children as never}</a> }));
 
-const { default: PilotOfferSettings } = await import("@/pages/PilotOfferSettings");
+const { default: PilotOfferSettings, ROBOTS_HINT, ROBOT_KIND_REQUIRED, ROBOT_RATE_INVALID, ROBOT_MIN_DAYS_INVALID, RATES_SET_ELSEWHERE,
+  OFFER_PREVIEW_TITLE, OFFER_PREVIEW_ROBOTS_LATER } = await import("@/pages/PilotOfferSettings");
 
 const TERMS = { weeks: 4, sitePays: { kind: "nothing" }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" };
 const statement = { version: PILOT_OFFER_STATEMENT_3_VERSION, text: PILOT_OFFER_STATEMENT_3 };
@@ -42,23 +45,26 @@ describe("the kinds of job and the robots, as tiles", () => {
     const palletizing = within(kinds).getByRole("checkbox", { name: "Palletizing" });
     expect(palletizing.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "palletizing");
     expect(palletizing.closest("label")!.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(within(kinds).getAllByRole("checkbox")).toHaveLength(7);
-    const robots = within(form).getByRole("group", { name: "Which robots do this job?" });
-    expect(robots).toHaveAccessibleDescription(/Anyone can see them on your company page\./);
-    const names = within(robots).getAllByRole("checkbox").map(box => box.closest("label")!.textContent);
-    expect(names).toEqual(["Fixed robot arm", "Collaborative arm (cobot)", "Arm on a mobile base", "Mobile robot (AMR)",
-      "Autonomous forklift", "Humanoid", "Humanoid on wheels", "Four-legged robot", "Cleaning robot", "Gantry robot", "Other"]);
-    for (const kind of ROBOT_KINDS) {
-      const box = within(robots).getByRole("checkbox", { name: ROBOT_KIND_LABELS[kind] });
-      expect(box.closest("label")!.querySelector(`svg[data-kind="${kind}"]`)).toHaveAttribute("aria-hidden", "true");
-    }
+    // The seven kinds, and the four AI robots do for pay (owner brief, 2026-12-06), each drawn.
+    expect(within(kinds).getAllByRole("checkbox")).toHaveLength(11);
+    const folding = within(kinds).getByRole("checkbox", { name: "Folding laundry and linens" });
+    expect(folding.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "laundry_folding");
+    const portioning = within(kinds).getByRole("checkbox", { name: "Food portioning" });
+    expect(portioning.closest("label")!.querySelector("svg.job-drawing")).toHaveAttribute("data-kind", "food_handling");
+    expect(within(kinds).getByRole("checkbox", { name: "Packing and kitting" }).closest("label")!.querySelector("svg.job-drawing"))
+      .toHaveAttribute("data-kind", "case_packing");
+    expect(within(kinds).getByRole("checkbox", { name: "Sorting" })).toBeInTheDocument();
+    // The robots are cards now, none to start with.
+    const robots = within(form).getByRole("group", { name: "Your robots" });
+    expect(robots).toHaveAccessibleDescription(ROBOTS_HINT);
+    expect(within(robots).queryAllByRole("listitem")).toHaveLength(0);
   });
 
   it("ticks and unticks a tile, by its checkbox, as a keyboard or a press does", async () => {
     fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [] }));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
-    const humanoid = within(form).getByRole("checkbox", { name: "Humanoid on wheels" });
+    const humanoid = within(form).getByRole("checkbox", { name: "Sorting" });
     expect(humanoid).not.toBeChecked();
     fireEvent.click(humanoid);
     expect(humanoid).toBeChecked();
@@ -67,56 +73,162 @@ describe("the kinds of job and the robots, as tiles", () => {
   });
 });
 
-describe("each offer's robots", () => {
-  it("saves offer 1's own robots, and sends the company's robots as saved back unchanged with its models", async () => {
-    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robots: { kinds: ["arm"], models: ["UR10e"] }, robotKinds: ["arm"], pastWork: [] }),
-      statement, offers: [{ index: 1, published: true, kinds: ["palletizing"], robotKinds: ["arm"] }] }))
-      .mockResolvedValue(answer({ ok: true, offer: view(1, { robots: { kinds: ["arm"], models: ["UR10e"] }, robotKinds: ["arm", "quadruped"] }) }));
+describe("each offer's robots, a card each", () => {
+  const cards = (form: HTMLElement) => within(within(form).getByRole("group", { name: "Your robots" })).queryAllByRole("listitem")
+    .filter(item => item.classList.contains("of-robot-card"));
+  const nameField = (card: HTMLElement) => within(card).getByRole("combobox", { name: "Robot name" });
+
+  it("adds a robot from the suggestions, which fill its maker and kind, and a typed one with its own; saves both as terms and as the public robots", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [] }))
+      .mockImplementation(async (_url: string, init: RequestInit) => answer({ ok: true, offer: { ...view(1), ...JSON.parse(String(init.body)) } }));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
-    const robots = within(form).getByRole("group", { name: "Which robots do this job?" });
-    // Read back: the robots the offer uses are ticked.
-    expect(within(robots).getByRole("checkbox", { name: "Fixed robot arm" })).toBeChecked();
-    fireEvent.click(within(robots).getByRole("checkbox", { name: "Four-legged robot" }));
-    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Palletizing" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Add a robot" }));
+    const [first] = cards(form);
+    const name = nameField(first);
+    fireEvent.focus(name);
+    fireEvent.change(name, { target: { value: "dig" } });
+    expect(name).toHaveAttribute("aria-expanded", "true");
+    const list = within(first).getByRole("listbox");
+    expect(within(list).getAllByRole("option").map(option => option.querySelector("strong")!.textContent)).toContain("Digit");
+    // A keyboard picks as a press does.
+    fireEvent.keyDown(name, { key: "ArrowDown" });
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(name).toHaveValue("Digit");
+    expect(first).toHaveTextContent("Agility Robotics · Humanoid");
+    expect(within(first).queryByRole("textbox", { name: "Maker (optional)" })).toBeNull();
+    fireEvent.change(within(first).getByRole("textbox", { name: "Daily" }), { target: { value: "120" } });
+    fireEvent.change(within(first).getByRole("textbox", { name: "Weekly" }), { target: { value: "700" } });
+    fireEvent.change(within(first).getByRole("textbox", { name: "Monthly" }), { target: { value: "2,500" } });
+    fireEvent.change(within(first).getByRole("textbox", { name: "Minimum booking, in days (optional)" }), { target: { value: "5" } });
+    fireEvent.click(within(first).getByRole("button", { name: "With an operator on site" }));
+    fireEvent.click(within(first).getByRole("button", { name: "Remote help when stuck" }));
+    expect(within(first).getByRole("button", { name: "With an operator on site" })).toHaveAttribute("aria-pressed", "true");
+    // A typed name asks for its maker and kind, the kinds in their shown order.
+    fireEvent.click(within(form).getByRole("button", { name: "Add a robot" }));
+    const second = cards(form)[1];
+    fireEvent.change(nameField(second), { target: { value: "Tote runner" } });
+    fireEvent.change(within(second).getByRole("textbox", { name: "Maker (optional)" }), { target: { value: "Our own build" } });
+    const kind = within(second).getByRole("combobox", { name: "Kind of robot" });
+    expect(within(kind).getAllByRole("option").slice(1).map(option => option.textContent)).toEqual(ROBOT_KINDS_SHOWN.map(key => ROBOT_KIND_LABELS[key]));
+    fireEvent.change(kind, { target: { value: "mobile_arm" } });
+    fireEvent.change(within(second).getByRole("textbox", { name: "Hourly" }), { target: { value: "18.50" } });
+    fireEvent.click(within(second).getByRole("button", { name: "On its own" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const body = saved();
-    expect(body.robotKinds).toEqual(["arm", "quadruped"]);
-    expect(body.robots).toEqual({ kinds: ["arm"], models: ["UR10e"] });
-    expect(body.statementVersion).toBe(PILOT_OFFER_STATEMENT_3_VERSION);
-    expect(await screen.findByText("Saved.")).toBeVisible();
-    expect(within(robots).getByRole("checkbox", { name: "Four-legged robot" })).toBeChecked();
+    expect(body.terms.sitePays).toEqual({ kind: "by_robot" });
+    expect(body.terms.fleet).toEqual([
+      { name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120, week: 700, month: 2500 }, minDays: 5, runs: ["operator", "remote_help"] },
+      { name: "Tote runner", maker: "Our own build", kind: "mobile_arm", rates: { hour: 18.5 }, runs: ["on_its_own"] },
+    ]);
+    // The public robots, as the tiles and model boxes saved them: the kinds, and on offer 1 the names.
+    expect(body.robotKinds).toEqual(["mobile_arm", "humanoid"]);
+    expect(body.robots).toEqual({ kinds: [], models: ["Digit", "Tote runner"] });
+    expect(body).not.toHaveProperty("robotRun");
+    // Read back from what the server saved: the same two cards.
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(cards(form).map(card => nameField(card).getAttribute("value"))).toEqual(["Digit", "Tote runner"]);
+    expect(within(cards(form)[0]).getByRole("textbox", { name: "Monthly" })).toHaveValue("2500");
   });
 
-  it("saves offer 2's own robots, and none of the company's own fields", async () => {
+  it("charges another way instead: the cards' rates stay in the form, unsent and unseen, and the fold says the price", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robots: { kinds: [], models: [] }, robotKinds: [], pastWork: [],
+      terms: { ...TERMS, sitePays: { kind: "by_robot" }, fleet: [{ name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120 } }] } }),
+      statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }))
+      .mockResolvedValue(answer({ ok: true, offer: view(1) }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    const fold = form.querySelector("details#charge-another-way")!;
+    expect(fold).not.toHaveAttribute("open");
+    expect(within(cards(form)[0]).getByRole("textbox", { name: "Daily" })).toHaveValue("120");
+    fireEvent.click(within(form).getByRole("radio", { name: "An amount each month" }));
+    expect(within(cards(form)[0]).queryByRole("textbox", { name: "Daily" })).toBeNull();
+    expect(cards(form)[0]).toHaveTextContent(RATES_SET_ELSEWHERE);
+    fireEvent.change(within(form).getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "900" } });
+    fireEvent.change(within(form).getByRole("textbox", { name: "To, in US dollars" }), { target: { value: "900" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved().terms.sitePays).toEqual({ kind: "monthly", low: 900, high: 900 });
+    expect(saved().terms.fleet).toEqual([{ name: "Digit", maker: "Agility Robotics", kind: "humanoid" }]);
+  });
+
+  it("says what to fix, and sends nothing, for a named robot with no kind, a rate or a minimum the rule does not take", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [] }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    fireEvent.click(within(form).getByRole("checkbox", { name: "Palletizing" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Add a robot" }));
+    const [card] = cards(form);
+    fireEvent.change(nameField(card), { target: { value: "Tote runner" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(ROBOT_KIND_REQUIRED)).toBeVisible();
+    fireEvent.change(within(card).getByRole("combobox", { name: "Kind of robot" }), { target: { value: "arm" } });
+    for (const typed of ["0", "10,000.01", "12.345", "abc"]) {
+      fireEvent.change(within(card).getByRole("textbox", { name: "Hourly" }), { target: { value: typed } });
+      fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+      expect(await screen.findByText(ROBOT_RATE_INVALID)).toBeVisible();
+    }
+    fireEvent.change(within(card).getByRole("textbox", { name: "Hourly" }), { target: { value: "20" } });
+    for (const typed of ["0", "366", "2.5"]) {
+      fireEvent.change(within(card).getByRole("textbox", { name: "Minimum booking, in days (optional)" }), { target: { value: typed } });
+      fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
+      expect(await screen.findByText(ROBOT_MIN_DAYS_INVALID)).toBeVisible();
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds up to five robots, and removes one", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [] }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    for (let at = 0; at < 5; at += 1) fireEvent.click(within(form).getByRole("button", { name: "Add a robot" }));
+    expect(cards(form)).toHaveLength(5);
+    expect(within(form).queryByRole("button", { name: "Add a robot" })).toBeNull();
+    fireEvent.click(within(form).getByRole("button", { name: "Remove Robot 2" }));
+    expect(cards(form)).toHaveLength(4);
+  });
+
+  it("saves offer 2's own robots as its terms and kinds, and none of the company's own fields", async () => {
     window.history.replaceState(null, "", "/settings/deployment-offer?offer=2");
     fetchMock.mockResolvedValueOnce(answer({ offer: view(2, { kinds: ["cleaning"], robots: { kinds: ["arm"], models: [] }, robotKinds: ["cleaning"] }),
       statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }, { index: 2, published: true, kinds: ["cleaning"] }] }))
       .mockResolvedValue(answer({ ok: true, offer: view(2, { kinds: ["cleaning"], robotKinds: ["mobile", "cleaning"] }) }));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
-    const robots = within(form).getByRole("group", { name: "Which robots do this job?" });
-    expect(within(robots).getByRole("checkbox", { name: "Cleaning robot" })).toBeChecked();
-    expect(within(robots).getByRole("checkbox", { name: "Fixed robot arm" })).not.toBeChecked();
-    fireEvent.click(within(robots).getByRole("checkbox", { name: "Mobile robot (AMR)" }));
+    expect(cards(form)).toHaveLength(1);
+    expect(within(cards(form)[0]).getByRole("combobox", { name: "Kind of robot" })).toHaveValue("cleaning");
+    fireEvent.click(within(form).getByRole("button", { name: "Add a robot" }));
+    fireEvent.change(within(cards(form)[1]).getByRole("combobox", { name: "Kind of robot" }), { target: { value: "mobile" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const body = saved();
     expect(body).toMatchObject({ offerIndex: 2, robotKinds: ["mobile", "cleaning"] });
+    expect(body.terms.fleet).toEqual([{ kind: "cleaning" }, { kind: "mobile" }]);
+    expect(body.terms.sitePays).toEqual({ kind: "nothing" });
     expect(body).not.toHaveProperty("robots");
     expect(body).not.toHaveProperty("pastWork");
-    expect(within(form).queryByRole("group", { name: "Robot models (optional)" })).toBeNull();
   });
 
-  it("reads an offer saved before offers had their own robots from the company's, so nothing saved is lost", async () => {
-    // A server that sent the company's robots only (no `robotKinds`): the form ticks them for the offer.
-    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robots: { kinds: ["arm", "humanoid"], models: [] }, pastWork: [] }),
-      statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }));
+  it("reads an offer saved before as cards, its model names paired with their kinds, and saves it again unchanged", async () => {
+    // A server that sent the company's robots only (no `robotKinds`) and two model names, one of them a suggestion's.
+    const before = view(1, { robots: { kinds: ["arm", "humanoid"], models: ["Digit", "Line arm 7"] }, pastWork: [] });
+    fetchMock.mockResolvedValueOnce(answer({ offer: before, statement, offers: [{ index: 1, published: true, kinds: ["palletizing"] }],
+      company: { name: "North Robotics", website: null } }))
+      .mockResolvedValue(answer({ ok: true, offer: before }));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
-    const robots = within(form).getByRole("group", { name: "Which robots do this job?" });
-    expect(within(robots).getAllByRole("checkbox").filter(box => (box as HTMLInputElement).checked)
-      .map(box => box.closest("label")!.textContent)).toEqual(["Fixed robot arm", "Humanoid"]);
+    expect(cards(form).map(card => nameField(card).getAttribute("value"))).toEqual(["Digit", "Line arm 7"]);
+    expect(cards(form)[0]).toHaveTextContent("Agility Robotics · Humanoid");
+    expect(within(cards(form)[1]).getByRole("combobox", { name: "Kind of robot" })).toHaveValue("arm");
+    // Saved again with no change: the same terms (no robots in them), the same public robots, so the same revision.
+    expect(screen.getByText(OFFER_PREVIEW_ROBOTS_LATER)).toBeVisible();
+    fireEvent.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(saved().terms).toEqual(TERMS);
+    expect(saved().robots).toEqual({ kinds: ["arm", "humanoid"], models: ["Digit", "Line arm 7"] });
+    expect(saved().robotKinds).toEqual(["arm", "humanoid"]);
   });
 
   it("shows no robots step under the first statement, which lists nothing, and sends none", async () => {
@@ -124,7 +236,7 @@ describe("each offer's robots", () => {
       .mockResolvedValue(answer({ ok: true, offer: view(1, { statementVersion: PILOT_OFFER_STATEMENT_VERSION }) }));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
-    expect(within(form).queryByRole("group", { name: "Which robots do this job?" })).toBeNull();
+    expect(within(form).queryByRole("group", { name: "Your robots" })).toBeNull();
     fireEvent.click(within(form).getByRole("checkbox", { name: "Palletizing" }));
     fireEvent.click(within(form).getByRole("button", { name: "Publish" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -140,6 +252,67 @@ describe("each offer's robots", () => {
   });
 });
 
+describe("the robots' shown order and their stored order (an option for the owner, 2026-12-06)", () => {
+  it("shows the robots run by a learned policy first, and keeps the stored order every saved list is sorted by", () => {
+    // The stored order is exactly as before: a saved offer's list, its revision and its agreement read as they did.
+    expect(ROBOT_KINDS).toEqual(["arm", "cobot", "mobile_arm", "mobile", "forklift", "humanoid", "humanoid_wheeled", "quadruped",
+      "cleaning", "gantry", "other"]);
+    expect(robotKindsOf(["other", "humanoid", "arm", "cobot", "mobile_arm"])).toEqual(["arm", "cobot", "mobile_arm", "humanoid", "other"]);
+    expect(ROBOT_KINDS_SHOWN).toEqual(["arm", "mobile_arm", "humanoid", "humanoid_wheeled", "cobot", "mobile", "forklift", "quadruped",
+      "cleaning", "gantry", "other"]);
+    expect(robotKindsShown(["other", "humanoid", "arm", "cobot", "mobile_arm", "dragon"])).toEqual(["arm", "mobile_arm", "humanoid", "cobot", "other"]);
+  });
+
+  it("lists the robots of past work in the shown order", async () => {
+    window.history.replaceState(null, "", "/settings/deployment-offer#past-work");
+    fetchMock.mockResolvedValueOnce(answer({ offer: view(1, { robots: { kinds: [], models: [] }, robotKinds: [],
+      pastWork: [{ kind: "palletizing", robot: "arm", year: 2025, line: "Palletizing cases at a bakery.", url: null }] }), statement,
+      offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    const select = await waitFor(() => within(form).getByRole("combobox", { name: "Robot" }));
+    expect(within(select).getAllByRole("option").map(option => option.textContent))
+      .toEqual(ROBOT_KINDS_SHOWN.map(kind => ROBOT_KIND_LABELS[kind]));
+  });
+});
+
+describe("the robot suggestions", () => {
+  it("come from the catalog the first look uses and the deployment companies' own robots, each once, with a known kind", async () => {
+    const catalog = (await import("../../../contracts/pipeline/robot-spec-catalog.v1.json")).default as
+      { models: { name: string; manufacturer: string }[] };
+    const names = new Set(ROBOT_SUGGESTIONS.map(robot => robot.name));
+    // Each robot once; two makers name a robot G1 (Unitree's humanoid, Galbot's on wheels), so a robot is its name and maker.
+    expect(new Set(ROBOT_SUGGESTIONS.map(robot => `${robot.name} ${robot.maker}`)).size).toBe(ROBOT_SUGGESTIONS.length);
+    expect(ROBOT_SUGGESTIONS).toHaveLength(51);
+    expect(catalog.models).toHaveLength(33);
+    for (const model of catalog.models)
+      expect(ROBOT_SUGGESTIONS.some(robot => robot.name === model.name && robot.maker === model.manufacturer), model.name).toBe(true);
+    for (const name of ["Digit", "Figure 03", "Apollo", "Proxie", "Moxi", "Theo"]) expect(names).toContain(name);
+    for (const robot of ROBOT_SUGGESTIONS) expect(ROBOT_KINDS).toContain(robot.kind);
+  });
+});
+
+describe("the preview", () => {
+  it("draws the site's own card from the form as it stands, the rates on one line with the note that they are the company's own", async () => {
+    fetchMock.mockResolvedValueOnce(answer({ offer: null, statement, offers: [], company: { name: "North Robotics", website: "https://north.example" } }));
+    render(<PilotOfferSettings />);
+    const form = await screen.findByRole("form", { name: "Your deployment offer" });
+    const preview = within(form).getByRole("region", { name: OFFER_PREVIEW_TITLE });
+    expect(within(preview).getByRole("heading", { name: "North Robotics" })).toBeVisible();
+    expect(within(preview).getByRole("group", { name: "North Robotics's terms" })).toHaveTextContent("Cost to youFree");
+    fireEvent.click(within(form).getByRole("button", { name: "Add a robot" }));
+    const card = within(within(form).getByRole("group", { name: "Your robots" })).getAllByRole("listitem")[0];
+    const name = within(card).getByRole("combobox", { name: "Robot name" });
+    fireEvent.focus(name);
+    fireEvent.change(name, { target: { value: "Digit" } });
+    await act(async () => { fireEvent.click(within(card).getAllByRole("option")[0]); });
+    fireEvent.change(within(card).getByRole("textbox", { name: "Daily" }), { target: { value: "120" } });
+    const robots = within(preview).getByRole("list", { name: "Robots" });
+    expect(robots).toHaveTextContent("DigitAgility Robotics · Humanoid$120 a day");
+    expect(within(preview).getByText(COMPANY_OWN_FIGURE)).toBeVisible();
+  });
+});
+
 describe("the fold, opened from the company's home", () => {
   it("opens More about your offer (optional) when the address names a part inside it", async () => {
     window.history.replaceState(null, "", "/settings/deployment-offer#past-work");
@@ -147,7 +320,7 @@ describe("the fold, opened from the company's home", () => {
       offers: [{ index: 1, published: true, kinds: ["palletizing"] }] }));
     render(<PilotOfferSettings />);
     const form = await screen.findByRole("form", { name: "Your deployment offer" });
-    await waitFor(() => expect(form.querySelector("details")).toHaveAttribute("open"));
+    await waitFor(() => expect(form.querySelector("details#more")).toHaveAttribute("open"));
     expect(within(form).getByRole("group", { name: "Past work (optional)" })).toBeVisible();
     // The rest of the fold, in its three groups.
     for (const title of ["What this offer takes", "Your terms", "About your company"]) {

@@ -8,7 +8,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RobotPreferenceEditor, RobotPreferenceTiles, nextRobotPreference } from "@/components/site/RobotPreferenceTiles";
 import { CompaniesReadYourWords } from "@/components/site/SiteAnswer";
-import { ROBOT_KINDS, ROBOT_KIND_LABELS, type RobotKind } from "@/lib/robotKinds";
+import { ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, type RobotKind } from "@/lib/robotKinds";
 import { ROBOT_PREFERENCE_ANY, ROBOT_PREFERENCE_LEGEND, ROBOT_PREFERENCE_NOT_SAVED, ROBOT_PREFERENCE_SAVED } from "@/lib/robotPreference";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "X-CSRF-Token": "t" }) }));
@@ -29,7 +29,10 @@ describe("the kind of robot tiles", () => {
     render(<Tiles />);
     expect(group().tagName).toBe("FIELDSET");
     const names = within(group()).getAllByRole("checkbox").map(item => item.closest("label")!.textContent);
-    expect(names).toEqual([ROBOT_PREFERENCE_ANY, ...ROBOT_KINDS.map(kind => ROBOT_KIND_LABELS[kind])]);
+    // Shown in the display order (an option for the owner, 2026-12-06), every kind once.
+    expect(names).toEqual([ROBOT_PREFERENCE_ANY, ...ROBOT_KINDS_SHOWN.map(kind => ROBOT_KIND_LABELS[kind])]);
+    expect(names.slice(1, 5)).toEqual(["Fixed robot arm", "Arm on a mobile base", "Humanoid", "Humanoid on wheels"]);
+    expect([...ROBOT_KINDS_SHOWN].sort()).toEqual([...ROBOT_KINDS].sort());
     expect(box(ROBOT_PREFERENCE_ANY)).toBeChecked();
     expect(checked()).toEqual([ROBOT_PREFERENCE_ANY]);
     // Each tile shows its drawing, as decoration only.

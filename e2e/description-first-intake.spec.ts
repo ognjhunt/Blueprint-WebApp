@@ -53,6 +53,43 @@ for (const device of ["desktop", "mobile"] as const) {
       });
     });
 
+    // Owner's goal, 2026-12-06: the tag a site arrived with (`ref`, utm source, medium and campaign) reaches the posted
+    // job. With the tab storage off (the default, until the Privacy Policy names it) the home page's own link carries the
+    // tags in its address to the form, nothing is written to the browser, and no referring site is read.
+    test("keeps the tag the site arrived with, from the home page to the posted job", async ({ page, context, baseURL }) => {
+      const bodies: Record<string, any>[] = [];
+      await context.route("**/*", async route => {
+        const request = route.request(), url = new URL(request.url());
+        const send = (json: object, status = 200) => route.fulfill({ status, json });
+        if (url.origin !== new URL(baseURL!).origin) return send({});
+        if (url.pathname === "/api/csrf") return send({ csrfToken: "synthetic-csrf" });
+        if (url.pathname === "/api/inbound-request" && request.method() === "POST") {
+          bodies.push(request.postDataJSON());
+          return send({ ok: true, captureUrl: "/capture-upload/synthetic-tagged" }, 201);
+        }
+        if (url.pathname.startsWith("/api/")) return send({});
+        return route.continue();
+      });
+      await page.goto("/?ref=Robot-Week&utm_source=newsletter&utm_medium=email&utm_campaign=dec&job=private-value", {
+        referer: "https://news.example/some/path?id=9" });
+      // The home page's Post a job button (2026-12-06 redesign: /post) carries the tags.
+      await page.locator('a[href="/post"]').first().click();
+      await expect(page).toHaveURL(/\/post\?ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
+      // An example tile's own `?job=` keeps the tags beside it; the job is the tile's, never the arriving address's.
+      await page.goBack();
+      await page.locator("a.pp-tile").first().click();
+      await expect(page).toHaveURL(/\/post\?job=[^&]+&ref=robot-week&utm_source=newsletter&utm_medium=email&utm_campaign=dec$/);
+      expect(page.url()).not.toContain("private-value");
+      expect(await page.evaluate(() => JSON.stringify(Object.keys(sessionStorage)))).not.toContain("arrivalSource");
+      await pickSitePlace(page, "Austin");
+      await page.getByRole("textbox", { name: "Your email" }).fill("qa@example.invalid");
+      await page.getByLabel("Describe the job").fill("Move cartons from a conveyor onto a pallet.");
+      await page.getByRole("button", { name: "Post my job", exact: true }).click();
+      await expect.poll(() => bodies.length).toBe(1);
+      expect(bodies[0].context.arrivalSource).toEqual({ ref: "robot-week", utmSource: "newsletter", utmMedium: "email", utmCampaign: "dec" });
+      expect(JSON.stringify(bodies[0].context.arrivalSource)).not.toMatch(/private-value|some\/path|id=9/);
+    });
+
     for (const source of ["google_places", "photon"] as const) {
       // The picked place's structured parts, from the provider (mocked), survive a reload of the draft and a retry after
       // a refused send; typing over the picked place drops them.
@@ -213,7 +250,7 @@ for (const device of ["desktop", "mobile"] as const) {
         await testInfo.attach(`${device}-${name}`, { path, contentType: "image/png" });
       };
       await page.goto("/contact/site-operator");
-      await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
       await expect(page.locator("#start-task")).toBeAttached();
       // No video on the start form (owner, 2026-11-29): the v7 sentence sits under "Post my job".
       await expect(page.locator("#start-footage")).toHaveCount(0);

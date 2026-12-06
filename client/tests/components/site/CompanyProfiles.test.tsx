@@ -9,8 +9,10 @@ import CompanyPublicPage from "@/pages/CompanyPublicPage";
 import Companies from "@/pages/Companies";
 import Home from "@/pages/Home";
 import { openCompanyProfile } from "@/lib/companyProfileOpener";
-import { PILOT_OFFERS_NOT_CHECKED, type SitePilotOffer, type SitePilotOffers } from "@/lib/pilotOffers";
+import { COMPANY_OWN_FIGURE, PILOT_OFFERS_NOT_CHECKED, sanitizeSitePilotOffers, type PilotOfferTerms, type SitePilotOffer,
+  type SitePilotOffers } from "@/lib/pilotOffers";
 import { footerLinks, primaryNavLinks } from "@/components/site/navigation";
+import { COMPANIES_APPLY_LINK, COMPANIES_EMPTY } from "@/lib/companyProfiles";
 
 vi.mock("@/lib/csrf", () => ({ withCsrfHeader: async (headers: Record<string, string>) => ({ ...headers, "x-csrf-token": "t" }) }));
 
@@ -102,6 +104,52 @@ describe("the company's page for a site whose job fits", () => {
     expect(PILOT_OFFERS_NOT_CHECKED).toBe("Each offer is the company's own, made before a site visit. Blueprint does not check or guarantee it.");
   });
 
+  // The offer's robots (an option for the owner, 2026-12-06: "just copy the ui/ux of how robowork does it"): each with its
+  // name and kind, its rates on one line, its minimum and how it works, then the note that the figures are the company's own.
+  const FLEET_TERMS: PilotOfferTerms = { ...offer().offer.terms, sitePays: { kind: "by_robot" }, fleet: [
+    { name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120, week: 700, month: 2_500 }, minDays: 5, runs: ["operator"] },
+    { name: "Tote runner", kind: "mobile_arm", rates: { hour: 18.5 }, runs: ["on_its_own", "remote_help"] }] };
+  const DIGIT = "DigitAgility Robotics · Humanoid$120 a day · $700 a week · $2,500 a monthMinimum 5 daysWith an operator on site";
+  const TOTE = "Tote runnerArm on a mobile base$18.50 an hourOn its ownRemote help when stuck";
+
+  it("shows the offer's robots, their rates, minimum and how each works on the card and in the drawer, the note once under them", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    render(<PilotOffers token="tok" pilot={pilot([offer({ offer: { ...offer().offer, terms: FLEET_TERMS } })])} />);
+    const group = screen.getByRole("group", { name: "North Robotics's terms" });
+    expect(group).toHaveTextContent("Cost to youRates per robot");
+    const robots = within(group).getByRole("list", { name: "Robots" });
+    expect(robots).toHaveTextContent(DIGIT + TOTE);
+    expect(within(group).getAllByText(COMPANY_OWN_FIGURE)).toHaveLength(1);
+    expect(screen.getByText(PILOT_OFFERS_NOT_CHECKED)).toBeVisible();
+    act(() => { openCompanyProfile(REF); });
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("heading", { name: "Their own work" });
+    expect(within(within(dialog).getByRole("group", { name: "North Robotics's terms" })).getByRole("list", { name: "Robots" }))
+      .toHaveTextContent(DIGIT + TOTE);
+    expect(dialog).toHaveTextContent(PILOT_OFFERS_NOT_CHECKED);
+  });
+
+  it("shows an offer saved before exactly as before: no robots list, its figure and its note", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
+    const group = screen.getByRole("group", { name: "North Robotics's terms" });
+    expect(within(group).queryByRole("list", { name: "Robots" })).toBeNull();
+    expect(group).toHaveTextContent("Cost to you$5,000 to $8,000 in total" + COMPANY_OWN_FIGURE);
+  });
+
+  it("reads the robots and a per-item figure in cents from the server's payload, and never shows an offer whose figure or robots are malformed", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
+    const terms = (sitePays: unknown, fleet?: unknown) => ({ ...offer().offer, terms: { ...offer().offer.terms, sitePays, ...(fleet ? { fleet } : {}) } });
+    const read = sanitizeSitePilotOffers(pilot([offer({ offer: terms({ kind: "per_item", low: 0.05, high: 0.12, setUp: 10_000 }) as never }),
+      offer({ offerRef: `p-${"c".repeat(32)}`, offer: terms({ kind: "per_item", low: 0.12, high: 0.05 }) as never }),
+      offer({ offerRef: `p-${"d".repeat(32)}`, offer: terms({ kind: "by_robot" }, [{ kind: "arm" }]) as never }),
+      offer({ offerRef: `p-${"e".repeat(32)}`, offer: terms({ kind: "once", low: 5000, high: 8000 }, [{ kind: "arm", rates: { day: 100 } }]) as never }),
+      offer({ offerRef: `p-${"f".repeat(32)}`, offer: terms({ kind: "by_robot" }, FLEET_TERMS.fleet) as never })]))!;
+    expect(read.offers.map(row => row.offerRef)).toEqual([REF, `p-${"f".repeat(32)}`]);
+    render(<PilotOffers token="tok" pilot={read} />);
+    expect(screen.getAllByRole("group", { name: "North Robotics's terms" })[0]).toHaveTextContent("Cost to you$0.05 to $0.12 per itemOne-time set-up: $10,000");
+  });
+
   it("opens from elsewhere on the page only for an offer it shows, and closes with Escape", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     render(<PilotOffers token="tok" pilot={pilot([offer()])} />);
@@ -115,13 +163,15 @@ describe("the company's page for a site whose job fits", () => {
 });
 
 describe("the public company page", () => {
-  it("shows the company without terms or a request button; its one button is Start a job", async () => {
+  it("shows the company without terms or a request button; its one button is Post a job", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ profile: PROFILE })));
     const { container } = render(<CompanyPublicPage params={{ slug: SLUG }} />);
     expect(await screen.findByRole("heading", { level: 1, name: "North Robotics" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator");
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
     expect(screen.queryByRole("button", { name: /Request|Accept/ })).toBeNull();
     expect(container.textContent).not.toMatch(/\$|First stage|Cost to you|Earliest start|pilot/i);
+    // How the robot does the job is for a site whose job fits, never the public page.
+    expect(container.textContent).not.toMatch(/How the robot works|remotely/);
     expect(screen.getByRole("link", { name: "On their website" })).toHaveAttribute("href", "https://north.example/w");
     expect(screen.getByRole("link", { name: "All deployment companies" })).toHaveAttribute("href", "/companies");
     // On its own page the next step is an aside, at the top level (H-27 changes only the dialog).
@@ -169,13 +219,17 @@ describe("the list of companies", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/public/companies?kind=palletizing&robot=humanoid&state=TX"));
   });
 
-  it("with no company: one line and the Start a job button; and pages with Show more", async () => {
+  it("with no company: one line and the Post a job button; and pages with Show more", async () => {
     // The filters live in the page's address: start from a clean one.
     window.history.replaceState(null, "", "/companies");
     vi.stubGlobal("fetch", vi.fn(async () => json({ companies: [], total: 0, nextPage: null })));
     const view = render(<Companies />);
-    expect(await screen.findByText("No deployment companies are listed yet.")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator");
+    expect(await screen.findByText(COMPANIES_EMPTY)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
+    expect(screen.getByRole("link", { name: COMPANIES_APPLY_LINK })).toHaveAttribute("href", "/jobs#partner-application");
+    // With none listed: no filters and no "0 companies" (2026-12-06 redesign).
+    expect(screen.queryByRole("group", { name: "Kind of job" })).toBeNull();
+    expect(screen.queryByText("0 companies")).toBeNull();
     view.unmount();
     const fetchMock = vi.fn(async (url: string) => url.includes("page=1") ? json({ companies: [card(3, "Later Co")], total: 2, nextPage: null })
       : json({ companies: [card(1, "First Co")], total: 2, nextPage: 1 }));
@@ -188,11 +242,10 @@ describe("the list of companies", () => {
 });
 
 describe("links to the list", () => {
-  it("one text link under the home page's three steps, one in the footer, none in the header", () => {
+  // The 2026-12-06 redesign keeps the home page to its necessary parts: the list is linked from the footer only.
+  it("one link in the footer, none in the header or the home page's body", () => {
     render(<Home />);
-    const link = screen.getByRole("link", { name: "Browse deployment companies" });
-    expect(link).toHaveAttribute("href", "/companies");
-    expect(screen.getAllByRole("link", { name: "Browse deployment companies" })).toHaveLength(1);
+    expect(screen.queryByRole("link", { name: "Browse deployment companies" })).toBeNull();
     expect(footerLinks).toContainEqual({ href: "/companies", label: "Deployment companies" });
     for (const signedIn of [true, false]) expect(primaryNavLinks(signedIn).map(nav => nav.href)).not.toContain("/companies");
   });

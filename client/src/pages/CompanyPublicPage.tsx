@@ -3,7 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { BareButton } from "@/components/bare/Bare";
 import { CompanyProfile } from "@/components/site/CompanyProfile";
-import { START_JOB } from "@/lib/publicCopy";
+import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
 import {
   BACK_TO_COMPANIES, COMPANIES_PATH, COMPANY_NOT_FOUND, COMPANY_PAGE_LOAD_FAILED, COMPANY_SLUG, PUBLIC_PROFILE_LINE, companyPagePath, jobKindLabel,
   sanitizeCompanyProfile, statesShort, type CompanyProfileView,
@@ -11,7 +11,7 @@ import {
 
 /**
  * One deployment company's page for anyone (/companies/:slug, spec 10): the company page without its terms and without
- * a request button; its one button is "Start a job". Only a company listed under the offer statement that says so; any
+ * a request button; its one button is "Post a job". Only a company listed under the offer statement that says so; any
  * other address is "not found".
  */
 export default function CompanyPublicPage({ params }: { params?: { slug?: string } }) {
@@ -40,7 +40,7 @@ export default function CompanyPublicPage({ params }: { params?: { slug?: string
       {profile === "missing" && <div className="cd-empty"><h1>{COMPANY_NOT_FOUND}</h1></div>}
       {profile === "failed" && <p className="cd-status" role="alert">{COMPANY_PAGE_LOAD_FAILED}</p>}
       {loaded && <CompanyProfile profile={loaded} headingLevel={1}
-        action={<BareButton href="/contact/site-operator" helper={PUBLIC_PROFILE_LINE}>{START_JOB}</BareButton>} />}
+        action={<BareButton href={POST_PATH} helper={PUBLIC_PROFILE_LINE}>{POST_JOB}</BareButton>} />}
     </div>
   </>;
 }

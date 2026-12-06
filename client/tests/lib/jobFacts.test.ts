@@ -276,7 +276,9 @@ describe("the three questions a company's first call asks", () => {
     expect(isJobFactCode("peopleOnJob", "7")).toBe(false);
     expect(isJobFactCode("funding", "Dana decides")).toBe(false);
     // Kept out of what the brief is written from (its digest reads that list), and out of the kinds' own lists.
-    expect(KIND_JOB_FACT_KEYS).toEqual(JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)));
+    // The five about the site (`SITE_JOB_FACT_KEYS`, owner brief 2026-12-06) are kept out the same way.
+    expect(KIND_JOB_FACT_KEYS).toEqual(JOB_FACT_KEYS.filter(key => !(DECISION_JOB_FACT_KEYS as readonly string[]).includes(key)
+      && !["recording", "training", "peopleNear", "mistakeCost", "siteKind"].includes(key)));
     for (const kind of [undefined, "Palletizing", "Cleaning"]) for (const key of DECISION_JOB_FACT_KEYS) expect(jobFactKeysForType(kind)).not.toContain(key);
   });
 

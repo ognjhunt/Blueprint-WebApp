@@ -10,7 +10,7 @@ import {
   PILOT_QUESTION_LINE, PILOT_REFUSED_LINE, PILOT_REQUEST_FAILED, PILOT_REQUEST_REFUSAL_SENTENCES, REQUEST_PILOT_LABEL,
   companyMarkUrl, isPilotRequestRefusal, pilotConfirmedLine, pilotDeclinedLine, pilotNoAnswerLine, pilotOfferedLine, pilotOffersUnderApplicants,
   pilotRequestedLine, pilotSaidNotAFitLine, pilotUnknownLine,
-  type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
+  type PilotOfferTerms, type PilotRequestState, type SitePilotOffer, type SitePilotOffers,
 } from "@/lib/pilotOffers";
 import { PilotSheet } from "@/components/site/PilotSheet";
 import { PilotTerms } from "@/components/site/PilotTerms";
@@ -267,24 +267,11 @@ export function PilotOffers({ token, pilot, onChanged, noCompanyCanSee = false, 
           // sentence that says what pressing it shares, side by side on a wide screen.
           const foot = Boolean(line && StateIcon) || button || Boolean(errors[offer.offerRef]);
           return <li key={offer.offerRef} className={`pilot-offer jp-offer${sheet ? " pilot-offer-introduced" : ""}${button ? " pilot-offer-has-action" : ""}`}>
-            <div className="jp-offer-head">
-              <CompanyMark name={offer.company.name} size={40} src={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null} />
-              <div className="pilot-offer-id">
-                <div className="pilot-offer-name">
-                  {/* Spec 10: the company's name opens its page. */}
-                  <h3><button type="button" className="pilot-offer-profile-link jp-offer-name" onClick={() => openRef.current(offer.offerRef)}
-                    aria-haspopup="dialog">{offer.company.name}</button></h3>
-                  {offer.introducesAtOnce && !offer.request && !offer.notAFit && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
-                </div>
-                {offer.company.website && <a className="pilot-offer-website" href={offer.company.website} target="_blank"
-                  rel="noreferrer noopener">{websiteHost(offer.company.website)}<ExternalLink size={12} aria-hidden="true" /></a>}
-              </div>
-            </div>
             {/* After the introduction the sheet below holds the terms as of the request: they are not shown twice. */}
-            {!sheet && <PilotTerms terms={offer.offer.terms} label={`${offer.company.name}'s terms`} layout="grid" />}
-            {!sheet && unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
-              {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
-            </ul>}
+            <OfferCardFace name={offer.company.name} website={offer.company.website}
+              markSrc={offer.mark ? companyMarkUrl(token, offer.offerRef, offer.mark.digest) : null}
+              introducesAtOnce={offer.introducesAtOnce && !offer.request && !offer.notAFit}
+              onOpen={() => openRef.current(offer.offerRef)} terms={sheet ? null : offer.offer.terms} unknown={sheet ? [] : unknown} />
             {foot && <div className="jp-offer-foot">
               {line && StateIcon && <p className={`pilot-status pilot-status-${state}`} role="status" tabIndex={-1} ref={takeFocus(offer.offerRef)}>
                 <StateIcon size={15} aria-hidden="true" />{line}</p>}
@@ -354,6 +341,36 @@ export function ApplicantOffer({ token, pilot, offer, met, notApprovedNow = fals
     {sheet && <PilotSheet sheet={sheet} />}
     {press ? actionOf(offer, true) : fallbackShown ? fallback : null}
     {errorOf(offer)}
+  </>;
+}
+
+/**
+ * The face of an offer's card as a site whose job fits sees it: the company's mark, name and website, the terms in their
+ * grid and the facts not checked yet. The offers that fit draw it, and the offer form draws it as its preview (an option
+ * for the owner, 2026-12-06, after RoboWork's preview step: "just copy the ui/ux of how robowork does it"), so the
+ * preview is the card itself. With no `onOpen` the name is plain text.
+ */
+export function OfferCardFace({ name, website, markSrc, introducesAtOnce = false, onOpen, terms, unknown = [] }: {
+  name: string; website?: string | null; markSrc?: string | null; introducesAtOnce?: boolean; onOpen?: () => void;
+  terms: PilotOfferTerms | null; unknown?: readonly string[] }) {
+  return <>
+    <div className="jp-offer-head">
+      <CompanyMark name={name} size={40} src={markSrc ?? null} />
+      <div className="pilot-offer-id">
+        <div className="pilot-offer-name">
+          {/* Spec 10: the company's name opens its page. */}
+          <h3>{onOpen ? <button type="button" className="pilot-offer-profile-link jp-offer-name" onClick={onOpen}
+            aria-haspopup="dialog">{name}</button> : <span className="jp-offer-name">{name}</span>}</h3>
+          {introducesAtOnce && <span className="pilot-offer-tag"><Zap size={13} aria-hidden="true" />{INTRODUCES_AT_ONCE_TAG}</span>}
+        </div>
+        {website && <a className="pilot-offer-website" href={website} target="_blank"
+          rel="noreferrer noopener">{websiteHost(website)}<ExternalLink size={12} aria-hidden="true" /></a>}
+      </div>
+    </div>
+    {terms && <PilotTerms terms={terms} label={`${name}'s terms`} layout="grid" />}
+    {unknown.length > 0 && <ul className="pilot-unknown" aria-label="Not checked yet">
+      {unknown.map(text => <li key={text}><CircleHelp size={13} aria-hidden="true" />{text}</li>)}
+    </ul>}
   </>;
 }
 

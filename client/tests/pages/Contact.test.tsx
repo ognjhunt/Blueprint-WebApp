@@ -42,9 +42,9 @@ afterEach(() => vi.unstubAllGlobals());
 describe("the site page", () => {
   it("is the start form alone, with no explanations around it", async () => {
     render(<Contact />);
-    const form = await screen.findByRole("form", { name: "Start a job" });
+    const form = await screen.findByRole("form", { name: "Post a job" });
     expect(form).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Start a job" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Post a job" })).toBeInTheDocument();
     expect(screen.queryByText("How this works")).toBeNull();
     expect(screen.queryByText(/Is your job a fit\?/)).toBeNull();
   });
@@ -93,9 +93,9 @@ describe("the robot page", () => {
     expect(await screen.findByRole("link", { name: "Apply" })).toHaveAttribute("href", APPLY);
     expect(screen.getByRole("heading", { level: 1, name: "Apply to see jobs" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Find jobs" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute(
       "href",
-      "/contact/site-operator",
+      "/post",
     );
     expect(screen.queryByText(/who commits the deployment engineering/i)).toBeNull();
     // Sharing is the service (2026-11-12): a company sees the jobs sites send; no site chooses whether to share.

@@ -11,8 +11,9 @@
 import { SIMULATION_ON_REQUEST_COMPANY } from "./simulationRequest";
 import { robotsWantedFact } from "./robotPreference";
 import type { JobSummaryFields } from "./jobSummaryLine";
-import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, isAfterApplicationJobFactKey, jobFactKeysFor, jobFactLabel, sameFactKeys, sanitizeJobFacts,
-  withDecisionJobFactKeys, type JobFactKey, type JobReading, type ReaderJobKind } from "./jobFacts";
+import { JOB_FACT_KEYS, JOB_FACT_SHORT_LABELS, PERMISSION_JOB_FACT_KEYS, isAfterApplicationJobFactKey, isSiteJobFactKey, jobFactKeysFor,
+  jobFactLabel, sameFactKeys, sanitizeJobFacts, siteJobFactRows, withDecisionJobFactKeys, type JobFactKey, type JobReading,
+  type ReaderJobKind } from "./jobFacts";
 
 /** The words for what the reading saw done to the object (`OTHER_ACTIONS` in `site-video-evidence.ts`), as a verb. */
 const ACTION_VERBS: Readonly<Record<string, string>> = {
@@ -175,7 +176,10 @@ const CARD_FACT_SLOTS: ReadonlyArray<{ keys: readonly JobFactKey[]; label: RegEx
  * Not among a card's three: the object (the title names it), what the "Validated" line already says (approval, who decides,
  * when), and the robots wanted, which a card says after them whenever the site chose (`cardKeyFacts`).
  */
-const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", "timing", "funding", "deciderRole", "peopleOnJob", "robots"]);
+const NOT_CARD_FACTS: ReadonlySet<string> = new Set(["object", "timing", "funding", "deciderRole", "peopleOnJob", "robots",
+  // The site's recording and training answers are read only beside the line that they are not a permission (the job's
+  // page), and who is near and what a mistake costs with them; the kind of place may be one of a card's facts.
+  "recording", "training", "peopleNear", "mistakeCost"]);
 
 /**
  * At most three of a job's facts for its Find jobs card (owner, 2026-12-01: "make the card do the work with key facts beside
@@ -210,7 +214,21 @@ export function fitRowMarks(row: FitSummaryRow): string[] {
   if (row.state === "from_video") marks.push(row.source === "video_estimate" ? " (estimated from the video)" : " (from the video)");
   if (row.source === "site_sentence") marks.push(" (the site's words)");
   if (row.estimateBelow) marks.push(` · ${ESTIMATE_BELOW}`);
+  if (isPermissionRow(row)) marks.push(` · ${NOT_A_PERMISSION}`);
   return marks;
+}
+
+/**
+ * Beside the site's answers on recording and on using recordings (`PERMISSION_JOB_FACT_KEYS`): they are the site's answer
+ * to a question, never a permission; any recording is agreed between the company and the site.
+ */
+export const NOT_A_PERMISSION = "Not a permission";
+export const SITE_PERMISSION_HINT = "The recording answers are the site's answer to a question, not a permission. Any recording is agreed between your company and the site.";
+const isPermissionRow = (row: FitSummaryRow) => (PERMISSION_JOB_FACT_KEYS as readonly string[]).includes(row.key)
+  && (row.state === "stated" || row.state === "unsure");
+/** Whether the rows hold a recording or training answer, so the page and the job summary say `SITE_PERMISSION_HINT`. */
+export function fitRowsHoldPermissionAnswers(rows: readonly FitSummaryRow[]): boolean {
+  return rows.some(isPermissionRow);
 }
 
 /**
@@ -247,7 +265,7 @@ export function fitSummary(facts: unknown, taskFamily: string, reading: Pick<Job
   const asked = withDecisionJobFactKeys(jobFactKeysFor(taskFamily, reading))
     .map(key => answers?.[key] ? key : sameFactKeys(key).find(other => answers?.[other]) ?? key)
     .filter((key, index, list) => list.indexOf(key) === index && (!isAfterApplicationJobFactKey(key) || Boolean(answers?.[key])));
-  const extra = JOB_FACT_KEYS.filter(key => !asked.includes(key) && answers?.[key] && answers[key] !== "unsure");
+  const extra = JOB_FACT_KEYS.filter(key => !asked.includes(key) && !isSiteJobFactKey(key) && answers?.[key] && answers[key] !== "unsure");
   const object = fitObjectRow(reading);
   const rows: FitSummaryRow[] = object ? [object] : [];
   for (const key of [...asked, ...extra]) {
@@ -257,7 +275,8 @@ export function fitSummary(facts: unknown, taskFamily: string, reading: Pick<Job
     else if (code && jobFactLabel(key, code)) rows.push({ key, label, value: jobFactLabel(key, code), state: "stated" });
     else rows.push({ key, label, value: null, state: "not_stated", ...(estimated.has(key) ? { estimateBelow: true } : {}) });
   }
-  return rows;
+  // Last, the five about the site, each only once given (`SITE_JOB_FACT_KEYS`).
+  return [...rows, ...siteJobFactRows(answers)];
 }
 
 /** The short line in the title's meta: how often and how long, when the site said. */

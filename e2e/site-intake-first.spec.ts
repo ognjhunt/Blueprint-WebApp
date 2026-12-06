@@ -26,7 +26,7 @@ for (const width of [1440, 390]) {
       return route.continue();
     });
     await page.goto("/signup/business?buyerType=site_operator");
-    await expect(page).toHaveURL(/\/contact\/site-operator$/);
+    await expect(page).toHaveURL(/\/post$/);
     // Pressing the button with no address asks for the address under its field; no country select (owner, 2026-12-01).
     await page.locator("#start-email").fill("qa@example.invalid");
     await page.getByRole("button", { name: /^(Post my job|Save my job)$/ }).click();

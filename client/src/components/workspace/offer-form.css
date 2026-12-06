@@ -1,6 +1,6 @@
 /* The deployment offer form (`PilotOfferSettings.tsx`; owner, 2026-12-01: "icons/visuals where possible when choosing"):
-   two numbered steps chosen by picture (the kinds of job, the robots), the rest folded and grouped, the public pages'
-   typeface and one spacing scale (4, 8, 12, 16, 24, 32). */
+   two numbered steps (the kinds of job chosen by picture; the robots as cards, owner 2026-12-06), the rest folded and
+   grouped, a preview of the site's card, the public pages' typeface and one spacing scale (4, 8, 12, 16, 24, 32). */
 .of-page {
   --of-card: #fdfdf8;
   --of-line: #dde1d6;
@@ -102,6 +102,87 @@
 .of-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .of-keep-agreeing { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .of-keep-agreeing input { width: 18px; height: 18px; accent-color: #2f6b47; }
+/* Step 2, "Your robots" (an option for the owner, 2026-12-06, after RoboWork's "Robot Fleet"): a card per robot, then
+   "Charge another way" folded beneath them, in the step's own column. */
+.of-step-body { display: grid; gap: 16px; min-width: 0; }
+.ws-pilot-offer fieldset.of-robots { display: grid; gap: 12px; }
+.ws-pilot-offer .of-robots > legend { float: left; width: 100%; margin: 4px 0 0; padding: 0; font-size: 18px; font-weight: 650; line-height: 1.3;
+  letter-spacing: -.01em; }
+.of-robots > legend + * { clear: both; }
+.of-robots .of-hint { margin-bottom: 0 !important; max-width: 72ch; }
+.of-robot-cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.of-robot-card { display: grid; gap: 16px; padding: 16px; border: 1.5px solid #dfe3d8; border-radius: 12px; background: #fff; }
+.of-robot-head { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: end; gap: 12px; }
+.of-robot-picture { display: block; width: 64px; height: 48px; overflow: hidden; border-radius: 8px; background: var(--of-tint); }
+.of-robot-picture svg { display: block; width: 64px; height: 48px; }
+.of-robot-blank { display: block; width: 100%; height: 100%; }
+.of-robot-name { display: grid; gap: 6px; min-width: 0; }
+.of-robot-name > label, .ws-pilot-offer .of-robot-card label { font-size: 14px; font-weight: 600; }
+.of-robot-remove { align-self: start; }
+.of-combo { position: relative; }
+/* Inputs in a card: as wide as their column (the form's 420 px cap is for its stacked fields). */
+.ws-pilot-offer.of-form .of-robot-card input:not([type="checkbox"]):not([type="radio"]), .ws-pilot-offer.of-form .of-robot-card select { max-width: none; }
+.of-suggestions { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; display: grid; margin: 0; padding: 4px; list-style: none;
+  border: 1px solid #cfd5c7; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(32, 36, 29, .14); max-height: 336px; overflow-y: auto; }
+.of-suggestions li { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 52px; padding: 6px 8px;
+  border-radius: 8px; cursor: pointer; }
+.of-suggestions li:hover, .of-suggestions li.of-suggestion-active { background: #eef4eb; }
+.of-suggestion-picture { display: block; width: 48px; height: 36px; overflow: hidden; border-radius: 6px; }
+.of-suggestion-picture svg { display: block; width: 48px; height: 36px; }
+.of-suggestion-words { display: grid; gap: 1px; min-width: 0; }
+.of-suggestion-words strong { font-size: 14.5px; font-weight: 650; }
+.of-suggestion-words span { color: var(--of-muted); font-size: 13px; }
+.of-robot-known { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: -8px !important; padding-left: 76px;
+  color: var(--of-muted); font-size: 14px; }
+.of-robot-known .ws-link { font-size: 13.5px; }
+.of-robot-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.of-robot-row > label, .of-robot-min { display: grid; gap: 6px; align-content: start; }
+.ws-pilot-offer fieldset.of-robot-rates, .ws-pilot-offer fieldset.of-robot-runs { gap: 8px; }
+.ws-pilot-offer .of-robot-rates > legend, .ws-pilot-offer .of-robot-runs > legend { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.of-rate-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.of-rate-grid > label { display: grid; gap: 6px; color: var(--of-muted); font-size: 13px !important; font-weight: 500 !important; }
+.of-money { position: relative; display: block; }
+.of-money > span { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); color: var(--of-muted); font-size: 15px; pointer-events: none; }
+.ws-pilot-offer.of-form .of-money > input:not([type="checkbox"]):not([type="radio"]) { padding-left: 26px; }
+.ws-pilot-offer.of-form .of-robot-min > input:not([type="checkbox"]):not([type="radio"]) { max-width: 160px; }
+.of-rates-elsewhere { margin: 0 !important; padding: 10px 12px; border-radius: 8px; background: var(--of-tint); }
+.of-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.of-chip { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border: 1.5px solid #dfe3d8; border-radius: 999px;
+  background: #fff; color: #2b3127; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; cursor: pointer; }
+.of-chip:hover { border-color: #a0b3a3; }
+.of-chip[aria-pressed="true"] { border-color: var(--of-green-mid); background: #e6f0e3; color: #1f4d33; box-shadow: inset 0 0 0 1px var(--of-green-mid); }
+.of-chip[aria-pressed="true"]::before { content: ""; width: 10px; height: 6px; margin: -3px 8px 0 0; border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.of-chip:focus-visible { outline: 2px solid var(--of-green); outline-offset: 2px; }
+.of-add-robot { margin-top: 4px; }
+
+/* "Charge another way": closed while the robots' rates are the price; a choice is a bordered row, not a bare radio. */
+.workspace-shell details.of-charge, .of-charge { padding: 0; border: 1px solid #e1e5da; border-radius: 12px; background: #fff; }
+.workspace-shell details.of-charge[open] > summary { margin-bottom: 0; }
+.of-charge > summary { position: relative; display: grid; gap: 2px; padding: 14px 16px 14px 40px; cursor: pointer; list-style: none; }
+.of-charge > summary::-webkit-details-marker { display: none; }
+.of-charge > summary::before { content: ""; position: absolute; left: 18px; top: 20px; width: 7px; height: 7px; border-right: 2px solid var(--of-green);
+  border-bottom: 2px solid var(--of-green); transform: rotate(-45deg); transition: transform 140ms ease; }
+.of-charge[open] > summary::before { transform: rotate(45deg); top: 18px; }
+.of-charge-fields { display: grid; gap: 16px; padding: 0 16px 16px; }
+.ws-pilot-offer fieldset.of-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.ws-pilot-offer .of-choice { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 12px; border: 1.5px solid #dfe3d8;
+  border-radius: 10px; background: #fff; font-size: 14px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+.of-choice:hover { border-color: #a0b3a3; }
+.of-choice input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--of-green-mid); }
+.of-choice:has(input:checked) { border-color: var(--of-green-mid); background: #f3f8f1; box-shadow: 0 0 0 1px var(--of-green-mid); }
+.ws-pilot-offer .of-amounts { margin-top: 0; max-width: 640px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.of-charge-fields > .ws-note { margin: 0; }
+.of-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The preview: the site's own card, as a fitting site sees it (`OfferCardFace`), on the job page's ground. */
+.of-preview { display: grid; gap: 8px; padding: 24px; border: 1px solid var(--of-line); border-radius: 16px; background: var(--of-card); }
+/* The card's terms are a group: not the form's two-column amounts group. */
+.ws-pilot-offer .of-preview .pilot-terms[role="group"] { display: grid; grid-template-columns: minmax(0, 1fr); max-width: none; margin-top: 0; }
+.workspace-shell .of-preview-title { margin: 0; font-size: 18px !important; font-weight: 650 !important; line-height: 1.3 !important; letter-spacing: -.01em; }
+.of-preview .of-hint { margin-bottom: 4px !important; }
+.bare-screen.of-preview-frame { max-width: 680px; margin: 0; padding: 16px; border-radius: 16px; background: #f1f2ec; font-size: 16px; }
+.of-preview-card { display: grid; gap: 16px; padding: 20px; border: 1px solid #d9ddd3; border-radius: 12px; background: #fff; }
 .of-auto-introduce { padding: 4px 0 8px; }
 .of-statement { max-width: 72ch; font-size: 12.5px !important; line-height: 1.55; }
 .of-message { font-weight: 600; }
@@ -110,6 +191,19 @@
   .workspace-shell .of-page h1 { font-size: 28px !important; }
   .of-step { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .of-step-number { position: absolute; top: 16px; left: 16px; width: 26px; height: 26px; font-size: 13px; }
+  .of-step-body { grid-column: 1; }
+  .ws-pilot-offer .of-robots > legend { padding-left: 36px; min-height: 26px; font-size: 17px; }
+  .of-robot-card { padding: 12px; }
+  .of-robot-head { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 10px; }
+  .of-robot-picture, .of-robot-picture svg { width: 48px; height: 36px; }
+  .of-robot-known { padding-left: 0; margin-top: -4px !important; }
+  .of-robot-row { grid-template-columns: minmax(0, 1fr); }
+  .of-rate-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .of-preview { padding: 16px; }
+  .of-preview-frame.bare-screen { padding: 0; background: none; }
+  /* The suggestions as wide as the card, not the name field beside the drawing. */
+  .of-suggestions { left: -58px; right: -46px; }
+  .of-preview-card { padding: 16px; }
   .ws-pilot-offer .of-tiles > legend { padding-left: 36px; min-height: 26px; font-size: 17px; }
   .of-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .of-robot-tiles .of-tile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

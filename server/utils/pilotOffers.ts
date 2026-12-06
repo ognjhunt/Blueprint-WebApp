@@ -45,13 +45,13 @@ import {
   autoIntroduceResponseVersion, pilotOfferStatementLists,
   PILOT_RATE_LIMITS, PILOT_REQUEST_EMAIL_BODY, PILOT_REQUEST_EMAIL_LINE, PILOT_SIZE_LIMITS, PILOT_WEEKS_MAX,
   PILOT_WEEKS_MIN, SITE_PROVIDES, US_STATE_CODES, acceptedBookingUrl, autoIntroduceIsOffered, isPilotSitePays, pilotRequestAboutLine,
-  pilotRequestEmailSubject, sanitizePilotOfferBody, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
+  pilotRequestEmailSubject, sanitizePilotOfferBody, sanitizeFleet, PILOT_PAY_KINDS, FLEET_MAX, FLEET_MIN_DAYS_MAX, FLEET_RATE_KEYS, FLEET_RUNS, FLEET_TEXT_MAX, type CompanyPilotRequest, type OfferJobType, type PilotOfferBody, type PilotOfferLine, type PilotOfferTerms, type PilotOfferView, type PilotRequestRefusal, type PilotRequestState,
   type PilotSendRefusal, type PilotSheet, type SitePilotOffer, type SitePilotOffers,
 } from "../../client/src/lib/pilotOffers";
-import { pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
+import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "../../client/src/lib/pilotOfferFit";
 import { introductionPressInForce } from "../../client/src/lib/siteIntroductions";
 import { anyOfferFits, anyOfferPublished, MAX_COMPANY_OFFERS, offerChosenForJob, offerListsRobots, publishedOfferRecords,
-  publishedOffersForFit, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
+  publishedOffersForFit, publishedOffersOf, storedOffersOf, type OfferForFit, type OfferIndex } from "./companyOffers";
 import { robotPreferenceOf } from "../../client/src/lib/robotPreference";
 import { jobCardTagOf, noSiteAnswerYet, type JobCardTag } from "../../client/src/lib/companyJobActivity";
 import type { CompanyJobStanding } from "../../client/src/lib/companyHome";
@@ -114,6 +114,10 @@ export function forgetPublishedOffers(): void {
 
 const unique = <T>(list: T[]) => new Set(list).size === list.length;
 
+/** A robot's name or maker as typed: one line, its spaces made single, then one to `FLEET_TEXT_MAX` characters. */
+const fleetWords = z.string().transform(value => value.replace(/\s+/g, " ").trim()).pipe(z.string().min(1).max(FLEET_TEXT_MAX)
+  .refine(value => !/[<>]/.test(value)));
+
 /** The offer as the company's form sends it (`PUT /api/site-worlds/pilot-offer`). Strict: unknown fields are refused. */
 export const pilotOfferInputSchema = z.object({
   published: z.boolean(),
@@ -130,13 +134,29 @@ export const pilotOfferInputSchema = z.object({
   terms: z.object({
     weeks: z.number().int().min(PILOT_WEEKS_MIN).max(PILOT_WEEKS_MAX),
     sitePays: z.union([z.object({ kind: z.literal("nothing") }).strict(),
-      z.object({ kind: z.enum(["once", "monthly"]), low: z.number(), high: z.number() }).strict()]).refine(isPilotSitePays),
+      // Per item, the robots' own rates (`by_robot`) and a one-time set-up amount (an option for the owner, 2026-12-06;
+      // `isPilotSitePays` bounds each).
+      z.object({ kind: z.enum(PILOT_PAY_KINDS), low: z.number(), high: z.number(), setUp: z.number().optional() }).strict(),
+      z.object({ kind: z.literal("by_robot"), setUp: z.number().optional() }).strict()]).refine(isPilotSitePays),
     siteProvides: z.array(z.enum(SITE_PROVIDES)).max(SITE_PROVIDES.length).refine(unique),
     earliestStart: z.enum(COMPANY_START_WINDOWS),
     afterPilot: z.enum(CHARGE_MODELS),
     // "You pay only once it runs at the agreed rate" (owner-approved, 2026-11-30): optional.
     paysOnceAtRate: z.boolean().optional(),
-  }).strict(),
+    // The robots this offer uses, each with its name, maker, kind, own rates, minimum booking and how it works (an option
+    // for the owner, 2026-12-06: "just copy the ui/ux of how robowork does it"). Part of the terms; every word screened at
+    // save (`profileTextProblem`, as a model name is); well formed as the body reads it (`sanitizeFleet`, checked with the whole body).
+    fleet: z.array(z.object({
+      name: fleetWords.optional(),
+      maker: fleetWords.optional(),
+      kind: z.enum(ROBOT_KINDS),
+      rates: z.object(Object.fromEntries(FLEET_RATE_KEYS.map(key => [key, z.number().optional()]))).strict().optional(),
+      minDays: z.number().int().min(1).max(FLEET_MIN_DAYS_MAX).optional(),
+      runs: z.array(z.enum(FLEET_RUNS)).min(1).max(FLEET_RUNS.length).refine(unique).optional(),
+    }).strict()).min(1).max(FLEET_MAX).optional(),
+  }).strict().refine(terms => terms.fleet === undefined || sanitizeFleet(terms.fleet, terms.sitePays.kind === "by_robot") !== null,
+    { path: ["fleet"] })
+    .refine(terms => terms.sitePays.kind !== "by_robot" || terms.fleet !== undefined, { path: ["fleet"] }),
   // The statement the company read under the form: one in force (`PILOT_OFFER_STATEMENT_VERSIONS_IN_FORCE`): the current
   // one (`.4`, the shorter one, which lists the company publicly as `.3` does), `.3` (the same listing, in "meet" words) or
   // `.2` (the same listing) from a form loaded before it, or `.1` from one loaded before that, which shows nothing more
@@ -180,6 +200,11 @@ export const pilotOfferInputSchema = z.object({
     { path: ["statementVersion"], message: "Robots and past work are published under the current statement." });
 export type PilotOfferInput = z.infer<typeof pilotOfferInputSchema>;
 
+/** Why a robot of the offer was refused at save. */
+export const FLEET_REFUSED = `Check your robots: up to ${FLEET_MAX}, each named in up to ${FLEET_TEXT_MAX} characters, its rates in US `
+  + "dollars with at most two decimals, a minimum booking in whole days from 1 to " + FLEET_MIN_DAYS_MAX + ", and rates only when "
+  + "you charge by your robots' rates.";
+
 /** A fourth offer, or a later offer before the one before it (owner, 2026-11-30: up to three, in order). */
 export const OFFER_INDEX_REFUSED = "You can publish up to three deployment offers, one after another. Reload the page and try again.";
 
@@ -204,6 +229,7 @@ export function pilotOfferRefusal(issues: ReadonlyArray<{ code: string; path: Re
   if (field === "terms") {
     if (detail === "weeks") return `Enter the first stage's length in whole weeks, from ${PILOT_WEEKS_MIN} to ${PILOT_WEEKS_MAX}.`;
     if (detail === "sitePays") return "Enter what the site pays in US dollars, with at most two decimals and the lower amount first, or choose Nothing.";
+    if (detail === "fleet") return FLEET_REFUSED;
     return "Choose each term from its list.";
   }
   return "Your deployment offer could not be read. Reload the page and send it again.";
@@ -239,7 +265,9 @@ export function pilotOfferViewOf(record: Data | undefined, index: OfferIndex = 1
     ...(pilotOfferStatementLists(stored.statementVersion) ? { robots: sanitizeOfferRobots(stored.robots), pastWork: sanitizePastWork(stored.pastWork),
       ...(typeof stored.publicSlug === "string" ? { publicSlug: stored.publicSlug } : {}) } : {}),
     // The robots this offer uses (owner, 2026-12-01), under a statement that lists them: its own, else the company's as saved.
-    ...(offerListsRobots(stored, own) ? { robotKinds: offerRobotKinds(own, stored.robots) } : {}) };
+    ...(offerListsRobots(stored, own) ? { robotKinds: offerRobotKinds(own, stored.robots) } : {}),
+    // How the robot does the job (an option for the owner, 2026-12-06), when the company said.
+  };
 }
 
 const AUTO_INTRODUCE_FIELDS = ["autoIntroduceStatementVersion", "autoIntroduceAtIso", "autoIntroduceByUid", "autoIntroduceRevision"] as const;
@@ -339,6 +367,10 @@ export async function savePilotOffer(input: { companyId: string; uid: string; of
     // Spec 10: the robots and past work, screened against the company's record as it is now (`companyProfiles.ts`).
     const profile = profileFieldsForSave(input.offer, prior, company, nameCheck.cleared);
     if (!profile.ok) return { ok: false, reason: profile.reason };
+    // Each robot's name and maker, screened as a model name is (`profileTextProblem`, no names rule: a maker is a name).
+    const identity = companyIdentityOf(company);
+    if ((body.terms.fleet ?? []).some(robot => [robot.name, robot.maker].some(text => text !== undefined
+      && profileTextProblem(text, identity, { names: false }) !== null))) return { ok: false, reason: "profile_contact" };
     const atIso = now().toISOString();
     const revision = pilotOfferRevision(body);
     // The company's website icon, owed when a published offer has no copy for the website's host (`companyMark.ts`).
@@ -490,8 +522,8 @@ export function offerCompanyShownToSite(company: Data | undefined): { name: stri
 }
 
 /**
- * The job's facts the fit reads: the site's answers, the reading's kind, the keyword type, the state on record and the
- * kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), none for any kind.
+ * The job's facts the fit reads: the site's answers, the reading's kind, the keyword type, the more exact kind its brief
+ * read from the description, the state on record and the kinds of robot the site wants (owner, 2026-12-01; `robotPreference.ts`), none for any kind.
  */
 export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<PilotFitJob> {
   const [{ companyStateOf }, { olderJobCardBasis }] = await Promise.all([import("./companyJobPage"), import("./olderJobCard")]);
@@ -499,8 +531,32 @@ export async function pilotFitJobOf(record: Data, taskFamily: string): Promise<P
   // reading and its place below the country are not shared, so no fit is read from them.
   if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily, facts: null, usState: null };
   const robotKinds = robotPreferenceOf(record);
-  return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, facts: readJobFacts(record),
+  return { ...await pilotFitJobKindsOf(record, taskFamily), facts: readJobFacts(record),
     usState: await companyStateOf(record).catch(() => null), ...(robotKinds.length ? { robotKinds } : {}) };
+}
+
+/**
+ * The job's kind as an offer names it (`pilotJobTypeOf`), read from the record exactly as the fit reads it
+ * (`pilotFitJobOf`): the reading's kind, the keyword type and the more exact kind the brief read from the description; an
+ * older job listed as its card only by its keyword type alone. Null when nothing says. The site's own page shows "This
+ * kind of job today" by it (`JobKindToday.tsx`).
+ */
+export async function pilotJobTypeOfRecord(record: Data, taskFamily: string): Promise<OfferJobType | null> {
+  const fit = await pilotFitJobKindsOf(record, taskFamily);
+  return pilotJobTypeOf(fit.kind, fit.taskFamily, fit.descriptionKind ?? null);
+}
+
+/**
+ * The kinds the fit reads (`pilotFitJobOf`): the reading's kind, the keyword type and the more exact kind the job's brief
+ * read from the description (folding laundry, sorting, packing and kitting, food portioning), read by the fit only where
+ * the video names no kind or only "other" (`pilotJobTypeOf`). An older job listed as its card only: its keyword type alone.
+ */
+async function pilotFitJobKindsOf(record: Data, taskFamily: string): Promise<Pick<PilotFitJob, "kind" | "taskFamily" | "descriptionKind">> {
+  const { olderJobCardBasis } = await import("./olderJobCard");
+  if (olderJobCardBasis(record) !== null) return { kind: null, taskFamily };
+  const { storedJobBriefOf } = await import("./jobBrief");
+  const descriptionKind = storedJobBriefOf(record)?.descriptionKind ?? null;
+  return { kind: jobReadingOf(record)?.kind ?? null, taskFamily, ...(descriptionKind ? { descriptionKind } : {}) };
 }
 
 const instant = (value: unknown): string | null =>

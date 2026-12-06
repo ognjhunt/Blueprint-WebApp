@@ -633,6 +633,9 @@ describe("inbound request route", () => {
             "http://localhost:5001/contact?source=site-worlds&buyerType=robot_team&path=hosted-review&location=123%20Unknown%20St&workflow=warehouse%20tote",
           referrer: "http://localhost:5001/world-models",
           utm: {},
+          // Where the visitor arrived from (`arrivalSource.ts`): stored cleaned, its other keys dropped, and the referring
+          // host only with the switch on (off by default).
+          arrivalSource: { ref: "Robot Week", utmCampaign: "dec", referrerHost: "news.example", email: "someone@example.com" },
           timezoneOffset: 240,
           locale: "en-US",
           userAgent: "vitest",
@@ -682,6 +685,8 @@ describe("inbound request route", () => {
       });
       expect(savedRequest?.ops?.capture_status).toBe("not_requested");
       expect(savedRequest?.ops?.quote_status).toBe("not_started");
+      expect((savedRequest as { context?: Record<string, unknown> })?.context?.arrivalSource)
+        .toEqual({ ref: "robot_week", utmCampaign: "dec" });
       expect(savedRequest?.ops?.proof_path?.hosted_review_started_at).toBeNull();
       expect(savedRequest?.ops?.proof_path?.proof_pack_delivered_at).toBeNull();
     } finally {

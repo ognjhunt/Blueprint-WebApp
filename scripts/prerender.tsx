@@ -93,10 +93,13 @@ const PrerenderFallbackSummary = () => (
 const staticRoutes: StaticRoute[] = [
   { path: "/", component: Home, module: "src/pages/Home.tsx" },
   { path: "/jobs", component: Partners, module: "src/pages/Partners.tsx" },
-  { path: "/partners", component: Partners, module: "src/pages/Partners.tsx" },
+  // /partners lands on /jobs (2026-12-06 redesign); /beta and /contact/site-operator still render their pages for the links
+  // already sent, and /questions and /post are the addresses a person reads.
+  { path: "/questions", component: Beta, module: "src/pages/Beta.tsx" },
   { path: "/beta", component: Beta, module: "src/pages/Beta.tsx" },
   { path: "/companies", component: Companies, module: "src/pages/Companies.tsx" },
   { path: "/contact/robot-team", component: Contact, module: "src/pages/Contact.tsx" },
+  { path: "/post", component: Contact, module: "src/pages/Contact.tsx" },
   { path: "/contact/site-operator", component: Contact, module: "src/pages/Contact.tsx" },
   { path: "/sign-in", component: Login, module: "src/pages/Login.tsx", shell: "bare" },
   { path: "/signup", component: BusinessSignUpFlow, module: "src/pages/BusinessSignUpFlow.tsx", shell: "bare" },

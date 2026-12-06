@@ -12,7 +12,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByLabel('Work email', { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Start a job' })).toHaveAttribute('href', '/contact/site-operator');
+    await expect(page.getByRole('link', { name: 'Post a job' })).toHaveAttribute('href', '/post');
     await expect(page.getByRole('link', { name: 'Apply to see jobs' })).toHaveAttribute('href', '/jobs#partner-application');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
@@ -21,8 +21,8 @@ for (const width of [1440, 390]) {
   test(`site signup starts with the job at ${width}px without an invitation or staff approval`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/signup/business?buyerType=site_operator');
-    await expect(page).toHaveURL(/\/contact\/site-operator$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Start a job' })).toBeVisible();
+    await expect(page).toHaveURL(/\/post$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Post a job' })).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0);
     // Posted from its description (owner, 2026-11-29): the start form's one button is "Post my job", with no video field.
     await expect(page.getByRole('button', { name: 'Post my job', exact: true })).toBeVisible();

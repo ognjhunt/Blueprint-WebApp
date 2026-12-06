@@ -323,6 +323,7 @@ export function totalsLine(totals: AdminJobTotals): string {
     `${n(totals.billableEvents)} billable events`,
     // Owner, 2026-11-23: only a made introduction counts; one recorded but not made is shown apart, never counted.
     `${n(totals.billableEventsNotMade)} recorded but not made (not counted)`,
+    `${n(totals.approvedNotYetIn)} approved companies not in yet`,
   ].join(" · ");
 }
 

@@ -5,12 +5,14 @@ import { TaskOutcomeNotice } from "@/components/site/TaskOutcomeNotice";
 import type { TaskOutcome } from "@/types/taskOutcome";
 import { isLikelyPhone } from "@/lib/device";
 import { JobFacts } from "@/components/site/JobFacts";
+import { SiteFacts } from "@/components/site/SiteFacts";
 import { companyApplied } from "@/lib/adaptiveTaps";
 import { PilotOffers } from "@/components/site/PilotOffers";
 import { SiteTextAlerts } from "@/components/site/TextAlertsRow";
 import { LostLinkByPhone } from "@/components/site/LostLinkByPhone";
 import { sanitizeTextAlertsView, type TextAlertsView } from "@/lib/textAlerts";
-import { sanitizeSitePilotOffers, type SitePilotOffers } from "@/lib/pilotOffers";
+import { PILOT_OFFER_JOB_TYPES, sanitizeSitePilotOffers, type OfferJobType, type SitePilotOffers } from "@/lib/pilotOffers";
+import { JobKindToday } from "@/components/site/JobKindToday";
 import { sanitizeJobReading, type JobReading } from "@/lib/jobFacts";
 import { ROBOT_PREFERENCE_SETTINGS_LABEL, parseRobotPreference } from "@/lib/robotPreference";
 import type { RobotKind } from "@/lib/robotKinds";
@@ -125,7 +127,9 @@ type TaskStatus = {
     /** What companies read of the site's own words (2026-11-24). */
     companiesRead?: CompaniesReadSiteWords;
     /** The pilot offers that fit the job on paper (owner, 2026-11-28), only while companies can see the job. */
-    pilotOffers?: SitePilotOffers } | null;
+    pilotOffers?: SitePilotOffers;
+    /** A described job's kind as its offers are matched by it: "This kind of job today" shows by it (`JobKindToday`). */
+    jobKind?: OfferJobType } | null;
   /** Optional text alerts (owner, 2026-11-28): only while the feature is on; the state and the number's last two digits. */
   textAlerts?: TextAlertsView | null;
   /** The job was withdrawn before it had a video (owner-approved, H-18): the page says only that it was withdrawn. */
@@ -724,6 +728,8 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
               taskFamily: typeof data.companyStatus.taskFamily === "string" ? data.companyStatus.taskFamily : undefined,
               companiesRead: isCompaniesReadSiteWords(data.companyStatus.companiesRead) ? data.companyStatus.companiesRead : undefined,
               pilotOffers: sanitizeSitePilotOffers(data.companyStatus.pilotOffers) ?? undefined,
+              jobKind: (PILOT_OFFER_JOB_TYPES as readonly unknown[]).includes(data.companyStatus.jobKind)
+                ? data.companyStatus.jobKind as OfferJobType : undefined,
             } : null,
             textAlerts: data.scope === "owner" ? sanitizeTextAlertsView(data.textAlerts) : null,
             proofCodeEntry: data.scope === "owner" && data.proofCodeEntry === true,
@@ -1075,6 +1081,10 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
     ? <JobFacts key={`${taskFamily}|${status?.jobReading?.kind ?? ""}|${status?.jobReading?.object ? "named" : ""}|${status?.jobBrief?.version ?? ""}|${applied ? "applied" : ""}`}
       token={token} facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null}
       brief={status?.jobBrief ?? null} applied={applied} /> : null;
+  // The five an AI-robot deployment company judges a job by (owner, 2026-12-06; `SiteFacts`), under the quick questions,
+  // only once the job is in front of companies: never before it was posted.
+  const siteFacts = answer && answer.sharing?.state !== "not_shared" && scope === "owner" && !withdrawn
+    ? <SiteFacts token={token} facts={status?.jobFacts} /> : null;
   // The pilot offers block, above Applicants, while the job is in front of companies (the server sends it only then).
   // One card per company (walk 2026-12-02, F3): the offers and Applicants are given the same offers and the same
   // activity, so a company's offer is drawn once, in its own card under Applicants when it has one (`offerOfApplicant`).
@@ -1192,9 +1202,14 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {describedQuestionsLeft && <JobFacts key={`${taskFamily}|described|${status?.jobBrief?.version ?? ""}|${applied ? "applied" : ""}`} token={token}
         facts={status?.jobFacts as never} taskFamily={taskFamily} reading={status?.jobReading ?? null} brief={status?.jobBrief ?? null}
         onSaved={refresh} applied={applied} />}
+      {/* The five about the site (`SiteFacts`), once the job is posted under the current statement. */}
+      {described.posted && !described.agreementAvailable && <SiteFacts token={token} facts={status?.jobFacts} />}
       {/* The first look on paper, as a job with a video has it (walk F4, 2026-12-02): the server's answer from the site's own
           numbers and published specifications, for the owner only; until there is one, the page says so plainly. */}
       <DescribedFirstLook answer={status?.answer ?? null} />
+      {/* What is publicly known today about AI robots doing this kind of job (owner, 2026-12-06), from a sourced list;
+          nothing when the kind is unknown or "Other". It stays with the site, as the first look does. */}
+      <JobKindToday kind={companyStatus?.jobKind ?? null} />
       <AddVideoCard askers={described.askers} onAdd={() => leaveDescribedStep("video")} />
       {textAlerts}
       {(settingsOpen || yourJobs) && <JobLinks>
@@ -1267,7 +1282,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
         quietAction={!quietCard} onShowDetails={() => openView("details")} onShowSettings={settingsOpen ? () => openView("settings") : undefined}
         outlook={status?.outlook ?? null} sceneViewUrl={sceneViewUrl}
         successRule={brief?.successCriteria?.unknown ? null : brief?.successCriteria?.successDefinition ?? null}
-        simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting ? null : jobFacts}
+        simulationContents={status?.simulationContents ?? null} firstLookTable={status?.firstLookTable ?? null} jobFacts={siteActionWaiting || (!jobFacts && !siteFacts) ? null : <>{jobFacts}{siteFacts}</>}
         pilotOffers={actFirst ? null : pilotOffers} pilot={companyStatus?.pilotOffers} companiesAbove={actFirst} yourJobs={yourJobs} textAlerts={textAlerts} />}
       {answer && withdrawal && <section className="job-more job-more-plain" aria-label="More for this job">{withdrawal}</section>}
       {!answer && !actFirst && responsesSection}
@@ -1275,6 +1290,7 @@ function SelfCaptureUploadForToken({ token }: { token: string }) {
       {/* The answer asks for the job's sentence: the form to give it sits right under it, not in the settings. */}
       {answer && taskStatementForm}
       {jobFacts && siteActionWaiting && !draftNeedsVideo && jobFacts}
+      {siteFacts && siteActionWaiting && siteFacts}
       {answer && videoUpdateError && <BareNotice role="alert">{videoUpdateError}</BareNotice>}
       {!answer && (saved || link.status !== "valid") && statusCard}
       {/* While the status is unknown the simulation link stays: it changes no status, it is a way to look. */}

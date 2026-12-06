@@ -169,7 +169,9 @@
 .cd-open { display: inline-flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 2px; color: var(--ms-green); font-size: 14px; font-weight: 650; }
 .cd-empty { display: grid; justify-items: start; gap: 16px; max-width: 460px; padding: 28px 0; }
 .cd-empty p, .cd-empty h1 { margin: 0; font-size: 18px; }
-.cd-empty .bare-action { width: 100%; max-width: 320px; }
+.cd-empty .bare-action { width: auto; }
+/* The same size as "Post a job" on the home page and in the header's row of buttons. */
+.cd-empty .bare-button { width: auto; padding: 12px 26px; }
 .cd-more { margin: 24px auto 0; display: flex; }
 @media (max-width: 640px) {
   .cd-filter { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -209,3 +211,6 @@
   .ws-past-row > .ws-past-year { grid-column: 1 / -1; max-width: 120px; }
   .ws-pilot-offer .ws-model input:not([type="checkbox"]) { width: calc(100vw - 120px); max-width: 260px; }
 }
+/* The 2026-12-06 redesign: the list lines up with the header, and its empty state's company link reads as a link. */
+.bare-page.cd-page { box-sizing: content-box; }
+.cd-empty a.bare-link { text-decoration: underline; text-underline-offset: 4px; border-bottom: 0; font-weight: 600; }

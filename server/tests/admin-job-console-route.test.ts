@@ -60,7 +60,7 @@ const companies = vi.hoisted(() => ({ panel: null as null | Record<string, unkno
 vi.mock("../utils/jobCompanies", () => ({ loadAdminJobCompanies: async () => companies.panel }));
 vi.mock("../utils/ownerTotals", () => ({
   loadJobTotals: async () => ({ siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1, answered: 0,
-    introductionsAsked: 0, introductionsMade: 0, outcomeAnswers: 0, billableEvents: 0, billableEventsNotMade: 0 }),
+    introductionsAsked: 0, introductionsMade: 0, outcomeAnswers: 0, billableEvents: 0, billableEventsNotMade: 0, approvedNotYetIn: 0 }),
   billableEventsCsv: async () => '"event_id"\r\n',
 }));
 vi.mock("../utils/siteAnswer", () => ({ loadSiteAnswer: async () => null }));

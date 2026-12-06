@@ -1,7 +1,7 @@
 import { BareBack, BareButton, BareGroup, BareRows, BareScreen } from "@/components/bare/Bare";
 import { SEO } from "@/components/SEO";
 import { COMPANY } from "@/data/company";
-import { EVERYDAY_ANSWERS, FREE_FOR_SITES, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, QUESTIONS_SEO_DESCRIPTION, START_JOB } from "@/lib/publicCopy";
+import { EVERYDAY_ANSWERS, FREE_FOR_SITES, INTRODUCIBLE_ANSWERS, JOBS_THAT_FIT, POST_JOB, POST_PATH, QUESTIONS_PATH, QUESTIONS_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { breadcrumbJsonLd, webPageJsonLd } from "@/lib/seoStructuredData";
 import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
 
@@ -12,9 +12,9 @@ import { ACCEPT_OFFER_LABEL, REQUEST_PILOT_LABEL } from "@/lib/pilotOffers";
 export default function Beta() {
   return (
     <>
-      <SEO title="Questions | Blueprint" description={QUESTIONS_SEO_DESCRIPTION} canonical="/beta" jsonLd={[
-        webPageJsonLd({ path: "/beta", name: "Blueprint questions", description: QUESTIONS_SEO_DESCRIPTION }),
-        breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Questions", path: "/beta" }]),
+      <SEO title="Questions | Blueprint" description={QUESTIONS_SEO_DESCRIPTION} canonical={QUESTIONS_PATH} jsonLd={[
+        webPageJsonLd({ path: QUESTIONS_PATH, name: "Blueprint questions", description: QUESTIONS_SEO_DESCRIPTION }),
+        breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Questions", path: QUESTIONS_PATH }]),
       ]} />
       <div className="bare-page">
         <BareScreen>
@@ -51,7 +51,7 @@ export default function Beta() {
             { key: "privacy", label: "Privacy", value: <a href={`mailto:${COMPANY.emails.privacy}`}>{COMPANY.emails.privacy}</a> },
           ]} />
           <BareGroup>
-            <BareButton href="/contact/site-operator?source=beta">{START_JOB}</BareButton>
+            <BareButton href={`${POST_PATH}?source=beta`}>{POST_JOB}</BareButton>
           </BareGroup>
         </BareScreen>
       </div>

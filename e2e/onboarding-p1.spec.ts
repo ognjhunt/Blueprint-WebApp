@@ -246,8 +246,8 @@ for (const mobile of [false, true]) test(`${mobile ? "phone" : "desktop"}: intak
     return route.fulfill({ json: { ok: true } });
   });
   await page.goto("/contact/site-operator");
-  const form = page.getByRole("form", { name: "Start a job" });
-  await expect(form.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+  const form = page.getByRole("form", { name: "Post a job" });
+  await expect(form.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   await expect(form.locator("#start-task")).toHaveValue("");
   await expect(form.locator("#start-task")).toBeAttached();
   if (!await form.locator("#start-task").isVisible()) await form.getByText("Add details", { exact: true }).click(); await form.locator("#start-task").fill("Pick up each packed carton and place it at the end of the table");

@@ -64,9 +64,14 @@ describe("the owner's totals", () => {
       "captureOutbox/x3": { kind: "introduction_made_site", status: "sent" },
       "billableEvents/introduction-a-c1": { status: "recorded_no_price", madeAtIso: "2026-11-20T00:05:00.000Z" },
       "billableEvents/introduction-a-c2": { status: "void" },
+      // Approved but not in yet: no Terms accepted signed in. Not counted: one applied, one technology partner.
+      "robotTeamAccess/c3": { status: "approved", partnerRole: "deployment", email: "never-read@example.com" },
+      "robotTeamAccess/c4": { status: "applied" },
+      "robotTeamAccess/c5": { status: "approved", partnerRole: "technology" },
     });
     expect(await loadJobTotals(NOW, store)).toEqual({ siteJobs: 2, siteJobsThisWeek: 1, withVideo: 1, shownToCompanies: 1,
-      answered: 1, introductionsAsked: 2, introductionsMade: 1, outcomeAnswers: 2, billableEvents: 1, billableEventsNotMade: 0 });
+      answered: 1, introductionsAsked: 2, introductionsMade: 1, outcomeAnswers: 2, billableEvents: 1, billableEventsNotMade: 0,
+      approvedNotYetIn: 1 });
     // Introductions made is a count query; the billable events are read (status and made time only) to tell made from not.
     expect(reads.counts).toBe(1);
   });

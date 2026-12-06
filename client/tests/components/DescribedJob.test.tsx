@@ -127,6 +127,8 @@ describe("a described job's own pieces", () => {
     const { unmount } = render(<PostedState view={{ posted: true, listed: true, askers: 0 }} noCompanyCanSee onContinue={() => undefined} />);
     expect(screen.getByRole("heading", { name: "Your job is posted." })).toBeVisible();
     expect(screen.getByText("Your job goes to companies as soon as one is approved.")).toBeVisible();
+    // What the site next hears (2026-12-06): each company's answer is emailed (`prepareSiteNotice`).
+    expect(screen.getByText("We email you when a company answers.")).toBeVisible();
     expect(screen.queryByText(/Approved companies can see it/)).toBeNull();
     unmount();
     render(<PostedState view={{ posted: true, listed: true, askers: 0 }} onContinue={() => undefined} />);
@@ -139,13 +141,15 @@ describe("a described job's own pieces", () => {
     render(<DescribedJobStatus token="tok" view={{ posted: true, listed: true, askers: 0 }} noCompanyCanSee onChanged={() => undefined} />);
     const status = screen.getByTestId("described-status");
     expect(status).not.toHaveTextContent(/Live/);
-    expect(status).toHaveTextContent("Your job goes to companies as soon as one is approved.");
+    expect(status).toHaveTextContent("Your job goes to companies as soon as one is approved.We email you when a company answers.");
     expect(status).not.toHaveTextContent(/shows here/);
+    // Never that an offer will be emailed: that one email is skipped when the site saw the offers here first.
+    expect(status).not.toHaveTextContent(/offer/i);
   });
 
   it("says where the job stands in one chip and one line", () => {
     const { rerender } = render(<DescribedJobStatus token="tok" view={{ posted: true, listed: true, askers: 0 }} onChanged={() => undefined} />);
-    expect(screen.getByTestId("described-status")).toHaveTextContent("LiveApproved companies can see your job.");
+    expect(screen.getByTestId("described-status")).toHaveTextContent("LiveApproved companies can see your job.We email you when a company answers.");
     // Not listed for a reason that is not the site's step (a hold): said plainly, with no step.
     rerender(<DescribedJobStatus token="tok" view={{ posted: true, listed: false, askers: 0 }} onChanged={() => undefined} />);
     expect(screen.getByTestId("described-status")).toHaveTextContent("Not posted yetYour job is not visible to companies right now.");

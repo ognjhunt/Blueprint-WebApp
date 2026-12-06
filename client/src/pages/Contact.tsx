@@ -10,7 +10,7 @@ import { BareBack, BareScreen } from "@/components/bare/Bare";
 import { SEO } from "@/components/SEO";
 import { SiteCaptureStart } from "@/components/site/SiteCaptureStart";
 import { TaskBrowse } from "@/components/site/TaskBrowse";
-import { ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
+import { POST_JOB, POST_PATH, ROBOT_TEAM_SEO_DESCRIPTION, START_SEO_DESCRIPTION } from "@/lib/publicCopy";
 import { BROWSE_JOBS_PATH, BROWSE_JOBS_TITLE } from "@/lib/robotTeamAccess";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 
@@ -40,7 +40,7 @@ export default function Contact() {
             <div className="bare-group ms-beta-access" id="robot-team-access">
               <TaskBrowse onLibrary={setLibrary} />
             </div>
-            {!library && <p className="bare-fine">Have a job to automate? <a href="/contact/site-operator">Start a job</a>.</p>}
+            {!library && <p className="bare-fine">Have a job to automate? <a href={POST_PATH}>{POST_JOB}</a>.</p>}
           </BareScreen>
         </div>
       </>
@@ -49,7 +49,7 @@ export default function Contact() {
 
   return (
     <>
-      <SEO title="Start a job | Blueprint" description={START_SEO_DESCRIPTION} canonical="/contact/site-operator" />
+      <SEO title={`${POST_JOB} | Blueprint`} description={START_SEO_DESCRIPTION} canonical={POST_PATH} />
       <div className="bare-page">
         <SiteCaptureStart />
       </div>

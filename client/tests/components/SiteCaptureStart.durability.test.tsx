@@ -52,7 +52,7 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear(); state.rows.clea
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 // The form is on screen at once (walk finding F1); it has taken up its account's saved copy once it no longer holds a
 // screen's height for the check.
-async function ready() { await screen.findByRole('form', { name: 'Start a job' }); await vi.waitFor(() => expect(document.querySelector('.dj-start-pending')).toBeNull()); await act(async () => { }); }
+async function ready() { await screen.findByRole('form', { name: 'Post a job' }); await vi.waitFor(() => expect(document.querySelector('.dj-start-pending')).toBeNull()); await act(async () => { }); }
 it('queued autosave checks mounted account inside the lock before writing', async () => {
     const view = render(<SiteCaptureStart />);
     await ready();

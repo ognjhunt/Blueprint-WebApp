@@ -441,8 +441,15 @@ test("company and site: offers, Find jobs, job pages, answers, a video, an intro
       await add.click();
       await form.getByLabel("What you did, in one line").fill("Palletized sealed cases at the end of two bottling lines on two shifts for three years running");
     }
-    const model = form.getByRole("button", { name: "Add a model" });
-    if (await model.count()) { await model.click(); await form.getByRole("textbox", { name: "Model 1" }).fill("UR10e"); }
+    // A robot, a card each since 2026-12-06 (an option for the owner: "just copy the ui/ux of how robowork does it").
+    const robot = form.getByRole("button", { name: "Add a robot" });
+    if (await robot.count()) {
+      await robot.click();
+      const card = form.locator("li.of-robot-card").first();
+      await card.getByRole("combobox", { name: "Robot name" }).fill("UR10e");
+      await card.getByRole("combobox", { name: "Robot name" }).press("Escape");
+      if (await card.getByRole("combobox", { name: "Kind of robot" }).count()) await card.getByRole("combobox", { name: "Kind of robot" }).selectOption("arm");
+    }
     await sweep(A.page, "company-offer-settings-filled", { tab: false });
     await form.getByRole("button", { name: "Publish" }).click();
     await A.page.waitForTimeout(1500);
@@ -459,6 +466,8 @@ test("company and site: offers, Find jobs, job pages, answers, a video, an intro
     // The terms sit under "More about your offer (optional)", folded, since 2026-11-30 (C-11, "The deployment offer is one
     // press from a company's home"): opened before the amount (stress3 site, 2026-12-01).
     await form.getByText("More about your offer (optional)", { exact: true }).click();
+    // What the site pays sits under "Charge another way", beneath the robots, since 2026-12-06 (an option for the owner).
+    await form.getByText("Charge another way", { exact: true }).click();
     await form.getByLabel("A one-time amount").check();
     await form.getByLabel("From, in US dollars").fill("1,200");
     await form.getByLabel("To, in US dollars").fill("2,400");

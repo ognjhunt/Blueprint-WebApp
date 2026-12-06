@@ -14,8 +14,8 @@
  */
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_FOOTER, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
-  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE, SITE_ANSWERS_HINT,
-  SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_IDENTITY_RULE, VIDEO_NOT_PREPARED, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown,
+  PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE, SITE_ANSWERS_HINT, SITE_PERMISSION_HINT,
+  SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_IDENTITY_RULE, VIDEO_NOT_PREPARED, VIDEO_PREPARING, fitRowMarks, fitRowValue, fitRowsHoldPermissionAnswers, fitRowsHoldSiteAnswers, fitRowsShown,
   sharedOnInWords } from "../../client/src/lib/companyJobPage";
 import { SUCCESS_RULE_CANT_BE_SHOWN } from "../../client/src/lib/companiesRead";
 import { NO_VIDEO_YET_SUMMARY } from "../../client/src/lib/videoAsk";
@@ -89,6 +89,7 @@ export function companyJobSummaryBlocks(page: CompanyJobPage, jobUrl: string): P
     value: `${shown(fitRowValue(row))}${fitRowMarks(row).join("")}` })) });
   if (skipped.length) paragraph(`${NOT_STATED_YET} ${skipped.map(row => row.label).join(" · ")}`);
   if (fitRowsHoldSiteAnswers(page.fitSummary)) paragraph(SITE_ANSWERS_HINT, "hint");
+  if (fitRowsHoldPermissionAnswers(page.fitSummary)) paragraph(SITE_PERMISSION_HINT, "hint");
 
   // The facts about the object, once there are some (or while they are being checked).
   if (page.packetFacts || page.packetFactsPending) {

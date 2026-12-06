@@ -37,6 +37,7 @@ export default defineConfig({
         '**/workspace-account-setup.spec.ts',
         // Signs in with the operator QA bypass: `npm run qa:operator`.
         '**/job-companies.spec.ts',
+        '**/admin-owner-tools.spec.ts',
       ])],
   timeout: 60_000,
   expect: {

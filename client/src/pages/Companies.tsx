@@ -4,12 +4,12 @@ import { SEO } from "@/components/SEO";
 import { BareButton } from "@/components/bare/Bare";
 import { CompanyMark } from "@/components/site/CompanyMark";
 import { RobotDrawing } from "@/components/site/RobotDrawing";
-import { START_JOB } from "@/lib/publicCopy";
+import { POST_JOB, POST_PATH } from "@/lib/publicCopy";
 import { PILOT_OFFER_JOB_TYPES, US_STATE_CODES, US_STATE_NAMES, type OfferJobType } from "@/lib/pilotOffers";
 import {
-  COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_NONE_MATCH, COMPANIES_PATH,
+  COMPANIES_APPLY_HREF, COMPANIES_APPLY_LINK, COMPANIES_CLEAR_FILTERS, COMPANIES_EMPTY, COMPANIES_LEAD, COMPANIES_LOAD_FAILED, COMPANIES_MORE, COMPANIES_NONE_MATCH, COMPANIES_PATH,
   COMPANIES_SEO_DESCRIPTION, COMPANIES_TITLE, COMPANY_CARD_OPEN, FILTER_ANY, FILTER_KIND_LABEL, FILTER_ROBOT_LABEL, FILTER_STATE_LABEL,
-  ROBOT_KINDS, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, sanitizeCompanyList,
+  ROBOT_KINDS, ROBOT_KINDS_SHOWN, ROBOT_KIND_LABELS, cardOnBlueprintLine, companiesCount, companyPagePath, firstFew, jobKindLabel, robotKindsShown, sanitizeCompanyList,
   statesShort, type CompanyCard, type RobotKind,
 } from "@/lib/companyProfiles";
 
@@ -45,7 +45,7 @@ function Card({ company }: { company: CompanyCard }) {
       <ul className="cp-chips" aria-label="Jobs it takes">{jobs.items.map(kind => <li key={kind}>{jobKindLabel(kind)}</li>)}
         {jobs.more > 0 && <li className="cp-chip-more">+{jobs.more}</li>}</ul>
       {company.robots.length > 0 && <ul className="cd-robots" aria-label="Robots it uses">
-        {company.robots.map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul>}
+        {robotKindsShown(company.robots).map(kind => <li key={kind}><RobotDrawing kind={kind} /></li>)}</ul>}
       <p className="cd-fact"><MapPin size={15} aria-hidden="true" />{statesShort(company.states)}</p>
       {company.introductions && <p className="cd-fact"><Users size={15} aria-hidden="true" />{cardOnBlueprintLine(company.introductions)}</p>}
       <span className="cd-open">{COMPANY_CARD_OPEN}<ArrowRight size={16} aria-hidden="true" /></span>
@@ -69,7 +69,8 @@ function Chips<T extends string>({ label, value, options, onChange }: { label: s
 /**
  * Deployment companies (/companies, spec 10): every listed company as a card, with filter chips across the top for the
  * kind of job, the robot and the state, as a directory people already know. Only companies listed under the offer
- * statement that says so; never a company's terms. With none: one line and the "Start a job" button.
+ * statement that says so; never a company's terms. With none listed at all: no filters and no count, one line, a link
+ * for a company to apply and the "Post a job" button (2026-12-06 redesign).
  */
 export default function Companies() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -105,6 +106,9 @@ export default function Companies() {
     finally { setLoadingMore(false); }
   }
   const filtered = Boolean(filters.kind || filters.robot || filters.state);
+  // Filters and the count only once there is something to filter: never "0 companies" over an empty list.
+  const noneListed = companies !== null && !filtered && total === 0 && companies.length === 0;
+  const showFilters = filtered || (companies !== null && !noneListed);
   return <>
     <SEO title={`${COMPANIES_TITLE} | Blueprint`} description={COMPANIES_SEO_DESCRIPTION} canonical={COMPANIES_PATH} />
     <div className="bare-page cd-page">
@@ -112,25 +116,28 @@ export default function Companies() {
         <h1>{COMPANIES_TITLE}</h1>
         <p>{COMPANIES_LEAD}</p>
       </header>
-      <div className="cd-filters">
+      {showFilters && <div className="cd-filters">
         <Chips label={FILTER_KIND_LABEL} value={filters.kind} onChange={kind => change({ ...filters, kind })}
           options={PILOT_OFFER_JOB_TYPES.map(kind => ({ value: kind, label: jobKindLabel(kind) }))} />
         <Chips label={FILTER_ROBOT_LABEL} value={filters.robot} onChange={robot => change({ ...filters, robot })}
-          options={ROBOT_KINDS.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
+          options={ROBOT_KINDS_SHOWN.map(kind => ({ value: kind, label: ROBOT_KIND_LABELS[kind] }))} />
         <label className="cd-filter cd-state"><span className="cd-filter-label">{FILTER_STATE_LABEL}</span>
           <select value={filters.state} onChange={event => change({ ...filters, state: event.target.value })}>
             <option value="">{FILTER_ANY}</option>
             {US_STATE_CODES.map(code => <option key={code} value={code}>{US_STATE_NAMES[code]}</option>)}
           </select></label>
-      </div>
+      </div>}
       {failed && <p className="cd-status" role="alert">{COMPANIES_LOAD_FAILED}</p>}
       {companies === null && !failed && <p className="cd-status" role="status">Loading…</p>}
       {companies !== null && <>
-        <p className="cd-count" role="status">{companiesCount(total)}</p>
+        {!noneListed && <p className="cd-count" role="status">{companiesCount(total)}</p>}
         {companies.length === 0 ? <div className="cd-empty">
-          <p>{filtered ? COMPANIES_NONE_MATCH : COMPANIES_EMPTY}</p>
+          <p role={noneListed ? "status" : undefined}>{filtered ? COMPANIES_NONE_MATCH : COMPANIES_EMPTY}</p>
           {filtered ? <button type="button" className="bare-link" onClick={() => change(NO_FILTERS)}>{COMPANIES_CLEAR_FILTERS}</button>
-            : <BareButton href="/contact/site-operator">{START_JOB}</BareButton>}
+            : <>
+              <BareButton href={POST_PATH}>{POST_JOB}</BareButton>
+              <a className="bare-link" href={COMPANIES_APPLY_HREF}>{COMPANIES_APPLY_LINK}</a>
+            </>}
         </div> : <ul className="cd-grid" aria-label={COMPANIES_TITLE}>{companies.map(company => <Card key={company.slug} company={company} />)}</ul>}
         {nextPage !== null && <button type="button" className="ms-button cd-more" onClick={() => void more()} disabled={loadingMore}>
           {loadingMore ? "Loading…" : COMPANIES_MORE}</button>}

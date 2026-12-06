@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
 import { JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { JOB_EXAMPLES } from "@/lib/jobExamples";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
@@ -238,7 +239,7 @@ it("opens the optional details and the statements in place, on the same screen a
     expect(agreeing.textContent).not.toContain(TASK_CONFIRMATION_STATEMENTS["2026-11-21.v2"]);
     expect(within(agreeing).getByText(/We share your name, address and contact details only with a company you agree to meet\./)).toBeVisible();
     // Both stay on the one form: the heading, the fields and the button are all still there, at the same address.
-    expect(screen.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Post my job" })).toBeVisible();
     expect(window.location.pathname + window.location.hash).toBe("/contact/site-operator");
@@ -249,7 +250,7 @@ it("opens the optional details and the statements in place, on the same screen a
 it("has no statements disclosure while the one-line consent is off: they are quoted under the button", async () => {
   consentSwitch.short = false;
   await renderReady(<SiteCaptureStart />);
-  expect(screen.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   expect(document.querySelector("details[data-agreeing]")).toBeNull();
   expect(document.querySelector("[data-consent-statements]")).toBeInTheDocument();
 });
@@ -818,7 +819,7 @@ it("asks for the sentence on the first screen, required, and sends it as the con
 // Owner, 2026-12-01: the line under "Start a job" read as internal messaging, and the fields say what the form asks.
 it("has no line under its heading", async () => {
   await renderReady(<SiteCaptureStart />);
-  const heading = screen.getByRole("heading", { level: 1, name: "Start a job" });
+  const heading = screen.getByRole("heading", { level: 1, name: "Post a job" });
   expect(screen.queryByText(/No video needed/)).toBeNull();
   expect(screen.queryByText(/in your own words, the place and your email/)).toBeNull();
   expect(document.querySelector(".dj-start-sub")).toBeNull();
@@ -2429,5 +2430,22 @@ describe("the kind of robot, under Add details", () => {
     const picked = within(robots()).getAllByRole("checkbox").filter(item => (item as HTMLInputElement).checked)
       .map(item => item.closest("label")!.textContent);
     expect(picked).toEqual(["Mobile robot (AMR)", "Four-legged robot"]);
+  });
+});
+
+// The 2026-12-06 redesign: the six example jobs are offered while the box is empty, each filling it to edit; no step is
+// added and nothing is posted.
+describe("example jobs on the posting form", () => {
+  it("offers the six examples while the box is empty, fills the box from one, then steps aside", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const examples = screen.getByRole("group", { name: "Start from an example" });
+    expect(within(examples).getAllByRole("button").map(button => button.textContent)).toEqual(JOB_EXAMPLES.map(example => example.title));
+    fireEvent.click(within(examples).getByRole("button", { name: "Fold towels and linens" }));
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[1].starter));
+    expect(document.activeElement).toBe(document.querySelector("#start-task"));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Start from an example" })).toBeNull());
+    expect(fetchMock).not.toHaveBeenCalled();
+    describeTask("");
+    await waitFor(() => expect(screen.getByRole("group", { name: "Start from an example" })).toBeInTheDocument());
   });
 });

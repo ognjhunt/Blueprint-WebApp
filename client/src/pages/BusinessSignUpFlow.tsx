@@ -12,10 +12,10 @@ export default function BusinessSignUpFlow() {
   const destination = siteSignupDestination(search);
   return <AuthLayout>
     <MarketingRedirect to={destination} preserveQuery={false} />
-    <h1>Start a job</h1>
+    <h1>Post a job</h1>
     {/* A job is posted from its description (owner, 2026-11-29); a video is optional (stress test C-9). The start form's
         own fields are not restated here (owner, 2026-12-01). */}
     <p className="auth-description">You can save your job to an account after you post it.</p>
-    <p><a className="auth-primary" href={destination}>Start a job</a></p>
+    <p><a className="auth-primary" href={destination}>Post a job</a></p>
   </AuthLayout>;
 }

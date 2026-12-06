@@ -322,6 +322,25 @@ describe("applying", () => {
     expect([...state.docs.keys()].some(key => key.startsWith("robotTeamAccess/"))).toBe(false);
   });
 
+  // Owner's goal, 2026-12-06: an application keeps where the company arrived from (`arrivalSource.ts`), cleaned; a bad
+  // tag never refuses an application, and the first source stays on a later application.
+  it("keeps the source tag, cleaned, drops anything else in it, and keeps the first one on a later application", async () => {
+    const post = (body: Record<string, unknown>) => fetch(`${base}/api/robot-team-access/apply`, { method: "POST",
+      headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify({ ...form, ...body }) });
+    expect((await post({ arrivalSource: { ref: "Robot Week", referrerHost: "news.example", email: "x@y.example", utmMedium: "<b>" } })).status).toBe(202);
+    const read = () => state.docs.get(`robotTeamAccess/${early.accessRecordId("ada@arm.example")}`) as Record<string, unknown>;
+    // The referring host only with the switch on (`arrivalSourceTabStorageOn`), which is off by default.
+    expect(read().arrivalSource).toEqual({ ref: "robot_week", utmMedium: "b" });
+    expect((await post({ arrivalSource: { ref: "later" } })).status).toBe(202);
+    expect(read().arrivalSource).toEqual({ ref: "robot_week", utmMedium: "b" });
+    vi.stubEnv("VITE_ARRIVAL_SOURCE_TAB_STORAGE", "on");
+    expect((await post({ email: "cy@arm.example", arrivalSource: { ref: "x", referrerHost: "news.example" } })).status).toBe(202);
+    expect(state.docs.get(`robotTeamAccess/${early.accessRecordId("cy@arm.example")}`)).toMatchObject({ arrivalSource: { ref: "x", referrerHost: "news.example" } });
+    vi.unstubAllEnvs();
+    for (const junk of ["ref=x", 7, ["x"], { ref: "!!!" }]) expect((await post({ email: "bo@arm.example", arrivalSource: junk })).status).toBe(202);
+    expect(state.docs.get(`robotTeamAccess/${early.accessRecordId("bo@arm.example")}`)).not.toHaveProperty("arrivalSource");
+  });
+
   it("replaces a pending application's details, and nothing else", async () => {
     const post = (body: Record<string, unknown>) => fetch(`${base}/api/robot-team-access/apply`, { method: "POST",
       headers: { "content-type": "application/json", ...CSRF }, body: JSON.stringify({ ...form, ...body }) });

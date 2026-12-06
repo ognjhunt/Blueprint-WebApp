@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanyJobPage } from "@/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION } from "@/lib/companyResponses";
-import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_VERSION, PILOT_SHEET_FOOTER, setAutoIntroduceOfferedForTests } from "@/lib/pilotOffers";
+import { PILOT_OFFER_STATEMENT, PILOT_OFFER_STATEMENT_3, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_VERSION, PILOT_SHEET_FOOTER,
+  setAutoIntroduceOfferedForTests } from "@/lib/pilotOffers";
 
 /** The company's side of a pilot offer (owner, 2026-11-28): the site's request on the job page, and the offer's form. */
 const auth = vi.hoisted(() => ({ loading: false, currentUser: { uid: "u1", email: "team@example.test" } as null | { uid: string; email: string } }));
@@ -15,7 +16,7 @@ vi.mock("wouter", () => ({ useParams: () => ({ jobId: "job-1" }), Link: ({ href,
 vi.mock("@/components/blueprint/app/AppShell", () => ({ AppShell: ({ children }: { children: unknown }) => <main>{children as never}</main> }));
 
 const { default: CompanyJob } = await import("@/pages/CompanyJob");
-const { default: PilotOfferSettings } = await import("@/pages/PilotOfferSettings");
+const { default: PilotOfferSettings, PILOT_FORM_SET_UP_INVALID } = await import("@/pages/PilotOfferSettings");
 
 const TERMS = { weeks: 6, sitePays: { kind: "nothing" as const }, siteProvides: ["power" as const], earliestStart: "within_month" as const,
   afterPilot: "undecided" as const };
@@ -141,6 +142,27 @@ describe("the company's own offer on a job that fits it (Part 1)", () => {
   });
 });
 
+describe("the company's own terms in the units it charges in (an option for the owner, 2026-12-06)", () => {
+  it("shows its robots' rates, minimum and set-up on the job that fits, as \"Site pays\"", async () => {
+    const terms = { ...TERMS, sitePays: { kind: "by_robot" as const, setUp: 10_000 },
+      fleet: [{ name: "Digit", maker: "Agility Robotics", kind: "humanoid" as const, rates: { day: 120, week: 700 }, minDays: 5 }] };
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms } }) }) });
+    render(<CompanyJob />);
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    const group = within(banner).getByRole("group", { name: "Your terms" });
+    expect(group).toHaveTextContent("Site paysRates per robotOne-time set-up: $10,000");
+    expect(within(group).getByRole("list", { name: "Your robots" })).toHaveTextContent("DigitAgility Robotics · Humanoid$120 a day · $700 a weekMinimum 5 days");
+  });
+
+  it("shows a per-item range with its set-up", async () => {
+    const terms = { ...TERMS, sitePays: { kind: "per_item" as const, low: 0.05, high: 0.12, setUp: 10_000 } };
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ item: item({ pilotOfferFit: { terms } }) }) });
+    render(<CompanyJob />);
+    const banner = await screen.findByRole("region", { name: "Your deployment offer" });
+    expect(within(banner).getByRole("group", { name: "Your terms" })).toHaveTextContent("Site pays$0.05 to $0.12 per itemOne-time set-up: $10,000");
+  });
+});
+
 describe("the company's line for an introduction that was not made", () => {
   it("says the site can still accept only when it can", async () => {
     const { pilotCompanyRefusedLine } = await import("@/lib/pilotOffers");
@@ -174,6 +196,56 @@ describe("the company's pilot offer form", () => {
       terms: { weeks: 4, sitePays: { kind: "once", low: 5000, high: 8000 }, siteProvides: [], earliestStart: "within_month", afterPilot: "undecided" },
       statementVersion: PILOT_OFFER_STATEMENT_VERSION, autoIntroduce: false, bookingUrl: null });
     expect(screen.getByRole("button", { name: "Pause the offer" })).toBeVisible();
+  });
+
+  // An option for the owner, 2026-12-06: per item beside the first three, a one-time set-up beside any way but nothing, all
+  // under "Charge another way" beneath the robots ("just copy the ui/ux of how robowork does it").
+  const startOffer = async (version = PILOT_OFFER_STATEMENT_3_VERSION, text = PILOT_OFFER_STATEMENT_3) => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ offer: null, statement: { version, text } }) })
+      .mockImplementationOnce(async (_url: string, init: RequestInit) => ({ ok: true, status: 200, json: async () => ({ ok: true,
+        offer: { ...JSON.parse(String(init.body)), revision: "r", updatedAtIso: "2026-11-28T10:00:00.000Z" } }) }));
+    render(<PilotOfferSettings />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Palletizing" }));
+  };
+  const sentPays = () => JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body)).terms.sitePays;
+
+  it("folds the other ways beneath the robots, the robots' rates first, and sends a per-item range with its set-up", async () => {
+    await startOffer();
+    const fold = document.querySelector("details#charge-another-way")!;
+    expect(fold).not.toHaveAttribute("open");
+    expect(fold.querySelector("summary")).toHaveTextContent("Charge another way");
+    const ways = within(screen.getByRole("group", { name: "What the site pays for the first stage" })).getAllByRole("radio");
+    expect(ways.map(way => way.closest("label")!.textContent!.trim())).toEqual(["Use my robots' rates above", "Nothing", "A one-time amount",
+      "An amount each month", "An amount per item (a pick, a meal, a folded piece)"]);
+    expect(screen.getByRole("radio", { name: "Use my robots' rates above" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "An amount per item (a pick, a meal, a folded piece)" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "0.05" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "To, in US dollars" }), { target: { value: "0.12" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" }), { target: { value: "10,000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(sentPays()).toEqual({ kind: "per_item", low: 0.05, high: 0.12, setUp: 10000 });
+    // Read back from what the server saved, the fold open on the way chosen.
+    expect(screen.getByRole("radio", { name: "An amount per item (a pick, a meal, a folded piece)" })).toBeChecked();
+    expect(document.querySelector("details#charge-another-way")).toHaveAttribute("open");
+    expect(screen.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" })).toHaveValue("10000");
+  });
+
+  it("sends nothing for the robots' rates with no robot and no rate, and Nothing as nothing", async () => {
+    await startOffer();
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Your deployment offer is published.")).toBeVisible();
+    expect(sentPays()).toEqual({ kind: "nothing" });
+  });
+
+  it("sends nothing and says what to fix for a set-up the rule does not take", async () => {
+    await startOffer();
+    fireEvent.click(screen.getByRole("radio", { name: "A one-time amount" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "From, in US dollars" }), { target: { value: "5000" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "One-time set-up, in US dollars (optional)" }), { target: { value: "20,000,000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(PILOT_FORM_SET_UP_INVALID)).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   // Owner, 2026-11-28 (Part A): one switch, off by default; while on, the company's response line under it, word for word.

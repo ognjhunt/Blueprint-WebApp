@@ -22,7 +22,8 @@ import { shownOfferRevision } from "./helpers/pilotPress";
 import { currentTermsAcceptance, passedPrivacyScreen, sharedCompanyClip, sharedJobListing, sharedRecordingGrant } from "./helpers/sharedJob";
 import { INTRODUCTION_REQUEST_STATEMENT_2026_11_12_VERSION, INTRODUCTION_REQUEST_STATEMENT_VERSION } from "../../client/src/lib/siteIntroductions";
 import { COMPANY_RESPONSE_STATEMENT_VERSION } from "../../client/src/lib/companyResponses";
-import { PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4, PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_VERSION } from "../../client/src/lib/pilotOffers";
+import { AUTO_INTRODUCE_CURRENT_VERSION, PILOT_OFFER_STATEMENT_2_VERSION, PILOT_OFFER_STATEMENT_3_VERSION, PILOT_OFFER_STATEMENT_4,
+  PILOT_OFFER_STATEMENT_4_VERSION, PILOT_OFFER_STATEMENT_VERSION, setAutoIntroduceOfferedForTests } from "../../client/src/lib/pilotOffers";
 import { PROFILE_REFUSAL_SENTENCES, PAST_WORK_NOT_CHECKED, PAST_WORK_TOO_MANY, PAST_WORK_YEAR_REFUSED, ROBOTS_REFUSED } from "../../client/src/lib/companyProfiles";
 
 vi.mock("../../client/src/lib/firebaseAdmin", async () => {
@@ -648,5 +649,63 @@ describe("the robots each offer uses (owner, 2026-12-01)", () => {
     const [offer] = (await sitePilot())!.offers;
     expect(offer).not.toHaveProperty("robotKinds");
     expect(JSON.stringify(offer)).not.toContain("quadruped");
+  });
+});
+
+describe("the offer's robots as terms, never on a public page (an option for the owner, 2026-12-06)", () => {
+  // "we dont need to reinvent the wheel here - just copy the ui/ux of how robowork does it": the robots' rates, minimum
+  // booking and how each works are terms, seen only by a site whose job fits (statement deployment-offer-2026-12-01.4);
+  // their names and kinds are public as the robots always were, through `robotKinds` and `robots`, which the form sends.
+  const V4 = { ...OFFER, statementVersion: PILOT_OFFER_STATEMENT_4_VERSION };
+  const FLEET = [{ name: "Digit", maker: "Agility Robotics", kind: "humanoid", rates: { day: 120, week: 700, month: 2500 }, minDays: 5,
+    runs: ["operator", "remote_help"] }, { name: "Tote runner", maker: "Northline", kind: "mobile_arm", rates: { hour: 18.5 }, runs: ["on_its_own"] }];
+  const terms = { ...OFFER.terms, sitePays: { kind: "by_robot", setUp: 10000 }, fleet: FLEET };
+  const PUBLIC = { robots: { kinds: [], models: ["Digit", "Tote runner"] }, robotKinds: ["mobile_arm", "humanoid"] };
+  const TERMS_WORDS = /"fleet"|"rates"|"minDays"|"runs"|by_robot|setUp|remote_help|on_its_own|Agility Robotics|Northline|2500|18\.5/;
+
+  it("shows a site whose job fits the robots with their rates, also once it asked, and the public page, list and panel only their names and kinds", async () => {
+    const saved = await putOffer(NORTH, { ...V4, ...PUBLIC, terms });
+    expect(saved.status, saved.raw).toBe(200);
+    const [offer] = (await sitePilot())!.offers;
+    expect(offer.offer.terms).toMatchObject({ sitePays: { kind: "by_robot", setUp: 10000 }, fleet: FLEET });
+    resetPublicCompaniesCache();
+    const page = await publicPage(slugOf(NORTH));
+    expect(page.body.profile.robots).toEqual({ kinds: ["mobile_arm", "humanoid"], models: ["Digit", "Tote runner"] });
+    for (const raw of [page.raw, (await list()).raw, (await siteProfile(offer.offerRef)).raw]) {
+      expect(raw).not.toMatch(TERM_KEYS);
+      expect(raw).not.toMatch(TERMS_WORDS);
+    }
+    // The site asks: its request holds the robots as they were, and the site still reads them.
+    const asked = await requestPilot(offer.offerRef);
+    expect(asked.status, asked.raw).toBe(200);
+    const [requested] = (await sitePilot())!.offers;
+    expect(requested.request.state).toBe("requested");
+    expect(requested.offer.terms.fleet).toEqual(FLEET);
+    expect(state.docs.get(`inboundRequests/${ID}/pilotRequests/${sha(NORTH.email)}`)!.offerSnapshot.terms.fleet).toEqual(FLEET);
+    // The company reads its own on its job page, as "Your terms".
+    expect((await companyPage(NORTH)).pilotRequest.terms.fleet).toEqual(FLEET);
+  });
+
+  it("leaves an offer saved before exactly as it was: no robots in its terms, the same revision, the same agreement in advance", async () => {
+    setAutoIntroduceOfferedForTests(true);
+    const old = await putOffer(NORTH, { ...V4, robots: ROBOTS, robotKinds: ["arm"], autoIntroduce: true, autoIntroduceStatementVersion: AUTO_INTRODUCE_CURRENT_VERSION });
+    expect(old.status, old.raw).toBe(200);
+    const before = { ...offerDoc(NORTH) };
+    expect(before.terms).not.toHaveProperty("fleet");
+    const [card] = (await sitePilot())!.offers;
+    expect(card.offer.terms).not.toHaveProperty("fleet");
+    expect(card.introducesAtOnce).toBe(true);
+    // Saved again as the form saves an unchanged offer: the same record.
+    expect((await putOffer(NORTH, { ...V4, robots: ROBOTS, robotKinds: ["arm"] })).status).toBe(200);
+    expect(offerDoc(NORTH)).toMatchObject({ revision: before.revision, autoIntroduce: true, autoIntroduceRevision: before.autoIntroduceRevision });
+    expect(offerDoc(NORTH).terms).toEqual(before.terms);
+  });
+
+  it("plays no part in which offers fit which jobs", async () => {
+    expect((await putOffer(NORTH, { ...V4, ...PUBLIC, terms })).status).toBe(200);
+    expect((await putOffer(SOUTH, { ...V4 })).status).toBe(200);
+    const shown = (await sitePilot())!.offers;
+    expect(shown).toHaveLength(2);
+    expect(shown.map(row => row.unknown)).toEqual([[], []]);
   });
 });

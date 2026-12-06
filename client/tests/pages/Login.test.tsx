@@ -41,7 +41,7 @@ describe("Minimal sign in", () => {
   it("retains the essential account and recovery links", async () => {
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
-    expect(screen.getByRole("link", { name: "Start a job" })).toHaveAttribute("href", "/contact/site-operator?source=sign-in");
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post?source=sign-in");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
     // A site that lost its link types its address in the one box at the top (S-3, S2-4, X2-5): no second box further down,
     // only a quiet line that points at the one box.
@@ -117,7 +117,7 @@ describe("Minimal sign in", () => {
     render(<Login />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue with Google" })).toBeEnabled());
     expect(screen.getByRole("link", { name: "Apply to see jobs" })).toHaveAttribute("href", "/jobs#partner-application");
-    expect(screen.queryByRole("link", { name: "Start a job" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Post a job" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Lost your job link/)).not.toBeInTheDocument();
   });
   it("offers a copyable link when a browser blocks the popup", async () => {

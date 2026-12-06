@@ -19,11 +19,11 @@ async function getAvailablePort() {
 }
 
 const port = await getAvailablePort();
-const spec = "e2e/job-companies.spec.ts";
+const specs = ["e2e/job-companies.spec.ts", "e2e/admin-owner-tools.spec.ts"];
 
 const child = spawn(
   "npx",
-  ["playwright", "test", spec, "--reporter=line"],
+  ["playwright", "test", ...specs, "--reporter=line"],
   {
     stdio: "inherit",
     env: {

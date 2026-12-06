@@ -295,7 +295,7 @@ describe("a test introduction is a test event, never billable", () => {
         atIso: "2026-11-25T12:00:00.000Z", status: "void", testEvent: true },
     });
     expect(await loadJobTotals(NOW, store)).toEqual({ siteJobs: 1, siteJobsThisWeek: 1, withVideo: 0, shownToCompanies: 0, answered: 0,
-      introductionsAsked: 1, introductionsMade: 1, outcomeAnswers: 0, billableEvents: 1, billableEventsNotMade: 0 });
+      introductionsAsked: 1, introductionsMade: 1, outcomeAnswers: 0, billableEvents: 1, billableEventsNotMade: 0, approvedNotYetIn: 0 });
     expect(await tallyStandingBillableEvents(store)).toEqual({ made: 1, notMade: 0 });
     const csv = await billableEventsCsv(store);
     expect(csv.split("\r\n")).toEqual([BILLABLE_EVENTS_CSV_HEADER.map(h => `"${h}"`).join(","),

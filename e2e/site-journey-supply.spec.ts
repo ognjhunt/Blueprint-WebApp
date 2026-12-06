@@ -12,6 +12,9 @@
  *   count itself opens Find jobs filtered to it (the home as a deployment team's home, owner 2026-12-01).
  * - The offer form's two optional fields (the smallest job, "The site pays only once it runs at the agreed rate"), and the
  *   site's offer card reading the term as "You pay only once it runs at the agreed rate".
+ * - "Your robots" (an option for the owner, 2026-12-06: "just copy the ui/ux of how robowork does it"): one robot picked from
+ *   the suggestions, one typed with its maker and kind, each with its rates, minimum booking and how it works; the preview
+ *   of the site's card on the form; and the site's offer card with both robots, at 1440 and at 390 px.
  *
  * Harness: real handlers on the Firebase emulators (`scripts/qa/answer-journey-local-app.ts`). Synthetic data only.
  * Screenshots: `QA_EVIDENCE_DIR` when a run sets it, else Playwright's own results folder (CI has no other).
@@ -103,10 +106,80 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await expect(form).toBeVisible({ timeout: 30_000 });
   await form.getByRole("checkbox", { name: "Palletizing" }).check();
   await form.getByRole("checkbox", { name: "Pick and place" }).check();
+  // "Your robots": a card per robot. The first picked from the suggestions, which fill its maker and kind.
+  const robots = form.getByRole("group", { name: "Your robots" });
+  const robotStep = form.locator(".of-robots-step");
+  await robots.getByRole("button", { name: "Add a robot" }).click();
+  const cards = robots.locator("li.of-robot-card");
+  const first = cards.nth(0);
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await first.getByRole("combobox", { name: "Robot name" }).fill("d");
+  const suggestions = first.getByRole("listbox");
+  await expect(suggestions.getByRole("option").first()).toBeVisible();
+  await expect(suggestions).toContainText("DigitAgility Robotics · Humanoid");
+  await robotStep.scrollIntoViewIfNeeded();
+  await robotStep.screenshot({ path: path.join(SHOTS, "offer-robots-suggestions-1440.png") });
+  // Taller than the step, so the page's sticky header never sits over it in the picture.
+  await page.setViewportSize({ width: 390, height: 2600 });
+  await robotStep.scrollIntoViewIfNeeded();
+  await robotStep.screenshot({ path: path.join(SHOTS, "offer-robots-suggestions-390.png") });
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await suggestions.getByRole("option", { name: /^Digit/ }).click();
+  await expect(first.getByRole("combobox", { name: "Robot name" })).toHaveValue("Digit");
+  await expect(first.locator(".of-robot-known")).toContainText("Agility Robotics · Humanoid");
+  await first.getByRole("textbox", { name: "Daily" }).fill("120");
+  await first.getByRole("textbox", { name: "Weekly" }).fill("700");
+  await first.getByRole("textbox", { name: "Monthly" }).fill("2,500");
+  await first.getByRole("textbox", { name: "Minimum booking, in days (optional)" }).fill("5");
+  await first.getByRole("button", { name: "With an operator on site" }).click();
+  await first.getByRole("button", { name: "Remote help when stuck" }).click();
+  await expect(first.getByRole("button", { name: "With an operator on site" })).toHaveAttribute("aria-pressed", "true");
+  // The second typed: its maker and kind asked, the kinds in their shown order.
+  await robots.getByRole("button", { name: "Add a robot" }).click();
+  const second = cards.nth(1);
+  await second.getByRole("combobox", { name: "Robot name" }).fill("Tote runner");
+  await second.getByRole("combobox", { name: "Robot name" }).press("Escape");
+  await second.getByRole("textbox", { name: "Maker (optional)" }).fill("Northline");
+  const kind = second.getByRole("combobox", { name: "Kind of robot" });
+  expect((await kind.locator("option").allTextContents()).slice(1, 5)).toEqual(["Fixed robot arm", "Arm on a mobile base", "Humanoid", "Humanoid on wheels"]);
+  await kind.selectOption("mobile_arm");
+  await second.getByRole("textbox", { name: "Hourly" }).fill("18.50");
+  await second.getByRole("button", { name: "On its own", exact: true }).click();
+  // "Charge another way" stays closed beneath the cards while the robots' rates are the price.
+  await expect(form.locator("details#charge-another-way")).not.toHaveAttribute("open", "");
+  await robotStep.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await robotStep.screenshot({ path: path.join(SHOTS, "offer-robots-section-390.png") });
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await robotStep.scrollIntoViewIfNeeded();
+  await robotStep.screenshot({ path: path.join(SHOTS, "offer-robots-section-1440.png") });
+  // The other ways, opened: the robots' rates stay chosen until another way is picked.
+  const charge = form.locator("details#charge-another-way");
+  await charge.locator("summary").click();
+  await expect(charge.getByRole("radio", { name: "Use my robots' rates above" })).toBeChecked();
+  await charge.screenshot({ path: path.join(SHOTS, "offer-robots-charge-another-way-1440.png") });
+  await page.setViewportSize({ width: 390, height: 2600 });
+  await charge.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await charge.screenshot({ path: path.join(SHOTS, "offer-robots-charge-another-way-390.png") });
+  await page.setViewportSize({ width: 1440, height: 1400 });
+  await charge.locator("summary").click();
+  // The preview: the site's own card, from the form as it stands.
+  const preview = form.getByRole("region", { name: "How a site whose job fits sees this offer" });
+  await expect(preview.getByRole("list", { name: "Robots" })).toContainText("$120 a day · $700 a week · $2,500 a month");
+  await expect(preview).toContainText("Company's figure, not a quote");
+  await preview.scrollIntoViewIfNeeded();
+  await preview.screenshot({ path: path.join(SHOTS, "offer-robots-preview-1440.png") });
+  await page.setViewportSize({ width: 390, height: 2600 });
+  await preview.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(page)).toBe(true);
+  await preview.screenshot({ path: path.join(SHOTS, "offer-robots-preview-390.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
   await form.getByText("More about your offer (optional)").click();
   const smallest = form.getByRole("group", { name: "Smallest job you take" });
   await smallest.getByLabel("How often the job is done").selectOption("60_300");
   await form.getByRole("checkbox", { name: "The site pays only once it runs at the agreed rate" }).check();
+  await page.setViewportSize({ width: 390, height: 844 });
   await smallest.scrollIntoViewIfNeeded();
   await shot(page, "supply-offer-form-fields-390");
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -137,6 +210,30 @@ test("a company sees why a job is real, narrows its job emails, and publishes an
   await term.scrollIntoViewIfNeeded();
   await shot(site.page, "supply-site-offer-card-term-390");
   expect(await noSidewaysScroll(site.page)).toBe(true);
+  // The robots on the card: each with its name and kind, its rates on one line, its minimum and how it works, then the
+  // note that the figures are the company's own (an option for the owner, 2026-12-06).
+  const card6 = site.page.locator(".jp-offer").first();
+  await expect(card6.locator(".pilot-term-pays")).toContainText("Rates per robot");
+  const fleet = card6.getByRole("list", { name: "Robots" });
+  const robotRows = fleet.locator("> li");
+  await expect(robotRows).toHaveCount(2);
+  await expect(robotRows.nth(0)).toContainText("Digit");
+  await expect(robotRows.nth(0)).toContainText("Agility Robotics · Humanoid");
+  await expect(robotRows.nth(0)).toContainText("$120 a day · $700 a week · $2,500 a month");
+  await expect(robotRows.nth(0)).toContainText("Minimum 5 days");
+  await expect(robotRows.nth(0)).toContainText("With an operator on site");
+  await expect(robotRows.nth(1)).toContainText("Tote runner");
+  await expect(robotRows.nth(1)).toContainText("Northline · Arm on a mobile base");
+  await expect(robotRows.nth(1)).toContainText("$18.50 an hour");
+  await expect(card6.getByText("Company's figure, not a quote")).toHaveCount(1);
+  await site.page.setViewportSize({ width: 390, height: 1600 });
+  await card6.scrollIntoViewIfNeeded();
+  expect(await noSidewaysScroll(site.page)).toBe(true);
+  await card6.screenshot({ path: path.join(SHOTS, "offer-robots-site-card-390.png") });
+  await site.page.setViewportSize({ width: 1440, height: 1400 });
+  await card6.scrollIntoViewIfNeeded();
+  await card6.screenshot({ path: path.join(SHOTS, "offer-robots-site-card-1440.png") });
+  await site.page.setViewportSize({ width: 390, height: 844 });
 
   // 7. The site asks for the offer: the home says it waits on the company, and Confirm opens the job at its response.
   const asked = await sitePress(site, (await offerFor(site, company))!.offerRef);

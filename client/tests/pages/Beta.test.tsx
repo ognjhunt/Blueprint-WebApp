@@ -66,6 +66,6 @@ describe("the questions page", () => {
     expect(who).toHaveAttribute("id", "who-we-are");
     expect(who).toHaveTextContent(COMPANY.legalName);
     expect(who).toHaveTextContent(COMPANY.mailingAddress);
-    expect(screen.getAllByRole("link", { name: "Start a job" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Post a job" })).toHaveLength(1);
   });
 });

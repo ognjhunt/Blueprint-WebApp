@@ -211,7 +211,7 @@ test.describe("native strict recovery controls", () => {
         await context.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/)|localhost(?::|\/))/, r => r.abort("blockedbyclient"));
         await context.tracing.start({screenshots:true,snapshots:true});
         await page.goto("/contact/site-operator", { waitUntil: "networkidle" });
-        await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
     });
     test.afterEach(async ({context}, info) => {
         const out = path.join(outputRoot, "native-controls");

@@ -744,6 +744,8 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-free-tag { display: inline-block; padding: 1px 9px; border-radius: 999px; background: #2f6b47; color: #fff; font-size: 13px;
   font-weight: 650; line-height: 1.5; letter-spacing: .01em; }
 .pilot-term-figure dd { font-weight: 780; letter-spacing: -.01em; }
+/* What goes with a company's figure (a minimum of hours, a set-up amount): its own lines, lighter than the figure. */
+.pilot-term dd .pilot-term-more { display: block; margin-top: 2px; color: #3d4438; font-size: 13px; font-weight: 500; line-height: 1.35; letter-spacing: 0; }
 .pilot-term dd small { display: block; margin-top: 2px; color: #6b7365; font-size: 11px; font-weight: 450; line-height: 1.3; letter-spacing: 0; }
 /* What the site provides: small icon tags. */
 .pilot-terms-extra { display: grid; gap: 10px; }
@@ -756,6 +758,27 @@ button.company-job-download:disabled { cursor: progress; opacity: 0.7; }
 .pilot-provides li { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: #f0f3ec;
   color: #2b3127; font-size: 12.5px; line-height: 1.3; }
 .pilot-provides li svg { flex: none; color: #46705a; }
+/* The offer's robots (an option for the owner, 2026-12-06, after RoboWork's "Robot Fleet"): one row each, a small drawing,
+   the name over what it is, the rates on one line, the minimum and how it works as small tags; hairlines between rows. */
+.pilot-fleet { display: grid; gap: 6px; }
+.pilot-fleet-label { color: #6b7365; font-size: 12px; font-weight: 500; }
+.pilot-fleet > ul, .bare-screen .pilot-fleet > ul { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid #e3e7de;
+  border-radius: 10px; background: #fff; }
+.pilot-fleet-robot { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 14px; }
+.pilot-fleet-robot + .pilot-fleet-robot { border-top: 1px solid #edf0ea; }
+.pilot-fleet-picture { display: block; width: 48px; height: 36px; overflow: hidden; border-radius: 6px; }
+.pilot-fleet-picture svg { display: block; width: 48px; height: 36px; }
+.pilot-fleet-words { display: grid; gap: 3px; min-width: 0; }
+.pilot-fleet-words p, .bare-screen .pilot-fleet-words p { margin: 0; }
+.pilot-fleet-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; color: #20241d; font-size: 14.5px; line-height: 1.35; }
+.pilot-fleet-name strong { font-weight: 650; }
+.pilot-fleet-name span { color: #6b7365; font-size: 12.5px; font-weight: 500; }
+.pilot-fleet-rates { color: #20241d; font-size: 14px; font-weight: 700; line-height: 1.4; }
+.pilot-fleet-rate { white-space: nowrap; }
+.pilot-fleet-minimum { color: #3d4438; font-size: 13px; font-weight: 500; line-height: 1.35; }
+.pilot-fleet-runs, .bare-screen ul.pilot-fleet-runs { display: flex; flex-wrap: wrap; gap: 5px; margin: 3px 0 0; padding: 0; list-style: none; }
+.pilot-fleet-runs li { padding: 2px 8px; border-radius: 999px; background: #f0f3ec; color: #2b3127; font-size: 12px; line-height: 1.4; }
+.pilot-fleet-note { color: #6b7365; font-size: 11.5px; line-height: 1.3; }
 /* The facts the match could not check: one line each, small print. */
 .pilot-unknown, .bare-screen ul.pilot-unknown { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .pilot-unknown li { display: flex; align-items: flex-start; gap: 6px; color: #6b5a22; font-size: 12.5px; line-height: 1.4; }

@@ -9,5 +9,5 @@ export function siteSignupDestination(search: string): string {
     const value = params.get(key);
     if (value && value.length <= 200) context.set(key, value);
   }
-  return `/contact/site-operator${context.size ? `?${context}` : ""}`;
+  return `/post${context.size ? `?${context}` : ""}`;
 }

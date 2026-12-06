@@ -15,11 +15,14 @@ describe("signed-in state on public pages", () => {
   it("shows the account in place of Sign in", () => {
     const { rerender } = render(<MinimalSiteLayout>page</MinimalSiteLayout>);
     expect(screen.getAllByRole("link", { name: "Sign in" })[0]).toHaveAttribute("href", "/sign-in");
+    // The header's one button (2026-12-06 redesign), signed out and in.
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
 
     auth.currentUser = { uid: "u1", email: "ops@example.test" };
     rerender(<MinimalSiteLayout>page</MinimalSiteLayout>);
     expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
     expect(screen.getAllByRole("link", { name: "Your account" })[0]).toHaveAttribute("href", "/app");
+    expect(screen.getByRole("link", { name: "Post a job" })).toHaveAttribute("href", "/post");
 
     // Launch copy (2026-11-20, d-069): one link for every account, whatever its role or set-up; /app sends it on.
     auth.userData = { role: "capturer" };

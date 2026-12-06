@@ -6,6 +6,7 @@ import type {
 } from "../../client/src/lib/demandAttribution";
 import type { DemandCityKey } from "../../client/src/lib/cityDemandMessaging";
 import type { LegalAcceptanceRecord } from "../../client/src/lib/legalAcceptance";
+import type { ArrivalSource } from "../../client/src/lib/arrivalSource";
 import type { SiteMatchSummaryRecord } from "../utils/siteMatchRun";
 import type { CaptureMode } from "../../client/src/data/siteTaskQualification";
 import type { CaptureRegion } from "../../client/src/data/captureResidency";
@@ -228,6 +229,8 @@ export interface RequestContext {
   buyerChannelSourceCaptureMode?: BuyerChannelSourceCaptureMode | null;
   buyerChannelSourceRaw?: string | null;
   utm: UTMParams;
+  /** Where the site arrived from: `ref`, three utm tags and the referring host name, cleaned (`arrivalSource.ts`). */
+  arrivalSource?: ArrivalSource | null;
   userAgent?: string | null;
   timezoneOffset?: number | null;
   locale?: string | null;
@@ -1352,6 +1355,8 @@ export interface InboundRequestPayload {
     buyerChannelSourceCaptureMode?: BuyerChannelSourceCaptureMode | null;
     buyerChannelSourceRaw?: string | null;
     utm: UTMParams;
+    /** Where the site arrived from, as the browser sends it; cleaned before it is stored (`arrivalSource.ts`). */
+    arrivalSource?: unknown;
     timezoneOffset?: number;
     locale?: string;
     userAgent?: string;

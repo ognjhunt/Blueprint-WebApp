@@ -40,6 +40,8 @@ export interface AdminJobTotals {
   billableEvents: number | null;
   /** Billable events recorded but not made yet: shown apart, never counted. */
   billableEventsNotMade: number | null;
+  /** Approved deployment companies that have not accepted the current Terms signed in, so see no job yet. */
+  approvedNotYetIn: number | null;
 }
 
 export interface AdminJobListResponse {

@@ -3,12 +3,14 @@ import { COMPANY } from "@/data/company";
 import { openCookieSettings } from "@/components/CookieConsent";
 import { useOptionalAuth } from "@/contexts/AuthContext";
 import { LegalUpdateBanner } from "./LegalVersionNotes";
-import { ACCOUNT_LINK, footerLinks, primaryNavLinks, SIGN_IN_LABEL } from "./navigation";
+import { ACCOUNT_LINK, footerLinks, POST_JOB_LINK, primaryNavLinks, SIGN_IN_LABEL } from "./navigation";
 
-export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false }: PropsWithChildren<{ signInHref?: string; browseCurrent?: boolean }>) {
+export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCurrent = false, path = "" }: PropsWithChildren<{ signInHref?: string; browseCurrent?: boolean; path?: string }>) {
   const auth = useOptionalAuth();
   const signedIn = Boolean(auth?.currentUser);
   const [howItWorks, findJobs] = primaryNavLinks(signedIn);
+  // On the posting form itself the header's "Post a job" would lead to the page already open; it steps aside there.
+  const onPostingForm = ["/post", "/contact/site-operator"].includes(path.replace(/\/$/, ""));
   return (
     <div className="minimal-site">
       <a className="ms-skip" href="#main-content">Skip to content</a>
@@ -22,6 +24,7 @@ export function MinimalSiteLayout({ children, signInHref = "/sign-in", browseCur
         <nav className="bare-site-account" aria-label="Account">
           {signedIn ? <a className="bare-site-head-link" href={ACCOUNT_LINK.href}>{ACCOUNT_LINK.label}</a>
             : <a className="bare-site-head-link" href={signInHref}>{SIGN_IN_LABEL}</a>}
+          {!onPostingForm && <a className="bare-site-head-post" href={POST_JOB_LINK.href}>{POST_JOB_LINK.label}</a>}
         </nav>
       </header>
       <main id="main-content">{children}</main>

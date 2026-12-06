@@ -44,10 +44,13 @@ export interface AccountInvitationPayload {
   exp: number;
 }
 
+/** How long an account invitation (an approved company's set-up link) works: 7 days, as its email says. */
+export const ACCOUNT_INVITATION_TTL_SECONDS = 60 * 60 * 24 * 7;
+
 /** A separate purpose prevents a review/claim link from authorizing signup. */
 export function createAccountInvitationToken(
   invitation: Omit<AccountInvitationPayload, "kind" | "exp">,
-  ttlSeconds = 60 * 60 * 24 * 7,
+  ttlSeconds = ACCOUNT_INVITATION_TTL_SECONDS,
 ) {
   const serialized = JSON.stringify({ ...invitation, kind: "account_invitation", exp: Math.floor(Date.now() / 1000) + ttlSeconds });
   return `${toBase64Url(serialized)}.${signPayload(serialized)}`;

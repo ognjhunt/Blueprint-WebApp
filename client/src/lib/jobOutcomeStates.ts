@@ -7,8 +7,15 @@
  * ahead (with one reason from a closed list, or none). "Not going ahead" is final: the side that gives it is asked
  * nothing more. The answers offered before 2026-11-25 are still read and still recorded from a link already sent, and
  * are never offered again.
+ *
+ * After a deployment is agreed (owner's goal, 2026-12-06: count the deployments that start on Blueprint and run), three
+ * more steps, each one a side sees for itself on the site: the robot is on site, the robot is doing the job, the robot
+ * stopped. None is final: a robot that stopped may start again, and the side is asked at its next date. A later ask at
+ * 180 days, built and off until the Terms and Privacy Policy say so (`laterOutcomeQuestionOn`, `jobOutcomeGate.ts`),
+ * goes only where the latest answer says a deployment is under way (`DEPLOYMENT_UNDER_WAY_STATES`).
  */
-export const OUTCOME_STATES = ["no_contact_yet", "met", "site_visit", "pilot_agreed", "not_going_ahead"] as const;
+export const OUTCOME_STATES = ["no_contact_yet", "met", "site_visit", "pilot_agreed", "robot_on_site", "robot_working",
+  "robot_stopped", "not_going_ahead"] as const;
 /** Offered until 2026-11-25: read on stored answers and on links already emailed, never offered again. */
 export const EARLIER_OUTCOME_STATES = ["still_talking", "quote_given", "going_ahead", "installed"] as const;
 export type OutcomeState = (typeof OUTCOME_STATES)[number] | (typeof EARLIER_OUTCOME_STATES)[number];
@@ -18,12 +25,23 @@ export const OUTCOME_STATE_LABELS: Readonly<Record<OutcomeState, string>> = {
   met: "We met",
   site_visit: "Site visit booked or done",
   pilot_agreed: "Deployment agreed",
+  robot_on_site: "Robot on site",
+  robot_working: "Robot doing the job",
+  robot_stopped: "Robot stopped",
   not_going_ahead: "Not going ahead",
   still_talking: "Still talking",
   quote_given: "Quote given",
   going_ahead: "Going ahead",
   installed: "Installed",
 };
+
+/**
+ * The answers that say a deployment is under way: agreed, a robot on site, a robot doing the job (and "Going ahead",
+ * offered until 2026-11-25). Only an introduction whose latest answer is one of these is asked again at 180 days, so
+ * nobody who said no, or never got that far, is asked again.
+ */
+export const DEPLOYMENT_UNDER_WAY_STATES: ReadonlySet<OutcomeState> = new Set(["pilot_agreed", "robot_on_site", "robot_working",
+  "going_ahead"]);
 
 /** A side's own final answer ends its questions. "Installed" was final while it was offered. */
 export const FINAL_OUTCOME_STATES: ReadonlySet<OutcomeState> = new Set(["not_going_ahead", "installed"]);

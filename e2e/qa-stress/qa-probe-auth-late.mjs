@@ -45,7 +45,7 @@ async function shape(page) {
   return page.evaluate(() => ({
     h1: [...document.querySelectorAll("h1")].map(h => h.textContent?.trim()).filter(Boolean),
     mains: document.querySelectorAll("main").length,
-    forms: document.querySelectorAll("form[aria-label='Start a job']").length,
+    forms: document.querySelectorAll("form[aria-label='Post a job']").length,
     task: (document.querySelector("#start-task") || {}).value ?? null,
     rootChildren: document.getElementById("root")?.children.length ?? 0,
   }));
@@ -65,7 +65,7 @@ for (const where of ["none", "local", "indexeddb"]) {
   await run(`A-direct-${where}`, async errors => {
     const context = await contextWith(browser, where);
     const page = await context.newPage(); watch(page, errors);
-    await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
+    await page.goto("/post", { waitUntil: "domcontentloaded" });
     await page.locator("#start-task").waitFor();
     await page.locator("#start-task").click();
     await page.keyboard.type(TYPED, { delay: 5 });
@@ -81,7 +81,7 @@ for (const where of ["none", "local", "indexeddb"]) {
     const context = await contextWith(browser, where);
     const page = await context.newPage(); watch(page, errors);
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    await page.locator('a[href="/contact/site-operator"]').first().click();
+    await page.locator('a[href="/post"]').first().click();
     await page.locator("#start-task").waitFor();
     await page.locator("#start-task").click();
     await page.keyboard.type(TYPED, { delay: 5 });

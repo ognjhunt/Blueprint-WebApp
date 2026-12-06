@@ -26,12 +26,15 @@ import {
   SUPPORTED_SUPPLY_INTERFACES,
 } from "../utils/robotTeamSupply";
 import {
+  addResearchCompany,
   getRobotTeamOutreach,
   listRobotTeamOutreach,
   outreachFlags,
   recordRobotTeamOutreach,
+  researchCompanySchema,
   robotTeamOutreachChangeSchema,
 } from "../utils/robotTeamOutreach";
+import { readOutreachSourceCounts } from "../utils/outreachSourceCounts";
 import { robotEmbodimentSchema } from "../../client/src/types/robotEmbodiment";
 import { ROBOT_TEAM_ROLES, SUPPLY_AGREEMENT_TERMS, type RobotTeamRole } from "../types/robot-team-registry";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
@@ -273,6 +276,44 @@ router.get("/outreach", async (_req: Request, res: Response) => {
   } catch (error) {
     logger.error({ err: error }, "Outreach log unavailable");
     return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ ok: false, error: "Outreach log unavailable" });
+  }
+});
+
+/** The counts by source tag (`goalCounts.sourceCounts`), as `scripts/ops/outreach-counts.ts` prints them. Tags and counts only. */
+router.get("/outreach/sources", async (_req: Request, res: Response) => {
+  try {
+    res.set("Cache-Control", "no-store");
+    return res.json({ ok: true, counts: await readOutreachSourceCounts() });
+  } catch (error) {
+    logger.error({ err: error }, "Outreach source counts unavailable");
+    return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ ok: false, error: "The counts could not be read." });
+  }
+});
+
+/**
+ * "Add a company": the owner adds a company to the research list with a name and a website, as a prospect like the
+ * researched ones. A website whose domain already has a record is refused, naming that record.
+ */
+router.post("/outreach/companies", async (req: Request, res: Response) => {
+  const addedBy = namedOperator(res);
+  if (!addedBy) return res.status(401).json({ ok: false, error: "A named operator must add the company." });
+  const parsed = researchCompanySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(HTTP_STATUS.BAD_REQUEST).json({ ok: false, code: "research_company_invalid",
+      error: "Send the company's name and its website, such as example.com." });
+  }
+  try {
+    const outcome = await addResearchCompany({ ...parsed.data, addedBy });
+    if (outcome.status === "unavailable") return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ ok: false, error: "Registry unavailable" });
+    if (outcome.status === "domain_exists") {
+      return res.status(409).json({ ok: false, code: "research_company_domain_exists", existing: outcome.existing,
+        error: `A record for ${outcome.domain} is already on the list: ${outcome.existing.name}.` });
+    }
+    res.set("Cache-Control", "no-store");
+    return res.status(201).json({ ok: true, row: outcome.row });
+  } catch (error) {
+    logger.error({ err: error }, "Failed to add a research company");
+    return res.status(HTTP_STATUS.SERVICE_UNAVAILABLE).json({ ok: false, error: "The company was not added." });
   }
 });
 

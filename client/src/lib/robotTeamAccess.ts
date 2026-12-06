@@ -1,5 +1,6 @@
 import { withCsrfHeader } from "@/lib/csrf";
 import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
+import { currentArrivalSource } from "@/lib/arrivalSource";
 import type { User } from "firebase/auth";
 
 export const BROWSE_JOBS_PATH = "/contact/robot-team";
@@ -76,7 +77,8 @@ export async function applyForEarlyAccess(application: EarlyAccessApplication): 
   const response = await fetch("/api/robot-team-access/apply", {
     method: "POST",
     headers: await withCsrfHeader({ "Content-Type": "application/json" }),
-    body: JSON.stringify(application),
+    // Where the company arrived from, kept in this tab since it arrived (`arrivalSource.ts`); none is left out.
+    body: JSON.stringify({ ...application, arrivalSource: currentArrivalSource() ?? undefined }),
   });
   const body = (await response.json().catch(() => ({}))) as {
     status?: LibraryAccess["status"]; notificationStatus?: AccessNotificationStatus; error?: string;

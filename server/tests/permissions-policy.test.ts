@@ -29,11 +29,12 @@ describe("permissions policy", () => {
   });
 
   it("permits optional location only on the site intake document", () => {
-    for (const path of ["/contact/site-operator", "/contact/site-operator/"]) {
+    // At its address (2026-12-06) and at the older one every emailed link still opens.
+    for (const path of ["/post", "/post/", "/contact/site-operator", "/contact/site-operator/"]) {
       expect(permissionsPolicyForPath(path)).toContain("geolocation=(self)");
       expect(permissionsPolicyForPath(path)).toContain("camera=()");
     }
-    for (const path of ["/", "/contact/robot-team", "/contact/site-operator-extra", "/contact/site-operator/extra", "/api/location-autocomplete", "/admin"]) {
+    for (const path of ["/", "/contact/robot-team", "/contact/site-operator-extra", "/contact/site-operator/extra", "/postx", "/post/extra", "/api/location-autocomplete", "/admin"]) {
       expect(permissionsPolicyForPath(path)).toContain("geolocation=()");
     }
   });

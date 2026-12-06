@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TaskBrowseCard } from "@/types/taskBrowse";
 
@@ -76,7 +76,9 @@ describe("a job in the library", () => {
       ] }) });
       render(<TaskBrowse />);
       expect(await screen.findByRole("heading", { name: "Move crates" })).toBeVisible();
-      expect(window.location.search).not.toContain("view=");
+      // The address is rewritten in an effect that runs after the cards are drawn, so wait for it: asserted at once, this
+      // raced the effect and failed now and then on a busy machine.
+      await waitFor(() => expect(window.location.search).not.toContain("view="));
       expect(window.location.hash).toBe("#job-job-2");
     } finally {
       window.history.replaceState({}, "", "/");

@@ -32,7 +32,7 @@ test("prerendered intake can be typed in, and sends nothing while its scripts ar
     ? route.abort()
     : route.continue());
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("form", { name: "Start a job" })).toBeVisible();
+  await expect(page.getByRole("form", { name: "Post a job" })).toBeVisible();
   await expect(page.getByText("Loading…", { exact: true })).toHaveCount(0);
   await page.locator("#start-task").fill("Stack each sealed carton on the pallet by the dock door");
   await page.locator("#start-location").fill("12 Main St, Austin, TX");
@@ -82,7 +82,7 @@ test("what is typed before the page's script runs is kept and saved once it runs
 test("phone: the first screen holds the description box, the place, the email and the button, and no video", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/contact/site-operator", { waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   const post = page.getByRole("button", { name: "Post my job", exact: true });
   await expect(post).toBeVisible();
   // The description box, three lines tall when empty, is on the first screen, and so are the email and the button.
@@ -120,7 +120,7 @@ test("phone: the first screen holds the description box, the place, the email an
   await page.getByText("Add details", { exact: true }).click();
   await expect(page.locator("#start-success")).toBeVisible();
   await expect(page).toHaveURL(/\/contact\/site-operator$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Site address" })).toBeVisible();
   await page.getByText("Add details", { exact: true }).click();
   await expect(page.locator("#start-success")).toBeHidden();
@@ -210,11 +210,11 @@ test("robot teams are pointed to the one application before approval, without se
   await expect(page.getByRole("link", { name: "Apply", exact: true })).toHaveAttribute("href", "/jobs#partner-application");
   await expect(page.getByRole("form", { name: "Early access application" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Find jobs" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Start a job", exact: true })).toBeVisible();
+  await expect(page.locator("main").getByRole("link", { name: "Post a job", exact: true })).toBeVisible();
 });
 
 test("the retired duplicate intake joins the capture flow and preserves context", async ({ page }) => {
   await page.goto("/app/tasks/new?source=workspace");
-  await expect(page).toHaveURL(/\/contact\/site-operator\?source=workspace/);
-  await expect(page.getByRole("heading", { level: 1, name: "Start a job" })).toBeVisible();
+  await expect(page).toHaveURL(/\/post\?source=workspace/);
+  await expect(page.getByRole("heading", { level: 1, name: "Post a job" })).toBeVisible();
 });

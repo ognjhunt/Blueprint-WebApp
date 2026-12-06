@@ -134,6 +134,31 @@ describe("a job's brief at posting, from its description and place", () => {
     expect(second?.title).toBe(PALLET.title);
   });
 
+  it("keeps a more exact kind read from the description for offer fit, the reading's kind it is a case of for the questions (owner brief, 2026-12-06)", async () => {
+    post(ID, "Fold the clean bath towels and stack them on the cart.");
+    await scripted({ ...PALLET, rows: PALLET.rows.filter(row => row.evidence !== "site_sentence"), kind: "laundry_folding", object: "bath towels",
+      title: "Fold bath towels and stack them on the cart" });
+    const { ensureJobBrief, storedJobBriefOf } = await import("../utils/jobBrief");
+    const written = await ensureJobBrief(ID);
+    expect(written).toMatchObject({ sentenceReading: { kind: "other", object: "bath towels" }, descriptionKind: "laundry_folding" });
+    expect(storedJobBriefOf(record())?.descriptionKind).toBe("laundry_folding");
+    // The fit reads it while the video names no kind.
+    const { pilotFitJobOf } = await import("../utils/pilotOffers");
+    expect(await pilotFitJobOf(record(), "Other")).toMatchObject({ kind: null, descriptionKind: "laundry_folding" });
+    // A reading that says only "other": the brief is written again and keeps the description's more exact kind.
+    patch({ walkthrough_job_estimates: { capture_id: `walkthrough-${ID}`, reviewed_at_iso: "2026-11-30T09:00:00.000Z",
+      job_estimates: { object: "bath towel", job_kind: "other" } } });
+    const second = await ensureJobBrief(ID);
+    expect(inputs[1].reading).toMatchObject({ kind: "other" });
+    expect(second).toMatchObject({ descriptionKind: "laundry_folding" });
+    expect(second).not.toHaveProperty("sentenceReading");
+    // A reading that names one of its own kinds wins: no more exact kind is kept.
+    patch({ walkthrough_job_estimates: { capture_id: `walkthrough-${ID}`, reviewed_at_iso: "2026-11-30T10:00:00.000Z",
+      job_estimates: { object: "bath towel", job_kind: "pick_and_place" } } });
+    const third = await ensureJobBrief(ID);
+    expect(third).not.toHaveProperty("descriptionKind");
+  });
+
   it("is not written with the switch off: today's questions, and a job with a video reading still gets its brief", async () => {
     vi.stubEnv("BLUEPRINT_JOB_BRIEF_AT_POSTING", "off");
     await scripted();

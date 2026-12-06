@@ -22,8 +22,8 @@ import { MORE_FROM_SITE_LABEL, SITE_FILTER_PARAM, seeAllSiteJobs, siteHereElsewh
 import { STANDING_FILTER_PARAM } from "@/lib/companyHome";
 import { JOB_PAGE_HEADINGS, JOB_SUMMARY_DOWNLOAD_LABEL, JOB_SUMMARY_UNAVAILABLE, NOTHING_TESTED_AT_SITE, NOT_STATED, NOT_STATED_YET,
   PACKET_FACTS_PENDING, SIMULATION_DOWNLOAD_HINT, SIMULATION_NOT_FINISHED, SIMULATION_WITHOUT_OBJECT, SIMULATION_WITHOUT_RULE,
-  SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, VIDEO_NOT_PREPARED, VIDEO_NOT_PREPARED_NEXT, VIDEO_PREPARING,
-  VIDEO_PREPARING_REFRESH_MS, fitRowMarks, fitRowValue, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
+  SITE_ANSWERS_HINT, SITE_DESCRIPTION_CANT_BE_SHOWN, SITE_PERMISSION_HINT, VIDEO_NOT_PREPARED, VIDEO_NOT_PREPARED_NEXT, VIDEO_PREPARING,
+  VIDEO_PREPARING_REFRESH_MS, fitRowMarks, fitRowValue, fitRowsHoldPermissionAnswers, fitRowsHoldSiteAnswers, fitRowsShown, jobSummaryFileName,
   postedOnInWords, simulationDownloadLabel, type FitSummaryRow } from "@/lib/companyJobPage";
 import { SITE_REPLY_BEING_PREPARED, SITE_REPLY_LIMIT, SUCCESS_RULE_CANT_BE_SHOWN } from "@/lib/companiesRead";
 import { SUMMARY_LINE_LABEL, isJobSummaryFields } from "@/lib/jobSummaryLine";
@@ -449,6 +449,8 @@ function CompanyJobBody({ jobId, signInHref }: { jobId: string; signInHref: stri
           <h2>{JOB_PAGE_HEADINGS.glance}</h2>
           <FitSummary rows={page.fitSummary} />
           {fitRowsHoldSiteAnswers(page.fitSummary) && <p className="ms-field-hint">{SITE_ANSWERS_HINT}</p>}
+          {/* Beside the site's recording answers: an answer to a question, never a permission. */}
+          {fitRowsHoldPermissionAnswers(page.fitSummary) && <p className="ms-field-hint" role="note">{SITE_PERMISSION_HINT}</p>}
         </section>
 
         {/* The Pipeline's facts about the object, only once there are some (or while they are being checked). */}

@@ -13,6 +13,16 @@ test("an outcome link opens a confirm page that names only the answer", async ({
   await expect(page.locator("body")).not.toContainText("e2e-co");
 });
 
+// Owner's goal, 2026-12-06: the steps after a deployment is agreed, each one a side sees for itself.
+test("a link for a step after the deployment is agreed opens the same confirm page", async ({ page }) => {
+  for (const [state, label] of [["robot_on_site", "Robot on site"], ["robot_working", "Robot doing the job"], ["robot_stopped", "Robot stopped"]] as const) {
+    const token = createJobOutcomeToken({ requestId: "e2e-req", companyId: "e2e-co", by: "company", state });
+    await page.goto(`/api/job-outcomes/${token}`);
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Record this answer" })).toBeVisible();
+  }
+});
+
 test("a Not going ahead link asks for one reason, each one press, or none", async ({ page }) => {
   const token = createJobOutcomeToken({ requestId: "e2e-req", companyId: "e2e-co", by: "company", state: "not_going_ahead" });
   await page.goto(`/api/job-outcomes/${token}`);

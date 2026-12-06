@@ -5,7 +5,7 @@ test.beforeEach(mockExternalFonts);
 
 test("historical pricing leads to the free beta page with one action", async ({ page }) => {
   await page.goto("/pricing");
-  await expect(page).toHaveURL(/\/beta$/);
+  await expect(page).toHaveURL(/\/questions$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Questions");
   await expect(page.locator("#scope")).toContainText("Free for sites.");
   await expect(page.getByText("You agree any work and its terms with the company directly.", { exact: true })).toBeVisible();
@@ -37,7 +37,7 @@ test("the beta page reaches the header on mobile without a horizontal scrollbar"
   await page.goto("/");
   await page.getByRole("link", { name: "Questions", exact: true }).click();
 
-  await expect(page).toHaveURL(/\/beta$/);
+  await expect(page).toHaveURL(/\/questions$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -45,9 +45,9 @@ test("the beta page reaches the header on mobile without a horizontal scrollbar"
 test("legacy offer URLs land on the beta page in one hop", async ({ page, request }) => {
   const response = await request.get("/data-packages?source=old-campaign", { maxRedirects: 0 });
   expect(response.status()).toBe(301);
-  expect(response.headers().location).toBe("/beta?source=old-campaign");
+  expect(response.headers().location).toBe("/questions?source=old-campaign");
 
   await page.goto("/data-packages");
-  await expect(page).toHaveURL(/\/beta/);
+  await expect(page).toHaveURL(/\/questions/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Questions");
 });

@@ -2,11 +2,12 @@
  * Outcome questions after an introduction (PACKAGE_E E8). No person at Blueprint is in the loop.
  *
  * Fourteen, 45 and 90 days after a site asked for an introduction, each side gets one email: "How did
- * it go with {the other side's name}?", one sentence, and five signed links, one per answer (`OUTCOME_STATES`: no
- * contact yet, we met, a site visit booked or done, a pilot or deployment agreed, not going ahead). The site gets one
+ * it go with {the other side's name}?", one sentence, and one signed link per answer (`OUTCOME_STATES`: no contact yet, we
+ * met, a site visit booked or done, a deployment agreed, a robot on site, a robot doing the job, a robot stopped, not going
+ * ahead). The site gets one
  * email per round per job (owner-approved 2026-11-30, X-3): when one of its introductions on a job is owed a question, the
  * email asks about every introduction on that job whose own date falls within the next `SITE_ROUND_GATHER_MS` (7 days) and
- * that was not asked for that date, one section of five links per company (`queueSiteOutcomeRound`); a round about one
+ * that was not asked for that date, one section of answer links per company (`queueSiteOutcomeRound`); a round about one
  * introduction is that introduction's own email, as before. Each introduction it asks about is marked
  * (`siteOutcomeAsked.d{day}`), so it is asked once per date. A company still gets its own email per introduction. A click opens a
  * confirm page (a GET records nothing: email scanners follow links); its one press records the answer, and on "Not
@@ -88,8 +89,8 @@ export function outcomeAnswerLinks(params: { requestId: string; companyId: strin
 }
 
 /**
- * The one email to one side: one sentence, then the five answers as signed links. Nothing else. Each answer is its
- * own "Label:" paragraph followed by its link, so the HTML part draws five labelled buttons (`emailLayout.ts`).
+ * The one email to one side: one sentence, then the answers as signed links. Nothing else. Each answer is its own
+ * "Label:" paragraph followed by its link, so the HTML part draws one labelled button per answer (`emailLayout.ts`).
  */
 export function buildOutcomeQuestionEmail(params: { requestId: string; companyId: string; side: OutcomeSide; otherSideName: string;
   nowMs?: number }): { subject: string; body: string } {
@@ -98,7 +99,7 @@ export function buildOutcomeQuestionEmail(params: { requestId: string; companyId
     body: `${outcomeQuestionSentence(params.otherSideName)}\n\n${links.join("\n\n")}` };
 }
 
-/** The site's one email about several introductions on its job (X-3): a section of five links per company, by name. */
+/** The site's one email about several introductions on its job (X-3): a section of answer links per company, by name. */
 export function buildSiteOutcomeRoundEmail(params: { requestId: string; companies: ReadonlyArray<{ companyId: string; name: string }>;
   nowMs?: number }): { subject: string; body: string } {
   const companies = [...params.companies].sort((a, b) => a.name.localeCompare(b.name));

@@ -32,6 +32,29 @@ make things up. Never edit inside a shared block of `PLATFORM_CONTEXT.md`.
 For public-copy changes, run `npm run check`, `npx vitest run client/tests` and
 the affected `e2e/` specs.
 
+## Focus: AI robots (owner, 2026-12-06)
+
+The jobs and the deployment companies we mean are the new ones: robots run by
+a learned policy (fixed arms, wheeled arms, humanoids, wheeled humanoids) and
+the companies that put them to work, such as Mecka and the companies that
+rent AI robots by the hour or the month. The owner: "we often forget that
+we're not focused on traditional automation jobs which waste time and money
+and tokens".
+
+- Before research, criteria, examples or a finding about deployment
+  companies, read `docs/reference/ai-robot-deployment-companies.md` and test
+  against the companies in it.
+- Traditional automation is contrast, not the subject.
+- This is a focus for our own work. It is not a rule about who may post a job
+  or apply.
+
+## Which model does what (owner, 2026-12-06)
+
+The owner's preference: the most capable model plans and analyses only; the
+working and the driving go to the next model down, for example by handing the
+work to agents on that model. The owner named the models in the session; a
+guide keeps no model names.
+
 ## Working with the owner: no rules (owner, 2026-12-05)
 
 The owner's words: "you always take it way too far and reate a strict rule
