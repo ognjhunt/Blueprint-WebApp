@@ -149,6 +149,45 @@ describe("a work email at another domain than the website", () => {
   });
 });
 
+describe("the reference list (owner, 2026-12-07)", () => {
+  it("approves at once, reading no page and asking no model, when the email and the website are at a listed company's domain", async () => {
+    const run = deps();
+    for (const [email, website] of [["ada@tutorintelligence.com", "https://www.tutorintelligence.com/"], ["ada@sales.dyna.co", "https://dyna.co/company"],
+      ["ADA@Mecka.AI", "mecka.ai"]]) {
+      expect(await check.assessCompany({ email, website }, run)).toMatchObject({ outcome: "approved", reasons: [], domainTie: "reference_list" });
+    }
+    expect(run.fetchPage).not.toHaveBeenCalled(); expect(run.askModel).not.toHaveBeenCalled();
+  });
+  it("does not approve on a listed email alone, a listed website alone, or a look-alike domain, and keeps the rest of the rule", async () => {
+    const run = deps({ fetchPage: vi.fn(async () => { throw new Error("down"); }) });
+    for (const [email, website] of [["ada@dyna.co", "https://other.example"], ["ada@other.example", "https://dyna.co"],
+      ["ada@dyna.co.evil.test", "https://dyna.co.evil.test"], ["ada@notdyna.co", "https://notdyna.co"], ["ada@arm.example", "https://dyna.co"]]) {
+      const found = await check.assessCompany({ email, website }, run);
+      expect(found.outcome, `${email} ${website}`).toBe("needs_owner");
+      expect(found.domainTie).not.toBe("reference_list");
+    }
+  });
+  it("never approves a personal email provider, even with a listed website", async () => {
+    const run = deps();
+    expect(await check.assessCompany({ email: "ada@gmail.com", website: "https://dyna.co" }, run)).toMatchObject({ outcome: "needs_owner", reasons: ["webmail"] });
+    expect(run.fetchPage).not.toHaveBeenCalled();
+  });
+  it("records the approval like any rule approval: the same decision and email, with its own tie and note", async () => {
+    const { id } = await apply({ email: "ada@figure.ai", website: "https://www.figure.ai" });
+    const run = deps();
+    expect(await check.checkCompanyApplication(id, run)).toMatchObject({ outcome: "approved", domainTie: "reference_list" });
+    expect(stored(id)).toMatchObject({ status: "approved", decidedBy: COMPANY_CHECK_DECIDED_BY, companyCheck: { outcome: "approved", domainTie: "reference_list" },
+      decisionNote: "Approved by the published rule: the work email and the website are at the domain of a company on the reference list of AI-robot deployment companies." });
+    expect(approvalEmails()).toHaveLength(1);
+    expect(run.askModel).not.toHaveBeenCalled();
+  });
+  it("leaves a technology partner to the owner", async () => {
+    const { id } = await apply({ email: "ada@figure.ai", website: "https://figure.ai", partnerRole: "technology" });
+    expect(await check.checkCompanyApplication(id, deps())).toBeNull();
+    expect(stored(id)).toMatchObject({ status: "applied" });
+  });
+});
+
 describe("the page and the quote", () => {
   it("reads only the visible text, and finds the model's quote word for word, case and spacing aside", () => {
     const text = check.pageText(HOME);

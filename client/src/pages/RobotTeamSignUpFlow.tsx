@@ -12,7 +12,9 @@ import { authReturnPath } from "@/lib/authReturnPath";
 
 /**
  * Public URLs collect interest; only a current server-approved invitation shows the setup. The invitation reached this
- * address, so "Create account" signs it in with no password (owner, 2026-11-23); Google still works.
+ * address, so "Accept and see jobs" creates the account, signs it in with no password (owner, 2026-11-23) and opens Find
+ * jobs, with the name and company from the application already filled in (owner, 2026-12-07: approved means in); Google
+ * still works. A link that lapsed or was used has no dead end: "Email me a new link" sends one to the same address.
  */
 export default function RobotTeamSignUpFlow() {
   const [token] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("invitation") || "");
@@ -20,9 +22,10 @@ export default function RobotTeamSignUpFlow() {
   const [checking, setChecking] = useState(Boolean(token));
   const [name, setName] = useState("");
   const [organization, setOrganization] = useState("");
-  const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [needsNewLink, setNeedsNewLink] = useState(false);
+  const [newLinkStatus, setNewLinkStatus] = useState("");
   const account = useRef<User | null>(null);
   const pending = useRef(false);
   const googleReady = useRef(false);
@@ -33,14 +36,25 @@ export default function RobotTeamSignUpFlow() {
       if (!active) return;
       setInvitation(data); setName(data.name); setOrganization(data.organization);
       void import("@/lib/firebase").catch(() => undefined);
-    }).catch(failure => { if (active) setError(failure.message); }).finally(() => { if (active) setChecking(false); });
+    }).catch(failure => { if (active) { setError(failure.message); setNeedsNewLink(true); } }).finally(() => { if (active) setChecking(false); });
     return () => { active = false; };
   }, [token]);
+
+  async function newLink() {
+    if (pending.current || !token) return;
+    pending.current = true; setBusy(true); setNewLinkStatus("");
+    try {
+      const data = await invitationRequest<{ message: string }>("renew", token);
+      setError(""); setNewLinkStatus(data.message);
+    } catch (failure: any) {
+      setError(failure.message || "The link could not be sent. Try again shortly.");
+    } finally { pending.current = false; setBusy(false); }
+  }
 
   async function finish(user: User) {
     if (!invitation || user.email?.trim().toLowerCase() !== invitation.email) throw new Error("Sign in with the email address on your Blueprint invitation.");
     account.current = user;
-    // The versions this page shows: the one tick records the company's agreement too (`workspace.ts` setup).
+    // The versions this page shows: the one press records the company's agreement too (`workspace.ts` setup).
     await workspaceRequest(user, "/setup", "POST", { name: name.trim(), organization: organization.trim(), workspaceType: invitation.workspaceType,
       acceptedTerms: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION });
     const returnTo = authReturnPath(invitation.returnTo) ?? "/contact/robot-team";
@@ -50,7 +64,7 @@ export default function RobotTeamSignUpFlow() {
   async function submit(google: boolean) {
     if (pending.current || !invitation) return;
     setError("");
-    if (!terms || !name.trim() || !organization.trim()) { setError("Enter your name and company, and agree to the Terms and Privacy Policy."); return; }
+    if (!name.trim() || !organization.trim()) { setError("Enter your name and company."); return; }
     pending.current = true; setBusy(true);
     try {
       const firebase = await import("@/lib/firebase");
@@ -68,36 +82,43 @@ export default function RobotTeamSignUpFlow() {
         await finish(user);
       }
     } catch (failure: any) {
+      if (failure.code === "account_already_exists" || failure.code === "account_invitation_required") setNeedsNewLink(true);
       setError(failure.code === "auth/popup-blocked" && googleReady.current
         ? "Your invitation is ready. Click Continue with Google again to open sign-in."
         : friendlyAuthError(failure, "We could not finish account setup. Please try again."));
     } finally { pending.current = false; setBusy(false); }
   }
+  const newLinkButton = needsNewLink && token && !checking && !newLinkStatus
+    && <button className="auth-primary" type="button" disabled={busy} onClick={() => void newLink()}>Email me a new link<ArrowRight size={18} aria-hidden="true" /></button>;
   return <>
     <Helmet><meta name="referrer" content="no-referrer" /></Helmet>
     <SEO noIndex title={`${invitation ? "Create your account" : "Access by invitation"} | Blueprint`} description="Accounts for deployment companies Blueprint has approved." canonical="/signup/business" />
     <AuthLayout>
       <h1>{checking ? "Checking your invitation" : invitation ? "Create your account" : "Access by invitation"}</h1>
       {!invitation ? <>
-        {!checking && <p className="auth-description">Deployment companies apply first.</p>}
-        {!checking && <div className="auth-form">
+        {!checking && !token && <p className="auth-description">Deployment companies apply first.</p>}
+        {!checking && !token && <div className="auth-form">
           <a className="auth-primary" href="/jobs#partner-application">Apply to see jobs <ArrowRight size={18} aria-hidden="true" /></a>
           <a className="auth-google" href="/post">Post a job</a>
         </div>}
+        {!checking && token && <div className="auth-form">{newLinkButton}</div>}
         {!checking && <p className="auth-description">Already approved? Open the invitation link we emailed you, or <a href="/contact/robot-team#approved-team">get a new invitation link</a>.</p>}
       </> : <>
-        <p className="auth-description">Your company is approved. Use the email address on your invitation.</p>
+        <p className="auth-description">{invitation.organization ? <><strong>{invitation.organization}</strong> is approved.</> : "Your company is approved."} Use the email address on your invitation.</p>
         <form className="auth-form auth-simple-signup" onSubmit={event => { event.preventDefault(); void submit(false); }} aria-busy={busy}>
           <div><label htmlFor="email">Work email</label><input id="email" type="email" value={invitation.email} readOnly autoComplete="email" /></div>
-          {/* The name and company come from the application; asked only when the invitation lacks them. */}
-          {!invitation.name && <div><label htmlFor="contactName">Your name</label><input id="contactName" value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={160} disabled={busy} /></div>}
-          {!invitation.organization && <div><label htmlFor="organizationName">Company</label><input id="organizationName" value={organization} onChange={e => setOrganization(e.target.value)} autoComplete="organization" maxLength={160} disabled={busy} /></div>}
-          <label className="auth-signup-consent"><input type="checkbox" checked={terms} onChange={e => setTerms(e.target.checked)} disabled={busy} /><span>I agree to the <a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a> and <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a> and am authorized to create this company’s account.</span></label>
-          <button className="auth-primary" type="submit" disabled={busy}>{busy ? "Saving…" : account.current ? "Finish setup" : "Create account"}<ArrowRight size={18} aria-hidden="true" /></button>
+          {/* The name and company come from the application, to change if they are not right. */}
+          <div><label htmlFor="contactName">Your name</label><input id="contactName" value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={160} disabled={busy} /></div>
+          <div><label htmlFor="organizationName">Company</label><input id="organizationName" value={organization} onChange={e => setOrganization(e.target.value)} autoComplete="organization" maxLength={160} disabled={busy} /></div>
+          {/* The statement as the box carried it, now beside the one button that records it. */}
+          <p className="auth-signup-statement">I agree to the <a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a> and <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a> and am authorized to create this company’s account.</p>
+          <button className="auth-primary" type="submit" disabled={busy}>{busy ? "Saving…" : account.current ? "Finish setup" : "Accept and see jobs"}<ArrowRight size={18} aria-hidden="true" /></button>
         </form>
         <div className="auth-divider"><span>or</span></div>
         <button className="auth-google" type="button" disabled={busy} onClick={() => void submit(true)}>Continue with Google</button>
+        {newLinkButton && <div className="auth-form">{newLinkButton}</div>}
       </>}
+      {newLinkStatus && <p role="status" className="auth-account-link">{newLinkStatus}</p>}
       {error && <div className="auth-error" role="alert">{error}</div>}
       <p className="auth-account-link">Already have an account? <a href={`/sign-in?next=${encodeURIComponent(authReturnPath(invitation?.returnTo ?? null) ?? "/contact/robot-team")}`}>Sign in</a></p>
     </AuthLayout>

@@ -147,7 +147,8 @@ const INLINE_STATEMENTS: Array<{ version: string; file: string; tag: string; tex
     text: "For this development test, I authorize Blueprint to send selected frames and task evidence to OpenAI for GPT-6.1 Sol managed-agent 3D authoring. The agent session can retain that evidence until it is deleted under the configured provider policy. Blueprint pays the bounded provider cost." },
   // v2 (launch copy, owner approval in the consent pull request): sign-up says "company" for "organization". The v1
   // text is SUPERSEDED_IN_PLACE.
-  { version: "terms and privacy acceptance v2", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "label",
+  // Owner, 2026-12-07 (approved means in): the same words, no box, beside the one press "Accept and see jobs" that records them.
+  { version: "terms and privacy acceptance v2", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "p",
     text: "I agree to the Terms and Privacy Policy and am authorized to create this company’s account." },
 ];
 
@@ -188,7 +189,7 @@ const RETIRED_INLINE_STATEMENTS = [
  * element that carried each one must no longer say it, and the newer version is pinned in INLINE_STATEMENTS.
  */
 const SUPERSEDED_IN_PLACE = [
-  { version: "terms and privacy acceptance", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "label",
+  { version: "terms and privacy acceptance", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "p",
     text: "I agree to the Terms and Privacy Policy and am authorized to create this organization’s account." },
 ];
 
