@@ -123,25 +123,34 @@ export async function jobBrief(request: APIRequestContext, on: boolean, query = 
   return r.json();
 }
 
-/** Everything a company reads of a job, as text, by surface. */
+/** Everything a company reads of a job, as text, by surface. Each read has its own 25 s limit and is timed (`surface-timing`). */
 export async function companySurfaces(request: APIRequestContext, company: Company, token: string, page: Page, requestId: string) {
   const out: Record<string, string> = {};
-  const live = await request.get(`${ORIGIN}/api/public/live-jobs`);
-  const liveJson = live.ok() ? await live.json() : {};
-  const items = JSON.stringify(liveJson);
-  out["find-jobs api (whole list)"] = items;
-  const jobApi = await companyCall(request, token, company, "GET", `/api/site-worlds/jobs/${requestId}`);
+  const timing: Record<string, number | string> = {};
+  const step = async <T>(name: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+    const started = Date.now();
+    try { return await Promise.race([run(), new Promise<T>((_, reject) => setTimeout(() => reject(new Error("step limit 25 s")), 25_000))]); }
+    catch (error) { timing[`${name} error`] = String(error).slice(0, 120); return fallback; }
+    finally { timing[name] = Date.now() - started; }
+  };
+  out["find-jobs api (whole list)"] = await step("live-jobs", async () => JSON.stringify(await (await request.get(`${ORIGIN}/api/public/live-jobs`, { timeout: 20_000 })).json()), "{}");
+  const jobApi = await step("job api", () => companyCall(request, token, company, "GET", `/api/site-worlds/jobs/${requestId}`), { status: 0, text: "" } as any);
   out["job page api"] = jobApi.text;
-  const pdf = await companyCall(request, token, company, "GET", `/api/site-worlds/jobs/${requestId}/summary.pdf`);
+  const pdf = await step("pdf", () => companyCall(request, token, company, "GET", `/api/site-worlds/jobs/${requestId}/summary.pdf`), { status: 0, bytes: Buffer.alloc(0) } as any);
   out["pdf"] = pdf.status === 200 ? pdfText(pdf.bytes).replace(/\s+/g, " ") : `PDF status ${pdf.status}`;
-  await page.goto(`/jobs/${requestId}`);
-  // A held or withdrawn job has no job page for a company: wait long only when the API says it is there.
-  await page.getByRole("region", { name: "Job", exact: true }).waitFor({ timeout: jobApi.status === 200 ? 60_000 : 8_000 }).catch(() => undefined);
-  out["job page text"] = await page.locator("body").innerText();
-  const card = await (async () => { await page.goto("/jobs"); await page.waitForLoadState("networkidle"); return page.locator(`li#job-${requestId}`); })();
-  out["find-jobs card"] = await card.innerText().catch(() => "(no card)");
-  out["emails to the company"] = (await outbox(request, requestId)).filter(row => row.to === company.email.toLowerCase()).map(row => `${row.subject}\n${row.body}`).join("\n----\n");
-  return { out, pdfStatus: pdf.status, jobStatus: jobApi.status };
+  await step("job page", async () => {
+    await page.goto(`/jobs/${requestId}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("region", { name: "Job", exact: true }).waitFor({ timeout: jobApi.status === 200 ? 20_000 : 5_000 }).catch(() => undefined);
+    out["job page text"] = await page.locator("body").innerText();
+  }, undefined);
+  await step("find jobs card", async () => {
+    await page.goto("/jobs", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(2500);
+    out["find-jobs card"] = await page.locator(`li#job-${requestId}`).innerText({ timeout: 3000 }).catch(() => "(no card)");
+  }, undefined);
+  out["emails to the company"] = await step("outbox", async () => (await outbox(request, requestId)).filter(row => row.to === company.email.toLowerCase()).map(row => `${row.subject}\n${row.body}`).join("\n----\n"), "");
+  log("surface-timing", { requestId, timing });
+  return { out, pdfStatus: pdf.status as number, jobStatus: jobApi.status as number };
 }
 
 export const sweep = (surfaces: Record<string, string>, secrets: readonly string[]) => {

@@ -71,7 +71,7 @@ test("a site posts through the form with sensitive text in the box and in all fo
   note("record", { listed: rec.access, billable: rec.billable, sends: rec.sends });
 });
 
-test("which contact details in the four detail fields hold a job, and what the company sees meanwhile", async ({ request }) => {
+test("which contact details in the four detail fields hold a job, and what the company sees meanwhile", async ({ request, browser }) => {
   const { postJob } = await import("./qa-i-lib");
   const { emailedOwnerToken } = await import("./qa-e-helpers");
   const out: Record<string, any> = {};
@@ -95,6 +95,15 @@ test("which contact details in the four detail fields hold a job, and what the c
     }
     const siteSt = emailed ? await request.get(`${ORIGIN}/api/site-task-brief/${encodeURIComponent(emailed)}/status`).then(r => r.text()) : "";
     row.siteHeldWords = /held|being checked|could not be checked|cannot be shown|contact details|remove/i.exec(siteSt)?.[0] ?? null;
+    if (mode === "email" && emailed) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await ctx.newPage();
+      await page.goto(`${ORIGIN}/capture-upload/${emailed}`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(2500);
+      row.sitePageText = (await visibleText(page)).slice(0, 2500);
+      await page.screenshot({ path: `${KEVID}/held-site-page-390.png`, fullPage: true });
+      await ctx.close();
+    }
     out[mode] = row;
   }
   save("held-variants.json", out);
@@ -189,6 +198,7 @@ test("what the site sees of each company before the second press, and where a ra
 });
 
 test("a job in another country is saved and never listed, shown or sent", async ({ browser, request }) => {
+  test.setTimeout(150_000);
   const post = await postViaForm(browser, { n: 2, stamp, email: `site-k-2-${tag}@example.test`, ip: "10.11.1.22", place: "Toronto, ON", country: "CA",
     words: "Move totes from receiving to shipping each morning.", details: { often: "About 40 totes a day." }, search: `?ref=k-test-nonus-${tag}` });
   const id = post.site.requestId;

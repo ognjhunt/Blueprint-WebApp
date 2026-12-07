@@ -32,9 +32,11 @@ for (const path of ["/post", "/contact/site-operator"]) {
     test.setTimeout(600_000);
     const missing: string[] = []; const problems: string[] = [];
     for (const spec of CASES) {
+      try {
       const n = nextN();
       const context = await siteBrowser(browser, ipFor(n), missing);
       const page = await context.newPage();
+      page.setDefaultTimeout(25_000); page.setDefaultNavigationTimeout(40_000);
       const errors: string[] = []; collectPageErrors(page, errors);
       const dialogs: string[] = []; page.on("dialog", d => { dialogs.push(d.message()); void d.dismiss(); });
       let posts = 0; page.on("request", r => { if (isPost(r.url(), r.method())) posts++; });
@@ -76,6 +78,7 @@ for (const path of ["/post", "/contact/site-operator"]) {
       if (posts > 0 && !box) problems.push(`${spec.id}: posted without a press`);
       if (spec.id === "script-in-everything") await page.screenshot({ path: `${OUT}/arrival-script-${MODE}.png` });
       await context.close();
+      } catch (error) { problems.push(`${spec.id}: ${String(error).slice(0, 200)}`); log("arrival", { path, id: spec.id, threw: String(error).slice(0, 300) }); }
     }
     expect.soft(problems, "arrival problems").toEqual([]);
     expect(missing).toEqual([]);

@@ -135,6 +135,10 @@ export async function postJob(browser: Browser, input: { n: number; stamp: strin
   const page = await context.newPage();
   await page.goto("/post", { waitUntil: "networkidle" });
   await page.locator("#start-task").fill(input.task);
+  await page.waitForTimeout(1200);
+  const kindSelect = page.locator("#start-details-kind-select");
+  log("post-kind", { n: input.n, kind: await kindSelect.inputValue().catch(() => null),
+    labels: await page.locator(".dj-details label.bare-label").allInnerTexts().catch(() => []) });
   const fields = page.locator(".dj-details textarea");
   await expect(fields.first()).toBeVisible({ timeout: 10_000 });
   for (let index = 0; index < (input.details?.length ?? 0); index++) await fields.nth(index).fill(input.details![index]);

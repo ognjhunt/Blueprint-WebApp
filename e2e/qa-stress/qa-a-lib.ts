@@ -377,7 +377,9 @@ export async function postJob(browser: Browser, request: APIRequestContext, job:
     result.answered = chose;
     await expect(end).toBeVisible({ timeout: 30_000 });
     result.postedTitle = (await end.innerText()).trim();
-    result.postedLine = (await page.locator(".dj-posted-line").innerText().catch(() => "")).trim();
+    // Every line under the heading: since 882ed0b (2026-12-06, AGENTS.md "what the site next hears") an unproven poster
+    // with no company approved gets a second line, "We email you when a company answers.", so the locator matches two.
+    result.postedLine = (await page.locator(".dj-posted-line").allInnerTexts().catch(() => [] as string[])).join(" ").trim();
     await scan("posted");
     await shot("posted");
     await page.getByRole("button", { name: "See my job", exact: true }).click();

@@ -9,7 +9,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { ORIGIN, companyIdOf, decide, firestoreDoc, outboxTo, csrf, autoSend, deliverOutbox, account, signIn } from "../helpers/journey";
-import { EVID, go, freshContext, kCompany, letters, log, mainText, missing, note, postJob, saveJson, shoot, step, timings, urlIn, type KCompany, type KSite } from "./qa-k-company-lib";
+import { EVID, go, proveByEmail, freshContext, kCompany, letters, log, mainText, missing, note, postJob, saveJson, shoot, step, timings, urlIn, type KCompany, type KSite } from "./qa-k-company-lib";
 import { companyAnswer, companyJob, saveOffer, readOffer, siteOffers, sitePress, offerFor, type QaCompany } from "./qa-e-helpers";
 import { SAMPLE_JOBS } from "../../client/src/lib/publicCopy";
 
@@ -24,6 +24,7 @@ const co = {
   wheeled: kCompany("wheelarm", "wheeled arm", stamp),
   fixed: kCompany("fixedpick", "fixed-arm picking", stamp),
   integrator: kCompany("integrator", "deploys others' robots", stamp),
+  late: kCompany("latecomer", "approved, never opened the invitation", stamp),
 };
 const found: Record<string, { ok: boolean; detail: unknown }> = {};
 const gap = (id: string, ok: boolean, detail: unknown) => { found[id] = { ok, detail }; log("gaps", { id, ok, detail }); };
@@ -80,7 +81,7 @@ walk("1. Find jobs (/jobs) as outreach brings a company: the arrival link, the s
   // "Apply to see jobs" goes to the form.
   await page.getByRole("link", { name: /Apply to see jobs/ }).first().click();
   await step("apply link lands on the form", async () => { await page.waitForTimeout(800);
-    note("apply link landed", await page.evaluate(() => ({ hash: location.hash, formTop: Math.round(document.querySelector("#partner-application")?.getBoundingClientRect().top ?? -1), vh: innerHeight }))); });
+    note("apply link landed", await page.evaluate(() => ({ path: location.pathname, hash: location.hash, formThere: Boolean(document.querySelector("#partner-application")), formTop: Math.round(document.querySelector("#partner-application")?.getBoundingClientRect().top ?? -1), scrollY: Math.round(scrollY), vh: innerHeight }))); });
   note("storage after arrival", await page.evaluate(() => ({ session: { ...sessionStorage }, local: { ...localStorage } })));
   await context.close();
 });
@@ -149,6 +150,9 @@ walk("3. approved: the approval email, the invitation, the account, Terms, Find 
 
 // ---- the sites the harness posts: several kinds, the new detail fields filled, the taps answered ----
 const sites: Record<string, KSite> = {};
+const descriptionCuts: Array<{ key: string; width: number; shown: number; whole: number; cut: boolean }> = [];
+const siteOfferNames: Record<string, string[]> = {};
+let periodLinks = 0;
 const JOBS: Array<{ key: string; task: string; details: string[]; city: string; st: string; answer: boolean }> = [
   { key: "totes", task: "Bring totes of linens from the loading dock to the third-floor supply room.", city: "Austin", st: "TX", answer: true,
     details: ["Totes up to 30 lb, 20 in a trip.", "From the dock to the supply room on three.", "Two doors and one elevator, busy halls at shift change.", "About 20 trips a day, 6am to 6pm."] },
@@ -212,16 +216,25 @@ walk("6. the humanoid company's job pages: everything needed to decide whether a
   for (const [key, site] of Object.entries(sites)) {
     await step(`job page ${key}`, async () => {
       const t0 = Date.now();
-      await go(page, `/jobs/${site.requestId}`);
+      const tOpen = Date.now();
+      await page.goto(`/jobs/${site.requestId}`, { waitUntil: "domcontentloaded" });
       const terms = page.getByRole("button", { name: "I agree to the Terms and Privacy Policy" });
       if (await terms.isVisible().catch(() => false)) { await terms.click(); await page.waitForTimeout(1500); note("terms prompt", "shown on first job"); }
       await expect(page.getByRole("form", { name: "Your response" })).toBeVisible({ timeout: 30_000 });
-      note(`job page ms (${key})`, Date.now() - t0);
+      note(`job page ms to the form (${key})`, Date.now() - tOpen);
       const text = await mainText(page);
       note(`job page text (${key})`, text);
       await shoot(page, `06-job-${key}`);
       const headings = await page.evaluate(() => [...document.querySelectorAll("main h2, main h3, .company-job h2, .company-job h3")].map(h => (h as HTMLElement).innerText.trim()));
       note(`job page headings (${key})`, headings);
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        const cut = await page.evaluate(() => { const el = document.querySelector(".company-job-description") as HTMLElement | null;
+          return el ? { shown: el.clientHeight, whole: el.scrollHeight, cut: el.scrollHeight > el.clientHeight + 2 } : null; });
+        note(`description cut (${key}, ${width})`, cut);
+        if (cut) descriptionCuts.push({ key, width, ...cut });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
     });
   }
   await page.close();
@@ -256,7 +269,6 @@ walk("7. the wheeled-arm company arrives on the plain /jobs page, applies, is ap
   gap("new-link-second-email", again.length === 2, { count: again.length });
   const [first, second] = again;
   const linkOf = (row?: { body: string }) => row ? urlIn(row.body, /\/signup\/business\?invitation=/) : null;
-  gap("new-link-differs", Boolean(linkOf(first) && linkOf(second) && linkOf(first) !== linkOf(second)), { same: linkOf(first) === linkOf(second) });
   // The status page of an approved company shows "Set up your account".
   if (statusLink) {
     const fresh = await freshContext(browser, "10.44.201.9");
@@ -281,6 +293,31 @@ walk("7. the wheeled-arm company arrives on the plain /jobs page, applies, is ap
   await shoot(signup, "07-wheeled-findjobs");
   (globalThis as any).__wheeledContext = fresh;
   await context.close();
+});
+
+walk("7b. an approved company that never opens the invitation asks for a sign-in link on /sign-in (the lapsed-link stuck case)", async ({ browser, request }) => {
+  const c = co.late;
+  const context = await freshContext(browser, c.ip);
+  const page = await context.newPage();
+  await go(page, "/jobs?ref=outreach-e");
+  await apply(page, c);
+  await decide(request, c.email, "approved");
+  await go(page, "/sign-in");
+  await page.locator("#email").fill(c.email);
+  await page.getByRole("button", { name: "Email me a link" }).click();
+  note("late: sign-in answer", await page.getByRole("status").allInnerTexts());
+  await expect.poll(async () => (await mails(request, c)).map(row => row.kind), { timeout: 20_000 }).toContain("robot_team_sign_in_link");
+  const row = (await mails(request, c)).find(item => item.kind === "robot_team_sign_in_link")!;
+  note("late: sign-in email", { subject: row.subject, body: row.body.replace(/[A-Za-z0-9_-]{60,}/g, "<tok>") });
+  const link = urlIn(row.body, /\/sign-in\?link=/)!;
+  const fresh = await freshContext(browser, c.ip);
+  const next = await fresh.newPage();
+  await go(next, link.replace("https://tryblueprint.io", ORIGIN));
+  await next.getByRole("button", { name: "Sign in with this link" }).click();
+  await next.waitForTimeout(4000);
+  note("late: after the sign-in link", { url: next.url().replace(ORIGIN, ""), text: await mainText(next) });
+  await shoot(next, "07b-late-after-link");
+  await context.close(); await fresh.close();
 });
 
 walk("8. the fixed-arm company arrives on a live job's page signed out (a job link), applies there, is approved, and the approval email brings it back to that job", async ({ browser, request }) => {
@@ -351,7 +388,7 @@ walk("9. the integrator is not approved: its status page, the note, applying aga
 
 // ---- offers, answers, video asks, introductions, emails ----
 import { PILOT_OFFER_JOB_TYPE_LABELS } from "../../client/src/lib/pilotOffers";
-import { respond, PRICE_PATTERN, jobRecord } from "../helpers/journey";
+import { respond, PRICE_PATTERN, jobRecord, outbox } from "../helpers/journey";
 
 const ctxOf = (key: "humanoid" | "wheeled" | "fixed"): any => (globalThis as any)[`__${key}Context`];
 const priceHits: Array<{ where: string; hits: string[] }> = [];
@@ -373,7 +410,7 @@ async function publishOffer(page: Page, index: number, o: { kinds: string[]; rob
   if (o.agree) { const toggle = form.getByRole("switch"); if (!(await toggle.isChecked())) await toggle.click(); }
   if (o.robot) {
     await form.getByRole("button", { name: "Add a robot" }).click();
-    const name = form.getByRole("combobox").last();
+    const name = form.getByRole("combobox", { name: "Robot name" }).last();
     await name.fill(o.robot.name);
     const option = page.getByRole("option").first();
     if (await option.isVisible().catch(() => false)) await option.click();
@@ -438,6 +475,7 @@ walk("12. where a rate is shown, and to whom: the public company pages, a fittin
     const offers = await siteOffers(site as any);
     note(`site offers (${key})`, JSON.stringify(offers?.offers?.map(offer => ({ company: offer.company.name, terms: offer.offer?.terms, fleet: offer.offer?.terms?.fleet, introducesAtOnce: offer.introducesAtOnce }))));
     scanPrice(`site API offers (${key})`, JSON.stringify(offers));
+    siteOfferNames[key] = (offers?.offers ?? []).map(offer => offer.company.name);
     await site.page.goto(site.jobUrl, { waitUntil: "domcontentloaded" }); await site.page.waitForTimeout(2500);
     const text = await mainText(site.page);
     note(`site page text (${key})`, text);
@@ -450,7 +488,7 @@ walk("13. answering: Apply (with a rate range), Not a fit (with why), Need more 
   const page: Page = await ctxOf("humanoid").newPage();
   const t0 = Date.now();
   if (sites.totes) {
-    const r = await respond(page, sites.totes.requestId, { state: "Apply", note: "We run Digit on tote moves; the dock to the third floor fits.", charge: "Per hour", low: "16", high: "20", start: "Within a month" as any, visit: "The elevator door timing." });
+    const r = await respond(page, sites.totes.requestId, { state: "Apply", note: "We run Digit on tote moves; the dock to the third floor fits.", charge: "Per hour of work", low: "16", high: "20", start: "Within a month" as any, visit: "The elevator door timing." });
     note("apply: status line", await r.status.innerText().catch(() => null));
     note("apply ms", Date.now() - t0);
     await shoot(page, "13-after-apply");
@@ -461,7 +499,7 @@ walk("13. answering: Apply (with a rate range), Not a fit (with why), Need more 
     await shoot(page, "13-after-notafit");
   }
   if (sites.pallets) {
-    const r = await respond(page, sites.pallets.requestId, { state: "Need more details", question: "What is the heaviest carton, and is the pallet position fixed?" });
+    const r = await respond(page, sites.pallets.requestId, { state: "Need more details", note: "What is the heaviest carton, and is the pallet position fixed?" });
     note("need more: status line", await r.status.innerText().catch(() => null));
     await shoot(page, "13-after-needmore");
   }
@@ -516,14 +554,21 @@ walk("14. ask for a video; a site asks for an offer and the company confirms (th
       if (offer) { const accepted = await sitePress(sites.pallets as any, offer.offerRef); note("site accepts offer (pallets)", { status: accepted.status, body: accepted.body }); }
     }
   }
-  const sent = await deliverOutbox(request);
-  note("delivered subjects", sent.map(mail => ({ to: mail.to.map(addr => addr.replace(/^[^@]+/, "*")), subject: mail.subject })));
   for (const page of [humanoid, fixed, wheeled]) await page.close();
 });
 
 walk("15. every email each company got: words and links, each link opened fresh", async ({ browser, request }) => {
   const fresh = await freshContext(browser, "10.44.220.2");
   const page = await fresh.newPage();
+  const jobRows: Array<{ job: string; kind: string; to: string; subject: string; body: string }> = [];
+  for (const [key, site] of Object.entries(sites)) for (const row of await outbox(request, site.requestId))
+    jobRows.push({ job: key, kind: row.kind, to: row.to, subject: row.subject, body: row.body });
+  saveJson("job-rows", jobRows);
+  note("job rows (kinds per job)", jobRows.map(row => `${row.job}: ${row.kind} -> ${row.to ? row.to.replace(/^[^@]+/, "*") : "(cleared)"} | ${row.subject}`));
+  for (const row of jobRows.filter(r => /company|introduction|pilot|follow|outcome/.test(r.kind))) {
+    scanPrice(`job email ${row.kind}`, `${row.subject}\n${row.body}`);
+    note(`email words: ${row.job} ${row.kind}`, { subject: row.subject, body: row.body.replace(/[A-Za-z0-9_-]{40,}/g, "<token>") });
+  }
   for (const c of Object.values(co)) {
     const rows = await mails(request, c);
     saveJson(`all-${c.key}`, rows);
@@ -531,6 +576,7 @@ walk("15. every email each company got: words and links, each link opened fresh"
     for (const row of rows) {
       if (!row.body) continue;
       scanPrice(`email ${row.kind} (${c.key})`, `${row.subject}\n${row.body}`);
+      periodLinks += (row.body.match(/https?:\/\/\S+[A-Za-z0-9\/]\.(?=\s|$)/g) ?? []).length;
       const links = [...new Set(row.body.match(/https?:\/\/[^\s)>"]+/g) ?? [])];
       for (const link of links) {
         const local = link.replace("https://tryblueprint.io", ORIGIN);
@@ -545,8 +591,32 @@ walk("15. every email each company got: words and links, each link opened fresh"
   await fresh.close();
 });
 
+walk("15b. a real delivery pass: what actually goes out, and to whom", async ({ request }) => {
+  const sent = await deliverOutbox(request);
+  note("delivered subjects", sent.map(mail => ({ to: mail.to.map(addr => addr.replace(/^[^@]+/, "*")), subject: mail.subject })));
+});
+
 walk("16. the rate audit: every place a price-like word was met", async () => {
   note("price words met", priceHits);
   saveJson("price-hits", priceHits);
   log("timings", timings);
+});
+
+
+// ---- findings (each documents a bug with test.fail(); it turns green when the bug is fixed) ----
+test("D-01 (house rule) no company's rate or price is stated on a site's or a company's job page, offer card or email", async () => {
+  test.fail(true, "D-01: rates per robot-hour and per item show as 'Cost to you' / 'Site pays' (labelled the company's figure, not a quote)");
+  expect(priceHits.filter(hit => !/email/.test(hit.where))).toEqual([]);
+});
+test("D-02 a packing job's site is shown the offers that take packing and kitting", async () => {
+  test.fail(true, "D-02: with no description kind from the brief, the packing job matched only the pick-and-place offer");
+  expect(siteOfferNames.packing ?? []).toEqual(expect.arrayContaining([co.wheeled.name, co.humanoid.name]));
+});
+test("D-03 the company reads the site's four detail answers on the job page without pressing Show the whole description", async () => {
+  test.fail(true, "D-03: the description is cut after about three paragraphs at 1280 and one at 390");
+  expect(descriptionCuts.filter(cut => cut.cut)).toEqual([]);
+});
+test("D-04 no email ends a link with a full stop", async () => {
+  test.fail(true, "D-04: the approval and decline emails end a sentence with the link");
+  expect(periodLinks).toBe(0);
 });

@@ -118,7 +118,7 @@ export async function postViaForm(browser: Browser, input: { n: number; stamp: s
   await pickSitePlace(page, input.place, input.country ? { country: input.country } : {});
   const answered = page.waitForResponse(response => response.request().method() === "POST"
     && /\/api\/(inbound-request|workspace\/capture-start)$/.test(new URL(response.url()).pathname));
-  await page.getByRole("button", { name: "Post my job", exact: true }).click();
+  await page.getByRole("button", { name: input.country && input.country !== "US" ? "Save my job" : "Post my job", exact: true }).click();
   const response = await answered;
   expect(response.status(), await response.text().catch(() => "")).toBeLessThan(300);
   await page.waitForURL(/\/capture-upload\/[^?]+\?step=taps$/, { timeout: 30_000 });
