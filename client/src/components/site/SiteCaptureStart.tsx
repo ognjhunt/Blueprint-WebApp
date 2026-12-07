@@ -534,6 +534,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     kindNow.current = next; setKindShown(next); kindByHandNow.current = byHand; setKindByHandShown(byHand);
   }
   const kindTimer = useRef<number | null>(null);
+  /** `retainDraft` as of the latest render, for the kind timer below (set beside `retainDraft`). */
+  const retainDraftNow = useRef<(place?: ChosenPlace) => void>(() => {});
   useEffect(() => () => { if (kindTimer.current !== null) window.clearTimeout(kindTimer.current); }, []);
   /** The words re-read about 400 ms after the last key, never once an answer is typed or the site picked the kind. */
   function readKindLater(box: HTMLTextAreaElement) {
@@ -542,7 +544,9 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       kindTimer.current = null;
       if (kindByHandNow.current || hasJobDetails(detailsNow.current)) return;
       const read = jobKindFromWords(box.value);
-      if (read !== kindNow.current) { kindNow.current = read; setKindShown(read); retainDraft(); }
+      // The latest render's `retainDraft`: this timer's own render may predate the place picked since, and a draft kept
+      // with that stale place would no longer match the job sent (`validSiteCaptureRecovery`).
+      if (read !== kindNow.current) { kindNow.current = read; setKindShown(read); retainDraftNow.current(); }
     }, 400);
   }
   const fields = jobDetailFields(kind);
@@ -648,6 +652,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!siteCaptureRecoveryFits(next)) return;
     void retain(next);
   }
+  retainDraftNow.current = retainDraft;
   useEffect(() => { retainDraft(); }, [interactive, method, region, regionManuallySet, regionPlace, placeParts, robotKinds]);
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {

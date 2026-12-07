@@ -2661,4 +2661,23 @@ describe("example jobs on the posting form", () => {
     await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft.details).toEqual({ unusual: "a ramp" }));
     expect(JSON.parse(window.localStorage.getItem(key)!).draft.task).toBe("Move boxes");
   });
+
+  // CI 2026-12-07: the kind read ~400 ms after the last key kept the draft through the render it was typed in, so a place
+  // picked inside that wait was lost from the draft and the job no longer matched it ("can't save your job").
+  it("posts when the kind is read after the place was picked: the draft keeps the picked place", async () => {
+    fetchMock.mockImplementation(async (_url: string, init?: { method?: string }) => init?.method === "POST"
+      ? { ok: true, status: 201, json: async () => ({ captureUrl: "/capture-upload/fixture.synthetic" }) } : photon([]));
+    await renderReady(<SiteCaptureStart />);
+    describeTask("Pick up each packed carton and place it at the end of the table");
+    fireEvent.change(document.querySelector("#start-location")!, { target: { value: "Chicago, Illinois" } });
+    await pickPlace("us");
+    fireEvent.change(document.querySelector("#start-email")!, { target: { value: "owner@example.test" } });
+    const group = await screen.findByRole("group", { name: JOB_DETAILS_TITLE });
+    await waitFor(() => expect(group.querySelector("#start-details-kind")).toHaveTextContent("Questions for: Packing and kitting"));
+    const key = siteCaptureDraftKey(null, "default");
+    await waitFor(() => expect(JSON.parse(window.localStorage.getItem(key)!).draft).toMatchObject({ region: "us", kind: "packing_kitting" }));
+    fireEvent.submit(screen.getByRole("form"));
+    await waitFor(() => expect(postsTo("/api/inbound-request")).toHaveLength(1));
+    expect(screen.queryByText(/can't save your job/)).toBeNull();
+  });
 });
