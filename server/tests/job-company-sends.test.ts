@@ -152,8 +152,9 @@ const outbox = () => [...state.docs.entries()].filter(([key]) => key.startsWith(
 /** Emails to the site only: the automatic send also emails each company that asked for job emails. */
 const sent = () => seams.sendEmail.mock.calls.map(([message]) => message as { subject: string; text?: string; body?: string; to: string })
   .filter(message => message.to.includes("owner@site.example"));
-/** Every byte of every email the site was sent, and every row queued for it. */
-const siteEmailText = () => JSON.stringify([sent(), outbox().filter(row => !row.key.startsWith("captureOutbox/robot_team_new_task:"))]);
+/** Every byte of every email the site was sent, and every row queued for it (not the company's own "the site saw your application"). */
+const siteEmailText = () => JSON.stringify([sent(), outbox().filter(row => !row.key.startsWith("captureOutbox/robot_team_new_task:")
+  && !row.key.startsWith("captureOutbox/company_application_seen:"))]);
 const expectNoCompanyIn = (label: string, text: string) => {
   for (const planted of PLANTED) expect(text.toLowerCase(), `${label} contains ${planted}`).not.toContain(planted.toLowerCase());
 };

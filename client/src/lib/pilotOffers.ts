@@ -596,6 +596,11 @@ export interface SitePilotRequest {
   sheet?: PilotSheet;
 }
 /** One offer on the site's page: the company's name and website, the offer's terms, and nothing else of the company. */
+export const ANSWER_SPEEDS = ["day", "three_days", "week"] as const;
+export type AnswerSpeed = (typeof ANSWER_SPEEDS)[number];
+export const ANSWER_SPEED_LINES: Record<AnswerSpeed, string> = { day: "Usually answers within a day",
+  three_days: "Usually answers within 3 days", week: "Usually answers within a week" };
+
 export interface SitePilotOffer {
   /** Opaque: a digest of the job and the company. Never the company's id. */
   offerRef: string;
@@ -612,6 +617,11 @@ export interface SitePilotOffer {
   weightPartly?: true;
   /** The company introduces as soon as a site asks (its switch, and nothing else of it): the card's tag. */
   introducesAtOnce?: true;
+  /**
+   * How fast the company usually answers a site's "Ask to meet", from Blueprint's records of the last 90 days
+   * (`companyAnswerSpeed.ts`): a label only, never a figure. Absent when the records earn none.
+   */
+  answersWithin?: AnswerSpeed;
   /**
    * The company's answer on this job now is Not a fit (owner, 2026-11-30; friction audit S2-5), on an offer the site has
    * not asked for: no "Ask to meet", one line in its place (`pilotSaidNotAFitLine`). `reason`: the company's
@@ -718,6 +728,7 @@ export function sanitizeSitePilotOffers(value: unknown): SitePilotOffers | null 
       ...(typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision) ? { revision: row.revision } : {}), unknown,
       ...(row.weightPartly === true ? { weightPartly: true as const } : {}),
       ...(row.introducesAtOnce === true ? { introducesAtOnce: true as const } : {}),
+      ...(isOneOf(ANSWER_SPEEDS, row.answersWithin) ? { answersWithin: row.answersWithin as AnswerSpeed } : {}),
       ...(row.notAFit && typeof row.notAFit === "object" ? { notAFit: typeof row.notAFit.reason === "string" && row.notAFit.reason.trim()
         ? { reason: row.notAFit.reason } : {} } : {}),
       ...(request ? { request } : {}),

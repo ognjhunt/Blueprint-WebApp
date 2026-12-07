@@ -5,6 +5,7 @@ import { withdrawalNoticeIsCurrent } from "./withdrawalCompanyNotice";
 import { simulationReadyNoticeIsCurrent } from "./simulationReadyNotice";
 import { pilotRequestEmailIsCurrent } from "./pilotOffers";
 import { siteOfferNoticeIsCurrent } from "./siteOfferNotice";
+import { siteSawApplicationIsCurrent } from "./siteSawApplication";
 /**
  * Durable delivery for site lifecycle and evaluation notices once enqueued.
  *
@@ -128,6 +129,9 @@ export type OutboxKind =
   /** Site: its request ended unanswered at 14 days and another company's offer fits its job; once per request
    * (owner-approved 2026-11-30, X2-8; `pilotRequestWaits.ts`). */
   | "pilot_request_ended_site"
+  /** Company: the site opened its job page and saw the company's application; once per application, no site detail
+   * (owner, 2026-12-07; `siteSawApplication.ts`). */
+  | "company_application_seen"
   /** Site: a deployment offer first fits its job; once per job, no company named (owner, 2026-11-28; `siteOfferNotice.ts`). */
   | "site_offers_fit"
   /** Site: a company first asked to see a video of its described job; once per job, no company named (owner, 2026-11-29;
@@ -606,11 +610,12 @@ async function deliverRow(doc: FirebaseFirestore.QueryDocumentSnapshot,
       const currentSimulationNotice = await simulationReadyNoticeIsCurrent(entry, tx);
       const currentPilotRequest = await pilotRequestEmailIsCurrent(entry, tx);
       const currentOfferNotice = await siteOfferNoticeIsCurrent(entry, tx);
+      const currentApplicationSeen = await siteSawApplicationIsCurrent(entry, tx);
       const currentVideoAskNotice = !siteVideoAlreadySaved
         && await import("./videoAsks").then(({ videoAskNoticeIsCurrent }) => videoAskNoticeIsCurrent(entry, tx));
       if (accessNotice === "obsolete" || !currentCaptureNotice || !currentJobAlert || !currentClarification || !currentReplyReminder
         || !currentIntroduction || !currentOutcomeQuestion || !currentWithdrawalNotice || !currentSimulationNotice || !currentPilotRequest
-        || !currentOfferNotice || !currentVideoAskNotice) {
+        || !currentOfferNotice || !currentApplicationSeen || !currentVideoAskNotice) {
         // An introduction that may no longer go ahead is cancelled as a whole (G3): the other email, the record and its
         // billable event, in this transaction. Not from a row whose earlier dispatch may already have reached someone.
         if (!currentIntroduction && !uncertain) introduction.cancel?.(tx);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pilotJobTypeOf, pilotOfferFit, type PilotFitJob } from "@/lib/pilotOfferFit";
 import {
   COMPANY_OWN_FIGURE, PILOT_OFFER_STATEMENT, US_STATE_NAMES, pilotProvidesLabel, pilotTermFacts, pilotUnknownLine, sanitizePilotOfferBody,
-  sanitizeSitePilotOffers, usStateCodeOf, type PilotOfferBody,
+  sanitizeSitePilotOffers, usStateCodeOf, ANSWER_SPEED_LINES, type PilotOfferBody,
 } from "@/lib/pilotOffers";
 import { US_STATES } from "../../../server/utils/typedPlaceState";
 import { anonymizedOpportunityDraft } from "@/types/taskBrowse";
@@ -173,5 +173,20 @@ describe("the company's line when an introduction already stands", () => {
     const { PILOT_COMPANY_REFUSAL_SENTENCES, PILOT_SEND_REFUSAL_SENTENCES } = await import("@/lib/pilotOffers");
     expect(PILOT_COMPANY_REFUSAL_SENTENCES.already_introduced).toBe("You and the site already agreed to meet.");
     expect(PILOT_SEND_REFUSAL_SENTENCES.already_introduced).toBe("You and the site already agreed to meet.");
+  });
+});
+
+/** Owner, 2026-12-07: one speed label on a company's card, from Blueprint's records; a label only, never a figure. */
+describe("a company's answer speed label on the site's card", () => {
+  const card = (extra: Record<string, unknown>) => ({ offers: [{ offerRef: `p-${"a".repeat(32)}`, company: { name: "North" }, offer: OFFER, unknown: [], ...extra }] });
+  it("says the three labels in the repo's words", () => {
+    expect(ANSWER_SPEED_LINES).toEqual({ day: "Usually answers within a day", three_days: "Usually answers within 3 days",
+      week: "Usually answers within a week" });
+    for (const line of Object.values(ANSWER_SPEED_LINES)) expect(priceFindings(line)).toEqual([]);
+  });
+  it("keeps a known label and drops anything else, so no figure or invented label reaches the card", () => {
+    expect(sanitizeSitePilotOffers(card({ answersWithin: "three_days" }))?.offers[0].answersWithin).toBe("three_days");
+    for (const bad of ["fast", 3, "24h", null, { days: 1 }]) expect(sanitizeSitePilotOffers(card({ answersWithin: bad }))?.offers[0]).not.toHaveProperty("answersWithin");
+    expect(sanitizeSitePilotOffers(card({}))?.offers[0]).not.toHaveProperty("answersWithin");
   });
 });

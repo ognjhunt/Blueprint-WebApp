@@ -11,6 +11,7 @@
  * reach the payload; plant-and-prove tests keep it so. Media are tickets bound to this viewer, re-checked on every
  * request (`companyMediaAllowed`).
  */
+import { siteSeenAtOf } from "./siteSawApplication";
 import { dbAdmin as db } from "../../client/src/lib/firebaseAdmin";
 import { jobTitleForDisplay, type CompanyJobPage } from "../../client/src/types/taskBrowse";
 import { COMPANY_RESPONSE_STATEMENT, COMPANY_RESPONSE_STATEMENT_VERSION, isCompanyResponseState, replyByIso } from "../../client/src/lib/companyResponses";
@@ -632,7 +633,8 @@ export async function loadCompanyJobPage(requestId: string, viewer: { companyId:
     myAnswer: answerRow && isCompanyResponseState(answerRow.state) ? { state: answerRow.state,
       inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
       statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,
-      ...(answerRow.details ? { details: answerRow.details } : {}) } : null,
+      ...(answerRow.details ? { details: answerRow.details } : {}),
+      ...(siteSeenAtOf(answerRow) ? { siteSeenAtIso: siteSeenAtOf(answerRow)! } : {}) } : null,
     // The site's reply: null while the model pass over it has not succeeded (the page says it is being prepared).
     ...(question && clarification ? { clarification: { question: question.text,
       answer: clarificationRead?.state === "shown" ? clarificationRead.text : null,
@@ -818,7 +820,8 @@ async function loadDescribedCompanyJobPage(requestId: string, viewer: { companyI
     myAnswer: answerRow && isCompanyResponseState(answerRow.state) ? { state: answerRow.state,
       inputs: typeof answerRow.inputs === "string" ? answerRow.inputs : "", updatedAtIso: String(answerRow.updatedAtIso ?? ""),
       statementVersion: typeof answerRow.statementVersion === "string" ? answerRow.statementVersion : null,
-      ...(answerRow.details ? { details: answerRow.details } : {}) } : null,
+      ...(answerRow.details ? { details: answerRow.details } : {}),
+      ...(siteSeenAtOf(answerRow) ? { siteSeenAtIso: siteSeenAtOf(answerRow)! } : {}) } : null,
     ...(question && clarification ? { clarification: { question: question.text, answer: reply,
       ...(replyRead?.state === "limit" ? { limitReached: true as const } : {}) } } : {}),
     ...(question && !clarification && replyByIso(answerRow?.questionAskedAtIso) ? { pendingQuestion: {

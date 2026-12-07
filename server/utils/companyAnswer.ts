@@ -9,6 +9,7 @@
  * the test company, which closes every real job to it) and the company, then write the answer, the company's alias on
  * the job and the site's email about it (`prepareCompanyAnswerInTransaction`), all or nothing.
  */
+import { applicationUnseenWrite } from "./siteSawApplication";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 
@@ -119,7 +120,9 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
       // When this question was first asked, so the company's page can say how quickly the site answers.
       ...(question && !sameQuestion ? { questionAskedAtIso: row.updatedAtIso }
         : sameQuestion && typeof prior?.questionAskedAtIso === "string" ? { questionAskedAtIso: prior.questionAskedAtIso } : {}),
-      ...(sameQuestion && prior?.siteClarification ? { siteClarification: prior.siteClarification } : {}) };
+      ...(sameQuestion && prior?.siteClarification ? { siteClarification: prior.siteClarification } : {}),
+      // Kept whatever the answer changes to: the site saw this company's application once (`siteSawApplication.ts`).
+      ...(typeof prior?.siteSeenAtIso === "string" ? { siteSeenAtIso: prior.siteSeenAtIso } : {}) };
     if (prior && humanDecisionDigest({ ...prior, firstAnsweredAtIso: next.firstAnsweredAtIso, firstAppliedAtIso: applied.firstAppliedAtIso,
       appliedAtOrBeforeIso: applied.appliedAtOrBeforeIso, updatedAtIso: null })
       === humanDecisionDigest({ ...next, updatedAtIso: null })) return;
@@ -127,6 +130,9 @@ export async function recordCompanyAnswer(input: CompanyAnswerInput): Promise<Co
       { answer: next, company }, input.withOffer === true);
     prepared.write();
     tx.set(interestRef, next);
+    // A new application the site has not seen: its next read of its own job page records that it did (`siteSawApplication.ts`).
+    const unseen = applicationUnseenWrite(prior, input.state, row.updatedAtIso);
+    if (unseen) tx.set(ref, unseen, { merge: true });
     // A new question opens its reply window (`siteReplyReminders.ts`): a date for the site, and one reminder at it.
     if (question && !sameQuestion && typeof next.questionId === "string")
       recordReplyWindow(tx, { jobId: taskId, companyId, questionId: next.questionId, askedAtIso: row.updatedAtIso });

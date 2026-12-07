@@ -175,6 +175,7 @@
 .ch-timeline-detail { font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .ch-timeline-detail a { color: var(--ch-muted); text-decoration: underline; text-decoration-color: #c4c9bd; text-underline-offset: 3px; }
 .ch-timeline-detail a:hover { color: var(--ch-green); }
+.ch-seen { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: var(--ch-green-mid); font-size: 12.5px; font-weight: 600; }
 .ch-checklist { display: grid; gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
 .ch-checklist li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; }
 .ch-check { display: grid; place-items: center; width: 22px; height: 22px; margin-top: 1px; border: 1.5px dashed #aab3a3; border-radius: 50%;
