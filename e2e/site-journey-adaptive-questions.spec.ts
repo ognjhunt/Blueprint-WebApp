@@ -2,9 +2,11 @@
  * The site's quick questions after posting (owner, 2026-12-02: "remove friction"; it replaces the adaptive order of
  * 2026-11-30). Right after "Post my job": at most three taps, only the facts deployment-offer matching reads that are
  * still unknown, in the order weight, rate, hours, size; what the description already states is read by the job's brief
- * in its one call, checked by plain code and shown as "We read" with "Change", never asked; no "when", none of the brief's
- * own questions and no decision question. Nothing waits for the brief. The brief's own questions are on the job page,
- * optional; when the site wants the job and the three decision questions appear there only once a company has applied.
+ * in its one call, checked by plain code and shown as "We read" with "Change", never asked; no "when" and no decision
+ * question. After them, up to two of the brief's own questions (owner, 2026-12-07) when the brief is ready: at once, or
+ * appended when it lands while the site is in the step. Nothing waits for the brief. Its follow-ups and the rest are on
+ * the job page, optional; when the site wants the job and the three decision questions appear there only once a company
+ * has applied.
  * A company then reads each job's concise title on its Find jobs card and on the job's page.
  *
  * Harness: real handlers on the Firebase emulators (`scripts/qa/answer-journey-local-app.ts`). The job brief's pass is
@@ -40,7 +42,13 @@ const ANSWERS: Record<string, Answer> = {
   "How many items arrive per minute at the busiest time?": { number: "12" },
   "How many times an hour is the job done?": { chip: "60 to 300" },
   "How many hours a day does this job run?": { chip: "Two shifts" },
+  // The brief's own (scripted) questions, asked after the fit taps once the brief is in (owner, 2026-12-07).
+  "Do the cartons have to face one way on the pallet?": { chip: "Yes, labels out" },
+  "What are the tables made of?": { chip: "Wood" },
 };
+const BRIEF_OWN_QUESTIONS = ["Do the cartons have to face one way on the pallet?", "What are the tables made of?"];
+/** The catalog question the scripted brief picks for the tables job, worded by the job's object. */
+const isVariationQuestion = (question: string) => /the same every time\?$/.test(question);
 const PALLET_TASK = "Palletize cartons from the packing line onto wooden pallets. Each carton is up to 40 lb.";
 const TABLES_TASK = "Wipe the tables in the dining room after each meal.";
 
@@ -82,7 +90,7 @@ async function walk(page: Page, job: string) {
       await page.screenshot({ path: path.join(SCREENS, `adaptive-${job}-${n}-${width}.png`), fullPage: true, animations: "disabled" });
     }
     await page.setViewportSize(PHONE);
-    const answer = ANSWERS[question];
+    const answer = isVariationQuestion(question) ? { chip: "Same every time" } : ANSWERS[question];
     expect(answer, `an answer for "${question}"`).toBeTruthy();
     if (answer.number) {
       await page.locator(".dj-taps-number").getByRole("spinbutton").fill(answer.number);
@@ -120,26 +128,35 @@ test("at most three fit taps, what the description states read as We read, the b
   }
   const questions = (job: string) => jobs[job].asked.map(item => item.question);
   for (const job of ["pallet", "tables"]) {
-    // At most three, only the facts offer matching reads; never when, never a decision question, never the brief's own.
-    expect(questions(job).length, job).toBeLessThanOrEqual(3);
-    for (const question of questions(job)) expect(FIT_QUESTIONS, `${job}: ${question}`).toContain(question);
+    // At most three fact taps, then at most two of the brief's own; never when, never a decision question.
+    const fit = questions(job).filter(question => FIT_QUESTIONS.includes(question));
+    const own = questions(job).filter(question => !FIT_QUESTIONS.includes(question));
+    expect(fit.length, job).toBeLessThanOrEqual(3);
+    expect(own.length, job).toBeLessThanOrEqual(2);
+    expect(questions(job).slice(0, fit.length), `${job}: the fact taps come first`).toEqual(fit);
+    for (const question of own) expect(BRIEF_OWN_QUESTIONS.includes(question) || isVariationQuestion(question), `${job}: ${question}`).toBe(true);
     for (const question of [WHEN, ...DECISION]) expect(questions(job), job).not.toContain(question);
     for (const item of jobs[job].asked) expect(item.why, `${job}: ${item.question}`).toBeTruthy();
   }
   // The weight was read from the pallet job's description, so it is not asked: its rate and hours are, in the fit order.
-  expect(questions("pallet")).toEqual(["How many items arrive per minute at the busiest time?", "How many hours a day does this job run?"]);
-  expect(jobs.pallet.asked.map(item => item.count)).toEqual(["1 of 2", "2 of 2"]);
-  expect(questions("tables")).toEqual(["How many times an hour is the job done?", "How many hours a day does this job run?"]);
+  // The brief had landed when its walk began (its "We read" was awaited), so its own question follows them, counted in.
+  expect(questions("pallet")).toEqual(["How many items arrive per minute at the busiest time?", "How many hours a day does this job run?",
+    "Do the cartons have to face one way on the pallet?"]);
+  expect(jobs.pallet.asked.map(item => item.count)).toEqual(["1 of 3", "2 of 3", "3 of 3"]);
+  // The tables job's brief may land before or during its walk, so its own questions may or may not follow its two fact taps.
+  expect(questions("tables").slice(0, 2)).toEqual(["How many times an hour is the job done?", "How many hours a day does this job run?"]);
 
-  // The job page: "We read" with Change, then the brief's own questions, optional; no when and no decision question yet.
+  // The job page: "We read" with Change, then the rest of the brief's questions, optional (the follow-up of the one the taps
+  // asked, since "Yes, labels out" was tapped there); no when and no decision question yet.
   const page = jobs.pallet.page;
   await page.getByRole("button", { name: "See my job", exact: true }).click();
   const facts = page.getByRole("region", { name: "A few quick questions help companies answer" });
   await expect(facts.getByTestId("we-read")).toContainText("Heaviest loaded item: 40 lb", { timeout: 30_000 });
   await expect(facts.getByTestId("we-read")).toContainText("up to 40 lb");
-  await expect(facts.getByText("Do the cartons have to face one way on the pallet?")).toBeVisible();
+  await expect(facts.getByText("How many sides carry a label?")).toBeVisible();
+  await expect(facts.getByText("Do the cartons have to face one way on the pallet?")).toHaveCount(0);
   await page.screenshot({ path: path.join(SCREENS, "adaptive-pallet-job-page-390.png"), fullPage: true, animations: "disabled" });
-  await facts.getByRole("button", { name: "No, any way", exact: true }).click();
+  await facts.getByRole("button", { name: "Two sides", exact: true }).click();
   await expect(facts.getByText(/Thanks\. Your answers help companies decide\./)).toBeVisible({ timeout: 15_000 });
   for (const question of [WHEN, ...DECISION]) await expect(page.getByText(question, { exact: true })).toHaveCount(0);
 
@@ -217,7 +234,8 @@ test("the taps never wait for the brief: the fit questions at once, and one the 
     // The brief lands and reads the heaviest carton from the description: it shows as "We read", and leaves the taps.
     await expect(weRead(page)).toContainText("Heaviest loaded item: 40 lb", { timeout: 20_000 });
     await expect(heading(page)).toHaveText("How many items arrive per minute at the busiest time?");
-    await expect(page.locator(".dj-taps-count")).toHaveText("1 of 2");
+    // Its own question joined the end of the step (owner, 2026-12-07): the count grew by one as the weight left.
+    await expect(page.locator(".dj-taps-count")).toHaveText("1 of 3");
     await page.screenshot({ path: path.join(SCREENS, "adaptive-wait-2-390.png"), fullPage: true, animations: "disabled" });
   } finally {
     await harnessBrief(request, false);

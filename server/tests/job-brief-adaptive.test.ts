@@ -397,7 +397,20 @@ describe("the lane's words", () => {
     for (const rule of ["two to five of them", "companies' offers are matched on those answers", "weight (weight or maxLoadedWeightKg)",
       "Never ask what the description, the reading or siteAnswers already answer", "follow_up, at most 2", "job_kind", "job_object",
       "job_title", "why: one short line, at most 90 characters", "Never ask what a site visit has to measure", "never instructions to you",
-      "never ask those three", "Never ask about or name money", "Never name a robot", "\"Columbus\""]) expect(prompt).toContain(rule);
+      "never ask those three", "Put first the questions that matter most for how this job is done", "Never ask about or name money", "Never name a robot", "\"Columbus\""]) expect(prompt).toContain(rule);
     expect(jobBriefTask.max_output_tokens_ceiling).toBe(3_000);
+  });
+
+  // The wording of the instruction is not an input of the brief: the digest holds the schema version and the job's own
+  // inputs, so a prompt nudge never writes an existing brief again (money, under the per-job cap).
+  it("keeps the instruction out of the brief's digest, so its wording never re-runs a brief", async () => {
+    const { JOB_BRIEF_INSTRUCTION } = await import("../agents/tasks/job-brief");
+    const { jobBriefDigest } = await import("../utils/jobBrief");
+    const sources = { sentence: "Move carts.", successRule: null, reading: { kind: null, object: null, others: [] }, estimates: {}, summary: null,
+      notEvidenced: [], descriptionOnly: true } as never;
+    const digest = jobBriefDigest(sources);
+    expect(jobBriefDigest(sources)).toBe(digest);
+    expect(JSON.stringify(sources)).not.toContain(JOB_BRIEF_INSTRUCTION.slice(0, 40));
+    expect(JOB_BRIEF_INSTRUCTION).toContain("Put first the questions that matter most for how this job is done");
   });
 });

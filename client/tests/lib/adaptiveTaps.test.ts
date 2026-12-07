@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  FIT_FACT_GROUPS, TAPS_MAX, companyApplied, fitQuestionKeys, jobPageQuestions, postingTapKeys, slotAnswersOf, tapQuestionText,
+  BRIEF_TAPS_MAX, FIT_FACT_GROUPS, TAPS_MAX, companyApplied, fitQuestionKeys, jobPageQuestions, postingBriefTapQuestions, postingTapKeys, slotAnswersOf,
+  tapQuestionText, tapSaveBody,
 } from "../../src/lib/adaptiveTaps";
 import { AFTER_APPLICATION_JOB_FACT_KEYS, DECISION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY } from "../../src/lib/jobFacts";
 import { PILOT_FIT_FACTS } from "../../src/lib/pilotOffers";
@@ -119,5 +120,66 @@ describe("the answers by question", () => {
     expect(slotAnswersOf({ hours: "one_shift", custom: { facing_one_way: 0, label_sides: "unsure" }, updatedAtIso: "" }))
       .toEqual({ hours: "one_shift", "custom:facing_one_way": "0", "custom:label_sides": "unsure" });
     expect(slotAnswersOf(null)).toEqual({});
+  });
+});
+
+/** A brief for moving things between floors: its own questions and the catalog's route rows, a fit fact among them. */
+const TRANSPORT: SiteJobBrief = { version: "fedcba9876543210", reading: { kind: "transport", object: "carts", others: [] }, questions: [
+  { kind: "catalog", key: "maxLoadedWeightKg" },
+  { kind: "custom", id: "lifts_doors", question: "Does the route use a lift or go through doors?", choices: ["A lift", "Doors", "Both", "Neither"],
+    why: "A robot has to call a lift and open doors itself.",
+    followUp: { id: "lift_size", question: "How big is the lift?", choices: ["Small", "Large"], on: [0, 2] } },
+  { kind: "catalog", key: "route" },
+  { kind: "catalog", key: "routeObstacles" },
+  { kind: "custom", id: "people_on_way", question: "Are there people on the way?", choices: ["Often", "Rarely"] },
+] };
+
+describe("the brief's own questions in the taps after posting (owner, 2026-12-07)", () => {
+  const asked = (answers = {}, keys = postingTapKeys({ taskFamily: "Transport", brief: TRANSPORT, answers })) =>
+    postingBriefTapQuestions(TRANSPORT, answers, keys);
+
+  it("returns at most two, in the brief's own order, skipping the fit fact the fact taps own", () => {
+    expect(BRIEF_TAPS_MAX).toBe(2);
+    const questions = asked();
+    expect(questions.map(question => question.slot)).toEqual(["custom:lifts_doors", "route"]);
+    expect(questions[0]).toMatchObject({ kind: "custom", question: "Does the route use a lift or go through doors?",
+      choices: ["A lift", "Doors", "Both", "Neither"], why: "A robot has to call a lift and open doors itself.", followUpOf: null });
+    expect(questions[1]).toMatchObject({ kind: "catalog", key: "route", why: JOB_FACT_WHY.route });
+  });
+
+  it("takes the catalog route rows the fact taps do not ask, and the next ones when one is answered", () => {
+    expect(asked({ "custom:lifts_doors": "0" }).map(question => question.slot)).toEqual(["route", "routeObstacles"]);
+    expect(asked({ "custom:lifts_doors": "unsure", route: "stairs" }).map(question => question.slot)).toEqual(["routeObstacles", "custom:people_on_way"]);
+  });
+
+  it("skips what is answered or read from the description (both are in the answers), and a fact tap's own key", () => {
+    expect(asked({ route: "x", routeObstacles: "y", "custom:lifts_doors": "1" }).map(question => question.slot)).toEqual(["custom:people_on_way"]);
+    expect(postingBriefTapQuestions(TRANSPORT, {}, ["route"]).map(question => question.slot)).toEqual(["custom:lifts_doors", "routeObstacles"]);
+    // A fit fact (weight) is never one of them, answered or not; nor when or a decision question.
+    const brief: SiteJobBrief = { version: "0123456789abcdef", questions: [{ kind: "catalog", key: "hours" }, { kind: "catalog", key: "timing" },
+      { kind: "catalog", key: "funding" }, { kind: "catalog", key: "peopleOnJob" }] };
+    expect(postingBriefTapQuestions(brief, {})).toEqual([]);
+  });
+
+  it("holds no follow-up, even once the choice that asks it is tapped; the job page keeps it", () => {
+    const tapped = { "custom:lifts_doors": "0" };
+    expect(asked(tapped).map(question => question.slot)).not.toContain("custom:lift_size");
+    expect(postingBriefTapQuestions(TRANSPORT, tapped, []).every(question => question.kind === "catalog" || question.followUpOf === null)).toBe(true);
+    const page = jobPageQuestions({ taskFamily: "Transport", brief: TRANSPORT, answers: tapped, applied: false }).map(question => question.slot);
+    expect(page).toContain("custom:lift_size");
+    expect(page.indexOf("custom:lift_size")).toBe(page.indexOf("custom:lifts_doors") + 1);
+  });
+
+  it("is empty with no brief or none of its own to ask, and asks the same questions the job page asks (a shared builder)", () => {
+    expect(postingBriefTapQuestions(null, {}, [])).toEqual([]);
+    expect(postingBriefTapQuestions({ version: "0123456789abcdef", questions: [] }, {}, [])).toEqual([]);
+    const page = jobPageQuestions({ taskFamily: "Transport", brief: TRANSPORT, answers: {}, applied: false });
+    for (const question of asked()) expect(page).toContainEqual(question);
+  });
+
+  it("saves with one body for the taps and the job page: a catalog key and code, or a brief row's id, the index and the version", () => {
+    expect(tapSaveBody("route", "stairs")).toEqual({ key: "route", code: "stairs" });
+    expect(tapSaveBody("custom:lifts_doors", "2", "fedcba9876543210")).toEqual({ custom: "lifts_doors", code: 2, version: "fedcba9876543210" });
+    expect(tapSaveBody("custom:lifts_doors", "unsure", "fedcba9876543210")).toEqual({ custom: "lifts_doors", code: "unsure", version: "fedcba9876543210" });
   });
 });

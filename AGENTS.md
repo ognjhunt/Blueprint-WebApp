@@ -63,7 +63,11 @@ and on what evidence.
   emailed when a company applies. No reminder follows.
 - **Quick questions.** Right after posting the site is asked at most three,
   only facts offer matching reads that are still unknown (weight, rate, hours,
-  size; `postingTapKeys` in `adaptiveTaps.ts`). The job brief's one model call
+  size; `postingTapKeys` in `adaptiveTaps.ts`). After those up-to-three fact
+  taps, up to two of the brief's own questions follow when the brief is ready,
+  never waited for: a brief that lands while the site is still in the step is
+  appended at the end, and one that lands later is asked on the job page
+  (`postingBriefTapQuestions`; owner, 2026-12-07). The job brief's one model call
   (`jobBrief.ts`) also names the words of the description that state those
   facts; plain code keeps a value only when the words are in the description
   and the value parses from them (`descriptionFacts.ts`), and the page shows it

@@ -6,8 +6,11 @@
  * Right after posting, at most three taps (`postingTapKeys`), and only the facts deployment-offer matching reads
  * (`pilotOfferFit.ts`) that are still unknown: the heaviest item, how often, the hours and the size, for the kinds of job
  * whose questions ask them (`jobFactKeysFor`, and the brief's catalog questions). What the site's description already
- * states is read from it (`descriptionFacts.ts`) and shown as "We read", never asked. No "when", no question of the
- * brief's own and no decision question there.
+ * states is read from it (`descriptionFacts.ts`) and shown as "We read", never asked. No "when" and no decision question
+ * there. After those, when the job's brief is ready, up to two of its own questions follow (owner, 2026-12-07:
+ * `postingBriefTapQuestions`): its `ask_site` rows and the catalog rows the fact taps do not ask (route, route obstacles),
+ * in its order, without follow-ups; nothing waits for the brief, and a brief that lands after the step is over is asked on
+ * the job page.
  *
  * The order, `FIT_FACT_GROUPS`, is the order that most often rules an offer in or out. The weight first: every robot has
  * a weight it can lift, so a published offer almost always states one (`maxKg`), and a stated item heavier than it is out
@@ -30,11 +33,13 @@ import {
   AFTER_APPLICATION_JOB_FACT_KEYS, JOB_FACT_KEYS, JOB_FACT_WHY, isAfterApplicationJobFactKey, jobFactKeysFor, jobFactQuestion, sanitizeJobFacts,
   type JobFactKey, type JobReading,
 } from "./jobFacts";
-import { JOB_BRIEF_QUESTIONS_MAX, type SiteJobBrief } from "./jobBrief";
+import { JOB_BRIEF_QUESTIONS_MAX, type JobBriefQuestion, type SiteJobBrief } from "./jobBrief";
 import { INTRODUCIBLE_RESPONSE_STATES, isSiteCompanyActivity } from "./companyResponses";
 
-/** The most questions the taps after posting ask (owner, 2026-12-02). */
+/** The most fact questions the taps after posting ask (owner, 2026-12-02). */
 export const TAPS_MAX = 3;
+/** The most of the brief's own questions that follow the fact taps (owner, 2026-12-07). */
+export const BRIEF_TAPS_MAX = 2;
 
 /**
  * The facts offer matching reads that a site can tap, in the order the taps ask them (see above), each with the catalog
@@ -144,16 +149,58 @@ export function jobPageQuestions(input: QuestionsInput & { applied: boolean }): 
       if (!covered(question.key) && !isAfterApplicationJobFactKey(question.key)) out.push(catalog(question.key));
       continue;
     }
-    if (has(customSlot(question.id))) continue;
-    out.push({ slot: customSlot(question.id), kind: "custom", id: question.id, question: question.question, choices: [...question.choices],
-      why: question.why ?? null, followUpOf: null });
-    const follow = question.followUp;
-    const tapped = input.answers[customSlot(question.id)];
-    if (follow && tapped !== undefined && /^\d+$/.test(tapped) && follow.on.includes(Number(tapped)) && !has(customSlot(follow.id)))
-      out.push({ slot: customSlot(follow.id), kind: "custom", id: follow.id, question: follow.question, choices: [...follow.choices],
-        why: follow.why ?? null, followUpOf: question.id });
+    pushCustomQuestion(out, question, input.answers, true);
   }
   return out;
+}
+
+/**
+ * One of the brief's own questions as the page asks it, pushed once; with `followUps`, its follow-up straight after it once
+ * the site tapped a choice that asks it. Shared by the job page and the taps after posting (which ask no follow-up).
+ */
+function pushCustomQuestion(out: TapQuestion[], question: Extract<JobBriefQuestion, { kind: "custom" }>, answers: TapAnswers, followUps: boolean) {
+  const has = (slot: string) => out.some(item => item.slot === slot);
+  if (has(customSlot(question.id))) return;
+  out.push({ slot: customSlot(question.id), kind: "custom", id: question.id, question: question.question, choices: [...question.choices],
+    why: question.why ?? null, followUpOf: null });
+  const follow = question.followUp;
+  const tapped = answers[customSlot(question.id)];
+  if (followUps && follow && tapped !== undefined && /^\d+$/.test(tapped) && follow.on.includes(Number(tapped)) && !has(customSlot(follow.id)))
+    out.push({ slot: customSlot(follow.id), kind: "custom", id: follow.id, question: follow.question, choices: [...follow.choices],
+      why: follow.why ?? null, followUpOf: question.id });
+}
+
+/**
+ * The brief's own questions the taps after posting add after the fact taps (owner, 2026-12-07): up to `BRIEF_TAPS_MAX`, in
+ * the brief's order, still unanswered. Its `ask_site` rows, and the catalog rows no fact tap owns (route, route obstacles:
+ * not a fit fact, not asked after a company applies). A fit fact is the fact taps' (asked there, answered or read from the
+ * description, else left to the job page), and `askedFactKeys` are the catalog keys the fact taps ask. No follow-ups: the job
+ * page asks them. Pure: the step takes the list once, when the brief is read, so it never reorders under the site.
+ */
+export function postingBriefTapQuestions(brief: SiteJobBrief | null | undefined, answers: TapAnswers, askedFactKeys: readonly JobFactKey[] = []): TapQuestion[] {
+  const out: TapQuestion[] = [];
+  for (const question of brief?.questions.slice(0, JOB_BRIEF_QUESTIONS_MAX) ?? []) {
+    if (out.length >= BRIEF_TAPS_MAX) break;
+    if (question.kind === "catalog") {
+      if (fitFactOf(question.key) !== null || askedFactKeys.includes(question.key) || isAfterApplicationJobFactKey(question.key)
+        || answers[question.key] !== undefined || out.some(item => item.slot === question.key)) continue;
+      out.push(catalog(question.key));
+      continue;
+    }
+    if (answers[customSlot(question.id)] !== undefined) continue;
+    pushCustomQuestion(out, question, answers, false);
+  }
+  return out;
+}
+
+/**
+ * The body of a save, as the job page and the taps send it: a catalog question by its key and code; one of the brief's own
+ * by its row id, with the index of the choice tapped or "unsure", and the version of the brief shown, so a brief written
+ * again since refuses the tap (409 `job_facts_brief_changed`) rather than record another answer under the same index.
+ */
+export function tapSaveBody(slot: TapSlot, code: string, briefVersion?: string): Record<string, unknown> {
+  return slot.startsWith("custom:") ? { custom: slot.slice(7), code: code === "unsure" ? "unsure" : Number(code), version: briefVersion }
+    : { key: slot, code };
 }
 
 /** A question in the site's words: a catalog question naming the job's object once one is read, or the brief's own. */
