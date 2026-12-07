@@ -335,14 +335,15 @@ export async function inviteRobotTeam(params: {
 }
 
 /** An explicit lost-link request rechecks current approval in the queue transaction. */
-export async function requestAccessInvitation(email: string): Promise<AccessEmailNotification | null> {
+export async function requestAccessInvitation(email: string, options: { resendKey?: string } = {}): Promise<AccessEmailNotification | null> {
   if (!db) throw new Error("firestore_unavailable");
   const { prepareAccessEmail } = await import("./robotTeamAccessEmails");
   const ref = db.collection(ROBOT_TEAM_ACCESS_COLLECTION).doc(accessRecordId(email));
   return db.runTransaction(async tx => {
     const record = (await tx.get(ref)).data() as RobotTeamAccessRecord | undefined;
     if (record?.status !== "approved") return null;
-    const notice = await prepareAccessEmail(tx, { kind: "robot_team_access_approved", recordId: ref.id, record, resend: true });
+    const notice = await prepareAccessEmail(tx, { kind: "robot_team_access_approved", recordId: ref.id, record,
+      ...(options.resendKey ? { resendKey: options.resendKey } : { resend: true }) });
     notice.write();
     return notice.notification;
   });
