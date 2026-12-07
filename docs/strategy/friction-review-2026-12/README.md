@@ -16,7 +16,9 @@ How it was done:
 - **Desk research.** Public pages only; nobody was contacted.
 - **The harness walk.** Both sides on the local harness:
   `*.example.test` addresses, scripted model passes, and an outbox that
-  never reaches a mail provider.
+  never reaches a mail provider. The site's paths were measured with a new
+  walk, `e2e/qa-stress/friction-2026-12-site.spec.ts`, which asserts
+  nothing (section 3).
 - **Production.** Read-only, counts and timestamps only. The door's
   `status` gave spend and health. The Firestore counts came from
   `scripts/ops/outreach-counts.ts`, which uses only get, count and select;
@@ -141,10 +143,105 @@ up front.
 
 ## 3. Today, with Blueprint
 
-<!-- HARNESS_SECTION -->
-_Pending: the harness walk's measured counts._
+### How the harness walk was measured
 
-### Production: does the loop run for real?
+Both sides were walked on the local harness on 2026-12-07, at `6ad263b`
+(`scripts/qa/reliability-local-app.ts`, through
+`scripts/qa/run-qa-stress-lanes.sh`). It used `*.example.test` addresses,
+the emulators and an outbox that never sends.
+
+- **The two audit walks ran first.**
+  - The company walk (`e2e/qa-stress/audit2-co-walk.spec.ts`) made two of
+    its three meetings. The third failed on a renamed button.
+  - The site walk (`e2e/qa-stress/audit2-site-walk.spec.ts`) is stale. Its
+    "Start a job" link, its proof step and its "Accept" button no longer
+    match the pages, and it made no meeting.
+  - The runner reported both as passed (gap G10).
+- **A new walk for the site.** The site's paths were measured with
+  `e2e/qa-stress/friction-2026-12-site.spec.ts`, added in this pull
+  request. It logs every step and asserts nothing.
+- **How things were counted.** A press is a click or tap on Blueprint's
+  pages. A tap on a link in an email is counted apart. A field is something
+  the person types or picks.
+- **Waits.** The walks sleep a fixed time between steps (`QA_PACE` is read
+  nowhere), so their wall times are not a person's. The machine waits given
+  below come from a server response or from a row appearing in the outbox.
+  Every other wait is a person deciding.
+
+### 3a. The site, from the home page to a meeting
+
+Three paths:
+
+- **A, typical.** The site answers the taps, proves its email with the
+  6-digit code, asks a company to meet, and the company confirms.
+- **B, shortest.** The site skips the taps and opens the link in its first
+  email, which proves the email. It then presses "Ask to meet" on an offer
+  whose company agreed in advance to meet any site that asks.
+- **C, a company applies first.** The site opens the emailed link and
+  presses "Accept this offer" on the application.
+
+| # | Step | Presses | Fields | Email to the site | Wait | What the site knows here |
+|---|---|---|---|---|---|---|
+| 1 | Home page, "Post a job" | 1 | | | | "Describe one repetitive job. Companies that deploy AI robots can tell you if they would take it." It is free for sites and for companies, needs no account, and takes US sites only for now. Companies see the city and state, never the name, street or contact details |
+| 2 | The form: the job in the site's words, the address picked from suggestions, an email. "What counts as done" is optional, behind "Add details" | 1 (the suggestion) | 3 required, 1 optional | | | The line under the button: posting agrees to the Terms, and to sharing the job, its answers and its city and state with approved companies |
+| 3 | "Post my job" | 1 | | "Your job is posted": the job's link and a 6-digit code | 0.4 to 0.8 s to the next screen | "Approved companies can see it. Offers that fit show on your page." |
+| 4 | Quick taps: up to three facts, each with "Not sure" (in A: the heaviest item, items a minute, hours a day). Or "Skip for now" | A: 3. B, C: 1 or 0 | optional | | | "Companies see your answers with your job." |
+| 5 | The job page: "See my job" (A), or the emailed link (B, C) | A: 1. B, C: 1 tap on the email | | "A deployment offer fits your job", naming no company, when one fits | | Each offer that fits: the company's name, its website and its own terms (first stage, cost to the site, earliest start, after that, what the site provides). "Agrees to meet at once" where it does. There is no count of companies that opened the job (owner, 2026-12-01; `client/src/components/site/SiteAnswer.tsx:732-734`) |
+| 6 | A only: the first "Ask to meet" is refused for proof. The site types the code from its first email, presses "Use code", and reads "Code accepted. Press the button again." | A: 2 | A: 1 (six digits) | | | The page says a code is needed only at this press. The first email said it ("To accept a company, enter it on your job page", `client/src/lib/jobLinkEmail.ts:85`) |
+| 7 | "Ask to meet" (A, B) or "Accept this offer" (C) | 1 | | | A: the company's Confirm. B and C: none | A: "Asked to meet on Dec 7, 2026. Waiting for the company." |
+| 8 | The meeting | 0 | | "Meet <company>": the contact's name, email and website | From the last press to the email row: 45 ms after the company's Confirm (A), 385 ms (B), 360 ms (C) | The company and how to reach it. The company's email goes first, and the site's waits for it (`server/utils/captureOutbox.ts:143`) |
+
+Totals, from the home page to the meeting email:
+
+| Path | Presses on Blueprint | Taps on an email | Fields required / optional | Emails that reach the site | Waits on a person |
+|---|---|---|---|---|---|
+| B, shortest | 4 | 1 | 3 / 0 | 3: posted, an offer fits, "Meet" | none at that moment. It needs a company that agreed in advance |
+| C, the company applied | 5 | 1 | 3 / 0 | 4: posted, an offer fits, "<company> applied to your job", "Meet" | the company's Apply, before the site acts |
+| A, typical | 10, 3 of them optional taps | 0 | 4 / 3 taps | 3: posted, an offer fits, "Meet" | the company's Confirm. Unanswered, the company is reminded at 3 days and the request ends at 14 (`server/utils/pilotRequestWaits.ts:1-8`) |
+
+**One row in A and B is never sent.** The outbox also held "<company>
+applied to your job. To meet them, press 'Accept this offer'". It was
+written when the company's Confirm, or its advance agreement, recorded an
+application. At dispatch, an application email is dropped once the site
+and that company are being introduced (`server/utils/jobCompanies.ts:294-300`).
+The harness does not run the dispatch, which is why the row shows. So the
+site gets three emails, not four.
+
+**Not walked; read from the code.**
+- An application the site leaves for 3 days gets one reminder
+  (`server/utils/siteApplicationReminders.ts:33`).
+- After a meeting, both sides are asked what happened at 14, 45 and 90
+  days.
+
+### 3b. The company, from the first page to a meeting
+
+These steps come from the company walk (`audit2-co-walk`), with one company
+and five jobs.
+
+| # | Step | Presses | Fields | Email to the company | Wait | What the company knows here |
+|---|---|---|---|---|---|---|
+| 1 | `/jobs`: "Apply to see jobs" | 1 | | | | Sample jobs. The home page: "Apply: Four fields ... Get approved: Once ... Once you accept the Terms, you see every listed job" |
+| 2 | Apply | 1 | 4 required: name, work email, company, website | "Your application to see jobs on Blueprint", with a status link | | "Your application is saved." Nothing says how long approval takes or what is checked. The form stopped printing the rule on the owner's word (2026-12-01, `server/utils/companyCheck.ts:4`) |
+| 3 | Approval | 0 | | "Your company is approved to see jobs on Blueprint", with a set-up link that works 7 days | In production, the rule approves at once when the work email is tied to the website and the website shows the company deploys robots. Anything else goes to the owner's press (`server/utils/companyCheck.ts:2-6`). All four production decisions so far were the owner's (section 3c). On the harness the rule cannot read a `*.example.test` website, so approval always falls to the owner's press | Nothing until the email |
+| 4 | Open the link, tick Terms and Privacy, "Create account" | 2, and 1 tap on the email | 1 tick | a sign-in link | 3.2 s to create the account | The tick is the Terms acceptance that opens the jobs. There is no password |
+| 5 | Find jobs | 1 per job ("View job") | | "New job on Blueprint: <title>", one per job. Settings can limit this to jobs that fit its offer, or send one email a day | | Each card: title, kind, city and state, "Poster's email verified", how many questions were answered, chips (weight, rate, hours) and the description's first lines |
+| 6 | Read the job packet | 0 to 2 (unfold the description, open the visit list) | | | | The packet: the table in section 4 |
+| 7 | Optional: "Ask for a video" | 1 | | when the video lands | the site films | "You asked on December 7." The site gets one email on the first ask. Later asks show as a count on its page (`client/src/lib/videoAsk.ts:13`, `:31`) |
+| 8 | Answer: Apply, Not a fit or Need more details, then "Send" | 2 | 1 choice required. 5 optional: a note, how it charges, similar jobs, earliest start, what a visit must confirm. Two of them are filled from its offer | | | "The site decides. We remind it after three days and email you if it accepts." |
+| 9 | Optional, once: publish an offer with at least one kind of job. If it likes, "Agree to meet as soon as a site asks" | 3, and 1 more for the toggle | 1 required. The rest have defaults | | | The offer is public on its company page. Sites whose job fits see its terms |
+| 10 | When a site asks for its offer: open the email link, then "Confirm" | 1, and 1 tap on the email | | "A site asked for your offer: <title>" | the site's press | The terms it offered when the site asked |
+| 11 | The meeting | 0 | | "A site accepted your application" or "You agreed to meet a site that asked for your offer": the job, the site's email and the place it gave | under 0.4 s from the second press | The site's email and place. It has nothing else of the site before this email |
+
+Totals:
+
+| Path | Presses on Blueprint | Taps on an email | Fields required | Emails | Waits on a person |
+|---|---|---|---|---|---|
+| Once, to the first Apply | 7: Apply to see jobs, Apply, tick, Create account, View job, the answer, Send | 1 (approval) | 6: four on the application, the tick, the answer | 3 before the first job: application, approval, sign-in. Then one per new job | the approval (the rule, or the owner) |
+| Each further job | 3: View job, the answer, Send | 0 or 1 (the new-job email) | 1 | 1 per job | none |
+| Agreeing in advance to meet | 4 more, once: Publish your offer, a kind, the toggle, Publish. Then 0 for each site that asks | 0 | 1 (a kind) | the meeting email | the site's press |
+| A site asks; no advance agreement | 1 (Confirm) | 1 | 0 | "A site asked for your offer", then the meeting | its own press: reminded at 3 days, ended at 14 |
+
+### 3c. Production: does the loop run for real?
 
 Read 2026-12-07 at 20:10Z. Each line is compared with the read of
 2026-12-04 at 20:18Z (`docs/qa/stress-2026-12-04/production.md`).
@@ -198,7 +295,7 @@ added, or untouched.
 | S11 / C7 Installation and training | A simulation of the site is built if a company asks and the job has a video (`AGENTS.md:166-171`). (inference) It could help plan the install. | **untouched** (optional help) |
 | S12 Live and scale | Outcome questions at 14, 45 and 90 days record "Robot on site", "Robot doing the job" or "Robot stopped" (`AGENTS.md:195-196`). | **untouched**; measured |
 | new | The site proves its email (an emailed link or a 6-digit code) before the press that shares contact details (`AGENTS.md:52-61`). | **added** (privacy) |
-| new | The site waits for companies to answer. No answer is promised (`AGENTS.md:94-101`). | **added**; today the wait never ends (section 3) |
+| new | The site waits for companies to answer. No answer is promised (`AGENTS.md:94-101`). | **added**; today the wait never ends (section 3c) |
 | new | Both sides get up to three outcome questions after a meeting. | **added** (Blueprint's measure) |
 
 **Where the time goes (inference from section 2).** Blueprint works on S2 to
@@ -250,7 +347,7 @@ how many people. A company has none of it when it answers, and all of it is
 optional after that. (inference) The meeting then does what today's
 discovery call does, so a company should still learn these before it
 travels. In evidence, unknown: no outside company has read a packet
-(section 3).
+(section 3c).
 
 ## 5. Every Blueprint step, from first principles
 
@@ -302,15 +399,28 @@ one side something that side needs. If it does neither, it is friction.
 | S-10, S-26: past the 40th first email of a day, an unproven site gets no emailed link | site | the email plan, not a hard stop; only at volume (owner list 3) |
 | S-07: one case where the email says "press Accept" and the card shows "Accept this offer" | site | protects nothing |
 
-<!-- HARNESS_FRICTION -->
-_Pending: the harness walk's measured counts._
+### Friction found in the harness walk
+
+| Finding | Side | Protects | Evidence | Verdict |
+|---|---|---|---|---|
+| After the code, the site must press "Ask to meet" again ("Code accepted. Press the button again.") | site | The code protects privacy. The second press protects nothing, because the site has already chosen the company | `client/src/lib/jobLinkEmail.ts:61`, `client/src/components/site/ProofCode.tsx:101`; path A | **friction**: one press (gap G7) |
+| The code field appears only once a press is refused | site | none | path A, step 6 | small: the first email says the code is for accepting a company |
+| With no company able to see jobs, the tracker's current step reads "Companies looking" and the line under it "No responses yet". The tracker has its own line for that case, "No approved company can see it yet." (`client/src/lib/jobTracker.ts:22`, `:59`), but "No responses yet" replaces it (`client/src/components/site/SiteAnswer.tsx:426`). The line above the tracker does say that no approved company can see the job | site | none | site walk, `walk.log:35` | wording (gap G8) |
+| The home page's example job shows "6 views · 3 responses" (`client/src/components/site/PilotPreview.tsx:94`). A real job page shows no count of views (owner, 2026-12-01) | site | none | home page | wording (gap G8) |
+| A new-job email said "Poster's email not verified yet", while the page, read seconds later, said "verified". The email is written when it is queued | company | none | company walk: the outbox against `job.jsonl` | small |
+| "What counts as done" shows only when the site filled in the optional field. A description that says what success is does not fill it | company | none | `server/utils/companyJobPage.ts:386-387`, `client/src/pages/CompanyJob.tsx:444` | small: the company still reads it in the site's words (gap G9) |
+| A second offer on the same kind of job as the first was saved, though the page says "One offer per kind of job, up to three." | company | none | company walk, `offer.jsonl` "offer 2 same kind" | no effect on a site. A site sees one offer per company: the one whose kinds include its job's kind (`server/utils/companyOffers.ts:69-76`) |
+| The first look names the closest robot on paper: "Universal Robots UR10e. No robot clearly fits." It picks from a catalog that starts with conventional arms (`client/src/lib/robotSuggestions.ts:4-5`, `:15-25`) | site | none | site walk, `walk.log:35` | Only the site sees it, never a company. (inference) It can read as advice to buy a cobot rather than to wait for a deployment company |
+
+The walk also flagged an extra "applied" email beside "Meet". It is not
+friction: it is dropped at dispatch (section 3a).
 
 ## 6. Verdict
 
 **Today: not met.** Confidence high, because it rests on counts: no outside
 company can see a job, no real job is listed, no real job has an answer
 from an outside company, and no meeting has led to a site visit or a robot
-(section 3).
+(section 3c).
 
 **As built: partly met.** Confidence medium, because no outside company has
 used it.
@@ -320,8 +430,8 @@ used it.
   fields plus optional taps (section 4). Every step it adds protects privacy
   or rights, except the outcome questions, which are Blueprint's measure.
 - **The company.** It pays once (apply, approval, sign-in, Terms; each
-  protects privacy or rights). After that each job is a read and one press,
-  and a meeting can need no second press at all.
+  protects privacy or rights). After that each job is a read and three
+  presses (section 3b), and a meeting can need no press of its own at all.
 - **Untouched.** The slow, costly part: the trial, the site's internal
   approval, the contract, the installation. That is where today's deals
   stall (section 2).
@@ -337,12 +447,25 @@ is not stuck (`client/src/data/jobKindToday.ts`). For a company, Blueprint
 is easier than its own inbound only if the jobs come in volume; today there
 are none.
 
-**No step either side does not need?** Nearly. One step fails the test, the
-outcome questions, and it is kept on purpose as the only reading of the
-goal. One nudge is missing: approved companies that do not come in are not
-reminded. The other frictions show only at volume (section 5).
-<!-- HARNESS_VERDICT -->
-_Pending: the harness walk's measured counts._
+**No step either side does not need?** Nearly. Two steps fail the test.
+The outcome questions are kept on purpose, as the only reading of the goal.
+The second press after the code is one press too many (G7). One nudge is
+missing: approved companies that do not come in are not reminded. The other
+frictions show only at volume, or are matters of wording (section 5).
+
+**The harness puts numbers on "nearly".**
+
+- **The site.** The shortest path, from the home page to a meeting, is 4
+  presses, 1 tap on an email and 3 fields. The typical one is 10 presses,
+  3 of them optional taps.
+- **The company.** It pays once: 7 presses, 1 tap on an email and 6
+  fields. After that it is 3 presses a job, or none for a site that asks,
+  if it agreed in advance to meet.
+- **Waits.** Every machine wait after a press was under a second. The only
+  waits are people deciding.
+- **What fails the test.** One press, the second press after the code (G7),
+  and a few lines that say less, or more, than is true (G8, G9). None of
+  them stops a deployment.
 
 The problem is not the steps. The other side is not there. Blueprint's
 value is reach, and reach needs companies and jobs on both sides at once.
@@ -449,7 +572,11 @@ Today it has neither.
   from a call, video and a simulation of volume [1], [R]. With Blueprint a
   company presses "Ask for a video". The site gets one email and has to film
   and upload, and the company is emailed when the video lands
-  (`server/utils/videoAsks.ts:60-80`). <!-- HARNESS_VIDEO -->
+  (`server/utils/videoAsks.ts:60-80`).
+  On the harness the ask is one press. The company's page then says "You
+  asked on December 7.", and the site's page counts the companies that
+  asked. A simulation cannot be asked for until the video is there. The
+  time to a video was not measured: it is the site's.
 - **Side.** The company waits; the site has one more task.
 - **Smallest fix.** None in the design. Measure first: count video asks
   and the hours to the video.
@@ -484,8 +611,81 @@ to about four minutes after a restart).
   **Recommendation:** decide the email plan before outreach brings more
   than 40 new sites in a day. The rest can wait for volume.
 
-<!-- HARNESS_GAPS -->
-_Pending: the harness walk's measured counts._
+### Found in the harness walk, each smaller than G1 to G5
+
+### G7. One press too many after the code
+
+- **Evidence.** A site whose browser is not yet proven presses "Ask to
+  meet" or "Accept this offer" and is asked for the code. It types the
+  code, presses "Use code", and reads "Code accepted. Press the button
+  again." (`client/src/lib/jobLinkEmail.ts:61`; path A in section 3a). By
+  then the site has already chosen the company and the proof is done.
+- **Side.** The site: one more press, and one more place to stop.
+- **Smallest fix.** After a correct code typed beside a refused press, make
+  the press the site already made. The proof stays exactly as it is, so
+  the privacy stop is unchanged.
+- **Owner decision.** No, unless the second press was meant as a last look
+  before contact details go out. Nothing in the code says so.
+  **Recommendation:** make the press.
+
+### G8. Lines that say more, or less, than is true
+
+- **Evidence.**
+  - While no company can see the job, the tracker's current step reads
+    "Companies looking", and the line under it says "No responses yet". The
+    line written for that case, "No approved company can see it yet.", is
+    replaced (`client/src/components/site/SiteAnswer.tsx:426`,
+    `client/src/lib/jobTracker.ts:59`).
+  - The home page's example job shows "6 views", a count that a real job
+    page does not show (owner, 2026-12-01;
+    `client/src/components/site/PilotPreview.tsx:94`).
+- **Side.** The site: it may think companies are looking when none can.
+- **Smallest fix.** These are changes to words only:
+  - Under the tracker, show "No approved company can see it yet." when
+    that is so.
+  - Take the views count off the example, or label it as an example.
+- **Owner decision.** No for the tracker line. The example card is home
+  page copy, and the owner may want to keep it.
+  **Recommendation:** fix the tracker line, and ask the owner about the
+  example.
+
+### G9. The success rule comes only from the optional field
+
+- **Evidence.**
+  - The company page shows "What counts as done" only from the site's "Add
+    details" field (`server/utils/companyJobPage.ts:386-387`,
+    `client/src/pages/CompanyJob.tsx:444`).
+  - In the company walk, none of the three jobs had it, though one
+    description said what success was.
+  - 2 of 7 AI-robot process pages and 1 of 4 integrator sources ask about
+    success (section 2c), and a simulation needs a success rule.
+- **Side.** The company. It reads the success in the site's words, if the
+  site wrote it, but not under its own heading.
+- **Smallest fix.** The job brief already reads weight, rate and hours from
+  the words ("We read", `AGENTS.md:64-79`). Let it also read a stated
+  success into that heading, marked as read from the words.
+- **Owner decision.** No: it adds no question for the site.
+  **Recommendation:** low priority. First count how many descriptions state
+  a success.
+
+### G10. The audit walks pass when they fail
+
+- **Evidence.**
+  - Both audit walks finished as "passed" (5 and 1). Meanwhile the site
+    walk failed 9 steps and made no meeting, and the company walk failed
+    one.
+  - The site walk looks for words the pages no longer have: "start a job",
+    a code field that appears only after a refused press, and "Accept"
+    (`e2e/qa-stress/audit2-site-walk.spec.ts`, lines 233-236, 337-341 and
+    411-426).
+  - `QA_PACE` is read nowhere, so walk times are the specs' own sleeps.
+- **Side.** The owner. A stress test that trusts the runner's pass line
+  gets a wrong picture.
+- **Smallest fix.** This is test code only. Either:
+  - make each walk fail on a failed step and update the three lookups; or
+  - replace the site walk with `friction-2026-12-site.spec.ts`.
+- **Owner decision.** No. **Recommendation:** fix this before the next
+  stress test.
 
 ## 8. Sources
 
@@ -607,5 +807,23 @@ companies; union, safety-review or IT-review timings.
   `docs/qa/stress-2026-12-03/findings.md` (S-01 to S-36),
   `docs/qa/stress-2026-12-04/findings.md` on `claude/confident-tesla-ea6ohd`
   (S-37 to S-62).
-<!-- HARNESS_SOURCES -->
-_Pending: the harness walk's measured counts._
+### The harness walk
+
+- Run on 2026-12-07 at `6ad263b`. Each command ran after
+  `. ~/.blueprint-cloud/env.sh`:
+  - `QA_AUDIT2_EVIDENCE=<dir> bash scripts/qa/run-qa-stress-lanes.sh audit2-site-walk`:
+    628 s. The runner said "5 passed", but 9 steps failed and no meeting was
+    made.
+  - `QA_AUDIT2_EVIDENCE=<dir> bash scripts/qa/run-qa-stress-lanes.sh audit2-co-walk`:
+    867 s, "1 passed". 36 steps ran and 1 failed.
+  - `FRICTION_EVIDENCE=<dir> bash scripts/qa/run-qa-stress-lanes.sh friction-2026-12-site`:
+    85 s, 4 tests (paths A, B and C).
+- The evidence stayed in the session's scratch folder, not in the
+  repository: each step as a JSON line, the outbox rows with link tokens
+  masked, and screenshots at 390 and 1280 px. The commands above produce
+  it again. It is cited here by log and step:
+  - `walk.log:<line>` for the site walk;
+  - `offer.jsonl`, `job.jsonl` and `apply.jsonl` for the company walk;
+  - paths A, B and C for the new walk.
+- Every finding the walk reported was read against the code before it was
+  used here. One was dropped: the extra "applied" email (section 3a).
