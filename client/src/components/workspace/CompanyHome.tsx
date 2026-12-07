@@ -399,7 +399,8 @@ export function companyPageChecklist(offers: Extract<CompanyOffersState, { state
       ...(pastWork ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#past-work`, press: "Add past work" }) },
     { key: "booking", done: Boolean(offer?.bookingUrl), title: "Booking link",
       line: offer?.bookingUrl ? "Sites get it once you both agree to meet." : "Your calendar page. Sites get it once you both agree to meet.",
-      ...(offer?.bookingUrl ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#booking-link`, press: "Add a booking link" }) },
+      // The callout above already carries this press while it shows; the row keeps its line only.
+      ...(offer?.bookingUrl || bookingNudgeShown(offers) ? {} : { href: `${DEPLOYMENT_OFFER_PATH}#booking-link`, press: "Add a booking link" }) },
   ];
 }
 

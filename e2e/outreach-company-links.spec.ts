@@ -133,6 +133,7 @@ test("2. the invitation link: GET, HEAD and a scanner's load create nothing; Acc
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible({ timeout: 30_000 });
   // One screen: name and company are filled in from the application, no box to tick; one press.
   await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByText(/^By pressing/)).toHaveText("By pressing Accept and see jobs or Continue with Google, you agree to the Terms and Privacy Policy and confirm you are authorized to create this company’s account.");
   await page.getByRole("button", { name: /^Accept and see jobs/ }).click();
   await expect(page).toHaveURL(/\/contact\/robot-team/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "No jobs yet." })).toBeVisible({ timeout: 30_000 });

@@ -35,8 +35,8 @@ describe("invitation-only account creation", () => {
     expect(screen.getByLabelText("Company")).toHaveValue("Robot Co");
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
-    expect(screen.getByText(/I agree to the/)).toHaveTextContent("I agree to the Terms and Privacy Policy and am authorized to create this company’s account.");
-    const statement = screen.getByText(/I agree to the/);
+    const statement = screen.getByText(/By pressing/);
+    expect(statement).toHaveTextContent("By pressing Accept and see jobs or Continue with Google, you agree to the Terms and Privacy Policy and confirm you are authorized to create this company’s account.");
     expect(statement.querySelector('a[href="/terms"]')).not.toBeNull(); expect(statement.querySelector('a[href="/privacy"]')).not.toBeNull();
     expect(screen.getByRole("button", { name: "Accept and see jobs" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Continue with Google" })).toBeVisible();
@@ -127,7 +127,7 @@ describe("invitation-only account creation", () => {
     mocks.workspace.mockRejectedValueOnce(new Error("Try again"));
     await openInvitation();
     fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" })); await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("button", { name: "Finish setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and see jobs" }));
     await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
     expect(mocks.custom).toHaveBeenCalledTimes(1); expect(mocks.invitation.mock.calls.filter(call => call[0] === "redeem")).toHaveLength(1);
   });

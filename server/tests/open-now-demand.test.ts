@@ -4,7 +4,7 @@
  * folds into elsewhere; nothing else leaves the server. OFFLINE: the counting, the cache and the real route with its read scripted.
  */
 import express from "express";
-import { type Server } from "node:http";
+import http, { type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }));
@@ -74,14 +74,24 @@ describe("GET /api/public/open-now", () => {
   afterAll(() => new Promise<void>(resolve => server.close(() => resolve())));
   beforeEach(() => { resetOpenNowDemandCache(); read.reads = 0; read.rows = []; });
 
-  it("answers counts only, cached about ten minutes, read once for two requests", async () => {
+  it("answers counts only, never kept by a browser without asking again, read once for two requests", async () => {
     read.rows = [...times(3, () => row("Palletize cartons", "TX")), row("Palletize cartons", null)];
     const first = await fetch(base);
-    expect(first.headers.get("cache-control")).toBe("public, max-age=600");
+    expect(first.headers.get("cache-control")).toBe("private, no-cache");
     expect(await first.json()).toEqual({ total: 4, kinds: [{ kind: "Palletize cartons", kindKey: "palletizing", count: 4,
       states: [{ code: "TX", name: "Texas", count: 3 }], elsewhere: 1 }] });
     await fetch(base);
     expect(read.reads).toBe(1);
+  });
+
+  it("answers an unchanged count with 304 when the browser asks again", async () => {
+    read.rows = times(3, () => row("Palletize cartons", "TX"));
+    const tag = (await fetch(base)).headers.get("etag");
+    expect(tag).toBeTruthy();
+    // A browser's revalidation, as a plain request (fetch keeps a 304 from its caller).
+    const status = await new Promise<number>((resolve, reject) => http.get(base, { headers: { "If-None-Match": tag! } },
+      response => { response.resume(); resolve(response.statusCode ?? 0); }).on("error", reject));
+    expect(status).toBe(304);
   });
 
   it("answers no kinds when nothing is listed", async () => {

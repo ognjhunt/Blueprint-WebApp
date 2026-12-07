@@ -42,7 +42,9 @@ test('valid invitations fix the email and team type despite query overrides', as
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   await expect(page.getByLabel('Your name')).toHaveValue('Alex');
   await expect(page.getByLabel('Company')).toHaveValue('Approved Co');
+  await expect(page.getByText(/^By pressing/)).toHaveText("By pressing Accept and see jobs or Continue with Google, you agree to the Terms and Privacy Policy and confirm you are authorized to create this company’s account.");
   await expect(page.getByRole('button', { name: 'Accept and see jobs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
 });
 test('expired or revoked invitations expose no account-creation form', async ({ page }) => {
   await page.route('**/api/csrf', route => route.fulfill({ json: { csrfToken: 'test' } }));

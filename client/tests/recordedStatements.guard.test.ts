@@ -148,8 +148,10 @@ const INLINE_STATEMENTS: Array<{ version: string; file: string; tag: string; tex
   // v2 (launch copy, owner approval in the consent pull request): sign-up says "company" for "organization". The v1
   // text is SUPERSEDED_IN_PLACE.
   // Owner, 2026-12-07 (approved means in): the same words, no box, beside the one press "Accept and see jobs" that records them.
-  { version: "terms and privacy acceptance v2", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "p",
-    text: "I agree to the Terms and Privacy Policy and am authorized to create this company’s account." },
+  // v3 (owner, 2026-12-07, the sign-in-wrap pattern): the statement names the two presses that record the agreement. v2 is
+  // SUPERSEDED_IN_PLACE.
+  { version: "terms and privacy acceptance v3", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "p",
+    text: "By pressing Accept and see jobs or Continue with Google, you agree to the Terms and Privacy Policy and confirm you are authorized to create this company’s account." },
 ];
 
 /**
@@ -188,9 +190,12 @@ const RETIRED_INLINE_STATEMENTS = [
  * retired check cannot tell them apart. Their texts stay here as the record of what was agreed under each version; the
  * element that carried each one must no longer say it, and the newer version is pinned in INLINE_STATEMENTS.
  */
-const SUPERSEDED_IN_PLACE = [
-  { version: "terms and privacy acceptance", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "p",
+const SUPERSEDED_IN_PLACE: Array<{ version: string; file: string; tag: string; text: string; by?: string }> = [
+  { version: "terms and privacy acceptance", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "p", by: "terms and privacy acceptance v3",
     text: "I agree to the Terms and Privacy Policy and am authorized to create this organization’s account." },
+  // v2, replaced by v3 on 2026-12-07 (owner). v3 does not begin with the same words, so `by` names the version that took its place.
+  { version: "terms and privacy acceptance v2", file: "client/src/pages/RobotTeamSignUpFlow.tsx", tag: "p", by: "terms and privacy acceptance v3",
+    text: "I agree to the Terms and Privacy Policy and am authorized to create this company’s account." },
 ];
 
 /** JSX text as React renders it: lines trimmed where they meet a newline, whitespace-only lines dropped. */
@@ -367,10 +372,11 @@ describe("recorded statements keep their exact text under their version", () => 
       expect(fs.readFileSync(path.join(ROOT, "client/src", file), "utf8").replace(/\s+/g, " "), file).not.toContain(anchor);
   });
 
-  it.each(SUPERSEDED_IN_PLACE)("superseded: $version is no longer said in $file", ({ file, tag, text }) => {
+  it.each(SUPERSEDED_IN_PLACE)("superseded: $version is no longer said in $file", ({ file, tag, text, by }) => {
     const source = fs.readFileSync(path.join(ROOT, file), "utf8");
     expect(carrierTexts(source, tag, text)).not.toContain(text);
-    expect(INLINE_STATEMENTS.some(row => row.file === file && row.tag === tag && row.text !== text && anchorOf(row.text) === anchorOf(text)), file).toBe(true);
+    expect(INLINE_STATEMENTS.some(row => row.file === file && row.tag === tag && row.text !== text
+      && (by ? row.version === by : anchorOf(row.text) === anchorOf(text))), file).toBe(true);
   });
 
   it("covers every task confirmation version the intake accepts", () => {

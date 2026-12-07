@@ -110,9 +110,10 @@ export default function RobotTeamSignUpFlow() {
           {/* The name and company come from the application, to change if they are not right. */}
           <div><label htmlFor="contactName">Your name</label><input id="contactName" value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={160} disabled={busy} /></div>
           <div><label htmlFor="organizationName">Company</label><input id="organizationName" value={organization} onChange={e => setOrganization(e.target.value)} autoComplete="organization" maxLength={160} disabled={busy} /></div>
-          {/* The statement as the box carried it, now beside the one button that records it. */}
-          <p className="auth-signup-statement">I agree to the <a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a> and <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a> and am authorized to create this company’s account.</p>
-          <button className="auth-primary" type="submit" disabled={busy}>{busy ? "Saving…" : account.current ? "Finish setup" : "Accept and see jobs"}<ArrowRight size={18} aria-hidden="true" /></button>
+          {/* Sign-in wrap (owner, 2026-12-07): the sentence names both presses that record the agreement, and both buttons keep
+              these labels while busy or after a retry, so it never names a button that is not there. */}
+          <p className="auth-signup-statement">By pressing Accept and see jobs or Continue with Google, you agree to the <a href={TERMS_URL} target="_blank" rel="noreferrer">Terms</a> and <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a> and confirm you are authorized to create this company’s account.</p>
+          <button className="auth-primary" type="submit" disabled={busy} aria-busy={busy}>Accept and see jobs<ArrowRight size={18} aria-hidden="true" /></button>
         </form>
         <div className="auth-divider"><span>or</span></div>
         <button className="auth-google" type="button" disabled={busy} onClick={() => void submit(true)}>Continue with Google</button>

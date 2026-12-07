@@ -157,6 +157,7 @@ test("a deployment company's journey, round 2, measured", async ({ browser, requ
     await cpage.goto(local(urlIn(body, /\/signup\/business\?invitation=/)!));
     await cpage.getByRole("heading", { name: "Create your account" }).waitFor({ timeout: 30_000 });
     await shoot(cpage, "c01-create-account");
+    await cpage.getByText(/^By pressing Accept and see jobs or Continue with Google, you agree to the Terms/).waitFor();
     const started = Date.now();
     await cpage.getByRole("button", { name: /^Accept and see jobs/ }).click();
     await cpage.waitForURL(/\/contact\/robot-team|\/app|\/jobs/, { timeout: 30_000 });
