@@ -37,6 +37,7 @@ import { withFirebaseAuthHeaders } from "@/lib/firebaseAuthHeaders";
 import { JOB_DESCRIPTION_MAX_LENGTH, jobDescriptionCount, jobDescriptionHasWords, jobDescriptionTooLong } from "@/lib/jobDescriptionLimit";
 import { jobFromLink } from "@/lib/jobLink";
 import { JobExampleChips } from "@/components/site/JobExampleChips";
+import { hasJobBlank } from "@/lib/jobExamples";
 import {
   CAPTURE_VIDEO_ACCEPT,
   captureTokenFromUrl,
@@ -151,8 +152,9 @@ export const DESCRIBE_HELPS = [
   "How often, and for how long",
   "Anything unusual",
 ] as const;
+export const DESCRIBE_EXAMPLE_LABEL = "Example";
+/** The worked example, one sentence a line, shown quoted under its "Example" caption (owner, 2026-12-07). */
 export const DESCRIBE_EXAMPLE = [
-  "For example:",
   "Pick up each sealed carton (about 16 × 12 × 10 inches, up to 25 lb) from the end of the packing conveyor and stack it on the pallet by the dock door, five layers high, labels facing out.",
   "About 300 cartons an hour, over two 8-hour shifts.",
   "The conveyor stops if a carton is not taken off within 20 seconds.",
@@ -215,6 +217,9 @@ export const DRAFT_NOT_SENT_HERE = "What you typed in this tab was not sent. The
 export const JOB_NOT_SAVED = "Your job was not saved.";
 
 /** Said under the description box when its words came from the link the person opened (`jobFromLink`; owner, 2026-12-05). */
+/** Said under the box while a `[ ]` blank from a starter is left in the words (owner, 2026-12-07): a nudge, never a stop. */
+export const FILL_BLANKS_LINE = "Fill in each [ ] with your job's details, then add anything else about your site.";
+
 export const JOB_FROM_LINK_LINE = "Filled in from your link. Change anything that isn't right.";
 
 export function SiteCaptureStart({ onSavedChange }: { onSavedChange?: (saved: boolean) => void } = {}) {
@@ -334,6 +339,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       // A restored description over the limit says so at once (stress test A-7): the draft keeps it as typed.
       const length = saved.draft.task.trim().length;
       setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null);
+      setTaskBlank(hasJobBlank(saved.draft.task));
       if (restore || !fillFromLink(saved)) void retain(saved);
       return;
     }
@@ -360,7 +366,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     if (!words) return false;
     const next: SiteCaptureRecovery = { ...base, savedAt: Date.now(), draft: { ...base.draft, task: words } };
     if (!siteCaptureRecoveryFits(next)) return false;
-    setTaskLength(words.length);
+    setTaskLength(words.length); setTaskBlank(hasJobBlank(words));
     setFromLink(true);
     setResetVersion(value => value + 1);
     void retain(next);
@@ -498,6 +504,8 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
   });
   // The description's length as the routes count it, for the counter shown only near the limit (owner, 2026-11-30).
   const [taskLength, setTaskLength] = useState(() => initial.draft.task.trim().length);
+  // Whether a `[ ]` blank from a starter is still in the words: the nudge under the box (owner, 2026-12-07).
+  const [taskBlank, setTaskBlank] = useState(() => hasJobBlank(initial.draft.task));
   const taskCount = jobDescriptionCount(taskLength);
   // An address we accept but that is likely mistyped (a Gmail name of an unusual length): said in the helper's place,
   // never blocking. Shown when the person leaves the field or presses the button.
@@ -558,7 +566,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
     setPending(other.pending);
     if (changed && resetChanged) {
       setClaudeConsent(false); setSolAgentsConsent(false);
-      setTaskLength(String(other.draft.task ?? "").trim().length);
+      setTaskLength(String(other.draft.task ?? "").trim().length); setTaskBlank(hasJobBlank(String(other.draft.task ?? "")));
       setFootage(null); setFromLink(false); setResetVersion(value => value + 1);
     }
   }
@@ -621,6 +629,7 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
       const length = fresh.draft.task.trim().length;
       setPending(null); setState({ status: "idle" }); setEmailError(null); setEmailHint(null);
       setTaskError(length > JOB_DESCRIPTION_MAX_LENGTH ? jobDescriptionTooLong(length) : null); setTaskLength(length);
+      setTaskBlank(hasJobBlank(fresh.draft.task));
       setClaudeConsent(false); setSolAgentsConsent(false);
       setUnsentHere(false);
       setMethod("phone"); setRegion(restoredRegion(fresh.draft)); setRegionManuallySet(fresh.draft.regionManuallySet);
@@ -1172,17 +1181,18 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
           <div className="bare-field dj-describe">
             <label className="bare-label" htmlFor="start-task">{DESCRIBE_LABEL}</label>
             <BareGrowingTextarea id="start-task" name="startTask" defaultValue={recovery.current.draft.task} rows={DESCRIBE_ROWS} maxRows={18} required
-              aria-describedby={taskError ? "start-task-error" : taskCount ? "start-task-count" : undefined}
+              aria-describedby={[taskError ? "start-task-error" : taskCount ? "start-task-count" : "", taskBlank ? "start-task-blanks" : ""].filter(Boolean).join(" ") || undefined}
               aria-invalid={taskError ? true : undefined}
               onChange={event => {
                 const length = event.currentTarget.value.trim().length;
-                setTaskLength(length);
+                setTaskLength(length); setTaskBlank(hasJobBlank(event.currentTarget.value));
                 if (length > JOB_DESCRIPTION_MAX_LENGTH) setTaskError(jobDescriptionTooLong(length));
                 else if (taskError) setTaskError(null);
               }}
               placeholder={DESCRIBE_PLACEHOLDER} />
             {taskError ? <p className="bare-field-error" role="alert" id="start-task-error">{taskError}</p>
               : taskCount && <p className="bare-helper dj-describe-count" id="start-task-count">{taskCount}</p>}
+            {taskBlank && <p className="dj-fill-blanks" id="start-task-blanks">{FILL_BLANKS_LINE}</p>}
             {fromLink && <p className="bare-helper" id="start-task-from-link">{JOB_FROM_LINK_LINE}</p>}
             {/* While the box is empty (2026-12-06 redesign): six example jobs, each filling the box to edit; no extra step. */}
             {taskLength === 0 && <JobExampleChips textareaId="start-task" />}
@@ -1198,7 +1208,10 @@ function SiteCaptureStartForm({ storageKey, onSavedChange }: { storageKey: strin
                   <ul className="dj-describe-helps" aria-labelledby="start-task-helps-title">
                     {DESCRIBE_HELPS.map(line => <li key={line}>{line}</li>)}
                   </ul>
-                  <p className="dj-describe-example">{DESCRIBE_EXAMPLE}</p>
+                  <figure className="dj-describe-example">
+                    <figcaption>{DESCRIBE_EXAMPLE_LABEL}</figcaption>
+                    <blockquote>{DESCRIBE_EXAMPLE}</blockquote>
+                  </figure>
                 </div>
               </details>
               <details className="dj-describe-more dj-more">

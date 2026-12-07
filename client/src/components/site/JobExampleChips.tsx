@@ -1,10 +1,10 @@
-import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE } from "@/lib/jobExamples";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, firstJobBlank } from "@/lib/jobExamples";
 import { JobExampleIconFor } from "./PublicParts";
 
 /**
  * The six example jobs on the posting form, offered only while the description box is empty (2026-12-06 redesign).
- * A press puts the example's words in the box, as typing would (the form's own change handlers run), and moves the
- * cursor there for the site to edit. Nothing is posted: the site still presses "Post my job" itself.
+ * A press puts the example's words in the box, as typing would (the form's own change handlers run), and selects the
+ * first `[ ]` blank for the site to fill in (owner, 2026-12-07). Nothing is posted: the site still presses "Post my job" itself.
  */
 export function JobExampleChips({ textareaId }: { textareaId: string }) {
   function fill(words: string) {
@@ -14,7 +14,9 @@ export function JobExampleChips({ textareaId }: { textareaId: string }) {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(box, words);
     box.dispatchEvent(new Event("input", { bubbles: true }));
     box.focus();
-    box.setSelectionRange(words.length, words.length);
+    // The first blank is selected, brackets included, so the next keystroke replaces it.
+    const blank = firstJobBlank(words);
+    box.setSelectionRange(blank ? blank.start : words.length, blank ? blank.end : words.length);
   }
   return <div className="job-example-chips" role="group" aria-labelledby={`${textareaId}-examples`}>
     <p className="bare-helper" id={`${textareaId}-examples`}>{JOB_EXAMPLES_TITLE}</p>

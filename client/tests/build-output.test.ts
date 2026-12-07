@@ -319,7 +319,7 @@ describe("build output", () => {
     expect(homeHtml).toContain("Choose who to meet");
     expect(homeHtml).toContain("Free for sites and for deployment companies.");
     // The 2026-12-06 redesign: the six example jobs, each side's steps.
-    expect(homeHtml).toContain("Start from an example");
+    expect(homeHtml).toContain("Start from an example, then fill in the blanks");
     expect(homeHtml).toContain("Answer jobs");
     // The fine line is gone (owner, 2026-11-12: "why do we have this???: We take pick-up-and-put-down jobs best.
     // Nothing here is a test at your site or a safety check. is this just outdated?"); the Terms keep their own sentence.

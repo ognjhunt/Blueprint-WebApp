@@ -185,7 +185,15 @@ unusual; never required) and a worked example behind one quiet line under the
 box, "What helps ›", which opens them in place, so "Post my job" is above the
 fold on a phone (owner, 2026-11-30), and shows a counter only near the 5,000-character
 limit; nothing a site or a company reads asks for one sentence
-(`client/tests/jobDescriptionWords.guard.test.ts`). A company reads the
+(`client/tests/jobDescriptionWords.guard.test.ts`). The worked example stands out
+as an example (owner, 2026-12-07): an "Example" caption over the words, quoted
+with a left rule on a light tint, a sentence a line, under "What helps ›". The
+six "Start from an example" starters are fill-in templates (owner, 2026-12-07):
+a sentence for the kind of job, then a line for each of the four helps, with
+`[ ]` blanks the site fills in, so it adds to them and makes them fit its exact
+job. A starter pressed in the box selects its first blank, and while any blank is
+left one line under the box says to fill each in (`FILL_BLANKS_LINE`); that is a
+nudge only, and posting is never blocked by a blank left in the text. A company reads the
 description whole on the job's page under "The job, in the site's words",
 folded after about six lines with "Show the whole description", never cut
 silently (`FoldedDescription`); the site's "What companies read" folds it the

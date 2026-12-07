@@ -373,7 +373,8 @@ ol.bare-steps { list-style: none; margin: 0; padding: 0; counter-reset: bare-ste
    sits on its own line above the row (2026-12-06: beside it, it wrapped onto two lines and squeezed the row at 390 wide). */
 @media (max-width: 640px) {
   .job-example-chips { min-width: 0; }
-  .job-example-chips > p { margin: 0; line-height: 1.3; }
+  /* "Start from an example, then fill in the blanks" (owner, 2026-12-07) is longer: 12 px keeps it on one line at 390. */
+  .job-example-chips > p { margin: 0; line-height: 1.3; font-size: 12px; white-space: nowrap; }
   .job-example-chips ul { min-width: 0; flex-wrap: nowrap; overflow-x: auto; margin: 4px 0 0; padding: 2px 2px 2px 0; scrollbar-width: none; }
   .job-example-chips ul::-webkit-scrollbar { display: none; }
   .job-example-chips li { flex: none; }

@@ -72,7 +72,15 @@
 .dj-describe-helps li { margin: 0; display: list-item; }
 .dj-describe-helps li + li { margin-top: 2px; }
 .dj-describe-more-body p { margin: 0; }
-.dj-describe-more-body .dj-describe-example { margin-top: 8px; white-space: pre-line; }
+/* The worked example reads as an example (owner, 2026-12-07): a small caption, then the words quoted, on the tint and
+   left rule of a sample job (`.company-job-success`), one sentence a line, apart from the helper text above it. */
+.dj-describe-more-body .dj-describe-example { margin: 12px 0 4px; }
+.dj-describe-example figcaption { margin: 0 0 4px; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--bare-green, #203d2e); }
+.dj-describe-example blockquote { margin: 0; padding: 10px 12px; border-left: 3px solid #7b9480; border-radius: 0 8px 8px 0;
+  background: #f2f5ee; color: var(--bare-ink, #22251e); font-size: 15px; line-height: 1.45; white-space: pre-line; }
+/* The nudge while a [ ] blank is left: stronger than a helper, not an error. */
+.dj-fill-blanks { margin: 6px 0 0; font-size: 14px; line-height: 1.4; font-weight: 600; color: var(--bare-green, #203d2e); }
 .dj-account-line { padding: 12px 0; margin: 0; }
 .dj-more { margin-top: 0; }
 .dj-start .bare-button { min-height: 56px; font-size: 18px; border-radius: 10px; }

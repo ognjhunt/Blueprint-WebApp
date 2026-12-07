@@ -16,7 +16,7 @@ test("homepage explains the offer and shows both paths and a labeled example", a
   await expect(starts).toHaveCount(2);
   for (const start of await starts.all()) await expect(start).toHaveAttribute("href", "/post");
   await expect(main.getByRole("link", { name: "I deploy robots" }).first()).toHaveAttribute("href", "/jobs");
-  await expect(main.getByRole("list", { name: "Start from an example" }).getByRole("link")).toHaveCount(6);
+  await expect(main.getByRole("list", { name: "Start from an example, then fill in the blanks" }).getByRole("link")).toHaveCount(6);
   const steps = main.getByRole("list", { name: "How it works for sites" }).getByRole("listitem");
   await expect(steps).toHaveCount(3);
   // Describe and post (owner, 2026-11-29): a video is optional, a small aside under the steps.

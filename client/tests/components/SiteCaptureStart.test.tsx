@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetClientEnvCacheForTests } from "@/lib/client-env";
 
-import { JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
-import { JOB_EXAMPLES } from "@/lib/jobExamples";
+import { DESCRIBE_EXAMPLE, FILL_BLANKS_LINE, JOB_FROM_LINK_LINE, PLACE_CHOOSE_FROM_LIST, PLACE_NOT_FOUND, SiteCaptureStart } from "@/components/site/SiteCaptureStart";
+import { JOB_EXAMPLES, JOB_EXAMPLES_TITLE, firstJobBlank } from "@/lib/jobExamples";
 import { SITE_PLACE_REQUIRED } from "@/lib/intakeFieldLimits";
 import { newSiteCaptureRecovery, siteCaptureDraftKey } from "@/lib/siteCaptureDraft";
 import { RECORDING_RIGHTS_STATEMENT } from "@/lib/recordingRightsStatement";
@@ -861,10 +861,15 @@ describe("the job's description invites detail", () => {
       "How often, and for how long",
       "Anything unusual",
     ]);
+    // The worked example is marked as one (owner, 2026-12-07): an "Example" caption over the words, quoted, a line a sentence.
     const example = more.querySelector(".dj-describe-example")!;
-    expect(example.textContent!.split("\n").length).toBeGreaterThanOrEqual(3);
-    expect(example.textContent).toMatch(/^For example:/);
-    expect(example.textContent).toMatch(/\b(?:lb|inches)\b/);
+    expect(example.tagName).toBe("FIGURE");
+    expect(example.querySelector("figcaption")).toHaveTextContent("Example");
+    const quote = example.querySelector("blockquote")!;
+    expect(quote.textContent).toBe(DESCRIBE_EXAMPLE);
+    expect(quote.textContent!.split("\n")).toHaveLength(3);
+    expect(quote.textContent).toMatch(/\b(?:lb|inches)\b/);
+    expect(example.textContent).not.toMatch(/For example/);
     // No line under it asks to be agreed to (owner, 2026-12-01): the press under the one line confirms the description.
     expect(document.querySelector("#start-task-help")).toBeNull();
     expect(screen.queryByText(/Typing it confirms/)).toBeNull();
@@ -2438,14 +2443,52 @@ describe("the kind of robot, under Add details", () => {
 describe("example jobs on the posting form", () => {
   it("offers the six examples while the box is empty, fills the box from one, then steps aside", async () => {
     await renderReady(<SiteCaptureStart />);
-    const examples = screen.getByRole("group", { name: "Start from an example" });
+    const examples = screen.getByRole("group", { name: JOB_EXAMPLES_TITLE });
     expect(within(examples).getAllByRole("button").map(button => button.textContent)).toEqual(JOB_EXAMPLES.map(example => example.title));
     fireEvent.click(within(examples).getByRole("button", { name: "Fold towels and linens" }));
     await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[1].starter));
     expect(document.activeElement).toBe(document.querySelector("#start-task"));
-    await waitFor(() => expect(screen.queryByRole("group", { name: "Start from an example" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeNull());
     expect(fetchMock).not.toHaveBeenCalled();
     describeTask("");
-    await waitFor(() => expect(screen.getByRole("group", { name: "Start from an example" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).toBeInTheDocument());
+  });
+
+  it("selects the first blank after a press, and asks for the blanks only while one is left", async () => {
+    await renderReady(<SiteCaptureStart />);
+    const box = () => document.querySelector<HTMLTextAreaElement>("#start-task")!;
+    expect(screen.queryByText(FILL_BLANKS_LINE)).toBeNull();
+    fireEvent.click(within(screen.getByRole("group", { name: JOB_EXAMPLES_TITLE })).getByRole("button", { name: "Fold towels and linens" }));
+    await waitFor(() => expect(box()).toHaveValue(JOB_EXAMPLES[1].starter));
+    const blank = firstJobBlank(JOB_EXAMPLES[1].starter)!;
+    expect(box().value.slice(box().selectionStart, box().selectionEnd))
+      .toBe("[which pieces, their sizes, and whether they come tangled or damp]");
+    expect([box().selectionStart, box().selectionEnd]).toEqual([blank.start, blank.end]);
+    expect(document.activeElement).toBe(box());
+    expect(screen.getByText(FILL_BLANKS_LINE)).toBeInTheDocument();
+    expect(box()).toHaveAttribute("aria-describedby", expect.stringContaining("start-task-blanks"));
+    // Blanks left in never stop the button.
+    expect(screen.getByRole("button", { name: "Post my job" })).toBeEnabled();
+    // Every blank filled: the line goes. One typed back: it returns.
+    describeTask(JOB_EXAMPLES[1].starter.replace(/\[[^\]\n]*\]/g, "300"));
+    await waitFor(() => expect(screen.queryByText(FILL_BLANKS_LINE)).toBeNull());
+    describeTask("Fold towels, about [number] an hour");
+    await waitFor(() => expect(screen.getByText(FILL_BLANKS_LINE)).toBeInTheDocument());
+  });
+
+  it("asks for the blanks when the box was filled from a link or restored from a saved draft", async () => {
+    window.history.replaceState(null, "", `/post?job=${encodeURIComponent(JOB_EXAMPLES[2].starter)}`);
+    try {
+      await renderReady(<SiteCaptureStart />);
+      await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[2].starter));
+      await waitFor(() => expect(screen.getByText(FILL_BLANKS_LINE)).toBeInTheDocument());
+    } finally { window.history.replaceState(null, "", "/"); }
+  });
+
+  it("asks for the blanks when a saved draft still holds one", async () => {
+    seedDraft(null, { task: JOB_EXAMPLES[0].starter, location: "Austin, TX", email: "draft@example.test" });
+    await renderReady(<SiteCaptureStart />);
+    await waitFor(() => expect(document.querySelector("#start-task")).toHaveValue(JOB_EXAMPLES[0].starter));
+    await waitFor(() => expect(screen.getByText(FILL_BLANKS_LINE)).toBeInTheDocument());
   });
 });
