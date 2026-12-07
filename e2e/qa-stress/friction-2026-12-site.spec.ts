@@ -178,8 +178,9 @@ test("A typical: home -> post -> taps -> job page -> Ask to meet -> code -> comp
   await shot(a.page, "A-07-requested");
   const rows = await emailsOf(request, a.email);
   log("A emails to the site now (after Ask to meet #2, before the company confirms)", { rows, coRows: await emailsOf(request, companies.elm.email), text: await text(a.page, 1800) });
-  const conf = await companyPilotPress(request, companies.elm, a.requestId, "confirm");
+  // From before the Confirm request, as B and C time from before their press.
   const t3 = Date.now();
+  const conf = await companyPilotPress(request, companies.elm, a.requestId, "confirm");
   log("A company Confirm (API)", { status: conf.status, body: conf.body });
   for (let i = 0; i < 20; i++) { const r = await outboxTo(request, a.email); if (r.some(x => /^Meet /.test(x.subject))) break; await new Promise(res => setTimeout(res, 300)); }
   const siteRows = await outboxTo(request, a.email);
