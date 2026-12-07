@@ -22,18 +22,21 @@ describe("the page for deployment companies", () => {
     const sample = screen.getByRole("region", { name: "Sample jobs" });
     expect(sample).toHaveAttribute("id", "sample-job");
     const tabs = within(sample).getAllByRole("tab");
-    expect(tabs.map(tab => tab.textContent)).toEqual(["Fold towels", "Palletize cases", "Portion curries", "Move totes", "Load parts"]);
+    expect(tabs.map(tab => tab.textContent)).toEqual(["Palletize cases", "Portion curries", "Move totes", "Load parts", "Fold towels"]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     for (const tab of tabs.slice(1)) expect(tab).toHaveAttribute("aria-selected", "false");
     expect(tabs[0]).toHaveAttribute("aria-controls", "sample-job-panel");
     expect(within(sample).getAllByRole("tabpanel")).toHaveLength(1);
     expect(within(sample).getByText("1 of 5")).toBeVisible();
-    expect(within(sample).getByRole("heading", { name: "Fold towels from finished laundry loads" })).toBeVisible();
-    expect(within(sample).getByText("Not a live job. No site posted it on Blueprint. Written from a customer story Dyna Robotics published about its robot at a laundromat in Sacramento, California. Neither company is connected with Blueprint.")).toBeVisible();
-    expect(within(sample).getByText("Sacramento, California")).toBeVisible();
-    const story = within(sample).getByRole("link", { name: /^Read it on Dyna Robotics' site/ });
-    expect(story).toHaveAttribute("href", "https://www.dyna.co/news/monster-laundry");
-    expect(within(sample).getByText(/^Source: Dyna Robotics, "Customer Testimonial: Monster Laundry", October 2025\.$/)).toBeVisible();
+    expect(within(sample).getByRole("heading", { name: "Palletize cases at the end of a line" })).toBeVisible();
+    expect(within(sample).getByText("Not a live job. Written from a customer story Tutor Intelligence published about its robot at a packaging and fulfillment site in Dallas, Texas. Neither company is connected with Blueprint.")).toBeVisible();
+    expect(within(sample).getByText("Dallas, Texas")).toBeVisible();
+    const story = within(sample).getByRole("link", { name: /^Watch it on Tutor Intelligence's site/ });
+    expect(story).toHaveAttribute("href", "https://tutorintelligence.com/palletizing");
+    expect(within(sample).getByText(/^Source: Tutor Intelligence, its palletizing page and Productiv case study/)).toBeVisible();
+    // The official video leads, right after the meta line, and loads nothing from YouTube but its thumbnail until pressed.
+    expect(within(sample).getByRole("button", { name: /^Play video: Productive From Day One/ })).toBeVisible();
+    expect(within(sample).getByText("Video: Tutor Intelligence on YouTube.")).toBeVisible();
     // A live job's simulation is named, never imitated: no viewer, download or result on the sample. No first look.
     expect(within(sample).queryByRole("link", { name: /Download|View the simulation/ })).toBeNull();
     expect(sample).not.toHaveTextContent(/Tested it|first look|in a minute|busiest/);
@@ -46,11 +49,14 @@ describe("the page for deployment companies", () => {
     fireEvent.click(within(sample).getByRole("tab", { name: "Portion curries" }));
     expect(within(sample).getByRole("tab", { name: "Portion curries" })).toHaveAttribute("aria-selected", "true");
     expect(within(sample).getByRole("heading", { name: "Portion curries into two-compartment trays" })).toBeVisible();
-    expect(within(sample).queryByText("Fold towels from finished laundry loads")).toBeNull();
-    expect(within(sample).getByText("3 of 5")).toBeVisible();
+    expect(within(sample).queryByText("Palletize cases at the end of a line")).toBeNull();
+    expect(within(sample).getByText("2 of 5")).toBeVisible();
     fireEvent.click(within(sample).getByRole("button", { name: "Next" }));
+    expect(within(sample).getByText("3 of 5")).toBeVisible();
     expect(within(sample).getByRole("heading", { name: "Move totes in a warehouse" })).toBeVisible();
     expect(within(sample).queryByText("Portion curries into two-compartment trays")).toBeNull();
+    fireEvent.click(within(sample).getByRole("button", { name: "Next" }));
+    expect(within(sample).getByText("4 of 5")).toBeVisible();
     fireEvent.click(within(sample).getByRole("button", { name: "Next" }));
     expect(within(sample).getByText("5 of 5")).toBeVisible();
     expect(within(sample).getByRole("button", { name: "Next" })).toBeDisabled();
@@ -70,18 +76,18 @@ describe("the page for deployment companies", () => {
     fireEvent.keyDown(tabs[0]!, { key: "ArrowLeft" });
     expect(tabs[4]).toHaveFocus();
     expect(tabs[4]).toHaveAttribute("aria-selected", "true");
-    expect(within(sample).getByRole("tabpanel")).toHaveAccessibleName("Load parts");
+    expect(within(sample).getByRole("tabpanel")).toHaveAccessibleName("Fold towels");
   });
 
-  it("links each sample to its company's own page, opens it in a new tab, and hosts no video of theirs", () => {
+  it("links each sample to its company's own page, opens it in a new tab, and hosts no video of theirs and loads no frame until play", () => {
     render(<Partners />);
     const sample = document.getElementById("sample-job")!;
     const expected = [
-      [/^Read it on Dyna Robotics' site/, "https://www.dyna.co/news/monster-laundry"],
-      [/^Read it on Tutor Intelligence's site/, "https://tutorintelligence.com/palletizing"],
-      [/^Read it on Chef Robotics' site/, "https://www.chefrobotics.ai/case-studies/cafe-spice"],
-      [/^Read it on Agility Robotics' site/, "https://www.agilityrobotics.com/content/digit-moves-over-100k-totes"],
-      [/^Read it on Figure AI's site/, "https://www.figure.ai/news/production-at-bmw"],
+      [/^Watch it on Tutor Intelligence's site/, "https://tutorintelligence.com/palletizing"],
+      [/^Watch it on Chef Robotics' site/, "https://www.chefrobotics.ai/case-studies/cafe-spice"],
+      [/^Watch it on Agility Robotics' site/, "https://www.agilityrobotics.com/content/digit-moves-over-100k-totes"],
+      [/^Watch it on Figure AI's site/, "https://www.figure.ai/news/production-at-bmw"],
+      [/^Watch it on Dyna Robotics' site/, "https://www.dyna.co/news/monster-laundry"],
     ] as const;
     const names: string[] = [];
     const tabs = within(sample).getAllByRole("tab");
@@ -92,18 +98,43 @@ describe("the page for deployment companies", () => {
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
       expect(sample.querySelector("video, iframe")).toBeNull();
+      expect(within(sample).getByRole("button", { name: /^Play video: / })).toBeVisible();
       // The site's name is only in the source line; the job's words and the meta line carry none.
       const credit = within(sample).getByText(/^Source: /);
       const jobText = [within(sample).getByRole("region", { name: "The job" }).textContent, sample.querySelector(".opportunity-meta")!.textContent].join(" ");
       names.push(credit.textContent!);
-      expect(jobText).not.toMatch(/Monster|Productiv|Cafe Spice|GXO|BMW|Cassie|Sophy|Digit|Taku|Figure 0?2|F\.02/);
+      expect(jobText).not.toMatch(/Monster|Productiv|Cafe Spice|GXO|BMW|Cassie|Sophy|Digit|Taku|Figure 0?2|F\.02|Spice/);
     }
     expect(names).toHaveLength(5);
-    expect(names[0]).toMatch(/Monster Laundry/);
-    expect(names[1]).toMatch(/Productiv/);
-    expect(names[2]).toMatch(/Cafe Spice/);
-    expect(names[3]).toMatch(/GXO/);
-    expect(names[4]).toMatch(/BMW/);
+    expect(names[0]).toMatch(/Productiv/);
+    expect(names[1]).toMatch(/Cafe Spice/);
+    expect(names[2]).toMatch(/GXO/);
+    expect(names[3]).toMatch(/BMW/);
+    expect(names[4]).toMatch(/Monster Laundry/);
+  });
+
+  it("gives each sample its official YouTube video, honestly captioned, ahead of the job's words", () => {
+    render(<Partners />);
+    const sample = document.getElementById("sample-job")!;
+    const expected = [
+      ["xoQNAxOvy5Q", "Video: Tutor Intelligence on YouTube."],
+      ["7Cvdbz61JNM", "Video: Chef Robotics on YouTube."],
+      ["AJpTpUqjgrY", "Video: Agility on YouTube. It is from Digit's first day at GXO, in 2024."],
+      ["WoXCHr1IaTM", "Video: Figure on YouTube."],
+      ["pU_jC2SwaSA", "Video: Dyna Robotics, Inc. on YouTube. It shows Dyna's robots at work, not this laundromat, whose own timelapse is on Dyna's page."],
+    ] as const;
+    for (const [i, tab] of within(sample).getAllByRole("tab").entries()) {
+      fireEvent.click(tab);
+      const [id, caption] = expected[i]!;
+      const thumb = sample.querySelector<HTMLImageElement>(".sample-visual img")!;
+      expect(thumb.getAttribute("src")).toBe(`https://i.ytimg.com/vi/${id}/hqdefault.jpg`);
+      expect(within(sample).getByText(caption)).toBeVisible();
+      const meta = sample.querySelector(".opportunity-meta")!;
+      const job = within(sample).getByRole("region", { name: "The job" });
+      expect(meta.compareDocumentPosition(thumb) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(thumb.compareDocumentPosition(job) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(sample.querySelector("iframe")).toBeNull();
+    }
   });
 
   it("keeps the right column the same on every sample", () => {

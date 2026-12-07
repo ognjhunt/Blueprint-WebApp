@@ -27,6 +27,6 @@ export function SampleVisual({ visual }: { visual: Visual }) {
           <span className="sample-visual-title">{visual.title}</span>
         </button>}
     </div>
-    <figcaption className="ms-field-hint">{`Video: ${visual.channel} on YouTube`}</figcaption>
+    <figcaption className="ms-field-hint">{`Video: ${visual.channel} on YouTube.${visual.note ? ` ${visual.note}` : ""}`}</figcaption>
   </figure>;
 }

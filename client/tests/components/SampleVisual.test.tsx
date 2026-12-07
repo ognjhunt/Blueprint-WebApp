@@ -11,7 +11,7 @@ describe("SampleVisual", () => {
     const thumb = screen.getByRole("img");
     expect(thumb).toHaveAttribute("src", video.thumbnail);
     expect(thumb).toHaveAttribute("alt", expect.stringContaining("A robot folds towels"));
-    expect(screen.getByText("Video: Example Robotics on YouTube")).toBeVisible();
+    expect(screen.getByText("Video: Example Robotics on YouTube.")).toBeVisible();
   });
 
   it("swaps in YouTube's privacy-enhanced player on a press, with a title", () => {

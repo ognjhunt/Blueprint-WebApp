@@ -9,7 +9,7 @@ import { EVERYDAY_ANSWERS, SAMPLE_JOB, SAMPLE_JOBS } from "@/lib/publicCopy";
  * deployment an AI-robot deployment company shows on its own website (`SAMPLE_JOBS`), worded as a site would post it and
  * linked to its source. Labelled "Sample jobs" and "not a live job" where each starts: no site posted it on Blueprint,
  * and neither company is connected with Blueprint. Like a live job each shows the city and state, never the site's name,
- * which only the source line carries. We host none of the companies' video or images (rights); the story is a link out.
+ * which only the source line carries. Each leads with the company's official YouTube video, played by YouTube's own player only after the visitor presses play (`SampleVisual.tsx`; record in `public/licenses/sample-jobs/README.txt`); we host none of the companies' video or images (rights), and the story is a link out.
  * A live job's simulation is named, never imitated. No first look: a company's page does not show one (owner,
  * 2026-11-25). The tabs start on the first sample and never move on their own; the right column is the same for all.
  */
@@ -46,13 +46,13 @@ export function SampleJob() {
         <div id="sample-job-panel" role="tabpanel" aria-labelledby={`sample-job-tab-${index}`}>
           <h3 className="sample-job-name">{sample.title}</h3>
           <p className="opportunity-meta"><span>{sample.notLive}</span></p>
+          <SampleVisual key={sample.tab} visual={sample.visual} />
           <section aria-label="The job">
             <h3>The job, in the site's words</h3>
             <blockquote>{sample.sentence}</blockquote>
             <div className="company-job-success"><h3>What counts as done</h3><p>{sample.done}</p></div>
             <ul aria-label="About the job">{sample.facts.map(line => <li key={line}>{line}</li>)}</ul>
           </section>
-          {sample.visual ? <SampleVisual key={sample.tab} visual={sample.visual} /> : null}
           <section aria-label="The story">
             <h3>The story</h3>
             <p>{sample.storyLine}</p>

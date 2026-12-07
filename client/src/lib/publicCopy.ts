@@ -76,7 +76,7 @@ export const PARTNERS_PAGE_NAME = "Find jobs for the robots you deploy";
  */
 export type SampleVisual =
   /** An official video through YouTube's own player, loaded only on the visitor's press; the thumbnail is oEmbed's. */
-  | { kind: "youtube"; id: string; title: string; thumbnail: string; channel: string }
+  | { kind: "youtube"; id: string; title: string; thumbnail: string; channel: string; note?: string }
   /** An openly licensed image kept in `public/samples/`, its license record in `public/licenses/sample-jobs/`. Never a company's own photo. */
   | { kind: "image"; src: string; alt: string; credit: string; licenseUrl: string };
 
@@ -90,8 +90,9 @@ export type SampleJobEntry = {
   sentence: string;
   done: string;
   facts: readonly string[];
-  /** The sample's visual (owner, 2026-12-07: "the job NEEDS visuals of some kind"); none until a rights-clear one is given. */
-  visual?: SampleVisual;
+  /** The sample's official video (owner, 2026-12-07: "the job NEEDS visuals of some kind"), shown first, as a live job with a
+   * video leads with it. Its `note` says honestly what it is when it is not this very deployment. */
+  visual: SampleVisual;
   /** One line above the link out; says "video" only where the page itself shows one. */
   storyLine: string;
   /** "Read it on <company>'s site": a link out to the company's own page. We host and embed none of its video or images. */
@@ -103,7 +104,7 @@ export type SampleJobEntry = {
 
 /**
  * The Find jobs page's samples (owner, 2026-12-07: "a few options that we show, and then you can click through, just
- * real world examples of successful deployments"). Five, in this order, each written from the company's own page and
+ * real world examples of successful deployments"). Five, strongest video first, each written from the company's own page and
  * only from sentences on it (Dyna Robotics 10.14.25; Tutor Intelligence's palletizing page and Productiv case study,
  * undated; Chef Robotics' Cafe Spice study, undated; Agility Robotics 2025-11-20; Figure AI 2025-11-19). No price,
  * saving or staffing figure, and no result the page gives only as a target. Where a sample would show fewer than three
@@ -111,64 +112,69 @@ export type SampleJobEntry = {
  */
 export const SAMPLE_JOBS: readonly SampleJobEntry[] = [
   {
-    tab: "Fold towels",
-    title: "Fold towels from finished laundry loads",
-    notLive: "Not a live job. No site posted it on Blueprint. Written from a customer story Dyna Robotics published about its robot at a laundromat in Sacramento, California. Neither company is connected with Blueprint.",
-    sentence: "We are a full-service laundromat. Gyms, yoga studios and medical offices send us towels, often 300 to 500 in an order. Finished loads need folding and stacking.",
-    done: "Every towel in the order is folded to our standard and stacked, ready to pack within 24 hours.",
-    facts: ["Sacramento, California", "Orders of 300 to 500 towels", "Over 1,600 lb of laundry a week", "Attendants hand over each finished load"],
-    storyLine: "Dyna's story also refers to a timelapse of the robot folding in the store.",
-    storyLink: "Read it on Dyna Robotics' site",
-    storyUrl: "https://www.dyna.co/news/monster-laundry",
-    credit: "Source: Dyna Robotics, \"Customer Testimonial: Monster Laundry\", October 2025.",
-  },
-  {
     tab: "Palletize cases",
     title: "Palletize cases at the end of a line",
-    notLive: "Not a live job. No site posted it on Blueprint. Written from a customer story Tutor Intelligence published about its robot at a packaging and fulfillment site in Dallas, Texas. Neither company is connected with Blueprint.",
+    notLive: "Not a live job. Written from a customer story Tutor Intelligence published about its robot at a packaging and fulfillment site in Dallas, Texas. Neither company is connected with Blueprint.",
+    visual: { kind: "youtube", id: "xoQNAxOvy5Q", title: "Productive From Day One | Tutor Intelligence × Productiv Case Study", thumbnail: "https://i.ytimg.com/vi/xoQNAxOvy5Q/hqdefault.jpg", channel: "Tutor Intelligence" },
     sentence: "We run kitting, contract packaging and custom fulfillment for packaged-food brands. Four lines feed two bays, about 120 cases an hour in total. The lines run at a fixed speed, so palletizing must keep pace or the whole line backs up.",
     done: "Every case is stacked on its pallet in the retailer's pattern, at the pace of the lines.",
     facts: ["Dallas, Texas", "About 120 cases an hour, four lines, two bays", "Retailer-specific pallet patterns"],
     storyLine: "Tutor's page describes the robot at the end of the line.",
-    storyLink: "Read it on Tutor Intelligence's site",
+    storyLink: "Watch it on Tutor Intelligence's site",
     storyUrl: "https://tutorintelligence.com/palletizing",
     credit: "Source: Tutor Intelligence, its palletizing page and Productiv case study (no date shown).",
   },
   {
     tab: "Portion curries",
     title: "Portion curries into two-compartment trays",
-    notLive: "Not a live job. No site posted it on Blueprint. Written from a customer story Chef Robotics published about its robots at a food producer in New York. Neither company is connected with Blueprint.",
+    notLive: "Not a live job. Written from a customer story Chef Robotics published about its robots at a food producer in New York. Neither company is connected with Blueprint.",
+    visual: { kind: "youtube", id: "7Cvdbz61JNM", title: "How Cafe Spice Boosted Output by 2-3x With Chef Robotics", thumbnail: "https://i.ytimg.com/vi/7Cvdbz61JNM/hqdefault.jpg", channel: "Chef Robotics" },
     sentence: "We make 12 different curry entrées. Workers fill our two-compartment trays to the top to meet the target weight. The trays travel on a conveyor line.",
     done: "Every tray is filled to the target weight as it passes on the conveyor.",
     facts: ["New York", "Up to 30 trays a minute on average, up from 10 to 15", "Changeovers in under 10 minutes"],
     storyLine: "Chef's study covers the two-week deployment.",
-    storyLink: "Read it on Chef Robotics' site",
+    storyLink: "Watch it on Chef Robotics' site",
     storyUrl: "https://www.chefrobotics.ai/case-studies/cafe-spice",
     credit: "Source: Chef Robotics, Cafe Spice case study, \"Cafe Spice\" (no date shown).",
   },
   {
     tab: "Move totes",
     title: "Move totes in a warehouse",
-    notLive: "Not a live job. No site posted it on Blueprint. Written from a customer story Agility Robotics published about its robot at a logistics facility in Flowery Branch, Georgia. Neither company is connected with Blueprint.",
+    notLive: "Not a live job. Written from a customer story Agility Robotics published about its robot at a logistics facility in Flowery Branch, Georgia. Neither company is connected with Blueprint.",
+    visual: { kind: "youtube", id: "AJpTpUqjgrY", title: "Digit's First Day of Work at GXO", thumbnail: "https://i.ytimg.com/vi/AJpTpUqjgrY/hqdefault.jpg", channel: "Agility", note: "It is from Digit's first day at GXO, in 2024." },
     sentence: "We move totes around our floor. Items are picked on and off a mobile robot to a conveyor. Totes are also stacked onto a different floor location.",
     done: "Every tote gets from the mobile robot to the conveyor, or to its stack on the floor.",
     facts: ["Flowery Branch, Georgia", "Over 100,000 totes moved", "Items picked on and off a mobile robot to a conveyor"],
     storyLine: "Agility's article reports the totes moved so far.",
-    storyLink: "Read it on Agility Robotics' site",
+    storyLink: "Watch it on Agility Robotics' site",
     storyUrl: "https://www.agilityrobotics.com/content/digit-moves-over-100k-totes",
     credit: "Source: Agility Robotics, GXO, \"Digit Moves Over 100,000 Totes in Commercial Deployment\", November 2025.",
   },
   {
     tab: "Load parts",
     title: "Load sheet-metal parts onto a fixture",
-    notLive: "Not a live job. No site posted it on Blueprint. Written from a customer story Figure AI published about its robot at a car plant in Spartanburg, South Carolina. Neither company is connected with Blueprint.",
+    notLive: "Not a live job. Written from a customer story Figure AI published about its robot at a car plant in Spartanburg, South Carolina. Neither company is connected with Blueprint.",
+    visual: { kind: "youtube", id: "WoXCHr1IaTM", title: "BMW Deployment Update", thumbnail: "https://i.ytimg.com/vi/WoXCHr1IaTM/hqdefault.jpg", channel: "Figure" },
     sentence: "Sheet-metal parts come in racks or bins. Each one goes onto a welding fixture, three parts in a cycle. Industrial robots then weld the parts and feed them into the main line.",
     done: "All three parts are on the fixture, within 5 millimeters, inside the 37-second load time of an 84-second cycle.",
     facts: ["Spartanburg, South Carolina", "84-second cycle, 37 seconds to load", "Shifts of 10 hours, Monday to Friday"],
     storyLine: "Figure's article reports an 11 month deployment.",
-    storyLink: "Read it on Figure AI's site",
+    storyLink: "Watch it on Figure AI's site",
     storyUrl: "https://www.figure.ai/news/production-at-bmw",
     credit: "Source: Figure AI, BMW Group Plant Spartanburg, \"F.02 Contributed to the Production of 30,000 Cars at BMW\", November 2025.",
+  },
+  {
+    tab: "Fold towels",
+    title: "Fold towels from finished laundry loads",
+    notLive: "Not a live job. Written from a customer story Dyna Robotics published about its robot at a laundromat in Sacramento, California. Neither company is connected with Blueprint.",
+    visual: { kind: "youtube", id: "pU_jC2SwaSA", title: "Dyna Robotics in Action, Real-World Use Cases You Need to See", thumbnail: "https://i.ytimg.com/vi/pU_jC2SwaSA/hqdefault.jpg", channel: "Dyna Robotics, Inc.", note: "It shows Dyna's robots at work, not this laundromat, whose own timelapse is on Dyna's page." },
+    sentence: "We are a full-service laundromat. Gyms, yoga studios and medical offices send us towels, often 300 to 500 in an order. Finished loads need folding and stacking.",
+    done: "Every towel in the order is folded to our standard and stacked, ready to pack within 24 hours.",
+    facts: ["Sacramento, California", "Orders of 300 to 500 towels", "Over 1,600 lb of laundry a week", "Attendants hand over each finished load"],
+    storyLine: "Dyna's story has a timelapse of the robot folding in the store.",
+    storyLink: "Watch it on Dyna Robotics' site",
+    storyUrl: "https://www.dyna.co/news/monster-laundry",
+    credit: "Source: Dyna Robotics, \"Customer Testimonial: Monster Laundry\", October 2025.",
   },
 ];
 
