@@ -22,7 +22,7 @@ export function SampleVisual({ visual }: { visual: Visual }) {
         ? <iframe src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(visual.id)}?autoplay=1&mute=1&rel=0`} title={visual.title}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
         : <button type="button" className="sample-visual-play" onClick={() => setPlaying(true)} aria-label={`Play video: ${visual.title}`}>
-          <img src={visual.thumbnail} alt={`Thumbnail of the video: ${visual.title}`} loading="lazy" referrerPolicy="no-referrer" />
+          <img src={visual.thumbnail} data-fit={visual.fit} alt={`Thumbnail of the video: ${visual.title}`} loading="lazy" referrerPolicy="no-referrer" />
           <span className="sample-visual-button" aria-hidden="true"><Play size={28} /></span>
           <span className="sample-visual-title">{visual.title}</span>
         </button>}
