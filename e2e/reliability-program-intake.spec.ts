@@ -168,6 +168,9 @@ test("UI-CROSS-TAB-002 stale edits after lost response preserve winner across re
   await context.route(`**${create}`,route=>{bodies.push(route.request().postData()!);return bodies.length===1?route.abort():route.fulfill({json:{captureUrl:fixtureLink}});});
   await Promise.all([first.goto(`${origin}/contact/site-operator`),second.goto(`${origin}/contact/site-operator`)]);
   await fill(first);await fill(second);
+  // The kind of job is read about 400 ms after the last key, and that read saves the draft (2026-12-07): it lands in the
+  // stale tab before the first tab posts, so the stale edit below is the save that meets the frozen submission.
+  await expect(second.locator("#start-details-kind")).toContainText("Palletizing");
   await first.getByRole("button",{ name: /^(Post my job|Save my job)$/ }).click();await expect(first.getByRole("alert")).toBeVisible();
   // Only the text: the stale tab adopts the frozen submission as soon as it saves, and its box is then locked.
   if (!await second.locator("#start-task").isVisible()) await second.getByText("Add details", { exact: true }).click(); await second.locator("#start-task").fill("Stale edits must not replace frozen task");
